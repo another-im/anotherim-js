@@ -1643,7 +1643,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(lock.classList.contains('lock--off')).toBe(false);
         expect(lock.querySelector('svg')!.dataset.icon).toBe('lock');
         expect(lock.querySelector('svg.shield')).toBeNull();
-        expect(lock.getAttribute('title')).toMatch(/; tap for the OMEMO keys, hold to choose the encryption$/);
+        expect(lock.getAttribute('title')).toMatch(/; click for the OMEMO keys, right-click to choose the encryption$/);
         expect(lock.getAttribute('aria-haspopup')).toBe('dialog');
         lock.click();
         expect(store.ui.state.menu).toBeNull();
@@ -2491,7 +2491,7 @@ describe('the header\'s encryption button', () => {
             return l;
         }, WAIT);
     };
-    const tap = '; tap for the OMEMO keys, hold to choose the encryption';
+    const tap = '; click for the OMEMO keys, right-click to choose the encryption';
 
     // A lock now, not a shield (the user, 2026-10-13: "It should be lock instead of shield"); the
     // weakest trust among the chat's active devices -- the mock's Pavel has a compromised one -- and
@@ -2513,8 +2513,22 @@ describe('the header\'s encryption button', () => {
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg[data-icon=lockOpen]')).not.toBeNull();
         // Switched off by the user, it can be switched on again: the same gestures.
-        expect(lock.title).toBe('Not end-to-end encrypted; tap for the OMEMO keys, hold to choose the encryption');
+        expect(lock.title).toBe('Not end-to-end encrypted; click for the OMEMO keys, right-click to choose the encryption');
         await done();
+    });
+
+    // Issue #220: a mouse clicks and right-clicks; only a touch screen with no fine pointer taps and holds.
+    it('says tap and hold on a touch screen, click and right-click with a mouse', async () => {
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener() {}, removeEventListener() {} }));
+        try {
+            const { view, event, done } = await page();
+            event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { jid: PAVEL, enabled: false, explicit: true, peer_supports: 'yes', reason: 'user', profiles: ['v2'], legacy_jids: [] } });
+            const lock = await lockOf(view);
+            await vi.waitFor(() => expect(lock.title).toBe('Not end-to-end encrypted; tap for the OMEMO keys, hold to choose the encryption'), WAIT);
+            await done();
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('draws a room\'s as a lock too', async () => {

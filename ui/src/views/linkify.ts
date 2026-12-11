@@ -1,5 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
+import { touchWords } from './pointer-words.js';
 
 /**
  * Addresses in a message's words, made into links the reader can follow.
@@ -356,7 +357,7 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
     if (r.elide) return html``;
     if (r.kind === 'mention') return mentionChip(text, r);
     // A spoiler (https://ns.another.im/spans/0): the words veiled until tapped (message-row.ts reveals it).
-    if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
+    if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${touchWords() ? t('Spoiler: tap to show') : t('Spoiler: click to show')}>${text}</span>`;
     // A hidden link always asks first, the address it goes to in the
     // question; an xmpp: one too, in the app, so words standing for an
     // ?register or ?message;body= link never open it at once.

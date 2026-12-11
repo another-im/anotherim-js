@@ -10,6 +10,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
 import { holdUntilLift } from './hold-until-lift.js';
+import { touchWords } from './pointer-words.js';
 import { viewAttachment } from './media-viewer.js';
 import './sheet.js';
 
@@ -28,8 +29,8 @@ export function stickerPicture(store: Store, s: Pick<Sticker, 'url' | 'name'> & 
         const url = s.url;
         return html`<button
             class="blank load"
-            title=${tr.state === 'failed' ? t('Try again') : t('Tap to load')}
-            aria-label=${tr.state === 'failed' ? t('Try again') : t('Tap to load')}
+            title=${tr.state === 'failed' ? t('Try again') : touchWords() ? t('Tap to load') : t('Click to load')}
+            aria-label=${tr.state === 'failed' ? t('Try again') : touchWords() ? t('Tap to load') : t('Click to load')}
             @click=${(e: Event) => {
                 e.stopPropagation();
                 store.loadAttachment(url, s.mime ?? '');

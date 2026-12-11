@@ -3538,5 +3538,14 @@
   "The next sign-in will accept whatever the server offers.": "Järgmine sisselogimine võtab vastu kõik, mida server pakub.",
   "Only do this if your server's admin changed the server.": "Tee seda ainult siis, kui serveri haldur serverit muutis.",
   "Forget": "Unusta",
-  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Selle serveri sertifikaati usaldad ainult sina. Pöördu administraatori poole või lülita välja „Kaasaegne sisselogimisprotokoll”."
+  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Selle serveri sertifikaati usaldad ainult sina. Pöördu administraatori poole või lülita välja „Kaasaegne sisselogimisprotokoll”.",
+  "{what}; click for the OMEMO keys": "{what}; klõpsa OMEMO võtmete jaoks",
+  "{what}; click for the OMEMO keys, right-click to choose the encryption": "{what}; klõpsa OMEMO võtmete jaoks, paremklõpsa krüpteerimise valimiseks",
+  "Not end-to-end encrypted; click for the OMEMO keys, right-click to choose the encryption": "Pole otsast lõpuni krüpteeritud; klõpsa OMEMO võtmete jaoks, paremklõpsa krüpteerimise valimiseks",
+  "{what}; click for the encryption, right-click for the Matrix keys": "{what}; klõpsa krüpteerimise jaoks, paremklõpsa Matrixi võtmete jaoks",
+  "{what}; click for the encryption, right-click for the keys": "{what}; klõpsa krüpteerimise jaoks, paremklõpsa võtmete jaoks",
+  "{what}; click to choose the encryption, right-click for encryption information": "{what}; klõpsa krüpteerimise valimiseks, paremklõpsa krüpteerimise teabe jaoks",
+  "Spoiler: click to show": "Spoiler: klõpsa nägemiseks",
+  "Verified; click to see how": "Kinnitatud; klõpsa, et näha, kuidas",
+  "Click to load": "Laadimiseks klõpsa"
 }

@@ -892,7 +892,7 @@ describe('others\u2019 sticker pictures under stickers\u2019 own auto-download (
         // The refused one is a square to tap, which is the reader's own ask.
         await el.updateComplete;
         const tap = root.querySelector<HTMLButtonElement>('.grid .cell button.load')!;
-        expect(tap.title).toBe('Tap to load');
+        expect(tap.title).toBe('Click to load');
         tap.click();
         expect(load).toHaveBeenCalledWith('https://tracker.example/0.webp', 'image/png');
     });

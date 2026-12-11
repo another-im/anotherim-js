@@ -191,7 +191,7 @@ describe('a Megolm chat between XMPP accounts', () => {
         // The answer is not the switch: the chat is Megolm once <State> says so.
         expect(calls('matrix', 'set_encrypted')[0]).toEqual({ acc: ACC, jid: MEGOLM_PEER });
         await waitUntil(() => mx.entry(ACC, MEGOLM_PEER)?.encrypted === true && !!lock()?.querySelector('.matrix-shield'));
-        expect(lock()!.getAttribute('title')).toBe('Megolm · devices not verified; tap for the encryption, hold for the keys');
+        expect(lock()!.getAttribute('title')).toBe('Megolm · devices not verified; click for the encryption, right-click for the keys');
         // A tap: what it is, emoji verification, the window -- no Matrix words, no switch back.
         lock()!.click();
         const tapMenu = store.ui.state.menu!;

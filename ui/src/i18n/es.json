@@ -3645,5 +3645,14 @@
   "The next sign-in will accept whatever the server offers.": "El próximo inicio de sesión aceptará lo que ofrezca el servidor.",
   "Only do this if your server's admin changed the server.": "Hazlo solo si el administrador cambió el servidor.",
   "Forget": "Olvidar",
-  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Solo tú confías en el certificado de este servidor. Avisa a su administrador o desactiva «Protocolo de inicio de sesión moderno»."
+  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Solo tú confías en el certificado de este servidor. Avisa a su administrador o desactiva «Protocolo de inicio de sesión moderno».",
+  "{what}; click for the OMEMO keys": "{what}; haz clic para ver las claves OMEMO",
+  "{what}; click for the OMEMO keys, right-click to choose the encryption": "{what}; haz clic para ver las claves OMEMO, clic derecho para elegir el cifrado",
+  "Not end-to-end encrypted; click for the OMEMO keys, right-click to choose the encryption": "Sin cifrado de extremo a extremo; haz clic para ver las claves OMEMO, clic derecho para elegir el cifrado",
+  "{what}; click for the encryption, right-click for the Matrix keys": "{what}; haz clic para el cifrado, clic derecho para las claves de Matrix",
+  "{what}; click for the encryption, right-click for the keys": "{what}; haz clic para el cifrado, clic derecho para las claves",
+  "{what}; click to choose the encryption, right-click for encryption information": "{what}; haz clic para elegir el cifrado, clic derecho para ver la información de cifrado",
+  "Spoiler: click to show": "Spoiler: haz clic para mostrar",
+  "Verified; click to see how": "Verificado; haz clic para ver cómo",
+  "Click to load": "Haz clic para cargar"
 }

@@ -3764,5 +3764,14 @@
   "The next sign-in will accept whatever the server offers.": "Наступний вхід прийме все, що запропонує сервер.",
   "Only do this if your server's admin changed the server.": "Робіть це, лише якщо адміністратор змінив сервер.",
   "Forget": "Забути",
-  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Сертифікату цього сервера довіряєте лише ви. Зверніться до адміністратора або вимкніть «Сучасний протокол входу»."
+  "Only you trust this server’s certificate. Ask its admin, or turn off \"Modern sign-in protocol\".": "Сертифікату цього сервера довіряєте лише ви. Зверніться до адміністратора або вимкніть «Сучасний протокол входу».",
+  "{what}; click for the OMEMO keys": "{what}; клацніть, щоб відкрити ключі OMEMO",
+  "{what}; click for the OMEMO keys, right-click to choose the encryption": "{what}; клацніть, щоб відкрити ключі OMEMO, клацніть правою кнопкою, щоб вибрати шифрування",
+  "Not end-to-end encrypted; click for the OMEMO keys, right-click to choose the encryption": "Без наскрізного шифрування; клацніть, щоб відкрити ключі OMEMO, клацніть правою кнопкою, щоб вибрати шифрування",
+  "{what}; click for the encryption, right-click for the Matrix keys": "{what}; клацніть для шифрування, клацніть правою кнопкою для ключів Matrix",
+  "{what}; click for the encryption, right-click for the keys": "{what}; клацніть для шифрування, клацніть правою кнопкою для ключів",
+  "{what}; click to choose the encryption, right-click for encryption information": "{what}; клацніть, щоб вибрати шифрування, клацніть правою кнопкою для відомостей про шифрування",
+  "Spoiler: click to show": "Спойлер: клацніть, щоб показати",
+  "Verified; click to see how": "Перевірено; клацніть, щоб побачити як",
+  "Click to load": "Клацніть, щоб завантажити"
 }

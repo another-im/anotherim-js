@@ -51,6 +51,7 @@ import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
+import { touchWords } from './pointer-words.js';
 import type { Store } from '../state/store.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
@@ -3443,7 +3444,7 @@ export class AimChatView extends LitElement {
             <span class="tools" data-window-drag>
                 <button
                     class="tool secret-verify"
-                    title=${isVerified(s.trust) ? t('Verified; tap to see how') : t('Verify this secret chat')}
+                    title=${isVerified(s.trust) ? (touchWords() ? t('Verified; tap to see how') : t('Verified; click to see how')) : t('Verify this secret chat')}
                     @click=${() => store.ui.open('secret-verify', { acc: this.acc, jid: chat.jid })}
                 >
                     ${icon(isVerified(s.trust) ? 'shieldCheck' : 'shieldQuestion', 18)}<span class="sr-only">${t('Verify')}</span>
@@ -5835,7 +5836,7 @@ export class AimChatView extends LitElement {
         // encrypted: no selector, a tap or a hold opens its keys.
         if (!mx && !via && this.#channelForced()) {
             // The label follows the icon: open while libtacky does not take the channel as encrypted.
-            const what = !on ? t('Not end-to-end encrypted') : mark ? t('{what}; tap for the OMEMO keys', { what: mark.label }) : t('Encrypted with OMEMO');
+            const what = !on ? t('Not end-to-end encrypted') : mark ? (touchWords() ? t('{what}; tap for the OMEMO keys', { what: mark.label }) : t('{what}; click for the OMEMO keys', { what: mark.label })) : t('Encrypted with OMEMO');
             const keys = () => this.#openEncryption();
             return html`<button
                 class="tool lock channel-lock ${on ? '' : 'lock--off'}"
@@ -5853,20 +5854,31 @@ export class AimChatView extends LitElement {
         const swaps = this.#lockSwitchable();
         // Whether the selector (or, without OMEMO, the tap's menu) will offer Megolm, asked ahead so it is known by the time it opens.
         this.#megolmOffer();
+        const touch = touchWords();
         const title = mx
             ? on
                 ? this.store && matrixChats(this.store).atGateway(this.acc, this.chat!.jid)
-                    ? t('{what}; tap for the encryption, hold for the Matrix keys', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
-                    : t('{what}; tap for the encryption, hold for the keys', { what: matrixShieldLabel(mx.trust) })
+                    ? touch
+                        ? t('{what}; tap for the encryption, hold for the Matrix keys', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
+                        : t('{what}; click for the encryption, right-click for the Matrix keys', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
+                    : touch
+                      ? t('{what}; tap for the encryption, hold for the keys', { what: matrixShieldLabel(mx.trust) })
+                      : t('{what}; click for the encryption, right-click for the keys', { what: matrixShieldLabel(mx.trust) })
                 : this.#matrixLine(false)
             : via
             ? t('Not end-to-end encrypted')
             : swaps
               ? mark
-                  ? t('{what}; tap for the OMEMO keys, hold to choose the encryption', { what: mark.label })
-                  : t('Not end-to-end encrypted; tap for the OMEMO keys, hold to choose the encryption')
+                  ? touch
+                      ? t('{what}; tap for the OMEMO keys, hold to choose the encryption', { what: mark.label })
+                      : t('{what}; click for the OMEMO keys, right-click to choose the encryption', { what: mark.label })
+                  : touch
+                    ? t('Not end-to-end encrypted; tap for the OMEMO keys, hold to choose the encryption')
+                    : t('Not end-to-end encrypted; click for the OMEMO keys, right-click to choose the encryption')
               : mark
-                ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
+                ? touch
+                    ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
+                    : t('{what}; click to choose the encryption, right-click for encryption information', { what: mark.label })
                 : t('Not end-to-end encrypted');
         // What a tap opens, and what a right click or a long press opens.
         const tap = (at: { x: number; y: number }) => (swaps ? this.#openEncryption() : this.#lockMenu(at));
