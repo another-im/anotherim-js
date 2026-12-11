@@ -2906,7 +2906,7 @@ SCREENS = [
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'goodnight, see you tomorrow'; a.dispatchEvent(new Event('input')); }})()",
         f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
         "",
-        ('held, Send opens its menu: without sound, and schedule', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…'"),
+        ('held, Send opens its menu: without sound, schedule and spoiler', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…|Send as spoiler…'"),
         ('both are offered for a contact', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].every((b) => !b.disabled)"),
         ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
@@ -2951,7 +2951,7 @@ SCREENS = [
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'hello all'; a.dispatchEvent(new Event('input')); }})()",
         f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
         "",
-        ('in a room not subscribed to: without sound offered, Schedule greyed (inactive) with the reason, wrapping', f"(() => {{ const it = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return it.length === 2 && !it[0].disabled && it[1].getAttribute('aria-disabled') === 'true' && it[1].textContent.includes('Subscribed rooms only') && getComputedStyle(it[1].querySelector('.line2')).whiteSpace === 'normal'; }})()"),
+        ('in a room not subscribed to: without sound offered, Schedule greyed (inactive) with the reason, wrapping, spoiler offered', f"(() => {{ const it = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return it.length === 3 && !it[2].disabled && it[2].getAttribute('aria-disabled') !== 'true' && !it[0].disabled && it[1].getAttribute('aria-disabled') === 'true' && it[1].textContent.includes('Subscribed rooms only') && getComputedStyle(it[1].querySelector('.line2')).whiteSpace === 'normal'; }})()"),
         ('the menu fits a phone', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
     ]),
     ('message xml', 1100, 720, [
