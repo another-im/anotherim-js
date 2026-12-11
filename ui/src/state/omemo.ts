@@ -297,17 +297,19 @@ export class OmemoDevices extends Observable {
     }
 
     /**
-     * "Set all keys…": every active, changeable row not already at `level`
-     * set to it, one `trust` each as `setAllTrust` sends them. The inactive
-     * keys are left as they are: their rows offer no choice. A key the user
-     * refused (Not trusted) keeps that unless `refused` says to take it too:
-     * a single key's refusal is a deliberate act a tidy-up must not undo
-     * unasked.
+     * "Set all keys…": the rows `asked` (as the question showed them) set to
+     * `level`, one `trust` each as `setAllTrust` sends them. A row that came
+     * since, or whose key changed since, is left for its own choice, as are
+     * the inactive keys: their rows offer no choice. A key the user refused
+     * (Not trusted) keeps that unless `refused` says to take it too: a single
+     * key's refusal is a deliberate act a tidy-up must not undo unasked.
      */
-    setAllLevel(level: TrustLevel, refused = false): void {
-        for (const d of this.#rows) {
+    setAllLevel(level: TrustLevel, asked: readonly OmemoDevice[], refused = false): void {
+        for (const was of asked) {
+            const d = this.#rows.find((r) => r.device === was.device && r.jid === was.jid);
+            if (!d || d.fingerprint !== was.fingerprint || d.newFingerprint !== was.newFingerprint) continue;
             if (!d.active || !settable(d) || trustLevel(d) === level) continue;
-            if (!refused && trustLevel(d) === 'untrusted') continue;
+            if (trustLevel(was) === 'untrusted' ? !refused : trustLevel(d) === 'untrusted') continue;
             this.setLevel(d.device, level);
         }
     }

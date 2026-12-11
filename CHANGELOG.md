@@ -28,6 +28,9 @@ new words: the end-to-end tests find controls by their English labels.
   and opened a moment later now counts under the message it answers at
   once (the replies button goes 0 → 1) and leaves the timeline, instead
   of only after opening the chat again.
+- "Set all keys…" sets only the keys its question was about. A device
+  that appears, or whose key changes, while the question is open keeps
+  its own state and waits for its own choice.
 
 ## 0.9.9 — 2026-12-09
 

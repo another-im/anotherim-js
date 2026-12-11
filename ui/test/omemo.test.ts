@@ -342,6 +342,39 @@ describe('<aim-trust-list>', () => {
         el.remove();
     });
 
+    it('"Set all keys…" sets only the keys the question was asked about, as they were then', async () => {
+        const { transport, store, el } = await mounted(PEER, false);
+        const FP2 = FP.replace('05', '06');
+        const row = (device: number, trust: string, fingerprint = FP) => ({ device, active: true, trust, fingerprint });
+        transport.answer('omemo', 'trust_list', [row(1, 'undecided'), row(2, 'untrusted'), row(3, 'undecided')]);
+        await flush();
+        await el.updateComplete;
+        type Asked = { option?: { label: string; on: boolean }; resolve: (ok: boolean) => void };
+        const setAll = async (box: boolean, meanwhile: ReturnType<typeof row>[]) => {
+            el.shadowRoot!.querySelector<HTMLButtonElement>('.set-all')!.click();
+            store.ui.state.menu!.items[0]!.run();
+            await flush();
+            const asked = store.ui.state.dialog as unknown as Asked;
+            expect(asked.option).toMatchObject({ label: 'Also the key you marked Not trusted' });
+            transport.event('omemo', 'TrustList', { acc: ACC, jid: PEER, trustList: meanwhile });
+            asked.option!.on = box;
+            asked.resolve(true);
+            await flush();
+        };
+        // While the question is up a new device comes and 3's key changes: neither is set.
+        await setAll(false, [row(1, 'undecided'), row(2, 'untrusted'), row(3, 'undecided', FP2), row(4, 'undecided')]);
+        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: PEER, device: 1, state: 'trusted' }]);
+        // The refused key goes with the box, counted from the keys asked about; 5 came later.
+        await setAll(true, [row(1, 'undecided'), row(2, 'untrusted'), row(3, 'undecided', FP2), row(4, 'undecided'), row(5, 'undecided')]);
+        expect(transport.calls('omemo', 'trust').slice(1).map(([a]) => a)).toEqual([
+            { acc: ACC, jid: PEER, device: 1, state: 'trusted' },
+            { acc: ACC, jid: PEER, device: 2, state: 'trusted' },
+            { acc: ACC, jid: PEER, device: 3, state: 'trusted' },
+            { acc: ACC, jid: PEER, device: 4, state: 'trusted' },
+        ]);
+        el.remove();
+    });
+
     it('for the account itself, shows this device apart with the blind-trust switch', async () => {
         const { transport, el } = await mounted(ACC, true);
         transport.answer('omemo', 'trust_list', ROWS);
