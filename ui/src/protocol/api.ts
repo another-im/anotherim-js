@@ -897,6 +897,7 @@ export class TackyApi {
             chat: jid,
             body,
             ...sendOptions(opts),
+            ...spoilerArgs(opts),
             ...(opts.linkPreview === false ? { link_preview: 0 as const } : {}),
             ...replyArgs(opts.replyTo),
             ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
@@ -1174,6 +1175,7 @@ export class TackyApi {
             acc,
             chat: jid,
             ...sendOptions(share),
+            ...spoilerArgs(share),
             url: share.url,
             ...(share.path ? { path: share.path } : {}),
             name: share.name ?? '',
@@ -2185,6 +2187,13 @@ export interface SendOptions {
      * albums take no such option.
      */
     linkPreview?: boolean;
+    /**
+     * XEP-0382: the whole message a spoiler (the Send menu's "Send as
+     * spoiler…"), with an optional hint. `message send` and `send_file`
+     * take it; an album with one goes file by file (state/drafts.ts).
+     */
+    spoiler?: boolean;
+    spoilerHint?: string;
 }
 
 /** A send into a XEP-0201 thread (a thread pane's): the thread, and the one it branched from. */
@@ -2202,6 +2211,13 @@ export function threadArgs(o: ThreadSend): { thread?: string; thread_parent?: st
 }
 
 /** The send's `silent` and `at`, each only when set: a send without them is as before. */
+/** A spoiler's arguments (`message send`, `send_file`), only when it is one: the hint only when set. */
+export function spoilerArgs(o: SendOptions): { spoiler?: 1; spoiler_hint?: string } {
+    if (!o.spoiler) return {};
+    const hint = (o.spoilerHint ?? '').trim();
+    return { spoiler: 1, ...(hint ? { spoiler_hint: hint } : {}) };
+}
+
 export function sendOptions(o: SendOptions): { silent?: 1; at?: number } {
     return {
         ...(o.silent ? { silent: 1 as const } : {}),

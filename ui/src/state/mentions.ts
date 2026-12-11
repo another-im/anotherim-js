@@ -348,6 +348,9 @@ export interface MentionsDetail {
     silent?: boolean;
     /** Scheduled for then, microseconds (the Send button's menu). */
     at?: number;
+    /** Sent as a spoiler (XEP-0382), with its hint (the Send button's menu). */
+    spoiler?: boolean;
+    spoilerHint?: string;
 }
 
 /** The JID an `xmpp:` URI names, its query cut and its escapes undone; '' for anything else. */

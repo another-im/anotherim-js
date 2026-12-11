@@ -1680,7 +1680,7 @@ export type Message = {
     reply_fallback?: boolean;
     /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
-    /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, since 1.1.5 `album` (two attachments or more that are all pictures or clips), or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. */
+    /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, since 1.1.5 `album` (two attachments or more that are all pictures or clips), or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. Since 1.3.10 `spoiler` when the target is a XEP-0382 spoiler, whatever it holds: `reply_body` is then its hint, else absent. */
     reply_kind?: string;
     reply_to?: Jid;
     /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461), when it is stored here; with `reply_to_ts`, its stamp. */
@@ -1706,6 +1706,10 @@ export type Message = {
     silent?: boolean;
     /** Since 1.1.5. https://ns.another.im/spans/0 (docs/protocol/spans-0.md): hidden links and spoilers over the shown text, offsets in code points of `body` as stored (the fallback ` (url)` after a link already gone from it); absent when there are none. */
     spans?: Span[];
+    /** Since 1.3.10. True on a XEP-0382 spoiler (urn:xmpp:spoiler:0): the whole message, words and files, is drawn hidden until the reader asks for it, with `spoiler_hint` in its place; a chat list preview and a notification show the hint, never the words. Sent and received in the clear, inside an OMEMO 2 envelope, and beside a 0.3 ciphertext, where 0.3 readers find it; a correction carries it or takes it away. Absent otherwise, and on a tombstone. */
+    spoiler?: boolean;
+    /** Since 1.3.10. A spoiler's hint, the <spoiler/> element's text (at most 256 characters), "" for none; present only with `spoiler`. */
+    spoiler_hint?: string;
     /** Since 1.0.6. The row is a XEP-0449 sticker: a <sticker xmlns='urn:xmpp:stickers:0'/> came (or went, stickers send) beside the XEP-0447 share that is its attachment. Draw the attachment inline as the sticker, not as a file to download; the body (content caption) is its text, an emoji most often, for a reader without the image. 0 on every other row and on a tombstone. */
     sticker: boolean;
     /** Since 1.0.6. On a sticker row only: the pack id its <sticker/> named (an item of the sender's urn:xmpp:stickers:0 node, xmpp:<sender>?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=<id> to import it), '' when it named none. Absent on every other row. */
@@ -6162,6 +6166,10 @@ export type MessageEditArgs = {
     id?: string;
     /** Since 1.3.0 (XEP-0439). The replies the message offers from now on, as `send` takes them; an empty list takes them away, and not given they are kept, as `actions`. */
     responses?: string[];
+    /** Since 1.3.10. Make the corrected message a XEP-0382 spoiler (true, with `spoiler_hint`) or not (false); absent, it stays as it was, sent again with the correction. */
+    spoiler?: boolean | 0 | 1;
+    /** Since 1.3.10. With `spoiler`: the hint shown in place of the hidden words, the element's text (trimmed, at most 256 characters); empty for none. */
+    spoiler_hint?: string;
 };
 
 export type MessageFetchArgs = {
@@ -6449,6 +6457,10 @@ export type MessageSendArgs = {
     responses?: string[];
     /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
+    /** Since 1.3.10. Send it as a XEP-0382 spoiler: <spoiler xmlns='urn:xmpp:spoiler:0'/> with the whole message, inside an OMEMO 2 envelope, beside a 0.3 ciphertext; the row's `spoiler`. Ignored in a secret chat and an encrypted Matrix chat. */
+    spoiler?: boolean | 0 | 1;
+    /** Since 1.3.10. With `spoiler`: the hint shown in place of the hidden words, the element's text (trimmed, at most 256 characters); empty for none. */
+    spoiler_hint?: string;
     /** The XEP-0201 thread; empty for the timeline. */
     thread?: string;
     /** The thread this one branched from; the thread itself is refused (RFC 6121 §5.2.5, since 1.2.1). */
@@ -6537,6 +6549,10 @@ export type MessageSendFileArgs = {
     silent?: boolean | 0 | 1;
     /** The size in bytes; empty when unknown. */
     size?: number | string;
+    /** Since 1.3.10. Send it as a XEP-0382 spoiler: <spoiler xmlns='urn:xmpp:spoiler:0'/> with the whole message, inside an OMEMO 2 envelope, beside a 0.3 ciphertext; the row's `spoiler`. Ignored in a secret chat and an encrypted Matrix chat. */
+    spoiler?: boolean | 0 | 1;
+    /** Since 1.3.10. With `spoiler`: the hint shown in place of the hidden words, the element's text (trimmed, at most 256 characters); empty for none. */
+    spoiler_hint?: string;
     /** The XEP-0201 thread. */
     thread?: string;
     /** The thread this one branched from; the thread itself is refused (RFC 6121 §5.2.5, since 1.2.1). */
@@ -11942,6 +11958,8 @@ export type NotifyNotifyEvent = {
     server_id?: string;
     /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
     silent?: boolean;
+    /** Since 1.3.10. The message is a XEP-0382 spoiler: `body` is its hint, else `Spoiler`, never its words. */
+    spoiler?: boolean;
     timestamp?: number;
     unread?: number;
 };

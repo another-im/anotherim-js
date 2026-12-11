@@ -4,7 +4,7 @@ import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { cardPreview, chatAcc, chatKey, meLine, messageCall, mediaWord, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, previewKind, spoilerWord, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -157,7 +157,7 @@ export function previewParts(m: Message, groupchat: boolean, own = ''): { lead: 
     const call = messageCall(m);
     let lead = '';
     // An action (XEP-0245) names its sender in its own words: no lead.
-    const action = !call && !m.retracted && !m.sticker && !cardPreview(m);
+    const action = !call && !m.retracted && !m.sticker && !cardPreview(m) && !isSpoiler(m);
     // Our own action in a 1:1 by our name (`own`, M33), a room's by the nick.
     const me = action ? meLine(m, groupchat ? m.nick || (m.from_jid ?? '').split('/')[1] || '' : '', groupchat ? '' : own) : null;
     if (!call && me === null) {
@@ -171,6 +171,8 @@ export function previewParts(m: Message, groupchat: boolean, own = ''): { lead: 
     // A sticker is its word (its emoji, else "Sticker"), as a reply's quote
     // says it: its name is no caption to put under a picture's glyph.
     if (m.sticker && !m.retracted) return { lead, forwarded, kind: '', words: stickerWord(m) };
+    // A spoiler (XEP-0382) is its hint, never what it hides, a file's glyph included.
+    if (isSpoiler(m)) return { lead, forwarded, kind: '', words: spoilerWord(m) };
     const kind = previewKind(m);
     let words: string;
     if (kind) {

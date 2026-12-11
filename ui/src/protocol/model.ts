@@ -263,6 +263,13 @@ export interface Message {
      */
     spans?: Span[];
     /**
+     * XEP-0382: the whole message (words and files) is a spoiler, drawn
+     * veiled until tapped, with `spoiler_hint` ('' for none) in its place;
+     * previews and notifications show the hint, never the words.
+     */
+    spoiler?: boolean;
+    spoiler_hint?: string;
+    /**
      * XEP-0511: previews of the links in the body, as the
      * sender attached them -- title, site, description and a `data:`
      * thumbnail at most; nothing in one is ever fetched to show it.
@@ -952,14 +959,26 @@ export function retractedWords(m: Pick<Message, 'ttl' | 'expires_at' | 'moderate
     return t('Message retracted');
 }
 
+/** A XEP-0382 spoiler's words in a preview: its hint, else "Spoiler"; never what it hides. */
+export function spoilerWord(m: Pick<Message, 'spoiler_hint'>): string {
+    const hint = (m.spoiler_hint ?? '').trim();
+    return hint ? t('Spoiler: {hint}', { hint }) : t('Spoiler');
+}
+
+/** Whether a row is a XEP-0382 spoiler to veil (a tombstone is none). */
+export function isSpoiler(m: Pick<Message, 'spoiler' | 'retracted'> | null | undefined): boolean {
+    return !!m?.spoiler && !m.retracted;
+}
+
 export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {
     const call = messageCall(m);
     let text: string;
     const card = m.retracted ? '' : cardPreview(m);
     // An action names its sender in its own words (XEP-0245), so no one leads it.
     const room = groupchat ? m.nick || (m.from_jid ?? '').split('/')[1] || '' : '';
-    const action = m.retracted || call || m.sticker || card ? null : meLine(m, room);
+    const action = m.retracted || call || m.sticker || card || isSpoiler(m) ? null : meLine(m, room);
     if (m.retracted) text = retractedWords(m);
+    else if (isSpoiler(m)) text = spoilerWord(m);
     else if (action !== null) text = action;
     else if (call) text = callPreview(call);
     else if (m.sticker) text = stickerWord(m);
@@ -1114,6 +1133,11 @@ const VIDEO_EXT = /\.(?:mp4|m4v|mov|webm|mkv|3gp)$/i;
  * only an `aesgcm://` URL or a picture's or a video's is taken for a file.
  */
 export function quoteParts(body: string, target?: Message | null, replyKind = '', who = ''): { kind: PreviewKind; words: string } {
+    // A spoiler (XEP-0382) is quoted by its hint, never what it hides:
+    // the row's, else libtacky's `reply_body` under `reply_kind` spoiler.
+    if (target ? isSpoiler(target) : replyKind === 'spoiler') {
+        return { kind: '', words: spoilerWord(target ?? { spoiler_hint: body.split('\n')[0] ?? '' }) };
+    }
     // An action (XEP-0245) is quoted as it is drawn, "* <who> <rest>".
     if (body.startsWith('/me ') && (target ? !!target.me && !target.retracted : !replyKind)) {
         const rest = body.slice(4).split('\n')[0] ?? '';

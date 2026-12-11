@@ -2,7 +2,7 @@ import { workspaces } from './workspaces.js';
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { useSharedPinNotices } from './pin-lines.js';
-import { isNotice, meLocalName, noticeWords, roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
+import { isNotice, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -483,7 +483,13 @@ export class Notifications {
                   : jid;
             // A 1:1 action from someone tacky knows no name for reads with
             // their local part, not their address (meLocalName).
-            const words = noticeWords(wireStr(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
+            // A spoiler (XEP-0382, `spoiler`): libtacky's body is its hint,
+            // else the word Spoiler, never its words; said in the page's language.
+            const shown = this.#rowOf(acc, jid, Number(args.timestamp), row);
+            const said = wireStr(args.body);
+            const words = flag(args.spoiler)
+                ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
+                : noticeWords(said, shown);
             const body = room ? words : meLocalName(words, nick || jid);
             // An action (XEP-0245) comes as "* <nick> <rest>" (libtacky's
             // notify body): it names its sender already.

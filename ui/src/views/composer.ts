@@ -112,10 +112,27 @@ export const LONG_PRESS_MS = 500;
  * `send` sends what the field and the tray hold then, its mentions
  * included, exactly as Send would.
  */
+/** What the Send button's menu adds to a send: no sound, a time, a spoiler (XEP-0382) with its hint. */
+export interface SendExtras {
+    silent?: boolean;
+    at?: number;
+    spoiler?: boolean;
+    spoilerHint?: string;
+}
+
+/** The extras a `compose` event carries, each only when set. */
+function sendExtras(o: SendExtras): SendExtras {
+    return {
+        ...(o.silent ? { silent: true } : {}),
+        ...(o.at ? { at: o.at } : {}),
+        ...(o.spoiler ? { spoiler: true, ...(o.spoilerHint?.trim() ? { spoilerHint: o.spoilerHint.trim() } : {}) } : {}),
+    };
+}
+
 export interface SendMenuDetail {
     x: number;
     y: number;
-    send: (opts: { silent?: boolean; at?: number }) => void;
+    send: (opts: SendExtras) => void;
 }
 /** How far up a held press slides to lock the recording, and how far left to throw it away. */
 const LOCK_PX = 56;
@@ -2664,7 +2681,7 @@ export class AimComposer extends LitElement {
     /** A held send's question is up (`sendGate`): a second press waits for it. */
     #asking = false;
 
-    #send(opts: { silent?: boolean; at?: number } = {}) {
+    #send(opts: SendExtras = {}) {
         this.armed = false;
         // A disabled field (a room we are not in) keeps what was typed.
         if (this.disabled) return;
@@ -2709,12 +2726,12 @@ export class AimComposer extends LitElement {
         return plainNickBody(body, mentionsIn(body, [], this.#typedPeople(), chips));
     }
 
-    #sendNow(opts: { silent?: boolean; at?: number }) {
+    #sendNow(opts: SendExtras) {
         if (this.longAt > 0 && !this.editing && utf8Length(this.draft.trim()) > this.longAt) {
             const { body, mentions } = this.#outgoing();
             this.#closePicker();
             this.cmdPicker = null;
-            this.#fire('long-compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
+            this.#fire('long-compose', { body, mentions, ...sendExtras(opts) });
             return;
         }
         const { body, mentions } = this.#outgoing();
@@ -2727,7 +2744,7 @@ export class AimComposer extends LitElement {
         this.chips = [];
         this.#closePicker();
         this.cmdPicker = null;
-        this.#fire('compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
+        this.#fire('compose', { body, mentions, ...sendExtras(opts) });
     }
 
     // -- files ---------------------------------------------------------

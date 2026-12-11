@@ -2208,7 +2208,12 @@ function bare(jid: string): string {
 
 /** A send's `silent` (https://ns.another.im/silent/0) as the stored row keeps it: `silent: true`, else nothing. */
 function silentOf(args: Args): Partial<Message> {
-    return wireBool(args.silent) ? { silent: true } : {};
+    return { ...(wireBool(args.silent) ? { silent: true } : {}), ...spoilerOf(args) };
+}
+
+/** A send's XEP-0382 `spoiler` and `spoiler_hint` as libtacky keeps them on the row, else nothing. */
+function spoilerOf(args: Args): Partial<Message> {
+    return wireBool(args.spoiler) ? { spoiler: true, spoiler_hint: String(args.spoiler_hint ?? '').trim() } : {};
 }
 
 /**

@@ -4,7 +4,7 @@ import { backEdgeTakes, closeEdgeTakes, innerSidewaysGesture } from './swipe-clo
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAnimation, isAudio, isCard, isReply, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAnimation, isAudio, isCard, isReply, isSpoiler, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import type { AimVoiceNote } from './voice-note.js';
@@ -231,6 +231,17 @@ function past<T extends { begin: number; end: number }>(list: T[], cut: number):
     return list.filter((x) => x.begin >= cut).map((x) => ({ ...x, begin: x.begin - cut, end: x.end - cut }));
 }
 
+/**
+ * The XEP-0382 spoilers shown this session, by row key: a row drawn again
+ * (scrolled away and back, a status or a reaction) stays shown.
+ */
+const shownSpoilers = new Set<string>();
+
+/** Whether the spoiler row `m` is still veiled here. */
+export function spoilerVeiled(m: Message): boolean {
+    return isSpoiler(m) && !shownSpoilers.has(keyOf(m));
+}
+
 @customElement('aim-message-row')
 export class AimMessageRow extends LitElement {
     static override styles = [
@@ -241,6 +252,53 @@ export class AimMessageRow extends LitElement {
         styledStyles,
         linkStyles,
         shieldStyles,
+        css`
+            /* A XEP-0382 spoiler: the bubble's content blurred on a wash, as
+               a spans-0 spoiler's words (linkify.ts), the hint over it. */
+            .whole-spoiler {
+                position: relative;
+                min-width: 9em;
+                min-height: 2.25em;
+            }
+
+            .whole-spoiler:not(.revealed) .spoiler-inner {
+                filter: blur(8px);
+                -webkit-user-select: none;
+                user-select: none;
+                pointer-events: none;
+            }
+
+            .spoiler-veil {
+                position: absolute;
+                inset: 0;
+                z-index: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                padding: 4px 10px;
+                border: 0;
+                border-radius: 8px;
+                background: color-mix(in srgb, currentColor 22%, transparent);
+                color: inherit;
+                font: inherit;
+                cursor: pointer;
+                text-align: center;
+            }
+
+            .spoiler-veil span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+            }
+
+            .spoiler-veil:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+            }
+        `,
         // The bubble's geometry, colours and time line, shared with a
         // logged call's row (call-log-row.ts).
         bubbleStyles,
@@ -2440,9 +2498,13 @@ export class AimMessageRow extends LitElement {
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
-                ${m.retracted ? html`<div class="body retracted">${retractedWords(m)}</div>` : this.#content(m, sticker, pinned)}
+                ${m.retracted
+                    ? html`<div class="body retracted">${retractedWords(m)}</div>`
+                    : isSpoiler(m)
+                      ? this.#spoiler(m, html`${this.#content(m, sticker, pinned)}${sticker ? nothing : this.#linkCards(m)}`)
+                      : this.#content(m, sticker, pinned)}
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
-                ${m.retracted || sticker ? nothing : this.#linkCards(m)}
+                ${m.retracted || sticker || isSpoiler(m) ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
                 ${reactions && !shared ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">${reactions}</div>` : nothing}
                 ${thread && !threadLine ? this.#threadFooter(thread) : nothing}
@@ -2476,6 +2538,30 @@ export class AimMessageRow extends LitElement {
                   </span>`
                 : nothing}
         </div>`;
+    }
+
+    /**
+     * A XEP-0382 spoiler: the whole of what the bubble holds (words, files,
+     * previews) blurred under its hint until tapped, as a spans-0 spoiler's
+     * words are (linkify.ts `.spoiler`); nothing under the veil takes a
+     * press or the focus until then.
+     */
+    #spoiler(m: Message, inner: unknown) {
+        const veiled = spoilerVeiled(m);
+        return html`<div class="whole-spoiler ${veiled ? '' : 'revealed'}" data-testid="spoiler">
+            ${veiled
+                ? html`<button type="button" class="spoiler-veil" data-testid="spoiler-veil" title=${t('Spoiler: tap to show')} @click=${(e: Event) => this.#showSpoiler(e, m)}>
+                      ${icon('eyeOff', 16)}<span>${spoilerWord(m)}</span>
+                  </button>`
+                : nothing}
+            <div class="spoiler-inner" ?inert=${veiled} aria-hidden=${veiled ? 'true' : 'false'}>${inner}</div>
+        </div>`;
+    }
+
+    #showSpoiler(e: Event, m: Message) {
+        e.stopPropagation();
+        shownSpoilers.add(keyOf(m));
+        this.requestUpdate();
     }
 
     /**

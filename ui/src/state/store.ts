@@ -1017,6 +1017,8 @@ export class Store {
             ...(extra.at ? { at: extra.at } : {}),
             // A GIF (state/gifs.ts): `send_file -animation 1`, played muted and looping.
             ...(extra.animation ? { animation: true } : {}),
+            // A spoiler (XEP-0382): each file veiled, its hint with it.
+            ...(extra.spoiler ? { spoiler: true, ...(extra.spoilerHint ? { spoilerHint: extra.spoilerHint } : {}) } : {}),
         };
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || this.#refuseFiles(activeAccount, openChat)) return;
@@ -1024,7 +1026,7 @@ export class Store {
         const thread: ThreadSend = extra.thread ? { thread: extra.thread, ...(extra.threadParent ? { threadParent: extra.threadParent } : {}) } : {};
         let any = false;
         for (const file of files) {
-            if (opts.silent || opts.at || opts.animation) this.#sendOpts.set(file, opts);
+            if (opts.silent || opts.at || opts.animation || opts.spoiler) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption
             // (`send_file -caption`), a reply with them.
             if (!any && (extra.caption?.trim() || extra.replyTo)) {

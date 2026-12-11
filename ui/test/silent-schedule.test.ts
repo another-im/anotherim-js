@@ -559,6 +559,7 @@ describe('the chat page', () => {
         expect(menu.items.map((i) => [i.label, !!i.inactive])).toEqual([
             ['Send without sound', false],
             ['Schedule message…', false],
+            ['Send as spoiler…', false],
         ]);
         menu.items[1]!.run();
         const sheet = store.ui.state.sheets.at(-1)!;

@@ -345,7 +345,7 @@ export class Drafts extends Observable {
         // options go with the files and their caption too (libtacky sends a
         // scheduled caption a second after its file); a plain send is
         // called as it always was.
-        const plain = !opts.silent && !opts.at && opts.linkPreview !== false;
+        const plain = !opts.silent && !opts.at && !opts.spoiler && opts.linkPreview !== false;
         // Long words (state/long-message.ts), as the reader chose: a text
         // file among the files, its first line the caption; or numbered
         // parts after the files, the reply on the first thing sent.
@@ -530,7 +530,9 @@ export function sendQueued(
     opts: SendOptions & ThreadSend = {},
 ): void {
     const plain = !Object.keys(opts).length;
-    if (files.length >= 2) {
+    // A spoiler (XEP-0382) goes file by file, each veiled, the words under
+    // the first: libtacky's album takes no spoiler.
+    if (files.length >= 2 && !opts.spoiler) {
         if (plain) store.sendAlbum(files, body, replyTo, mentions);
         else store.sendAlbum(files, body, replyTo, mentions, opts);
     } else if (files.length) {

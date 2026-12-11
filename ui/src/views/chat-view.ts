@@ -5050,6 +5050,7 @@ export class AimChatView extends LitElement {
         const opts = {
             ...(detail?.silent ? { silent: true } : {}),
             ...(detail?.at ? { at: detail.at } : {}),
+            ...(detail?.spoiler ? { spoiler: true, ...(detail.spoilerHint ? { spoilerHint: detail.spoilerHint } : {}) } : {}),
             ...(long ? {} : linkPreviews(store).take(this.acc, jid, words)),
         };
         drafts(store).send(this.acc, jid, detail?.mentions, opts, long, detail?.body);
@@ -5198,8 +5199,23 @@ export class AimChatView extends LitElement {
                             },
                         }),
                 },
+                // XEP-0382: the whole message veiled until tapped, with an
+                // optional hint; a secret chat or an encrypted Matrix one
+                // has no such thing, and no such item.
+                ...(isSecret(chat) || matrix
+                    ? []
+                    : [{ label: t('Send as spoiler…'), icon: 'eyeOff' as const, run: () => void this.#sendSpoiler(d, acc, jid) }]),
             ],
         });
+    }
+
+    /** "Send as spoiler…": its hint asked (none is fine), then sent as Send would, into the chat it was asked for. */
+    async #sendSpoiler(d: SendMenuDetail, acc: string, jid: string) {
+        const store = this.store;
+        if (!store) return;
+        const hint = await store.ui.prompt({ title: t('Send as spoiler'), label: t('Hint (optional)'), confirm: t('Send') });
+        if (hint === null || this.acc !== acc || this.chat?.jid !== jid) return;
+        d.send({ spoiler: true, ...(hint.trim() ? { spoilerHint: hint.trim() } : {}) });
     }
 
     /**
