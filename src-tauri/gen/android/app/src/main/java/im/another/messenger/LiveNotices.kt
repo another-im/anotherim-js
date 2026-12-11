@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit
  * backend's emit thread. One worker thread takes the events in the order
  * they came, so a chat's notices keep their order. Each account's list
  * is kept [FRESH_MS] ([Chats]) and asked again when it is older or the
- * notice's chat is not in it; refused (the messages' tier closed, a
+ * notice's chat is not in it ([REFUSED_MS] after the last answer at the
+ * soonest); refused (the messages' tier closed, a
  * backend gone), the notice shows with what is known, the copy kept or
  * none, under the address or the nick rather than not at all, and the
  * account is not asked again for [REFUSED_MS].
@@ -49,7 +50,7 @@ object LiveNotices {
   /** How long an account's chat list is used before it is asked again. */
   const val FRESH_MS = 10 * 60_000L
 
-  /** How long an account whose `chatlist get` was refused is not asked again. */
+  /** How long an account whose `chatlist get` was refused, or answered without the notice's chat, is not asked again. */
   const val REFUSED_MS = 30_000L
 
   /** Each account's chat list as last answered, and when an ask was refused. Not thread-safe: the worker's. */
@@ -61,11 +62,19 @@ object LiveNotices {
 
     private fun k(acc: String) = PushNotices.noticeJid(acc)
 
-    /** Whether `acc`'s list is to be asked for a notice of `jid` at `now`: none kept, old, or without the chat; not while a refusal is recent. */
+    /**
+     * Whether `acc`'s list is to be asked for a notice of `jid` at `now`:
+     * none kept, old, or without the chat (a room under its bare JID or
+     * its `?join` row alike) and not answered within [refusedMs] -- a chat
+     * the list does not have is not asked for at each of its messages, the
+     * list being the whole account's; not while a refusal is recent.
+     */
     fun wanted(acc: String, jid: String, now: Long): Boolean {
       refusedAt[k(acc)]?.let { if (now >= it && now - it < refusedMs) return false }
       val c = copies[k(acc)] ?: return true
-      return now < c.at || now - c.at >= freshMs || jid !in c.chats
+      if (now < c.at || now - c.at >= freshMs) return true
+      val bare = jid.removeSuffix("?join")
+      return bare !in c.chats && "$bare?join" !in c.chats && now - c.at >= refusedMs
     }
 
     /** What is known of `acc`'s chats, old or not; empty for none. */

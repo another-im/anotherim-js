@@ -21,8 +21,14 @@ class LiveNoticesTest {
     assertFalse(c.wanted("ann@x", "bob@x", 2_000))
     assertFalse(c.wanted("Ann@X", "bob@x", 2_000))
     assertEquals(mapOf("bob@x" to bob), c.known("ANN@x"))
-    // a chat the copy does not have (new since): asked
-    assertTrue(c.wanted("ann@x", "carol@x", 2_000))
+    // a chat the copy does not have (new since): asked, but not at each of its messages
+    assertFalse(c.wanted("ann@x", "carol@x", 2_000))
+    assertTrue(c.wanted("ann@x", "carol@x", 31_000))
+    // a room is in it under its bare JID or its ?join row alike
+    c.answered("ann@x", mapOf("bob@x" to bob, "room@muc.x?join" to PushConnect.Chat("Room", true)), 1_000)
+    assertFalse(c.wanted("ann@x", "room@muc.x", 31_000))
+    assertFalse(c.wanted("ann@x", "room@muc.x?join", 31_000))
+    assertFalse(c.wanted("ann@x", "bob@x?join", 31_000))
     // old: asked
     assertTrue(c.wanted("ann@x", "bob@x", 601_000))
     // a clock gone back: asked rather than trusted
