@@ -17,6 +17,7 @@ import { icon } from './icon.js';
 import { contribute } from './menus.js';
 import { endAndWipe } from './secret-bar.js';
 import { secretLock, secretLockStyles } from './secret-lock.js';
+import { deviceNames } from '../state/device-names.js';
 import { sharedStyles } from './shared-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { otrErrorWords, trustText } from './secret-words.js';
@@ -60,6 +61,8 @@ export async function startSecretChat(store: Store, acc: string, jid: string): P
         await ctl.start(acc, devices[0]!);
         return;
     }
+    // Their clients, so the picker names each device as they come (state/device-names.ts).
+    void deviceNames(store).read(acc, contact);
     store.ui.open('secret-start', { acc, jid: contact, devices });
 }
 
@@ -293,8 +296,9 @@ onStoreOpen((store) => {
 
 /**
  * "Start secret chat": the picker for a contact online on several devices.
- * One row per device, its resource first since that is what tells them
- * apart; a pick is `otr start` with that full JID, and the chat opens.
+ * One row per device, by its client's name (state/device-names.ts) with
+ * its resource under it, which is what tells two of one client apart; a
+ * pick is `otr start` with that full JID, and the chat opens.
  */
 @customElement('aim-secret-start')
 export class AimSecretStart extends LitElement {
@@ -331,8 +335,20 @@ export class AimSecretStart extends LitElement {
     @property({ type: String }) jid = '';
     /** Their online full JIDs, most available first (`otr resources`). */
     @property({ attribute: false }) devices: string[] = [];
-    /** A line per device under its name (the app and presence); its full JID where there is none. */
+    /** A line per device under its name; its resource where there is none. */
     @property({ attribute: false }) notes: Record<string, string> = {};
+    #off: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#off = this.store ? deviceNames(this.store).subscribe(() => this.requestUpdate()) : null;
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+    }
 
     override render() {
         // This account's row: another account may know the same JID by another name.
@@ -343,17 +359,20 @@ export class AimSecretStart extends LitElement {
                 ${t('A secret chat is with one of {name}’s devices and stays on this device. Which device?', { name })}
             </p>
             <ul class="rows">
-                ${this.devices.map(
-                    (full) => html`<li>
-                        <button class="pick device" data-jid=${full} @click=${() => this.#pick(full)}>
+                ${this.devices.map((full) => {
+                    const name = deviceNames(this.store).name(this.acc, full) || full;
+                    const res = resourceOf(full);
+                    const note = this.notes[full] || (res && res !== name ? res : '');
+                    return html`<li>
+                        <button class="pick device" data-jid=${full} title=${full} @click=${() => this.#pick(full)}>
                             ${icon('lock', 18)}
                             <span>
-                                <strong>${resourceOf(full) || full}</strong>
-                                <small>${this.notes[full] || full}</small>
+                                <strong>${name}</strong>
+                                ${note ? html`<small>${note}</small>` : nothing}
                             </span>
                         </button>
-                    </li>`,
-                )}
+                    </li>`;
+                })}
             </ul>
             <span slot="actions" class="spacer"></span>
             <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>

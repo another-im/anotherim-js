@@ -20,6 +20,7 @@ import { veiled } from './hide-sender.js';
 import { hiddenSenders } from '../state/hidden-senders.js';
 import { roomOf } from '../protocol/model.js';
 import { trustOffer } from './trust-sender.js';
+import { deviceNames } from '../state/device-names.js';
 
 /**
  * What every row of a chat's feed is drawn with, worked out once per render
@@ -126,6 +127,7 @@ export function messageRow(
         .message=${shown}
         .transfers=${o.transfers}
         .direct=${o.direct}
+        .directDevice=${store && o.direct?.peer ? deviceNames(store).name(acc, o.direct.peer) : ''}
         ?fileGone=${o.fileGone ?? false}
         ?contactKnown=${o.contactKnown ?? false}
         .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}

@@ -3784,5 +3784,6 @@
   "{what}; click to choose the encryption, right-click for encryption information": "{what}; щёлкните, чтобы выбрать шифрование, щёлкните правой кнопкой для сведений о шифровании",
   "Spoiler: click to show": "Спойлер: щёлкните, чтобы показать",
   "Verified; click to see how": "Проверено; щёлкните, чтобы увидеть как",
-  "Click to load": "Щёлкните, чтобы загрузить"
+  "Click to load": "Щёлкните, чтобы загрузить",
+  "{device} wants to send you a file": "{device} хочет отправить вам файл"
 }

@@ -33,9 +33,11 @@ export interface OmemoDevice {
     /** The key the device claims now when it differs from the one on record (hex); "" when it does not. */
     newFingerprint: string;
     /**
-     * Our own devices only (libtacky's `resource`): the XMPP
-     * resource the device was last seen sending from; "" or absent when
-     * none. Display only, never a trust input.
+     * libtacky's `resource` (our own devices; a peer's too since its
+     * feat/219-device-names): the XMPP resource the device was last seen
+     * sending from, which names it by that resource's client
+     * (state/device-names.ts keyName); "" or absent when none. Display
+     * only, never a trust input.
      */
     resource?: string;
     /** When it was seen sending from `resource`, unix seconds; 0 or absent when never. */

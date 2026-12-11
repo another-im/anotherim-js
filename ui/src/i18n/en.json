@@ -3166,6 +3166,7 @@
   },
   "{day} at {time}": "",
   "{device} loses its keys and gets no new encrypted messages. If still in use, it adds itself back.": "",
+  "{device} wants to send you a file": "",
   "{device} · {trust}": "",
   "{domain} address": "",
   "{domain} has no people directory.": "",

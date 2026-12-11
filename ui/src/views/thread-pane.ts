@@ -17,6 +17,7 @@ import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
+import { deviceNames } from '../state/device-names.js';
 import { threads, type ThreadPane } from '../state/threads.js';
 import { canRetry, react, reactionBar, replyStep, retry } from './chat-actions.js';
 import { veiled } from './hide-sender.js';
@@ -334,6 +335,7 @@ export class AimThreadPane extends LitElement {
                 this.requestUpdate();
             }),
             th.subscribe(() => this.rev++),
+            deviceNames(store).subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
             // A room's eyes: its read points moved, or its details switched them.
             readers(store).subscribe(() => this.rev++),

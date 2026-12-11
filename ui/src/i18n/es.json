@@ -3664,5 +3664,6 @@
   "{what}; click to choose the encryption, right-click for encryption information": "{what}; haz clic para elegir el cifrado, clic derecho para ver la información de cifrado",
   "Spoiler: click to show": "Spoiler: haz clic para mostrar",
   "Verified; click to see how": "Verificado; haz clic para ver cómo",
-  "Click to load": "Haz clic para cargar"
+  "Click to load": "Haz clic para cargar",
+  "{device} wants to send you a file": "{device} quiere enviarte un archivo"
 }

@@ -2095,9 +2095,13 @@ export class AimPreferences extends LitElement {
         ];
     }
 
-    /** A list entry's name: the person's as we know them, else their address; an occupant by the nick they had. */
+    /**
+     * A list entry's name: the person's as we know them, else their address;
+     * an occupant by the nick they had, else "Room member" (their opaque
+     * occupant id, shortened, goes under it: issue #219).
+     */
     #trustedName(acc: string, e: TrustedSender): string {
-        return e.jid ? personNameOf(this.store, acc, e.jid) || shownJid(e.jid) : e.nick || e.occupant_id;
+        return e.jid ? personNameOf(this.store, acc, e.jid) || shownJid(e.jid) : e.nick || t('Room member');
     }
 
     /**
@@ -2111,7 +2115,11 @@ export class AimPreferences extends LitElement {
             trust.list(acc).map((e) => {
                 const who = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
                 const name = this.#trustedName(acc, e);
-                const where = e.jid ? (shownJid(e.jid) === name ? '' : shownJid(e.jid)) : t('In {room}', { room: shortJid(e.room) });
+                const where = e.jid
+                    ? shownJid(e.jid) === name
+                        ? ''
+                        : shownJid(e.jid)
+                    : [t('In {room}', { room: shortJid(e.room) }), e.nick ? '' : e.occupant_id.slice(0, 8)].filter(Boolean).join(' · ');
                 const subtitle = accounts.length > 1 ? [where, shortJid(acc)].filter(Boolean).join(' · ') : where;
                 return actionRow({
                     title: name,

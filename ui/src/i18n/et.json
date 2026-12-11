@@ -3556,5 +3556,6 @@
   "{what}; click to choose the encryption, right-click for encryption information": "{what}; klõpsa krüpteerimise valimiseks, paremklõpsa krüpteerimise teabe jaoks",
   "Spoiler: click to show": "Spoiler: klõpsa nägemiseks",
   "Verified; click to see how": "Kinnitatud; klõpsa, et näha, kuidas",
-  "Click to load": "Laadimiseks klõpsa"
+  "Click to load": "Laadimiseks klõpsa",
+  "{device} wants to send you a file": "{device} soovib sulle faili saata"
 }

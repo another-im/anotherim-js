@@ -5,6 +5,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { isMtproto, isParked, mtproto, mtprotoPeer, secretChatLabel, stateText, ttlLabel, ttlShort } from '../state/mtproto.js';
 import { details } from '../state/details.js';
+import { deviceNames } from '../state/device-names.js';
 import { gateStyles, registerComposerGate } from './composer-gates.js';
 import { below, contribute } from './menus.js';
 import { icon } from './icon.js';
@@ -93,7 +94,8 @@ export class AimE2eBar extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = mtproto(this.store).subscribe(() => this.requestUpdate());
+        const offs = [mtproto(this.store).subscribe(() => this.requestUpdate()), deviceNames(this.store).subscribe(() => this.requestUpdate())];
+        this.#off = () => offs.forEach((off) => off());
     }
 
     override disconnectedCallback() {
@@ -107,7 +109,9 @@ export class AimE2eBar extends LitElement {
         const info = ctl.info(this.acc, this.chat.jid);
         const state = info.state;
         const ready = state === 'ready';
-        const words = stateText(state, this.name, info.owner, info.reason);
+        // The device of ours that owns it, by its client's name (state/device-names.ts).
+        const owner = info.owner ? deviceNames(this.store).name(this.acc, `${this.acc.split('/')[0]}/${info.owner}`) || info.owner : '';
+        const words = stateText(state, this.name, owner, info.reason);
         return html`<div class="bar" role="status" data-state=${state || 'unknown'}>
             <span class="glyph">${kindLock('telegram', 16, '', ready)}</span>
             <span class="what"
