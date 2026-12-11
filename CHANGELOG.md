@@ -6,13 +6,15 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.9.10 — 2026-12-11
+
+Built on libtacky 1.3.10 (2194075a). A patch of the 0.9 line.
 
 - The chat list loads again where old Telegram secret chat messages
   were in the store: reading it failed every time (libtacky's
   `chatlist get`), so after each unlock of the phone the list came back
   chat by chat, as events brought them, and the app retried the read
-  over and over. Fixed in libtacky develop 1a4823ec7.
+  over and over (libtacky 1.3.10).
 - Android: a message that came while the app was in the background
   with its connection up (just woken by a push, or with "Stay
   connected") could show no notification at all: the app had it, so the
@@ -56,6 +58,14 @@ new words: the end-to-end tests find controls by their English labels.
 - "Set all keys…" sets only the keys its question was about. A device
   that appears, or whose key changes, while the question is open keeps
   its own state and waits for its own choice.
+- A room member's menu in the members list has "Profile" first: it opens
+  their card, as their picture over a message does, with the members
+  still under it (issue #215).
+- A mention goes out as the plain nick, which clients without explicit
+  mentions also notice; in the field it shows as a chip that Backspace
+  takes whole. Mentions from older senders read the same, without "@".
+- A web guest opens the room's lobby, never an encrypted channel no
+  member could read it in.
 
 ## 0.9.9 — 2026-12-09
 

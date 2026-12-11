@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.9.10" date="2026-12-11" type="stable">
+      <description>
+        <p>
+          another.im 0.9.10, a patch of 0.9 on libtacky 1.3.10: spoiler
+          messages; readable names for a contact's devices; a question
+          before files go into a room without end-to-end encryption; hide
+          a room member's messages; a room-mate's card from the members;
+          mentions as the plain nick.
+        </p>
+      </description>
+    </release>
     <release version="0.9.9" date="2026-12-09" type="stable">
       <description>
         <p>
