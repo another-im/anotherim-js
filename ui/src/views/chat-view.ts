@@ -4972,7 +4972,7 @@ export class AimChatView extends LitElement {
             ?disabled=${!!out}
             .hold=${hold}
             .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
-            .fileGate=${chat.groupchat ? (n: number) => askPlainRoomFiles(store, this.acc, chat.jid, n) : null}
+            .fileGate=${(n: number) => askPlainRoomFiles(store, this.acc, chat.jid, n)}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -5069,7 +5069,7 @@ export class AimChatView extends LitElement {
         // The chat may have changed under the dialog: the words were this one's.
         if (!way || this.acc !== acc || this.chat?.jid !== jid) return;
         // As a text file, with no file in the tray (the composer asked for
-        // those): asked as a file into a room in the clear is.
+        // those): asked as a file into a chat in the clear is.
         if (way === 'file' && !drafts(store).get(acc, jid).tray.length && !(await askPlainRoomFiles(store, acc, jid, 1))) return;
         if (this.acc !== acc || this.chat?.jid !== jid) return;
         this.#compose(store, jid, detail, way);

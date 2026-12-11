@@ -11,7 +11,7 @@ import { flush } from './fake-transport.js';
 
 /*
  * libtacky issue #79 (the owner, 2026-12-11): with "Encrypt files before
- * sending" on, a file sent into a room without OMEMO goes as an aesgcm://
+ * sending" on, a file sent into a room or a one-to-one chat without OMEMO goes as an aesgcm://
  * url whose key rides in the clear, so the user is asked first, as a
  * forward into such a chat is: Cancel or Send unencrypted.
  */
@@ -71,10 +71,26 @@ describe('askPlainRoomFiles', () => {
         expect(confirm).not.toHaveBeenCalled();
     });
 
-    it('does not ask in a one-to-one chat, even one without OMEMO', async () => {
+    it('asks in a one-to-one chat without OMEMO, and not in one under OMEMO (the owner, 2026-12-11)', async () => {
+        const store = await seeded();
+        const state = vi.spyOn(store.api, 'omemoChatState').mockImplementation(async (_acc, jid) => ({ jid, enabled: false }) as never);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        expect(await askPlainRoomFiles(store, ACC, PAVEL, 1)).toBe(false);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(confirm.mock.calls[0]![0].title).toBe('Send this file unencrypted?');
+        expect(confirm.mock.calls[0]![0].text).toMatch(/is not end-to-end encrypted: the file can be read by the server\.$/);
+        state.mockImplementation(async (_acc, jid) => ({ jid, enabled: true }) as never);
+        expect(await askPlainRoomFiles(store, ACC, PAVEL, 1)).toBe(true);
+        expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask in a secret chat or a gateway contact\'s chat', async () => {
         const store = await seeded();
         omemo(store, false);
         const confirm = vi.spyOn(store.ui, 'confirm');
+        expect(await askPlainRoomFiles(store, ACC, '123+e2e-5@telegram.another.im', 1)).toBe(true);
+        const gw = await import('../src/state/gateway-chat.js');
+        vi.spyOn(gw.gatewayChats(store), 'gatewayFor').mockImplementation(((_a: string, j: string) => (j === PAVEL ? { kind: 'telegram' } : null)) as never);
         expect(await askPlainRoomFiles(store, ACC, PAVEL, 1)).toBe(true);
         expect(confirm).not.toHaveBeenCalled();
     });

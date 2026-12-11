@@ -6,6 +6,13 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- A file, voice or video message sent into a one-to-one chat that is
+  not end-to-end encrypted now asks first, as a room without
+  encryption does since 0.9.10, while "Encrypt files before sending"
+  is on. Secret chats and Telegram chats are not asked.
+
 ## 0.9.10 — 2026-12-11
 
 Built on libtacky 1.3.10 (2194075a). A patch of the 0.9 line.
