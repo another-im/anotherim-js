@@ -359,8 +359,7 @@ export class AimSecretStart extends LitElement {
                 ${t('A secret chat is with one of {name}’s devices and stays on this device. Which device?', { name })}
             </p>
             <ul class="rows">
-                ${this.devices.map(
-                    (full) => {
+                ${this.devices.map((full) => {
                     const name = deviceNames(this.store).name(this.acc, full) || full;
                     const res = resourceOf(full);
                     const note = this.notes[full] || (res && res !== name ? res : '');
@@ -373,8 +372,7 @@ export class AimSecretStart extends LitElement {
                             </span>
                         </button>
                     </li>`;
-                },
-                )}
+                })}
             </ul>
             <span slot="actions" class="spacer"></span>
             <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
