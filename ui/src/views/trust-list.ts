@@ -717,7 +717,7 @@ export class AimTrustList extends LitElement {
         } else if (!(await this.store.ui.confirm({ title, text, confirm: t('Set') }))) {
             return;
         }
-        d.setAllLevel(level, withRefused);
+        d.setAllLevel(level, rows, withRefused);
     }
 
     #row(d: OmemoDevices, row: OmemoDevice) {
