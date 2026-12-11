@@ -349,22 +349,14 @@ class HeadlessSession(
   }
 
   private fun show(args: JSONObject) {
-    val t = now()
     val acc = args.optString("acc")
     val words = seen[seenKey(acc, args.optString("jid"), args.optLong("timestamp"))]
-    val n = PushConnect.notice(args, chats[acc] ?: emptyMap(), PushMutes.rules(ctx, acc), t, words) ?: return
-    // A catch-up can alert several times for one chat: the first rings,
-    // the rest within the window only update it (PushNotices.alerts).
-    val repeat = !PushNotices.alerts(ChatNotices.key(n.key), t)
     // A summary that named no message rang for this chat already: the
     // first notice read for it replaces it quietly.
-    val chat = PushConnect.chatKey(n.key)
-    val announced = chat !in covered && PushConnect.quietOver(PushConnect.pending(ctx), n.key)
-    if (announced) covered.add(chat)
-    ShellNotifications.showMessage(
-      ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat || announced, quietChannel = n.silent,
-      ids = PushNotices.idsOf(args), row = n.row, ts = args.optLong("timestamp") / 1000,
-    )
+    val n = LiveNotices.post(ctx, args, chats[acc] ?: emptyMap(), now(), words) { told ->
+      val chat = PushConnect.chatKey(told.key)
+      (chat !in covered && PushConnect.quietOver(PushConnect.pending(ctx), told.key)).also { if (it) covered.add(chat) }
+    } ?: return
     run.shown.add(PushConnect.chatKey(n.key))
   }
 

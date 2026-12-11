@@ -155,4 +155,53 @@ class DoubleNoticeTest {
     ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
     assertFalse(quiet(chat(bob)!!))
   }
+
+  // -- the live session told by the shell out of sight (LiveNotices) and by the page --
+
+  /** The app's backend emits a `notify <Notify>` for bob's message stamped `sent` with the activity out of sight; the shell tells it. */
+  private fun shellTells(body: String, sent: Long) {
+    CallsShell.get(app)
+    MainActivity.inFront = false
+    NativeFake.appUp = true
+    NativeFake.reply = { _, _, _ -> """{"ok":[{"jid":"bob@x","name":"Bob","groupchat":false}]}""" }
+    val args = org.json.JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("nick", "bob").put("body", body)
+      .put("timestamp", sent * 1000).put("unread", 1).put("id", "m1")
+    NativeCalls.onCallEvent(NativeCalls.NOTIFY, args.toString())
+    LiveNotices.drain()
+  }
+
+  /** The page, running in the background after all, tells the same message through the bridge (MainActivity's notify). */
+  private fun pageTells(body: String, sent: Long) =
+    ShellNotifications.showMessage(app, bob, "Bob", body, "ann@x", "bob@x", unread = 1, ids = listOf("m1"), ts = sent)
+
+  @Test fun theShellsNoticeThenThePagesTellingOfTheSameMessageIsOneNoticeThatRangOnce() {
+    val sent = now - 1_000
+    shellTells("hi", sent)
+    assertEquals(listOf("hi"), texts(chat(bob)!!))
+    assertFalse(quiet(chat(bob)!!))
+    // the page tells it too (its words marked here to see whether it posted)
+    now += 2_000
+    pageTells("hi (page)", sent)
+    assertEquals("not posted again", listOf("hi"), texts(chat(bob)!!))
+    // swiped away, then the page (resumed later) tells it again: not put back
+    Robo.nm.cancelAll()
+    now += 60_000
+    pageTells("hi (page)", sent)
+    assertNull(chat(bob))
+  }
+
+  @Test fun thePagesNoticeThenTheShellsTellingOfTheSameMessageIsOneNoticeThatRangOnce() {
+    val sent = now - 1_000
+    pageTells("hi", sent)
+    assertFalse(quiet(chat(bob)!!))
+    now += 2_000
+    shellTells("hi (shell)", sent)
+    assertEquals("not posted again", listOf("hi"), texts(chat(bob)!!))
+    // swiped away, then the shell tells it (a new process's catch-up, say): not put back
+    Robo.nm.cancelAll()
+    now += 60_000
+    newProcess()
+    shellTells("hi (shell)", sent)
+    assertNull(chat(bob))
+  }
 }

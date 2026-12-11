@@ -60,6 +60,19 @@ pub fn sealed_event(frame: &str) -> Option<&str> {
     module_event(frame, "notify").filter(|(name, _)| *name == "Sealed").map(|(_, object)| object)
 }
 
+/// The name Kotlin hears a full session's `notify <Notify>` by.
+pub const NOTIFY: &str = "notify.Notify";
+
+/// libtacky's `notify <Notify>`, the argument object's JSON: a message of
+/// the app's own full session (the messages open) that alerts, words and
+/// all. The page tells it while it runs; out of sight its WebView is
+/// paused or frozen, or reloaded before it hears it, and the session acked
+/// the message at stream level, so the server pushes nothing either: the
+/// shell tells it (`LiveNotices.kt`), as the headless run does.
+pub fn notify_event(frame: &str) -> Option<&str> {
+    module_event(frame, "notify").filter(|(name, _)| *name == "Notify").map(|(_, object)| object)
+}
+
 /// The name Kotlin hears a `notify <SealedRead>` by.
 pub const SEALED_READ: &str = "notify.SealedRead";
 
@@ -146,6 +159,27 @@ mod tests {
         assert_eq!(sealed_event(r#"["event","notifyx","Sealed",{}]"#), None);
         assert_eq!(sealed_event(r#"["result","t",{}]"#), None);
         assert_eq!(call_event(r#"["event","notify","Incoming",{}]"#), None);
+    }
+
+    #[test]
+    fn a_full_sessions_notice_is_its_object_and_nothing_else_is() {
+        assert_eq!(
+            notify_event(r#"["event","notify","Notify",{"acc":"a@x","jid":"b@x","body":"hi","timestamp":1}]"#),
+            Some(r#"{"acc":"a@x","jid":"b@x","body":"hi","timestamp":1}"#)
+        );
+        assert_eq!(notify_event(r#" [ "event" , "notify" , "Notify" , {} ] "#), Some("{}"));
+        // The call tier's sealed word, a read, another module's Notify, a reply: not one.
+        assert_eq!(notify_event(r#"["event","notify","Sealed",{"acc":"a@x"}]"#), None);
+        assert_eq!(notify_event(r#"["event","notify","SealedRead",{"acc":"a@x"}]"#), None);
+        assert_eq!(notify_event(r#"["event","notify","Notifyx",{}]"#), None);
+        assert_eq!(notify_event(r#"["event","message","Notify",{}]"#), None);
+        assert_eq!(notify_event(r#"["event","notifyx","Notify",{}]"#), None);
+        assert_eq!(notify_event(r#"["event","notify","Notify","not an object"]"#), None);
+        assert_eq!(notify_event(r#"["result","t",{}]"#), None);
+        // and it is none of the others
+        assert_eq!(sealed_event(r#"["event","notify","Notify",{}]"#), None);
+        assert_eq!(read_event(r#"["event","notify","Notify",{}]"#), None);
+        assert_eq!(NOTIFY, "notify.Notify");
     }
 
     #[test]

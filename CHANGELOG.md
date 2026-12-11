@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a message that came while the app was in the background
+  with its connection up (just woken by a push, or with "Stay
+  connected") could show no notification at all: the app had it, so the
+  server sent no push, and the app's page, asleep, never told it. The
+  app now shows it itself, once, as it does when a push connects it.
 - Spoilers (XEP-0382): "Send as spoiler…" in the Send button's menu
   sends a message, with an optional hint, that others see blurred until
   they tap it. Spoilers from other clients show the same way; the chat

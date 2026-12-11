@@ -147,7 +147,12 @@ exemption dialog), and listeners hear only when the answer changed.
   unless something keeps it: a foreground service does, at the price of an
   ongoing notice ("another.im is connected", channel `connection`,
   IMPORTANCE_LOW, silent). The live session's notices keep coming through
-  the bridge as before, since the page is still running.
+  the bridge while the page runs; but in the background the WebView may
+  be paused, frozen or reloaded before it hears a message, so while the
+  activity is out of sight the shell posts each `notify <Notify>` itself
+  from the backend's frame (`LiveNotices.kt`; docs/push.md, "The live
+  session out of sight"), and a telling of the same message by the page
+  neither rings again nor puts back a notice swiped away.
 - **Type `specialUse`** (`FOREGROUND_SERVICE_SPECIAL_USE`, the manifest's
   `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`: "Keeps the XMPP connection open so
   messages arrive without a push distributor"). The two types the rules for

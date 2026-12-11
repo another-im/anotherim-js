@@ -364,6 +364,41 @@ class PushConnectTest {
     assertFalse(PushConnect.callOnly("locked"))
   }
 
+  @Test fun aSecretChatsNoticeShowsNoWordsAndNoDevice() {
+    val secret = PushConnect.chats(
+      JSONArray(
+        """[{"jid":"bob@example.org/phone","name":"Bob","groupchat":false,"kind":"secret","peer":"bob@example.org"},
+            {"jid":"bob+e2e-7@tg.example.org","name":"","groupchat":false,"kind":"mtproto","peer":"Bob T"},
+            {"jid":"team@rooms.example.org?join","name":"Team","groupchat":true}]"""
+      )
+    )
+    // an OTR secret chat's row: "Secret message" under "Secret chat", nothing of the words, the sender or the device
+    val otr = PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org/phone","nick":"bob","body":"the code is 42","message_id":"7"}"""), secret, emptyMap(), t0)!!
+    assertEquals(SealedNotices.SECRET_TITLE, otr.title)
+    assertEquals(SealedNotices.SECRET_BODY, otr.body)
+    assertEquals(SealedNotices.SECRET_BODY, otr.text)
+    assertEquals("", otr.sender)
+    assertEquals("a\u001fbob@example.org/phone", otr.key)
+    // no row (the list refused, or not listed yet) and a JID with a device: the same
+    val unknown = PushConnect.notice(notify("""{"acc":"a","jid":"dan@example.org/laptop","nick":"dan","body":"psst"}"""), emptyMap(), emptyMap(), t0)!!
+    assertEquals(SealedNotices.SECRET_TITLE, unknown.title)
+    assertEquals(SealedNotices.SECRET_BODY, unknown.text)
+    // but a room's private message, its room listed, is told as any message
+    val pm = PushConnect.notice(notify("""{"acc":"a","jid":"team@rooms.example.org/mira","nick":"mira","body":"psst"}"""), secret, emptyMap(), t0)!!
+    assertEquals("psst", pm.text)
+    // a Telegram secret chat: only that a message came, under the chat's name or its contact's
+    val tg = PushConnect.notice(notify("""{"acc":"a","jid":"bob+e2e-7@tg.example.org","nick":"bob","body":"secret words"}"""), secret, emptyMap(), t0)!!
+    assertEquals("Bob T", tg.title)
+    assertEquals(NoticeWords.English.newMessage(), tg.text)
+    assertEquals("", tg.sender)
+    // a quiet one stays quiet (`silent`, or a quiet chat's `quiet`)
+    assertTrue(PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org/phone","body":"x","silent":true}"""), secret, emptyMap(), t0)!!.silent)
+    assertTrue(PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"x","quiet":1}"""), chats, emptyMap(), t0)!!.silent)
+    // and muted, nothing
+    val rules = mapOf("bob@example.org/phone" to PushMutes.Rule("", false))
+    assertNull(PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org/phone","body":"x"}"""), secret, rules, t0))
+  }
+
   @Test fun aStoreBehindThePassphraseAloneHasNoUnlockArguments() {
     // strict passphrase mode: no key kept (DeviceUnlockTest has the rest)
     assertNull(PushConnect.unlock(ctx))

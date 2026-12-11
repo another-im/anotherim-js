@@ -56,12 +56,28 @@ object NativeCalls {
 
   /**
    * Called from Rust on the backend thread with one of call_events::WANTED
-   * and the event's arguments. Posted to the main thread and nothing more:
+   * and the event's arguments. Posted to the main thread (a `<Notify>` to
+   * LiveNotices' worker) and nothing more:
    * the backend's emit callback must not block or re-enter the backend, and
    * answering a call here would do both.
    */
   @JvmStatic
   fun onCallEvent(name: String, json: String) {
+    // The full session's word of a message (native_calls.rs): the page
+    // tells it while it is in front, the shell otherwise (LiveNotices),
+    // on a worker of its own, since it may ask the backend for names.
+    if (name == NOTIFY) {
+      CallsShell.current()?.let { LiveNotices.onNotify(it.app, json) }
+      return
+    }
+    // A chat read: a <Notify> of it still waiting for that worker goes too.
+    if (name == SEALED_READ || name == OWN_READ) {
+      try {
+        val args = JSONObject(json)
+        LiveNotices.onRead(args.optString("acc"), args.optString(if (name == SEALED_READ) "chat" else "jid"), args.optLong("timestamp"))
+      } catch (_: org.json.JSONException) {
+      }
+    }
     Handler(Looper.getMainLooper()).post {
       val shell = CallsShell.current() ?: return@post
       // The call tier's word of a sealed message (native_calls.rs): the
@@ -110,6 +126,9 @@ object NativeCalls {
 
   /** The name a `notify <Sealed>` comes by (call_events.rs SEALED). */
   const val SEALED = "notify.Sealed"
+
+  /** The name a full session's `notify <Notify>` comes by (call_events.rs NOTIFY). */
+  const val NOTIFY = "notify.Notify"
 
   /** The names a chat read elsewhere comes by (call_events.rs SEALED_READ, OWN_READ). */
   const val SEALED_READ = "notify.SealedRead"

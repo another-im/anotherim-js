@@ -245,8 +245,12 @@ object PushConnect {
 
   // -- notices ----------------------------------------------------------------
 
-  /** A chat as `chatlist get` lists it: its name and whether it is a room. */
-  data class Chat(val name: String, val groupchat: Boolean)
+  /**
+   * A chat as `chatlist get` lists it: its name, whether it is a room, its
+   * `kind` (`secret` an OTR secret chat, `mtproto` a Telegram one, "" not
+   * said) and a secret chat's `peer`, the contact's bare JID.
+   */
+  data class Chat(val name: String, val groupchat: Boolean, val kind: String = "", val peer: String = "")
 
   /** `chatlist get`'s answer, by chat JID. */
   fun chats(data: Any?): Map<String, Chat> {
@@ -255,7 +259,7 @@ object PushConnect {
     for (i in 0 until a.length()) {
       val o = a.optJSONObject(i) ?: continue
       val jid = o.optString("jid")
-      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false))
+      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"))
     }
     return out
   }
@@ -279,6 +283,13 @@ object PushConnect {
    * 1:1, else the JID; in a room the sender's nick leads the words. Null
    * when nothing is to be shown. Android's notices follow the activity's
    * rules, so there is no focus test here either.
+   *
+   * A secret chat's notice names neither the message nor its sender:
+   * "Secret message" under "Secret chat", as the page's; so is a chat with
+   * no row in `chats` (not listed yet, or the list refused) whose JID has
+   * a device and no room listed at its bare part ([unknownDevice]): never
+   * a device's full JID and words on a lock screen. A Telegram secret
+   * chat's (`mtproto`) says only that a message came, under the chat's name.
    */
   fun notice(args: JSONObject, chats: Map<String, Chat>, rules: Map<String, PushMutes.Rule>, now: Long, words: String? = null): Notice? {
     val acc = args.optString("acc")
@@ -288,6 +299,19 @@ object PushConnect {
     if (PushMutes.silences(rules, jid, mention, now)) return null
     val nick = args.optString("nick")
     val row = chats[jid]
+    val unread = args.optInt("unread", 0).coerceAtLeast(0)
+    // `quiet`: a quiet chat's alert (libtacky 1.3), shown as a message sent quietly is.
+    val silent = flag(args.opt("silent")) || flag(args.opt("quiet"))
+    val message = args.optString("message_id")
+    if (if (row != null) row.kind == "secret" else unknownDevice(jid, chats)) {
+      val secret = SealedNotices.SECRET_BODY
+      return Notice(PushNotices.keyOf(acc, jid), SealedNotices.SECRET_TITLE, secret, acc, jid, "", secret, unread, silent)
+    }
+    if (row?.kind == "mtproto") {
+      val name = row.name.ifEmpty { row.peer }.ifEmpty { jid }
+      val said = NoticeWords.current.newMessage()
+      return Notice(PushNotices.keyOf(acc, jid), name, said, acc, jid, "", said, unread, silent, message)
+    }
     val room = row?.groupchat ?: jid.endsWith("?join")
     val title = row?.name?.ifEmpty { null } ?: (if (room) "" else nick).ifEmpty { null } ?: jid
     // The body is the message's words or a file's caption: a file sent
@@ -295,10 +319,19 @@ object PushConnect {
     // page's notices do, and nothing known says "Message", never a blank line.
     val body = args.optString("body").ifBlank { words ?: "Message" }
     val sender = if (room) nick else ""
-    val unread = args.optInt("unread", 0).coerceAtLeast(0)
-    val silent = flag(args.opt("silent"))
-    val message = args.optString("message_id")
     return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, message)
+  }
+
+  /**
+   * Whether `jid`, with no row in `chats`, is a contact's device (a secret
+   * chat's row not listed) rather than a room's member: a resource, no
+   * `?join`, and no room listed at its bare part (the page's
+   * `#unknownDevice`, state/notifications.ts).
+   */
+  fun unknownDevice(jid: String, chats: Map<String, Chat>): Boolean {
+    if ('/' !in jid || jid.endsWith("?join")) return false
+    val bare = jid.substringBefore('/').lowercase()
+    return chats.none { (k, c) -> c.groupchat && k.removeSuffix("?join").substringBefore('/').lowercase() == bare }
   }
 
   /**

@@ -196,6 +196,26 @@ the pushes:
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.
+- **The live session out of sight.** The app's own backend may be up
+  with its activity in the background (a push's wake, "Stay connected")
+  while its WebView is paused or frozen, and reloaded at the next unlock
+  before it hears anything: a message that came meanwhile was acked by
+  the session, so the server pushes nothing, and the page never told it.
+  So `native_calls.rs` hands every `notify <Notify>` to Kotlin as well
+  (`notify.Notify`, `call_events::notify_event`), and while the activity
+  is not in front and the backend is the app's own (a headless one's
+  frames are `HeadlessSession`'s) `LiveNotices.kt` posts it as the
+  headless run does
+  (`LiveNotices.post`, shared with `HeadlessSession`): on a worker thread
+  of its own, in arrival order, the chat's name from `chatlist get`
+  (each account's list kept 10 minutes, asked again for a chat not in
+  it; refused, the notice shows under the nick or the address, and the
+  account is not asked again for 30 s), the mute list applied, a secret
+  chat's notice wordless. A page still running tells the same message
+  through the bridge too; `showMessage` knows it by its stamp
+  (`NoticeMarks`) either way round and neither rings twice nor puts back
+  a notice swiped away. A chat read meanwhile (`message <OwnRead>`)
+  withdraws the notice, and drops one still waiting for its name.
 - **Connected by a push.** When a push comes and there is no activity and
   no backend in the process (`PushConnect.canTry`), the summary is not
   shown at once. It is kept (`PushConnect.Pending`, the `push_connect`
@@ -208,7 +228,8 @@ the pushes:
   answers receipts itself. Each `notify <Notify>` becomes a notice with
   the sender and the decrypted text, worded as the page words it
   (`PushConnect.notice`: the chat's name, the nick leading a room's
-  words, our mute list applied as the page's `silences`). It goes under
+  words, our mute list applied as the page's `silences`, a secret
+  chat's, or a device's JID with no row, as "Secret message"). It goes under
   the page's key, so the page later replaces or withdraws that same
   notice. A catch-up burst rings once per chat (`PushNotices.alerts`).
   `message <OwnRead>` withdraws a notice, and an account that connects

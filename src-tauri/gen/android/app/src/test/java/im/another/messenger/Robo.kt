@@ -46,6 +46,8 @@ object Robo {
   fun reset() {
     // A lock or close a test before left on DeviceLock's worker runs now, not into this test.
     DeviceLock.drain()
+    // Likewise a <Notify> left on LiveNotices' worker.
+    LiveNotices.reset()
     NativeFake.reset()
     setStatic(CallsShell::class.java, "instance", null)
     setStatic(MainActivity::class.java, "current", null)
