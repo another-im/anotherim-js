@@ -33,7 +33,7 @@ import './column-divider.js';
  *
  * Compact, with the app's own menu items: as wide as
  * the chat list's column on a desk (300-340px), 85% of a phone (360px at
- * most); rows the settings pages' (`--row-height`, 48px, on a desk as on a
+ * most); rows the settings pages' (`--row-height`, 46px, on a desk as on a
  * phone, theme.css), so the whole drawer still fits a 720px window.
  *
  * Its head is the account in front -- the identity (or the account whose
@@ -167,8 +167,10 @@ export class AimDrawer extends LitElement {
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
+            /* The shade 60% black: under it even a white cover is
+               #666, which white words stand 5.7:1 off (WCAG AA). */
             .head.has-cover {
-                background-image: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)), var(--cover);
+                background-image: linear-gradient(rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.6)), var(--cover);
                 background-size: cover;
                 background-position: center;
                 color: #fff;
@@ -243,6 +245,14 @@ export class AimDrawer extends LitElement {
                 grid-column: 1 / -1;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            /* On a cover the status in white, whatever the presence: its
+               colour (Online's green) stood off the shade 2-3:1; the dot
+               on the picture still tells the presence. */
+            .head.has-cover .names .line,
+            .head.has-cover .names .presence {
+                color: #fff;
             }
 
             .names .chev {

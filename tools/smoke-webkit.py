@@ -5558,7 +5558,7 @@ SCREENS = [
         # Data and storage: Network, then (a browser
         # keeps no cache) Encryption and Backup.
         ('Data and storage is the Media, Transfer and backup cards, then Advanced', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Media,Transfer and backup,Advanced' && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files, .db-encryption')"),
-        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 48); }})()"),
+        ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 46); }})()"),
         # The browser's plaintext store holds Attachments encryption off.
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         # Privacy: the privacy rules, then History.
@@ -6616,7 +6616,7 @@ def account_screens(theme):
             # pencil under them, ▾ at the end; everything in 720px, no scroll.
             ('as wide as the list column (300-340px), the head one compact row: picture, the name with ▾ over the status', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const lw = {LIST}.host.getBoundingClientRect().width; const h = {DRAWER}.querySelector('.head'); const f = h.querySelector('.face').getBoundingClientRect(); const nm = h.querySelector('.names').getBoundingClientRect(); const st = h.querySelector('.names strong').getBoundingClientRect(); const ln = h.querySelector('.names .line').getBoundingClientRect(); return n.width >= 300 && n.width <= Math.max(340, lw + 1) && f.right <= nm.left + 1 && ln.top >= st.bottom - 1 && !!h.querySelector('.names .chev svg'); }})()"),
             ('everything fits a 720px window: no scroll, Settings and the foot in view', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const s = [...n.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Settings').getBoundingClientRect(); const f = n.querySelector('footer').getBoundingClientRect(); return n.scrollHeight <= n.clientHeight + 1 && s.bottom <= innerHeight && f.bottom <= innerHeight + 1; }})()"),
-            ('rows the settings pages\' (--row-height, 48px, as on a phone), the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 48) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
+            ('rows the settings pages\' (--row-height, 46px, on a desk as on a phone), the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 46) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
             ('the foot: another.im and libtacky with their versions, a press opening Settings', f"(() => {{ const f = {DRAWER}.querySelector('footer'); const b = f.querySelector('button.about'); return !!b && b.getAttribute('title') === 'About' && b.textContent.includes('another.im') && b.textContent.includes('libtacky'); }})()"),
             # 0.8's account menus in one list again.
             # Account ›: Disconnect, Log out and Add an account under it; Settings stays last.
@@ -6648,7 +6648,7 @@ def account_screens(theme):
         ], '', None, theme),
         (f'drawer phone {theme}', 360, 760, [
             OPEN_DRAWER,
-            ('the drawer 85% of the phone, the scrim beside it, rows a finger\'s 48px', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const r = {DRAWER}.querySelector('.items button.row').getBoundingClientRect(); return n.left === 0 && Math.abs(n.width - Math.min(360, innerWidth * 0.85)) < 1.5 && r.height >= 42; }})()"),
+            ('the drawer 85% of the phone, the scrim beside it, rows a finger\'s 46px', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const r = {DRAWER}.querySelector('.items button.row').getBoundingClientRect(); return n.left === 0 && Math.abs(n.width - Math.min(360, innerWidth * 0.85)) < 1.5 && r.height >= 42; }})()"),
             f"{DRAWER}.querySelector('nav').scrollTop = 1e6",
             "",
             ('the longer list scrolls inside the drawer down to its last entry', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const last = [...n.querySelectorAll('.items button.row')].at(-1).getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && last.bottom <= n.getBoundingClientRect().bottom + 1; }})()"),
