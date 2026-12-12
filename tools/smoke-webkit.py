@@ -281,9 +281,23 @@ SAMPLES = pathlib.Path(__file__).resolve().parent / 'media-samples'
 SAMPLE_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4'}
 
 
+# A webxdc app's frame in a browser tab (ui/public/xdc-frame.html) gets a
+# policy of its own, as tools/serve.py and the web image's nginx serve it.
+XDC_FRAME_CSP = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
+                 "style-src 'unsafe-inline' data: blob:; img-src data: blob:; media-src data: blob:; font-src data: blob:; "
+                 "connect-src data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; "
+                 "frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-modals")
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(root), **kw)
+
+    def end_headers(self):
+        if self.path.partition('?')[0].endswith('/xdc-frame.html'):
+            self.send_header('Content-Security-Policy', XDC_FRAME_CSP)
+            self.send_header('Referrer-Policy', 'no-referrer')
+        super().end_headers()
 
     def log_message(self, *a):
         pass
@@ -14945,6 +14959,69 @@ def chatlist_menu_screens(theme, sfx):
 
 
 SCREENS += chatlist_menu_screens('night', '') + chatlist_menu_screens('day', ' day')
+
+
+# XEP-0491 apps (docs/webxdc.md): the mock's Counter (`mock webxdc`, its
+# own demo app, three presses filed) in Pavel's chat: the card with the
+# app's icon, name, summary and last line; Open runs it in the chrome, in a
+# dialog here (a browser tab: the app one document written into the
+# sandboxed loader page xdc-frame.html), and the app draws the count its updates make;
+# Save app keeps it for the Media sheet's Apps tab.
+XDC_CARD = f"(() => {{ const r = {ROWS}.find((x) => x.shadowRoot.querySelector('aim-webxdc-card')); return r ? r.shadowRoot.querySelector('aim-webxdc-card').shadowRoot : null; }})()"
+XDC_CHROME = f"{OVERLAYS}.querySelector('aim-apphost-dialog')?.shadowRoot.querySelector('aim-apphost-chrome')"
+XDC_SETUP = [
+    OPEN_PAVEL,
+    "",
+    "anotherim.backend.request('mock', 'webxdc', { jid: 'pavel@another.im' })",
+    "",
+    f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+    "",
+]
+
+
+def webxdc_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    return [
+        (f'webxdc card {theme}{phone}', width, 720, [
+            *XDC_SETUP,
+            ('the app is a card in the chat', f"!!{XDC_CARD}"),
+            ("the card names the app from its manifest, with its icon", f"(() => {{ const c = {XDC_CARD}; const i = c.querySelector('img.app-icon'); return c.querySelector('.title').textContent.trim() === 'Counter' && !!i && i.naturalWidth === 48; }})()"),
+            ("the card says the app's document, summary and last line", f"(() => {{ const c = {XDC_CARD}; return c.querySelector('.doc').textContent.includes('Count: 3') && c.querySelector('.info').textContent.trim() === 'ann counted to 3'; }})()"),
+            ('Open and Save app, nothing running by itself', f"(() => {{ const c = {XDC_CARD}; return !!c.querySelector('button.open:not([disabled])') && !!c.querySelector('button.save') && !{XDC_CHROME}; }})()"),
+            f"{XDC_CARD}.querySelector('.card').scrollIntoView({{ block: 'end' }})",
+        ], '', None, theme),
+        (f'webxdc open {theme}{phone}', width, 720, [
+            *XDC_SETUP,
+            ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
+            f"{XDC_CARD}.querySelector('button.open').click()",
+            "",
+            ('the chrome opens in a dialog: name and sender', f"(() => {{ const c = {XDC_CHROME}; return !!c && c.shadowRoot.querySelector('.name').textContent.trim() === 'Counter' && c.shadowRoot.querySelector('.from').textContent.trim() === 'from Pavel'; }})()"),
+            ("the frame is sandboxed without the page's origin", f"(() => {{ const f = {XDC_CHROME}.shadowRoot.querySelector('iframe'); return !!f && f.getAttribute('sandbox') === 'allow-scripts allow-forms allow-modals' && /xdc-frame\\.html#[0-9a-f]{{32}}$/.test(f.src); }})()"),
+            ("the app ran: webxdc.js asked for the updates", f"{XDC_CHROME}.getAttribute('data-frame') === 'listening'"),
+            ("the app's frame is no window of this origin", f"(() => {{ try {{ return {XDC_CHROME}.shadowRoot.querySelector('iframe').contentDocument === null; }} catch (e) {{ return true; }} }})()"),
+            *([] if phone else [
+                # A real press on the app's +1 (155 px down the frame, in its
+                # middle): the update goes through the chrome to libtacky and
+                # comes back to the card as its line.
+                GtkClick(f"(() => {{ const r = {XDC_CHROME}.shadowRoot.querySelector('iframe').getBoundingClientRect(); return {{ getBoundingClientRect: () => ({{ left: r.left, top: r.top + 145, width: r.width, height: 20 }}) }}; }})()"),
+                ("a press in the app is an update, the card's line says it", f"{XDC_CARD}?.querySelector('.info')?.textContent.trim() === 'ann counted to 4'"),
+            ]),
+        ], '', None, theme),
+        (f'webxdc apps tab {theme}{phone}', width, 720, [
+            *XDC_SETUP,
+            ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.save')"),
+            f"{XDC_CARD}.querySelector('button.save').click()",
+            "",
+            "anotherim.store.ui.open('media', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            "",
+            f"{OVERLAYS}.querySelector('aim-media-sheet').shadowRoot.querySelector('button[data-tab=apps]').click()",
+            "",
+            ('the Apps tab lists the saved app: its icon and name', f"(() => {{ const m = {OVERLAYS}.querySelector('aim-media-sheet').shadowRoot; const b = m.querySelector('.app-grid button.app'); return !!b && b.querySelector('.app-name').textContent.trim() === 'Counter' && b.querySelector('img.app-icon')?.naturalWidth === 48 && !!m.querySelector('button.pick'); }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += webxdc_screens('night') + webxdc_screens('day') + webxdc_screens('night', 380)
 
 
 def _probe_clean(text, name):

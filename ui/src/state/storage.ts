@@ -8,6 +8,8 @@ import { startMark } from '../startup-trace.js';
 import type { RoomMirror } from './room-mirror.js';
 import { forgetLocal } from './local-keys.js';
 import { forgetGifs } from './gif-shelf.js';
+import { forgetApps } from './app-shelf.js';
+import type { AppStore } from './apps.js';
 import type { GifStore } from './gifs.js';
 import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
 import { orAfter } from './or-after.js';
@@ -915,6 +917,12 @@ export class StorageControl extends Observable {
             const saved = this.#store.peekFeature<GifStore>('gifs');
             if (saved) void saved.clear();
             else forgetGifs();
+            // And the saved apps (state/apps.ts), kept the same way.
+            const apps = this.#store.peekFeature<AppStore>('apps');
+            if (apps) void apps.clear();
+            else forgetApps();
+            // And what the apps kept themselves (state/webxdc.ts): the shells' per-instance storage, a tab's stand-in.
+            void import('./webxdc.js').then(({ webxdc }) => webxdc(this.#store).forgetAll());
             this.#slots = null;
             this.#info = null;
             this.#mainFailure = '';

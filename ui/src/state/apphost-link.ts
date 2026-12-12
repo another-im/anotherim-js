@@ -1,0 +1,296 @@
+import { androidShell, androidCallbacks } from './android-shell.js';
+import { XDC_FRAME_PAGE, bundleXdc, isInstance } from '../protocol/webxdc.js';
+import { base64ToBytes } from '../apphost/protocol.js';
+
+/*
+ * The main page's way to an app's chrome (docs/webxdc.md, CONTRACT of
+ * webapps-1212): `open` a chrome for an instance, `send` it JSON strings,
+ * hear its own, `close` it. Three of them:
+ *
+ * - `tauri`: the desktop shell's app window (`apphost_files`,
+ *   `apphost_open`, `apphost_send`, `apphost_close`; events
+ *   `apphost://message` and `apphost://closed` to this window);
+ * - `android`: the Android shell's AppHostActivity (`AndroidShell.appHost*`,
+ *   `window.__anotherAppHostMessage` / `__anotherAppHostClosed`);
+ * - `direct`: a browser tab or the mock: the chrome is a dialog of this
+ *   page (views/apphost-dialog.ts), the app one document (`bundleXdc`)
+ *   the chrome writes into the sandboxed loader page `xdc-frame.html`.
+ */
+
+/** One file of an app as a shell takes it. */
+export interface AppFile {
+    name: string;
+    mime: string;
+    /** Base64. */
+    data: string;
+}
+
+export interface AppHostSpec {
+    /** `instanceId`'s 32 hex digits. */
+    instance: string;
+    kind: 'xdc' | 'web';
+    title: string;
+    files?: AppFile[];
+    /** Kind web: the https page. */
+    url?: string;
+    width?: number;
+    height?: number;
+}
+
+export interface AppHostLink {
+    /** Which host: `direct`'s frame has no origin of its own (storage is stood in for). */
+    readonly kind: 'direct' | 'tauri' | 'android';
+    /** Open a chrome; its label. */
+    open(spec: AppHostSpec): Promise<string>;
+    send(label: string, message: string): void;
+    close(label: string): void;
+    onMessage(label: string, cb: (message: string) => void): () => void;
+    onClosed(label: string, cb: () => void): () => void;
+    /** Bring an open chrome to the front, where the host can. */
+    focus?(label: string): void;
+    /** Forget every app's storage on this device (Start over). */
+    forgetAll?(): Promise<void>;
+}
+
+/** Per-label listeners, shared by every link. */
+class Listeners {
+    #messages = new Map<string, Set<(m: string) => void>>();
+    #closed = new Map<string, Set<() => void>>();
+
+    onMessage(label: string, cb: (m: string) => void): () => void {
+        const set = this.#messages.get(label) ?? new Set();
+        set.add(cb);
+        this.#messages.set(label, set);
+        return () => set.delete(cb);
+    }
+
+    onClosed(label: string, cb: () => void): () => void {
+        const set = this.#closed.get(label) ?? new Set();
+        set.add(cb);
+        this.#closed.set(label, set);
+        return () => set.delete(cb);
+    }
+
+    message(label: string, m: string): void {
+        for (const cb of [...(this.#messages.get(label) ?? [])]) cb(m);
+    }
+
+    closed(label: string): void {
+        const set = this.#closed.get(label);
+        this.#messages.delete(label);
+        this.#closed.delete(label);
+        for (const cb of [...(set ?? [])]) cb();
+    }
+}
+
+/** How much of an app's files go in one `apphost_files` call: a big app is handed over in parts. */
+const FILES_PART = 8 * 1024 * 1024;
+
+/** Files split into parts of at most FILES_PART base64 characters (one file bigger than that is a part alone). */
+export function fileParts(files: AppFile[]): AppFile[][] {
+    const parts: AppFile[][] = [];
+    let part: AppFile[] = [];
+    let size = 0;
+    for (const f of files) {
+        if (part.length && size + f.data.length > FILES_PART) {
+            parts.push(part);
+            part = [];
+            size = 0;
+        }
+        part.push(f);
+        size += f.data.length;
+    }
+    if (part.length) parts.push(part);
+    return parts;
+}
+
+type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+type Listen = (event: string, cb: (e: { payload: unknown }) => void) => Promise<() => void>;
+
+/** The desktop shell's app windows. `load` is for the tests. */
+export function tauriLink(
+    load: () => Promise<{ invoke: Invoke; listen: Listen }> = async () => {
+        const [{ invoke }, { listen }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]);
+        return { invoke: invoke as Invoke, listen: listen as Listen };
+    },
+): AppHostLink {
+    const l = new Listeners();
+    const api = load().then(async (a) => {
+        await a.listen('apphost://message', (e) => {
+            const p = e.payload as { label?: unknown; message?: unknown } | null;
+            if (p && typeof p.label === 'string' && typeof p.message === 'string') l.message(p.label, p.message);
+        });
+        await a.listen('apphost://closed', (e) => {
+            const p = e.payload as { label?: unknown } | null;
+            if (p && typeof p.label === 'string') l.closed(p.label);
+        });
+        return a;
+    });
+    const report = (what: string) => (err: unknown) => console.error(`anotherim: apphost ${what} failed`, err);
+    return {
+        kind: 'tauri',
+        async open(spec) {
+            const { invoke } = await api;
+            for (const files of fileParts(spec.files ?? [])) await invoke('apphost_files', { instance: spec.instance, files });
+            const label = await invoke('apphost_open', {
+                instance: spec.instance,
+                kind: spec.kind,
+                title: spec.title,
+                ...(spec.url ? { url: spec.url } : {}),
+                ...(spec.width ? { width: spec.width } : {}),
+                ...(spec.height ? { height: spec.height } : {}),
+            });
+            if (typeof label !== 'string' || !/^app-\d+$/.test(label)) throw new Error(`the shell answered no app window: ${String(label)}`);
+            return label;
+        },
+        send(label, message) {
+            void api.then(({ invoke }) => invoke('apphost_send', { label, message })).catch(report('send'));
+        },
+        close(label) {
+            void api.then(({ invoke }) => invoke('apphost_close', { label })).catch(report('close'));
+        },
+        // The apps' webview storage (`apphost_forget_all`, main windows only).
+        async forgetAll() {
+            await (await api).invoke('apphost_forget_all');
+        },
+        onMessage: (label, cb) => l.onMessage(label, cb),
+        onClosed: (label, cb) => l.onClosed(label, cb),
+    };
+}
+
+/** What AndroidShell gains for app hosting (CONTRACT: same JSON as the desktop commands). */
+export interface AndroidAppHost {
+    appHostFiles(json: string): void;
+    /** `{"label": …}` or `{"error": …}` as JSON. */
+    appHostOpen(json: string): string;
+    appHostSend(label: string, message: string): void;
+    appHostClose(label: string): void;
+}
+
+/** The Android shell's AppHostActivity. */
+export function androidLink(shell: AndroidAppHost, callbacks: Record<string, unknown> = androidCallbacks() as unknown as Record<string, unknown>): AppHostLink {
+    const l = new Listeners();
+    callbacks.__anotherAppHostMessage = (label: unknown, message: unknown) => {
+        if (typeof label === 'string' && typeof message === 'string') l.message(label, message);
+    };
+    callbacks.__anotherAppHostClosed = (label: unknown) => {
+        if (typeof label === 'string') l.closed(label);
+    };
+    return {
+        kind: 'android',
+        async open(spec) {
+            for (const files of fileParts(spec.files ?? [])) shell.appHostFiles(JSON.stringify({ instance: spec.instance, files }));
+            const answer = shell.appHostOpen(
+                JSON.stringify({ instance: spec.instance, kind: spec.kind, title: spec.title, ...(spec.url ? { url: spec.url } : {}) }),
+            );
+            // `{label}` or `{error}` (AppHosts.kt).
+            let parsed: { label?: unknown; error?: unknown } = {};
+            try {
+                parsed = JSON.parse(answer) as typeof parsed;
+            } catch {
+                parsed = { error: answer };
+            }
+            if (typeof parsed.label !== 'string' || !parsed.label) throw new Error(String(parsed.error ?? 'the shell opened no app'));
+            return parsed.label;
+        },
+        send: (label, message) => shell.appHostSend(label, message),
+        close: (label) => shell.appHostClose(label),
+        onMessage: (label, cb) => l.onMessage(label, cb),
+        onClosed: (label, cb) => l.onClosed(label, cb),
+    };
+}
+
+/** A direct chrome: the dialog draws it, and the two ends meet here. */
+export interface DirectSession {
+    label: string;
+    instance: string;
+    title: string;
+    /** Where the frame loads: the loader page, the instance in its fragment. */
+    frame: string;
+    /** The app as one document, for the loader. */
+    bundle: string;
+    /** The chrome's `receive`, once it is drawn. */
+    toChrome: ((m: string) => void) | null;
+    /** What was sent before the chrome was drawn, handed over once it is (`attach`). */
+    pending: string[];
+    /** The drawn chrome's `receive`: what waited goes first. */
+    attach(receive: (m: string) => void): void;
+    /** What the chrome sent before anything listened, and after. */
+    fromChrome(m: string): void;
+    /** The dialog went (Esc, the scrim, close). */
+    gone(): void;
+    /** Close the dialog: set by its renderer. */
+    closeDialog: (() => void) | null;
+}
+
+const directSessions = new Map<string, DirectSession>();
+
+/** The direct session a dialog draws. */
+export function directSession(label: string): DirectSession | undefined {
+    return directSessions.get(label);
+}
+
+/**
+ * A browser tab's chrome: a dialog of this page (`show(label)` opens it,
+ * views/apphost-dialog.ts draws it), the app one sandboxed document.
+ */
+export function directLink(show: (label: string) => void, base: () => string = () => document.baseURI): AppHostLink {
+    const l = new Listeners();
+    let serial = 0;
+    return {
+        kind: 'direct',
+        async open(spec) {
+            if (spec.kind !== 'xdc' || !isInstance(spec.instance)) throw new Error('only an app of a chat opens here');
+            const files = new Map<string, Uint8Array>();
+            for (const f of spec.files ?? []) files.set(f.name, base64ToBytes(f.data));
+            const api = files.get('webxdc.js');
+            const bundle = bundleXdc(files, api ? new TextDecoder().decode(api) : '');
+            const frame = new URL(`${XDC_FRAME_PAGE}#${spec.instance}`, base()).toString();
+            const label = `direct-${++serial}`;
+            const s: DirectSession = {
+                label,
+                instance: spec.instance,
+                title: spec.title,
+                frame,
+                bundle,
+                toChrome: null,
+                pending: [],
+                attach(receive) {
+                    this.toChrome = receive;
+                    for (const m of this.pending.splice(0)) receive(m);
+                },
+                fromChrome: (m) => l.message(label, m),
+                gone: () => {
+                    if (!directSessions.delete(label)) return;
+                    l.closed(label);
+                },
+                closeDialog: null,
+            };
+            directSessions.set(label, s);
+            show(label);
+            return label;
+        },
+        send(label, message) {
+            const s = directSessions.get(label);
+            if (!s) return;
+            if (s.toChrome) s.toChrome(message);
+            else s.pending.push(message);
+        },
+        close(label) {
+            const s = directSessions.get(label);
+            if (!s) return;
+            s.closeDialog?.();
+            s.gone();
+        },
+        onMessage: (label, cb) => l.onMessage(label, cb),
+        onClosed: (label, cb) => l.onClosed(label, cb),
+    };
+}
+
+/** The link this host has: a shell's app windows where there is one, else the page's dialog. */
+export function platformLink(show: (label: string) => void): AppHostLink {
+    const shell = androidShell() as unknown as Partial<AndroidAppHost> | null;
+    if (shell && typeof shell.appHostOpen === 'function') return androidLink(shell as AndroidAppHost);
+    if ('__TAURI_INTERNALS__' in globalThis) return tauriLink();
+    return directLink(show);
+}

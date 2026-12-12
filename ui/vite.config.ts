@@ -4,6 +4,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { execFileSync, spawn } from 'node:child_process';
 import { extname, join, resolve, sep } from 'node:path';
+import { XDC_FRAME_CSP } from './src/protocol/webxdc.js';
 
 /**
  * The syntax every bundle is built to -- the page's chunks, the worker
@@ -70,6 +71,27 @@ function guestLinks(): Plugin {
                 res.statusCode = 302;
                 res.setHeader('Location', to);
                 res.end();
+            });
+        },
+    };
+}
+
+/**
+ * A webxdc app's frame in a browser tab (public/xdc-frame.html,
+ * docs/webxdc.md): `make dev` serves it with the policy of its own the web
+ * image's nginx and tools/serve.py give it (protocol/webxdc.ts XDC_FRAME_CSP).
+ */
+function xdcFrame(): Plugin {
+    return {
+        name: 'anotherim-xdc-frame',
+        apply: 'serve',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                if ((req.url ?? '').split(/[?#]/, 1)[0]!.endsWith('/xdc-frame.html')) {
+                    res.setHeader('Content-Security-Policy', XDC_FRAME_CSP);
+                    res.setHeader('Referrer-Policy', 'no-referrer');
+                }
+                next();
             });
         },
     };
@@ -573,7 +595,7 @@ export default defineConfig({
         __UI_LIBRARIES__: JSON.stringify(uiLibraries()),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), guestLinks(), mapsBeside()],
+    plugins: [optionalModules(process.env.VITE_MODULES), xdcFrame(), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), guestLinks(), mapsBeside()],
     server: {
         watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
     },
@@ -584,6 +606,15 @@ export default defineConfig({
         // browser never fetch them; mapsBeside() moves them out of the
         // output.
         sourcemap: 'hidden',
+        // Two pages: the app, and the app host's chrome (apphost.html,
+        // src/apphost/), which the shells open in an app's own window and
+        // which shares nothing of the app's code but lit.
+        rollupOptions: {
+            input: {
+                main: resolve(__dirname, 'index.html'),
+                apphost: resolve(__dirname, 'apphost.html'),
+            },
+        },
     },
     // The Tcl-under-Emscripten worker is loaded with
     // `new Worker(url, {type: 'module'})`, so worker chunks must stay ESM.

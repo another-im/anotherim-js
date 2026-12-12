@@ -1,0 +1,101 @@
+# Apps in chats (webxdc)
+
+An app is a `.xdc` file (a zip of web files) sent into a chat with a
+thread of its own (XEP-0491, as Cheogram and Monocles Chat send it).
+Everyone in the chat who opens it runs the same app, and what one does
+reaches the others as updates in that thread. libtacky keeps everything
+of the app: the archive, read only by its bounded zip reader (`webxdc
+describe`, `webxdc file`, `webxdc inspect`), the updates numbered per
+instance, the realtime data. This client draws it and runs it sealed.
+
+## The parts
+
+- **The card** (`ui/src/views/rows/webxdc-card.ts`): the app's icon,
+  name, document and summary and the last update's line. An app not on
+  this device yet shows Download; nothing ever runs by itself. Open runs
+  it; Save app keeps it for the Media sheet's Apps tab.
+- **The controller** (`ui/src/state/webxdc.ts`): reads the app's files
+  out of libtacky (64 MiB and 2000 files at most), adds our own
+  `webxdc.js` and hands them to a chrome; then moves updates, realtime
+  data, "send to chat" and links between the chrome and libtacky. One
+  chrome per instance; opening it again brings it to the front.
+- **The chrome** (`ui/apphost.html`, `ui/src/apphost/`): our header (the
+  app's icon and name, who sent it, a menu with its source code and
+  Close) over one iframe holding the app. It imports lit and nothing of
+  the app: in a window of its own it is all there is. It hears the
+  frame's own window alone, and checks every message (types, sizes) both
+  ways (`apphost/protocol.ts`).
+- **`webxdc.js`** (`ui/src/protocol/webxdc.ts` `webxdcScript`): the
+  spec's API over postMessage to the chrome, made for each instance with
+  `selfAddr` and `selfName` written in, so they are there at once.
+- **The link** (`ui/src/state/apphost-link.ts`): how the main page
+  reaches a chrome. CONTRACT of round webapps-1212.
+
+An instance is the first 32 hex digits of SHA-256 over `account|chat|app
+id`: one origin, and one storage, per app in a chat of an account.
+
+## Sealed, per platform
+
+| | Desktop (Tauri) | Android | Browser tab |
+|---|---|---|---|
+| Chrome | window `app-N` of its own | AppHostActivity, its own WebView | a dialog of the page |
+| App's origin | `webxdc://<instance>.localhost` (Windows `http://webxdc.<instance>.localhost`) | `https://<instance>.xdc.localhost` | none (opaque, sandboxed) |
+| Files | served from memory by the shell | served from memory by the shell | one document, written into `xdc-frame.html` |
+| Storage | the engine's, per instance | the engine's, per instance | `localStorage` stood in for, kept by the page per instance (512 KiB); no IndexedDB |
+| Network | CSP, blackhole proxy, no WebRTC, navigation guard (the shell) | CSP, network loads blocked, FILL500 (the shell) | CSP and sandbox only |
+
+The frame's `sandbox` is `allow-scripts allow-forms allow-modals`,
+with `allow-same-origin` only where the app's origin is its own (the
+shells), never the page's. `allow=""`: no camera, microphone, location.
+
+The app's files get the de-facto webxdc policy (Delta Chat's,
+Cheogram's): its own files, inline code, data and blob URLs, nothing on
+the network, `webrtc 'block'`.
+
+### A browser tab
+
+A tab has no second origin to give the app, and no service worker reaches
+a sandboxed frame. So the app is folded into one document
+(`bundleXdc`: scripts, styles and pictures inlined, `fetch` and
+`XMLHttpRequest` answering the app's own paths), and the chrome writes it
+into `ui/public/xdc-frame.html`, a loader the servers answer with a
+policy of its own (`XDC_FRAME_CSP`: sandboxed, inline code, nothing on
+the network, framed by the site alone): `tools/serve.py`,
+`docker/web-image.nginx.conf`, `make dev` (vite.config.ts) and the WebKit
+smoke say the same. A server that does not send it leaves the loader
+under the site's policy, which refuses inline code: the app then does
+not run. Apps that import ES modules, start workers or keep IndexedDB do
+not work in a tab. This is best effort; a real fix is an app origin of
+its own (`*.xdc.<domain>`).
+
+## What an app may do
+
+- `sendUpdate`: at most 128000 bytes of payload; info 1000, document 200,
+  summary 500 characters (longer words are cut); a burst of 20, then one
+  a second (a runaway loop is cut, the spec asks apps for one per
+  `sendUpdateInterval`, 10 s).
+- `joinRealtimeChannel`: 128000 bytes a message, carried only while
+  joined.
+- `sendToChat`: asked first ("Put it in the message box?"), then the
+  words or the file go into the composer; nothing is sent by itself.
+- `importFiles`: the system's file picker.
+- A link (http, https, mailto, xmpp): the whole address is asked about
+  first, then it opens outside (an xmpp: link in the app itself).
+
+In an OMEMO chat that reads only OMEMO 0.3 libtacky refuses updates
+(`WEBXDC ENCRYPTED`) rather than send them in the clear: the app says so
+in one line. A secret chat (OTR, Telegram's) takes no apps.
+
+## Saved apps
+
+The Media sheet's Apps tab keeps apps as the GIFs tab keeps GIFs
+(`ui/src/state/apps.ts`, `app-shelf.ts`): this installation's IndexedDB,
+one row per `.xdc` keyed by the SHA-256 of its bytes, at most 100 apps
+and 256 MiB, newest first, gone with Start over. Name and icon come from
+libtacky's `webxdc inspect`. Nothing is fetched from anywhere.
+
+## The mock
+
+`mock webxdc {jid?, here?}` puts the mock's own Counter app
+(`ui/src/protocol/mock/webxdc-demo.ts`) in a chat with three presses
+filed; the WebKit smoke's `webxdc …` screens open it.

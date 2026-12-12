@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Apps in chats (XEP-0491 webxdc, the .xdc apps Delta Chat, Cheogram
+  and Monocles Chat send): an app arrives as a card with its icon, name
+  and latest line; Download first, then Open. It runs sealed off from
+  the network and from the rest of another.im: in a window of its own on the desktop
+  and on Android, in a dialog in a browser tab. "App…" in the
+  paperclip's menu sends one; "Save app" on its card keeps it for the
+  new Apps tab of the Media sheet (beside Stickers and GIFs), where
+  "Add from file…" adds one. Needs libtacky 1.3.11.
 - Another device of your account that is online and not confirmed yet
   shows a bar under the chat list's header: "Unconfirmed device on your
   account", Verify and ✕ (away until that device comes online again).

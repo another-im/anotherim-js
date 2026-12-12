@@ -23,6 +23,8 @@ import { styled, styledSpans, styledStyles, type StyledMention } from './styled.
 import './rows/location-card.js';
 import './rows/contact-card.js';
 import './rows/poll-card.js';
+import './rows/webxdc-card.js';
+import { isWebxdc } from '../protocol/webxdc.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
@@ -3247,6 +3249,19 @@ export class AimMessageRow extends LitElement {
         // as `message <Edited>` and autofetch takes it as any other.
         if (!a.url) return this.#waiting(a);
         const tr = this.transfers[a.url];
+        // A XEP-0491 app (a .xdc in its thread): its card, never run by itself.
+        if (!sticker && isWebxdc(this.message, a)) {
+            return html`<aim-webxdc-card
+                .message=${this.message}
+                .attachment=${a}
+                .acc=${this.avatarAcc}
+                .chat=${this.chatJid}
+                .transfer=${tr?.state ?? ''}
+                .loaded=${tr?.loaded ?? 0}
+                .total=${tr?.total || a.size || 0}
+                @want-load=${() => this.#load(a)}
+            ></aim-webxdc-card>`;
+        }
         if (a.type === 'image') return sticker ? this.#sticker(a, tr, sticker) : this.#picture(a, tr);
         if (isAudio(a)) {
             return html`<div class="sound">

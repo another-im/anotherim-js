@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { rememberEmoji } from '../state/emoji-recents.js';
 import { gifs, type SavedGif } from '../state/gifs.js';
+import { apps, type SavedApp } from '../state/apps.js';
 import { errorText } from '../state/observable.js';
 import { askOfflineSend } from '../state/offline-send.js';
 import { registerDialog } from './sheets/registry.js';
@@ -17,9 +18,9 @@ import './sticker-picker.js';
 import './sheet.js';
 import { localGet, localSet } from '../state/local.js';
 
-export type MediaTab = 'emoji' | 'stickers' | 'gifs';
+export type MediaTab = 'emoji' | 'stickers' | 'gifs' | 'apps';
 
-const TABS: readonly MediaTab[] = ['emoji', 'stickers', 'gifs'];
+const TABS: readonly MediaTab[] = ['emoji', 'stickers', 'gifs', 'apps'];
 
 /** This device's last tab, in local storage (one per device, not per account). */
 export const MEDIA_TAB_KEY = 'anotherim.media-tab';
@@ -29,6 +30,9 @@ export function lastMediaTab(): MediaTab {
     const v = localGet(MEDIA_TAB_KEY);
     return (TABS as readonly string[]).includes(v ?? '') ? (v as MediaTab) : 'emoji';
 }
+
+/** What an app file is: a webxdc archive. */
+const APP_ACCEPT = '.xdc,application/webxdc+zip';
 
 /** What a GIF file may be: sent as it is, never converted. */
 const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
@@ -46,6 +50,9 @@ const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
  * (state/gifs.ts), first frames that play while pointed at or pressed (or
  * by themselves, "GIF autoplay"; gif-player.ts): a tap sends one, a right click or a long press offers
  * Send and Remove, and "Pick a file…" sends a .gif, .webm or .mp4 as a GIF.
+ * Apps is the same for the webxdc apps saved here (state/apps.ts): a grid
+ * of icon and name, a tap sends one into the chat as an app, the menu
+ * offers Send and Remove, and "Add from file…" keeps a .xdc.
  * `dismiss` asks the owner to close it (something sent, Esc).
  */
 @customElement('aim-media-sheet')
@@ -193,6 +200,44 @@ export class AimMediaSheet extends LitElement {
             input[type='file'] {
                 display: none;
             }
+
+            .app-grid {
+                grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+                grid-auto-rows: 96px;
+            }
+
+            .app-grid button.app {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                padding: 6px 4px;
+                background: transparent;
+            }
+
+            .app-grid .app-icon {
+                width: 48px;
+                height: 48px;
+                border-radius: 11px;
+                object-fit: cover;
+                display: grid;
+                place-items: center;
+                flex: none;
+            }
+
+            .app-grid .glyph {
+                background: color-mix(in srgb, var(--accent) 16%, transparent);
+                color: var(--accent);
+            }
+
+            .app-name {
+                max-width: 100%;
+                font-size: var(--font-size-small);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
         `,
     ];
 
@@ -210,6 +255,7 @@ export class AimMediaSheet extends LitElement {
         super.connectedCallback();
         this.#off = [
             gifs(this.store).subscribe(() => this.requestUpdate()),
+            apps(this.store).subscribe(() => this.requestUpdate()),
             this.store.settings.subscribe((key) => key === GIF_AUTOPLAY && this.requestUpdate()),
         ];
         void this.store.settings.read(GIF_AUTOPLAY).catch(() => '');
@@ -235,7 +281,7 @@ export class AimMediaSheet extends LitElement {
     }
 
     override render() {
-        const names: Record<MediaTab, string> = { emoji: t('Emoji'), stickers: t('Stickers'), gifs: t('GIFs') };
+        const names: Record<MediaTab, string> = { emoji: t('Emoji'), stickers: t('Stickers'), gifs: t('GIFs'), apps: t('Apps') };
         return html`<div class="bar" role="tablist" aria-label=${t('Media')} @keydown=${groupKeys}>
                 ${TABS.map(
                     (k) => html`<button
@@ -261,10 +307,72 @@ export class AimMediaSheet extends LitElement {
                 return html`<aim-emoji-picker .store=${this.store} @pick=${this.#onEmoji}></aim-emoji-picker>`;
             case 'stickers':
                 return html`<aim-sticker-picker .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-sticker-picker>`;
+            case 'apps':
+                return this.#apps();
             default:
                 return this.#gifs();
         }
     }
+
+    #apps() {
+        const list = apps(this.store).list();
+        return html`<div class="gifs apps">
+            <div class="top">
+                <button class="btn btn--quiet pick" type="button" @click=${this.#chooseApp}>${icon('add', 18)}${t('Add from file…')}</button>
+                <input class="app-file" type="file" accept=${APP_ACCEPT} @change=${this.#pickedApp} />
+            </div>
+            <div class="panel">
+                ${list.length
+                    ? html`<div class="grid app-grid">${list.map((a) => this.#appCell(a))}</div>`
+                    : listEmpty(t('No apps yet. Save one from a chat.'))}
+            </div>
+        </div>`;
+    }
+
+    #appCell(a: SavedApp) {
+        return html`<button
+            class="app"
+            type="button"
+            data-id=${a.id}
+            title=${a.name}
+            @click=${() => void this.#sendApp(a.id)}
+            @contextmenu=${(e: MouseEvent) => {
+                e.preventDefault();
+                this.store.ui.menu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: [
+                        { label: t('Send'), icon: 'send', run: () => void this.#sendApp(a.id) },
+                        { label: t('Remove'), icon: 'trash', danger: true, separator: true, run: () => void apps(this.store).remove(a.id) },
+                    ],
+                });
+            }}
+        >
+            ${a.icon ? html`<img class="app-icon" src=${a.icon} alt="" />` : html`<span class="app-icon glyph">${icon('apps', 28)}</span>`}
+            <span class="app-name">${a.name}</span>
+        </button>`;
+    }
+
+    async #sendApp(id: string) {
+        this.#dismiss();
+        if (!(await askOfflineSend(this.store, this.acc))) return;
+        try {
+            await apps(this.store).sendSaved(this.acc, this.jid, id);
+        } catch (err) {
+            this.store.ui.toast(errorText(err));
+        }
+    }
+
+    #chooseApp = () => {
+        this.renderRoot.querySelector<HTMLInputElement>('input.app-file')?.click();
+    };
+
+    #pickedApp = async (e: Event) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = '';
+        if (file) await apps(this.store).addFile(file);
+    };
 
     #gifs() {
         const list = gifs(this.store).list();

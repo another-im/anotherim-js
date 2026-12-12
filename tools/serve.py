@@ -52,6 +52,19 @@ CSP = (
     "form-action 'self'; "
     "frame-ancestors 'none'"
 )
+# A webxdc app's frame (ui/public/xdc-frame.html, docs/webxdc.md) has a
+# policy of its own in place of CSP: sandboxed, inline code (the app is one
+# document), nothing on the network, framed by this site alone. The same as
+# docker/web-image.nginx.conf's and ui/src/protocol/webxdc.ts's XDC_FRAME_CSP.
+XDC_FRAME_CSP = (
+    "default-src 'none'; "
+    "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
+    "style-src 'unsafe-inline' data: blob:; "
+    "img-src data: blob:; media-src data: blob:; font-src data: blob:; "
+    "connect-src data: blob:; frame-src 'none'; object-src 'none'; "
+    "form-action 'none'; base-uri 'none'; frame-ancestors 'self'; "
+    "sandbox allow-scripts allow-forms allow-modals"
+)
 # ANOTHER_IM_SERVE_CONNECT adds sources to connect-src, for a test rig whose
 # servers a deployment would not have (tools/e2e-web-voice: a loopback SFU
 # on plain ws:); the page's meta must say the same to let them through.
@@ -65,7 +78,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # confusing thing that can happen here: the page looks fine and the
         # backend is last week's.
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", CSP)
+        xdc = self.path.partition("?")[0].partition("#")[0].endswith("/xdc-frame.html")
+        self.send_header("Content-Security-Policy", XDC_FRAME_CSP if xdc else CSP)
+        if xdc:
+            self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
     # Single-page app: the UI has no routes yet, but a 404 on a reload is a

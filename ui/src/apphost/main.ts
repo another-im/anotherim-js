@@ -1,0 +1,85 @@
+import './chrome.js';
+import type { AimApphostChrome } from './chrome.js';
+
+/*
+ * ui/apphost.html's script: the chrome in a window of its own, the desktop
+ * shell's `app-N` window or the Android shell's AppHostActivity. Its query
+ * says `kind`, `label` and (desktop) `frame`; everything else comes from
+ * the main page through the shell:
+ *
+ * - desktop: `apphost_post({message})` up, and the messages down through a
+ *   Channel handed over once by `apphost_attach` (an `app-*` window has no
+ *   event permission at all: `listen` would hear every window's traffic);
+ * - Android: the `AppHostNative` object `addWebMessageListener` put in
+ *   this page alone (`postMessage` up, `onmessage` down).
+ *
+ * No store, no catalogue, no libtacky: this page is the chrome and nothing more.
+ */
+
+interface NativeLink {
+    post(message: string): void;
+    start(receive: (message: string) => void): Promise<void>;
+}
+
+interface AndroidPort {
+    postMessage(message: string): void;
+    onmessage: ((ev: { data: unknown }) => void) | null;
+}
+
+function android(): NativeLink | null {
+    const port = (globalThis as { AppHostNative?: AndroidPort }).AppHostNative;
+    if (!port || typeof port.postMessage !== 'function') return null;
+    return {
+        post: (m) => port.postMessage(m),
+        start: async (receive) => {
+            port.onmessage = (ev) => {
+                if (typeof ev.data === 'string') receive(ev.data);
+            };
+        },
+    };
+}
+
+/**
+ * The desktop shell's per-window secret, in this page's own query: every
+ * call of the chrome carries it, and the frame never learns it (the iframe
+ * sends no referrer).
+ */
+function token(): Record<string, string> {
+    const t = new URLSearchParams(location.search).get('token');
+    return t ? { token: t } : {};
+}
+
+function tauri(): NativeLink | null {
+    if (!('__TAURI_INTERNALS__' in globalThis)) return null;
+    const core = import('@tauri-apps/api/core');
+    return {
+        post: (m) => {
+            void core.then(({ invoke }) => invoke('apphost_post', { message: m, ...token() })).catch((err: unknown) => console.error('apphost: post failed', err));
+        },
+        start: async (receive) => {
+            const { invoke, Channel } = await core;
+            const events = new Channel<string>();
+            events.onmessage = (m) => {
+                if (typeof m === 'string') receive(m);
+            };
+            await invoke('apphost_attach', { events, ...token() });
+        },
+    };
+}
+
+async function boot(): Promise<void> {
+    const q = new URLSearchParams(location.search);
+    const native = android() ?? tauri();
+    const chrome = document.createElement('aim-apphost-chrome') as AimApphostChrome;
+    chrome.frame = q.get('frame') ?? '';
+    if (!native) {
+        document.body.textContent = 'This page is opened by another.im only.';
+        return;
+    }
+    // Down first, so nothing the main page answers to `ready` is missed.
+    await native.start((m) => chrome.receive(m));
+    chrome.link = { post: (m) => native.post(m) };
+    document.body.append(chrome);
+}
+
+void boot();

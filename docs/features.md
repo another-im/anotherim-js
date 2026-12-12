@@ -33,6 +33,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Stickers and sticker packs
 - Media sheet (Emoji, Stickers, GIFs); saved GIFs on this device, any .gif, .webm or .mp4 sent as a GIF
 - GIFs stand still until tapped; "Play GIFs automatically" in Appearance
+- Apps (XEP-0491 webxdc, the .xdc apps of Delta Chat, Cheogram and Monocles): a card in the chat (icon, name, its line), Download first, Open runs it sealed in a window of its own on the desktop and Android or a dialog in a browser tab (docs/webxdc.md); App… in the paperclip's menu sends one; Save app keeps one for the Media sheet's Apps tab, Add from file… there too
 - Message styling (bold, italic, code, quotes)
 
 ## Group chats

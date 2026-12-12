@@ -35,5 +35,6 @@ import './quick-replies.js';
 import './history-sync.js';
 import './verify.js';
 import './sync.js';
+import './webxdc.js';
 
 import 'virtual:optional-mocks';

@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!--
+    A webxdc app's frame in a browser tab (docs/webxdc.md, src/apphost/chrome.ts).
+    Served with a policy of its own (tools/serve.py, docker/web-image.nginx.conf,
+    vite.config.ts): sandboxed, inline code, nothing on the network. The chrome
+    around it hands over the app as one document (protocol/webxdc.ts bundleXdc),
+    which replaces this one under the same policy. Nothing else is ever loaded here.
+-->
+<script>
+    (function () {
+        var done = false;
+        addEventListener('message', function (ev) {
+            if (done || ev.source !== parent) return;
+            var d = ev.data;
+            if (!d || typeof d.xdcDocument !== 'string') return;
+            done = true;
+            document.open();
+            document.write(d.xdcDocument);
+            document.close();
+        });
+        parent.postMessage({ xdcLoader: 'ready' }, '*');
+    })();
+</script>

@@ -1,0 +1,133 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import { keyOf } from '../../protocol/message-key.js';
+import type { Attachment, Message } from '../../protocol/model.js';
+import { t } from '../../i18n/index.js';
+import { appCards, cardKey, type AppCardInfo } from '../../state/webxdc-cards.js';
+import { sharedStyles } from '../shared-styles.js';
+import { icon } from '../icon.js';
+import { shortSize } from '../format.js';
+import { cardEvent, cardStyles } from './card-styles.js';
+import '../apphost-dialog.js';
+
+/**
+ * A XEP-0491 app in a message (docs/webxdc.md): its icon and name, what its
+ * document and summary say, the last update's line, and Open. An app not
+ * here yet offers Download first -- the attachment's own fetch, never
+ * started by the card itself -- and nothing runs until the reader taps
+ * Open. What the card knows comes from `webxdc describe` through
+ * state/webxdc-cards.ts, asked for once the file is here.
+ */
+@customElement('aim-webxdc-card')
+export class AimWebxdcCard extends LitElement {
+    static override styles = [
+        sharedStyles,
+        cardStyles,
+        css`
+            .app-icon {
+                width: 40px;
+                height: 40px;
+                border-radius: 9px;
+                object-fit: cover;
+                flex: none;
+            }
+            .glyph {
+                border-radius: 9px;
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) message: Message | null = null;
+    @property({ attribute: false }) attachment: Attachment | null = null;
+    @property({ type: String }) acc = '';
+    @property({ type: String }) chat = '';
+    /** The attachment's fetch: '' none, `active`, `done`, `failed`. */
+    @property({ type: String }) transfer = '';
+    @property({ type: Number }) loaded = 0;
+    @property({ type: Number }) total = 0;
+
+    #off: (() => void) | null = null;
+
+    override connectedCallback(): void {
+        super.connectedCallback();
+        this.#off = appCards.subscribe((key) => {
+            if (key === this.#key()) this.requestUpdate();
+        });
+    }
+
+    override disconnectedCallback(): void {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+    }
+
+    #key(): string {
+        return cardKey(this.acc, this.chat, this.message?.thread ?? '');
+    }
+
+    /** Whether the app's bytes are on this device. */
+    #here(): boolean {
+        const a = this.attachment;
+        if (this.transfer === 'done') return true;
+        if (a && (a.downloaded === true || a.downloaded === 1)) return true;
+        // Our own app before its url: the file is ours, here.
+        return !!this.message?.is_outgoing && !a?.url;
+    }
+
+    override updated(): void {
+        // Once here, the card asks what the app is (once; the cache keeps it).
+        if (this.#here() && this.message && !appCards.get(this.#key())) cardEvent(this, keyOf(this.message), { action: 'app-describe' });
+    }
+
+    override render() {
+        const m = this.message;
+        const a = this.attachment;
+        if (!m || !a) return nothing;
+        const info: AppCardInfo | undefined = appCards.get(this.#key());
+        const here = this.#here();
+        const name = info?.name || a.name.replace(/\.xdc$/i, '') || t('App');
+        const lines = [info?.document, info?.summary].filter((x): x is string => !!x);
+        const key = keyOf(m);
+        return html`<div class="card">
+                ${info?.icon ? html`<img class="app-icon" src=${info.icon} alt="" />` : html`<span class="glyph">${icon('apps', 22)}</span>`}
+                <div class="what">
+                    <span class="title">${name}</span>
+                    ${lines.length ? html`<span class="line doc">${lines.join(' · ')}</span>` : nothing}
+                    ${info?.info ? html`<span class="line info">${info.info}</span>` : nothing}
+                    ${!here ? html`<span class="line">${t('App')} · ${shortSize(a.size)}</span>` : nothing}
+                    ${info?.error ? html`<span class="line error">${info.error}</span>` : nothing}
+                </div>
+            </div>
+            <div class="actions">
+                ${here
+                    ? html`<button
+                              class="act open"
+                              type="button"
+                              ?disabled=${!!info?.opening || info?.state === 'reading'}
+                              @click=${() => cardEvent(this, key, { action: 'app-open' })}
+                          >
+                              ${icon('playArrow', 14)}${info?.opening ? t('Opening…') : t('Open')}
+                          </button>
+                          <button class="act save" type="button" @click=${() => cardEvent(this, key, { action: 'app-save' })}>
+                              ${icon('bookmark', 14)}${t('Save app')}
+                          </button>`
+                    : this.transfer === 'active'
+                      ? html`<button class="act" type="button" disabled>
+                            ${icon('download', 14)}${this.total ? `${Math.floor((100 * this.loaded) / this.total)} %` : t('Downloading…')}
+                        </button>`
+                      : html`<button
+                            class="act download"
+                            type="button"
+                            @click=${() => this.dispatchEvent(new CustomEvent('want-load', { bubbles: true, composed: true }))}
+                        >
+                            ${icon('download', 14)}${this.transfer === 'failed' ? t('Retry') : t('Download')}
+                        </button>`}
+            </div>`;
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-webxdc-card': AimWebxdcCard;
+    }
+}

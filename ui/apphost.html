@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <!--
+            The app host's chrome (src/apphost/, docs/webxdc.md): our header
+            over one frame with an untrusted app. Its own policy, narrower
+            than the main page's:
+            - frame-src: an app instance's own origin alone -- the desktop
+              shell's webxdc://<id>.localhost (http://webxdc.<id>.localhost on
+              Windows) and the Android shell's https://<id>.xdc.localhost;
+              the chrome itself checks the exact instance.
+            - connect-src ipc: http://ipc.localhost: the desktop shell's IPC
+              for apphost_post / apphost_attach, nothing else.
+            - img-src data:: the app's icon, handed over as a data: URL.
+        -->
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; frame-src webxdc: http://*.localhost https://*.xdc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
+        />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="color-scheme" content="light dark" />
+        <title>App</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                overflow: hidden;
+            }
+            body {
+                display: flex;
+            }
+        </style>
+    </head>
+    <body>
+        <script type="module" src="/src/apphost/main.ts"></script>
+    </body>
+</html>

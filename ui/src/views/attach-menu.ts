@@ -9,6 +9,10 @@ import './sheets/share-contact.js';
 import './sheets/send-location.js';
 import './quick-reply-sheet.js';
 import { pollsAllowed } from './sheets/poll-sheet.js';
+import { apps } from '../state/apps.js';
+import { isSecret } from '../state/secret-chat.js';
+import { gatewayFor } from '../state/gateway-chat.js';
+import { rowIsMegolm } from '../protocol/megolm.js';
 
 /**
  * The paperclip's menu: a click or a tap on the paperclip opens the file picker;
@@ -47,6 +51,36 @@ contribute('attach', 200, ({ acc, chat }, store) => [
         icon: 'poll',
         run: () => store.ui.open('poll', { acc, jid: chat.jid }),
     },
+]);
+
+/**
+ * App…: a .xdc picked here goes as a XEP-0491 app (`webxdc send_app`), its
+ * thread the instance, rather than as a file. Not in a secret chat (text
+ * only), an encrypted Matrix chat, nor a chat behind a gateway, where
+ * nothing would run it.
+ */
+contribute('attach', 250, ({ acc, chat }, store) => [
+    rich(chat) &&
+        !isSecret(chat) &&
+        !rowIsMegolm(chat) &&
+        !gatewayFor(store, acc, chat.jid) &&
+        !!store.backend.files && {
+            label: t('App…'),
+            icon: 'apps',
+            run: () => {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = '.xdc,application/webxdc+zip';
+                input.style.display = 'none';
+                input.addEventListener('change', () => {
+                    const file = input.files?.[0];
+                    input.remove();
+                    if (file) void apps(store).sendFile(acc, chat.jid, file);
+                });
+                document.body.append(input);
+                input.click();
+            },
+        },
 ]);
 
 /** Open the attach menu for `chat` at `at` (the paperclip's top left). */

@@ -26,6 +26,13 @@ export const extraIcons = {
         ['path', { d: 'M8 11a2 2 0 0 1 4 0v5' }],
         ['path', { d: 'M12 11a2 2 0 0 1 4 0v5' }],
     ],
+    /* Lucide's `layout-grid`: an app (a webxdc app's card, the Media sheet's Apps tab). */
+    apps: [
+        ['rect', { x: '3', y: '3', width: '7', height: '7', rx: '1' }],
+        ['rect', { x: '14', y: '3', width: '7', height: '7', rx: '1' }],
+        ['rect', { x: '14', y: '14', width: '7', height: '7', rx: '1' }],
+        ['rect', { x: '3', y: '14', width: '7', height: '7', rx: '1' }],
+    ],
     paperclip: [['path', { d: 'M17 8v8a5 5 0 0 1-10 0V6.5a3.5 3.5 0 0 1 7 0V16a2 2 0 0 1-4 0V8' }]],
     /* Lucide's `timer`, the self-destruct timer of a Telegram secret chat. */
     timer: [

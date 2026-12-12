@@ -46,7 +46,7 @@ describe('the attach menu', () => {
         const menu = store.ui.state.menu!;
         expect(menu).toMatchObject({ x: 40, y: 300 });
         const item = (label: string) => menu.items.find((i) => i.label === label)!;
-        expect(menu.items.map((i) => i.label)).toEqual(['File', 'Location', 'Contact', 'Poll', 'Quick replies']);
+        expect(menu.items.map((i) => i.label)).toEqual(['File', 'Location', 'Contact', 'Poll', 'App…', 'Quick replies']);
         expect(picked).not.toHaveBeenCalled();
 
         item('File').run();
@@ -70,8 +70,8 @@ describe('the attach menu', () => {
             openAttachMenu(store, acc, chat, { x: 0, y: 0 }, () => undefined);
             return store.ui.state.menu!.items.map((i) => i.label);
         };
-        expect(labels(room)).toEqual(['File', 'Contact', 'Poll']);
-        expect(labels({ ...room, jid: `${ROOM}/pavel`, groupchat: false, pm: true })).toEqual(['File', 'Contact', 'Quick replies']);
+        expect(labels(room)).toEqual(['File', 'Contact', 'Poll', 'App…']);
+        expect(labels({ ...room, jid: `${ROOM}/pavel`, groupchat: false, pm: true })).toEqual(['File', 'Contact', 'App…', 'Quick replies']);
         // Once the server's gateways are known, a gateway's chat has no Poll.
         await gatewayOf(store, acc, TELEGRAM_PEER);
         expect(labels(tg)).toEqual(['File', 'Contact', 'Quick replies']);

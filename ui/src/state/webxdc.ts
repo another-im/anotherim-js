@@ -1,0 +1,514 @@
+import { t } from '../i18n/index.js';
+import type { JsonValue } from '../protocol/frames.js';
+import type { Attachment, Message } from '../protocol/model.js';
+import { writeFile } from '../protocol/transport.js';
+import { MAX_APP_BYTES, MAX_APP_FILES, MAX_STORAGE, chatKey, instanceId, mimeOf, webxdcScript } from '../protocol/webxdc.js';
+import { webxdcDescribe, webxdcFile, type ArchiveSource, type WebxdcApp } from '../protocol/webxdc-api.js';
+import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type UpdateIn } from '../apphost/protocol.js';
+import { platformLink, type AppFile, type AppHostLink } from './apphost-link.js';
+import { appCards, cardKey } from './webxdc-cards.js';
+import { askToOpen, platformOpener } from './links.js';
+import { drafts } from './drafts.js';
+import { errorText } from './observable.js';
+import type { Store } from './store.js';
+
+/*
+ * XEP-0491 WebXDC apps, the main page's half (docs/webxdc.md): what the
+ * cards show, opening an app in its chrome (a window of its own in the
+ * shells, a dialog in a browser tab), and the traffic between the chrome
+ * and libtacky's `webxdc` module.
+ *
+ * libtacky keeps everything that is the app's: its archive (read by its
+ * bounded zip reader through `describe` and `file`), its updates numbered
+ * per instance, the realtime data. This file moves them: an update the
+ * app sends becomes `webxdc send_update`, one that is filed (`<Update>`)
+ * is fetched and handed down, realtime data both ways while the app has
+ * joined its channel. Nothing here runs app code.
+ */
+
+/** A running app: one chrome per instance. */
+interface Session {
+    label: string;
+    instance: string;
+    acc: string;
+    chat: string;
+    appId: string;
+    app: WebxdcApp;
+    icon: string;
+    sender: string;
+    /** Sent by this account. */
+    own: boolean;
+    /** The last serial handed down; the next fetch asks after it. */
+    sent: number;
+    listening: boolean;
+    joined: boolean;
+    /** One fetch at a time, in order. */
+    pumping: Promise<void>;
+    /** The update allowance (`Bucket`). */
+    bucket: Bucket;
+    off: Array<() => void>;
+}
+
+/**
+ * How fast an app may send: a burst of `size`, then one every `everyMs`.
+ * The spec asks apps for one per `sendUpdateInterval`; this only stops a
+ * runaway loop flooding the chat.
+ */
+export class Bucket {
+    #tokens: number;
+    #at: number;
+    constructor(
+        readonly size = 20,
+        readonly everyMs = 1000,
+        private now: () => number = Date.now,
+    ) {
+        this.#tokens = size;
+        this.#at = now();
+    }
+
+    take(): boolean {
+        const now = this.now();
+        this.#tokens = Math.min(this.size, this.#tokens + (now - this.#at) / this.everyMs);
+        this.#at = now;
+        if (this.#tokens < 1) return false;
+        this.#tokens -= 1;
+        return true;
+    }
+}
+
+/** libtacky's refusal of an update in a chat it cannot seal it in, in the reader's words; else the backend's. */
+export function refusalText(err: unknown): string {
+    const text = errorText(err);
+    if (/WEBXDC ENCRYPTED/.test(text)) return t('Apps cannot run in this encrypted chat.');
+    if (/SECRET|OTR|MTPROTO/.test(text)) return t('A secret chat carries text only.');
+    return text;
+}
+
+/** The main page's colours, for a chrome in a window of its own. */
+const THEME_VARS = ['--background', '--surface', '--text-primary', '--text-dim', '--accent', '--hairline', '--menu-hover', '--font'];
+
+function themeOf(doc: Document | undefined): Record<string, string> {
+    const out: Record<string, string> = {};
+    if (!doc?.documentElement || typeof getComputedStyle !== 'function') return out;
+    const css = getComputedStyle(doc.documentElement);
+    const map: Record<string, string> = {
+        '--background': '--bg',
+        '--surface': '--card',
+        '--text-primary': '--fg',
+        '--text-dim': '--dim',
+        '--accent': '--accent',
+        '--hairline': '--line',
+        '--menu-hover': '--hover',
+        '--font': '--font',
+    };
+    for (const v of THEME_VARS) {
+        const value = css.getPropertyValue(v).trim();
+        if (value) out[map[v]!] = value;
+    }
+    return out;
+}
+
+export class WebxdcHost {
+    #store: Store;
+    #link: AppHostLink;
+    #sessions = new Map<string, Session>();
+    /** Where libtacky reads an archive it does not hold (a browser tab's attachments), by url. */
+    #sources = new Map<string, Promise<ArchiveSource>>();
+
+    constructor(store: Store, link?: AppHostLink) {
+        this.#store = store;
+        this.#link = link ?? platformLink((label) => store.ui.open('apphost', { label }));
+        store.backend.on('webxdc', 'Update', (args) => this.#onUpdate(args));
+        store.backend.on('webxdc', 'Realtime', (args) => this.#onRealtime(args));
+    }
+
+    /** The open sessions' count, for the tests. */
+    get running(): number {
+        return this.#sessions.size;
+    }
+
+    /**
+     * Where libtacky finds the archive: its own copy (the shells, where it
+     * downloads), else the page's (a browser tab), put into the backend's
+     * files when it has them, else handed over whole.
+     */
+    #source(a: Attachment): Promise<ArchiveSource> {
+        if (!this.#store.backend.browser) return Promise.resolve({});
+        let p = this.#sources.get(a.url);
+        if (!p) {
+            p = (async (): Promise<ArchiveSource> => {
+                const bytes = await this.#store.attachmentBytes(a.url);
+                const files = this.#store.backend.files;
+                if (files) return { path: await writeFile(files, 'xfer', a.name || 'app.xdc', new Blob([bytes as BlobPart])) };
+                return { data: bytesToBase64(bytes) };
+            })();
+            p.catch(() => this.#sources.delete(a.url));
+            this.#sources.set(a.url, p);
+        }
+        return p;
+    }
+
+    /** What a card shows: read once, again when the instance gets an update. */
+    async describe(acc: string, chat: string, m: Message, a: Attachment, again = false): Promise<void> {
+        const appId = m.thread ?? '';
+        if (!appId) return;
+        const key = cardKey(acc, chat, appId);
+        const had = appCards.get(key);
+        if (had && !again && had.state !== 'failed') return;
+        if (!had) appCards.patch(key, { state: 'reading', name: '', error: '' });
+        try {
+            const src = await this.#source(a);
+            const app = await webxdcDescribe(this.#store.backend, acc, chat, appId, src);
+            const info = await this.#lastInfo(acc, chat, appId, Number(app.max_serial) || 0);
+            appCards.patch(key, {
+                state: 'ready',
+                name: app.name || a.name.replace(/\.xdc$/i, ''),
+                icon: iconUrl(app),
+                source: /^https?:\/\//i.test(app.source_code_url ?? '') ? app.source_code_url : '',
+                document: app.document ?? '',
+                summary: app.summary ?? '',
+                info,
+                error: '',
+            });
+        } catch (err) {
+            appCards.patch(key, { state: 'failed', error: errorText(err) });
+        }
+    }
+
+    /** The newest info line among an instance's last updates. */
+    async #lastInfo(acc: string, chat: string, appId: string, max: number): Promise<string> {
+        if (!max) return '';
+        try {
+            const list = await this.#store.api.wire.webxdc.updates({ acc, jid: chat, app_id: appId, since: Math.max(0, max - 20) });
+            for (const u of [...(list ?? [])].reverse()) if (u.info) return u.info;
+        } catch {
+            // The card does without.
+        }
+        return '';
+    }
+
+    /**
+     * Run an app: describe it, read its files out of libtacky, hand them
+     * with our `webxdc.js` to a chrome, and keep the chrome's traffic going.
+     * An instance already open is brought to the front instead.
+     */
+    async open(acc: string, chat: string, m: Message, a: Attachment): Promise<void> {
+        const appId = m.thread ?? '';
+        if (!appId) return;
+        const instance = await instanceId(acc, chat, appId);
+        const running = this.#sessions.get(instance);
+        if (running) {
+            this.#link.focus?.(running.label);
+            return;
+        }
+        const key = cardKey(acc, chat, appId);
+        if (appCards.get(key)?.opening) return;
+        appCards.patch(key, { opening: true, error: '' });
+        try {
+            const src = await this.#source(a);
+            const app = await webxdcDescribe(this.#store.backend, acc, chat, appId, src);
+            const entries = (app.files ?? []).filter((f) => f && typeof f.name === 'string' && f.name !== 'webxdc.js');
+            const total = entries.reduce((n, f) => n + (Number(f.size) || 0), 0);
+            if (entries.length > MAX_APP_FILES || total > MAX_APP_BYTES) throw new Error(t('This app is too large to open.'));
+            if (!entries.some((f) => f.name === 'index.html')) throw new Error(t('This app has no start page.'));
+            const files: AppFile[] = [];
+            for (const f of entries) {
+                files.push({ name: f.name, mime: mimeOf(f.name), data: await webxdcFile(this.#store.backend, acc, chat, appId, f.name, src) });
+            }
+            const direct = this.#link.kind === 'direct';
+            const script = webxdcScript({
+                selfAddr: app.self_addr ?? '',
+                selfName: app.self_name ?? '',
+                isAppSender: !!m.is_outgoing,
+                ...(direct ? { storage: this.#storage(instance) } : {}),
+            });
+            files.push({ name: 'webxdc.js', mime: 'text/javascript', data: bytesToBase64(new TextEncoder().encode(script)) });
+            const name = app.name || a.name.replace(/\.xdc$/i, '');
+            const label = await this.#link.open({ instance, kind: 'xdc', title: name, files });
+            const s: Session = {
+                label,
+                instance,
+                acc,
+                chat,
+                appId,
+                app: { ...app, name },
+                icon: iconUrl(app),
+                sender: this.#senderOf(acc, chat, m),
+                own: !!m.is_outgoing,
+                sent: 0,
+                listening: false,
+                joined: false,
+                pumping: Promise.resolve(),
+                bucket: new Bucket(),
+                off: [],
+            };
+            s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
+            s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
+            this.#sessions.set(instance, s);
+        } catch (err) {
+            const why = errorText(err);
+            appCards.patch(key, { error: why });
+            this.#store.ui.toast(t('Could not open the app: {why}', { why }), 5000);
+        } finally {
+            appCards.patch(key, { opening: false });
+        }
+    }
+
+    /** Close every app. */
+    closeAll(): void {
+        for (const s of [...this.#sessions.values()]) this.#link.close(s.label);
+    }
+
+    /**
+     * Start over: every app closed, and what apps kept on this device gone --
+     * the shell's per-instance storage, and a browser tab's stand-in.
+     */
+    async forgetAll(): Promise<void> {
+        this.closeAll();
+        forgetTabStorage();
+        await this.#link.forgetAll?.().catch((err: unknown) => console.warn('anotherim: the apps’ storage was not forgotten', errorText(err)));
+    }
+
+    #senderOf(acc: string, chat: string, m: Message): string {
+        if (m.nick) return m.nick;
+        const row = this.#store.state.chats.find((c) => c.acc === acc && chatKey(c.jid) === chatKey(chat));
+        return row?.name || (m.from_jid ?? '').split('/')[0] || chat;
+    }
+
+    #storageKey(instance: string): string {
+        return `anotherim.xdc.${instance}`;
+    }
+
+    #storage(instance: string): Record<string, string> {
+        try {
+            const v = JSON.parse(localStorage.getItem(this.#storageKey(instance)) ?? '{}') as unknown;
+            if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+            return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => typeof x === 'string')) as Record<string, string>;
+        } catch {
+            return {};
+        }
+    }
+
+    #send(s: Session, m: ToChrome): void {
+        this.#link.send(s.label, JSON.stringify(m));
+    }
+
+    #labels(s: Session): ChromeLabels {
+        return {
+            close: t('Close'),
+            menu: t('Menu'),
+            source: t('Source code'),
+            from: s.own ? t('Sent by you') : t('from {name}', { name: s.sender }),
+            failed: t('The app could not be loaded.'),
+        };
+    }
+
+    #fromChrome(s: Session, text: string): void {
+        const m = readToMain(text);
+        if (!m || this.#sessions.get(s.instance) !== s) return;
+        const { acc, chat, appId } = s;
+        switch (m.t) {
+            case 'ready':
+                this.#send(s, {
+                    t: 'init',
+                    name: s.app.name,
+                    icon: s.icon,
+                    sender: s.sender,
+                    source: /^https?:\/\//i.test(s.app.source_code_url ?? '') ? s.app.source_code_url : '',
+                    labels: this.#labels(s),
+                    ...(this.#link.kind === 'android' ? { frame: `https://${s.instance}.xdc.localhost/index.html` } : {}),
+                    theme: themeOf(typeof document === 'undefined' ? undefined : document),
+                });
+                return;
+            case 'listen':
+                s.listening = true;
+                s.sent = m.serial;
+                this.#pump(s, true);
+                return;
+            case 'update': {
+                if (!s.bucket.take()) {
+                    console.warn('anotherim: an app sends updates too fast; one was dropped', s.app.name);
+                    return;
+                }
+                const args = {
+                    acc,
+                    jid: chat,
+                    app_id: appId,
+                    payload: m.payload,
+                    ...(m.info ? { info: m.info } : {}),
+                    ...(m.document ? { document: m.document } : {}),
+                    ...(m.summary ? { summary: m.summary } : {}),
+                };
+                this.#store.api.wire.webxdc.send_update(args).catch((err: unknown) => this.#store.ui.toast(refusalText(err), 5000));
+                return;
+            }
+            case 'realtime-join':
+                s.joined = true;
+                return;
+            case 'realtime-leave':
+                s.joined = false;
+                return;
+            case 'realtime':
+                if (!s.joined) return;
+                this.#store.api.wire.webxdc.send_realtime({ acc, jid: chat, app_id: appId, data: m.data }).catch((err: unknown) => console.warn('anotherim: realtime data not sent', errorText(err)));
+                return;
+            case 'send-to-chat':
+                void this.#toChat(s, m.id, m.text, m.name, m.base64);
+                return;
+            case 'link':
+                void this.#openLink(m.url);
+                return;
+            case 'storage':
+                try {
+                    const json = JSON.stringify(m.data);
+                    if (json.length <= MAX_STORAGE) localStorage.setItem(this.#storageKey(s.instance), json);
+                } catch {
+                    // No room: the app's storage lives for the run.
+                }
+                return;
+            case 'close':
+                this.#link.close(s.label);
+                this.#ended(s);
+                return;
+        }
+    }
+
+    /** The updates after the last one handed down, fetched and handed down in order. */
+    #pump(s: Session, backlog: boolean): void {
+        s.pumping = s.pumping.then(async () => {
+            if (this.#sessions.get(s.instance) !== s || !s.listening) return;
+            let list: Array<{ serial: number; payload: string; info: string; document: string; summary: string }> = [];
+            try {
+                list = (await this.#store.api.wire.webxdc.updates({ acc: s.acc, jid: s.chat, app_id: s.appId, since: s.sent })) ?? [];
+            } catch (err) {
+                console.warn('anotherim: the app updates could not be read', errorText(err));
+            }
+            list = [...list].filter((u) => u.serial > s.sent).sort((x, y) => x.serial - y.serial);
+            const max = list.length ? list[list.length - 1]!.serial : s.sent;
+            const out: UpdateIn[] = list.map((u) => ({
+                serial: u.serial,
+                max_serial: max,
+                payload: u.payload ?? '',
+                info: u.info ?? '',
+                document: u.document ?? '',
+                summary: u.summary ?? '',
+            }));
+            s.sent = max;
+            if (out.length || backlog) this.#send(s, { t: 'updates', list: out, backlog });
+        });
+    }
+
+    async #toChat(s: Session, id: number, text: string, name: string, base64: string): Promise<void> {
+        const ok = await this.#store.ui.confirm({
+            title: t('Put it in the message box?'),
+            text: name
+                ? t('{app} wants to put {name} into the message box.', { app: s.app.name, name })
+                : t('{app} wants to put text into the message box.', { app: s.app.name }),
+            confirm: t('Put'),
+        });
+        if (ok) {
+            if (text) drafts(this.#store).setText(s.acc, s.chat, text);
+            if (name && base64) {
+                const bin = atob(base64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                drafts(this.#store).attach(s.acc, s.chat, [new File([bytes], name)]);
+            }
+        }
+        if (this.#sessions.get(s.instance) === s) this.#send(s, { t: 'sent', id, ok, ...(ok ? {} : { error: 'declined' }) });
+    }
+
+    /** A link out of an app: the whole address asked about, then the system's opener; an xmpp: one is the app's own deep link. */
+    async #openLink(url: string): Promise<void> {
+        if (!(await askToOpen(this.#store, url))) return;
+        if (/^xmpp:/i.test(url)) {
+            // The page's link guard (boot.ts installLinkGuard) takes an xmpp:
+            // anchor's click to the chat, as a message's link goes.
+            const a = document.createElement('a');
+            a.href = url;
+            document.body.append(a);
+            a.click();
+            a.remove();
+            return;
+        }
+        await platformOpener()(url);
+    }
+
+    #ended(s: Session): void {
+        if (this.#sessions.get(s.instance) !== s) return;
+        this.#sessions.delete(s.instance);
+        for (const off of s.off) off();
+    }
+
+    #matching(args: Record<string, JsonValue>): Session[] {
+        const acc = String(args.acc ?? '');
+        const jid = chatKey(String(args.jid ?? ''));
+        const appId = String(args.app_id ?? '');
+        return [...this.#sessions.values()].filter((s) => s.acc === acc && chatKey(s.chat) === jid && s.appId === appId);
+    }
+
+    #refresh = new Map<string, ReturnType<typeof setTimeout>>();
+
+    #onUpdate(args: Record<string, JsonValue>): void {
+        for (const s of this.#matching(args)) this.#pump(s, false);
+        // A card on screen reads its line again, once the burst is over.
+        const acc = String(args.acc ?? '');
+        const chat = String(args.jid ?? '');
+        const appId = String(args.app_id ?? '');
+        const key = cardKey(acc, chat, appId);
+        if (appCards.get(key)?.state !== 'ready') return;
+        clearTimeout(this.#refresh.get(key));
+        this.#refresh.set(
+            key,
+            setTimeout(() => {
+                this.#refresh.delete(key);
+                void this.#refreshCard(acc, chat, appId);
+            }, 300),
+        );
+    }
+
+    async #refreshCard(acc: string, chat: string, appId: string): Promise<void> {
+        const key = cardKey(acc, chat, appId);
+        try {
+            const list = (await this.#store.api.wire.webxdc.updates({ acc, jid: chat, app_id: appId, since: 0 })) ?? [];
+            let doc = '';
+            let summary = '';
+            let info = '';
+            for (const u of list) {
+                if (u.document) doc = u.document;
+                if (u.summary) summary = u.summary;
+                if (u.info) info = u.info;
+            }
+            const old = appCards.get(key);
+            appCards.patch(key, { document: doc || old?.document || '', summary: summary || old?.summary || '', info: info || old?.info || '' });
+        } catch {
+            // The card keeps what it had.
+        }
+    }
+
+    #onRealtime(args: Record<string, JsonValue>): void {
+        const data = typeof args.data === 'string' ? args.data : '';
+        if (!data) return;
+        for (const s of this.#matching(args)) if (s.joined) this.#send(s, { t: 'realtime', data });
+    }
+}
+
+/** A browser tab's app storage (`anotherim.xdc.<instance>`), all of it. */
+export function forgetTabStorage(): void {
+    try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith('anotherim.xdc.')) localStorage.removeItem(k);
+    } catch {
+        // No storage here: nothing kept.
+    }
+}
+
+/** The icon as a data: URL, '' for none or one of a type an <img> should not get. */
+export function iconUrl(app: Pick<WebxdcApp, 'icon' | 'icon_mime'>): string {
+    const mime = String(app.icon_mime ?? '').toLowerCase();
+    if (!app.icon || !/^image\/(png|jpeg|webp|gif)$/.test(mime) || !/^[A-Za-z0-9+/=]+$/.test(app.icon)) return '';
+    return `data:${mime};base64,${app.icon}`;
+}
+
+export function webxdc(store: Store): WebxdcHost {
+    return store.feature('webxdc', (s) => new WebxdcHost(s));
+}

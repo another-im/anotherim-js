@@ -1,8 +1,11 @@
 import { t } from '../i18n/index.js';
-import { chatAcc, type ChatEntry, type Message } from '../protocol/model.js';
+import { chatAcc, messageAttachments, type ChatEntry, type Message } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
+import { isWebxdc } from '../protocol/webxdc.js';
+import { webxdc } from './webxdc.js';
+import { apps } from './apps.js';
 
 /**
  * What the cards a message can be (a place, a shared
@@ -17,7 +20,10 @@ export type CardAction =
     | { action: 'poll-results' }
     | { action: 'open-chat'; jid: string; name?: string }
     | { action: 'add-contact'; text: string }
-    | { action: 'copy'; text: string };
+    | { action: 'copy'; text: string }
+    | { action: 'app-open' }
+    | { action: 'app-describe' }
+    | { action: 'app-save' };
 
 /** Carry out a card's action for the row `m` of chat `chat`. */
 export async function cardAction(store: Store, acc: string, chat: string, m: Message, a: CardAction): Promise<void> {
@@ -72,6 +78,17 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
         case 'copy':
             await store.ui.copy(a.text);
             return;
+        case 'app-open':
+        case 'app-describe':
+        case 'app-save': {
+            // A XEP-0491 app's card (views/rows/webxdc-card.ts).
+            const att = messageAttachments(m).find((x) => isWebxdc(m, x));
+            if (!att) return;
+            if (a.action === 'app-open') await webxdc(store).open(acc, chat, m, att);
+            else if (a.action === 'app-describe') await webxdc(store).describe(acc, chat, m, att);
+            else await apps(store).saveFromMessage(att);
+            return;
+        }
     }
 }
 

@@ -89,13 +89,13 @@ afterEach(() => {
 });
 
 describe('the tabs', () => {
-    it('are Emoji, Stickers and GIFs, in a tab list, Emoji first by default', async () => {
+    it('are Emoji, Stickers, GIFs and Apps, in a tab list, Emoji first by default', async () => {
         const { root } = await sheet();
         expect(root.querySelector('.bar')!.getAttribute('role')).toBe('tablist');
-        expect(tabs(root).map((b) => b.textContent!.trim())).toEqual(['Emoji', 'Stickers', 'GIFs']);
+        expect(tabs(root).map((b) => b.textContent!.trim())).toEqual(['Emoji', 'Stickers', 'GIFs', 'Apps']);
         expect(selected(root)).toBe('emoji');
         // One tab in the Tab order, the picked one (the arrows move between them).
-        expect(tabs(root).map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+        expect(tabs(root).map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
     });
 
     it("mounts each tab's own content", async () => {
@@ -147,7 +147,7 @@ describe('the tabs', () => {
         expect(selected(root)).toBe('emoji');
         tabs(root)[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, composed: true }));
         await el.updateComplete;
-        expect(selected(root)).toBe('gifs');
+        expect(selected(root)).toBe('apps');
         expect(bar.isConnected).toBe(true);
     });
 
