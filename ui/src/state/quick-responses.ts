@@ -180,6 +180,9 @@ export function actionText(m: Pick<Message, 'actions'>, id: string): string {
  * is not, its buttons stay pressable.
  */
 export async function pressAction(store: Store, acc: string, chat: string, key: MsgKey, m: Message | undefined, id: string): Promise<void> {
+    // A button its message marks as a web app of the sender's opens that app (state/webapps.ts) instead.
+    const action = m?.actions?.find((a) => a.id === id);
+    if (await opensApp(store, acc, chat, action, !!m?.encryption)) return;
     if (!m?.encryption) {
         // A plain row keeps its buttons: a bot (a Telegram keyboard behind
         // tackygram) reuses them, Refresh or Next, and answers by itself.
@@ -222,4 +225,23 @@ export function ownOffer(m: Message): { actions: QuickAction[]; responses: Quick
 export function shownValue(r: QuickResponse): string {
     const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
     return norm(r.label || r.value) === norm(r.value) ? '' : r.value;
+}
+
+/**
+ * A button or reply its message marks as a gateway contact's web app
+ * (`app` with an `app_ref`, a plain row's: libtacky refuses a ref an
+ * encrypted message offered): opened, and true. False for any other,
+ * whose press stays the ordinary one.
+ */
+export async function opensApp(store: Store, acc: string, chat: string, b: { app?: boolean; app_ref?: string } | undefined, encrypted: boolean): Promise<boolean> {
+    if (!b?.app || !b.app_ref || encrypted) return false;
+    const row = store.state.chats.find((c) => c.acc === acc && c.jid === chat);
+    const { webapps } = await import('./webapps.js');
+    await webapps(store).open({ acc, chat, title: row?.name || chat, ref: b.app_ref });
+    return true;
+}
+
+/** Whether a button or reply opens a web app (its mark is drawn). */
+export function marksApp(b: { app?: boolean; app_ref?: string }, encrypted: boolean): boolean {
+    return !!b.app && !!b.app_ref && !encrypted;
 }

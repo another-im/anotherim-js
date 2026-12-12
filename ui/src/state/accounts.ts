@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import type { Push } from './push.js';
 import type { RoomMirror } from './room-mirror.js';
+import { consentedBots } from './webapp-consent.js';
 import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
@@ -265,6 +266,9 @@ export class AccountsState extends Observable {
     remove(acc: string): void {
         // What the page keeps of it outside the store goes too.
         this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
+        // The web apps it let open: their pages' storage on this device (state/webapps.ts).
+        const bots = consentedBots(acc);
+        if (bots.length) void import('./webapps.js').then(({ webapps }) => webapps(this.#store).forgetAccount(acc, bots));
         forgetLocal(acc);
         const push = this.#store.peekFeature<Push>('push');
         if (!push) {

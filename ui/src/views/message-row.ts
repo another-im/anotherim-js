@@ -28,7 +28,7 @@ import { isWebxdc } from '../protocol/webxdc.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
-import { chosenAction, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
+import { chosenAction, marksApp, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
@@ -1080,6 +1080,12 @@ export class AimMessageRow extends LitElement {
                 margin-top: 6px;
             }
 
+            .opens-app .app-mark {
+                display: inline-flex;
+                vertical-align: -2px;
+                margin-inline-end: 4px;
+                opacity: 0.8;
+            }
             .quick-action {
                 flex: 1 1 auto;
                 min-width: 0;
@@ -3967,7 +3973,11 @@ export class AimMessageRow extends LitElement {
      * it) the actions give way to one chip with the choice; a plain row's
      * stay pressable. A response's press asks the chat view to send its
      * value (`quick-response`), on the chat's live row only
-     * (`liveResponses`); an older row's are dimmed and disabled.
+     * (`liveResponses`); an older row's are dimmed and disabled. A button
+     * or response marked as a web app of the sender's (`marksApp`) carries
+     * a small mark, and its press opens the app (state/quick-responses.ts
+     * `opensApp`) instead of sending; such a response is pressable on any
+     * row, since opening an app answers nothing.
      */
     #quickActions(m: Message) {
         if (m.is_outgoing) return this.#ownOffer(m);
@@ -3979,26 +3989,31 @@ export class AimMessageRow extends LitElement {
         return html`<div class="quick-actions">
             ${chosen
                 ? html`<span class="quick-chosen" title=${chosen.label}>✓ ${chosen.label || chosen.id}</span>`
-                : actions.map(
-                      (a) => html`<button
+                : actions.map((a) => {
+                      // A button that opens a web app of the sender's (state/webapps.ts) carries a small mark.
+                      const app = marksApp(a, !!m.encryption);
+                      return html`<button
                           type="button"
-                          class="quick-action"
-                          title=${a.label}
+                          class="quick-action ${app ? 'opens-app' : ''}"
+                          title=${app ? `${a.label} — ${t('Opens an app')}` : a.label}
                           @click=${(e: Event) => this.#quickAction(e, a.id)}
                       >
-                          ${a.label}
-                      </button>`,
-                  )}
-            ${responses.map((r) => {
-                const value = shownValue(r);
+                          ${app ? html`<span class="app-mark" aria-hidden="true">${icon('apps', 14)}</span>` : nothing}${a.label}
+                      </button>`;
+                  })}
+            ${responses.map((r, i) => {
+                // One that opens a web app carries the mark and opens it on any row, as an action does: it answers nothing.
+                const app = marksApp(r, !!m.encryption);
+                const pressable = live || app;
+                const value = app ? '' : shownValue(r);
                 return html`<button
                     type="button"
-                    class="quick-action quick-response ${live ? '' : 'stale'}"
-                    title=${r.value}
-                    ?disabled=${!live}
-                    @click=${(e: Event) => this.#quickResponse(e, r.value)}
+                    class="quick-action quick-response ${pressable ? '' : 'stale'} ${app ? 'opens-app' : ''}"
+                    title=${app ? `${r.label || r.value} — ${t('Opens an app')}` : r.value}
+                    ?disabled=${!pressable}
+                    @click=${(e: Event) => this.#quickResponse(e, r.value, i, app)}
                 >
-                    ${r.label || r.value}${value ? html` <span class="quick-value">${value}</span>` : nothing}
+                    ${app ? html`<span class="app-mark" aria-hidden="true">${icon('apps', 14)}</span>` : nothing}${r.label || r.value}${value ? html` <span class="quick-value">${value}</span>` : nothing}
                 </button>`;
             })}
         </div>`;
@@ -4027,10 +4042,11 @@ export class AimMessageRow extends LitElement {
         this.#fire('quick-action', { key: keyOf(this.message), id });
     }
 
-    #quickResponse(e: Event, value: string) {
-        if (this.selecting || !this.message || !this.liveResponses) return;
+    /** `index` is the response's place in the row's `responses`; `app` its web-app mark, pressable on any row. */
+    #quickResponse(e: Event, value: string, index: number, app: boolean) {
+        if (this.selecting || !this.message || !(this.liveResponses || app)) return;
         e.stopPropagation();
-        this.#fire('quick-response', { key: keyOf(this.message), value });
+        this.#fire('quick-response', { key: keyOf(this.message), value, index });
     }
 
     /**

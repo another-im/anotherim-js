@@ -22,6 +22,7 @@ import './local-delete.js';
 import './contacts.js';
 import './quiet-actions.js';
 import './ephemeral-actions.js';
+import './webapp-actions.js';
 import './chat-keys.js';
 import './notifications-sheet.js';
 import './delivery-sheet.js';

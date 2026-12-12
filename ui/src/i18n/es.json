@@ -3665,5 +3665,13 @@
     "one": "Se quitó {n} elemento guardado antiguo para hacer sitio",
     "many": "Se quitaron {n} elementos guardados antiguos para hacer sitio",
     "other": "Se quitaron {n} elementos guardados antiguos para hacer sitio"
-  }
+  },
+  "Close the app? Changes you made may not be saved.": "¿Cerrar la aplicación? Puede que los cambios no se guarden.",
+  "Open web page?": "¿Abrir la página web?",
+  "{bot} opens its own web page. It will see your IP address and your name.": "{bot} abre su propia página web. Verá tu dirección IP y tu nombre.",
+  "This app is not supported here.": "Esta aplicación no es compatible aquí.",
+  "The app has closed.": "La aplicación se cerró.",
+  "This button no longer works.": "Este botón ya no funciona.",
+  "Opens an app": "Abre una aplicación",
+  "Open app": "Abrir aplicación"
 }

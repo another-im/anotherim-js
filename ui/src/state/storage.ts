@@ -922,6 +922,8 @@ export class StorageControl extends Observable {
             if (apps) void apps.clear();
             if (!saved && !apps) forgetShelfCache();
             // And what the apps kept themselves (state/webxdc.ts): the shells' per-instance storage, a tab's stand-in.
+            // Open web apps close first, so that their storage goes with every app's (forgetAll).
+            this.#store.peekFeature<{ closeAll(): void }>('webapps')?.closeAll();
             void import('./webxdc.js').then(({ webxdc }) => webxdc(this.#store).forgetAll());
             this.#slots = null;
             this.#info = null;

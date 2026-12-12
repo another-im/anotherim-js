@@ -122,7 +122,7 @@ import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
 import { arrivals, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
-import { pressAction, quickPressed, respondingRow } from '../state/quick-responses.js';
+import { opensApp, pressAction, quickPressed, respondingRow } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
 import './request-bar.js';
@@ -3082,8 +3082,8 @@ export class AimChatView extends LitElement {
                                 if (this.store && this.chat)
                                     void pressAction(this.store, this.acc, this.chat.jid, e.detail.key, this.#find(e.detail.key), e.detail.id);
                             }}
-                            @quick-response=${(e: CustomEvent<{ key: MsgKey; value: string }>) => {
-                                if (this.store) void this.#quickResponse(this.store, e.detail.value);
+                            @quick-response=${(e: CustomEvent<{ key: MsgKey; value: string; index: number }>) => {
+                                if (this.store) void this.#quickResponse(this.store, e.detail.key, e.detail.value, e.detail.index);
                             }}
                             @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                             @restart-upload=${(e: CustomEvent<{ id: string }>) => this.store?.restartUpload(e.detail.id)}
@@ -5043,8 +5043,15 @@ export class AimChatView extends LitElement {
         });
     }
 
-    /** A response pressed in a row's bubble: its value sent, once asked where the account is not connected. */
-    async #quickResponse(store: Store, value: string) {
+    /**
+     * A response pressed in a row's bubble (the `index`th of the row's
+     * `key`): one its message marks as a web app opens the app; any other
+     * has its value sent, once asked where the account is not connected.
+     */
+    async #quickResponse(store: Store, key: MsgKey, value: string, index: number) {
+        const m = this.#find(key);
+        const r = m?.responses?.[index];
+        if (this.chat && r && r.value === value && (await opensApp(store, this.acc, this.chat.jid, r, !!m?.encryption))) return;
         if (await askOfflineSend(store, this.acc)) store.send(value);
     }
 
