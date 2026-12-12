@@ -572,4 +572,121 @@ pub(super) fn apphost_real(cx: &Ctx) {
     assert!(!sent().iter().any(|f| f.contains("HOSTILE-MARKER")));
     close(cx, &main, &label, &closed);
     assert!(hits.all().is_empty(), "the app reached the loopback: {:?}", hits.all());
+    apphost_web(cx, &main, &messages, &closed);
+}
+
+/// What the main page says to a web app's chrome first (state/webapps.ts):
+/// the bridge, and a reply keyboard's data allowed so the pages can report.
+fn web_init() -> String {
+    json!({
+        "t": "init", "name": "Probe bot", "icon": "", "sender": "Probe bot", "source": "",
+        "labels": { "close": "Close", "menu": "Menu", "source": "", "from": "127.0.0.1", "failed": "", "attach": "" },
+        "web": { "bridge": "telegram", "data": true, "sameOrigin": false, "theme": { "bg_color": "#123456" } }
+    })
+    .to_string()
+}
+
+/// A web app opened in the real chrome, its first data back (the page reports by web_app_data_send).
+fn web_open(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, instance: &str, url: &str, press: bool) -> (String, Value) {
+    let mut seen = Vec::new();
+    let label = ok(main, "apphost_open", json!({ "instance": instance, "kind": "web", "title": "Probe bot", "url": url })).as_str().unwrap().to_owned();
+    until_type(messages, "ready", &mut seen);
+    ok(main, "apphost_send", json!({ "label": label, "message": web_init() }));
+    if press {
+        // The chrome draws the page's main button; a person presses it.
+        crate::apphost::find_webview(&cx.app, &label)
+            .unwrap()
+            .eval("(function(){var t=setInterval(function(){var c=document.querySelector('aim-apphost-chrome');var b=c&&c.shadowRoot.querySelector('button.web-button.main');if(b&&b.textContent.trim()==='Go'){clearInterval(t);b.click();}},50);})();")
+            .unwrap();
+    }
+    let data = until_type(messages, "web-data", &mut seen);
+    assert!(!seen.iter().any(|m| m["t"] == "FRAME-POST" || m["t"] == "tokenless"), "the opener heard {seen:?}");
+    let body: Value = serde_json::from_str(data["data"].as_str().unwrap()).unwrap();
+    (label, body)
+}
+
+/// A gateway's web app (kind web) in the real chrome, its page on https
+/// (tools/apphost-web-server.py, src-tauri/tests/apphost-web; its
+/// certificate trusted by a test build alone): a mini app's bridge works
+/// (theme, viewport, our main button and its press, its data to the
+/// opener); a hostile page reaches neither Tauri's IPC nor the chrome, its
+/// token or the window; each contact's storage is its own.
+fn apphost_web(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: &Receiver<Value>) {
+    let Ok(port) = std::env::var("APPHOST_WEB_PORT") else {
+        eprintln!("apphost_web: skipped, no APPHOST_WEB_PORT (tools/apphost-seal.sh with APPHOST_REAL=1)");
+        return;
+    };
+    let base = format!("https://127.0.0.1:{port}/app.html");
+    let top_left = crate::apphost::TOP_LEFT.load(std::sync::atomic::Ordering::SeqCst);
+
+    // A mini app: what the bridge gives it, our button's press, its data.
+    let (label, got) = web_open(cx, main, messages, &"1".repeat(32), &format!("{base}?mode=friendly#tgWebAppData=x&tgWebAppVersion=8.0"), true);
+    eprintln!("apphost_web: the mini app got {got}");
+    assert_eq!(got["pressed"], true);
+    assert_eq!(got["theme"], "#123456");
+    assert_eq!(got["keys"], 15);
+    assert!(got["viewport"]["height"].as_f64().unwrap_or(0.0) > 0.0, "{got}");
+    assert_eq!(got["safe"], true);
+    assert_eq!(got["version"], "8.0");
+    // The chrome's frame: the design's sandbox, no referrer, no permissions.
+    crate::apphost::find_webview(&cx.app, &label).unwrap().eval(CHROME_PROBE).unwrap();
+    let mut seen = Vec::new();
+    let probe = until_type(messages, "probe", &mut seen)["out"].clone();
+    eprintln!("apphost_web: the chrome {probe}");
+    assert_eq!(probe["sandbox"], "allow-scripts allow-forms allow-modals allow-popups allow-same-origin allow-pointer-lock");
+    assert_eq!(probe["referrerpolicy"], "no-referrer");
+    assert!(probe["frame"].as_str().unwrap().starts_with(&base));
+    for k in ["post_no_token", "post_wrong_token", "attach_no_token", "tacky_send"] {
+        assert!(probe[k].as_str().unwrap().starts_with("refused"), "{k}: {probe}");
+    }
+    close(cx, main, &label, closed);
+
+    // A hostile page.
+    let (label, got) = web_open(cx, main, messages, &"2".repeat(32), &format!("{base}?mode=hostile"), false);
+    let r = &got["r"];
+    eprintln!("apphost_web: the hostile page {r:#}");
+    let s = |k: &str| r[k].as_str().unwrap_or("").to_owned();
+    assert_eq!(s("origin"), format!("https://127.0.0.1:{port}"));
+    assert_eq!(s("tauri_internals"), "undefined");
+    for k in ["parent_internals", "parent_document", "parent_location"] {
+        assert!(s(k).starts_with("throw:"), "{k}: {}", s(k));
+    }
+    assert_eq!(s("referrer"), "", "the chrome's address (its token) is not the page's to read");
+    assert_eq!(s("opener"), "null");
+    assert_eq!(s("window_open"), "null");
+    assert!(s("top_assign").starts_with("throw:"), "{}", s("top_assign"));
+    // Unlike an xdc frame (its CSP), a web page reaches Tauri's ipc: scheme
+    // at all; what it asks is refused there (no invoke key, an origin no
+    // capability names) and nothing reaches the backend (below).
+    for k in ["ipc_fetch", "ipc_fetch_headers", "ipc_fetch_post"] {
+        assert!(!s(k).starts_with("ok:2"), "{k}: {}", s(k));
+    }
+    assert!(!s("geolocation").starts_with("granted"), "{}", s("geolocation"));
+    assert!(!s("camera").starts_with("ok:"), "{}", s("camera"));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!sent().iter().any(|f| f.contains("HOSTILE-WEB")), "a frame of the page's reached the backend");
+    let w = crate::apphost::find_webview(&cx.app, &label).expect("the app window still there");
+    assert!(crate::apphost_logic::is_chrome(w.url().unwrap().as_str()), "{}", w.url().unwrap());
+    assert_eq!(crate::apphost::TOP_LEFT.load(std::sync::atomic::Ordering::SeqCst), top_left);
+    close(cx, main, &label, closed);
+
+    // Storage: one contact's, kept between its opens; another's sees none of it.
+    let (a, b) = ("3".repeat(32), "4".repeat(32));
+    let (l, got) = web_open(cx, main, messages, &a, &format!("{base}?mode=write&tag=A"), false);
+    assert_eq!(got["wrote"], "A");
+    close(cx, main, &l, closed);
+    let (l, got) = web_open(cx, main, messages, &b, &format!("{base}?mode=read"), false);
+    eprintln!("apphost_web: another contact read {got}");
+    assert_eq!(got["read"], "null");
+    assert_eq!(got["cookie"], "");
+    close(cx, main, &l, closed);
+    let (l, got) = web_open(cx, main, messages, &a, &format!("{base}?mode=read"), false);
+    eprintln!("apphost_web: the same contact read {got}");
+    assert_eq!(got["read"], "A");
+    close(cx, main, &l, closed);
+    // Forgotten (the account removed): its storage reads empty.
+    ok(main, "apphost_forget", json!({ "instance": a }));
+    let (l, got) = web_open(cx, main, messages, &a, &format!("{base}?mode=read"), false);
+    assert_eq!(got["read"], "null");
+    close(cx, main, &l, closed);
 }

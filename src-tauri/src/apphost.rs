@@ -694,6 +694,20 @@ fn seal_webkit(window: &tauri::Webview, kind: Kind) {
                 settings.set_enable_encrypted_media(false);
             }
         }
+        // The seal test's https pages (tools/apphost-web-server.py) are on
+        // 127.0.0.1 under a certificate of the run's own: trusted for that
+        // host in a test build alone, never in a release.
+        #[cfg(test)]
+        if kind == Kind::Web {
+            use webkit2gtk::WebContextExt;
+            if let Some(pem) = std::env::var_os("APPHOST_TEST_TLS_CERT") {
+                match (webkit2gtk::gio::TlsCertificate::from_file(std::path::Path::new(&pem)), WebViewExt::context(&view)) {
+                    (Ok(cert), Some(ctx)) => ctx.allow_tls_certificate_for_host(&cert, "127.0.0.1"),
+                    (Err(e), _) => eprintln!("apphost_web: the test certificate was not read: {e}"),
+                    _ => eprintln!("apphost_web: no web context to trust the test certificate in"),
+                }
+            }
+        }
         let label = label.clone();
         view.connect_permission_request(move |_, request| {
             eprintln!("anotherim: {label} asked for a permission: refused");

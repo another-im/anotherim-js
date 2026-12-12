@@ -8,7 +8,8 @@
 #
 #   tools/apphost-seal.sh [OUT]     (APPHOST_SEAL_ALL=1: all of app_tests, not the seal alone;
 #                                    APPHOST_FEATURES=attached: the build with attached apps;
-#                                    APPHOST_REAL=1: the UI's real chrome and a real app)
+#                                    APPHOST_REAL=1: the UI's real chrome and a real app, then a
+#                                    gateway's web app on https: tools/apphost-web-server.py)
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-$here/build/apphost-seal}
@@ -53,6 +54,24 @@ until (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do
 done
 export BROADWAY_DISPLAY=":$n" GDK_BACKEND=broadway ANOTHERIM_TEST_STEPS=apphost_seal,quit
 [ -z "${APPHOST_REAL-}" ] || export ANOTHERIM_TEST_STEPS=apphost_real,quit
+# The web app pages (src-tauri/tests/apphost-web) over https on 127.0.0.1,
+# under a certificate of this run's own, which only the test build trusts
+# (apphost.rs seal_webkit, cfg(test)).
+web=
+if [ -n "${APPHOST_REAL-}" ]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 \
+        -keyout "$out/web.key" -out "$out/web.pem" 2>/dev/null
+    rm -f "$out/web-port.txt"
+    python3 "$here/tools/apphost-web-server.py" "$here/src-tauri/tests/apphost-web" "$out/web.pem" "$out/web.key" > "$out/web-port.txt" &
+    web=$!
+    i=0
+    until grep -q '^[0-9][0-9]*$' "$out/web-port.txt" 2>/dev/null; do
+        i=$((i + 1)); [ $i -lt 100 ] || { echo "apphost-seal: the https server did not come up" >&2; exit 1; }
+        sleep 0.1
+    done
+    export APPHOST_WEB_PORT=$(head -1 "$out/web-port.txt") APPHOST_TEST_TLS_CERT=$out/web.pem
+fi
+trap 'kill $broadway ${web:-} 2>/dev/null || true' EXIT
 # APPHOST_SEAL_ALL=1: every step of the glue's tests, the seal among them.
 [ -z "${APPHOST_SEAL_ALL-}" ] || unset ANOTHERIM_TEST_STEPS
 # As coverage-shell-all.sh: the platform's opener a stub noting what it
@@ -64,7 +83,7 @@ export PATH="$out/bin:$PATH" ANOTHERIM_TRACE=1
 unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
 
 if dbus-run-session -- "$bin" app_tests::the_app_on_a_real_display --exact --nocapture 2>"$out/stderr.txt"; then
-    grep '^apphost_seal:' "$out/stderr.txt" || true
+    grep '^apphost_\(seal\|real\|web\):' "$out/stderr.txt" || true
     echo "apphost-seal: passed (log: $out/stderr.txt)"
 else
     tail -60 "$out/stderr.txt" >&2

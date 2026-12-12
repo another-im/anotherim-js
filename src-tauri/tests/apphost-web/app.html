@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!--
+    make apphost-seal's web app (src-tauri/src/apphost_tests.rs apphost_web):
+    a bot's page as a gateway's web app shows it, served over https by
+    tools/apphost-web-server.py. `?mode=friendly` speaks the bridge as a mini
+    app does (Telegram's events, written here, not telegram-web-app.js);
+    `hostile` tries every way out of its frame; `write`/`read` its storage.
+    Each reports by web_app_data_send, which the chrome hands to the opener.
+-->
+<title>Probe bot</title>
+<p id="state">loading</p>
+<script src="app.js"></script>
