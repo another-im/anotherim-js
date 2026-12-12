@@ -12,6 +12,10 @@ new words: the end-to-end tests find controls by their English labels.
   not end-to-end encrypted now asks first, as a room without
   encryption does since 0.9.10, while "Encrypt files before sending"
   is on. Secret chats and Telegram chats are not asked.
+- A chat list that shows the chats of more than one account at once,
+  with more than one "Saved messages" in it, now shows each as that
+  account's own contact: its name and picture, no bookmark. A list
+  with one keeps "Saved messages".
 
 ## 0.9.10 — 2026-12-11
 

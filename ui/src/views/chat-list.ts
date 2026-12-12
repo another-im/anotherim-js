@@ -17,7 +17,7 @@ import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tc, tn } from '../i18n/index.js';
-import { isSelfChat, selfMark, selfName, selfTitle } from '../state/self-chat.js';
+import { isSelfChat, plainSelves, selfMark, selfName, selfTitle } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
@@ -2621,6 +2621,8 @@ export class AimChatList extends LitElement {
         const page = this.#page;
         const found = page ? [] : this.#contacts();
         const listed = page ? { rows: [], more: 0, network: '' } : this.#gatewayFound(rows, found);
+        // Two accounts' self chats in this list: each its account's own contact, not two "Saved messages".
+        this.#plainSelf = plainSelves([...rows, ...found, ...listed.rows], this.acc);
         const many = this.#accounts(rows) > 1;
         this.#accountsShown = many ? 2 : 1;
         // The one account the list shows, for the UI's tint with no chat open (state/account-appearance.ts).
@@ -3233,7 +3235,10 @@ export class AimChatList extends LitElement {
             </span>`;
     }
 
-    #row(c: PlacedRow, pos: [number, number] | null = null, closable = false) {
+    /** The rows drawn hold two accounts' self chats or more (`plainSelves`), set by `render`. */
+    #plainSelf = false;
+
+    #row(c: PlacedRow, pos: [number, number] | null = null, closable = false, plain = this.#plainSelf) {
         const acc = chatAcc(c, this.acc);
         const key = this.#key(c);
         // The row's revealed buttons: Close, Mute and Pin, as its menu has them (row-swipe.ts).
@@ -3246,9 +3251,10 @@ export class AimChatList extends LitElement {
         const peer = otr ? secretPeer(c) : c.jid;
         // A private message is the occupant's in the room they are in: "nick
         // · Room". The chat with oneself is ours: our name and picture, or
-        // "Saved messages" and a bookmark with Appearance's switch on.
+        // "Saved messages" and a bookmark with Appearance's switch on, unless
+        // the list holds another account's too (`plain`).
         const name = self
-            ? selfTitle(this.store, acc)
+            ? selfTitle(this.store, acc, plain)
             : pm
               ? `${pmNick(c)} · ${pmRoomName(c)}`
               : otr
@@ -3423,7 +3429,7 @@ export class AimChatList extends LitElement {
                         .nick=${pm ? pmNick(c) : ''}
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
-                        .mark=${self ? selfMark(this.store) : ''}
+                        .mark=${self ? selfMark(this.store, plain) : ''}
                     ></aim-avatar>
                     ${presenceDotMark(dot)}
                     ${picking ? html`<span class="pick" aria-hidden="true">${picked ? icon('check', 14) : nothing}</span>` : nothing}
@@ -3763,6 +3769,7 @@ export class AimChatList extends LitElement {
         const box = this.#peekBox;
         const under = this.#rowsUnder(this.peekTab);
         const rows = under.slice(0, PEEK_ROWS);
+        const plain = plainSelves(under, this.acc);
         const at = pageShift(0, box.width, box.way);
         const empty = this.peekTab === 'all' ? t('No conversations yet.') : (this.#groupsShown ? t('No chats in this group.') : t('No chats in this window.'));
         return html`<div
@@ -3775,7 +3782,7 @@ export class AimChatList extends LitElement {
             ${box.lead ? html`<div style=${`height:${box.lead}px`}></div>` : nothing}
             ${rows.length
                 ? html`<ul class="chats">
-                      ${repeat(rows, this.#key, (c) => this.#row(c))}
+                      ${repeat(rows, this.#key, (c) => this.#row(c, null, false, plain))}
                   </ul>`
                 : listEmpty(empty)}
         </div>`;
@@ -3895,7 +3902,7 @@ export class AimChatList extends LitElement {
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: isSecret(c) ? personName(this.store, acc, c) || secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc) : personName(this.store, acc, c) || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
+            { title: isSecret(c) ? personName(this.store, acc, c) || secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc, this.#plainSelf) : personName(this.store, acc, c) || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
         );
     }
 

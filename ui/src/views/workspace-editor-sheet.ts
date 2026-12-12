@@ -9,7 +9,7 @@ import { mux } from '../state/mux.js';
 import { isListed } from '../state/chat-actions.js';
 import { isPm } from '../state/muc-pm.js';
 import { errorText } from '../state/observable.js';
-import { isSelfChat, selfTitle } from '../state/self-chat.js';
+import { isSelfChat, plainSelves, selfTitle } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import { CHAT_TYPES, categoryRules, chatKeyOf, normJid, type ChatType } from '../state/tag-filter.js';
 import { tags } from '../state/tags.js';
@@ -746,11 +746,16 @@ export class AimWorkspaceEditorSheet extends LitElement {
             seen.add(key);
             out.push(c);
         }
+        // Every account's chats: two self chats are each its account's own contact (`plainSelves`).
+        this.#plainSelf = plainSelves(out, this.#acc);
         return out.sort((a, b) => this.#name(a).localeCompare(this.#name(b)));
     }
 
+    /** `#candidates` holds two accounts' self chats or more, set by it before `#name` is asked. */
+    #plainSelf = false;
+
     #name(c: ChatEntry): string {
-        if (isSelfChat(c, chatAcc(c, this.#acc))) return selfTitle(this.store, chatAcc(c, this.#acc));
+        if (isSelfChat(c, chatAcc(c, this.#acc))) return selfTitle(this.store, chatAcc(c, this.#acc), this.#plainSelf);
         return c.name || shortJid(c.jid);
     }
 

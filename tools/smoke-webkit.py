@@ -10408,6 +10408,29 @@ SCREENS += [(f'own name edit{suffix}', width, 720, [
 # The chat with ourselves (saved_messages_screens above), once the menu helpers are here.
 SCREENS += saved_messages_screens('night') + saved_messages_screens('day')
 
+# Two accounts' self chats in one list (the owner, 2026-12-12): two "Saved
+# messages" would look the same, so the list draws each as its account's own
+# contact -- its name and picture, no bookmark; the search, the account in
+# front's rows alone, has one again and says "Saved messages".
+BOB_LI = f"{LIST}.querySelector('li[data-jid=\"bob@work.example\"]')"
+SCREENS += [
+    ('saved messages two accounts', 1100, 720, [
+        SAVED_ON,
+        *TWO_ACCOUNTS,
+        SELF_NOTE,
+        # The mock's sends are ann's: bob's self chat as his backend would list it.
+        "anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'bob@work.example', item: { jid: 'bob@work.example', self: 1, groupchat: false, autojoin: false, last_activity: Date.now() * 1000, unread: 0, unread_mentions: 0, approved: true, groups: [], pinned: 0, last_message: { timestamp: Date.now() * 1000, is_outgoing: true, from_jid: '', content: { type: 'text', body: 'A note to myself at work' } } } } })",
+        "",
+        "",
+        ('both self chats in the list, each its own contact: our names, no bookmark, no "Saved messages"', f"(() => {{ const a = {SELF_LI}; const b = {BOB_LI}; return !!a && !!b && a.querySelector('.name').textContent.trim() === 'ann' && b.querySelector('.name').textContent.trim() === 'bob' && !a.querySelector('aim-avatar').mark && !b.querySelector('aim-avatar').mark && !{LIST}.textContent.includes('Saved messages'); }})()"),
+        f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'another.im'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('a search, ann\'s rows alone: "Saved messages" with a bookmark again', f"(() => {{ const a = {SELF_LI}; return !!a && a.querySelector('.name').textContent.trim() === 'Saved messages' && a.querySelector('aim-avatar').mark === 'bookmark'; }})()"),
+        f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = ''; i.dispatchEvent(new Event('input')); }})()",
+        "",
+    ], '', None, 'night'),
+]
+
 # A file downloaded before is not offered for download again (interop batch
 # 1: "after restarts aim offers Download again on Kaidan files it had
 # downloaded"). What outlives a restart is the browser's cache of the bytes;

@@ -49,13 +49,33 @@ export function onSavedMessages(store: Store, fn: () => void): () => void {
  * switch on, else our own name (`selfName`). Not for our name as an
  * author, which is `selfName` either way.
  */
-export function selfTitle(store: Store | null | undefined, acc: string): string {
-    return savedMessages(store) ? t('Saved messages') : selfName(store, acc);
+export function selfTitle(store: Store | null | undefined, acc: string, plain = false): string {
+    return savedMessages(store) && !plain ? t('Saved messages') : selfName(store, acc);
 }
 
-/** The self chat's face: the bookmark in place of our picture with the switch on, else none (our picture). */
-export function selfMark(store: Store | null | undefined): 'bookmark' | '' {
-    return savedMessages(store) ? 'bookmark' : '';
+/** The self chat's face: the bookmark in place of our picture with the switch on, else none (our picture). `plain` as `selfTitle`'s. */
+export function selfMark(store: Store | null | undefined, plain = false): 'bookmark' | '' {
+    return savedMessages(store) && !plain ? 'bookmark' : '';
+}
+
+/**
+ * Whether a list's rows hold the self chats of two accounts or more (the
+ * owner, 2026-12-12): there two "Saved messages" would look the same, so
+ * that list draws each as its account's own contact, `selfTitle` and
+ * `selfMark` with `plain`. A list with one self chat keeps "Saved
+ * messages". Decided over the rows one list draws, so a workspace or a
+ * filter down to one account brings it back.
+ */
+export function plainSelves(rows: Iterable<Pick<ChatEntry, 'jid' | 'groupchat' | 'self' | 'acc'>>, acc: string): boolean {
+    let first = '';
+    for (const c of rows) {
+        const a = chatAcc(c, acc);
+        if (!isSelfChat(c, a)) continue;
+        const k = a.toLowerCase();
+        if (!first) first = k;
+        else if (k !== first) return true;
+    }
+    return false;
 }
 
 /** The synthetic row of a self chat that has no history yet. */
