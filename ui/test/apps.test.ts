@@ -26,12 +26,18 @@ function fakeStore(opts: { files?: boolean; kind?: string } = {}) {
         attachmentBytes: vi.fn(async (url: string) => new TextEncoder().encode(`bytes of ${url}`)),
         backend: {
             files: opts.files === false ? undefined : { put: vi.fn(async (name: string) => `/xfer/${++n}-${name}`) },
-            request: vi.fn(async (m: string, method: string, args: Record<string, unknown>) => {
-                requests.push([m, method, args]);
-                return { name: 'Poll', source_code_url: 'https://codeberg.org/webxdc/poll', icon: 'iVBO', icon_mime: 'image/png', files: [], size: 9 };
-            }),
         },
-        api: { wire: { webxdc: { send_app: sendApp } } },
+        api: {
+            wire: {
+                webxdc: {
+                    send_app: sendApp,
+                    inspect: vi.fn(async (args: Record<string, unknown>) => {
+                        requests.push(['webxdc', 'inspect', args]);
+                        return { name: 'Poll', source_code_url: 'https://codeberg.org/webxdc/poll', icon: 'iVBO', icon_mime: 'image/png', files: [], size: 9 };
+                    }),
+                },
+            },
+        },
         feature<T>(key: string, make: (s: unknown) => T): T {
             if (!features.has(key)) features.set(key, make(store));
             return features.get(key) as T;
@@ -48,7 +54,7 @@ describe('the saved apps', () => {
         const a = apps(store, memoryAppShelf());
         await a.saveFromMessage({ url: 'https://x/poll.xdc', name: 'poll.xdc' });
         expect(toast).toHaveBeenLastCalledWith('App saved');
-        expect(requests[0]).toEqual(['webxdc', 'inspect', { path: '/xfer/1-poll.xdc' }]);
+        expect(requests[0]).toEqual(['webxdc', 'inspect', { acc: ACC, path: '/xfer/1-poll.xdc' }]);
         expect(a.list()).toMatchObject([{ name: 'Poll', file: 'poll.xdc', icon: 'data:image/png;base64,iVBO', source: 'https://codeberg.org/webxdc/poll' }]);
         await a.saveFromMessage({ url: 'https://x/poll.xdc', name: 'poll.xdc' });
         expect(a.list()).toHaveLength(1);
@@ -61,7 +67,7 @@ describe('the saved apps', () => {
     it('hands the archive over whole where the backend has no files', async () => {
         const { store, requests } = fakeStore({ files: false });
         await apps(store, memoryAppShelf()).saveFromMessage({ url: 'https://x/a.xdc', name: 'a.xdc' });
-        expect(requests[0]![2]).toEqual({ data: btoa('bytes of https://x/a.xdc') });
+        expect(requests[0]![2]).toEqual({ acc: ACC, data: btoa('bytes of https://x/a.xdc') });
     });
 
     it('keeps at most APPS_MAX, the oldest going, said so', async () => {

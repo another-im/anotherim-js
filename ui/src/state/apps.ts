@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { idbAppShelf, memoryAppShelf, type AppRecord, type AppShelf } from './app-shelf.js';
 import { writeFile } from '../protocol/transport.js';
-import { webxdcInspect, type WebxdcInspected } from '../protocol/webxdc-api.js';
+import type { WebxdcArchive } from '../protocol/generated/api.js';
 import { WEBXDC_MIME } from '../protocol/webxdc.js';
 import { bytesToBase64 } from '../apphost/protocol.js';
 import { iconUrl, refusalText } from './webxdc.js';
@@ -107,10 +107,12 @@ class Apps extends Observable implements AppStore {
     }
 
     /** What libtacky's reader says of the archive: handed over by path where the backend has files, else whole. */
-    async #inspect(blob: Blob, name: string): Promise<WebxdcInspected> {
+    async #inspect(blob: Blob, name: string): Promise<WebxdcArchive> {
+        const acc = this.#store.state.activeAccount;
         const files = this.#store.backend.files;
-        if (files) return webxdcInspect(this.#store.backend, { path: await writeFile(files, 'xfer', name, blob) });
-        return webxdcInspect(this.#store.backend, { data: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) });
+        const webxdc = this.#store.api.wire.webxdc;
+        if (files) return webxdc.inspect({ acc, path: await writeFile(files, 'xfer', name, blob) });
+        return webxdc.inspect({ acc, data: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) });
     }
 
     async saveFromMessage(a: { url: string; name?: string }): Promise<void> {

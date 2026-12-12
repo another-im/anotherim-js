@@ -3,7 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { Attachment, Message } from '../protocol/model.js';
 import { writeFile } from '../protocol/transport.js';
 import { MAX_APP_BYTES, MAX_APP_FILES, MAX_STORAGE, chatKey, instanceId, mimeOf, webxdcScript } from '../protocol/webxdc.js';
-import { webxdcDescribe, webxdcFile, type ArchiveSource, type WebxdcApp } from '../protocol/webxdc-api.js';
+import type { WebxdcApp } from '../protocol/generated/api.js';
 import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type UpdateIn } from '../apphost/protocol.js';
 import { platformLink, type AppFile, type AppHostLink } from './apphost-link.js';
 import { appCards, cardKey } from './webxdc-cards.js';
@@ -25,6 +25,9 @@ import type { Store } from './store.js';
  * is fetched and handed down, realtime data both ways while the app has
  * joined its channel. Nothing here runs app code.
  */
+
+/** Where the archive is, when libtacky does not hold it (a browser tab keeps attachments in the page). */
+export type ArchiveSource = { path: string } | { data: string } | Record<string, never>;
 
 /** A running app: one chrome per instance. */
 interface Session {
@@ -158,7 +161,7 @@ export class WebxdcHost {
         if (!had) appCards.patch(key, { state: 'reading', name: '', error: '' });
         try {
             const src = await this.#source(a);
-            const app = await webxdcDescribe(this.#store.backend, acc, chat, appId, src);
+            const app = await this.#describe(acc, chat, appId, src);
             const info = await this.#lastInfo(acc, chat, appId, Number(app.max_serial) || 0);
             appCards.patch(key, {
                 state: 'ready',
@@ -172,6 +175,26 @@ export class WebxdcHost {
             });
         } catch (err) {
             appCards.patch(key, { state: 'failed', error: errorText(err) });
+        }
+    }
+
+    #describe(acc: string, chat: string, appId: string, src: ArchiveSource): Promise<WebxdcApp> {
+        return this.#store.api.wire.webxdc.describe({ acc, jid: chat, app_id: appId, ...src });
+    }
+
+    /**
+     * One file of the app. libtacky keeps the directory of a few instances
+     * in memory; one gone from there (`not loaded`) is described again and
+     * the file asked once more.
+     */
+    async #file(acc: string, chat: string, appId: string, name: string, src: ArchiveSource): Promise<string> {
+        const ask = () => this.#store.api.wire.webxdc.file({ acc, jid: chat, app_id: appId, name, ...src });
+        try {
+            return await ask();
+        } catch (err) {
+            if (!/not loaded|NOT_LOADED/.test(errorText(err))) throw err;
+            await this.#describe(acc, chat, appId, src);
+            return ask();
         }
     }
 
@@ -206,14 +229,14 @@ export class WebxdcHost {
         appCards.patch(key, { opening: true, error: '' });
         try {
             const src = await this.#source(a);
-            const app = await webxdcDescribe(this.#store.backend, acc, chat, appId, src);
+            const app = await this.#describe(acc, chat, appId, src);
             const entries = (app.files ?? []).filter((f) => f && typeof f.name === 'string' && f.name !== 'webxdc.js');
             const total = entries.reduce((n, f) => n + (Number(f.size) || 0), 0);
             if (entries.length > MAX_APP_FILES || total > MAX_APP_BYTES) throw new Error(t('This app is too large to open.'));
             if (!entries.some((f) => f.name === 'index.html')) throw new Error(t('This app has no start page.'));
             const files: AppFile[] = [];
             for (const f of entries) {
-                files.push({ name: f.name, mime: mimeOf(f.name), data: await webxdcFile(this.#store.backend, acc, chat, appId, f.name, src) });
+                files.push({ name: f.name, mime: mimeOf(f.name), data: await this.#file(acc, chat, appId, f.name, src) });
             }
             const direct = this.#link.kind === 'direct';
             const script = webxdcScript({
