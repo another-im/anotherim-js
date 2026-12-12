@@ -15095,10 +15095,10 @@ SCREENS += [seal_screen(w) for w in ('href', 'replace', 'meta', 'anchor', 'form'
 
 # A gateway bot's web apps (docs/webapps.md): the mock's Demo Shop (`mock
 # webapps`, a bot behind the Telegram gateway) with an inline web-app button
-# beside a plain one and a web-app reply; the first open asks once; the app
-# opens in the side pane, its page (the mock's demo app on the server's other
-# name, an origin of its own) framed by the relay page; its main button is
-# ours, and a press goes to the page and back (the page relabels it and opens
+# beside a plain one and a web-app reply, all in the message's bubble; the
+# first open asks once; the app opens in the side pane, its page (the mock's
+# demo app on the server's other name, an origin of its own) framed by the
+# relay page; its main button is ours, and a press goes to the page and back (the page relabels it and opens
 # a popup of ours); a reply keyboard's app sends its data and closes; the
 # bot's own apps are in its chat's menu.
 WA_BOT = 'demoshop_bot@telegram.another.im'
@@ -15122,8 +15122,9 @@ def webapp_screens(theme):
     return [
         (f'webapps buttons {theme}', 1100, 720, [
             *WA_SETUP,
-            ('the web-app button carries the mark, the plain one none', f"(() => {{ const r = {WA_ROW}; const b = [...r.querySelectorAll('.quick-action')]; return b.length === 2 && b[0].classList.contains('opens-app') && !!b[0].querySelector('.app-mark svg') && b[0].textContent.trim() === 'Open shop' && !b[1].classList.contains('opens-app'); }})()"),
-            ('the web-app reply too', f"(() => {{ const c = [...{CHAT}.querySelectorAll('.quick-response')]; return c.length === 2 && c[0].classList.contains('opens-app') && !c[1].classList.contains('opens-app'); }})()"),
+            ('the web-app button carries the mark, the plain one none', f"(() => {{ const r = {WA_ROW}; const b = [...r.querySelectorAll('.bubble .quick-action:not(.quick-response)')]; return b.length === 2 && b[0].classList.contains('opens-app') && !!b[0].querySelector('.app-mark svg') && b[0].textContent.trim() === 'Open shop' && !b[1].classList.contains('opens-app'); }})()"),
+            ('the web-app reply too, in the same bubble, pressable', f"(() => {{ const c = [...{WA_ROW}.querySelectorAll('.bubble .quick-response')]; return c.length === 2 && c[0].classList.contains('opens-app') && !!c[0].querySelector('.app-mark svg') && !c[0].disabled && !c[1].classList.contains('opens-app'); }})()"),
+            ('no chips over the composer', f"!{CHAT}.querySelector('.quick-responses, .quick-response')"),
         ], '', None, theme),
         (f'webapps consent {theme}', 1100, 720, [
             *WA_SETUP,
@@ -15155,7 +15156,7 @@ def webapp_screens(theme):
         (f'webapps keyboard {theme}', 1100, 720, [
             WA_CONSENT,
             *WA_SETUP,
-            f"[...{CHAT}.querySelectorAll('.quick-response.opens-app')][0].click()",
+            f"{WA_ROW}.querySelector('.quick-response.opens-app').click()",
             "",
             ('the reply keyboard app is up with its button', f"{WA_MAIN}?.textContent.trim() === 'Send order'"),
             f"{WA_MAIN}.click()",

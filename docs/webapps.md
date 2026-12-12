@@ -9,9 +9,14 @@ same app host as webxdc apps (docs/webxdc.md, docs/webxdc-host.md).
 
 - **A button or a reply.** The gateway marks a message's XEP-0439 button
   or reply as a web app (`Message.actions[i].app`, `responses[i].app`, with
-  an opaque `app_ref`). Such a button carries a small mark, and pressing it
-  opens the app instead of sending the press. A row that came encrypted
-  keeps the ordinary press (libtacky refuses its ref anyway).
+  an opaque `app_ref`), and only for a contact of a gateway the account is
+  registered with (libtacky leaves `app` false for any other sender). Both
+  are drawn in the message's bubble, as every XEP-0439 button is; such a
+  button carries a small mark, and pressing it opens the app instead of
+  sending the press, in the chat and in the thread pane. A web-app reply is
+  pressable on any row, not only the chat's newest received one as a
+  plain reply is: opening an app answers nothing. A row that came
+  encrypted keeps the ordinary press (libtacky refuses its ref anyway).
 - **The bot's chat menu.** A 1:1 bot (`ChatEntry.bot`) whose gateway speaks
   `mtproto/1` (`mtproto_capable`) is asked `mtproto webapp_list` the first
   time its chat's header menu opens. The answer is kept for the session.

@@ -6,6 +6,8 @@ import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import { threads } from '../src/state/threads.js';
 import { pins } from '../src/state/pins.js';
+import { webapps } from '../src/state/webapps.js';
+import type { Message } from '../src/protocol/model.js';
 import { menuItems } from '../src/views/menus.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimThreadPane } from '../src/views/thread-pane.js';
@@ -317,5 +319,35 @@ describe("the thread pane's rows bound as the chat's", () => {
         await until(() => !rows()[0]!.pinned);
         await pane.updateComplete;
         expect(rows()[0]!.pinned).toBe(false);
+    });
+});
+
+describe("a gateway contact's web apps in the thread pane (docs/webapps.md)", () => {
+    it('a web-app action and a web-app response in a row there open the app; a plain response stays disabled', async () => {
+        const { r, pane, rows } = await paneOn();
+        const open = vi.spyOn(webapps(r.store), 'open').mockResolvedValue();
+        const hist = (pane as unknown as { hist: { messages: Message[] } }).hist;
+        const i = hist.messages.findIndex((m) => !m.is_outgoing);
+        const { encryption: _sealed, ...plain } = hist.messages[i]!;
+        hist.messages[i] = {
+            ...plain,
+            actions: [{ id: '9:b3Blbg', label: 'Open shop', app: true, app_ref: 'ref-inline' }],
+            responses: [{ value: 'Shop', label: 'Shop', app: true, app_ref: 'ref-shop' }, { value: 'Small', label: 'Small' }],
+        };
+        pane.requestUpdate();
+        await pane.updateComplete;
+        const row = rows().find((x) => !!x.message && keyOf(x.message) === keyOf(hist.messages[i]!))!;
+        await row.updateComplete;
+        const [action, app, small] = [...row.shadowRoot!.querySelectorAll<HTMLButtonElement>('.bubble .quick-actions button')];
+        expect(small!.disabled).toBe(true);
+        expect(app!.disabled).toBe(false);
+        action!.click();
+        await until(() => open.mock.calls.length === 1);
+        expect(open.mock.calls[0]![0]).toMatchObject({ acc: r.acc, chat: MIRA, ref: 'ref-inline' });
+        app!.click();
+        await until(() => open.mock.calls.length === 2);
+        expect(open.mock.calls[1]![0]).toMatchObject({ acc: r.acc, chat: MIRA, ref: 'ref-shop' });
+        expect(calls(r, 'message', 'select_action')).toEqual([]);
+        await r.stop();
     });
 });

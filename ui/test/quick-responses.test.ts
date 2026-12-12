@@ -7,6 +7,7 @@ import type { Message } from '../src/protocol/model.js';
 import { forgetLocal, QUICK_PRESSED_KEY } from '../src/state/local-keys.js';
 import { actionText, chosenAction, pressAction, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
 import { Store } from '../src/state/store.js';
+import { webapps } from '../src/state/webapps.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -468,6 +469,75 @@ describe('the chat page', () => {
         responsesOf(row)[0]!.click();
         await waitUntil(() => frames('message', 'send').length > 0);
         expect(frames('message', 'send')[0]).toMatchObject({ acc: ACC, chat: PAVEL, body: 'Small' });
+        await backend.stop();
+    });
+
+    // A gateway contact's web apps (docs/webapps.md): a button or response its message marks with `app` and `app_ref`.
+    const SHOP = { value: 'Shop', label: 'Shop', app: true, app_ref: 'ref-shop' };
+    const appRow = (row: AimMessageRow) => [...row.shadowRoot!.querySelectorAll<HTMLButtonElement>('.bubble .quick-actions .opens-app')];
+
+    it('draws a web-app response in the bubble with its mark; a press opens the app and sends nothing', async () => {
+        const { backend, store, view, frames } = await page([msg({ timestamp: 20, responses: [SHOP, SIZES[0]!] })]);
+        const open = vi.spyOn(webapps(store), 'open').mockResolvedValue();
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        const [app, plain] = responsesOf(row);
+        expect(app!.classList.contains('opens-app') && !!app!.querySelector('.app-mark')).toBe(true);
+        expect(app!.title).toBe('Shop — Opens an app');
+        expect(plain!.classList.contains('opens-app')).toBe(false);
+        app!.click();
+        await waitUntil(() => open.mock.calls.length > 0);
+        expect(open.mock.calls[0]![0]).toMatchObject({ acc: ACC, chat: PAVEL, ref: 'ref-shop' });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(frames('message', 'send')).toEqual([]);
+        await backend.stop();
+    });
+
+    it("keeps an older row's web-app response pressable (it answers nothing) while its other responses are dimmed", async () => {
+        const { backend, store, view, frames } = await page([
+            msg({ id: 'a1', timestamp: 20, responses: [SHOP, SIZES[0]!] }),
+            msg({ id: 'a2', timestamp: 21, responses: SIZES }),
+        ]);
+        const open = vi.spyOn(webapps(store), 'open').mockResolvedValue();
+        const older = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await older.updateComplete;
+        const [app, plain] = responsesOf(older);
+        expect(app!.disabled || app!.classList.contains('stale')).toBe(false);
+        expect(plain!.disabled && plain!.classList.contains('stale')).toBe(true);
+        app!.click();
+        await waitUntil(() => open.mock.calls.length > 0);
+        expect(open.mock.calls[0]![0]).toMatchObject({ ref: 'ref-shop' });
+        expect(frames('message', 'send')).toEqual([]);
+        await backend.stop();
+    });
+
+    it('opens the app of a web-app action in the bubble, never message select_action', async () => {
+        const { backend, store, view, frames } = await page([
+            msg({ id: 'a3', timestamp: 22, actions: [{ id: '9:b3Blbg', label: 'Open shop', app: true, app_ref: 'ref-inline' }, KEYBOARD[0]!], responses: SIZES }),
+        ]);
+        const open = vi.spyOn(webapps(store), 'open').mockResolvedValue();
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        expect(appRow(row).map((b) => b.textContent!.trim())).toEqual(['Open shop']);
+        appRow(row)[0]!.click();
+        await waitUntil(() => open.mock.calls.length > 0);
+        expect(open.mock.calls[0]![0]).toMatchObject({ acc: ACC, chat: PAVEL, ref: 'ref-inline' });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(frames('message', 'select_action')).toEqual([]);
+        expect(frames('message', 'send')).toEqual([]);
+        await backend.stop();
+    });
+
+    it("draws no app mark on an encrypted row; its live response is sent as a message", async () => {
+        const { backend, store, view, frames } = await page([msg({ timestamp: 23, responses: [SHOP], encryption: 'omemo' })]);
+        const open = vi.spyOn(webapps(store), 'open').mockResolvedValue();
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        expect(appRow(row)).toEqual([]);
+        responsesOf(row)[0]!.click();
+        await waitUntil(() => frames('message', 'send').length > 0);
+        expect(frames('message', 'send')[0]).toMatchObject({ body: 'Shop' });
+        expect(open).not.toHaveBeenCalled();
         await backend.stop();
     });
 });

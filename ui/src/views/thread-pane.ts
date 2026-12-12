@@ -3,7 +3,7 @@ import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenF
 import { readers } from '../state/readers.js';
 import { readEyes } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
-import { pressAction, quickPressed } from '../state/quick-responses.js';
+import { opensApp, pressAction, quickPressed } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
@@ -551,6 +551,12 @@ export class AimThreadPane extends LitElement {
                     react(store, pane.acc, pane.jid, e.detail.key, e.detail.emoji)}
                 @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) =>
                     void pressAction(store, pane.acc, pane.jid, e.detail.key, this.#find(e.detail.key), e.detail.id)}
+                @quick-response=${(e: CustomEvent<{ key: MsgKey; value: string; index: number }>) => {
+                    // Only a response marked as a web app is pressable here (message-row.ts): it opens the app.
+                    const m = this.#find(e.detail.key);
+                    const r = m?.responses?.[e.detail.index];
+                    if (r && r.value === e.detail.value) void opensApp(store, pane.acc, pane.jid, r, !!m?.encryption);
+                }}
                 @show-history=${(e: CustomEvent<{ key: MsgKey; disappeared: boolean }>) =>
                     openMessageHistory(store, pane.acc, pane.jid, e.detail.key, e.detail.disappeared)}
                 @unblock-sender=${() => blocking(store).unblock(pane.acc, pane.jid)}
