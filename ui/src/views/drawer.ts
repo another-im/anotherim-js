@@ -243,6 +243,7 @@ export class AimDrawer extends LitElement {
 
             .names .line {
                 grid-column: 1 / -1;
+                margin-top: 2px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
