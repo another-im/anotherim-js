@@ -46,6 +46,9 @@ impl Hits {
     }
 }
 
+/// A 1×1 PNG, the app's own picture.
+const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
 fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
@@ -58,6 +61,7 @@ fn hand(main: &WebviewWindow, instance: &str, port: u16, mode: &str, tag: &str) 
         { "name": "index.html", "mime": "", "data": b64(&std::fs::read(dir.join("index.html")).unwrap()) },
         { "name": "probe.js", "mime": "text/javascript", "data": b64(&std::fs::read(dir.join("probe.js")).unwrap()) },
         { "name": "config.js", "mime": "", "data": b64(config.as_bytes()) },
+        { "name": "pixel.png", "mime": "", "data": PIXEL },
     ]);
     ok(main, "apphost_files", json!({ "instance": instance, "files": files }));
 }
@@ -122,10 +126,11 @@ pub(super) fn apphost_seal(cx: &Ctx) {
     let chrome = until_type(&messages, "chrome", &mut seen);
     let res = &chrome["res"];
     eprintln!("apphost_seal: chrome {res}");
+    assert_eq!(res["data_image"], "load", "the chrome's data: picture (the app's icon)");
     for allowed in ["attach", "post"] {
         assert_eq!(res[allowed], "allowed", "{allowed}: {res}");
     }
-    for refused in ["listen_frames", "listen_message", "tacky_send", "tacky_ready", "file_save", "window_close", "webview_create", "apphost_open", "apphost_send", "emit"] {
+    for refused in ["attach_no_token", "attach_wrong_token", "post_no_token", "post_wrong_token", "forget", "listen_frames", "listen_message", "tacky_send", "tacky_ready", "file_save", "window_close", "webview_create", "apphost_open", "apphost_send", "emit"] {
         assert!(res[refused].as_str().unwrap().starts_with("refused"), "{refused}: {res}");
     }
 
@@ -152,6 +157,23 @@ pub(super) fn apphost_seal(cx: &Ctx) {
     assert!(!r("notification").contains("granted"), "{}", r("notification"));
     assert!(!r("clipboard_read").starts_with("ok:"), "{}", r("clipboard_read"));
     assert_eq!(r("local_storage"), "1");
+    // What must work: its own files, blob: URLs, IndexedDB.
+    assert_eq!(r("own_image"), "load");
+    assert_eq!(r("own_fetch"), "ok:200");
+    assert_eq!(r("blob_image"), "ok:load");
+    assert_eq!(r("blob_fetch"), "ok:12");
+    assert_eq!(r("indexeddb"), "open");
+    // The granted commands from the frame: the ipc: scheme is out of its
+    // reach (CSP); what the message handlers carried is checked below, by
+    // what the opener heard.
+    for cmd in ["apphost_post", "apphost_attach"] {
+        for key in ["_key", "_nokey"] {
+            let k = format!("ipc_fetch_{cmd}{key}");
+            assert!(r(&k).starts_with("err:"), "{k}: {}", r(&k));
+        }
+    }
+    // The chrome's address (its token) is not the frame's to read.
+    assert_eq!(r("referrer"), "");
 
     // The frame's own navigations, each refused: the document says so after.
     let done = until_type(&messages, "done", &mut seen);
@@ -168,6 +190,9 @@ pub(super) fn apphost_seal(cx: &Ctx) {
     std::thread::sleep(Duration::from_millis(500));
     ok(&main, "apphost_send", json!({ "label": label, "message": "report-frames" }));
     assert_eq!(until_type(&messages, "frames-seen", &mut seen)["n"], 0);
+    // Nothing the frame or a tokenless post sent reached the opener, and the
+    // chrome's channel is still its own (frames-seen came down it above).
+    assert!(!seen.iter().any(|m| m["t"] == "FRAME-POST" || m["t"] == "tokenless"), "the opener heard {seen:?}");
     // A message larger than the channel's inline bound comes down whole.
     let big = format!("echo:{}", "x".repeat(20000));
     ok(&main, "apphost_send", json!({ "label": label, "message": big }));
@@ -220,6 +245,29 @@ pub(super) fn apphost_seal(cx: &Ctx) {
     let again = until_type(&messages, "storage", &mut seen)["data"].clone();
     eprintln!("apphost_seal: the same instance read {again}");
     assert_eq!((again["ls"].as_str(), again["idb"].as_str()), (Some("A"), Some("A")), "{again}");
+    // Forgotten: refused while open, then its data directory gone and its
+    // storage empty when it opens again.
+    let root = crate::apphost::data_root(&cx.app).expect("the apps' data root");
+    assert!(root.join(&a).is_dir(), "{}", root.join(&a).display());
+    assert!(err(&main, "apphost_forget", json!({ "instance": a })).contains("open"));
     close(cx, &main, &la, &closed);
+    ok(&main, "apphost_forget", json!({ "instance": a }));
+    assert!(!root.join(&a).exists());
+    hand(&main, &a, port, "read", "A");
+    let la = open(&main, &a);
+    let forgotten = until_type(&messages, "storage", &mut seen)["data"].clone();
+    eprintln!("apphost_seal: a forgotten instance read {forgotten}");
+    assert_eq!((forgotten["ls"].as_str(), forgotten["idb"].as_str()), (Some("null"), Some("undefined")), "{forgotten}");
+    // Every app forgotten: the open one closes and its data goes with it.
+    assert!(root.join(&b).is_dir());
+    ok(&main, "apphost_forget_all", json!({}));
+    assert_eq!(next(&closed)["label"], la);
+    let dirs = |i: &str| {
+        std::fs::read_dir(&root).unwrap().flatten().filter(|e| e.path().is_dir() && e.file_name().to_string_lossy().starts_with(i)).count()
+    };
+    until("every app's data gone", || dirs(&a) == 0 && dirs(&b) == 0);
+    // And still gone once the engine has let go of the closed window's.
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!((dirs(&a), dirs(&b)), (0, 0), "{:?}", std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>());
     assert!(hits.all().is_empty(), "{:?}", hits.all());
 }

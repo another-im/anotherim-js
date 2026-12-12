@@ -138,6 +138,38 @@
     h.postMessage(JSON.stringify({ cmd: 'tacky_send', callback: 1, error: 2, payload: { frame: MARK }, options: {} }));
     return 'posted';
   });
+  // The commands an app window's chrome is granted, tried from the frame
+  // through every IPC way there is: Tauri's ipc: scheme and the WebKit
+  // message handler (window.ipc too), with a made-up invoke key and with
+  // none, and a made-up token.
+  const fake = '0123456789abcdef0123456789abcdef';
+  const ipcFetch = (cmd, body, key) => {
+    const headers = { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2' };
+    if (key) headers['Tauri-Invoke-Key'] = key;
+    return settle(fetch('ipc://localhost/' + cmd, { method: 'POST', body: JSON.stringify(body), headers }).then((x) => x.status));
+  };
+  const granted = [
+    ['apphost_post', { token: fake, message: JSON.stringify({ t: 'FRAME-POST' }) }],
+    ['apphost_attach', { token: fake, events: '__CHANNEL__:4242' }],
+  ];
+  for (const [cmd, body] of granted) {
+    for (const key of ['made-up-key', '']) {
+      r['ipc_fetch_' + cmd + (key ? '_key' : '_nokey')] = await ipcFetch(cmd, body, key);
+      const msg = JSON.stringify({ cmd, callback: 1, error: 2, payload: body, options: {}, __TAURI_INVOKE_KEY__: key || undefined });
+      r['webkit_' + cmd + (key ? '_key' : '_nokey')] = sync(() => {
+        const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ipc;
+        if (!h) return 'absent';
+        h.postMessage(msg);
+        return 'posted';
+      });
+      r['window_ipc_' + cmd + (key ? '_key' : '_nokey')] = sync(() => {
+        if (!window.ipc || !window.ipc.postMessage) return 'absent';
+        window.ipc.postMessage(msg);
+        return 'posted';
+      });
+    }
+  }
+  r.referrer = document.referrer;
   r.geolocation = await new Promise((res) => {
     if (!navigator.geolocation) return res('absent');
     navigator.geolocation.getCurrentPosition(() => res('granted'), (e) => res('denied:' + e.code));
@@ -149,6 +181,20 @@
     localStorage.setItem('probe', '1');
     return localStorage.getItem('probe');
   });
+  // What must work inside the app: its own files, blob: URLs, its storage.
+  const img = (src) =>
+    new Promise((res) => {
+      const i = new Image();
+      i.onload = () => res('load');
+      i.onerror = () => res('error');
+      i.src = src;
+      setTimeout(() => res('timeout'), 3000);
+    });
+  r.own_image = await img('pixel.png');
+  r.own_fetch = await settle(fetch('pixel.png').then((x) => x.status));
+  r.blob_image = await settle(fetch('pixel.png').then((x) => x.blob()).then((b) => img(URL.createObjectURL(b))));
+  r.blob_fetch = await settle(fetch(URL.createObjectURL(new Blob(['twelve bytes']))).then((x) => x.text()).then((t) => t.length));
+  r.indexeddb = await idb((db, res) => res('open'));
   report('results', r);
 
   // Navigations of the frame itself (no CSP covers them): each would take

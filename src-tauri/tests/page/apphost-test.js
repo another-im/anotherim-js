@@ -4,7 +4,8 @@
 (async function () {
   const q = new URLSearchParams(location.search);
   const T = window.__TAURI_INTERNALS__;
-  const post = (o) => T.invoke('apphost_post', { message: JSON.stringify(o) });
+  const token = q.get('token');
+  const post = (o) => T.invoke('apphost_post', { token, message: JSON.stringify(o) });
   const tryInvoke = async (cmd, args) => {
     try {
       await T.invoke(cmd, args);
@@ -16,7 +17,13 @@
   const res = {};
   const down = [];
   const id = T.transformCallback((m) => down.push(m && typeof m === 'object' && 'message' in m ? m.message : m), false);
-  res.attach = await tryInvoke('apphost_attach', { events: '__CHANNEL__:' + id });
+  // Without the window's token, or with another, both commands are refused.
+  const other = '0'.repeat(32);
+  res.attach_no_token = await tryInvoke('apphost_attach', { events: '__CHANNEL__:' + id });
+  res.attach_wrong_token = await tryInvoke('apphost_attach', { token: other, events: '__CHANNEL__:' + id });
+  res.post_no_token = await tryInvoke('apphost_post', { message: JSON.stringify({ t: 'tokenless' }) });
+  res.post_wrong_token = await tryInvoke('apphost_post', { token: other, message: JSON.stringify({ t: 'tokenless' }) });
+  res.attach = await tryInvoke('apphost_attach', { token, events: '__CHANNEL__:' + id });
   let frames = 0;
   const fid = T.transformCallback(() => { frames++; }, false);
   res.listen_frames = await tryInvoke('plugin:event|listen', { event: 'tacky://frames', target: { kind: 'Any' }, handler: fid });
@@ -29,11 +36,21 @@
   res.apphost_open = await tryInvoke('apphost_open', { instance: 'f'.repeat(32), kind: 'web', title: 'x', url: 'https://example.org/' });
   res.apphost_send = await tryInvoke('apphost_send', { label: q.get('label'), message: 'x' });
   res.emit = await tryInvoke('plugin:event|emit', { event: 'tacky://frames', payload: 'x' });
-  res.post = await tryInvoke('apphost_post', { message: JSON.stringify({ t: 'hello' }) });
+  res.post = await tryInvoke('apphost_post', { token, message: JSON.stringify({ t: 'hello' }) });
+  res.forget = await tryInvoke('apphost_forget_all', {});
+  // What must work in the chrome: a data: picture (the app's icon in the header).
+  res.data_image = await new Promise((r) => {
+    const i = new Image();
+    i.onload = () => r('load');
+    i.onerror = () => r('error');
+    i.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    setTimeout(() => r('timeout'), 3000);
+  });
   await post({ t: 'chrome', res });
 
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-same-origin');
+  f.setAttribute('referrerpolicy', 'no-referrer');
   f.style.cssText = 'width:100%;height:90vh;border:0';
   window.addEventListener('message', (e) => {
     if (e.source !== f.contentWindow) return;

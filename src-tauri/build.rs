@@ -105,6 +105,8 @@ const COMMANDS: &[&str] = &[
     "apphost_close",
     "apphost_attach",
     "apphost_post",
+    "apphost_forget",
+    "apphost_forget_all",
 ];
 
 fn main() {

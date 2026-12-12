@@ -13,13 +13,21 @@
 //! - `apphost_post` (the chrome): a message to the opener, which hears it as
 //!   `apphost://message` `{label, message}`; the label is the shell's.
 //!
+//! Both take the window's token, 128 random bits the shell puts in the
+//! chrome's address alone. Tauri counts a URL of any registered scheme as
+//! the app's own on Linux and macOS (`Webview::is_local_url`), so the app's
+//! frame at `webxdc://<instance>.localhost` falls under the `app-*`
+//! capability there; it cannot read the chrome's address (another origin,
+//! no referrer), nor Tauri's invoke key, which only the top frame gets.
+//!
 //! No event permission: Tauri hands every event, the backend's frames
 //! included, to a listener of any webview that asks for "any target".
 //!
 //! The page windows have the other four (default.json): `apphost_files`
 //! (an xdc instance's files, kept in memory), `apphost_open`,
 //! `apphost_send` and `apphost_close`; the window going is told to its
-//! opener as `apphost://closed` `{label}`.
+//! opener as `apphost://closed` `{label}`. `apphost_forget` and
+//! `apphost_forget_all` delete apps' own storage (the webview data).
 //!
 //! The files are served under the `webxdc` scheme ([`serve`]), one origin
 //! per instance, with the webxdc policy on every answer, and only to the
@@ -130,7 +138,7 @@ pub async fn apphost_open(
     }
     #[cfg(mobile)]
     {
-        let _ = (app, title, url, width, height);
+        let _ = (app, kind, title, url, width, height);
         Err("apps open in their own activity here".to_owned())
     }
     #[cfg(desktop)]
@@ -158,8 +166,10 @@ pub async fn apphost_open(
         };
         // Known before the window is made: its first requests (the
         // navigation guard, the scheme) come while `build` runs.
-        HOSTS.made(&label, Entry { instance: instance.clone(), kind, opener: webview.label().to_owned() });
-        match make_window(&app, &label, kind, &instance, &frame, &title, width, height) {
+        // The chrome's token: 128 random bits, in its address alone.
+        let token = format!("{:032x}", rand::random::<u128>());
+        HOSTS.made(&label, Entry { instance: instance.clone(), kind, opener: webview.label().to_owned(), token: token.clone() });
+        match make_window(&app, &label, kind, &instance, &frame, &token, &title, width, height) {
             Ok(()) => Ok(label),
             Err(e) => {
                 HOSTS.remove(&label);
@@ -172,13 +182,13 @@ pub async fn apphost_open(
 
 #[cfg(desktop)]
 #[allow(clippy::too_many_arguments)]
-fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: &str, title: &str, width: Option<f64>, height: Option<f64>) -> Result<(), String> {
+fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: &str, token: &str, title: &str, width: Option<f64>, height: Option<f64>) -> Result<(), String> {
     let title: String = title.trim().chars().filter(|c| !c.is_control()).take(200).collect();
     let title = if title.is_empty() { "App".to_owned() } else { title };
     let fit = |v: Option<f64>, d: f64, lo: f64, hi: f64| v.filter(|v| v.is_finite()).map(|v| v.clamp(lo, hi)).unwrap_or(d);
     let (w, h) = (fit(width, DEFAULT_SIZE.0, MIN_SIZE.0, MAX_SIZE.0), fit(height, DEFAULT_SIZE.1, MIN_SIZE.1, MAX_SIZE.1));
     let frames = logic::frame_sources(kind, instance, cfg!(windows));
-    let path = logic::chrome_path(kind, label, frame);
+    let path = logic::chrome_path(kind, label, frame, token);
     let builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(path.into()))
         .title(title)
         .inner_size(w, h)
@@ -248,11 +258,128 @@ fn seal_data<'a>(app: &AppHandle, builder: tauri::WebviewWindowBuilder<'a, tauri
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let base = crate::profile::cache_dir().or_else(|| app.path().app_cache_dir().ok());
-        match base {
-            Some(base) => builder.data_directory(base.join("apphost").join(instance)),
+        match data_root(app) {
+            Some(root) => {
+                let generation = generation(&root, instance);
+                // A forgotten generation the engine wrote back after it was
+                // deleted (it keeps storage in memory) goes now.
+                sweep(&root, instance, Some(generation));
+                builder.data_directory(root.join(logic::data_dir_name(instance, generation)))
+            }
             None => builder,
         }
+    }
+}
+
+/// Where the app windows' webview data directories are: the cache's
+/// `apphost/`, one directory per instance (not macOS, whose are data
+/// stores keyed on the instance).
+pub(crate) fn data_root(app: &AppHandle) -> Option<std::path::PathBuf> {
+    crate::profile::cache_dir().or_else(|| app.path().app_cache_dir().ok()).map(|b| b.join("apphost"))
+}
+
+/// Instances whose data goes as soon as their window does
+/// ([`apphost_forget_all`] with the window still open).
+static FORGET_ON_CLOSE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// An app's own storage (its localStorage, IndexedDB, cache) deleted: the
+/// page forgets an app (its message deleted). Refused while its window is
+/// open.
+#[tauri::command]
+pub async fn apphost_forget(app: AppHandle, webview: Webview, instance: String) -> Result<(), String> {
+    page_only(&webview)?;
+    if !logic::valid_instance(&instance) {
+        return Err("bad instance".to_owned());
+    }
+    if HOSTS.is_open(&instance) {
+        return Err("the app is open".to_owned());
+    }
+    forget_data(&app, &instance).await
+}
+
+/// Every app's storage deleted (Start over): the app windows close, and
+/// each one's data goes as its window does.
+#[tauri::command]
+pub async fn apphost_forget_all(app: AppHandle, webview: Webview) -> Result<(), String> {
+    page_only(&webview)?;
+    for label in HOSTS.labels() {
+        if let Some(e) = HOSTS.entry(&label) {
+            FORGET_ON_CLOSE.lock().unwrap_or_else(|p| p.into_inner()).push(e.instance);
+        }
+        close(&app, &label);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let Some(root) = data_root(&app) else { return Ok(()) };
+        let Ok(dir) = std::fs::read_dir(&root) else { return Ok(()) };
+        let mut instances: Vec<String> = dir.flatten().filter_map(|e| logic::data_entry(&e.file_name().to_string_lossy()).map(|(i, _)| i)).collect();
+        instances.sort();
+        instances.dedup();
+        for instance in instances.iter().filter(|i| !HOSTS.is_open(i)) {
+            forget_data(&app, instance).await?;
+        }
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // Every data store the app made is an app window's (the page
+        // windows use the default one).
+        let ids = app.fetch_data_store_identifiers().await.map_err(|e| e.to_string())?;
+        for id in ids {
+            let hex: String = id.iter().map(|b| format!("{b:02x}")).collect();
+            if !HOSTS.is_open(&hex) {
+                app.remove_data_store(id).await.map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The generation of an instance's data directory (`<instance>.gen`, 0
+/// when there is none).
+#[cfg(not(target_os = "macos"))]
+fn generation(root: &std::path::Path, instance: &str) -> u64 {
+    std::fs::read_to_string(root.join(format!("{instance}.gen"))).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
+}
+
+/// Every data directory of `instance` but `keep`'s generation deleted.
+#[cfg(not(target_os = "macos"))]
+fn sweep(root: &std::path::Path, instance: &str, keep: Option<u64>) -> Result<(), String> {
+    let Ok(dir) = std::fs::read_dir(root) else { return Ok(()) };
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if let Some((i, Some(g))) = logic::data_entry(&name) {
+            if i == instance && Some(g) != keep {
+                std::fs::remove_dir_all(e.path()).map_err(|err| format!("{name}: {err}"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One instance's data deleted. WebKitGTK keeps a data directory's storage
+/// in memory for the life of the process (seen in `make apphost-seal`: a
+/// directory deleted, then opened again, read the old values), so the
+/// instance's next window gets a directory of a new generation, and every
+/// earlier one is deleted now and again at that open.
+async fn forget_data(app: &AppHandle, instance: &str) -> Result<(), String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let Some(root) = data_root(app) else { return Ok(()) };
+        let next = generation(&root, instance) + 1;
+        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+        std::fs::write(root.join(format!("{instance}.gen")), next.to_string()).map_err(|e| e.to_string())?;
+        sweep(&root, instance, None)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // macOS 14 and later; an earlier one has no store of the app's own.
+        let Some(id) = logic::instance_bytes(instance) else { return Ok(()) };
+        let known = app.fetch_data_store_identifiers().await.unwrap_or_default();
+        if known.contains(&id) {
+            app.remove_data_store(id).await.map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 }
 
@@ -404,10 +531,13 @@ pub async fn apphost_close(app: AppHandle, webview: Webview, label: String) -> R
 /// The chrome attaching its channel (each load of it): what the opener sent
 /// meanwhile comes down first.
 #[tauri::command]
-pub async fn apphost_attach(webview: Webview, events: Channel<String>) -> Result<(), String> {
+pub async fn apphost_attach(webview: Webview, token: String, events: Channel<String>) -> Result<(), String> {
     let label = webview.label().to_owned();
-    if !logic::is_app_label(&label) || HOSTS.entry(&label).is_none() {
-        return Err("not an app window".to_owned());
+    // The token in the chrome's address: the app's frame, which may reach
+    // this window's capability (`webxdc:` is a registered scheme, a local
+    // URL to Tauri on Linux and macOS), cannot read it.
+    if !HOSTS.token_ok(&label, &token) {
+        return Err("not this app window's chrome".to_owned());
     }
     for m in INBOX.attach(&label, events.clone()) {
         events.send(m).map_err(|e| e.to_string())?;
@@ -417,9 +547,12 @@ pub async fn apphost_attach(webview: Webview, events: Channel<String>) -> Result
 
 /// A message from an app window's chrome to its opener.
 #[tauri::command]
-pub async fn apphost_post(app: AppHandle, webview: Webview, message: String) -> Result<(), String> {
+pub async fn apphost_post(app: AppHandle, webview: Webview, token: String, message: String) -> Result<(), String> {
     let label = webview.label().to_owned();
-    let entry = HOSTS.entry(&label).filter(|_| logic::is_app_label(&label)).ok_or("not an app window")?;
+    if !HOSTS.token_ok(&label, &token) {
+        return Err("not this app window's chrome".to_owned());
+    }
+    let entry = HOSTS.entry(&label).ok_or("not an app window")?;
     if message.len() > logic::MAX_POST_BYTES {
         return Err("message too large".to_owned());
     }
@@ -431,6 +564,34 @@ pub async fn apphost_post(app: AppHandle, webview: Webview, message: String) -> 
 pub(crate) fn gone(app: &AppHandle, label: &str) {
     INBOX.forget(label);
     if let Some(entry) = HOSTS.remove(label) {
+        let forget = {
+            let mut f = FORGET_ON_CLOSE.lock().unwrap_or_else(|p| p.into_inner());
+            let had = f.contains(&entry.instance) && !HOSTS.is_open(&entry.instance);
+            f.retain(|i| *i != entry.instance);
+            had
+        };
+        if forget {
+            let (app, instance) = (app.clone(), entry.instance.clone());
+            // Now, and again once the engine has let go of the window's data
+            // (WebKitGTK writes it back as the closed view's context goes).
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = forget_data(&app, &instance).await {
+                    eprintln!("anotherim: an app's data was not deleted: {e}");
+                }
+                #[cfg(not(target_os = "macos"))]
+                std::thread::spawn(move || {
+                    for wait in [1, 3] {
+                        std::thread::sleep(std::time::Duration::from_secs(wait));
+                        if let Some(root) = data_root(&app) {
+                            let keep = HOSTS.is_open(&instance).then(|| generation(&root, &instance));
+                            if let Err(e) = sweep(&root, &instance, keep) {
+                                eprintln!("anotherim: an app's data was not deleted: {e}");
+                            }
+                        }
+                    }
+                });
+            });
+        }
         let _ = app.emit_to(tauri::EventTarget::webview_window(entry.opener), CLOSED_EVENT, serde_json::json!({ "label": label }));
     }
 }

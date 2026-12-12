@@ -55,6 +55,34 @@ img-src 'self' data: blob:; \
 media-src 'self' data: blob:; \
 webrtc 'block'";
 
+/// The name of an instance's webview data directory at `generation`: the
+/// instance alone at first, `<instance>.<n>` after its n-th forgetting. A
+/// forgotten app's next window gets a directory no engine has seen: WebKit
+/// keeps a data directory's storage in memory for the process's life, so
+/// emptying the directory alone would not do (`apphost.rs`).
+pub fn data_dir_name(instance: &str, generation: u64) -> String {
+    if generation == 0 { instance.to_owned() } else { format!("{instance}.{generation}") }
+}
+
+/// What an entry of the apps' data root is: `(instance, Some(generation))`
+/// for a data directory, `(instance, None)` for the instance's generation
+/// file (`<instance>.gen`); None for anything else.
+pub fn data_entry(name: &str) -> Option<(String, Option<u64>)> {
+    let (instance, rest) = match name.split_once('.') {
+        Some((i, r)) => (i, Some(r)),
+        None => (name, None),
+    };
+    if !valid_instance(instance) {
+        return None;
+    }
+    match rest {
+        None => Some((instance.to_owned(), Some(0))),
+        Some("gen") => Some((instance.to_owned(), None)),
+        Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0') => n.parse().ok().map(|g| (instance.to_owned(), Some(g))),
+        Some(_) => None,
+    }
+}
+
 /// The kind of app a window holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -123,23 +151,74 @@ pub fn frame_url(instance: &str, windows_form: bool) -> String {
     format!("{}/index.html", frame_origin(instance, windows_form))
 }
 
-/// Whether `url` may be a web app's frame: https, a host, no user part.
+/// Whether `url` may be a web app's frame: `https://`, then an authority
+/// that is a host and an optional port and nothing else -- no user part,
+/// no percent-escape, no backslash anywhere (WHATWG reads one as a slash
+/// in an https URL, so a URL that reads two ways is refused) -- the host a
+/// dotted name of ASCII letters, digits and hyphens (an IDN in its
+/// `xn--` form; the engine does the rest) or a bracketed IPv6 address, the
+/// port 1 to 65535.
 pub fn web_url_ok(url: &str) -> bool {
     let Some(rest) = url.get(..8).filter(|p| p.eq_ignore_ascii_case("https://")).map(|_| &url[8..]) else {
         return false;
     };
+    if url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\') {
+        return false;
+    }
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
-    !authority.is_empty()
-        && !authority.contains('@')
-        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
-        && authority.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
+    let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
+        let Some((addr, after)) = v6.split_once(']') else { return false };
+        if addr.is_empty() || !addr.contains(':') || !addr.chars().all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.') {
+            return false;
+        }
+        match after {
+            "" => (addr, None),
+            p => match p.strip_prefix(':') {
+                Some(p) => (addr, Some(p)),
+                None => return false,
+            },
+        }
+    } else {
+        match authority.split_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (authority, None),
+        }
+    };
+    let host_ok = authority.starts_with('[')
+        || (!host.is_empty() && host.split('.').all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')));
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.len() <= 5 && p.chars().all(|c| c.is_ascii_digit()) && p.parse::<u32>().is_ok_and(|n| (1..=65535).contains(&n)));
+    host_ok && port_ok
 }
 
-/// The chrome page's path with its query: `kind`, `label` and the frame's
-/// address, which the chrome loads into its iframe.
-pub fn chrome_path(kind: Kind, label: &str, frame: &str) -> String {
-    format!("{CHROME_PAGE}?kind={}&label={}&frame={}", kind.as_str(), percent_encode(label), percent_encode(frame))
+/// A window's token (`apphost_attach`, `apphost_post`): 32 lowercase hex
+/// characters, 128 random bits the shell mints per window.
+pub fn valid_token(t: &str) -> bool {
+    valid_instance(t)
+}
+
+/// Whether two tokens are the same, in a time that does not depend on
+/// where they differ.
+pub fn same_token(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// The chrome page's path with its query: `kind`, `label`, the frame's
+/// address, which the chrome loads into its iframe, and the window's
+/// `token`, which its two commands take (the frame cannot read the
+/// chrome's address: another origin, and no referrer).
+pub fn chrome_path(kind: Kind, label: &str, frame: &str, token: &str) -> String {
+    format!(
+        "{CHROME_PAGE}?kind={}&label={}&frame={}&token={}",
+        kind.as_str(),
+        percent_encode(label),
+        percent_encode(frame),
+        percent_encode(token)
+    )
 }
 
 /// `encodeURIComponent`.
@@ -438,6 +517,8 @@ pub struct Entry {
     pub kind: Kind,
     /// The page window that opened it, which hears its messages.
     pub opener: String,
+    /// The chrome's token ([`valid_token`]).
+    pub token: String,
 }
 
 /// One file of an instance.
@@ -543,6 +624,17 @@ impl Hosts {
         self.lock().windows.insert(label.to_owned(), entry);
     }
 
+    /// Whether `token` is window `label`'s: an app window's, compared in
+    /// constant time; a window that is gone has none.
+    pub fn token_ok(&self, label: &str, token: &str) -> bool {
+        is_app_label(label) && valid_token(token) && self.lock().windows.get(label).is_some_and(|e| same_token(&e.token, token))
+    }
+
+    /// Whether an instance's window is open.
+    pub fn is_open(&self, instance: &str) -> bool {
+        self.lock().windows.values().any(|e| e.instance == instance)
+    }
+
     /// What window `label` is.
     pub fn entry(&self, label: &str) -> Option<Entry> {
         self.lock().windows.get(label).cloned()
@@ -626,8 +718,8 @@ mod tests {
 
     #[test]
     fn the_chrome_is_told_its_kind_label_and_frame() {
-        let p = chrome_path(Kind::Xdc, "app-2", &frame_url(I1, false));
-        assert_eq!(p, format!("apphost.html?kind=xdc&label=app-2&frame=webxdc%3A%2F%2F{I1}.localhost%2Findex.html"));
+        let p = chrome_path(Kind::Xdc, "app-2", &frame_url(I1, false), I2);
+        assert_eq!(p, format!("apphost.html?kind=xdc&label=app-2&frame=webxdc%3A%2F%2F{I1}.localhost%2Findex.html&token={I2}"));
     }
 
     #[test]
@@ -698,7 +790,34 @@ mod tests {
         assert!(web_url_ok("https://bot.example.org/app?x=1#tgWebAppData=a%3Db"));
         assert!(web_url_ok("https://example.org"));
         assert!(web_url_ok("https://[::1]:8443/"));
-        for bad in ["http://example.org/", "javascript:alert(1)", "https://", "https://user@example.org/", "https://a b/", "data:text/html,x", "https://ex\nample.org/", "HTTPS:/x"] {
+        assert!(web_url_ok("https://[::1]/"));
+        assert!(web_url_ok("https://example.org:8443/a%20b"));
+        assert!(web_url_ok("https://xn--d1acufc.xn--p1ai/"));
+        for bad in [
+            "http://example.org/",
+            "javascript:alert(1)",
+            "https://",
+            "https:///x",
+            "https://user@example.org/",
+            "https://a\\@b",
+            "https://a%2f@b",
+            "https://a%2fb/",
+            "https://example.org\\@evil.org/",
+            "https://example.org/x\\y",
+            "https://a b/",
+            "data:text/html,x",
+            "https://ex\nample.org/",
+            "HTTPS:/x",
+            "https://example.org:/",
+            "https://example.org:0/",
+            "https://example.org:65536/",
+            "https://example.org:80:80/",
+            "https://a..b/",
+            "https://[]/",
+            "https://[::1/",
+            "https://[::1]x/",
+            "https://пример.рф/",
+        ] {
             assert!(!web_url_ok(bad), "{bad}");
         }
     }
@@ -744,11 +863,11 @@ mod tests {
         let Opened::New(a) = h.open(I1) else { panic!() };
         assert_eq!(a, "app-1");
         // Not made yet: a second ask gets another number.
-        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into() });
+        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into() });
         assert_eq!(h.open(I1), Opened::Existing(a.clone()));
         let Opened::New(b) = h.open(I2) else { panic!() };
         assert_eq!(b, "app-2");
-        h.made(&b, Entry { instance: I2.into(), kind: Kind::Web, opener: "main-2".into() });
+        h.made(&b, Entry { instance: I2.into(), kind: Kind::Web, opener: "main-2".into(), token: I1.into() });
         h.put_files(I1, vec![("index.html".into(), "".into(), b"<p>".to_vec())]).unwrap();
         assert!(h.has_files(I1));
         assert_eq!(h.file(I1, "index.html").unwrap().mime, "text/html; charset=utf-8");
@@ -762,10 +881,21 @@ mod tests {
         assert!(!h.may_serve(&b, I2));
         assert!(!h.may_serve("main", I1));
         assert!(!h.may_serve("app-9", I1));
+        // Each window's own token, and nothing else, opens its two commands.
+        assert!(h.token_ok(&a, I2));
+        assert!(!h.token_ok(&a, I1));
+        assert!(!h.token_ok(&a, ""));
+        assert!(!h.token_ok(&a, &I2.to_uppercase()));
+        assert!(!h.token_ok(&a, &format!("{I2}0")));
+        assert!(!h.token_ok("main", I2));
+        assert!(!h.token_ok("app-9", I2));
+        assert!(h.is_open(I1));
         assert_eq!(h.remove(&a).unwrap().instance, I1);
         assert!(!h.has_files(I1));
         assert!(h.remove(&a).is_none());
         assert!(!h.may_serve(&a, I1));
+        assert!(!h.token_ok(&a, I2), "a window gone has no token");
+        assert!(!h.is_open(I1));
         // Labels are never handed out twice.
         let Opened::New(c) = h.open(I1) else { panic!() };
         assert_eq!(c, "app-3");
@@ -1027,10 +1157,32 @@ mod tests {
         // The page windows open, feed, talk to and close them.
         let (_, default) = caps.iter().find(|(n, _)| n == "default.json").unwrap();
         let perms = strings(get(default, "permissions"));
-        for p in ["allow-apphost-files", "allow-apphost-open", "allow-apphost-send", "allow-apphost-close"] {
+        for p in ["allow-apphost-files", "allow-apphost-open", "allow-apphost-send", "allow-apphost-close", "allow-apphost-forget", "allow-apphost-forget-all"] {
             assert!(perms.iter().any(|x| x == p), "default.json lacks {p}");
         }
         assert!(glob("main-*", "main-2") && !glob("main-*", "app-2") && glob("*", "app-2") && glob("a*-*", "app-2"));
+    }
+
+    #[test]
+    fn a_forgotten_app_gets_a_fresh_directory() {
+        assert_eq!(data_dir_name(I1, 0), I1);
+        assert_eq!(data_dir_name(I1, 3), format!("{I1}.3"));
+        assert_eq!(data_entry(I1), Some((I1.to_owned(), Some(0))));
+        assert_eq!(data_entry(&format!("{I1}.3")), Some((I1.to_owned(), Some(3))));
+        assert_eq!(data_entry(&format!("{I1}.gen")), Some((I1.to_owned(), None)));
+        for no in ["x", "x.gen", &format!("{I1}.03"), &format!("{I1}."), &format!("{I1}.a"), &format!("{I1}.1.2")] {
+            assert_eq!(data_entry(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn tokens_compare_whole() {
+        assert!(same_token(I1, I1));
+        assert!(!same_token(I1, I2));
+        assert!(!same_token(I1, &I1[..31]));
+        assert!(!same_token("", I1));
+        assert!(same_token("", ""));
+        assert!(valid_token(I1) && !valid_token("") && !valid_token(&I1.to_uppercase()));
     }
 
     #[test]
