@@ -6,8 +6,10 @@ import type { Message, Transfer } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { attachment, media } from '../src/protocol/mock/fixtures.js';
 import { SEND_FILE_ANIMATION } from '../src/protocol/api.js';
-import { memoryShelf } from '../src/state/gif-shelf.js';
-import { gifs } from '../src/state/gifs.js';
+import { memoryShelf, type GifShelf } from '../src/state/gif-shelf.js';
+import { GIFS_MAX, GIFS_MOVED_KEY, gifs } from '../src/state/gifs.js';
+import { memoryShelfCache } from '../src/state/synced-shelf.js';
+import { syncStore } from '../src/state/sync.js';
 import { Store } from '../src/state/store.js';
 import { Ui } from '../src/state/ui.js';
 import { menuItems } from '../src/views/menus.js';
@@ -101,99 +103,204 @@ async function onMock() {
     return { backend, store, frames };
 }
 
-/** A store stand-in for the GIF store alone: its bytes by url, its toasts. */
-function fakeStore() {
-    const ui = new Ui();
-    const toast = vi.spyOn(ui, 'toast');
-    const features = new Map<string, unknown>();
-    const store = {
-        state: { activeAccount: ACC, openChat: PAVEL },
-        ui,
-        attachmentBytes: vi.fn(async (url: string) => new TextEncoder().encode(`bytes of ${url}`)),
-        sendFile: vi.fn(),
-        feature<T>(key: string, make: (s: unknown) => T): T {
-            if (!features.has(key)) features.set(key, make(store));
-            return features.get(key) as T;
-        },
+/** The account's upload service, in memory (state/synced-shelf.ts ShelfTransfer). */
+function fakeTransfer() {
+    const server = new Map<string, Uint8Array>();
+    let n = 0;
+    return {
+        server,
+        upload: vi.fn(async (_acc: string, blob: Blob) => {
+            const url = `aesgcm://upload.another.im/u/${++n}/f#${'ab'.repeat(44)}`;
+            server.set(url, new Uint8Array(await blob.arrayBuffer()));
+            return url;
+        }),
+        download: vi.fn(async (_acc: string, url: string) => server.get(url)!),
+        keep: vi.fn(async () => {}),
     };
-    return { store: store as unknown as Store & typeof store, toast };
+}
+
+/** The GIF store over the mock with an in-memory cache and upload service, and the installation's shelf of before. */
+function onShelf(store: Store, legacy: GifShelf | null = null) {
+    const transfer = fakeTransfer();
+    const cache = memoryShelfCache();
+    return { g: gifs(store, { cache, transfer, legacy }), transfer, cache };
+}
+
+async function withToasts() {
+    const m = await onMock();
+    await syncStore(m.store).ready();
+    const toast = vi.spyOn(m.store.ui, 'toast');
+    const bytes = vi.spyOn(m.store, 'attachmentBytes').mockImplementation(async (url: string) => new TextEncoder().encode(`bytes of ${url}`));
+    return { ...m, toast, bytes };
 }
 
 afterEach(() => {
     document.body.innerHTML = '';
+    localStorage.removeItem(GIFS_MOVED_KEY);
     vi.restoreAllMocks();
 });
 
 describe('the saved GIFs', () => {
-    it('keeps a GIF from a message, newest first, once per bytes, and removes one', async () => {
-        const { store, toast } = fakeStore();
-        const g = gifs(store, memoryShelf());
-        expect(g.list()).toEqual([]);
-        await g.saveFromMessage({ url: 'https://x/a.webm', name: 'a.webm', mime: 'video/webm', width: 320, height: 240 });
-        await g.saveFromMessage({ url: 'https://x/b.gif', name: 'b.gif', mime: 'image/gif' });
+    it("keeps a GIF from a message in the account's list, newest first, once per bytes, and removes one", async () => {
+        const { backend, store, toast } = await withToasts();
+        const { g, transfer } = onShelf(store);
+        expect(g.list(ACC)).toEqual([]);
+        let now = 1_700_000_000_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+        await g.saveFromMessage(ACC, { url: 'https://x/a.webm', name: 'a.webm', mime: 'video/webm', width: 320, height: 240 });
+        await g.saveFromMessage(ACC, { url: 'https://x/b.gif', name: 'b.gif', mime: 'image/gif' });
         expect(toast).toHaveBeenLastCalledWith('GIF saved');
-        let list = g.list();
+        expect(transfer.upload).toHaveBeenCalledTimes(2);
+        let list = g.list(ACC);
         expect(list.map((x) => x.name)).toEqual(['b.gif', 'a.webm']);
-        expect(list[1]).toMatchObject({ mime: 'video/webm', width: 320, height: 240, bytes: 'bytes of https://x/a.webm'.length });
+        expect(list[1]).toMatchObject({ mime: 'video/webm', width: 320, height: 240, bytes: 'bytes of https://x/a.webm'.length, state: 'ready' });
         expect(list[0]!.src).toMatch(/^blob:/);
-        // The same bytes again: one GIF, moved to the front.
-        await g.saveFromMessage({ url: 'https://x/a.webm', name: 'a.webm', mime: 'video/webm' });
-        list = g.list();
+        // Another account's tab has none of them.
+        expect(g.list('other@another.im')).toEqual([]);
+        // The same bytes again: one GIF, moved to the front, not uploaded again.
+        await g.saveFromMessage(ACC, { url: 'https://x/a.webm', name: 'a.webm', mime: 'video/webm' });
+        list = g.list(ACC);
         expect(list.map((x) => x.name)).toEqual(['a.webm', 'b.gif']);
-        await g.remove(list[0]!.id);
-        expect(g.list().map((x) => x.name)).toEqual(['b.gif']);
+        expect(transfer.upload).toHaveBeenCalledTimes(2);
+        await g.remove(ACC, list[0]!.id);
+        expect(g.list(ACC).map((x) => x.name)).toEqual(['b.gif']);
+        await backend.stop();
     });
 
-    it('is read from the shelf it was kept on', async () => {
-        const shelf = memoryShelf();
-        await shelf.put({ id: 'old', name: 'old.gif', mime: 'image/gif', bytes: 1, added: 1, blob: new Blob(['x'], { type: 'image/gif' }) });
-        await shelf.put({ id: 'new', name: 'new.gif', mime: 'image/gif', bytes: 1, added: 2, blob: new Blob(['y'], { type: 'image/gif' }) });
-        const { store } = fakeStore();
-        const g = gifs(store, shelf);
-        const told = vi.fn();
-        g.subscribe(told);
-        expect(g.list()).toEqual([]);
-        await waitUntil(() => g.list().length === 2);
-        expect(told).toHaveBeenCalled();
-        expect(g.list().map((x) => x.id)).toEqual(['new', 'old']);
+    it('a GIF of a message we sent is kept where it is (file keep), not uploaded again', async () => {
+        const { backend, store } = await withToasts();
+        const { g, transfer } = onShelf(store);
+        const url = `aesgcm://upload.another.im/u/5/sent#${'cd'.repeat(44)}`;
+        await g.saveFromMessage(ACC, { url, name: 'mine.gif', mime: 'image/gif', own: true });
+        expect(transfer.keep).toHaveBeenCalledWith(ACC, url, true);
+        expect(transfer.upload).not.toHaveBeenCalled();
+        await backend.stop();
     });
 
-    it('keeps 200 at most: the oldest goes and the user is told', async () => {
-        const { store, toast } = fakeStore();
-        const shelf = memoryShelf();
-        const g = gifs(store, shelf);
-        let now = 1_000;
-        vi.spyOn(Date, 'now').mockImplementation(() => ++now);
-        for (let i = 0; i < 200; i++) await g.saveFromMessage({ url: `https://x/${i}.gif`, name: `${i}.gif`, mime: 'image/gif' });
-        expect(g.list()).toHaveLength(200);
-        expect(toast).not.toHaveBeenCalledWith('The oldest saved GIF was removed to make room.', 4000);
-        await g.saveFromMessage({ url: 'https://x/200.gif', name: '200.gif', mime: 'image/gif' });
-        const list = g.list();
-        expect(list).toHaveLength(200);
-        expect(list[0]!.name).toBe('200.gif');
-        expect(list.some((x) => x.name === '0.gif')).toBe(false);
-        expect(await shelf.all()).toHaveLength(200);
-        expect(toast).toHaveBeenCalledWith('The oldest saved GIF was removed to make room.', 4000);
+    it('refuses past 200, or when the store is full, as "Storage full", keeping every one saved', async () => {
+        const { backend, store, toast } = await withToasts();
+        const { g } = onShelf(store);
+        for (let i = 0; i < GIFS_MAX; i++) await g.saveFromMessage(ACC, { url: `https://x/${i}.gif`, name: `${i}.gif`, mime: 'image/gif' });
+        expect(g.list(ACC)).toHaveLength(GIFS_MAX);
+        expect(toast).not.toHaveBeenCalledWith('Storage full', 5000);
+        await g.saveFromMessage(ACC, { url: 'https://x/200.gif', name: '200.gif', mime: 'image/gif' });
+        expect(toast).toHaveBeenLastCalledWith('Storage full', 5000);
+        expect(g.list(ACC)).toHaveLength(GIFS_MAX);
+        expect(g.list(ACC).some((x) => x.name === '0.gif')).toBe(true);
+        await backend.stop();
     });
 
     it('says why a GIF could not be kept', async () => {
-        const { store, toast } = fakeStore();
-        store.attachmentBytes.mockRejectedValueOnce(new Error('gone'));
-        await gifs(store, memoryShelf()).saveFromMessage({ url: 'https://x/a.gif', mime: 'image/gif' });
+        const { backend, store, toast, bytes } = await withToasts();
+        bytes.mockRejectedValueOnce(new Error('gone'));
+        await onShelf(store).g.saveFromMessage(ACC, { url: 'https://x/a.gif', mime: 'image/gif' });
         expect(toast).toHaveBeenCalledWith('Could not save the GIF: gone', 5000);
+        await backend.stop();
     });
 
     it('refuses a file that is no GIF in words, and types one by its extension', async () => {
-        const { store, toast } = fakeStore();
-        const g = gifs(store, memoryShelf());
+        const { backend, store, toast } = await withToasts();
+        const sendFile = vi.spyOn(store, 'sendFile').mockImplementation(() => undefined as never);
+        await store.openChat(PAVEL);
+        const { g } = onShelf(store);
         await g.sendFileAsGif(ACC, PAVEL, new File(['x'], 'notes.txt', { type: 'text/plain' }));
         await g.sendFileAsGif(ACC, PAVEL, new File(['x'], 'clip.mov', { type: 'video/quicktime' }));
-        expect(store.sendFile).not.toHaveBeenCalled();
+        expect(sendFile).not.toHaveBeenCalled();
         expect(toast).toHaveBeenCalledWith('A GIF is a .gif, .webm or .mp4 file.', 4000);
         await g.sendFileAsGif(ACC, PAVEL, new File(['x'], 'clip.webm'));
-        const [files, opts] = store.sendFile.mock.calls[0]!;
+        const [files, opts] = sendFile.mock.calls[0]!;
         expect((files as File[])[0]!.type).toBe('video/webm');
         expect(opts).toEqual({ animation: true });
+        await backend.stop();
+    });
+});
+
+describe("the installation's saved GIFs of before", () => {
+    /** The shelf of before with `n` GIFs, saved a second apart. */
+    async function before(n: number) {
+        const legacy = memoryShelf();
+        for (let i = 0; i < n; i++) {
+            const blob = new Blob([`GIF89a old ${i}`], { type: 'image/gif' });
+            const id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+            await legacy.put({ id, name: `old${i}.gif`, mime: 'image/gif', width: 4, height: 4, bytes: blob.size, added: 1_600_000_000_000 + i * 1000, blob });
+        }
+        return legacy;
+    }
+
+    it('move into the account in front, one after another, re-keyed not doubled; again does nothing', async () => {
+        const { backend, store } = await withToasts();
+        const legacy = await before(3);
+        const { g, transfer } = onShelf(store, legacy);
+        await g.migrate();
+        expect(transfer.upload).toHaveBeenCalledTimes(3);
+        expect(await legacy.all()).toEqual([]);
+        expect(JSON.parse(localStorage.getItem(GIFS_MOVED_KEY)!)).toEqual({ acc: ACC, state: 'done' });
+        const list = g.list(ACC);
+        expect(list.map((x) => [x.name, x.added, x.local])).toEqual([
+            ['old2.gif', 1_600_000_002_000, undefined],
+            ['old1.gif', 1_600_000_001_000, undefined],
+            ['old0.gif', 1_600_000_000_000, undefined],
+        ]);
+        await g.migrate();
+        expect(transfer.upload).toHaveBeenCalledTimes(3);
+        await backend.stop();
+    });
+
+    it('resume after a cut: a GIF already in the account is not uploaded twice', async () => {
+        const { backend, store } = await withToasts();
+        const legacy = await before(2);
+        const [first] = (await legacy.all()).sort((a, b) => a.added - b.added);
+        // A run cut short after the first one's entry was written, before its row went.
+        localStorage.setItem(GIFS_MOVED_KEY, JSON.stringify({ acc: ACC, state: 'moving' }));
+        await syncStore(store).set(ACC, `gif/${first!.id}`, {
+            name: first!.name,
+            type: 'image/gif',
+            size: first!.bytes,
+            width: 4,
+            height: 4,
+            added: 1_600_000_000,
+            url: `aesgcm://upload.another.im/u/77/x#${'ab'.repeat(44)}`,
+        });
+        const { g, transfer } = onShelf(store, legacy);
+        await g.migrate();
+        expect(transfer.upload).toHaveBeenCalledOnce();
+        expect(g.list(ACC)).toHaveLength(2);
+        expect(await legacy.all()).toEqual([]);
+        await backend.stop();
+    });
+
+    it('the first refusal stops it for good: the rest stay on this device, usable, never tried again', async () => {
+        const { backend, store } = await withToasts();
+        const legacy = await before(3);
+        const { g, transfer } = onShelf(store, legacy);
+        transfer.upload.mockImplementationOnce(async () => `aesgcm://upload.another.im/u/1/f#${'ab'.repeat(44)}`).mockRejectedValueOnce(new Error('resource-constraint'));
+        await g.migrate();
+        expect(JSON.parse(localStorage.getItem(GIFS_MOVED_KEY)!)).toEqual({ acc: ACC, state: 'stopped' });
+        expect(await legacy.all()).toHaveLength(2);
+        const list = g.list(ACC);
+        expect(list.map((x) => [x.name, !!x.local, x.state])).toEqual([
+            ['old2.gif', true, 'ready'],
+            ['old1.gif', true, 'ready'],
+            ['old0.gif', false, 'ready'],
+        ]);
+        await g.migrate();
+        expect(transfer.upload).toHaveBeenCalledTimes(2);
+        // One left here is removed from this device.
+        await g.remove(ACC, list[0]!.id);
+        expect(await legacy.all()).toHaveLength(1);
+        await backend.stop();
+    });
+
+    it('a store local to this device (no OMEMO): they move into its list, nothing goes up', async () => {
+        const { backend, store } = await withToasts();
+        vi.spyOn(store.api.wire.sync, 'status').mockResolvedValue({ state: 'local', bytes: 0, entries: 0 } as never);
+        const legacy = await before(2);
+        const { g, transfer } = onShelf(store, legacy);
+        await g.migrate();
+        expect(transfer.upload).not.toHaveBeenCalled();
+        expect(g.list(ACC).map((x) => x.state)).toEqual(['ready', 'ready']);
+        expect(await legacy.all()).toEqual([]);
+        await backend.stop();
     });
 });
 
@@ -202,7 +309,7 @@ describe('a GIF on the wire', () => {
         const { backend, store, frames } = await onMock();
         expect(store.api.sendFileAnimation).toBe(SEND_FILE_ANIMATION);
         store.api.sendFileAnimation = false;
-        await gifs(store, memoryShelf()).sendFileAsGif(ACC, PAVEL, new File(['GIF89a'], 'cat.gif', { type: 'image/gif' }));
+        await onShelf(store).g.sendFileAsGif(ACC, PAVEL, new File(['GIF89a'], 'cat.gif', { type: 'image/gif' }));
         await waitUntil(() => frames('message', 'send_file').length > 0);
         expect(frames('message', 'send_file')[0]).toMatchObject({ acc: ACC, chat: PAVEL, mime: 'image/gif', name: 'cat.gif' });
         expect(frames('message', 'send_file')[0]).not.toHaveProperty('animation');
@@ -212,10 +319,11 @@ describe('a GIF on the wire', () => {
     it('sends a saved GIF with animation 1, and the mock reads it back as kind animation', async () => {
         const { backend, store, frames } = await onMock();
         store.api.sendFileAnimation = true;
-        const shelf = memoryShelf();
-        await shelf.put({ id: 'g1', name: 'dog.webm', mime: 'video/webm', bytes: 4, added: 1, blob: new Blob(['webm'], { type: 'video/webm' }) });
-        const g = gifs(store, shelf);
-        await g.sendGif(ACC, PAVEL, 'g1');
+        await syncStore(store).ready();
+        const { g } = onShelf(store);
+        vi.spyOn(store, 'attachmentBytes').mockResolvedValue(new TextEncoder().encode('webm'));
+        await g.saveFromMessage(ACC, { url: 'https://x/dog.webm', name: 'dog.webm', mime: 'video/webm' });
+        await g.sendGif(ACC, PAVEL, g.list(ACC)[0]!.id);
         await waitUntil(() => frames('message', 'send_file').length > 0);
         expect(frames('message', 'send_file')[0]).toMatchObject({ acc: ACC, chat: PAVEL, mime: 'video/webm', name: 'dog.webm', animation: 1 });
         await waitUntil(() => store.state.messages.some((m) => m.content?.attachments?.[0]?.name === 'dog.webm' && !!m.content.attachments[0].url));
@@ -247,13 +355,14 @@ describe("the Media sheet's GIFs tab on this store", () => {
         const { backend, store, frames } = await onMock();
         expect(SEND_FILE_ANIMATION).toBe(true);
         vi.spyOn(store, 'attachmentBytes').mockResolvedValue(new Uint8Array([1, 2, 3, 4]));
-        const g = gifs(store, memoryShelf());
+        await syncStore(store).ready();
+        const { g } = onShelf(store);
         const el = await tab(store);
         expect(cells(el)).toEqual([]);
         menuItems('message', { acc: ACC, chat: { jid: PAVEL } as never, message: webmGif() }, store)
             .find((i) => i.label === 'Save GIF')!
             .run!();
-        await waitUntil(() => g.list().length === 1);
+        await waitUntil(() => g.list(ACC).length === 1);
         await el.updateComplete;
         expect(cells(el).map((c) => c.getAttribute('aria-label'))).toEqual(['dog.webm']);
         cells(el)[0]!.click();
@@ -264,7 +373,8 @@ describe("the Media sheet's GIFs tab on this store", () => {
 
     it('Pick a file… sends the picked GIF with animation 1', async () => {
         const { backend, store, frames } = await onMock();
-        gifs(store, memoryShelf());
+        await syncStore(store).ready();
+        onShelf(store);
         const el = await tab(store);
         const input = el.shadowRoot!.querySelector<HTMLInputElement>('input[type="file"]')!;
         const file = new File(['GIF89a'], 'cat.gif', { type: 'image/gif' });
@@ -305,13 +415,14 @@ describe('Save GIF in the message menu', () => {
     it('keeps the bytes the message carries', async () => {
         const { backend, store } = await onMock();
         const bytes = vi.spyOn(store, 'attachmentBytes').mockResolvedValue(new Uint8Array([1, 2, 3]));
-        const g = gifs(store, memoryShelf());
+        await syncStore(store).ready();
+        const { g } = onShelf(store);
         menuItems('message', { acc: ACC, chat, message: webmGif() }, store)
             .find((i) => i.label === 'Save GIF')!
             .run!();
-        await waitUntil(() => g.list().length === 1);
+        await waitUntil(() => g.list(ACC).length === 1);
         expect(bytes).toHaveBeenCalledWith('https://x/dog.webm');
-        expect(g.list()[0]).toMatchObject({ name: 'dog.webm', mime: 'video/webm', bytes: 3, width: 320, height: 240 });
+        expect(g.list(ACC)[0]).toMatchObject({ name: 'dog.webm', mime: 'video/webm', bytes: 3, width: 320, height: 240 });
         await backend.stop();
     });
 });

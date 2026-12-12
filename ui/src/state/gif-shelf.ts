@@ -1,11 +1,10 @@
 /**
- * Where the saved GIFs (state/gifs.ts) are kept: this installation's
- * IndexedDB, one row a GIF, its bytes as a Blob (which the browser keeps
- * on disk, so a grid of object URLs over them holds no copy in memory).
- * Per installation, not per account: a GIF saved under one account is
- * there to send from any. A page with no IndexedDB (a private window, a
- * test) keeps them in memory for the session. Start over forgets them
- * (`forgetGifs`, storage.ts).
+ * Where builds before the per-account GIFs (state/gifs.ts, synced-shelf.ts)
+ * kept saved GIFs: this installation's IndexedDB, one row a GIF, its bytes
+ * as a Blob, shared by every account. Read now only to move them into an
+ * account (`gifs().migrate`), which deletes each row it moved and the
+ * database once it is empty; what a full account refused stays here. Start
+ * over forgets it (`forgetGifs`, storage.ts).
  */
 
 /** One saved GIF as the shelf keeps it. */

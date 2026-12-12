@@ -18,6 +18,7 @@ import './state/keyboard-pad.js';
 import './state/secret-carry.js';
 // The "Always download from" list's test, handed to every store as it opens.
 import './state/trusted-senders.js';
+import './state/shelf-hooks.js';
 import './views/app-shell.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
 import { networkBadges, useCallGateways } from './state/network-badge.js';

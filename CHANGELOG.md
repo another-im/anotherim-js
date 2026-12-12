@@ -16,6 +16,14 @@ new words: the end-to-end tests find controls by their English labels.
   paperclip's menu sends one; "Save app" on its card keeps it for the
   new Apps tab of the Media sheet (beside Stickers and GIFs), where
   "Add from file…" adds one. Needs libtacky 1.3.11.
+- Saved GIFs belong to the account now and follow it to its other
+  devices (through its encrypted sync store; the files go to its upload
+  service, sealed). The GIFs tab shows the open chat's account. GIFs
+  saved on this device before move into the account in front once.
+  A GIF whose file is nowhere to be had shows "Not available". When the
+  account has no room, nothing is removed to make room: the GIF is not
+  saved and "Storage full" says so (it said "The oldest saved GIF was
+  removed to make room.").
 - Another device of your account that is online and not confirmed yet
   shows a bar under the chat list's header: "Unconfirmed device on your
   account", Verify and ✕ (away until that device comes online again).

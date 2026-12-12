@@ -6902,14 +6902,14 @@ SCREENS += account_screens('night') + account_screens('day')
 # The composer's Media button: one sheet, the tab bar on top,
 # opening on the tab last used on this device; over the field on a desktop
 # window as the sticker picker was, the `media` sheet on a phone. The GIFs tab
-# draws a list put in for the picture (the saved GIFs are the device's own).
+# draws a list put in for the picture (the saved GIFs are the account's).
 MEDIA_FLOAT = f"{CHAT}.querySelector('aim-composer > aim-media-sheet')"
 MEDIA_PHONE = f"{OVERLAYS}.querySelector('aim-media-sheet')"
 MEDIA_GIFS = ("(() => { const pic = (a, b) => { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d'); "
               "const l = g.createLinearGradient(0, 0, 160, 120); l.addColorStop(0, a); l.addColorStop(1, b); g.fillStyle = l; g.fillRect(0, 0, 160, 120); return c.toDataURL('image/png'); }; "
               "const g = anotherim.store.feature('gifs', () => ({ list: () => [], subscribe: () => () => {}, sendGif: async () => {}, sendFileAsGif: async () => {}, remove: async () => {} })); "
               "const items = [['wave.gif', '#3a7bd5', '#00d2ff'], ['dance.webm', '#f7971e', '#ffd200'], ['cat.mp4', '#8e2de2', '#4a00e0'], ['yes.gif', '#11998e', '#38ef7d'], ['wow.gif', '#ee0979', '#ff6a00']]"
-              ".map(([name, a, b], i) => ({ id: 'g' + i, name, mime: 'image/gif', bytes: 1000, added: 10 - i, src: pic(a, b) })); g.list = () => items; })()")
+              ".map(([name, a, b], i) => ({ id: 'g' + i, name, mime: 'image/gif', bytes: 1000, added: 10 - i, src: pic(a, b), state: 'ready' })); g.list = () => items; })()")
 # Settings' "Play GIFs automatically" on (off by default).
 GIF_AUTOPLAY_ON = "anotherim.store.settings.set('gif_autoplay', '1')"
 MEDIA_LABELS = {'emoji': 'Emoji', 'stickers': 'Stickers', 'gifs': 'GIFs'}

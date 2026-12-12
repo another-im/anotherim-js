@@ -201,6 +201,23 @@ export class AimMediaSheet extends LitElement {
                 display: none;
             }
 
+            /* An item whose bytes are not here: fetched (loading), or nowhere to be had now ("Not available"). */
+            .grid button.missing {
+                opacity: 0.45;
+                cursor: default;
+            }
+
+            .grid .unavailable {
+                display: grid;
+                place-items: center;
+                width: 100%;
+                height: 100%;
+                padding: 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                text-align: center;
+            }
+
             .app-grid {
                 grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
                 grid-auto-rows: 96px;
@@ -375,7 +392,7 @@ export class AimMediaSheet extends LitElement {
     };
 
     #gifs() {
-        const list = gifs(this.store).list();
+        const list = gifs(this.store).list(this.acc);
         return html`<div class="gifs">
             <div class="top">
                 <button class="btn btn--quiet pick" type="button" @click=${this.#choose}>${icon('attachFile', 18)}${t('Pick a file…')}</button>
@@ -391,32 +408,37 @@ export class AimMediaSheet extends LitElement {
 
     #cell(g: SavedGif) {
         const name = g.name || t('GIF');
+        const here = g.state === 'ready';
         return html`<button
-            class="gif"
+            class="gif ${g.state === 'missing' ? 'missing' : ''}"
             type="button"
             data-id=${g.id}
-            title=${name}
-            aria-label=${name}
-            @click=${() => void this.#send(g.id)}
+            data-state=${g.state}
+            title=${g.state === 'missing' ? t('Not available') : name}
+            aria-label=${g.state === 'missing' ? `${name}: ${t('Not available')}` : name}
+            aria-disabled=${here ? 'false' : 'true'}
+            @click=${() => here && void this.#send(g.id)}
             @contextmenu=${(e: MouseEvent) => {
                 e.preventDefault();
                 this.store.ui.menu({
                     x: e.clientX,
                     y: e.clientY,
                     items: [
-                        { label: t('Send'), icon: 'send', run: () => void this.#send(g.id) },
-                        { label: t('Remove'), icon: 'trash', danger: true, separator: true, run: () => void this.#remove(g.id) },
+                        ...(here ? [{ label: t('Send'), icon: 'send' as const, run: () => void this.#send(g.id) }] : []),
+                        { label: t('Remove'), icon: 'trash', danger: true, separator: here, run: () => void this.#remove(g.id) },
                     ],
                 });
             }}
         >
-            <aim-gif
-                mode="hover"
-                kind=${g.mime.startsWith('video/') ? 'video' : 'image'}
-                .src=${g.src}
-                ?auto=${gifAutoplay(this.store.settings)}
-                aria-hidden="true"
-            ></aim-gif>
+            ${here
+                ? html`<aim-gif
+                      mode="hover"
+                      kind=${g.mime.startsWith('video/') ? 'video' : 'image'}
+                      .src=${g.src}
+                      ?auto=${gifAutoplay(this.store.settings)}
+                      aria-hidden="true"
+                  ></aim-gif>`
+                : html`<span class="unavailable" aria-hidden="true">${g.state === 'missing' ? t('Not available') : ''}</span>`}
         </button>`;
     }
 
@@ -445,7 +467,7 @@ export class AimMediaSheet extends LitElement {
 
     async #remove(id: string) {
         try {
-            await gifs(this.store).remove(id);
+            await gifs(this.store).remove(this.acc, id);
         } catch (err) {
             this.store.ui.toast(errorText(err));
         }

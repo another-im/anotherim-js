@@ -2448,7 +2448,6 @@
   "The new device is used from the next call.": "Новое устройство будет использоваться со следующего звонка.",
   "The new key could not be accepted.": "Не удалось принять новый ключ.",
   "The newest lines; older ones are left out.": "Последние строки; более старые не показаны.",
-  "The oldest saved GIF was removed to make room.": "Самый старый сохранённый GIF удалён, чтобы освободить место.",
   "The oldest saved app was removed to make room.": "Самое старое сохранённое приложение удалено, чтобы освободить место.",
   "The only key to your messages, so it stays on.": "Единственный ключ к вашим сообщениям, поэтому не отключается",
   "The other app doesn't support this kind of verification.": "Другое приложение не поддерживает такой способ проверки.",
@@ -3778,5 +3777,6 @@
   "Spoiler: click to show": "Спойлер: щёлкните, чтобы показать",
   "Verified; click to see how": "Проверено; щёлкните, чтобы увидеть как",
   "Click to load": "Щёлкните, чтобы загрузить",
-  "{device} wants to send you a file": "{device} хочет отправить вам файл"
+  "{device} wants to send you a file": "{device} хочет отправить вам файл",
+  "Storage full": "Хранилище заполнено"
 }

@@ -2366,7 +2366,6 @@
   "The new device is used from the next call.": "Uut seadet kasutatakse alates järgmisest kõnest.",
   "The new key could not be accepted.": "Uut võtit ei õnnestunud vastu võtta.",
   "The newest lines; older ones are left out.": "Uusimad read; vanemad jäetakse välja.",
-  "The oldest saved GIF was removed to make room.": "Vanim salvestatud GIF eemaldati, et ruumi teha.",
   "The oldest saved app was removed to make room.": "Vanim salvestatud rakendus eemaldati, et ruumi teha.",
   "The only key to your messages, so it stays on.": "Ainus võti sinu sõnumite juurde, seega jääb see sisse.",
   "The other app doesn't support this kind of verification.": "Teine rakendus ei toeta seda kontrolliviisi.",
@@ -3552,5 +3551,6 @@
   "Spoiler: click to show": "Spoiler: klõpsa nägemiseks",
   "Verified; click to see how": "Kinnitatud; klõpsa, et näha, kuidas",
   "Click to load": "Laadimiseks klõpsa",
-  "{device} wants to send you a file": "{device} soovib sulle faili saata"
+  "{device} wants to send you a file": "{device} soovib sulle faili saata",
+  "Storage full": "Salvestusruum on täis"
 }

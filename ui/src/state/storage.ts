@@ -8,6 +8,7 @@ import { startMark } from '../startup-trace.js';
 import type { RoomMirror } from './room-mirror.js';
 import { forgetLocal } from './local-keys.js';
 import { forgetGifs } from './gif-shelf.js';
+import { forgetShelfCache } from './synced-shelf.js';
 import { forgetApps } from './app-shelf.js';
 import type { AppStore } from './apps.js';
 import type { GifStore } from './gifs.js';
@@ -913,10 +914,13 @@ export class StorageControl extends Observable {
             // The page's own entries naming accounts and chats go too.
             this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
             forgetLocal();
-            // The saved GIFs too (state/gifs.ts): the page's own copies.
+            // The saved GIFs too (state/gifs.ts): every account's bytes cached here, and the installation's GIFs of before.
             const saved = this.#store.peekFeature<GifStore>('gifs');
             if (saved) void saved.clear();
-            else forgetGifs();
+            else {
+                forgetGifs();
+                forgetShelfCache();
+            }
             // And the saved apps (state/apps.ts), kept the same way.
             const apps = this.#store.peekFeature<AppStore>('apps');
             if (apps) void apps.clear();

@@ -27,8 +27,8 @@ const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
 
 const SAVED: SavedGif[] = [
-    { id: 'g1', name: 'cat.webm', mime: 'video/webm', bytes: 1000, added: 2, src: 'data:video/webm;base64,AAAA' },
-    { id: 'g2', name: 'dance.gif', mime: 'image/gif', bytes: 2000, added: 1, src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' },
+    { id: 'g1', name: 'cat.webm', mime: 'video/webm', bytes: 1000, added: 2, src: 'data:video/webm;base64,AAAA', state: 'ready' },
+    { id: 'g2', name: 'dance.gif', mime: 'image/gif', bytes: 2000, added: 1, src: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', state: 'ready' },
 ];
 
 /** A GifStore stand-in, registered as the store's `gifs` feature before anything asks for it. */
@@ -36,14 +36,14 @@ function fakeGifs(store: Store, list: SavedGif[] = SAVED) {
     let items = [...list];
     const subs = new Set<() => void>();
     const g = {
-        list: () => items,
+        list: (_acc: string) => items,
         subscribe: (fn: () => void) => {
             subs.add(fn);
             return () => void subs.delete(fn);
         },
         sendGif: vi.fn(async (_a: string, _c: string, _id: string) => {}),
         sendFileAsGif: vi.fn(async (_a: string, _c: string, _f: File) => {}),
-        remove: vi.fn(async (id: string) => {
+        remove: vi.fn(async (_acc: string, id: string) => {
             items = items.filter((x) => x.id !== id);
             for (const fn of subs) fn();
         }),
@@ -237,8 +237,26 @@ describe('the GIFs tab', () => {
         items[1]!.run();
         await flush();
         await el.updateComplete;
-        expect(g.remove).toHaveBeenCalledWith('g1');
+        expect(g.remove).toHaveBeenCalledWith(ACC, 'g1');
         expect([...root.querySelectorAll<HTMLButtonElement>('.grid button.gif')].map((c) => c.dataset.id)).toEqual(['g2']);
+    });
+
+    it('greys a GIF whose bytes are nowhere: "Not available", no Send, a tap sends nothing, Remove still offered', async () => {
+        const { root, g, store } = await sheet({ list: [{ ...SAVED[0]!, src: '', state: 'missing' }, { ...SAVED[1]!, src: '', state: 'loading' }] });
+        const cells = [...root.querySelectorAll<HTMLButtonElement>('.grid button.gif')];
+        expect(cells.map((c) => [c.dataset.state, c.classList.contains('missing'), c.getAttribute('aria-disabled')])).toEqual([
+            ['missing', true, 'true'],
+            ['loading', false, 'true'],
+        ]);
+        expect(cells[0]!.title).toBe('Not available');
+        expect(cells[0]!.textContent!.trim()).toBe('Not available');
+        expect(cells[0]!.querySelector('aim-gif')).toBeNull();
+        cells[0]!.click();
+        cells[1]!.click();
+        await flush();
+        expect(g.sendGif).not.toHaveBeenCalled();
+        cells[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Remove']);
     });
 
     it('says so when there are none, and still offers Pick a file…', async () => {

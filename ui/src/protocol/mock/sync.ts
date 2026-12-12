@@ -1,7 +1,7 @@
 import type { JsonValue } from '../frames.js';
-import { toBase64 } from '../bytes.js';
+import { fromBase64, toBase64 } from '../bytes.js';
 import { ACCOUNT } from './fixtures.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filter.js';
 
 /*
@@ -61,12 +61,14 @@ interface SyncState {
     seq: number;
     /** Accounts whose startup <Synced> is held (`mock.syncHold`) until `mock.syncSynced`. */
     held: Set<string>;
+    /** Saved items' uploads (`file upload -keep 1`), url -> plain bytes: `file download`/`file read` answer them. */
+    kept: Map<string, Uint8Array>;
 }
 
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set() };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), kept: new Map() };
         ctx.state.set('sync', s);
     }
     return s;
@@ -409,9 +411,16 @@ function overLimit(s: SyncState, size: number): void {
 
 /** `file upload` of the page's file at `path`: encrypted to the upload service (or, `personal`, the storage rc11 still knows). */
 mockHandler('file.upload', (args, ctx) => {
-    const bytes = ctx.file?.(String(args.path ?? ''));
+    const bytes = args.data !== undefined ? fromBase64(String(args.data)) : ctx.file?.(String(args.path ?? ''));
     if (!bytes) throw new Error(`${String(args.path ?? '')}: no such file`);
     const s = st(ctx);
+    // A saved GIF's or app's upload (state/synced-shelf.ts): sealed, its name and type hidden, kept from expiry.
+    if (isPersonal(args.encrypt) && String(args.hide ?? '1') === '1' && isPersonal(args.keep)) {
+        overLimit(s, bytes.length);
+        const url = `aesgcm://upload.another.im/u/${++s.seq}/${(s.seq * 2654435761).toString(16).padStart(16, '0').slice(0, 16)}#${'00'.repeat(12)}${'11'.repeat(32)}`;
+        s.kept.set(url, bytes);
+        return url;
+    }
     const personal = isPersonal(args.personal);
     // libtacky 1.3.0-rc8 to rc11: refused, never a silent transient copy ({TACKY FILE NO_PERSONAL_STORAGE}).
     if (personal && s.noStorage) throw new Error(`file upload: ${NO_PERSONAL_STORAGE}`);
@@ -599,4 +608,31 @@ mockHandler('mock.sharedSeed', (args, ctx) => {
 mockHandler('mock.syncRemote', (args, ctx) => {
     mockSyncRemote(ctx, ctx.acc, String(args.ns ?? 'shared'), String(args.key ?? ''), args.value === null || args.value === undefined ? null : String(args.value));
     return null;
+});
+
+/*
+ * The saved items' files (state/synced-shelf.ts) as the backend moves them
+ * on the shells: `file download` of one this mock uploaded answers '' (kept
+ * sealed) and `file read` its bytes; `file keep` keeps one of ours (a file
+ * this mock uploaded, or one of the account's own messages' at
+ * upload.another.im) and refuses anything else as libtacky does. Every other
+ * url goes to the handlers before (mtproto.ts).
+ */
+const downloadBefore = findMockHandler('file.download');
+const readBefore = findMockHandler('file.read');
+mockHandler('file.download', (args, ctx) => {
+    if (st(ctx).kept.has(String(args.url ?? ''))) return '';
+    if (!downloadBefore) throw new Error('unsupported url scheme');
+    return downloadBefore(args, ctx);
+});
+mockHandler('file.read', (args, ctx) => {
+    const bytes = st(ctx).kept.get(String(args.url ?? ''));
+    if (bytes) return toBase64(bytes);
+    if (!readBefore) throw new Error('file is not on disk');
+    return readBefore(args, ctx);
+});
+mockHandler('file.keep', (args) => {
+    const url = String(args.url ?? '');
+    if (!/^aesgcm:\/\/upload\.another\.im\//i.test(url)) throw new Error('TACKY FILE FORBIDDEN: not an upload of this account');
+    return { url, keep: isPersonal(args.keep) };
 });

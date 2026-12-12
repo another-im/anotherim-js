@@ -7,7 +7,7 @@ import { contribute } from './menus.js';
  * "Save GIF" on a message's GIF (state/gifs.ts): a clip marked
  * https://ns.another.im/animation/0 (kind `animation`), received or sent, or any
  * image/gif picture. It keeps the bytes as they came, for the Media
- * sheet's GIFs tab.
+ * sheet's GIFs tab of the message's account.
  */
 
 /** The media types a saved GIF is sent again as (send_file -animation). */
@@ -25,7 +25,7 @@ export function savableGif(a: Pick<Attachment, 'url' | 'kind' | 'mime' | 'type'>
  * Opened on a file, that file alone; on the words, none; on the
  * bubble, every GIF it carries.
  */
-contribute('message', 410, ({ message: m, file, text }, store) => {
+contribute('message', 410, ({ acc, message: m, file, text }, store) => {
     if (m.retracted || m.sticker || text) return [];
     const all = messageAttachments(m);
     const atts = (file !== undefined ? all.slice(file, file + 1) : all).filter(savableGif);
@@ -33,6 +33,6 @@ contribute('message', 410, ({ message: m, file, text }, store) => {
         label: atts.length > 1 ? t('Save GIF ({n})', { n: i + 1 }) : t('Save GIF'),
         icon: 'bookmark' as const,
         separator: i === 0,
-        run: () => void gifs(store).saveFromMessage(a),
+        run: () => void gifs(store).saveFromMessage(acc, { ...a, own: m.is_outgoing }),
     }));
 });
