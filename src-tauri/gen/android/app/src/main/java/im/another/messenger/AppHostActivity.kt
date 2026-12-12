@@ -1,0 +1,262 @@
+package im.another.messenger
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.util.Log
+import android.view.WindowManager
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
+
+/**
+ * One app (AppHosts) in an activity and a WebView of its own: our chrome
+ * (`https://apphost.localhost/apphost.html`, the app's own UI files served
+ * from the Rust side's bundle) holding the untrusted app in a cross-origin
+ * iframe, an xdc instance at `https://<instance>.xdc.localhost/`, served
+ * here from memory with the webxdc policy, or a web app's https page.
+ *
+ * The seal (DESIGN §3):
+ * - no `addJavascriptInterface`: the chrome's one link is `AppHostNative`, a
+ *   web message listener for the chrome's origin alone;
+ * - an xdc app: no network loads at all (setBlockNetworkLoads), every
+ *   request answered here or refused; WebRTC, which that does not stop
+ *   (UDP), filled up before the app loads -- 500 peer connections made in
+ *   the chrome, the renderer's limit, as Delta Chat does ("FILL500") -- and
+ *   its constructors removed in the app's frames;
+ * - no file or content access, no new windows, every permission and the
+ *   location refused, no downloads;
+ * - Back closes; screenshot protection as the main window has it; the
+ *   messages closing (DeviceLock) finishes every app activity
+ *   (AppHosts.closeAll), so no app is shown while the app is locked.
+ *
+ * Not run on a device here (no Android device in the rig): built only.
+ */
+class AppHostActivity : ComponentActivity() {
+  private var entry: AppHosts.Entry? = null
+  private var web: WebView? = null
+  private var chooser: ValueCallback<Array<Uri>>? = null
+
+  private val pick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    chooser?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+    chooser = null
+  }
+
+  @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val e = AppHosts.entry(intent.getStringExtra(EXTRA_LABEL) ?: "")
+    // Recreated by the system after the process went (the registry with it),
+    // or opened by nobody: nothing to show.
+    if (e == null || savedInstanceState != null) {
+      finish()
+      return
+    }
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+      (e.kind == "xdc" && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
+    ) {
+      Log.w(TAG, "this WebView cannot seal an app (web message listener, document start script): not opened")
+      AppHosts.gone(e.label)
+      finish()
+      return
+    }
+    entry = e
+    e.activity = this
+    if (AppHosts.secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    title = e.title
+
+    val wv = WebView(this)
+    web = wv
+    val s = wv.settings
+    s.javaScriptEnabled = true
+    s.domStorageEnabled = true
+    s.allowFileAccess = false
+    s.allowContentAccess = false
+    s.setGeolocationEnabled(false)
+    s.javaScriptCanOpenWindowsAutomatically = false
+    s.setSupportMultipleWindows(true)
+    s.mediaPlaybackRequiresUserGesture = true
+    s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    if (e.kind == "xdc") s.blockNetworkLoads = true
+
+    // The chrome's one link: its own origin only, never the app's frame.
+    WebViewCompat.addWebMessageListener(wv, "AppHostNative", setOf(AppHosts.CHROME_ORIGIN)) { _, message, origin, isMainFrame, reply ->
+      if (!isMainFrame || origin.toString() != AppHosts.CHROME_ORIGIN) return@addWebMessageListener
+      val text = message.data ?: return@addWebMessageListener
+      AppHosts.posted(e.label, text) { m -> runOnUiThread { if (!isDestroyed) reply.postMessage(m) } }
+    }
+    if (e.kind == "xdc") {
+      // FILL500 in the chrome, before its frame exists; the constructors
+      // gone in the app's frames.
+      WebViewCompat.addDocumentStartJavaScript(wv, FILL500, setOf(AppHosts.CHROME_ORIGIN))
+      WebViewCompat.addDocumentStartJavaScript(wv, NO_RTC, setOf(AppHosts.instanceOrigin(e.instance)))
+    }
+
+    wv.webViewClient = object : WebViewClient() {
+      override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = serve(e, request)
+
+      override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val ok = mayLoad(e, request.url, request.isForMainFrame)
+        if (!ok) Log.w(TAG, "${e.label} refused to load ${request.url}")
+        return !ok
+      }
+
+      override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+        // The top frame is the chrome or nothing: anything else closes the app.
+        if (!url.startsWith(AppHosts.CHROME_ORIGIN + "/apphost.html")) {
+          Log.w(TAG, "${e.label} left its chrome for $url: closed")
+          finish()
+          return
+        }
+        AppHosts.detach(e.label)
+      }
+    }
+    wv.webChromeClient = object : WebChromeClient() {
+      override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+      override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) = callback.invoke(origin, false, false)
+      override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean = false
+      override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+        chooser?.onReceiveValue(null)
+        chooser = callback
+        return try {
+          DeviceLock.launchedOwn = true
+          pick.launch(params.createIntent())
+          true
+        } catch (x: android.content.ActivityNotFoundException) {
+          chooser = null
+          false
+        }
+      }
+    }
+    wv.setDownloadListener { url, _, _, _, _ -> Log.w(TAG, "${e.label} asked to download $url: refused") }
+    setContentView(wv)
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() = finish()
+    })
+    wv.loadUrl(AppHosts.chromeUrl(e))
+  }
+
+  override fun onResume() {
+    super.onResume()
+    DeviceLock.front(this)
+  }
+
+  /** Out of sight, not closed by Back: as the main activity's, the messages may close (DeviceLock). */
+  override fun onStop() {
+    super.onStop()
+    if (!isFinishing) DeviceLock.background(this)
+  }
+
+  override fun onDestroy() {
+    val e = entry
+    web?.let { (it.parent as? android.view.ViewGroup)?.removeView(it); it.destroy() }
+    web = null
+    super.onDestroy()
+    if (e != null && !isChangingConfigurations) {
+      e.activity = null
+      AppHosts.gone(e.label)
+    }
+  }
+
+  companion object {
+    private const val TAG = "anotherim-apphost"
+    private const val EXTRA_LABEL = "label"
+
+    fun start(context: Context, label: String) {
+      val i = Intent(context, AppHostActivity::class.java).putExtra(EXTRA_LABEL, label)
+      if (context !is Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      context.startActivity(i)
+    }
+
+    /** Whether the WebView may go to `url`: the chrome at the top, the instance's origin (xdc) or https (web) in the frame. Pure. */
+    fun mayLoad(e: AppHosts.Entry, url: Uri, mainFrame: Boolean): Boolean {
+      val origin = url.scheme + "://" + url.host
+      if (mainFrame) return origin == AppHosts.CHROME_ORIGIN && url.path == "/apphost.html"
+      if (url.toString() == "about:blank" || url.toString() == "about:srcdoc") return true
+      return when (e.kind) {
+        "xdc" -> origin == AppHosts.instanceOrigin(e.instance) && url.port == -1
+        else -> AppHosts.webUrlOk(url.toString())
+      }
+    }
+
+    /** The answer to every request the WebView makes. */
+    fun serve(e: AppHosts.Entry, request: WebResourceRequest): WebResourceResponse? {
+      val url = request.url
+      val method = request.method.uppercase()
+      if (url.scheme == "https" && url.host == AppHosts.CHROME_HOST && url.port == -1) {
+        if (method != "GET" && method != "HEAD") return status(405)
+        val path = AppHosts.cleanName(url.path ?: "") ?: return status(404)
+        val bytes = AppHosts.chromeAsset(path) ?: return status(404)
+        val frames = if (e.kind == "xdc") AppHosts.instanceOrigin(e.instance) else "https:"
+        val headers = HashMap<String, String>()
+        val csp = AppHosts.chromeCsp(path, frames)
+        if (csp.isNotEmpty()) headers["Content-Security-Policy"] = csp
+        headers["X-Content-Type-Options"] = "nosniff"
+        return response(AppHosts.mimeFor(path, ""), bytes, headers)
+      }
+      if (e.kind == "xdc") {
+        // Everything an xdc app asks for is answered here; nothing goes out.
+        if (url.scheme != "https" || url.host != AppHosts.instanceHost(e.instance) || url.port != -1) return status(404)
+        if (method != "GET" && method != "HEAD") return status(405)
+        val raw = url.path ?: ""
+        val name = if (raw == "" || raw == "/") "index.html" else AppHosts.cleanName(raw) ?: return status(404)
+        val f = AppHosts.file(e.instance, name) ?: return status(404)
+        return response(
+          f.mime, f.bytes,
+          hashMapOf(
+            "Content-Security-Policy" to AppHosts.XDC_CSP, "X-Content-Type-Options" to "nosniff",
+            "X-DNS-Prefetch-Control" to "off", "Cache-Control" to "no-store", "Referrer-Policy" to "no-referrer",
+          ),
+        )
+      }
+      // A web app: its https page from the network (phase 2).
+      return null
+    }
+
+    private fun response(mime: String, bytes: ByteArray, headers: Map<String, String>): WebResourceResponse {
+      val type = mime.substringBefore(';').trim()
+      val charset = mime.substringAfter("charset=", "").trim().ifEmpty { null }
+      return WebResourceResponse(type, charset, 200, "OK", headers, ByteArrayInputStream(bytes))
+    }
+
+    private fun status(code: Int): WebResourceResponse =
+      WebResourceResponse("text/plain", "utf-8", code, if (code == 405) "Method Not Allowed" else "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    /** The renderer's 500 peer connections taken before the app loads (Delta Chat's FILL500). */
+    const val FILL500 = """(function () {
+  try {
+    var held = [];
+    for (var i = 0; i < 500; i++) held.push(new RTCPeerConnection());
+    Object.defineProperty(window, "__anotherFill500", { value: held.length });
+  } catch (e) {}
+})();"""
+
+    /** apphost_logic.rs NO_RTC_SCRIPT, for the app's frames. */
+    const val NO_RTC = """(function () {
+  var names = ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCSessionDescription",
+    "RTCIceCandidate", "RTCRtpSender", "RTCRtpReceiver", "RTCRtpTransceiver", "RTCDtlsTransport",
+    "RTCIceTransport", "RTCSctpTransport", "RTCCertificate", "RTCDTMFSender", "RTCPeerConnectionIceEvent",
+    "RTCTrackEvent", "RTCDataChannelEvent", "RTCError", "RTCErrorEvent"];
+  for (var i = 0; i < names.length; i++) {
+    try { Object.defineProperty(window, names[i], { value: undefined, writable: false, configurable: false }); }
+    catch (e) { try { delete window[names[i]]; } catch (e2) {} }
+  }
+  try { Object.defineProperty(Navigator.prototype, "mediaDevices", { get: function () { return undefined; }, configurable: false }); } catch (e) {}
+})();"""
+  }
+}

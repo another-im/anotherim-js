@@ -145,6 +145,14 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- An app (webxdc, AppHostActivity): its own WebView, never the main one's bridge; not
+             exported, in the app's task, closed with the messages (DeviceLock, AppHosts.closeAll). -->
+        <activity
+            android:name=".AppHostActivity"
+            android:exported="false"
+            android:theme="@style/Theme.anotherim_tauri"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" />
+
         <!-- An Android System WebView too old for the page (WebViewFloor):
              what to update, in native views. -->
         <activity

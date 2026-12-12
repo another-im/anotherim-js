@@ -1,0 +1,263 @@
+package im.another.messenger
+
+import android.util.Log
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The app host on Android (DESIGN webxdc §3; src-tauri/src/apphost.rs is the
+ * desktop's): the app windows' registry, their instances' files in memory,
+ * and the messages between the page and each app's chrome. An app runs in
+ * [AppHostActivity], a WebView of its own: the main WebView hands
+ * `AndroidShell` to every frame, so the untrusted app never shares it.
+ *
+ * The page's half is the bridge's four calls (MainActivity.ShellBridge
+ * `appHostFiles`, `appHostOpen`, `appHostSend`, `appHostClose`); the
+ * chrome's is `AppHostNative`, a web message listener its activity adds for
+ * the chrome's origin alone. Everything here is in memory and gone with
+ * the process; files go when their instance's activity finishes.
+ *
+ * The pure parts ([cleanName], [validInstance], the bounds) are tested on
+ * the JVM (AppHostsTest).
+ */
+object AppHosts {
+  private const val TAG = "anotherim-apphost"
+
+  /** What one instance's files may weigh, and all of them together. */
+  const val MAX_INSTANCE_BYTES = 64 shl 20
+  const val MAX_TOTAL_BYTES = 4 * MAX_INSTANCE_BYTES
+
+  /** The largest message either way. */
+  const val MAX_MESSAGE = 512 shl 10
+
+  /** Messages kept for a chrome that has not posted yet, at most. */
+  const val MAX_QUEUED = 256
+
+  /** The chrome's origin, and an xdc instance's. */
+  const val CHROME_HOST = "apphost.localhost"
+  const val CHROME_ORIGIN = "https://$CHROME_HOST"
+  fun instanceHost(instance: String) = "$instance.xdc.localhost"
+  fun instanceOrigin(instance: String) = "https://" + instanceHost(instance)
+
+  /** The webxdc policy every file of an instance is served with (apphost_logic.rs XDC_CSP). */
+  const val XDC_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'self' data: blob:; img-src 'self' data: blob:; " +
+    "media-src 'self' data: blob:; webrtc 'block'"
+
+  class File(val mime: String, val bytes: ByteArray)
+
+  class Entry(val label: String, val instance: String, val kind: String, val title: String, val frame: String) {
+    /** The chrome's way back, once it posted ([attach]); messages wait in [queue] till then. */
+    @Volatile var reply: ((String) -> Unit)? = null
+    val queue = ArrayList<String>()
+    @Volatile var activity: AppHostActivity? = null
+  }
+
+  private val files = ConcurrentHashMap<String, MutableMap<String, File>>()
+  private val windows = ConcurrentHashMap<String, Entry>()
+  private var next = 1
+
+  /** Screenshot protection, as the main window has it (MainActivity.ShellBridge.setSecure). */
+  @Volatile var secure = false
+
+  /** Where messages from the chrome go: the main page (set by MainActivity). */
+  @Volatile var toPage: ((String, String) -> Unit)? = null
+  @Volatile var closedToPage: ((String) -> Unit)? = null
+
+  fun validInstance(id: String) = id.length == 32 && id.all { it in '0'..'9' || it in 'a'..'f' }
+
+  /** A name inside the app, made relative; null for one that leaves it (apphost_logic.rs clean_name). */
+  fun cleanName(name: String): String? {
+    if (name.isEmpty() || name.length > 1024 || name.any { it == '\\' || it == '\u0000' || it == '?' || it == '#' || it.isISOControl() }) return null
+    val out = ArrayList<String>()
+    for (p in name.split('/')) {
+      when (p) {
+        "", "." -> {}
+        ".." -> return null
+        else -> out.add(p)
+      }
+    }
+    return if (out.isEmpty()) null else out.joinToString("/")
+  }
+
+  /** A file's type: the page's when it is a plain media type, else by extension. */
+  fun mimeFor(name: String, handed: String): String {
+    val h = handed.trim()
+    if (h.isNotEmpty() && h.length <= 200 && h.contains('/') && h.all { it.code in 0x20..0x7e }) return h
+    return when (name.substringAfterLast('.', "").lowercase()) {
+      "html", "htm" -> "text/html; charset=utf-8"
+      "js", "mjs" -> "text/javascript; charset=utf-8"
+      "css" -> "text/css; charset=utf-8"
+      "json", "map" -> "application/json"
+      "wasm" -> "application/wasm"
+      "svg" -> "image/svg+xml"
+      "png" -> "image/png"
+      "jpg", "jpeg" -> "image/jpeg"
+      "gif" -> "image/gif"
+      "webp" -> "image/webp"
+      "ico" -> "image/x-icon"
+      "mp3" -> "audio/mpeg"
+      "ogg", "oga", "opus" -> "audio/ogg"
+      "wav" -> "audio/wav"
+      "mp4" -> "video/mp4"
+      "webm" -> "video/webm"
+      "woff" -> "font/woff"
+      "woff2" -> "font/woff2"
+      "ttf" -> "font/ttf"
+      "otf" -> "font/otf"
+      "txt", "md" -> "text/plain; charset=utf-8"
+      else -> "application/octet-stream"
+    }
+  }
+
+  /** `{instance, files: [{name, mime, data (base64)}]}`: added to what the instance has; refused whole when out of bounds. */
+  @Synchronized
+  fun putFiles(json: String): String? {
+    val o = try { JSONObject(json) } catch (e: org.json.JSONException) { return "not JSON" }
+    val instance = o.optString("instance")
+    if (!validInstance(instance)) return "bad instance"
+    val list = o.optJSONArray("files") ?: return "no files"
+    val add = LinkedHashMap<String, File>()
+    for (i in 0 until list.length()) {
+      val f = list.optJSONObject(i) ?: return "bad file"
+      val name = cleanName(f.optString("name")) ?: return f.optString("name") + ": not a name inside the app"
+      val bytes = try { android.util.Base64.decode(f.optString("data"), android.util.Base64.NO_WRAP) } catch (e: IllegalArgumentException) { return "$name: not base64" }
+      add[name] = File(mimeFor(name, f.optString("mime")), bytes)
+    }
+    return putDecoded(instance, add)
+  }
+
+  /** [putFiles] once decoded. */
+  @Synchronized
+  fun putDecoded(instance: String, add: Map<String, File>): String? {
+    val current = files[instance] ?: emptyMap()
+    val mine = current.filterKeys { it !in add }.values.sumOf { it.bytes.size.toLong() } + add.values.sumOf { it.bytes.size.toLong() }
+    if (mine > MAX_INSTANCE_BYTES) return "the app's files are too large"
+    val others = files.filterKeys { it != instance }.values.sumOf { m -> m.values.sumOf { it.bytes.size.toLong() } }
+    if (others + mine > MAX_TOTAL_BYTES) return "too many apps' files held"
+    files.getOrPut(instance) { ConcurrentHashMap() }.putAll(add)
+    return null
+  }
+
+  fun file(instance: String, name: String): File? = files[instance]?.get(name)
+
+  /**
+   * An app window for `{instance, kind, title, url?}`: the open one's label,
+   * or a new one's, whose activity the caller starts. Null with [error] set
+   * when refused.
+   */
+  @Synchronized
+  fun open(json: String): Pair<Entry?, String> {
+    val o = try { JSONObject(json) } catch (e: org.json.JSONException) { return null to "not JSON" }
+    val instance = o.optString("instance")
+    if (!validInstance(instance)) return null to "bad instance"
+    windows.values.firstOrNull { it.instance == instance }?.let { return it to "" }
+    val kind = o.optString("kind")
+    val frame = when (kind) {
+      "xdc" -> {
+        if (file(instance, "index.html") == null) return null to "the app has no index.html"
+        instanceOrigin(instance) + "/index.html"
+      }
+      "web" -> {
+        val url = o.optString("url")
+        if (!webUrlOk(url)) return null to "a web app's address is https"
+        url
+      }
+      else -> return null to "kind is xdc or web"
+    }
+    val label = "app-" + next++
+    val title = o.optString("title").filter { !it.isISOControl() }.take(200)
+    val e = Entry(label, instance, kind, title, frame)
+    windows[label] = e
+    return e to ""
+  }
+
+  fun webUrlOk(url: String): Boolean {
+    if (!url.startsWith("https://", ignoreCase = true)) return false
+    val rest = url.substring(8)
+    val authority = rest.substring(0, rest.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) rest.length else it })
+    return authority.isNotEmpty() && !authority.contains('@') && url.none { it.isWhitespace() || it.isISOControl() } &&
+      authority.all { it.isLetterOrDigit() && it.code < 128 || it in ".-:[]" }
+  }
+
+  fun entry(label: String): Entry? = windows[label]
+
+  /** The chrome's address, with its query (CONTRACT.md: kind, label, frame). */
+  fun chromeUrl(e: Entry): String =
+    "$CHROME_ORIGIN/apphost.html?kind=${e.kind}&label=${enc(e.label)}&frame=${enc(e.frame)}"
+
+  private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+  /** A message from the page to `label`'s chrome. */
+  fun send(label: String, message: String): String? {
+    val e = windows[label] ?: return "no such app window"
+    if (message.length > MAX_MESSAGE) return "message too large"
+    val r: ((String) -> Unit)?
+    synchronized(e) {
+      r = e.reply
+      if (r == null) {
+        if (e.queue.size >= MAX_QUEUED) return "the app window is not listening"
+        e.queue.add(message)
+      }
+    }
+    r?.invoke(message)
+    return null
+  }
+
+  /** The chrome posted (its first post attaches its way back): to the page. */
+  fun posted(label: String, message: String, reply: (String) -> Unit) {
+    val e = windows[label] ?: return
+    val waiting: List<String>
+    synchronized(e) {
+      e.reply = reply
+      waiting = ArrayList(e.queue)
+      e.queue.clear()
+    }
+    waiting.forEach(reply)
+    if (message.length > MAX_MESSAGE) {
+      Log.w(TAG, "$label posted more than $MAX_MESSAGE characters: dropped")
+      return
+    }
+    toPage?.invoke(label, message)
+  }
+
+  /** The chrome reloaded: its way back is gone until it posts again. */
+  fun detach(label: String) {
+    windows[label]?.let { synchronized(it) { it.reply = null } }
+  }
+
+  /** `label`'s activity is gone: forgotten, its files dropped, the page told. */
+  fun gone(label: String) {
+    val e = windows.remove(label) ?: return
+    if (windows.values.none { it.instance == e.instance }) files.remove(e.instance)
+    closedToPage?.invoke(label)
+  }
+
+  /** Close one app window. */
+  fun close(label: String) {
+    val e = windows[label] ?: return
+    val a = e.activity
+    if (a != null) a.runOnUiThread { a.finish() } else gone(label)
+  }
+
+  /** Every app window closed: the messages closed (DeviceLock), the main activity gone. */
+  fun closeAll() {
+    windows.keys.toList().forEach(::close)
+  }
+
+  // -- the chrome's own files, from the app's UI bundle (Rust: apphost.rs) --
+
+  init {
+    try {
+      System.loadLibrary("anotherim_tacky")
+    } catch (e: UnsatisfiedLinkError) {
+      Log.w(TAG, "anotherim_tacky not loadable here: ${e.message}")
+    }
+  }
+
+  /** A file of the app's UI as Tauri serves it (`apphost.html`, its scripts): null when there is none. */
+  external fun chromeAsset(path: String): ByteArray?
+
+  /** That file's policy with `frame-src` narrowed to `frames`; "" for none. */
+  external fun chromeCsp(path: String, frames: String): String
+}

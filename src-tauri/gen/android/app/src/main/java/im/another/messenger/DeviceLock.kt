@@ -609,6 +609,8 @@ object DeviceLock {
    */
   private fun close(context: Context, args: String, kind: String, flush: Boolean, held: Boolean = true, tell: Boolean = false, forLock: Boolean = false) {
     ShellNotifications.sealAll(context, forLock)
+    // No app (AppHostActivity) stays on screen over closed messages.
+    AppHosts.closeAll()
     val page = MainActivity.page
     val (latch, seq) = armFlush(flush && page != null)
     page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + JSONObject.quote(kind) + ", $seq)")

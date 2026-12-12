@@ -195,6 +195,13 @@ class MainActivity : TauriActivity() {
     // closes them before its page shows anything.
     DeviceLock.watch(this)
     DeviceLock.created(this, restored = savedInstanceState != null)
+    // An app's chrome (AppHostActivity) talks to this page through AppHosts.
+    AppHosts.toPage = { label, message ->
+      page("window.__anotherAppHostMessage && window.__anotherAppHostMessage(" + JSONObject.quote(label) + "," + JSONObject.quote(message) + ")")
+    }
+    AppHosts.closedToPage = { label ->
+      page("window.__anotherAppHostClosed && window.__anotherAppHostClosed(" + JSONObject.quote(label) + ")")
+    }
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
@@ -947,11 +954,42 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun setSecure(on: Boolean) {
+      // The app windows (AppHostActivity) follow, those opened later too.
+      AppHosts.secure = on
       runOnUiThread {
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
       }
     }
+
+    // -- the app host (AppHosts, AppHostActivity; CONTRACT.md) -----------------
+
+    /** An xdc instance's files, `{instance, files: [{name, mime, data}]}`: "" when kept, else why not. */
+    @JavascriptInterface
+    fun appHostFiles(json: String): String = AppHosts.putFiles(json) ?: ""
+
+    /**
+     * Open the app window of `{instance, kind, title, url?}` (or bring up the
+     * one open): `{"label": ...}`, or `{"error": ...}`.
+     */
+    @JavascriptInterface
+    fun appHostOpen(json: String): String {
+      val (e, error) = AppHosts.open(json)
+      if (e == null) return JSONObject().put("error", error).toString()
+      runOnUiThread {
+        val a = e.activity
+        if (a != null) startActivity(Intent(this@MainActivity, AppHostActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("label", e.label))
+        else AppHostActivity.start(this@MainActivity, e.label)
+      }
+      return JSONObject().put("label", e.label).toString()
+    }
+
+    /** A message to an app's chrome: "" when sent or kept for it, else why not. */
+    @JavascriptInterface
+    fun appHostSend(label: String, message: String): String = AppHosts.send(label, message) ?: ""
+
+    @JavascriptInterface
+    fun appHostClose(label: String) = AppHosts.close(label)
 
     /**
      * The screen kept on while a voice or video note records
