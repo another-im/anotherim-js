@@ -67,7 +67,8 @@ async function setup(accounts: string[] = [ACC]) {
 
 /** Say devices came online undecided, and answer `verify undecided` with `rows`. */
 async function announce(transport: FakeTransport, devices: number[], rows: Record<string, JsonValue>[], acc = ACC) {
-    transport.event('verify', 'Undecided', { acc, devices });
+    // The event's rows are `verify undecided`'s (OmemoTrust with `online`).
+    transport.event('verify', 'Undecided', { acc, devices: devices.map((d) => rows.find((r) => r.device === d) ?? row(d)) });
     transport.answer('verify', 'undecided', rows as unknown as JsonValue);
     await flush();
 }
@@ -104,6 +105,9 @@ describe('OwnVerify, the reminder', () => {
     it('reminds of the devices an <Undecided> named, with their names from verify undecided', async () => {
         const { transport, verify } = await setup();
         expect(verify.accounts).toEqual([]);
+        // Named at once from the event's own rows, before the read answers.
+        transport.event('verify', 'Undecided', { acc: ACC, devices: [row(771001)] });
+        expect(verify.devices(ACC).map((d) => [d.device, d.label])).toEqual([[771001, 'Laptop']]);
         await announce(transport, [771001], [row(771001), row(771002, { online: false })]);
         expect(verify.accounts).toEqual([ACC]);
         expect(verify.devices(ACC).map((d) => [d.device, d.label])).toEqual([[771001, 'Laptop']]);

@@ -1204,10 +1204,6 @@ export type Hat = {
 
 /** Since 1.3.0-rc9. Another device of the account that the user verified, as `history devices` lists it. */
 export type HistoryDevice = {
-    /** Whether it may fetch from this device: yes, no, or ask (nobody decided). */
-    allowed: string;
-    /** It asked in this session and waits for `allow` or `deny`. */
-    asked: boolean;
     /** Its OMEMO device id. */
     device: number;
     /** Its identity key's fingerprint. */
@@ -1220,13 +1216,13 @@ export type HistoryDevice = {
     label: string;
     /** The pull of its whole history here: none (not begun), list (its chats are being listed), chats (being walked) or done. */
     pull: string;
-    /** This device asked it and it has not been allowed to answer yet. */
+    /** This device asked it and it has not been allowed to answer yet: a device on a version before 1.3.11 waits for its user's yes. `allowed` and `asked` were removed in 1.3.11. */
     waiting: boolean;
 };
 
 /** Since 1.3.0-rc9. Where the asking of the account's other devices stands (`history status`). */
 export type HistoryStatus = {
-    /** off (the setting `history_sync` is "0"), ask (each device needs `allow`) or auto. */
+    /** off (the setting `history_sync` is "0") or auto (every verified device is answered). `ask` (each device needed `allow`) until 1.3.10. */
     mode: string;
     /** The account's other devices online that speak this, verified or not. */
     online: number;
@@ -1236,7 +1232,7 @@ export type HistoryStatus = {
     unreadable: number;
     /** The account's other devices the user verified. 0: nothing is asked of anyone; offer the user to verify a device. */
     verified: number;
-    /** Devices asked that wait for their user's yes. */
+    /** Devices asked that wait for their user's yes (devices on a version before 1.3.11). */
     waiting: number[];
 };
 
@@ -2816,6 +2812,8 @@ export type OmemoTrust = {
     megolm_device?: string;
     /** The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
+    /** Since 1.3.11, in `verify undecided` and `verify <Undecided>` only: an own resource known to be this device is online now. */
+    online?: boolean;
     /** Since 1.0.0-rc7: `untrusted` when the user refused the device before its key was in (trust), kept for it and made its trust when its key first arrives, by a bundle or a message; `trust` still reads `undecided` meanwhile. Empty otherwise. */
     pending?: string;
     /** The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes to each device under the newest version it speaks that the chat's mode allows (one key per device), so a chat with a `v2`-only device and a `legacy`-only one carries both elements. Identity, pin and trust are one whichever versions it speaks. */
@@ -3866,6 +3864,44 @@ export type VcardProfile = {
     url?: string;
     /** The web addresses, in order (url, URL). */
     urls?: string[];
+};
+
+/** Since 1.3.11. One interactive verification of another device of the account (module `verify`, https://ns.another.im/verify/0, docs/protocol/verify-0.md), as `verify sessions` and `verify <Session>` carry it. It never carries a nonce or the code's secret outside `uri`. */
+export type VerifySession = {
+    /** Who ended it: `self` (this device), `peer` (the other one) or "" while it runs or when it ended done. */
+    by: string;
+    /** This device's user said the emoji or the fingerprints match (`confirm`). */
+    confirmed: boolean;
+    /** The other device's OMEMO device id. */
+    device: number;
+    /** The eight emoji both devices show, in order; empty until the session is `ready`. */
+    emoji: string[];
+    /** The other device's identity key's fingerprint as this device pinned it (lowercase hex). */
+    fingerprint: string;
+    /** The name the other device gave itself, "" for none. */
+    label: string;
+    /** When `done`: both devices verified each other (the emoji confirmed on both, or a scanned code with a live session on the other side); false for a one-way verification (`manual`, or a scan the other side had no session for). */
+    mutual: boolean;
+    /** The emoji's English names, in the same order (for a host to translate). */
+    names: string[];
+    /** This device's OMEMO device id. */
+    own_device: number;
+    /** This device's identity key's fingerprint (lowercase hex). */
+    own_fingerprint: string;
+    /** The other device said its user confirmed. */
+    peer_confirmed: boolean;
+    /** Why it was cancelled: `user`, `peer` (cancelled on the other device), `mismatch` (a user said the emoji differ), `timeout`, `error` (a check failed: a wrong commitment or code, a key that changed), `conflict`; "" otherwise. */
+    reason: string;
+    /** The other device's full JID's resource the session is bound to, "" until one answered. */
+    resource: string;
+    /** `initiator` (this device pressed Verify) or `responder`. */
+    role: string;
+    /** The session's id, 32 lowercase hex digits, the initiator's. */
+    sid: string;
+    /** `waiting` (the other device has not answered), `ready` (both hold the emoji), `manual` (the other device cannot speak verify/0: compare the fingerprints or scan a code, which verifies one way), `done` or `cancelled`. */
+    state: string;
+    /** The code this device shows for the other to scan (`xmpp:ACCOUNT?omemo-sid-OWN=FP;verify=SID;vsec=SECRET`), "" when none. It holds a one-time secret: a host must not log it. */
+    uri: string;
 };
 
 /** One state update of a XEP-0491 WebXDC app instance (module `webxdc`, since 1.2.0), as the webxdc_update table keeps it. Other fields may arrive, as strings. */
@@ -5614,25 +5650,11 @@ export type GroupcallWatchStreamArgs = {
     occupant_id?: string;
 };
 
-export type HistoryAllowArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The OMEMO device id, from <Asked> or `devices`. */
-    device: number;
-};
-
 export type HistoryAskArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** A chat to ask for first (its chat-list key), for the chat the user has open. */
     jid?: string;
-};
-
-export type HistoryDenyArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The OMEMO device id. */
-    device: number;
 };
 
 export type HistoryDevicesArgs = {
@@ -9634,6 +9656,48 @@ export type VcardVisibilityArgs = {
     acc: Jid;
 };
 
+export type VerifyCancelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** `user` or `mismatch`. */
+    reason?: string;
+    /** The session's id (VerifySession.sid). */
+    sid: string;
+};
+
+export type VerifyConfirmArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The session's id (VerifySession.sid). */
+    sid: string;
+};
+
+export type VerifyScanArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The session's id (VerifySession.sid). */
+    sid: string;
+    /** The scanned text, an xmpp: URI. */
+    uri: string;
+};
+
+export type VerifySessionsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type VerifyStartArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The other device's OMEMO device id (a row of `verify undecided` or `omemo trust_list` of our JID). */
+    device: number;
+};
+
+export type VerifyUndecidedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type VideoEnumerateCamerasArgs = Record<string, never>;
 
 export type VideoGetPreferredCameraArgs = Record<string, never>;
@@ -10860,18 +10924,6 @@ export type GroupcallWarningEvent = {
     track?: string;
 };
 
-/** On the device that is asked: a verified device of the account asks for history and nobody decided about it yet. Ask the user and call `allow` or `deny`; until then it is told to wait. Once per device in a session (`devices` says `asked` for one that waits). */
-export type HistoryAskedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** Its OMEMO device id. */
-    device?: number;
-    /** Its identity key's fingerprint. */
-    fingerprint?: string;
-    /** The name that device gave itself, "" for none. */
-    label?: string;
-};
-
 /** A pull of one device's whole history moved on: after the chats were listed, and after each chat that is in. */
 export type HistoryProgressEvent = {
     /** The account the event is about. */
@@ -10910,7 +10962,7 @@ export type HistoryReceivedEvent = {
     jid?: Jid;
 };
 
-/** On the device that asks: a verified device of the account has not been allowed to answer yet; its user is being asked there. Once per device in a session; <Received> or <Progress> follows the yes. */
+/** On the device that asks: a verified device of the account, on a version before 1.3.11, has not been allowed to answer yet; its user is being asked there. Once per device in a session; <Received> or <Progress> follows the yes. A device of 1.3.11 or later never waits for this. */
 export type HistoryWaitingEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12558,6 +12610,54 @@ export type VcardUpdateEvent = {
     acc: Jid;
 };
 
+/** A session changed (VerifySession's fields as arguments). A responder's first one (`role` responder, `state` waiting or ready) is the host's cue to open the window by itself. */
+export type VerifySessionEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Who ended it: `self` (this device), `peer` (the other one) or "" while it runs or when it ended done. */
+    by?: string;
+    /** This device's user said the emoji or the fingerprints match (`confirm`). */
+    confirmed?: boolean;
+    /** The other device's OMEMO device id. */
+    device?: number;
+    /** The eight emoji both devices show, in order; empty until the session is `ready`. */
+    emoji?: string[];
+    /** The other device's identity key's fingerprint as this device pinned it (lowercase hex). */
+    fingerprint?: string;
+    /** The name the other device gave itself, "" for none. */
+    label?: string;
+    /** When `done`: both devices verified each other (the emoji confirmed on both, or a scanned code with a live session on the other side); false for a one-way verification (`manual`, or a scan the other side had no session for). */
+    mutual?: boolean;
+    /** The emoji's English names, in the same order (for a host to translate). */
+    names?: string[];
+    /** This device's OMEMO device id. */
+    own_device?: number;
+    /** This device's identity key's fingerprint (lowercase hex). */
+    own_fingerprint?: string;
+    /** The other device said its user confirmed. */
+    peer_confirmed?: boolean;
+    /** Why it was cancelled: `user`, `peer` (cancelled on the other device), `mismatch` (a user said the emoji differ), `timeout`, `error` (a check failed: a wrong commitment or code, a key that changed), `conflict`; "" otherwise. */
+    reason?: string;
+    /** The other device's full JID's resource the session is bound to, "" until one answered. */
+    resource?: string;
+    /** `initiator` (this device pressed Verify) or `responder`. */
+    role?: string;
+    /** The session's id, 32 lowercase hex digits, the initiator's. */
+    sid?: string;
+    /** `waiting` (the other device has not answered), `ready` (both hold the emoji), `manual` (the other device cannot speak verify/0: compare the fingerprints or scan a code, which verifies one way), `done` or `cancelled`. */
+    state?: string;
+    /** The code this device shows for the other to scan (`xmpp:ACCOUNT?omemo-sid-OWN=FP;verify=SID;vsec=SECRET`), "" when none. It holds a one-time secret: a host must not log it. */
+    uri?: string;
+};
+
+/** Devices of the account that are still undecided here were seen online: once per device per its coming online (a resource of it becoming available, or present at a new session), never again while it stays online. Devices seen within 2 s come in one event. Offer the user to verify them; a device decided meanwhile or in a running session is left out. */
+export type VerifyUndecidedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The devices, as `verify undecided` lists them (`online` true). */
+    devices?: OmemoTrust[];
+};
+
 /** The preferred camera changed. */
 export type VideoPreferredCameraEvent = {
     id?: string;
@@ -12685,7 +12785,6 @@ export interface TackyEvents {
     'groupcall.StreamWatch': GroupcallStreamWatchEvent;
     'groupcall.VideoPreview': GroupcallVideoPreviewEvent;
     'groupcall.Warning': GroupcallWarningEvent;
-    'history.Asked': HistoryAskedEvent;
     'history.Progress': HistoryProgressEvent;
     'history.Pulled': HistoryPulledEvent;
     'history.Received': HistoryReceivedEvent;
@@ -12831,6 +12930,8 @@ export interface TackyEvents {
     'tune.Changed': TuneChangedEvent;
     'vcard.Changed': VcardChangedEvent;
     'vcard.Update': VcardUpdateEvent;
+    'verify.Session': VerifySessionEvent;
+    'verify.Undecided': VerifyUndecidedEvent;
     'video.PreferredCamera': VideoPreferredCameraEvent;
     'webxdc.Realtime': WebxdcRealtimeEvent;
     'webxdc.Update': WebxdcUpdateEvent;
@@ -12921,7 +13022,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'invalidate_fast_token', args);
     }
 
-    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (history <Asked>, `history allow`), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
+    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (module `history`; since 1.3.11 with no further question), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
     link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'link_device', args);
     }
@@ -14014,7 +14115,7 @@ export class GroupcallWire {
     }
 }
 
-/** Since 1.3.0-rc9. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared. The device that is asked says <Asked> the first time a verified device asks, and answers it only after `allow` (never after `deny`): show the user one question, "Allow this device to fetch encrypted history from here?", after the device's own unlock. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; "auto" answers every verified device without <Asked>, for a host with nobody to ask; unset, they are on and each device needs its `allow`. */
+/** Since 1.3.0-rc9. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is OMEMO's verification of an own device by the user, on both sides (`omemo trust`, or a device link's, `account link_device`); blind trust never counts, and an unverified device is told nothing. No code is compared and nobody is asked: since 1.3.11 a verified device is answered with no further question (`allow`, `deny` and <Asked> of 1.3.0 to 1.3.10 are removed; a yes or no they kept is deleted). A device on a version before 1.3.11 still asks its user before it answers: <Waiting> says so on the device that asks. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; any other value ("auto", "1") or none leaves them on. */
 export class HistoryWire {
     readonly #backend: WireBackend;
 
@@ -14022,22 +14123,12 @@ export class HistoryWire {
         this.#backend = backend;
     }
 
-    /** The user says a verified device of the account may fetch encrypted history from this one. Kept for that device's identity key: after a key change it is asked again. A device that asked and waits is told, and asks again at once. A host should ask for the device's own unlock (biometry, PIN, passphrase) first: whoever holds this device unlocked could otherwise hand the history to a device of their own. "". An error when the device is not a verified device of the account. */
-    allow<T = string>(args: HistoryAllowArgs): Promise<T> {
-        return this.#backend.request<T>('history', 'allow', args);
-    }
-
     /** Ask now, where it would otherwise wait for a catch-up to store something: the account's verified devices online that speak this are asked, one at a time, for the messages this device cannot read; with `jid`, that chat's first. A device let be for a while (it refused, or did not answer) is asked again. Answers how many messages there are to ask for (at most one query's worth, 50); <Received> follows for each page that brought any. */
     ask<T = number>(args: HistoryAskArgs): Promise<T> {
         return this.#backend.request<T>('history', 'ask', args);
     }
 
-    /** The user says a verified device of the account may not fetch from this one. It is told nothing, as a device nobody verified; `allow` changes it. */
-    deny<T = string>(args: HistoryDenyArgs): Promise<T> {
-        return this.#backend.request<T>('history', 'deny', args);
-    }
-
-    /** The account's other devices the user verified, with what was decided about each and how far its history is in: for a settings screen. */
+    /** The account's other devices the user verified, with how far the history of each is in: for a settings screen. */
     devices<T = HistoryDevice[]>(args: HistoryDevicesArgs): Promise<T> {
         return this.#backend.request<T>('history', 'devices', args);
     }
@@ -15542,7 +15633,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_mode', args);
     }
 
-    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". A device listed whose key is not in yet cannot be trusted, blind or not ({OMEMO TRUST_NO_KEY}): the key would be one the user was never shown; untrusted is kept for it (OmemoTrust's pending) and becomes its trust when the key comes, and undecided takes that back. Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. Since 1.2.5 a blind trust of a device that was verified (Verified moved to the prompt's "Accepted") goes too, as the verification taken back: on the other devices a device they trust stays trusted but is no longer verified (OmemoTrust's verified false, <TrustList>), one they do not trust becomes undecided, never trusted; and a decision equal to the one last synced goes again when the device's trust moved since, so Verified, Accepted, Verified reaches the other devices at every step. */
+    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". A device listed whose key is not in yet cannot be trusted, blind or not ({OMEMO TRUST_NO_KEY}): the key would be one the user was never shown; untrusted is kept for it (OmemoTrust's pending) and becomes its trust when the key comes, and undecided takes that back. Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. Since 1.2.5 a blind trust of a device that was verified (Verified moved to the prompt's "Accepted") goes too, as the verification taken back: on the other devices a device they trust stays trusted but is no longer verified (OmemoTrust's verified false, <TrustList>), one they do not trust becomes undecided, never trusted; and a decision equal to the one last synced goes again when the device's trust moved since, so Verified, Accepted, Verified reaches the other devices at every step. After 1.3.10 any other blind trust goes too, as `blind`: on the other devices the device becomes trusted but not verified once each has pinned that key itself; one verified there stays verified, and the newer of a blind trust and a refusal wins. Blind trust the omemo.blind_trust setting gives on its own is not a decision and does not go. */
     trust<T = string>(args: OmemoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust', args);
     }
@@ -16537,6 +16628,45 @@ export class VcardWire {
     /** Who sees our profile: contacts, basic or public (see `set_visibility`). Never chosen, it is the vCard4 item's access read off the node: public, else contacts. */
     visibility<T = string>(args: VcardVisibilityArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'visibility', args);
+    }
+}
+
+/** Since 1.3.11. Interactive verification of another device of the account (https://ns.another.im/verify/0, docs/protocol/verify-0.md): both devices show eight emoji derived from both identity keys (as each pinned them) and two nonces, committed before they are revealed, and each user says whether they match; a device marks the other verified only when both users confirmed. Or one device scans the other's code (`uri`), which verifies both at once when the code's secret comes back as a MAC. Every message is an iq between two full JIDs of the account, sealed (https://ns.another.im/sealed/1) to the other device's seal key and signed by the sender's OMEMO identity. A device that cannot speak this (no seal key, or a resource without the feature) gets a `manual` session: the fingerprints and the scan, one way. At most four sessions at once, ten minutes each; six requests an hour from one device. `undecided` and <Undecided> are the reminder: the own devices the user never decided about, announced when they come online. */
+export class VerifyWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** End the session on both devices: the user closed the window (`user`, the default) or said the emoji do not match (`mismatch`). The other device is told; a session already ended is answered as it is. Errorcode {VERIFY NO_SESSION} (the message starts NO_SESSION) for an unknown sid. */
+    cancel<T = VerifySession>(args: VerifyCancelArgs): Promise<T> {
+        return this.#backend.request<T>('verify', 'cancel', args);
+    }
+
+    /** This device's user says the emoji (or the fingerprints) match: the other device is told (`<confirm/>`). The other device is marked verified here (`omemo trust -state trusted`, not blind) once its own confirm has come as well, or at once in `manual` (one way). The key pinned for it must still be the one the session started with, else the session is cancelled `error`. Errorcode {VERIFY NOT_READY} in `waiting` (the other device has not shown the emoji yet), {VERIFY NO_SESSION} for an unknown or ended session; the message starts with the code. */
+    confirm<T = VerifySession>(args: VerifyConfirmArgs): Promise<T> {
+        return this.#backend.request<T>('verify', 'confirm', args);
+    }
+
+    /** The code the other device shows, scanned here (or pasted): it must name this account and carry the key pinned here for the session's device, or be a XEP-0434 trust-message URI that, applied (`omemo apply_trust_uri`), leaves that device verified. The device is then marked verified here; when the code carries this session's `verify` and `vsec` and the session is `ready`, the other device is told (`<scanned/>`, a MAC under the code's secret) and verifies this one: `done` and `mutual`. Otherwise it is `done` one way. Errorcode {VERIFY BAD_URI} (not such a code, another account's, another verification's), {VERIFY KEY_MISMATCH} (the code's key is not the one pinned for the device), {VERIFY NO_SESSION}; the message starts with the code. */
+    scan<T = VerifySession>(args: VerifyScanArgs): Promise<T> {
+        return this.#backend.request<T>('verify', 'scan', args);
+    }
+
+    /** The sessions running, and those that ended in the last minute. */
+    sessions<T = VerifySession[]>(args: VerifySessionsArgs): Promise<T> {
+        return this.#backend.request<T>('verify', 'sessions', args);
+    }
+
+    /** Start the verification of our device `device` (or answer the one running with it): the other device is asked (verify/0 over each own resource online that speaks it, again as such resources come online and every 20 s until one answers) and opens its window by itself (`verify <Session>`, role responder). The emoji follow once it answered (`ready`); a device that cannot speak verify/0 makes the session `manual`. Errorcode {VERIFY NOT_READY} (this device has no OMEMO identity yet), {VERIFY NO_DEVICE} (not a listed device of ours with its key in, or this device), {VERIFY KEY_CHANGED} (its key changed and waits for the user: `omemo accept_identity` first), {VERIFY BUSY} (four sessions run already); the message starts with the code. */
+    start<T = VerifySession>(args: VerifyStartArgs): Promise<T> {
+        return this.#backend.request<T>('verify', 'start', args);
+    }
+
+    /** The account's other devices the user has not decided about: listed (`active`), their key in, and trust `undecided` (blind trust's policy does not decide; a device trusted, blind or not, untrusted or compromised is decided). For a reminder to verify them. Each row is `omemo trust_list`'s with `online` added: an own resource known to be that device is online now. */
+    undecided<T = OmemoTrust[]>(args: VerifyUndecidedArgs): Promise<T> {
+        return this.#backend.request<T>('verify', 'undecided', args);
     }
 }
 
@@ -17585,16 +17715,8 @@ export class HistoryTell {
         this.#backend = backend;
     }
 
-    allow(args: HistoryAllowArgs): void {
-        this.#backend.notify('history', 'allow', args);
-    }
-
     ask(args: HistoryAskArgs): void {
         this.#backend.notify('history', 'ask', args);
-    }
-
-    deny(args: HistoryDenyArgs): void {
-        this.#backend.notify('history', 'deny', args);
     }
 
     devices(args: HistoryDevicesArgs): void {
@@ -19668,6 +19790,39 @@ export class VcardTell {
     }
 }
 
+/** `verify` with every method sent as a notify (no token, no reply). */
+export class VerifyTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    cancel(args: VerifyCancelArgs): void {
+        this.#backend.notify('verify', 'cancel', args);
+    }
+
+    confirm(args: VerifyConfirmArgs): void {
+        this.#backend.notify('verify', 'confirm', args);
+    }
+
+    scan(args: VerifyScanArgs): void {
+        this.#backend.notify('verify', 'scan', args);
+    }
+
+    sessions(args: VerifySessionsArgs): void {
+        this.#backend.notify('verify', 'sessions', args);
+    }
+
+    start(args: VerifyStartArgs): void {
+        this.#backend.notify('verify', 'start', args);
+    }
+
+    undecided(args: VerifyUndecidedArgs): void {
+        this.#backend.notify('verify', 'undecided', args);
+    }
+}
+
 /** `video` with every method sent as a notify (no token, no reply). */
 export class VideoTell {
     readonly #backend: WireBackend;
@@ -19779,6 +19934,7 @@ export class TackyTell {
     readonly sync: SyncTell;
     readonly tune: TuneTell;
     readonly vcard: VcardTell;
+    readonly verify: VerifyTell;
     readonly video: VideoTell;
     readonly webxdc: WebxdcTell;
 
@@ -19846,6 +20002,7 @@ export class TackyTell {
         this.sync = new SyncTell(backend);
         this.tune = new TuneTell(backend);
         this.vcard = new VcardTell(backend);
+        this.verify = new VerifyTell(backend);
         this.video = new VideoTell(backend);
         this.webxdc = new WebxdcTell(backend);
     }
@@ -19917,6 +20074,7 @@ export class TackyWire {
     readonly sync: SyncWire;
     readonly tune: TuneWire;
     readonly vcard: VcardWire;
+    readonly verify: VerifyWire;
     readonly video: VideoWire;
     readonly webxdc: WebxdcWire;
 
@@ -19985,6 +20143,7 @@ export class TackyWire {
         this.sync = new SyncWire(backend);
         this.tune = new TuneWire(backend);
         this.vcard = new VcardWire(backend);
+        this.verify = new VerifyWire(backend);
         this.video = new VideoWire(backend);
         this.webxdc = new WebxdcWire(backend);
     }
@@ -20184,9 +20343,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'groupcall.start': 'request',
     'groupcall.status': 'request',
     'groupcall.watch_stream': 'request',
-    'history.allow': 'request',
     'history.ask': 'request',
-    'history.deny': 'request',
     'history.devices': 'request',
     'history.pull': 'request',
     'history.status': 'request',
@@ -20619,6 +20776,12 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'vcard.set_nick': 'request',
     'vcard.set_visibility': 'request',
     'vcard.visibility': 'request',
+    'verify.cancel': 'request',
+    'verify.confirm': 'request',
+    'verify.scan': 'request',
+    'verify.sessions': 'request',
+    'verify.start': 'request',
+    'verify.undecided': 'request',
     'video.enumerate_cameras': 'request',
     'video.get_preferred_camera': 'request',
     'video.set_preferred_camera': 'request',

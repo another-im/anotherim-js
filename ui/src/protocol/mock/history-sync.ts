@@ -23,7 +23,8 @@ function world(ctx: MockContext): World {
 
 function mode(ctx: MockContext): string {
     const v = ctx.settings.get(`${ctx.acc}\u001fhistory_sync`) ?? ctx.settings.get('history_sync') ?? '';
-    return v === '0' ? 'off' : v === 'auto' ? 'auto' : 'ask';
+    // Since libtacky 1.3.11 there is no 'ask': a verified device is answered.
+    return v === '0' ? 'off' : 'auto';
 }
 
 mockHandler('history.status', (_args, ctx) => ({

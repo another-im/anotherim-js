@@ -168,7 +168,8 @@ mockHandler('verify.scan', (args, ctx) => {
 mockHandler('verify.sessions', (_args, ctx) => [...sessions(ctx).values()].filter((s) => s.acc === ctx.acc).map((s) => ({ ...s })) as unknown as JsonValue);
 
 mockHandler('mock.verifyUndecided', (_args, ctx) => {
-    ctx.emit('verify', 'Undecided', { acc: ctx.acc, devices: [PEER] });
+    const row = ownRow(ctx, PEER);
+    ctx.emit('verify', 'Undecided', { acc: ctx.acc, devices: row ? ([{ ...row, online: true }] as unknown as JsonValue) : [] });
     return null;
 });
 

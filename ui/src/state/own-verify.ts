@@ -1,54 +1,20 @@
 import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { OmemoTrust } from '../protocol/generated/api.js';
+import type { OmemoTrust, VerifySession } from '../protocol/generated/api.js';
 import { wireBool } from '../protocol/coerce.js';
 import { onStoreOpen, type Store } from './store.js';
 import { Observable } from './observable.js';
 import { PromptQueue } from './prompt-queue.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
-/*
- * The hand-written shape of libtacky 1.3.11's `verify` module
- * (docs/protocol/verify-0.md, the design's B.6) until the generated API
- * carries it.
- */
-
-/** Where a verification stands. */
+/** Where a verification stands (`VerifySession.state`). */
 export type VerifyState = 'waiting' | 'ready' | 'manual' | 'done' | 'cancelled';
-
-/** One verification with another device of the account (`VerifySession`). */
-export interface VerifySession {
-    sid: string;
-    /** The other device's OMEMO id. */
-    device: number;
-    label: string;
-    resource: string;
-    role: 'initiator' | 'responder' | string;
-    state: VerifyState;
-    /** Eight emoji, empty until `ready`. */
-    emoji: string[];
-    /** Their English names, in the same order. */
-    names: string[];
-    /** The other device's key as pinned here. */
-    fingerprint: string;
-    own_fingerprint: string;
-    own_device: number;
-    /** The code to show, "" for none. */
-    uri: string;
-    confirmed: boolean;
-    peer_confirmed: boolean;
-    mutual: boolean;
-    /** '' | user | peer | mismatch | timeout | error | conflict */
-    reason: string;
-    /** self | peer | '' */
-    by: string;
-}
 
 /** A row of `verify undecided`: the trust list's, and whether that device is online now. */
 export type VerifyUndecided = OmemoTrust & { online: boolean };
 
-/** A session as kept here: with its account. */
-export type OwnSession = VerifySession & { acc: string };
+/** A session as kept here (libtacky's `VerifySession`): with its account, its state one of ours. */
+export type OwnSession = Omit<VerifySession, 'state'> & { acc: string; state: VerifyState };
 
 /** What the window shows: a session, or (no `sid`) the account's devices to pick one from. */
 export interface VerifyWindow {
@@ -87,8 +53,15 @@ export function sessionFrom(acc: string, raw: unknown): OwnSession {
     };
 }
 
+/** A row of `verify undecided` or <Undecided>, its id and `online` read defensively (an older event named ids alone). */
+function undecidedRow(raw: unknown): VerifyUndecided {
+    if (!raw || typeof raw !== 'object') return { device: Number(raw) || 0, active: true, online: true };
+    const o = raw as OmemoTrust;
+    return { ...o, device: Number(o.device) || 0, online: wireBool(o.online) };
+}
+
 /** Whether the session still runs (closing its window cancels it). */
-export function sessionLive(s: Pick<VerifySession, 'state'>): boolean {
+export function sessionLive(s: Pick<OwnSession, 'state'>): boolean {
     return LIVE.includes(s.state);
 }
 
@@ -216,13 +189,10 @@ export class OwnVerify extends Observable {
             return;
         }
         this.#reading.add(acc);
-        this.#store.backend.request<JsonValue>('verify', 'undecided', { acc }).then(
+        this.#store.api.wire.verify.undecided<JsonValue>({ acc }).then(
             (list) => {
                 this.#reading.delete(acc);
-                const rows = (Array.isArray(list) ? list : []).map((r) => {
-                    const o = (r ?? {}) as Record<string, unknown>;
-                    return { ...(o as unknown as OmemoTrust), device: Number(o.device) || 0, online: wireBool(o.online) } as VerifyUndecided;
-                });
+                const rows = (Array.isArray(list) ? list : []).map((r) => undecidedRow(r));
                 this.#rows.set(acc, rows);
                 const named = this.#named.get(acc);
                 if (named) {
@@ -243,10 +213,12 @@ export class OwnVerify extends Observable {
 
     #undecided(acc: string, raw: unknown): void {
         if (!acc || !Array.isArray(raw)) return;
-        const ids = raw
-            .map((d) => (d && typeof d === 'object' ? Number((d as Record<string, unknown>).device) : Number(d)) || 0)
-            .filter((d) => d > 0);
+        const told = raw.map((d) => undecidedRow(d)).filter((d) => d.device > 0);
+        const ids = told.map((d) => d.device);
         if (!ids.length) return;
+        // The event's rows are `verify undecided`'s: shown at once, the read below brings the rest.
+        const rows = (this.#rows.get(acc) ?? []).filter((r) => !ids.includes(r.device));
+        this.#rows.set(acc, [...rows, ...told]);
         let named = this.#named.get(acc);
         if (!named) this.#named.set(acc, (named = new Set()));
         const off = this.#dismissed.get(acc);
@@ -297,7 +269,7 @@ export class OwnVerify extends Observable {
         this.#starting = true;
         this.changed();
         try {
-            const raw = await this.#store.backend.request<JsonValue>('verify', 'start', { acc, device });
+            const raw = await this.#store.api.wire.verify.start<JsonValue>({ acc, device });
             const s = this.#put(sessionFrom(acc, raw));
             this.#show({ acc, sid: s.sid });
             return s;
@@ -314,14 +286,14 @@ export class OwnVerify extends Observable {
     confirm(): void {
         const s = this.#current();
         if (!s || !sessionLive(s)) return;
-        this.#request('confirm', { acc: s.acc, sid: s.sid });
+        this.#answer(s.acc, this.#store.api.wire.verify.confirm<JsonValue>({ acc: s.acc, sid: s.sid }));
     }
 
     /** They don't match. */
     mismatch(): void {
         const s = this.#current();
         if (!s || !sessionLive(s)) return;
-        this.#request('cancel', { acc: s.acc, sid: s.sid, reason: 'mismatch' });
+        this.#answer(s.acc, this.#store.api.wire.verify.cancel<JsonValue>({ acc: s.acc, sid: s.sid, reason: 'mismatch' }));
     }
 
     /** A code read off the other device (or pasted): `verify scan`; false and `scanError` when refused. */
@@ -331,7 +303,7 @@ export class OwnVerify extends Observable {
         this.#scanError = '';
         this.changed();
         try {
-            const raw = await this.#store.backend.request<JsonValue>('verify', 'scan', { acc: s.acc, sid: s.sid, uri: uri.trim() });
+            const raw = await this.#store.api.wire.verify.scan<JsonValue>({ acc: s.acc, sid: s.sid, uri: uri.trim() });
             if (raw && typeof raw === 'object') this.#put(sessionFrom(s.acc, raw));
             this.changed();
             return true;
@@ -347,7 +319,7 @@ export class OwnVerify extends Observable {
         const w = this.#window;
         if (!w) return;
         const s = w.sid ? this.#sessions.get(w.sid) : undefined;
-        if (s && sessionLive(s)) this.#request('cancel', { acc: s.acc, sid: s.sid, reason: 'user' });
+        if (s && sessionLive(s)) this.#answer(s.acc, this.#store.api.wire.verify.cancel<JsonValue>({ acc: s.acc, sid: s.sid, reason: 'user' }));
         this.#window = null;
         this.#scanError = '';
         this.#next();
@@ -359,11 +331,12 @@ export class OwnVerify extends Observable {
         return sid ? (this.#sessions.get(sid) ?? null) : null;
     }
 
-    #request(method: string, args: Record<string, JsonValue>): void {
-        this.#store.backend.request<JsonValue>('verify', method, args).then(
+    /** A session's answer to confirm or cancel: kept, as its <Session> would be. */
+    #answer(acc: string, sent: Promise<JsonValue>): void {
+        sent.then(
             (raw) => {
                 if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-                    this.#put(sessionFrom(String(args.acc), raw));
+                    this.#put(sessionFrom(acc, raw));
                     this.changed();
                 }
             },

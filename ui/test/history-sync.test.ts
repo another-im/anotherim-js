@@ -13,7 +13,7 @@ import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
  */
 
 const FP = 'ab12cd34'.repeat(8);
-const status = (over: Record<string, unknown> = {}) => ({ mode: 'ask', unreadable: 0, verified: 1, online: 1, pulling: false, waiting: [], ...over });
+const status = (over: Record<string, unknown> = {}) => ({ mode: 'auto', unreadable: 0, verified: 1, online: 1, pulling: false, waiting: [], ...over });
 const laptop = (over: Record<string, unknown> = {}) => ({
     device: 4242,
     label: 'Laptop',
