@@ -295,7 +295,7 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) $(BACKEND_PROTOCOLS) \
 # run npm at all. `ui-install` is the same thing by name.
 UI_MODULES := $(UI)/node_modules/.installed
 
-.PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
+.PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm apphost-seal \
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
@@ -607,6 +607,11 @@ test-shell:
 	for m in $(SHELL_TEST_MODULES); do \
 	    rustc --edition 2024 --test $(TAURI)/src/$$m.rs -o $(TAURI)/target/$$m-test && $(TAURI)/target/$$m-test || exit 1; \
 	done
+
+## apphost-seal: the app host's seal on WebKitGTK: a hostile webxdc app in a real app window on the fake
+##   backend under broadway, every way out tried and nothing let through (tools/apphost-seal.sh, docs/webxdc-host.md)
+apphost-seal:
+	tools/apphost-seal.sh
 
 ## test-secret-service: the shell's keys written to real Secret Service daemons,
 ##   KWallet's ksecretd and gnome-keyring, each on a session bus of its own in

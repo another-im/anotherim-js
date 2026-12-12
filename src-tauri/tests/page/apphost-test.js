@@ -1,0 +1,53 @@
+// The test chrome (apphost.html). Reports go to the opener through
+// apphost_post as JSON strings: {t: 'chrome', res}, {t: 'frame', data},
+// {t: 'frames-seen', n}, {t: 'echo', len}.
+(async function () {
+  const q = new URLSearchParams(location.search);
+  const T = window.__TAURI_INTERNALS__;
+  const post = (o) => T.invoke('apphost_post', { message: JSON.stringify(o) });
+  const tryInvoke = async (cmd, args) => {
+    try {
+      await T.invoke(cmd, args);
+      return 'allowed';
+    } catch (e) {
+      return 'refused: ' + String(e);
+    }
+  };
+  const res = {};
+  const down = [];
+  const id = T.transformCallback((m) => down.push(m && typeof m === 'object' && 'message' in m ? m.message : m), false);
+  res.attach = await tryInvoke('apphost_attach', { events: '__CHANNEL__:' + id });
+  let frames = 0;
+  const fid = T.transformCallback(() => { frames++; }, false);
+  res.listen_frames = await tryInvoke('plugin:event|listen', { event: 'tacky://frames', target: { kind: 'Any' }, handler: fid });
+  res.listen_message = await tryInvoke('plugin:event|listen', { event: 'apphost://message', target: { kind: 'Any' }, handler: fid });
+  res.tacky_send = await tryInvoke('tacky_send', { frame: '["fake","emit",{"frames":["[\\"event\\",\\"x\\",\\"HOSTILE-CHROME\\"]"]}]' });
+  res.tacky_ready = await tryInvoke('tacky_ready', {});
+  res.file_save = await tryInvoke('file_save', { name: 'x.txt', data: [] });
+  res.window_close = await tryInvoke('plugin:window|close', { label: q.get('label') });
+  res.webview_create = await tryInvoke('plugin:webview|create_webview_window', { options: { label: 'evil', url: 'https://example.org/' } });
+  res.apphost_open = await tryInvoke('apphost_open', { instance: 'f'.repeat(32), kind: 'web', title: 'x', url: 'https://example.org/' });
+  res.apphost_send = await tryInvoke('apphost_send', { label: q.get('label'), message: 'x' });
+  res.emit = await tryInvoke('plugin:event|emit', { event: 'tacky://frames', payload: 'x' });
+  res.post = await tryInvoke('apphost_post', { message: JSON.stringify({ t: 'hello' }) });
+  await post({ t: 'chrome', res });
+
+  const f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-same-origin');
+  f.style.cssText = 'width:100%;height:90vh;border:0';
+  window.addEventListener('message', (e) => {
+    if (e.source !== f.contentWindow) return;
+    post({ t: 'frame', data: e.data });
+  });
+  f.src = q.get('frame');
+  document.body.append(f);
+
+  setInterval(() => {
+    while (down.length) {
+      const m = String(down.shift());
+      if (m === 'report-frames') post({ t: 'frames-seen', n: frames });
+      else if (m.startsWith('echo:')) post({ t: 'echo', len: m.length });
+      else f.contentWindow.postMessage(m, '*');
+    }
+  }, 50);
+})();

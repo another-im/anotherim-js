@@ -3368,6 +3368,10 @@ fn odd_ends(cx: &Ctx) {
 
 // -- the test --------------------------------------------------------------------
 
+/// The app host's seal (apphost.rs), a hostile app in a real app window.
+#[path = "apphost_tests.rs"]
+mod apphost_seal;
+
 fn display() -> bool {
     ["BROADWAY_DISPLAY", "DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some())
 }
@@ -3432,11 +3436,15 @@ fn the_app_on_a_real_display() {
                 ("second_launch", second_launch),
                 ("the_page", the_page),
                 ("page_notices", page_notices),
+                ("apphost_seal", apphost_seal::apphost_seal),
                 ("unanswered", unanswered),
                 ("quit", quit),
             ]
         };
-        for (name, step) in steps {
+        // ANOTHERIM_TEST_STEPS=a,b,quit: those steps alone (tools/apphost-seal.sh).
+        let only = std::env::var("ANOTHERIM_TEST_STEPS").ok();
+        let wanted = |name: &str| only.as_deref().is_none_or(|o| o.split(',').any(|s| s == name));
+        for (name, step) in steps.iter().filter(|(n, _)| wanted(n)) {
             eprintln!("app_tests: {name}");
             if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| step(&scx))) {
                 *failure.lock().unwrap() = Some(e);
