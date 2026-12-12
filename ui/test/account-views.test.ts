@@ -182,7 +182,7 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
         await backend.stop();
     });
 
-    it('draws the identity on its head in two lines -- the picture opening My profile, the name with ▾, the status in words -- the name listing the accounts, each with its ⋯, then Add an account; the foot the versions, opening Settings', async () => {
+    it('draws the identity on its head in two lines -- the picture opening the accounts as the name with ▾ does, the status in words -- the name listing the accounts, each with its ⋯, then Add an account; the foot the versions, opening Settings', async () => {
         const { backend, store, overlays } = await opened();
         await vi.waitFor(() => expect(accountsState(store).connState(ACCOUNT)).toBe('connected'), WAIT);
         store.ui.open('drawer');
@@ -214,9 +214,19 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
         expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('drawer');
         store.ui.open('drawer');
         const again = await sheet<Lit>(overlays, 'aim-drawer');
-        again.shadowRoot!.querySelector<HTMLButtonElement>('.face')!.click();
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['contact-info']);
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ props: { acc: ACCOUNT, jid: ACCOUNT } });
+        // The picture: the accounts open and shut, as the name and ▾; no My profile.
+        const face = again.shadowRoot!.querySelector<HTMLButtonElement>('.head .face')!;
+        expect(face.getAttribute('aria-expanded')).toBe('false');
+        face.click();
+        await again.updateComplete;
+        expect(face.getAttribute('aria-expanded')).toBe('true');
+        expect(again.shadowRoot!.querySelector('.head .names')!.getAttribute('aria-expanded')).toBe('true');
+        expect(again.shadowRoot!.querySelector('.accounts')).not.toBeNull();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['drawer']);
+        face.click();
+        await again.updateComplete;
+        expect(face.getAttribute('aria-expanded')).toBe('false');
+        expect(again.shadowRoot!.querySelector('.accounts')).toBeNull();
         store.ui.close();
         store.ui.open('drawer');
         const third = await sheet<Lit>(overlays, 'aim-drawer');

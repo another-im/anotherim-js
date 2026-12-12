@@ -671,16 +671,21 @@ export class AimDrawer extends LitElement {
         </button>`;
     }
 
-    /** The account in front: its picture (My profile) with its dot, its name with ▾, its status (Online... while none is set). */
+    /**
+     * The account in front: its picture with its dot, its name with ▾, its
+     * status (Online... while none is set). The picture opens and shuts the
+     * accounts as the name and ▾ do, one state, both marked expanded (the
+     * owner, 2026-12-12); My profile is the menu's.
+     */
     #head(acc: string) {
         const store = this.store;
         const name = ownPresence(store).name(acc) || shortJid(acc);
         const line = accountLine(store, acc);
         const cover = covers(store).url(acc, acc);
         return html`<div class="head ${cover ? 'has-cover' : ''}" data-acc=${acc} style=${cover ? `--cover:url("${cover}")` : nothing}>
-            <button class="face" title=${t('My profile')} @click=${() => this.#run(() => store.ui.open('contact-info', { acc, jid: acc }))}>
+            <button class="face" title=${t('Accounts')} aria-expanded=${this.accountsOpen ? 'true' : 'false'} @click=${() => (this.accountsOpen = !this.accountsOpen)}>
                 <aim-avatar .acc=${acc} .jid=${acc} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span>
-                <span class="sr-only">${t('My profile')}</span>
+                <span class="sr-only">${t('Accounts')}</span>
             </button>
             ${this.#names(accountLabel(store, acc, name), html`<span class="presence presence--${line.tone || 'idle'}">${line.text}</span>`)}
         </div>`;

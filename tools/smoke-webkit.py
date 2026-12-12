@@ -6639,6 +6639,13 @@ def account_screens(theme):
         (f'drawer accounts {theme}', 1100, 720, [
             *TWO_ACCOUNTS,
             OPEN_DRAWER,
+            # A tap on the picture: the accounts, as ▾ (the owner, 2026-12-12); again: shut.
+            f"{DRAWER}.querySelector('.head .face').click()",
+            "",
+            ('a tap on the picture opens the accounts, the picture and the name both expanded, no other sheet', f"!!{DRAWER}.querySelector('.accounts .acc') && {DRAWER}.querySelector('.head .face').getAttribute('aria-expanded') === 'true' && {DRAWER}.querySelector('.head .names').getAttribute('aria-expanded') === 'true' && anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'drawer'"),
+            f"{DRAWER}.querySelector('.head .face').click()",
+            "",
+            ('a second tap shuts them', f"!{DRAWER}.querySelector('.accounts') && {DRAWER}.querySelector('.head .face').getAttribute('aria-expanded') === 'false'"),
             f"{DRAWER}.querySelector('.names').click()",
             "",
             ('▾: ann ticked, bob with his picture, dot and status, then Add an account', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; return a.map((b) => b.dataset.acc).join() === 'ann@another.im,bob@work.example' && a[0].getAttribute('aria-current') === 'true' && !!a[0].querySelector('.check') && !!a[1].querySelector('.face aim-avatar') && !!a[1].querySelector('.face .dot') && a[1].querySelector('.line').textContent.trim().length > 0 && !!{DRAWER}.querySelector('.accounts .add-account'); }})()"),
@@ -9378,7 +9385,7 @@ SCREENS += [
         OPEN_DRAWER,
         "",
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
-        ('ArrowDown from the drawer: its first button, My profile on the picture', f"{DEEP_ACTIVE}.matches('button.face')"),
+        ('ArrowDown from the drawer: its first button, the picture (the accounts)', f"{DEEP_ACTIVE}.matches('button.face')"),
         key_js(f"{DRAWER}.querySelector('nav')", 'End'),
         ('End: the last, About in the foot', f"{DEEP_ACTIVE}.matches('footer .about')"),
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowUp'),
