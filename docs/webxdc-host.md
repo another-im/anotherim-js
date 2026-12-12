@@ -13,8 +13,21 @@ the chrome holds the untrusted app in one cross-origin iframe. The UI half
 | `apphost_open {instance, kind, title, url?, width?, height?}` → label | page windows | Opens the instance's window (`app-N`), or brings up the open one. |
 | `apphost_send {label, message}` | the window that opened it | Sends a message down the chrome's channel. Messages wait until the chrome attaches. |
 | `apphost_close {label}` | page windows | Closes the app window. |
-| `apphost_attach {events: Channel}` | the chrome (`app-*`) | The channel the opener's messages come down. |
-| `apphost_post {message}` | the chrome (`app-*`) | Sends a message to the opener as `apphost://message {label, message}`. |
+| `apphost_forget {instance}` | page windows | Deletes the app's own storage. Refused while its window is open. |
+| `apphost_forget_all {}` | page windows | Closes every app window and deletes every app's storage. |
+| `apphost_attach {token, events: Channel}` | the chrome (`app-*`) | The channel the opener's messages come down. |
+| `apphost_post {token, message}` | the chrome (`app-*`) | Sends a message to the opener as `apphost://message {label, message}`. |
+
+The token is 128 random bits per window. The shell puts it in the chrome's
+URL alone (`&token=`), and both commands refuse a missing or different one
+(constant-time compare). It is needed because Tauri 2.12.5's
+`Webview::is_local_url` counts a URL of any registered scheme as the app's
+own on Linux and macOS, so the frame at `webxdc://<instance>.localhost` is
+under the `app-*` capability there. On Windows it is not: Tauri strips
+`.localhost` and looks up `webxdc.<instance>`, which is not a registered
+protocol. The frame cannot read the chrome's URL: it is another origin, and
+the iframe carries `referrerpolicy="no-referrer"`. Tauri's invoke key is
+injected into the top frame alone.
 
 When the window goes, the opener gets `apphost://closed {label}`. App windows
 also close with their opener, and when the main window closes, hides or
@@ -57,10 +70,32 @@ What seals an xdc window:
   only (`js_init_script`), so the app's frame never gets it. `no-lookups`
   injects nothing.
 
+### An app's own storage
+
+An app's localStorage, IndexedDB and cache live in its webview data
+directory: on Linux and Windows `<cache>/apphost/<instance>[.<n>]`, on
+macOS a WebKit data store keyed on the instance. They are **plaintext on
+disk, even when the chat itself is encrypted at rest.** `apphost_forget`
+deletes them.
+
+WebKitGTK keeps a data directory's storage in memory for the life of the
+process. Seen in the seal test: a directory deleted while closed, then
+opened again, read the old values. So each forgetting moves the instance to
+a new generation (`<instance>.<n>`, recorded in `<instance>.gen`). Every
+older directory is deleted at once, again a moment later (WebKit writes a
+closed view's data back), and again at the next open.
+
+On macOS, `remove_data_store` needs macOS 14; earlier versions use the
+default store and keep nothing per app. On Android, `WebStorage.deleteOrigin`
+deletes the `https://<instance>.xdc.localhost` origin. Whether that includes
+localStorage on every WebView version is UNVERIFIED (no device here).
+
 ## Android (`AppHosts.kt`, `AppHostActivity.kt`)
 
 - Bridge calls: `AndroidShell.appHostFiles(json)`, `appHostOpen(json)` →
-  `{label}`/`{error}`, `appHostSend(label, message)`, `appHostClose(label)`.
+  `{label}`/`{error}`, `appHostSend(label, message)`, `appHostClose(label)`,
+  `appHostForget(instance)`, `appHostForgetAll()`. There is no token: the
+  message listener is bound to the chrome's origin and the main frame.
 - Callbacks into the page: `window.__anotherAppHostMessage(label, message)`
   and `window.__anotherAppHostClosed(label)`.
 - Each app gets its own activity and WebView. The chrome loads at
@@ -102,6 +137,10 @@ table records what happened on 2026-12-12 with WebKitGTK in the web image.
 | `__TAURI_INTERNALS__` in the frame; `parent.__TAURI_INTERNALS__`, `parent.document` | undefined; SecurityError (tested here) | built, not run | built by cfg, not run |
 | `fetch('ipc://localhost/tacky_send')` from the frame | TypeError (CSP) (tested here) | built, not run | built by cfg, not run |
 | `webkit.messageHandlers.ipc.postMessage(tacky_send)` from the frame | the handler is present and the post goes out, but no frame reaches the backend (Tauri's invoke key) (tested here) | n/a | built by cfg, not run |
+| frame invokes the granted `apphost_post` / `apphost_attach`, through the `ipc:` scheme and the WebKit message handler, with a made-up invoke key and with none, and a made-up token | `ipc:` blocked by CSP; the message handler posts go out and the opener hears nothing; the chrome's channel stays its own (tested here) | built, not run | built by cfg, not run |
+| chrome: `apphost_attach` / `apphost_post` without the token, or with another one | refused (tested here) | built, not run | built by cfg, not run |
+| what must work: the chrome's `data:` picture (the app icon), the app's own files (picture, fetch), `blob:` picture and fetch, localStorage, IndexedDB | all load or open (tested here) | built, not run | built by cfg, not run |
+| `apphost_forget` / `apphost_forget_all` | refused while open; afterwards the storage reads empty and no directory is left (tested here) | built, not run | built by cfg, not run |
 | chrome: `tacky_send`, `tacky_ready`, `file_save`, `window.close`, `create_webview_window`, `apphost_open`, `apphost_send`, `event.emit` | refused by the ACL (tested here) | built, not run | built by cfg, not run |
 | chrome: `event.listen` (backend frames, `apphost://message`) | refused; a backend frame emitted afterwards does not reach the chrome (tested here) | built, not run | built by cfg, not run |
 | geolocation, notification, clipboard read | denied / denied / NotAllowedError (tested here) | built, not run | built by cfg, not run |
