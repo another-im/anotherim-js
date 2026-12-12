@@ -6,7 +6,14 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.10.0-beta1 — 2026-12-12
+
+Built on libtacky 1.4.0-beta1 (987f34ea). The first beta of the 0.10 line.
+**The update is one-way**: a device of the account still on 0.9 stops
+sharing the mute list, pinned chats, unread marks, room groups, trusted
+senders, per-chat encryption choices and key trust with updated devices
+until it is updated too (nothing is lost; its lists join then). Update
+every device; there is no way back to 0.9 with the same data.
 
 - Web apps of a bot behind a gateway (the Telegram gateway's mini
   apps): a button or a reply that opens one carries a small mark and,
@@ -19,7 +26,7 @@ new words: the end-to-end tests find controls by their English labels.
   ours; a link out is asked about first. Payments, your phone number,
   the bot's cloud storage, fullscreen and the like are declined. Each
   bot's page keeps its own storage on this device, gone with the account
-  and with Start over. Needs libtacky 1.3.11 and a gateway with web apps.
+  and with Start over. Needs a gateway with web apps (tackygram 0.6).
 - Apps in chats (XEP-0491 webxdc, the .xdc apps Delta Chat, Cheogram
   and Monocles Chat send): an app arrives as a card with its icon, name
   and latest line; Download first, then Open. It runs sealed off from
@@ -29,7 +36,7 @@ new words: the end-to-end tests find controls by their English labels.
   new Apps tab of the Media sheet (beside Stickers and GIFs), where
   "Add from file…" adds one. Saved apps belong to the account and follow
   it to its other devices, as saved GIFs do (below); past 100 apps the
-  least recently used saved items make room. Needs libtacky 1.4.0.
+  least recently used saved items make room.
 - Saved GIFs belong to the account now and follow it to its other
   devices (through its encrypted sync store; the files sealed in the
   account's own server storage, PEP, not on the upload service, and
@@ -48,11 +55,11 @@ new words: the end-to-end tests find controls by their English labels.
   match, each marks the other verified. One that started on the other
   device opens the window here by itself. The Verify of one of your own
   devices in Encryption information opens this window too (it opened
-  "Verify keys"). Needs libtacky 1.3.11.
+  "Verify keys").
 - The question "Allow this device to fetch encrypted history?" (Allow,
   Don't allow) and the per-device switches "Let … fetch history" on the
   account page are gone: a device you verified gets the encrypted
-  history by itself (libtacky 1.3.11). "Share history between my
+  history by itself. "Share history between my
   devices" stays.
 - A file, voice or video message sent into a one-to-one chat that is
   not end-to-end encrypted now asks first, as a room without
@@ -62,6 +69,13 @@ new words: the end-to-end tests find controls by their English labels.
   with more than one "Saved messages" in it, now shows each as that
   account's own contact: its name and picture, no bookmark. A list
   with one keeps "Saved messages".
+- Your own devices have Verify and Decline only (in Encryption
+  information and the new-device prompt): a tap no longer trusts one of
+  your own devices, comparing does. Contacts' devices are as before.
+- Bot buttons (quick responses) show inside their message; the bar above
+  the message field is gone; older messages' responses are dimmed.
+- XML console: its four buttons in one row at every width, the toggles in
+  the filter, Stop in the header, and a follow mode.
 - Scheduled send removed: the Send button's menu (hold or right-click
   Send) has no "Schedule message…" any more, and the "N scheduled" chip
   over the composer and the chat's list of scheduled messages are gone.

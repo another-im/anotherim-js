@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.10.0~beta1" date="2026-12-12" type="development">
+      <description>
+        <p>
+          another.im 0.10.0-beta1, built on libtacky 1.4.0-beta1: apps in
+          chats (webxdc) and a Telegram bot's web apps, sealed off from the
+          app; saved GIFs and apps follow the account; your own devices
+          verify each other by eight emoji; scheduled send removed. The
+          update is one-way: update every device of an account.
+        </p>
+      </description>
+    </release>
     <release version="0.9.10" date="2026-12-11" type="stable">
       <description>
         <p>
