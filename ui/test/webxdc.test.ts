@@ -540,18 +540,52 @@ describe('the controller', () => {
     it('asks before putting what the app gives into the message box', async () => {
         const { store, m, a } = await onMock();
         const f = fakeLink();
-        const host = new WebxdcHost(store, f.link);
+        let now = 0;
+        const host = new WebxdcHost(store, f.link, () => now);
         await host.open(ACC, PAVEL, m, a);
         const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
         f.chrome('app-1', { t: 'send-to-chat', id: 1, text: 'my score', name: '', base64: '' });
         await waitUntil(() => !!f.last('sent'));
         expect(f.last('sent')).toMatchObject({ id: 1, ok: false });
+        // After the No, quiet for a few seconds (the next test says more).
+        now += 6000;
         f.chrome('app-1', { t: 'send-to-chat', id: 2, text: 'my score', name: '', base64: '' });
         await waitUntil(() => (f.last('sent')?.id as number) === 2);
         expect(f.last('sent')).toMatchObject({ id: 2, ok: true });
         expect(confirm).toHaveBeenCalledTimes(2);
         const { drafts } = await import('../src/state/drafts.js');
         expect(drafts(store).get(ACC, PAVEL).text).toBe('my score');
+    });
+
+    it('asks one question at a time per app, and none for a while after a No', async () => {
+        const { store, m, a } = await onMock();
+        const f = fakeLink();
+        let now = 1_000_000;
+        const host = new WebxdcHost(store, f.link, () => now);
+        await host.open(ACC, PAVEL, m, a);
+        let answer: (v: boolean) => void = () => undefined;
+        const confirm = vi.spyOn(store.ui, 'confirm').mockImplementation(() => new Promise<boolean>((r) => (answer = r)));
+        f.chrome('app-1', { t: 'send-to-chat', id: 1, text: 'one', name: '', base64: '' });
+        // While that question is open, more of the same app's are not asked.
+        f.chrome('app-1', { t: 'send-to-chat', id: 2, text: 'two', name: '', base64: '' });
+        f.chrome('app-1', { t: 'link', url: 'https://example.org/' });
+        await waitUntil(() => (f.last('sent')?.id as number) === 2);
+        expect(f.last('sent')).toMatchObject({ id: 2, ok: false, error: 'busy' });
+        expect(confirm).toHaveBeenCalledTimes(1);
+        answer(false);
+        await waitUntil(() => (f.last('sent')?.id as number) === 1);
+        expect(f.last('sent')).toMatchObject({ id: 1, ok: false, error: 'declined' });
+        // A No: quiet for a while.
+        f.chrome('app-1', { t: 'send-to-chat', id: 3, text: 'three', name: '', base64: '' });
+        await waitUntil(() => (f.last('sent')?.id as number) === 3);
+        expect(f.last('sent')).toMatchObject({ ok: false, error: 'busy' });
+        expect(confirm).toHaveBeenCalledTimes(1);
+        now += 5001;
+        f.chrome('app-1', { t: 'send-to-chat', id: 4, text: 'four', name: '', base64: '' });
+        await waitUntil(() => confirm.mock.calls.length === 2);
+        answer(true);
+        await waitUntil(() => (f.last('sent')?.id as number) === 4);
+        expect(f.last('sent')).toMatchObject({ id: 4, ok: true });
     });
 
     it('keeps a browser tab’s app storage per instance', async () => {

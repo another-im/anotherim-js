@@ -39,6 +39,10 @@ interface Session {
     shown?: boolean;
     /** The pane's rectangle, as last told. */
     rect: PaneRect | null;
+    /** A question of this app's is open (`#ask`). */
+    asking: boolean;
+    /** No question of this app's before this moment (after a No). */
+    quietUntil: number;
     /** Who waits for the pane's first rectangle. */
     waiting: Array<(r: PaneRect | null) => void>;
     instance: string;
@@ -66,6 +70,9 @@ interface Session {
  * The spec asks apps for one per `sendUpdateInterval`; this only stops a
  * runaway loop flooding the chat.
  */
+/** After a No, how long an app's further questions are answered no without asking. */
+export const PROMPT_COOLDOWN_MS = 5000;
+
 export class Bucket {
     #tokens: number;
     #at: number;
@@ -127,8 +134,11 @@ export class WebxdcHost {
     /** Where libtacky reads an archive it does not hold (a browser tab's attachments), by url. */
     #sources = new Map<string, Promise<ArchiveSource>>();
 
-    constructor(store: Store, link?: AppHostLink) {
+    #now: () => number;
+
+    constructor(store: Store, link?: AppHostLink, now: () => number = Date.now) {
         this.#store = store;
+        this.#now = now;
         this.#link = link ?? platformLink();
         // The pane closed (its close, Esc, the back gesture): the app with it.
         // And whatever the page draws over it hides the native webview there.
@@ -274,6 +284,8 @@ export class WebxdcHost {
                 mode: 'window',
                 rect: null,
                 waiting: [],
+                asking: false,
+                quietUntil: 0,
                 instance,
                 acc,
                 chat,
@@ -375,7 +387,7 @@ export class WebxdcHost {
             detach: () => void this.#detach(s),
             openSource: () => {
                 const src = this.#sourceOf(s);
-                if (src) void this.#openLink(src);
+                if (src) void this.#openLink(src, s);
             },
         });
         this.#store.ui.show('apphost', { instance: s.instance });
@@ -561,7 +573,7 @@ export class WebxdcHost {
                 void this.#toChat(s, m.id, m.text, m.name, m.base64);
                 return;
             case 'link':
-                void this.#openLink(m.url);
+                void this.#openLink(m.url, s);
                 return;
             case 'storage':
                 try {
@@ -605,14 +617,32 @@ export class WebxdcHost {
         });
     }
 
+    /**
+     * Ask the reader for an app: one question at a time per instance, and
+     * none for a while after a No, so an app that asks in a loop cannot
+     * bury the window in dialogs. Null: not asked (the app is told no).
+     */
+    async #ask(s: Session, question: () => Promise<boolean>): Promise<boolean | null> {
+        if (s.asking || this.#now() < s.quietUntil) return null;
+        s.asking = true;
+        try {
+            const yes = await question();
+            if (!yes) s.quietUntil = this.#now() + PROMPT_COOLDOWN_MS;
+            return yes;
+        } finally {
+            s.asking = false;
+        }
+    }
+
     async #toChat(s: Session, id: number, text: string, name: string, base64: string): Promise<void> {
-        const ok = await this.#store.ui.confirm({
+        const asked = await this.#ask(s, () => this.#store.ui.confirm({
             title: t('Put it in the message box?'),
             text: name
                 ? t('{app} wants to put {name} into the message box.', { app: s.app.name, name })
                 : t('{app} wants to put text into the message box.', { app: s.app.name }),
             confirm: t('Put'),
-        });
+        }));
+        const ok = asked === true;
         if (ok) {
             if (text) drafts(this.#store).setText(s.acc, s.chat, text);
             if (name && base64) {
@@ -622,12 +652,13 @@ export class WebxdcHost {
                 drafts(this.#store).attach(s.acc, s.chat, [new File([bytes], name)]);
             }
         }
-        if (this.#sessions.get(s.instance) === s) this.#send(s, { t: 'sent', id, ok, ...(ok ? {} : { error: 'declined' }) });
+        if (this.#sessions.get(s.instance) === s) this.#send(s, { t: 'sent', id, ok, ...(ok ? {} : { error: asked === null ? 'busy' : 'declined' }) });
     }
 
     /** A link out of an app: the whole address asked about, then the system's opener; an xmpp: one is the app's own deep link. */
-    async #openLink(url: string): Promise<void> {
-        if (!(await askToOpen(this.#store, url))) return;
+    async #openLink(url: string, s?: Session): Promise<void> {
+        const yes = s ? await this.#ask(s, () => askToOpen(this.#store, url)) : await askToOpen(this.#store, url);
+        if (!yes) return;
         if (/^xmpp:/i.test(url)) {
             // The page's link guard (boot.ts installLinkGuard) takes an xmpp:
             // anchor's click to the chat, as a message's link goes.
