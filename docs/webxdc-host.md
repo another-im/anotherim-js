@@ -90,6 +90,68 @@ default store and keep nothing per app. On Android, `WebStorage.deleteOrigin`
 deletes the `https://<instance>.xdc.localhost` origin. Whether that includes
 localStorage on every WebView version is UNVERIFIED (no device here).
 
+### Attached and detached (desktop)
+
+An app opens **attached** by default: the chrome runs in a child webview
+(`app-N`) of its opener's window, laid over the side pane's rectangle. It is
+not part of the page's DOM.
+
+**Attached mode is built only with the `attached` cargo feature, which is
+off by default.** Child webviews need Tauri's `unstable` feature
+(`Window::add_child`). That feature also turns every window's own webview
+into a child of its window (tauri-runtime-wry 2.12.3: `WindowChild` with
+auto-resize bounds instead of `WindowContent`, and on Linux without the
+resize handler Tauri attaches to a window's content). With it, app_tests
+fails at `portal_drop` (a drag over the main window never reaches the page);
+without it, the whole suite passes. So the default build answers
+`apphost_open {attach}` with `attached unsupported` on every desktop
+platform, and the page opens the app in its own window. `make apphost-seal`
+runs both builds: refused in the default one, the full attached run in the
+`attached` one.
+
+| Command | What it does |
+|---|---|
+| `apphost_open {…, attach: {x, y, width, height}}` | Opens the app attached. The chrome's URL gets `&header=0`. |
+| `apphost_place {label, x, y, width, height, visible}` | Moves, resizes, hides or shows the child. Opener only. |
+| `apphost_detach {label}` → label | Closes the child and makes a window for the same instance. |
+| `apphost_reattach {label, attach}` → label | Closes the window and makes a child. |
+
+`detach` and `reattach` answer a new label. Nothing is sent as
+`apphost://closed` for the old one, and queued messages are dropped.
+
+The rectangle is in the page's viewport pixels (`getBoundingClientRect`).
+Those equal the window's logical pixels, because the app zooms with CSS, not
+with the webview's zoom.
+
+What survives attach ⇄ detach: the instance, its files and its storage
+(localStorage, IndexedDB), since the data directory is the same. In-page
+state does not: the webview is made anew and the app reloads.
+
+The seal is the same as a window's: the same builder (`sealed!`), token,
+data directory, proxy, RTC removal, navigation guard, top-frame rule and
+refusals. One thing had to change, found by the seal test: Tauri matches a
+capability's `windows` globs against the **window** label. A child of
+`main` would have fallen under `default.json` (everything, `tacky_send`
+included). `default.json` and `apphost.json` now grant by **webview** label
+(`webviews`), and `make test-shell` fails if any capability names a page
+window by window label.
+
+Per platform:
+
+| | Linux (WebKitGTK) | Windows (WebView2) | macOS (WKWebView) |
+|---|---|---|---|
+| Child webview | tested here (broadway) | built, not run | built by cfg, not run |
+| Placement | Tauri packs a child into the window's GtkBox beside the page, where bounds do nothing. The shell moves the page's view into a GtkOverlay at the first attach and places each child there by `get-child-position`. Tested: placed, moved, resized, hidden, shown; it keeps its place when the window is resized, and the page view follows the window. | Tauri's `set_position`/`set_size`/`show`/`hide` (reasoned) | same as Windows (reasoned) |
+| Focus | it takes the keyboard focus when given it (tested here) | not run | not run |
+| Hooks per child (`on_navigation`, page load, new window, download, `data_directory`, `proxy_url`, init script) | apply: the full hostile run passes attached | the same `WebviewBuilder` calls (reasoned) | the same, no proxy (as for windows) |
+| Gone with the opener's window | tested here (`main-N` destroyed) | not run | not run |
+| Wayland | not tried: no compositor in the container. GtkOverlay is a plain GTK3 layout, so nothing in it is X11-specific. | n/a | n/a |
+
+The chrome cannot resize, move or focus its own webview
+(`set_webview_size`, `set_webview_position`, `set_webview_focus` and
+`apphost_place` are all refused from it). If its top frame leaves the
+chrome, the child is closed.
+
 ## Android (`AppHosts.kt`, `AppHostActivity.kt`)
 
 - Bridge calls: `AndroidShell.appHostFiles(json)`, `appHostOpen(json)` →
@@ -144,6 +206,7 @@ table records what happened on 2026-12-12 with WebKitGTK in the web image.
 | chrome: `tacky_send`, `tacky_ready`, `file_save`, `window.close`, `create_webview_window`, `apphost_open`, `apphost_send`, `event.emit` | refused by the ACL (tested here) | built, not run | built by cfg, not run |
 | chrome: `event.listen` (backend frames, `apphost://message`) | refused; a backend frame emitted afterwards does not reach the chrome (tested here) | built, not run | built by cfg, not run |
 | geolocation, notification, clipboard read | denied / denied / NotAllowedError (tested here) | built, not run | built by cfg, not run |
+| the whole hostile run above, attached (a child webview of the main window) | the same results (tested here) | built, not run | built by cfg, not run |
 | two instances: localStorage, IndexedDB | the other instance reads nothing; the same instance reads its own back in a new window (tested here) | built, not run | built by cfg, not run |
 | the scheme asked by `main` or for another instance | 404 (tested here) | built, not run | built by cfg, not run |
 
