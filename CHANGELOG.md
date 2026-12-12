@@ -30,6 +30,10 @@ new words: the end-to-end tests find controls by their English labels.
   with more than one "Saved messages" in it, now shows each as that
   account's own contact: its name and picture, no bookmark. A list
   with one keeps "Saved messages".
+- Scheduled send removed: the Send button's menu (hold or right-click
+  Send) has no "Schedule message…" any more, and the "N scheduled" chip
+  over the composer and the chat's list of scheduled messages are gone.
+  "Send without sound" and "Send as spoiler…" stay in that menu.
 
 ## 0.9.10 — 2026-12-11
 

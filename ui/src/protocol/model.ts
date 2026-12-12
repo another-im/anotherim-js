@@ -18,8 +18,7 @@ export interface Message {
      * libtacky's name for the row (1.2): opaque, unique within the account,
      * the same for as long as the row lives, while `timestamp` may move (a
      * send of ours confirmed under the server's stamp, a row bumped off a
-     * stamp taken). What every per-message key here is (`message-key.ts`);
-     * absent on a row of `schedule list`, which is no chat row yet.
+     * stamp taken). What every per-message key here is (`message-key.ts`).
      */
     id?: string;
     /**
@@ -88,14 +87,6 @@ export interface Message {
      * draws a bell-off mark by its time. Absent when it was not.
      */
     silent?: boolean;
-    /**
-     * On a row of `schedule list` only: when its
-     * scheduler is to send it (microseconds), and the scheduler's id for it
-     * ("" while not taken yet). Its `server_status` there is `uploading`,
-     * `pending`, `scheduled` or `failed` (with `error`).
-     */
-    scheduled_at?: number;
-    schedule_id?: string;
     /**
      * OMEMO messages this device cannot read. `not_for_us`, `crypto` or
      * `unknown_sender` (a room that hides its members' real JIDs did not say

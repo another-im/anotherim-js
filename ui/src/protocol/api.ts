@@ -34,7 +34,6 @@ import type {
     OmemoRoomStatus,
     OmemoWipe,
     PendingUpload,
-    ScheduleSupport,
     ServerInfo,
     SharedPin,
     Status,
@@ -906,42 +905,6 @@ export class TackyApi {
         });
     }
 
-    // -- scheduled messages (https://ns.another.im/schedule/0) --------
-
-    /**
-     * Whether messages to the chat can be scheduled, and the latest time its
-     * scheduler takes (`max_at`, microseconds); `reason` when not (`secret`,
-     * `pm`, `not_subscribed`, `unsupported`, `offline`, `matrix`).
-     */
-    scheduleSupported(acc: string, jid: string): Promise<ScheduleSupport> {
-        return this.wire.schedule.supported<ScheduleSupport>({ acc, chat: jid });
-    }
-
-    /** The chat's scheduled messages by their time (every chat's without `jid`). */
-    async scheduleList(acc: string, jid = ''): Promise<Message[]> {
-        const r = await this.wire.schedule.list<Message[]>(jid ? { acc, chat: jid } : { acc });
-        return Array.isArray(r) ? r : [];
-    }
-
-    /** A scheduled message's new words, new time, or both. */
-    scheduleEdit(acc: string, jid: string, timestamp: number, change: { body?: string; at?: number }): Promise<string> {
-        return this.wire.schedule.edit<string>({
-            acc,
-            chat: jid,
-            timestamp,
-            ...(change.body !== undefined ? { body: change.body } : {}),
-            ...(change.at ? { at: Math.round(change.at) } : {}),
-        });
-    }
-
-    scheduleCancel(acc: string, jid: string, timestamp: number): Promise<string> {
-        return this.wire.schedule.cancel<string>({ acc, chat: jid, timestamp });
-    }
-
-    scheduleSendNow(acc: string, jid: string, timestamp: number): Promise<string> {
-        return this.wire.schedule.send_now<string>({ acc, chat: jid, timestamp });
-    }
-
     /** The chat's XEP-0201 threads, newest activity first, roots included where stored. */
     messageThreads(acc: string, jid: string): Promise<ThreadRow[]> {
         return this.wire.message.threads<ThreadRow[]>({ acc, chat: jid });
@@ -1068,7 +1031,7 @@ export class TackyApi {
         acc: string,
         jid: string,
         file: { name: string; size: number; mime?: string },
-        opts: { at?: number; own?: boolean } = {},
+        opts: { own?: boolean } = {},
     ): Promise<UploadSlot> {
         return this.wire.message.upload_slot<UploadSlot>({
             acc,
@@ -1076,9 +1039,6 @@ export class TackyApi {
             name: file.name,
             size: file.size,
             mime: file.mime ?? '',
-            // A scheduled file's slot is never the gateway's,
-            // which would hold it in memory until it goes.
-            ...(opts.at ? { at: opts.at } : {}),
             // The account's own service, for the second try after a PUT into a gateway's slot failed.
             ...(opts.own ? { own: true } : {}),
         });
@@ -1163,10 +1123,7 @@ export class TackyApi {
          */
         ask = false,
     ): Promise<unknown> | undefined {
-        // A scheduled one is a request: libtacky refuses it now and keeps
-        // nothing ({SCHEDULE TOO_FAR|NOT_READY|...}), and the page puts the
-        // draft back on that answer.
-        // A plain send not `ask`ed stays the notify it always was.
+        // A send not `ask`ed stays the notify it always was.
         const args = {
             ...(share.hash ? { hash: share.hash } : {}),
             ...(share.caption?.trim() ? { caption: share.caption } : {}),
@@ -1190,7 +1147,7 @@ export class TackyApi {
             ...(share.animation && this.sendFileAnimation ? { animation: 1 as const } : {}),
             ...threadArgs(share),
         };
-        if (share.at || ask) return this.wire.message.send_file(args);
+        if (ask) return this.wire.message.send_file(args);
         this.wire.tell.message.send_file(args);
         return undefined;
     }
@@ -1210,8 +1167,7 @@ export class TackyApi {
         replyTo: MsgKey = '',
         mentions: Mention[] = [],
         opts: SendOptions & ThreadSend = {},
-    ): Promise<unknown> | undefined {
-        // Scheduled: a request, as `messageSendFile`'s.
+    ): void {
         const args = {
             acc,
             chat: jid,
@@ -1234,9 +1190,7 @@ export class TackyApi {
                 ...(f.width && f.height ? { width: Math.round(f.width), height: Math.round(f.height) } : {}),
             })),
         };
-        if (opts.at) return this.wire.message.send_album(args);
         this.wire.tell.message.send_album(args);
-        return undefined;
     }
 
     /**
@@ -2174,12 +2128,10 @@ export function keptImage(b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
 /**
  * How a send goes out besides its content: `silent` asks
  * the recipient's client and push to announce it quietly
- * (https://ns.another.im/silent/0); `at` (microseconds) hands it to the chat's
- * scheduler to be sent then (https://ns.another.im/schedule/0) instead of now.
+ * (https://ns.another.im/silent/0).
  */
 export interface SendOptions {
     silent?: boolean;
-    at?: number;
     /**
      * `false`: the words go without a XEP-0511 preview, nothing fetched
      * (the composer's chip removed, state/link-previews.ts); libtacky reads
@@ -2210,7 +2162,6 @@ export function threadArgs(o: ThreadSend): { thread?: string; thread_parent?: st
     };
 }
 
-/** The send's `silent` and `at`, each only when set: a send without them is as before. */
 /** A spoiler's arguments (`message send`, `send_file`), only when it is one: the hint only when set. */
 export function spoilerArgs(o: SendOptions): { spoiler?: 1; spoiler_hint?: string } {
     if (!o.spoiler) return {};
@@ -2218,11 +2169,9 @@ export function spoilerArgs(o: SendOptions): { spoiler?: 1; spoiler_hint?: strin
     return { spoiler: 1, ...(hint ? { spoiler_hint: hint } : {}) };
 }
 
-export function sendOptions(o: SendOptions): { silent?: 1; at?: number } {
-    return {
-        ...(o.silent ? { silent: 1 as const } : {}),
-        ...(o.at ? { at: Math.round(o.at) } : {}),
-    };
+/** The send's `silent`, only when set: a send without it is as before. */
+export function sendOptions(o: SendOptions): { silent?: 1 } {
+    return o.silent ? { silent: 1 } : {};
 }
 
 /** Who a trust for auto-download names: a person's JID, or a room's occupant by the occupant id that room vouches for. */

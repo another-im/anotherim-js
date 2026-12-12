@@ -71,7 +71,7 @@ registerDialog(COMPANION, { surfaces: ['modal', 'attached'], width: '560px', hei
     });
     return html`<aim-sheet data-sheet="ac-companion" heading="Companion" ?inline=${ctx.mode === 'attached'}><p>companion</p></aim-sheet>`;
 });
-/** A companion of one chat's (scheduled messages, threads, media, OMEMO keys: `chatBound`). */
+/** A companion of one chat's (threads, media, OMEMO keys: `chatBound`). */
 const BOUND = 'ac-chat-companion';
 registerDialog(BOUND, { surfaces: ['modal', 'attached'], columnWidth: 340, chatBound: true }, (props, ctx) =>
     html`<aim-sheet data-sheet="ac-chat-companion" heading=${String(props.jid ?? '')} ?inline=${ctx.mode === 'attached'}><p>bound</p></aim-sheet>`,

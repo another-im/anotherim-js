@@ -103,7 +103,7 @@ export interface ComposerBanner {
  */
 /** A tap shorter than this switches the record button's mode; held longer, it records. */
 const HOLD_MS = 250;
-/** Send held this long opens its menu (Send without sound, Schedule message…), as a message row's long press does. */
+/** Send held this long opens its menu (Send without sound, Send as spoiler…), as a message row's long press does. */
 export const LONG_PRESS_MS = 500;
 
 /**
@@ -112,10 +112,9 @@ export const LONG_PRESS_MS = 500;
  * `send` sends what the field and the tray hold then, its mentions
  * included, exactly as Send would.
  */
-/** What the Send button's menu adds to a send: no sound, a time, a spoiler (XEP-0382) with its hint. */
+/** What the Send button's menu adds to a send: no sound, a spoiler (XEP-0382) with its hint. */
 export interface SendExtras {
     silent?: boolean;
-    at?: number;
     spoiler?: boolean;
     spoilerHint?: string;
 }
@@ -124,7 +123,6 @@ export interface SendExtras {
 function sendExtras(o: SendExtras): SendExtras {
     return {
         ...(o.silent ? { silent: true } : {}),
-        ...(o.at ? { at: o.at } : {}),
         ...(o.spoiler ? { spoiler: true, ...(o.spoilerHint?.trim() ? { spoilerHint: o.spoilerHint.trim() } : {}) } : {}),
     };
 }
@@ -1089,7 +1087,7 @@ export class AimComposer extends LitElement {
     /**
      * A press held on Send, or a right click on it (the menu key too),
      * asks for its menu (`send-menu`, `SendMenuDetail`): the chat's composer
-     * offers sending without sound and scheduling there. Never in an edit.
+     * offers sending without sound and as a spoiler there. Never in an edit.
      */
     @property({ type: Boolean }) sendMenu = false;
 

@@ -4,7 +4,7 @@ import type { Message } from '../src/protocol/model.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { POLL_ROOM } from '../src/protocol/mock/content.js';
 import { TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
-import { fromLocalInput, localInput } from '../src/state/schedule.js';
+import { fromLocalInput, localInput } from '../src/state/local-input.js';
 import { gatewayOf } from '../src/state/gateway-chat.js';
 import { menuItems } from '../src/views/menus.js';
 import { pollMenuItems } from '../src/views/poll-menu.js';

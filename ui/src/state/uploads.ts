@@ -92,8 +92,6 @@ export interface UploadHooks {
     height?: number;
     /** Sent quietly (https://ns.another.im/silent/0). */
     silent?: boolean;
-    /** Scheduled for then, microseconds (https://ns.another.im/schedule/0). */
-    at?: number;
     /** A GIF: sent with `send_file -animation 1` (state/gifs.ts). */
     animation?: boolean;
     /**
@@ -147,8 +145,7 @@ export async function uploadAndSend(
 ): Promise<string> {
     const { url, thumb, mime, durationMs, sent, hash } = await uploadOnly(api, acc, chat, file, hooks);
     hooks.onUploaded?.(url, sent);
-    // A scheduled one answers: its refusal rejects this.
-    const answer = api.messageSendFile(acc, chat, {
+    api.messageSendFile(acc, chat, {
         url,
         hash,
         caption: hooks.caption,
@@ -168,12 +165,10 @@ export async function uploadAndSend(
         width: hooks.width,
         height: hooks.height,
         silent: hooks.silent,
-        at: hooks.at,
         animation: hooks.animation,
         thread: hooks.thread,
         threadParent: hooks.threadParent,
     });
-    if (answer) await answer;
     return url;
 }
 
@@ -224,12 +219,11 @@ export async function uploadOnly(
     hooks: UploadHooks,
 ): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer; hash: string }> {
     const mime = file.type || 'application/octet-stream';
-    // A scheduled file's slot is the account's own service, never a gateway's,
-    // which would hold it in memory until it goes. Saved messages': the
-    // upload service's, never the personal storage (#192, `savedSlot`).
+    // Saved messages': the upload service's, never the personal storage
+    // (#192, `savedSlot`).
     const slot = hooks.saved
         ? await savedSlot(api, acc, chat, { name: file.name, size: file.size, mime })
-        : await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { at: hooks.at });
+        : await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
 
     /*
      * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for
@@ -266,10 +260,9 @@ export async function uploadOnly(
          * A PUT into a gateway's slot that failed (a front that refused the
          * body, the gateway down), not the user's cancel: once more in the
          * account's own service, encrypted as the chat's rules say, as
-         * libtacky's own `file upload` falls back. A scheduled file's slot
-         * was the account's already.
+         * libtacky's own `file upload` falls back.
          */
-        if (!hooks.gateway || hooks.at || hooks.signal?.aborted) throw up.error;
+        if (!hooks.gateway || hooks.signal?.aborted) throw up.error;
         used = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { own: true });
         up = await putInto(used, file, plain, mime, hooks, acc);
         if (!up.ok) throw up.error;

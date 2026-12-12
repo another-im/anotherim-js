@@ -346,8 +346,6 @@ export interface MentionsDetail {
     mentions: Mention[];
     /** Sent without sound (the Send button's menu). */
     silent?: boolean;
-    /** Scheduled for then, microseconds (the Send button's menu). */
-    at?: number;
     /** Sent as a spoiler (XEP-0382), with its hint (the Send button's menu). */
     spoiler?: boolean;
     spoilerHint?: string;

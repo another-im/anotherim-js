@@ -26,7 +26,7 @@ export interface HeldFile {
     thumb?: WireThumb;
     /** A video's length, ms; 0 unknown. */
     durationMs: number;
-    /** Where `adopt` put it, once it has: a second send of the same stand-in (a refused schedule put back in the tray) sends from there. */
+    /** Where `adopt` put it, once it has: a second send of the same stand-in sends from there. */
     adopted?: string;
 }
 

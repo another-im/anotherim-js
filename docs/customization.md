@@ -158,7 +158,7 @@ the sources.
 | `--chat-accent-fill` | `var(--accent-fill)` | `#387ab9` | — |
 | `--chat-accent-strong` | `var(--accent-strong)` | `#2c6aa6` | — |
 | `--chat-accent2` | `var(--accent2)` | `#6aa6dd` | — |
-| `--chat-background` | `var(--background)` | `#ffffff` | scheduled-view |
+| `--chat-background` | `var(--background)` | `#ffffff` | wallpaper-sheet |
 | `--chat-background2` | `var(--background2)` | `#f6f6f6` | — |
 | `--chat-bubble-danger` | `var(--bubble-danger)` | `#fde2e0` | — |
 | `--chat-bubble-danger-text` | `var(--bubble-danger-text)` | `#6b1813` | — |

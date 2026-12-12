@@ -49,8 +49,6 @@ const SIZES: Record<string, { width?: string; height?: string }> = {
     'send-location': { width: '420px' },
     'share-contact': { width: '440px' },
     'relink-device': { width: '420px' },
-    'schedule-message': { width: '400px' },
-    'scheduled-messages': { width: '520px' },
     threads: { width: '380px' },
     account: { width: '640px' },
 };
@@ -83,7 +81,6 @@ const MAY_ATTACH = [
     'media-browser',
     'disco',
     'server-info',
-    'scheduled-messages',
     'threads',
     'encryption-info',
 ];

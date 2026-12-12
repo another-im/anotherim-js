@@ -21,7 +21,7 @@ backend.
 - Several accounts; sign in by password, OAuth or an SSO broker; sign up with CAPTCHA or proof-of-work
 - 1:1 and group chats with server history, replies, edits, reactions, threads, pins and search
 - Delivery ticks and read markers; retracted messages kept, with edit history
-- Albums with captions, silent and scheduled messages, polls, places, stickers
+- Albums with captions, silent messages, polls, places, stickers
 - @-mentions, rooms on "mentions only", roles and moderation
 - OMEMO in chats and private rooms, keys verified by QR code
 - Telegram and other networks through gateways, Telegram secret chats in the apps

@@ -803,8 +803,7 @@ export class Notifications {
      * A reply typed into a chat's notice that the backend refused (`reply`
      * above, or the Mac shell's own send, `notification://unsent`): the
      * person believes it went, and the banner it was typed into is gone. So
-     * its words go back into the chat's composer, as a scheduled send's
-     * refused at once do, the chat's notice is posted again to say it was
+     * its words go back into the chat's composer, the chat's notice is posted again to say it was
      * not sent, and a toast says so to a window that is up.
      */
     unsent(acc: string, jid: string, text: string, why: string): void {

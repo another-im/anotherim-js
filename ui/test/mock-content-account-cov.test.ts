@@ -6,8 +6,8 @@ import type { Message, Poll } from '../src/protocol/model.js';
 /*
  * The mock's polls and content rows (protocol/mock/content.ts), the
  * account's own name and nick (profile.ts), push targets (push.ts), sign-up
- * and the account's picture (accounts.ts), and the account-wide scheduled
- * list (schedule.ts), as the pages that use them drive them.
+ * and the account's picture (accounts.ts), as the pages that use them
+ * drive them.
  */
 
 const acc = ACCOUNT;
@@ -239,23 +239,5 @@ describe('the account\'s picture', () => {
         await rig.after(10);
         expect(rig.seen('avatar', 'Update').at(-1)).toEqual({ acc, jid: acc, hash: '' });
         await expect(rig.call('avatar', 'data', { hash })).resolves.toBe('');
-    });
-});
-
-describe('the account-wide scheduled list', () => {
-    it('lists every chat\'s scheduled messages, soonest first, each naming its chat', async () => {
-        const now = Date.now() * 1000;
-        await rig.call('message', 'send', { acc, chat: PAVEL, body: 'later', at: now + 7_200_000_000 });
-        await rig.call('message', 'send', { acc, chat: 'mira@example.org', body: 'sooner', at: now + 3_600_000_000 });
-        const all = await rig.call<Array<Message & { jid: string }>>('schedule', 'list', { acc });
-        // Beside the ones the mock's chats already hold.
-        const mine = all.filter((m) => ['sooner', 'later'].includes((m.content as { body: string }).body));
-        expect(mine.map((m) => [m.jid, (m.content as { body: string }).body])).toEqual([
-            ['mira@example.org', 'sooner'],
-            [PAVEL, 'later'],
-        ]);
-        const at = all.map((m) => m.scheduled_at!);
-        expect([...at].sort((a, b) => a - b)).toEqual(at);
-        await expect(rig.call('schedule', 'list', { acc: 'bob@another.im' })).resolves.toEqual([]);
     });
 });

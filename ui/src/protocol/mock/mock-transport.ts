@@ -13,7 +13,6 @@ import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
-import { mockScheduleSubmit } from './schedule.js';
 import { quickOf } from './quick-replies.js';
 import { mockAnonymous } from './guests.js';
 import { MOCK_CEB_MESSAGES, checkMockCebPassword, readMockCebHeader } from './conversations.js';
@@ -1203,8 +1202,6 @@ export class MockTransport implements Transport {
                 return null;
 
             case 'message.send': {
-                // Scheduled (`at`): kept by the scheduler, not the history (mock/schedule.ts).
-                if (args.at) return mockScheduleSubmit(this.#context(module, args), args, { type: 'text', body: String(args.body ?? '') });
                 // The root of the thread the send goes into, as libtacky names it on the row.
                 const body = String(args.body ?? '');
                 // XEP-0511 as libtacky attaches it: under `link_previews`
@@ -1284,17 +1281,6 @@ export class MockTransport implements Transport {
                 } as unknown as JsonValue;
             }
             case 'message.send_file':
-                if (args.at) {
-                    return mockScheduleSubmit(
-                        this.#context(module, args),
-                        args,
-                        {
-                            ...share({ url: String(args.url ?? ''), path: String(args.path ?? ''), name: String(args.name ?? 'file'), size: Number(args.size ?? 0), mime: String(args.mime ?? '') }),
-                            // Its caption with it, as libtacky holds the two (the caption a second after).
-                            ...(String(args.caption ?? '').trim() ? { caption: String(args.caption).trim() } : {}),
-                        },
-                    );
-                }
                 if (args.path && !args.url) {
                     // The backend's row for a file handed over as a path
                     // (JINGLE-FT.md §3.2): inserted at once, `uploading`,
@@ -1392,10 +1378,6 @@ export class MockTransport implements Transport {
                         thumb_height: Number(f['thumb-height'] ?? 0),
                     });
                 });
-                if (args.at) {
-                    mockScheduleSubmit(this.#context(module, args), args, { type: 'media', caption: String(args.caption ?? ''), attachments });
-                    return null;
-                }
                 if (byPath) {
                     this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading', ...reply, ...captionTs, ...silentOf(args) }, false);
                     this.#hostUpload(jid, (this.#history[jid] ?? []).at(-1)!);

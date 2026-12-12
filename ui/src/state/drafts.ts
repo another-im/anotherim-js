@@ -1,11 +1,10 @@
 import type { Message } from '../protocol/model.js';
-import { keyArgs, keyOf, keyStamp, type MsgKey } from '../protocol/message-key.js';
+import { keyArgs, keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerQuote, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
 import type { SendOptions, ThreadSend } from '../protocol/api.js';
-import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
 import { errorText, Observable } from './observable.js';
 import { reason } from './reason.js';
@@ -54,11 +53,6 @@ export interface Draft {
     /** The key of the own message being edited (`message-key.ts`), or ''. */
     editing: MsgKey;
     /**
-     * The message being edited is a scheduled one (`schedule list`), not one
-     * of the history: Send saves its words with `schedule edit`.
-     */
-    scheduled?: boolean;
-    /**
      * The edit is of a media row's caption (`message set_caption`): Edit
      * caption or Add caption from its menu. Words or
      * none: an empty caption removes it.
@@ -85,8 +79,6 @@ export interface Draft {
 export type LongWay = 'file' | 'split';
 
 const EMPTY: Draft = { text: '', reply: null, editing: '', tray: [], at: 0 };
-/** How long a scheduled send's reply banner is kept for a refusal: past any answer's timeout. */
-export const REPLY_KEEP_MS = 120_000;
 
 export class Drafts extends Observable {
     #store: Store;
@@ -217,7 +209,7 @@ export class Drafts extends Observable {
         const k = accChatKey(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: false, scheduled: false, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: false, text: messageBody(m) });
     }
 
     /**
@@ -228,19 +220,7 @@ export class Drafts extends Observable {
         const k = accChatKey(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: true, scheduled: false, text: messageBody(m) });
-    }
-
-    /**
-     * Put a scheduled message's words in the field; Send saves them to it
-     * (`schedule edit`). Its key is its stamp: a scheduled row has no id,
-     * and the scheduler names it by stamp.
-     */
-    editScheduled(acc: string, jid: string, m: Message): void {
-        const k = accChatKey(acc, jid);
-        const d = this.get(acc, jid);
-        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: `@${m.timestamp}`, scheduled: true, caption: false, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: true, text: messageBody(m) });
     }
 
     cancelEdit(acc: string, jid: string): void {
@@ -248,7 +228,7 @@ export class Drafts extends Observable {
         if (!this.get(acc, jid).editing) return;
         const back = this.#stash.get(k) ?? '';
         this.#stash.delete(k);
-        this.#put(acc, jid, { editing: '', scheduled: false, caption: false, text: back });
+        this.#put(acc, jid, { editing: '', caption: false, text: back });
     }
 
     /**
@@ -298,8 +278,7 @@ export class Drafts extends Observable {
      * words alone as a message, carrying the reply. The banner goes either
      * way: left up, it would thread the next message instead. A forward
      * waiting goes after whatever else is sent, the words being its comment
-     * (state/forward.ts); it is not scheduled (the Send menu offers no
-     * schedule while one waits), and goes with a sound whatever the words do.
+     * (state/forward.ts), and goes with a sound whatever the words do.
      */
     /**
      * `words`: the body as the composer sends it, where that is not the
@@ -320,13 +299,10 @@ export class Drafts extends Observable {
         }
         if (d.editing) {
             if (!body) return;
-            if (d.scheduled) void schedule(this.#store).edit(acc, jid, keyStamp(d.editing), body);
-            else {
-                // An edit that did not go says so, never nothing.
-                this.#store.api.messageEdit(acc, jid, d.editing, body).catch((err: unknown) => {
-                    this.#store.ui.toast(t('Edit not sent: {reason}', { reason: reason(err) }), 4000);
-                });
-            }
+            // An edit that did not go says so, never nothing.
+            this.#store.api.messageEdit(acc, jid, d.editing, body).catch((err: unknown) => {
+                this.#store.ui.toast(t('Edit not sent: {reason}', { reason: reason(err) }), 4000);
+            });
             // The field gets back what the edit displaced.
             this.cancelEdit(acc, jid);
             return;
@@ -334,18 +310,10 @@ export class Drafts extends Observable {
         const fwd = d.forward ?? null;
         if (!body && !d.tray.length && !fwd) return;
         const replyTo = d.reply?.key ?? '';
-        // A scheduled one may be refused at once; its reply banner is
-        // remembered so `restore` can put it back as it was.
-        // Kept a couple of minutes, past any answer's timeout: an accepted
-        // one is never asked for again.
-        const now = Date.now();
-        for (const [k, r] of this.#replies) if (now - r.at > REPLY_KEEP_MS) this.#replies.delete(k);
-        if (opts.at && d.reply) this.#replies.set(`${accChatKey(acc, jid)}\n${d.reply.key}`, { reply: d.reply, at: now });
-        // Sent without sound or scheduled (the Send button's menu): the
-        // options go with the files and their caption too (libtacky sends a
-        // scheduled caption a second after its file); a plain send is
-        // called as it always was.
-        const plain = !opts.silent && !opts.at && !opts.spoiler && opts.linkPreview !== false;
+        // Sent without sound (the Send button's menu): the options go with
+        // the files and their caption too; a plain send is called as it
+        // always was.
+        const plain = !opts.silent && !opts.spoiler && opts.linkPreview !== false;
         // Long words (state/long-message.ts), as the reader chose: a text
         // file among the files, its first line the caption; or numbered
         // parts after the files, the reply on the first thing sent.
@@ -366,29 +334,21 @@ export class Drafts extends Observable {
         }
         parts.forEach((p, i) => {
             const reply = i === 0 && !files.length ? replyTo : '';
-            // Scheduled, each a second after the one before, so they arrive in order.
-            const at = opts.at ? { at: opts.at + i * 1_000_000 } : {};
-            const o = { ...opts, ...at };
             if (plain) this.#store.send(p.text, reply, partMentions(mentions, p));
-            else this.#store.send(p.text, reply, partMentions(mentions, p), o);
+            else this.#store.send(p.text, reply, partMentions(mentions, p), opts);
         });
-        // A scheduled send leaves the forward waiting: it cannot be scheduled.
-        const forwarding = !!fwd && !opts.at;
-        if (fwd && forwarding) {
+        if (fwd) {
             // The words went above (with their mentions): the forwards alone now.
             forwardWithComment(this.#store, acc, fwd.chat, fwd.keys, jid, '', fwd.files);
             this.#dropThumb(fwd);
         }
-        this.#put(acc, jid, { text: '', tray: [], reply: null, forward: forwarding ? null : fwd });
+        this.#put(acc, jid, { text: '', tray: [], reply: null, forward: null });
         this.onSent?.(acc, jid);
     }
 
-    /** Reply banners of scheduled sends not answered yet, by chat and the answered row's key. */
-    #replies = new Map<string, { reply: ReplyTarget; at: number }>();
-
     /**
-     * A scheduled message the backend refused at once (store.ts,
-     * `onScheduleRestore`): its words,
+     * A message the backend refused at once (a reply typed into a notice,
+     * state/notifications.ts `unsent`): its words,
      * files and reply go back into the chat's composer. Words typed since
      * stay, after the refused ones; files picked since stay, after them; a
      * reply begun since wins over the old one. An edit up in the chat is
@@ -397,8 +357,6 @@ export class Drafts extends Observable {
     restore(sent: { acc: string; chat: string; body: string; replyTo: MsgKey; files: readonly File[] }): void {
         const { acc, chat } = sent;
         const k = accChatKey(acc, chat);
-        const reply = sent.replyTo ? this.#replies.get(`${k}\n${sent.replyTo}`)?.reply : undefined;
-        if (sent.replyTo) this.#replies.delete(`${k}\n${sent.replyTo}`);
         const join = (old: string) => (sent.body && old.trim() ? `${sent.body}\n${old}` : sent.body || old);
         const d = this.get(acc, chat);
         if (d.editing) {
@@ -407,7 +365,7 @@ export class Drafts extends Observable {
             this.#put(acc, chat, {
                 text: join(d.text),
                 at: Date.now(),
-                reply: d.reply ?? reply ?? (sent.replyTo ? { key: sent.replyTo, body: '', outgoing: false, author: '' } : null),
+                reply: d.reply ?? (sent.replyTo ? { key: sent.replyTo, body: '', outgoing: false, author: '' } : null),
             });
         }
         if (sent.files.length) {
@@ -549,8 +507,6 @@ export function drafts(store: Store): Drafts {
         const d = new Drafts(s);
         // The PEP half (NOTIFY.md §3) rides on the same object.
         attachDraftSync(s, d);
-        // A scheduled send refused at once comes back into its composer.
-        s.onScheduleRestore = (sent) => d.restore(sent);
         return d;
     });
 }

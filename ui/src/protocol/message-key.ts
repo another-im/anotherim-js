@@ -5,10 +5,9 @@
  * stamp, a row bumped a microsecond off a stamp taken -- so nothing here is
  * keyed by it any more.
  *
- * A row libtacky gives no id (a row of `schedule list`) is keyed
- * `@<stamp>`; `schedule`'s methods name such a row by `-timestamp`. Every
- * other method names a row by `-id` alone (none of them takes
- * `-timestamp`), so a stamp key there names no row.
+ * A row libtacky gives no id is keyed `@<stamp>`. Every method names a
+ * row by `-id` alone (none of them takes `-timestamp`), so a stamp key
+ * there names no row.
  * An event without an id names its row by stamp the same way.
  */
 

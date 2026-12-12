@@ -166,7 +166,7 @@ describe('the forward waiting over a composer', () => {
         expect(d.get(ACC, MIRA).forward).toBeNull();
     });
 
-    it('an edit sent meanwhile leaves it waiting; a scheduled send leaves it too', async () => {
+    it('an edit sent meanwhile leaves it waiting', async () => {
         const store = await seeded();
         await store.openChat(MIRA);
         const calls = wire(store);
@@ -177,9 +177,6 @@ describe('the forward waiting over a composer', () => {
         d.setText(ACC, MIRA, 'new');
         d.send(ACC, MIRA);
         expect(edit).toHaveBeenCalledWith(ACC, MIRA, '@7', 'new');
-        expect(d.get(ACC, MIRA).forward?.keys).toEqual(['r10']);
-        d.setText(ACC, MIRA, 'later');
-        d.send(ACC, MIRA, [], { at: 2_000_000_000 });
         expect(calls.filter((c) => c.startsWith('forward'))).toEqual([]);
         expect(d.get(ACC, MIRA).forward?.keys).toEqual(['r10']);
     });

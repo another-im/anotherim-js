@@ -127,7 +127,7 @@ export interface MenuItem {
      * context-menu key ("Start secret chat" with a contact who can take no
      * kind of it: the kinds' menu says why). Without a `context` a click
      * puts the menu away, as a picked item does; its `subtitle` (why)
-     * wraps inside the menu ("Schedule message…" where it cannot be).
+     * wraps inside the menu.
      */
     inactive?: boolean;
     run: () => void;
@@ -413,8 +413,8 @@ export class Ui {
 
     /**
      * Another chat, or another account, came to the front: the chat-bound
-     * companions beside the chat (state/dialogs.ts `chatBound`: scheduled
-     * messages, threads, media, OMEMO keys) that are not that chat's go
+     * companions beside the chat (state/dialogs.ts `chatBound`: threads,
+     * media, OMEMO keys) that are not that chat's go
      * away, the one rule for all of them, so none goes on listing, or
      * acting on, a chat that is no longer on screen. The details column
      * follows the open chat on its own.

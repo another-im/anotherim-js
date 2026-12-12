@@ -6,45 +6,6 @@ import type { InboundFrame, OutboundFrame } from '../src/protocol/frames.js';
 import type { UploadSlot } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { uploadAndSend } from '../src/state/uploads.js';
-import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { Store } from '../src/state/store.js';
-import { WAIT } from './timing.js';
-
-/*
- * r12 lane TU: a scheduled file's slot (libtacky 1.2.11's `upload_slot -at`)
- * is the account's own service, never a gateway's, which would hold the file
- * in memory for a day and leave a dead link in our own archive. The page
- * says the send is scheduled when it asks for the slot, a single file and an
- * album alike.
- */
-
-const PAVEL = 'pavel@another.im';
-const AT = (Date.now() + 3_600_000) * 1000;
-
-async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
-    const deadline = Date.now() + ms;
-    while (!done()) {
-        if (Date.now() > deadline) throw new Error('it never settled');
-        await new Promise((r) => setTimeout(r, 5));
-    }
-}
-
-/** A store whose page uploads (a browser tab), its slot requests recorded. */
-async function boot() {
-    const transport = new MockTransport({ autoScript: false });
-    const backend = new Backend(transport, { timeoutMs: 2000 });
-    await backend.start();
-    const store = new Store(backend);
-    await store.begin();
-    await store.openChat(PAVEL);
-    const slots: Array<Record<string, unknown>> = [];
-    const request = backend.request.bind(backend);
-    backend.request = (m, n, a) => {
-        if (m === 'message' && n === 'upload_slot') slots.push({ ...(a as object) });
-        return request(m, n, a);
-    };
-    return { store, backend, slots };
-}
 
 /** No network: every PUT the page makes fails at once, which is all these need. */
 class DeadXhr {
@@ -82,40 +43,11 @@ afterEach(() => {
     globalThis.XMLHttpRequest = saved;
 });
 
-const pic = (n: string) => new File([n], `${n}.png`, { type: 'image/png' });
-
-describe('the slot of a scheduled file', () => {
-    it('is asked with the time it goes', async () => {
-        const { store, backend, slots } = await boot();
-        store.sendFile([pic('a')], { at: AT });
-        await until(() => slots.length === 1);
-        expect(slots[0]).toMatchObject({ chat: PAVEL, name: 'a.png', at: AT });
-        await backend.stop();
-    });
-
-    it('is asked with the time for each file of a scheduled album', async () => {
-        const { store, backend, slots } = await boot();
-        store.sendAlbum([pic('a'), pic('b')], 'trip', '', [], { at: AT });
-        await until(() => slots.length === 2);
-        expect(slots.map((s) => s.at)).toEqual([AT, AT]);
-        await backend.stop();
-    });
-
-    it('is asked without one for an ordinary send', async () => {
-        const { store, backend, slots } = await boot();
-        store.sendFile([pic('a')]);
-        store.sendAlbum([pic('b'), pic('c')], 'trip');
-        await until(() => slots.length === 3);
-        for (const s of slots) expect(s).not.toHaveProperty('at');
-        await backend.stop();
-    });
-});
-
 /*
  * A PUT into a gateway's slot that failed (not the user's cancel) is tried
  * once more in the account's own service (`upload_slot -own`, libtacky
  * 1.2.14), encrypted where that slot says so, as libtacky's own upload
- * falls back; a chat with no gateway, or a scheduled file, is not.
+ * falls back; a chat with no gateway is not.
  */
 describe('a failed PUT into a gateway slot', () => {
     const GW: UploadSlot = { put_url: 'https://tg.example/u/put', get_url: 'https://tg.example/u/get', headers: [], max_file_size: 0, encrypt: false };
@@ -193,13 +125,12 @@ describe('a failed PUT into a gateway slot', () => {
         expect(sent.some((f) => f[1] === 'send_file')).toBe(false);
     });
 
-    it('is not tried again for a chat with no gateway, nor a scheduled file', async () => {
+    it('is not tried again for a chat with no gateway', async () => {
         const { api: a, asked } = await api();
         const puts = xhr(() => true);
         await expect(uploadAndSend(a, 'me@h', 'bob@h', doc())).rejects.toThrow('503');
-        await expect(uploadAndSend(a, 'me@h', 'bob@tg.example', doc(), { gateway: true, at: AT })).rejects.toThrow('503');
-        expect(asked.map((x) => x.own ?? false)).toEqual([false, false]);
-        expect(puts).toHaveLength(2);
+        expect(asked.map((x) => x.own ?? false)).toEqual([false]);
+        expect(puts).toHaveLength(1);
     });
 
     it('is not tried again after the user cancelled it', async () => {

@@ -92,8 +92,8 @@ The policy (design §3b):
   attached wherever the room holds its column; Auto (the default),
   attached with room -- the details pages, a room's people and the
   console at any width, as in 0.7, the companions attached since 0.8
-  (Contacts, calls, media, service discovery, scheduled messages,
-  threads, OMEMO keys) only on a window 1100 px wide or more (the
+  (Contacts, calls, media, service discovery, threads, OMEMO keys)
+  only on a window 1100 px wide or more (the
   kind's meta says which: `autoAnyWidth`). The user's answers of
   2026-11-02.
 - The Android app has no setting row and is always Auto, with the same
@@ -103,8 +103,8 @@ The policy (design §3b):
 - The details column's pages (contact info, a room's details, its people)
   go beside the chat only for the open conversation's own; anyone else's
   page, a room member's included, is a sheet.
-- A companion of one chat (`chatBound`: scheduled messages, threads,
-  media, OMEMO keys) goes beside the chat only for the open chat, its
+- A companion of one chat (`chatBound`: threads, media, OMEMO keys)
+  goes beside the chat only for the open chat, its
   heading naming it, and goes away when another chat or account comes to
   the front (`ui.chatChanged`), so nothing in the column acts on a chat
   that is not on screen. Over the window it is a dialog of its own.

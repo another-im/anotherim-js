@@ -43,7 +43,6 @@ import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenF
 import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
-import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
@@ -133,8 +132,6 @@ import './local-time-hint.js';
 import { isMtproto, mtproto, mtprotoPeer, secretChatLabel } from '../state/mtproto.js';
 import './chat-search-bar.js';
 import './composer.js';
-import './schedule-sheet.js';
-import './scheduled-view.js';
 import { composerGate } from './composer-gates.js';
 import './room-gate.js';
 import './voice-request.js';
@@ -290,34 +287,6 @@ export class AimChatView extends LitElement {
         shieldStyles,
         addressStyles,
         css`
-            /* Over the composer while the chat has scheduled messages: a
-               clock and "2 scheduled", opening their list. */
-            .scheduled-chip {
-                align-self: center;
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                margin: 4px auto 2px;
-                padding: 4px 12px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: 999px;
-                background: var(--surface);
-                color: var(--text-primary);
-                font: inherit;
-                font-size: var(--font-size-small);
-                box-shadow: var(--shadow-raised);
-                cursor: pointer;
-            }
-
-            .scheduled-chip:hover {
-                background: var(--menu-hover);
-            }
-
-            .scheduled-chip.failed {
-                color: var(--negative);
-                border-color: var(--negative);
-            }
-
             /* An open thread's edge to drag, over its hairline: on a wide
                screen only, where the thread is beside the timeline. No
                width of its own in the row: it lies over the pane's edge. */
@@ -2222,8 +2191,6 @@ export class AimChatView extends LitElement {
             quickReplies(store).subscribe(bump),
             // The buttons we pressed under received rows (state/quick-responses.ts).
             quickPressed(store).subscribe(bump),
-            // The "N scheduled" chip over the composer.
-            schedule(store).subscribe(bump),
             // The header's disappearing-messages mark (ephemeral-actions.ts).
             ephemeral(store).subscribe(bump),
             // The People button shows whether the room's people are up.
@@ -4934,7 +4901,7 @@ export class AimChatView extends LitElement {
         if (out?.followed || out?.left) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
-        return html`${this.#scheduledChip(store, chat.jid)}${out
+        return html`${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
@@ -5023,7 +4990,6 @@ export class AimChatView extends LitElement {
         const words = drafts(store).get(this.acc, jid).text.trim();
         const opts = {
             ...(detail?.silent ? { silent: true } : {}),
-            ...(detail?.at ? { at: detail.at } : {}),
             ...(detail?.spoiler ? { spoiler: true, ...(detail.spoilerHint ? { spoilerHint: detail.spoilerHint } : {}) } : {}),
             ...(long ? {} : linkPreviews(store).take(this.acc, jid, words)),
         };
@@ -5083,32 +5049,9 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The chip over the composer while the chat has scheduled messages (its
-     * list read on first use, kept by `schedule <Changed>`); red when one
-     * of them failed. Asking whether the chat can be scheduled starts here
-     * too, so the Send button's menu knows by the time it is held.
-     */
-    #scheduledChip(store: Store, jid: string) {
-        const s = schedule(store);
-        s.support(this.acc, jid);
-        const list = s.list(this.acc, jid);
-        if (!list.length) return nothing;
-        const failed = list.some((m) => m.server_status === 'failed');
-        return html`<button
-            type="button"
-            class="scheduled-chip ${failed ? 'failed' : ''}"
-            title=${t('Scheduled messages')}
-            @click=${() => store.ui.show('scheduled-messages', { acc: this.acc, jid })}
-        >
-            ${icon(failed ? 'triangleAlert' : 'schedule', 16)}<span>${tn('{n} scheduled', '{n} scheduled', list.length, { n: list.length })}</span>
-        </button>`;
-    }
-
-    /**
      * Send held, or right-clicked: "Send without sound" anywhere (silent
-     * passes through a room and a secret chat alike); "Schedule message…"
-     * where the chat's scheduler takes it, else greyed with the reason (a
-     * room we are not subscribed to, a secret chat, a server without one).
+     * passes through a room and a secret chat alike), and "Send as
+     * spoiler…" where a spoiler can go.
      * The send itself is the composer's, so what goes is what Send would
      * have sent, its mentions included.
      */
@@ -5118,42 +5061,13 @@ export class AimChatView extends LitElement {
         if (!store || !chat) return;
         const acc = this.acc;
         const jid = chat.jid;
-        const s = schedule(store);
-        const support = s.support(acc, jid);
-        // A forward waiting over the field goes now or not at all; an
-        // encrypted Matrix chat's message is made at the send, so no
-        // scheduler can hold it (libtacky refuses it too).
-        const forwarding = !!drafts(store).get(acc, jid).forward;
+        // An encrypted Matrix chat has no spoiler.
         const matrix = !!matrixChats(store).entry(acc, jid)?.encrypted;
-        const why = forwarding
-            ? t('A forward cannot be scheduled')
-            : matrix
-              ? unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })
-              : unsupportedText(support);
         store.ui.menu({
             x: d.x,
             y: d.y,
             items: [
                 { label: t('Send without sound'), icon: 'notificationsOff', run: () => d.send({ silent: true }) },
-                {
-                    label: t('Schedule message…'),
-                    icon: 'schedule',
-                    // Greyed with why, as the app's other items that cannot be
-                    // picked (`inactive`): the reason wraps inside the menu,
-                    // and a click puts the menu away with nothing done.
-                    inactive: forwarding || matrix || !support?.supported,
-                    subtitle: why || undefined,
-                    run: () =>
-                        store.ui.open('schedule-message', {
-                            mode: 'send',
-                            maxAt: support?.max_at ?? 0,
-                            pick: (at: number, silent: boolean) => {
-                                // Only into the chat it was asked for: the field is another's after a switch.
-                                if (this.acc !== acc || this.chat?.jid !== jid) return;
-                                d.send({ at, ...(silent ? { silent: true } : {}) });
-                            },
-                        }),
-                },
                 // XEP-0382: the whole message veiled until tapped, with an
                 // optional hint; a secret chat or an encrypted Matrix one
                 // has no such thing, and no such item.
@@ -5370,7 +5284,6 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return null;
         const d = drafts(store).get(this.acc, chat.jid);
-        if (d.editing && d.scheduled) return { title: t('Editing scheduled message'), body: '', cancel: t('Cancel edit') };
         if (d.editing && d.caption) {
             const row = this.#find(d.editing);
             const had = !!row && !!row.content?.caption?.trim();

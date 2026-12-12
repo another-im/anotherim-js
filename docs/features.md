@@ -26,7 +26,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - A chat with yourself, opened from My profile or the drawer, your status under your name; shown as Saved messages, or as your own contact (Appearance)
 - Search in a chat or across an account
 - Albums with captions
-- Silent and scheduled messages (long press on Send)
+- Silent messages (long press on Send)
 - Places, contact cards
 - Polls in Fluux Messenger's format (urn:fluux:poll:0): Poll in the paperclip's menu of a chat or a room; a tap votes, results as bars with who chose what; Close poll and Results in the message menu
 - Quick replies (XEP-0439): send a message with reply chips and buttons from the paperclip's menu of a one-to-one chat; who pressed which shows under it

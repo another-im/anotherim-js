@@ -416,13 +416,6 @@ describe('drafts: long words sent the way chosen', () => {
         expect(d.get(acc, PAVEL).reply).toBeNull();
     });
 
-    it('split and scheduled: each part a second after the one before', async () => {
-        const { d, acc, PAVEL, texts } = await setup();
-        d.setText(acc, PAVEL, body);
-        d.send(acc, PAVEL, [], { at: 5_000_000 }, 'split');
-        expect(texts.map((x) => (x.opts as { at: number }).at)).toEqual([5_000_000, 6_000_000, 7_000_000]);
-    });
-
     it('with files in the tray: the text file joins them as an album; a split goes after them', async () => {
         const { d, acc, PAVEL, texts, files, sendAlbum } = await setup();
         d.attach(acc, PAVEL, [new File(['a'], 'a.png', { type: 'image/png' })]);

@@ -102,7 +102,7 @@ describe('sending two files or more from the composer', () => {
             return request(m, n, a as never);
         }) as typeof backend.request;
         const wait = (n: number) => waitUntil(() => sent.length >= n);
-        // One File object twice, as a refused schedule puts it back into the tray.
+        // One File object sent twice.
         const pic = new File(['a'], 'a.png', { type: 'image/png' });
         store.sendFile([pic], { caption: 'the old words' });
         await wait(1);

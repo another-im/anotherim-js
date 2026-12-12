@@ -55,8 +55,7 @@ export interface DialogMeta {
     autoAnyWidth?: boolean;
     /**
      * The companion belongs to one chat, named by its props (`acc` and
-     * `jid`, or `chat`): its scheduled messages, its threads, its media, its
-     * OMEMO keys. Beside the chat only for the open chat on the account in
+     * `jid`, or `chat`): its threads, its media, its OMEMO keys. Beside the chat only for the open chat on the account in
      * front, and put away when another chat or account comes to the front
      * (`Ui.chatChanged`), so what it lists and what its buttons do are
      * always the chat's on screen. Over the
@@ -165,7 +164,7 @@ export function columnFits(meta: DialogMeta, env: Pick<DialogEnv, 'room' | 'take
  * verify keys, profile edit, preferences, a prompt) by having no attached
  * surface: modal always. A kind with one is a "companion" (the details,
  * the members, the console, contacts, the call log, media, service
- * discovery, scheduled messages, threads, OMEMO keys) and goes beside the
+ * discovery, threads, OMEMO keys) and goes beside the
  * chat when `columnAllowed` says the platform, the setting and the window
  * let it and the room holds its column; else it is a popup.
  *

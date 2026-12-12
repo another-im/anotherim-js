@@ -2991,53 +2991,23 @@ SCREENS = [
         "",
         ('two keys later still at the bottom', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 2; }})()"),
     ]),
-    # Silent and scheduled send: Send held opens its menu; Schedule message…
-    # opens the sheet; the chip over the composer opens the chat's scheduled
-    # messages; a silent row has a bell-off by its time. Rooms: Schedule greyed
-    # with the reason.
+    # Silent send: Send held opens its menu; a silent row has a bell-off by
+    # its time. Rooms: Send without sound offered too.
     ('send menu', 1100, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'goodnight, see you tomorrow'; a.dispatchEvent(new Event('input')); }})()",
         f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
         "",
-        ('held, Send opens its menu: without sound, schedule and spoiler', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…|Send as spoiler…'"),
+        ('held, Send opens its menu: without sound and spoiler', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Send as spoiler…'"),
         ('both are offered for a contact', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].every((b) => !b.disabled)"),
         ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
         ('the release sent nothing', f"!{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'goodnight, see you tomorrow') && {COMPOSER}.querySelector('textarea').value !== ''"),
     ]),
-    ('schedule sheet', 1100, 720, [
-        OPEN_PAVEL,
-        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'happy birthday!'; a.dispatchEvent(new Event('input')); }})()",
-        f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 1000, clientY: 680 }}))",
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim().startsWith('Schedule message')).click()",
-        ('the sheet: three presets with their times, a picker, the switch off', f"(() => {{ const s = {sheet('aim-schedule-sheet')}; return [...s.querySelectorAll('.preset')].length === 3 && [...s.querySelectorAll('.preset .when')].every((w) => / at /.test(w.textContent)) && !!s.querySelector('#schedule-at') && s.querySelector('.schedule-silent').getAttribute('aria-checked') === 'false'; }})()"),
-        f"{sheet('aim-schedule-sheet')}.querySelector('.schedule-silent').click()",
-        ('Without sound switched on', f"{sheet('aim-schedule-sheet')}.querySelector('.schedule-silent').getAttribute('aria-checked') === 'true'"),
-    ]),
-    ('scheduled chip', 1100, 720, [
-        OPEN_PAVEL,
-        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'remember the bread'; a.dispatchEvent(new Event('input')); }})()",
-        f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 1000, clientY: 680 }}))",
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim().startsWith('Schedule message')).click()",
-        f"{sheet('aim-schedule-sheet')}.querySelector('.preset.in-eight').click()",
-        ('scheduled, not sent: the field empty, nothing new in the history', f"{COMPOSER}.querySelector('textarea').value === '' && !{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'remember the bread')"),
-        ('the chip says 1 scheduled, over the composer', f"(() => {{ const c = {CHAT}.querySelector('.scheduled-chip'); if (!c || c.textContent.trim() !== '1 scheduled') return false; const r = c.getBoundingClientRect(); const k = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); return r.bottom <= k.top + 1 && r.width > 0; }})()"),
-    ]),
-    ('scheduled list day', 1100, 720, [
+    ('silent mark day', 1100, 720, [
         "anotherim.store.openChat('mira@example.org')",
         "document.documentElement.dataset.theme = 'day'",
-        ('Mira has two scheduled', f"{CHAT}.querySelector('.scheduled-chip')?.textContent.trim() === '2 scheduled'"),
         ("her quiet photo has the bell-off by its time", f"{ROWS}.some((r) => !!r.shadowRoot.querySelector('.meta .silent svg[data-icon=notificationsOff]'))"),
-        f"{CHAT}.querySelector('.scheduled-chip').click()",
-        ('the list: two bubbles, when each goes, the second silent', f"(() => {{ const s = {sheet('aim-scheduled-view')}; const it = [...s.querySelectorAll('.item')]; return it.length === 2 && it.every((i) => i.textContent.includes('Sends ')) && !it[0].querySelector('.silent') && !!it[1].querySelector('.silent'); }})()"),
-        f"{sheet('aim-scheduled-view')}.querySelector('.item').dispatchEvent(new MouseEvent('click', {{ bubbles: true, composed: true, clientX: 600, clientY: 300 }}))",
-        ('a tap: Send now, Edit, Change time, Delete', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Send now|Edit|Change time|Delete'"),
-    ]),
-    ('scheduled list phone', 380, 720, [
-        "anotherim.store.openChat('mira@example.org')",
-        f"{CHAT}.querySelector('.scheduled-chip').click()",
-        ('the list fits a phone', f"(() => {{ const s = {sheet('aim-scheduled-view')}; const b = s.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return s.querySelectorAll('.item').length === 2 && b.scrollWidth <= b.clientWidth + 1 && [...s.querySelectorAll('.bubble')].every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
     ]),
     ('send menu room phone', 380, 720, [
         OPEN_ROOM,
@@ -3045,7 +3015,7 @@ SCREENS = [
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'hello all'; a.dispatchEvent(new Event('input')); }})()",
         f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
         "",
-        ('in a room not subscribed to: without sound offered, Schedule greyed (inactive) with the reason, wrapping, spoiler offered', f"(() => {{ const it = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return it.length === 3 && !it[2].disabled && it[2].getAttribute('aria-disabled') !== 'true' && !it[0].disabled && it[1].getAttribute('aria-disabled') === 'true' && it[1].textContent.includes('Subscribed rooms only') && getComputedStyle(it[1].querySelector('.line2')).whiteSpace === 'normal'; }})()"),
+        ('in a room: without sound and spoiler offered', f"(() => {{ const it = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return it.length === 2 && it.every((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true'); }})()"),
         ('the menu fits a phone', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
     ]),
     ('message xml', 1100, 720, [
@@ -4671,7 +4641,6 @@ SCREENS = [
         ('blocked-contacts', ["anotherim.store.ui.open('blocked-contacts', { acc: 'ann@another.im' })"], '480px', None, True),
         ('delivery', ["anotherim.store.ui.open('delivery', {})"], '560px', None, True),
         ('message-text', ["anotherim.store.ui.open('message-text', { text: 'See you at 8 by the pond.' })"], None, None, True),
-        ('schedule-message', [OPEN_PAVEL, "anotherim.store.ui.open('schedule-message', { maxAt: Date.now() + 30 * 86400000 })"], '400px', None, True),
         ('media-browser', ["anotherim.store.ui.open('media-browser', { acc: 'ann@another.im', jid: 'mira@example.org', name: 'Mira', tab: 'photo' })"], '680px', None, False),
         ('presence', ["anotherim.store.ui.open('presence', { acc: 'ann@another.im' })"], '340px', None, True),
         ('find-people', ["anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })"], '440px', None, True),
@@ -4693,7 +4662,6 @@ SCREENS = [
         ('sticker-packs', ["anotherim.store.ui.open('sticker-packs', { acc: 'ann@another.im' })"], '520px', '80%', False),
         ('calls', ["anotherim.store.ui.open('calls', { acc: 'ann@another.im' })"], '480px', '80%', False),
         ('profile-edit', ["anotherim.store.ui.open('profile-edit', { acc: 'ann@another.im' })"], '520px', None, False),
-        ('scheduled-messages', [OPEN_PAVEL, "anotherim.store.ui.open('scheduled-messages', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '520px', None, False),
         ('add-contact', ["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })"], '440px', None, False),
         ('send-location', [OPEN_PAVEL, "anotherim.store.ui.open('send-location', { acc: 'ann@another.im', jid: 'pavel@another.im', fix: { lat: 59.43696, lon: 24.75353, accuracy: 18 } })"], '420px', None, False),
         # 'account' is no dialog of its own any more: it opens Settings at the account (PR #178).
@@ -13474,7 +13442,6 @@ COMPANIONS = [
     ('media-browser', 'aim-media-browser', "{ acc: 'ann@another.im', jid: 'pavel@another.im', name: 'Pavel' }", 380),
     ('disco', 'aim-disco-browser', "{ acc: 'ann@another.im', jid: 'another.im' }", 380),
     ('server-info', 'aim-server-info', "{ acc: 'ann@another.im' }", 380),
-    ('scheduled-messages', 'aim-scheduled-view', "{ acc: 'ann@another.im', jid: 'pavel@another.im' }", 340),
     ('threads', 'aim-threads-sheet', "{ acc: 'ann@another.im', chat: 'pavel@another.im' }", 340),
     ('encryption-info', 'aim-encryption-info', "{ acc: 'ann@another.im', jid: 'pavel@another.im' }", 380),
 ]
@@ -13588,12 +13555,12 @@ SCREENS += [
     # A chat-bound companion goes with its chat.
     ('companion of one chat goes with it', 1100, 720, [
         OPEN_PAVEL,
-        "anotherim.store.ui.show('scheduled-messages', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        "anotherim.store.ui.show('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         '',
-        ('beside the chat, its heading names the chat', f"(() => {{ const h = {COMPANION_SHEET('scheduled-messages', 'aim-scheduled-view')}.getAttribute('heading'); return h.startsWith('Scheduled messages — '); }})()"),
+        ('beside the chat, its heading names the chat', f"(() => {{ const h = {COMPANION_SHEET('encryption-info', 'aim-encryption-info')}.getAttribute('heading'); return h.startsWith('OMEMO keys — '); }})()"),
         "anotherim.store.openChat('reed@example.net')",
         '',
-        ('another chat opened: the column is gone', f"!{COMPANION('scheduled-messages')} && anotherim.store.ui.state.attached.length === 0"),
+        ('another chat opened: the column is gone', f"!{COMPANION('encryption-info')} && anotherim.store.ui.state.attached.length === 0"),
     ]),
     ('companion contacts phone', 360, 720, [
         "anotherim.store.settings.set('dialog_mode', 'attached')",

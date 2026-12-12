@@ -152,28 +152,6 @@ describe('accounts and the store', () => {
 });
 
 describe('messages', () => {
-    it('keeps an album sent for later in the schedule, not the history', async () => {
-        rig = await mockRig();
-        const at = Date.now() * 1000 + 3_600_000_000;
-        const before = (await rig.call<Message[]>('message', 'history', { acc, chat: PAVEL, limit: 100 })).length;
-        await rig.call('message', 'send_album', {
-            acc,
-            chat: PAVEL,
-            at,
-            caption: 'Two',
-            files: [
-                { url: 'https://x/a.png', name: 'a.png', mime: 'image/png', size: 1 },
-                { url: 'https://x/b.txt', name: 'b.txt', mime: 'text/plain', size: 2 },
-            ],
-        });
-        const listed = await rig.call<Message[]>('schedule', 'list', { acc, chat: PAVEL });
-        expect(listed).toHaveLength(1);
-        expect(listed[0]).toMatchObject({ scheduled_at: at, content: { type: 'media', caption: 'Two' } });
-        expect(listed[0]!.content!.attachments!.map((a) => a.type)).toEqual(['image', 'file']);
-        expect((await rig.call<Message[]>('message', 'history', { acc, chat: PAVEL, limit: 100 })).length).toBe(before);
-        expect(rig.seen('message', 'New')).toEqual([]);
-    });
-
     it('fails a file the backend uploads itself when its path is gone', async () => {
         rig = await mockRig({ hostUploads: true });
         const ts = await rig.call<number>('message', 'send_file', { acc, chat: PAVEL, path: '/xfer/gone.png', name: 'gone.png', size: 3, mime: 'image/png' });

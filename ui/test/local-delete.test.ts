@@ -181,9 +181,9 @@ describe('Delete locally', () => {
                 expect(names).not.toContain(retractable ? 'Delete locally' : 'Delete…');
             }
         }
-        // A scheduled row has no id: there is nothing to name it by.
-        const scheduled = row({ id: undefined, is_outgoing: true, schedule_id: 's1', scheduled_at: 9 });
-        expect(labels(menuItems('message', { acc: ACC, chat: pavel, message: scheduled }, store))).not.toContain('Delete locally');
+        // A row with no id: there is nothing to name it by.
+        const noId = row({ id: undefined, is_outgoing: true });
+        expect(labels(menuItems('message', { acc: ACC, chat: pavel, message: noId }, store))).not.toContain('Delete locally');
     });
 
     it('asks in the singular with the setting’s words, then deletes the row by its id and the view drops it at once', async () => {

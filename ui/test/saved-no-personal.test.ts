@@ -123,16 +123,6 @@ describe('Saved messages on a server with no personal storage, where the backend
         expect(asked('file', 'upload').length).toBe(1);
     });
 
-    it('a scheduled file goes up now and is scheduled by its url, the page\'s row handed over', async () => {
-        const { store, sends } = await open();
-        const at = (Date.now() + 3_600_000) * 1000;
-        store.sendFile([pic('s.png')], { at });
-        await waitUntil(() => sends().length === 1);
-        expect(String(sends()[0]!.url)).toMatch(/mock-upload\/s\.png$/);
-        expect(sends()[0]!.at).toBe(at);
-        await waitUntil(() => store.state.uploads.length === 0);
-    });
-
     it('an album goes by the urls of its files', async () => {
         const { store, sends } = await open();
         store.sendAlbum([pic('c.png'), pic('d.png')], 'two');

@@ -16,8 +16,8 @@ import { t } from '../i18n/index.js';
  *   setting notwithstanding -- no confirm, no queuing; a press says why.
  *
  * What counts as a send: whatever would put a new stanza in the outbox
- * from the chat -- the composer's words (an edit and a scheduled or silent
- * send among them), a voice or video note, a sticker, a quick response, a
+ * from the chat -- the composer's words (an edit and a silent send among
+ * them), a voice or video note, a sticker, a quick response, a
  * reaction. A retraction keeps its own confirm and is not asked twice.
  */
 

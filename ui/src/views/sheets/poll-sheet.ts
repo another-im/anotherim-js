@@ -7,7 +7,7 @@ import { isMtproto } from '../../state/mtproto.js';
 import { isSecret } from '../../state/secret-chat.js';
 import { isPm } from '../../state/muc-pm.js';
 import { gatewayFor } from '../../state/gateway-chat.js';
-import { fromLocalInput, localInput } from '../../state/schedule.js';
+import { fromLocalInput, localInput } from '../../state/local-input.js';
 import { errorText } from '../../state/observable.js';
 import { t } from '../../i18n/index.js';
 import { sharedStyles } from '../shared-styles.js';

@@ -8,7 +8,6 @@ import '../src/views/calls-sheet.js';
 import '../src/views/media-browser.js';
 import '../src/views/sheets/disco-browser.js';
 import '../src/views/sheets/server-info.js';
-import '../src/views/scheduled-view.js';
 import '../src/views/threads.js';
 import '../src/views/encryption-info.js';
 import { dialogRenderer, type SheetContext } from '../src/views/sheets/registry.js';
@@ -34,7 +33,6 @@ const KINDS: Array<[string, Record<string, unknown>]> = [
     ['media-browser', { acc: ACC, jid: MIRA, name: 'Mira' }],
     ['disco', { acc: ACC }],
     ['server-info', { acc: ACC }],
-    ['scheduled-messages', { acc: ACC, jid: MIRA }],
     ['threads', {}],
     ['encryption-info', { acc: ACC, jid: MIRA }],
 ];
@@ -102,10 +100,8 @@ describe.each(KINDS)('the %s dialog', (kind, props) => {
 
 describe('a chat-bound companion beside the chat (audit 2026-11-02 U4-4, UI3-2)', () => {
     it('is chat-bound, and names its chat in its heading there, not over the window', async () => {
-        for (const kind of ['media-browser', 'scheduled-messages', 'threads', 'encryption-info']) expect(dialogMeta(kind).chatBound).toBe(true);
+        for (const kind of ['media-browser', 'threads', 'encryption-info']) expect(dialogMeta(kind).chatBound).toBe(true);
         for (const kind of ['contacts', 'calls', 'disco', 'server-info']) expect(dialogMeta(kind).chatBound).toBeUndefined();
-        expect((await drawn('scheduled-messages', { acc: ACC, jid: MIRA }, 'attached')).sheet.heading).toBe('Scheduled messages — mira');
-        expect((await drawn('scheduled-messages', { acc: ACC, jid: MIRA }, 'modal')).sheet.heading).not.toContain('mira');
         expect((await drawn('encryption-info', { acc: ACC, jid: MIRA }, 'attached')).sheet.heading).toBe('OMEMO keys — mira');
         expect((await drawn('encryption-info', { acc: ACC, jid: MIRA }, 'modal')).sheet.heading).toBe('OMEMO keys');
     });

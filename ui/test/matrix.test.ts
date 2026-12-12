@@ -16,7 +16,6 @@ import { menuItems } from '../src/views/menus.js';
 import '../src/views/attach-menu.js';
 import { Store } from '../src/state/store.js';
 import { chatTrustOf, matrixChats, matrixRowTrust, matrixTrustWord, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
-import { unsupportedText } from '../src/state/schedule.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from '../src/state/preferences.js';
 import { matrixLine, matrixRoomLine } from '../src/state/gateway-chat.js';
 import { matrixShieldFill, matrixShieldTrust } from '../src/views/shield.js';
@@ -540,10 +539,6 @@ describe('the audit of 2026-11-02 (AUDIT-B)', () => {
         expect(matrixRowTrust({ trust: 'blocked' }, false)).toBe('blocked');
         expect(matrixRowTrust({ trust: 'verified' }, false)).toBe('verified');
         expect(matrixRowTrust({ trust: 'unverified' }, false)).toBe('unverified');
-    });
-
-    it('says why an encrypted Matrix chat cannot be scheduled (B15)', () => {
-        expect(unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })).toBe('Megolm chats cannot be scheduled');
     });
 
     it('offers Reset cross-signing under Your devices, and the Matrix encryption keys row instead while this device cannot get them, only after the user confirms (B27)', async () => {

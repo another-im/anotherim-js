@@ -103,16 +103,6 @@ describe('files the page uploads itself', () => {
         expect(r.transport.sentArgs('message', 'send_file')).toEqual([]);
     });
 
-    it('a scheduled file is handed over and its row goes at once', async () => {
-        r = await rig();
-        await r.store.openChat(PAVEL);
-        const at = Math.floor(Date.now() / 1000) + 3600;
-        r.store.sendFile([txt()], { at });
-        await until(() => r!.transport.sentArgs('message', 'send_file').length > 0);
-        expect(r.transport.sentArgs('message', 'send_file')[0]).toMatchObject({ name: 'notes.txt' });
-        await until(() => r!.store.state.uploads.length === 0);
-    });
-
     it('a file the page no longer holds cannot be uploaded for a row that needs it', async () => {
         r = await rig();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -123,15 +113,6 @@ describe('files the page uploads itself', () => {
 });
 
 describe('files the backend sends from a path', () => {
-    it('a scheduled file is handed over by path and its row goes at once', async () => {
-        r = await rig({ hostUploads: true });
-        await r.store.openChat(PAVEL);
-        r.store.sendFile([txt()], { at: Math.floor(Date.now() / 1000) + 3600 });
-        await until(() => r!.transport.sentArgs('message', 'send_file').length > 0);
-        expect(String(r.transport.sentArgs('message', 'send_file')[0]!.path)).toMatch(/^\/outbox\//);
-        await until(() => r!.store.state.uploads.length === 0);
-    });
-
     it('lets a kept copy go when the reader cancelled while it was being kept', async () => {
         r = await rig({ hostUploads: true });
         await r.store.openChat(PAVEL);

@@ -5,14 +5,14 @@ import { Store } from '../src/state/store.js';
 import { connectivity } from '../src/state/connectivity.js';
 import { AimConnectionNotice } from '../src/views/connection-notice.js';
 import { columnsFor } from '../src/views/fingerprint.js';
-import { laterDay, sizeText } from '../src/views/format.js';
+import { sizeText } from '../src/views/format.js';
 import { linkify } from '../src/views/linkify.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
  * Small words and measures the views put on screen that their own tests
- * leave: a mail address in a message, a file in gigabytes, a scheduled
- * message's day past tomorrow, the key groups' columns, and the connection
+ * leave: a mail address in a message, a file in gigabytes, the key
+ * groups' columns, and the connection
  * bubble's "Reconnecting…" with no countdown and its "and N more".
  */
 
@@ -38,17 +38,6 @@ describe('sizes and days', () => {
         expect(sizeText(3 * 1024 * 1024 * 1024 + 512 * 1024 * 1024)).toBe('3.5 GB');
     });
 
-    it('heads a message scheduled past tomorrow with its weekday and date', () => {
-        // A message's time is in microseconds.
-        const at = (d: Date) => d.getTime() * 1000;
-        const now = new Date(2026, 9, 26, 12).getTime();
-        expect(laterDay(at(new Date(2026, 9, 26, 18)), now)).toBe('Today');
-        expect(laterDay(at(new Date(2026, 9, 27, 9)), now)).toBe('Tomorrow');
-        const later = laterDay(at(new Date(2026, 9, 29, 9)), now);
-        expect(later).toMatch(/Thursday/);
-        expect(later).toMatch(/29/);
-        expect(later).toMatch(/October/);
-    });
 });
 
 describe('the key groups’ columns', () => {

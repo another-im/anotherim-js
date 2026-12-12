@@ -50,7 +50,7 @@ export async function clearHistoryLocally(store: Store, acc: string, chat: strin
     }
 }
 
-/** A row `message delete` can name: one with its id (a scheduled row has none). */
+/** A row `message delete` can name: one with its id. */
 export function deletableLocally(m: Message): boolean {
     return !!m.id;
 }
