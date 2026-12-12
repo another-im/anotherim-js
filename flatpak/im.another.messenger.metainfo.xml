@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.10.0~beta2" date="2026-12-12" type="development">
+      <description>
+        <p>
+          another.im 0.10.0-beta2, built on libtacky 1.4.0-beta2: contacts'
+          devices no longer drop out of encryption after updating from
+          0.9; a caption sent with a file is shown by other apps; one-shot
+          Alt and Shift on Android hardware keyboards.
+        </p>
+      </description>
+    </release>
     <release version="0.10.0~beta1" date="2026-12-12" type="development">
       <description>
         <p>
