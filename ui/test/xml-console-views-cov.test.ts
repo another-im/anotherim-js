@@ -179,6 +179,63 @@ describe('the list following what comes in', () => {
     });
 });
 
+describe('the four buttons and the toggles at any width', () => {
+    /** Lays the row out: each button `word` wide with its word, 32 without; the row `row` wide; the filter `filter` wide. */
+    function layout(el: AimXmlConsole, row: number, word: number, filter: number) {
+        const r = el.shadowRoot!;
+        const actions = r.querySelector<HTMLElement>('.actions-row')!;
+        Object.defineProperty(actions, 'clientWidth', { get: () => row, configurable: true });
+        for (const b of actions.querySelectorAll<HTMLElement>(':scope > button'))
+            Object.defineProperty(b, 'offsetWidth', { get: () => (actions.dataset.fit === 'icons' ? 32 : word), configurable: true });
+        const f = r.querySelector<HTMLElement>('.filter')!;
+        Object.defineProperty(f, 'offsetWidth', { get: () => filter, configurable: true });
+    }
+
+    async function mount() {
+        const { source } = fakeSource();
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.source = { ...source, accountSendRaw: async () => undefined };
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    it('keeps every glyph: glyph and word where all four words fit, the glyph alone where not', async () => {
+        const el = await mount();
+        const r = el.shadowRoot!;
+        const fitOf = (sel: string) => r.querySelector(sel)!.getAttribute('data-fit');
+        // Wide: glyph and word, the toggles with their words.
+        layout(el, 600, 100, 300);
+        el.refit();
+        await el.updateComplete;
+        expect([fitOf('.actions-row'), fitOf('.filter-row')]).toEqual(['full', 'full']);
+        const buttons = [...r.querySelectorAll('.actions-row > button')];
+        expect(buttons).toHaveLength(4);
+        for (const b of buttons) {
+            expect(b.querySelector('svg')).not.toBeNull();
+            expect(b.getAttribute('aria-label')).toBe(b.querySelector('.label')!.textContent);
+            expect(b.getAttribute('title')).toBe(b.getAttribute('aria-label'));
+        }
+        // Narrow: the glyphs alone, never the words alone; the filter keeps its room.
+        layout(el, 300, 100, 90);
+        el.refit();
+        await el.updateComplete;
+        expect([fitOf('.actions-row'), fitOf('.filter-row')]).toEqual(['icons', 'icons']);
+        // Wide again: the words come back.
+        layout(el, 600, 100, 300);
+        el.refit();
+        await el.updateComplete;
+        expect(fitOf('.actions-row')).toBe('full');
+        // No style hides a button's glyph, whatever the fit.
+        const styles = (customElements.get('aim-xml-console') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles;
+        const css = styles.map((x) => x.cssText).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+        expect(css).not.toMatch(/data-fit[^{]*svg/);
+        expect(css).not.toMatch(/data-fit='text'/);
+        el.remove();
+    });
+});
+
 describe('the list under a catch-up', () => {
     it('lays out only the elements on screen: each row skips its layout and paint while off it', () => {
         const styles = (customElements.get('aim-xml-console') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles;

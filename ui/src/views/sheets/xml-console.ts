@@ -180,9 +180,9 @@ export class AimXmlConsole extends LitElement {
             }
 
             /* Pause, Clear, Save and Send raw XML: one row of four, tighter
-               than a dialog's buttons. Where the four do not fit the width
-               (#fit) they lose their glyphs, then, narrower still, their
-               words, the name kept in the tooltip. */
+               than a dialog's buttons, each with its glyph always. Where
+               the four words do not fit the width (#fit) the glyphs stand
+               alone, the words in the tooltips. */
             .controls .actions-row {
                 gap: 6px 2px;
             }
@@ -193,7 +193,6 @@ export class AimXmlConsole extends LitElement {
                 white-space: nowrap;
             }
 
-            .actions-row[data-fit='text'] .btn svg,
             .actions-row[data-fit='icons'] .btn .label,
             .filter-row[data-fit='icons'] .kinds .label {
                 display: none;
@@ -444,8 +443,8 @@ export class AimXmlConsole extends LitElement {
     #sending = false;
     /** The draft row was just opened: bring it into view and give it the keys. */
     #draftOpened = false;
-    /** How much of the four buttons fits the width: glyph and word, the word alone, the glyph alone. */
-    #fitActions: 'full' | 'text' | 'icons' = 'full';
+    /** How much of the four buttons fits the width: glyph and word, or the glyph alone. */
+    #fitActions: 'full' | 'icons' = 'full';
     /** Whether the toggles in the filter keep their words. */
     #fitKinds: 'full' | 'icons' = 'full';
     /** What the fit was last measured for: the width, and the words that change (Pause / Resume, Send raw XML or not). */
@@ -561,8 +560,8 @@ export class AimXmlConsole extends LitElement {
 
     /**
      * The four buttons on one line and the filter wide enough to type in,
-     * at any width and in any language: each tried with its words first,
-     * then with less (the styles' data-fit). Layout widths, not boxes: a
+     * at any width and in any language: glyphs always, the words where
+     * they fit, else in the tooltips (the styles' data-fit). Layout widths, not boxes: a
      * sheet still scaling in would read narrower. Measured when the width
      * or the words change, not per element that comes in.
      */
@@ -578,14 +577,9 @@ export class AimXmlConsole extends LitElement {
         const buttons = [...actions.querySelectorAll<HTMLElement>(':scope > button')];
         const gap = parseFloat(getComputedStyle(actions).columnGap) || 0;
         const fits = () => buttons.reduce((w, b) => w + b.offsetWidth, 0) + gap * (buttons.length - 1) <= actions.clientWidth + 0.5;
-        let fit: 'full' | 'text' | 'icons' = 'icons';
-        for (const f of ['full', 'text'] as const) {
-            actions.dataset.fit = f;
-            if (fits()) {
-                fit = f;
-                break;
-            }
-        }
+        // The glyph always shows; the word only where all four words fit.
+        actions.dataset.fit = 'full';
+        const fit = fits() ? 'full' : 'icons';
         actions.dataset.fit = fit;
         kinds.dataset.fit = 'full';
         const filter = kinds.querySelector<HTMLElement>('.filter');
@@ -644,6 +638,12 @@ export class AimXmlConsole extends LitElement {
             this.#lastTop = log.scrollTop;
         }
         this.requestUpdate();
+    }
+
+    /** Measure the fit again, as a resize does; for tests. */
+    refit(): void {
+        this.#fitFor = '';
+        this.#fit();
     }
 
     /** Whether the list follows what comes in, for tests. */
