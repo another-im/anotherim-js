@@ -280,7 +280,7 @@ export type Bookmark = {
     /** Since 1.3.0-rc5. The room's groups, as a contact's roster groups, sorted: <folders xmlns='https://ns.another.im/folders/0'> in its bookmark's extensions (docs/protocol/folders-0.md), set with bookmarks set_groups or written by a gateway that carries its network's folders. ChatEntry.groups of the room's row is the same list. Empty for none. */
     groups?: string[];
     jid: Jid;
-    /** Since 1.3.0-rc2. A MUX room's bookmark (its lobby's): the room's other channels the user shows in the chat list as rows of their own, in the order set with bookmarks set_listed (<channels xmlns='https://ns.another.im/chatlist-channels/0'> in its extensions, docs/protocol/chatlist-channels-0.md); empty for none and for any other room. */
+    /** Since 1.3.0-rc2. A MUX room's bookmark (its lobby's): the room's other channels the user shows in the chat list as rows of their own, in the order set with bookmarks set_listed (since 1.4.0 the sync store's entry channels/<room>, docs/protocol/sync-0.md section 7.4; before, <channels xmlns='https://ns.another.im/chatlist-channels/0'> in its extensions, docs/protocol/chatlist-channels-0.md, moved into the store once by each device); empty for none and for any other room. */
     listed?: Jid[];
     name?: string;
     nick?: string;
@@ -484,7 +484,7 @@ export type ChatEntry = {
     last_activity: TimestampUs;
     /** The chat's newest message this device can read, whole, in the shape `message/history` returns; absent when the chat has no such history. */
     last_message?: Message;
-    /** Since 1.2.4. The user marked the chat unread (`chatlist mark_unread`): a host draws an unread badge or dot though `unread` may be 0, which stays the real count. Taken away when the chat is read on this device (`message mark_own_read`, `chats view`), when our read point moves past the moment of the mark (a message of ours, a read on another device of ours after it), and by `mark_unread` with `on` false. Synced across the account's devices as the pins are (https://ns.another.im/chatunread/0); a secret chat's mark stays on this device. */
+    /** Since 1.2.4. The user marked the chat unread (`chatlist mark_unread`): a host draws an unread badge or dot though `unread` may be 0, which stays the real count. Taken away when the chat is read on this device (`message mark_own_read`, `chats view`), when our read point moves past the moment of the mark (a message of ours, a read on another device of ours after it), and by `mark_unread` with `on` false. Synced across the account's devices as the pins are (since 1.4.0 the sync store's entry unread/<chat>; before, https://ns.another.im/chatunread/0); a secret chat's mark stays on this device. */
     marked_unread?: boolean;
     /** Since 1.2.0. On a Megolm chat (a 1:1 or a room on a Matrix gateway, or since 1.3.0 a chat between XMPP accounts in Megolm, https://ns.another.im/megolm/0): whether it is encrypted and its trust in a word; absent on any other row. */
     matrix?: MatrixChatEntry;
@@ -512,7 +512,7 @@ export type ChatEntry = {
     /** A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`. */
     nick?: string;
     notify?: string;
-    /** Since 1.2.0. A 1:1 contact with a device online whose caps carry XEP-0378's urn:xmpp:otr:0 (since 1.3.11) or https://ns.another.im/otr/0 (docs/protocol/otr-0.md): it announces OTR secret chats, which `otr start` with the bare JID then asks of that device; false while otr_enabled is 0. Said again when a caps answer changes it. */
+    /** Since 1.2.0. A 1:1 contact with a device online whose caps carry XEP-0378's urn:xmpp:otr:0 (since 1.4.0; https://ns.another.im/otr/0 before, docs/protocol/otr-0.md): it announces OTR secret chats, which `otr start` with the bare JID then asks of that device; false while otr_enabled is 0. Said again when a caps answer changes it. */
     otr_capable?: boolean;
     /** Since 1.2.0. A `kind secret` row's otr <State> `fingerprint_changed`: the peer's key changed and the chat holds its sends until the user has seen it; absent on other rows. */
     otr_fingerprint_changed?: boolean;
@@ -1216,7 +1216,7 @@ export type HistoryDevice = {
     label: string;
     /** The pull of its whole history here: none (not begun), list (its chats are being listed), chats (being walked) or done. */
     pull: string;
-    /** This device asked it and it has not been allowed to answer yet: a device on a version before 1.3.11 waits for its user's yes. `allowed` and `asked` were removed in 1.3.11. */
+    /** This device asked it and it has not been allowed to answer yet: a device on a version before 1.4.0 waits for its user's yes. `allowed` and `asked` were removed in 1.4.0. */
     waiting: boolean;
 };
 
@@ -1232,7 +1232,7 @@ export type HistoryStatus = {
     unreadable: number;
     /** The account's other devices the user verified. 0: nothing is asked of anyone; offer the user to verify a device. */
     verified: number;
-    /** Devices asked that wait for their user's yes (devices on a version before 1.3.11). */
+    /** Devices asked that wait for their user's yes (devices on a version before 1.4.0). */
     waiting: number[];
 };
 
@@ -1453,7 +1453,7 @@ export const MatrixChatTrustValues = ['verified', 'unverified', 'mixed', 'none']
 
 /** One Matrix device (`matrix devices`). */
 export type MatrixDevice = {
-    /** Since 1.3.0-rc9 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision. */
+    /** Since 1.3.0-rc9 (megolm/0). The device's item binds it to the OMEMO device `omemo_device` and both signatures verify: the two are one device, with one trust decision (since 1.4.0 a bare `matrix trust` tap on a device of the account's own does not trust its OMEMO device: megolm-0 section 8.3). */
     bound?: boolean;
     /** Its Curve25519 key, unpadded base64. */
     curve25519: string;
@@ -1621,7 +1621,7 @@ export type Message = {
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor; since 1.4.0 also a message an earlier version held for its scheduler, https://ns.another.im/schedule/0, which 1.4.0 removed: moved into the history unsent, `upload` instead when a file of it was not up, its `error` saying so; Retry sends it now), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
     fail_reason?: string;
     /** Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise. */
     fault?: string;
@@ -1638,7 +1638,7 @@ export type Message = {
     from_jid?: Jid;
     /** Since 1.0.0-rc1. True on an edited or retracted row whose earlier forms were kept: `message revisions` lists them. Since 1.1.3 they are kept while the installation setting `preserve_history` is on (the default), so it is true on an edited or retracted row patched while it was on; absent otherwise, and on every row once the setting is turned off, which deletes what was kept. */
     has_history?: boolean;
-    /** Since 1.2.0. The row's own id, what every method naming a message takes as `-id`: opaque (do not parse it), unique within the account's store, never changed while the row lives, though `timestamp` may move. A store from before it gives every row one at its first open. Absent on a row of `schedule list`, which is no row of the chat yet. */
+    /** Since 1.2.0. The row's own id, what every method naming a message takes as `-id`: opaque (do not parse it), unique within the account's store, never changed while the row lives, though `timestamp` may move. A store from before it gives every row one at its first open. */
     id?: string;
     is_outgoing: boolean;
     jid?: Jid;
@@ -1688,15 +1688,11 @@ export type Message = {
     /** Since 1.2.6. The reason a room's moderator gave for retracting the message (XEP-0425), as <Retracted> -reason told, kept beside `moderated_by`. Absent when none was given, on every row that is no moderated tombstone, and on one stored before 1.2.6. */
     retract_reason?: string;
     retracted: boolean;
-    /** Since 1.1.4, on a row of `schedule list` only: the scheduler's id for it, "" while it has not been taken. */
-    schedule_id?: string;
-    /** Since 1.1.4, on a row of `schedule list` only: when the scheduler is to send it, in microseconds since the epoch. */
-    scheduled_at?: TimestampUs;
     /** On an `omemo` row received (or one our other device sent), the fingerprint of the sending device's identity key, lowercase hex, as trust_list's `fingerprint` names it; empty on our own sends from this device, on a placeholder and on a row of no OMEMO. On an `otr` row (since 1.1.0) the peer's OTR fingerprint, 40 upper-case hex: the one it came from, or on our own the one it was encrypted to; `untrusted_sender` does not read it. On a `matrix` row the sending device's Ed25519 key, or since 1.3.0 `backup` on a row opened with a session restored from the account's key backup, which names no device (anyone holding the backup's public key can write one; such a row is served `untrusted_sender`). Documented since 1.0.0-beta4 (it was always sent). Join it with trust_list for the device's id and trust; `untrusted_sender` is that join made for the host. */
     sender_fp?: string;
     /** The XEP-0359 ids as stored: what a reply, or a thread (THREADS.md §2), names a row by. */
     server_id?: string;
-    /** Not in the typed table, so a string: `sent`, `delivered`, ... On a row of `schedule list` (since 1.1.4): `uploading` (its files going up), `pending` (on its way to the scheduler), `scheduled`, or `failed` with its `error`. */
+    /** Not in the typed table, so a string: `sent`, `delivered`, ... */
     server_status?: string;
     /** Since 1.1.4. 1 on a message sent or received quietly (https://ns.another.im/silent/0, or XEP-0334's proposed <no-notify/>; docs/protocol/silent-0.md): draw a small bell-off mark by its time; its alert was quiet. Absent when it was not. */
     silent?: boolean;
@@ -2055,6 +2051,30 @@ export type MtprotoState = {
     ttl: number;
     /** Since 1.2.0. The user marked the key compared with the peer (`mtproto verify`). */
     verified: boolean;
+};
+
+/** A gateway contact's web app ready to open (`mtproto webapp_open`, since 1.4.0; docs/protocol/mtproto-1.md, "Web apps"): the page's url and the session to keep it alive with. The url carries the user's login for the contact's site: show it in a sandboxed frame, never log or store it. */
+export type MtprotoWebApp = {
+    /** The in-page event protocol the contact's pages speak, as the gateway names it (for instance `telegram`); '' when it names none. */
+    bridge: string;
+    /** Whether the page may send data back once (`mtproto webapp_send_data`), after which it closes: a reply button's app. */
+    data: boolean;
+    /** Seconds between `mtproto webapp_keep` calls while the page is open; 0 when none is needed. */
+    keep: number;
+    /** Whether the page's events may be checked against the url's origin as well as the frame's window. */
+    same_origin: boolean;
+    /** The gateway's opaque token for this opening, for `webapp_keep` and `webapp_send_data`. */
+    session: string;
+    /** The page's https url, as the contact gave it. A bearer secret: dropped when the page closes. */
+    url: string;
+};
+
+/** A web app a gateway contact offers outside its messages (`mtproto webapp_list`, since 1.4.0). */
+export type MtprotoWebAppOffer = {
+    /** `menu` (the contact's menu button) or `main` (its main app); what `mtproto webapp_open` `kind` takes. */
+    kind: string;
+    /** What the contact calls it, cleaned of control characters and cut to 64; '' when it gives none. */
+    label: string;
 };
 
 /** Since 1.2.0: a room member found by muc search. */
@@ -2812,7 +2832,7 @@ export type OmemoTrust = {
     megolm_device?: string;
     /** The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
-    /** Since 1.3.11, in `verify undecided` and `verify <Undecided>` only: an own resource known to be this device is online now. */
+    /** Since 1.4.0, in `verify undecided` and `verify <Undecided>` only: an own resource known to be this device is online now. */
     online?: boolean;
     /** Since 1.0.0-rc7: `untrusted` when the user refused the device before its key was in (trust), kept for it and made its trust when its key first arrives, by a bundle or a message; `trust` still reads `undecided` meanwhile. Empty otherwise. */
     pending?: string;
@@ -2822,7 +2842,7 @@ export type OmemoTrust = {
     resource?: string;
     /** Since 1.3.0, with `resource`: when the device was seen sending from it (the message's stamp as `last_active` takes it, to within an hour), 0 when never. */
     resource_seen?: TimestampS;
-    /** `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed while it was undecided; only accept_identity clears it, and for a device of the account's own, since 1.3.11, `verify start`). */
+    /** `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed while it was undecided; only accept_identity clears it, and for a device of the account's own, since 1.4.0, `verify start`). */
     trust?: string;
     /** `trusted` because the user trusted this very key themselves (the trust picker, setting all, a scanned code), not by blind trust; false when the key changed since. */
     verified?: boolean;
@@ -3137,6 +3157,10 @@ export type PushSupport = {
 
 /** One XEP-0439 action a message offers (Message.actions, since 1.1.7): a button that answers the sender, such as a bot's inline keyboard over a gateway; pressed with `message select_action`. Other fields may arrive, as strings. */
 export type QuickAction = {
+    /** Since 1.4.0 (https://ns.another.im/mtproto/1's <webapps/>, docs/protocol/mtproto-1.md "Web apps"): true when the message marks the button as a web app of the sender's; open it with `mtproto webapp_open` `ref` = app_ref. Pressing it with `message select_action` is still allowed, and a gateway then answers with the page's plain url as a line. Absent (false) on a button of ours. Shown only on a message from a bot on a gateway the account is registered with that lists https://ns.another.im/mtproto/1 (judged when the row is read: a row stored before the gateway's features were known shows it once they are). When the gateway's answer comes or changes (the roster arriving after sign-in, a registration mid-session, a gateway leaving the roster), the bot's rows with a mark are told again as message <Edited>. */
+    app?: boolean;
+    /** Since 1.4.0: the sender's opaque token for the web app, at most 2048 characters, given back as `mtproto webapp_open` `ref`. Present with `app`. */
+    app_ref?: string;
     /** The action's id as the sender gave it, what select_action names. */
     id: string;
     /** What the button shows: the sender's label, cleaned of control characters and cut to 64 characters, else the id. */
@@ -3145,6 +3169,10 @@ export type QuickAction = {
 
 /** One XEP-0439 response a message offers (Message.responses, since 1.1.7): a canned reply, such as a bot's reply keyboard over a gateway. Choosing one is an ordinary `message send` of its value; it limits nothing the user may type. Other fields may arrive, as strings. */
 export type QuickResponse = {
+    /** Since 1.4.0 (https://ns.another.im/mtproto/1's <webapps/>, docs/protocol/mtproto-1.md "Web apps"): true when the message marks the reply as opening a web app of the sender's (`mtproto webapp_open` `ref` = app_ref); choosing it with `message send` of its value is still allowed. Absent (false) on a reply of ours. Shown only on a message from a bot on a gateway the account is registered with that lists https://ns.another.im/mtproto/1 (judged when the row is read: a row stored before the gateway's features were known shows it once they are). When the gateway's answer comes or changes (the roster arriving after sign-in, a registration mid-session, a gateway leaving the roster), the bot's rows with a mark are told again as message <Edited>. */
+    app?: boolean;
+    /** Since 1.4.0: the sender's opaque token for the web app, given back as `mtproto webapp_open` `ref`. Present with `app`. */
+    app_ref?: string;
     /** What the choice shows: the sender's label, cleaned of control characters and cut to 64 characters, else the value. */
     label: string;
     /** The text to send as the reply's body, exactly as given. */
@@ -3179,16 +3207,6 @@ export type SasEmoji = {
     emoji: string;
     /** Its name in the spec's table. */
     name: string;
-};
-
-/** Whether a chat's messages can be scheduled (schedule supported). */
-export type ScheduleSupport = {
-    /** The latest time the scheduler takes, microseconds since the epoch; 0 when not supported. */
-    max_at: TimestampUs;
-    /** "" when supported; else `secret`, `pm`, `not_subscribed`, `unsupported`, `offline`, or since 1.2.12 `matrix` (an encrypted Matrix chat: its Megolm events are made at the send). */
-    reason: string;
-    /** Whether `at` may be given for the chat. */
-    supported: boolean;
 };
 
 /** One page of `message search`. Other fields may arrive, as strings. */
@@ -3343,6 +3361,14 @@ export type SharedBlob = {
     hash: string;
     /** `image/png`, `image/jpeg`, `image/webp`, `image/gif` or `application/octet-stream`. */
     type?: string;
+};
+
+/** What `shared fetch` settled (since 1.4.0). */
+export type SharedFetch = {
+    /** The hashes whose bytes are held now (`shared blob`). */
+    fetched: string[];
+    /** The hashes that could not be had: named by no item of ours, not on the server, or bytes not matching their hash. */
+    missing: string[];
 };
 
 /** Since 1.3.0-rc8. One item a JID shares (module `shared`, docs/protocol/sync-0.md section 5): a host's value under a key, readable by the audience it was published to. Other fields may arrive, as strings. */
@@ -3584,9 +3610,9 @@ export type SyncStatus = {
     bytes: number;
     /** Entries held, tombstones included. */
     entries: number;
-    /** The account's limit of bytes (1 MiB). */
+    /** The account's limit of bytes (4 MiB since 1.4.0; 1 MiB before). */
     max_bytes?: number;
-    /** The account's limit of entries (4096). */
+    /** The account's limit of entries (16384 since 1.4.0; 4096 before). */
     max_entries?: number;
     /** Buckets changed here and not yet on the server. */
     pending?: number;
@@ -3866,7 +3892,7 @@ export type VcardProfile = {
     urls?: string[];
 };
 
-/** Since 1.3.11. One interactive verification of another device of the account (module `verify`, https://ns.another.im/verify/0, docs/protocol/verify-0.md), as `verify sessions` and `verify <Session>` carry it. It never carries a nonce or the code's secret outside `uri`. */
+/** Since 1.4.0. One interactive verification of another device of the account (module `verify`, https://ns.another.im/verify/0, docs/protocol/verify-0.md), as `verify sessions` and `verify <Session>` carry it. It never carries a nonce or the code's secret outside `uri`. */
 export type VerifySession = {
     /** Who ended it: `self` (this device), `peer` (the other one) or "" while it runs or when it ended done. */
     by: string;
@@ -3902,6 +3928,58 @@ export type VerifySession = {
     state: string;
     /** The code this device shows for the other to scan (`xmpp:ACCOUNT?omemo-sid-OWN=FP;verify=SID;vsec=SECRET`), "" when none. It holds a one-time secret: a host must not log it. */
     uri: string;
+};
+
+/** A XEP-0491 WebXDC app instance as `webxdc describe` reads it (since 1.4.0): its .xdc's name, icon and files, and what the host's webxdc.js hands the app. */
+export type WebxdcApp = {
+    /** The instance. */
+    app_id: string;
+    /** The document's title the instance's updates last gave, '' when none. */
+    document: string;
+    /** The archive's files (directories left out), in its order; `webxdc file` reads one. */
+    files: WebxdcFile[];
+    /** The app's icon: icon.png, icon.jpg or icon.webp at the archive's root, the first of them there, at most 1 MiB; empty when none. */
+    icon: Base64;
+    /** The icon's media type (image/png, image/jpeg, image/webp), '' when none. */
+    icon_mime: string;
+    /** The serial of the instance's last update, 0 when none. */
+    max_serial: number;
+    /** The app's name: manifest.toml's `name`, else the file's name without .xdc; control characters dropped, at most 64 characters. */
+    name: string;
+    /** webxdc's selfAddr, as Cheogram gives it: in a room our occupant id (XEP-0421), else xmpp:room/nick; elsewhere xmpp: and our bare JID. */
+    self_addr: string;
+    /** webxdc's selfName: our nick in a room, else our nick (PEP, else vCard), else our JID's local part. */
+    self_name: string;
+    /** The archive's size in bytes. */
+    size: number;
+    /** manifest.toml's `source_code_url` when it is an http(s) URL, else ''. */
+    source_code_url: string;
+    /** The summary the instance's updates last gave, '' when none. */
+    summary: string;
+};
+
+/** A .xdc as `webxdc inspect` reads it outside any chat (since 1.4.0): the WebxdcApp fields that are the archive's own. */
+export type WebxdcArchive = {
+    /** The archive's files, as WebxdcApp.files. */
+    files: WebxdcFile[];
+    /** The icon, as WebxdcApp.icon. */
+    icon: Base64;
+    /** The icon's media type, '' when none. */
+    icon_mime: string;
+    /** The name, as WebxdcApp.name (the path's file name when no manifest names it; '' for data with no manifest name). */
+    name: string;
+    /** The archive's size in bytes. */
+    size: number;
+    /** As WebxdcApp.source_code_url. */
+    source_code_url: string;
+};
+
+/** One file of a .xdc archive (since 1.4.0). */
+export type WebxdcFile = {
+    /** Its path in the archive, `/`-separated, never absolute or with `..`. */
+    name: string;
+    /** Its size inflated, in bytes. */
+    size: number;
 };
 
 /** One state update of a XEP-0491 WebXDC app instance (module `webxdc`, since 1.2.0), as the webxdc_update table keeps it. Other fields may arrive, as strings. */
@@ -5373,6 +5451,8 @@ export type FileUntrustSenderArgs = {
 export type FileUploadArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.4.0. The file's bytes, from a host that keeps them itself (the browser build, which has no host paths), instead of `path`: staged under the cache directory and deleted when the upload ends, at most 64 MiB (else it fails `data too large (N > MAX)`). Name it with `name` (else upload.bin). Uploaded as a path's would be: with `encrypt` 1 the answer is the aesgcm:// url, and nothing is sent to anyone. */
+    data?: Base64;
     /** Whether to encrypt (0 or 1). */
     encrypt: boolean | 0 | 1;
     /** Since 1.3.0-rc6. With `encrypt` 1, how much of the file's name and type the slot hides: `1` both (a random name with no extension, application/octet-stream), `name` the name alone (the random name keeps the file's extension, the slot its type), `0` nothing. Absent: `1`. `message` passes `1` for a message of OMEMO 2 alone, `name` for one a device reads under OMEMO 0.3 (whose readers have only the url), `0` for a file encrypted only by `file_never_plain`, whose message goes in the clear. */
@@ -5381,8 +5461,8 @@ export type FileUploadArgs = {
     id: string;
     /** Since 1.2.14. The name the slot is asked for, so the one the url ends in: the user's, kept in any script (control and bidi characters, anything up to a path separator and leading dots taken out, cut to 240 bytes of UTF-8 keeping the extension). Empty or absent: the path's own name. Since 1.3.0-rc6 a file uploaded encrypted (`encrypt` 1) does not ask for its name: its slot names 16 random hex digits, with no extension and application/octet-stream (`hide` 1), or with the file's extension and type (`hide` `name`). */
     name?: string;
-    /** A file path on the host running Tacky. */
-    path: string;
+    /** A file path on the host running Tacky; one of `path` and `data` is required. */
+    path?: string;
     /** Since 1.2.11. The chat the file is for. When it is a user or a room behind a gateway the account is registered with (the gateway's domain a roster item at subscription to or both, whose disco#info names an identity of category gateway) and its own bare JID (a room's JID for a room or its occupant) lists urn:xmpp:http:upload:0 in its disco#info, the slot is asked of that JID, its max-file-size the limit; the gateway's domain is asked only whether it is a gateway, never for uploads (a gateway advertises uploads on its users' and rooms' JIDs only, so generic clients never take it for the server's upload service) (a file over it fails `file exceeds gateway limit (SIZE > MAX)`), and the file goes up in the clear whatever `encrypt` says: the gateway is the recipient's side and nothing of the file is stored on the account's server. A gateway that gives no slot leaves the file to the account's own service, encrypted as `encrypt` says, except for its XEP-0363 <file-too-large/>, which fails the upload `file exceeds gateway limit` (with ` (SIZE > MAX)` when it names its limit): the file would bounce at the gateway. A PUT to the gateway's slot that fails is tried once more through the account's own service, encrypted as `encrypt` says. Since 1.2.14 the PUT to a gateway's slot is public-only (https, no address of this device or a private network) unless its host is the account's server's; with the host's transfer backend, which cannot keep that, a slot on a host of neither the gateway's domain (below it, or the domain above it) nor the server's goes to the account's own service instead. Empty or absent: the account's own service. */
     peer?: Jid;
 };
@@ -6463,13 +6543,11 @@ export type MessageSendArgs = {
     acc: Jid;
     /** Since 1.3.0 (XEP-0439 Quick Responses). Buttons to offer the reader, {id label} each (the label defaults to the id): at most 64, an id of 1 to 256 characters and a label of 1 to 64 after cleaning, neither with a control or bidi-override character, no two ids or labels alike; keep ids apart across messages (XEP-0439 §5), since a press names the action alone. Written as <action id label/> beside the body and as a line of labels after the responses' one, as `responses` are, with the same refusals and fallback. Our row keeps them as `actions`; a peer's press is told as message <ActionSelected>. */
     actions?: QuickAction[];
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
-    at?: TimestampUs;
     /** The message text. */
     body: string;
     /** The chat's JID. */
     chat: Jid;
-    /** Since 1.1.6 (XEP-0511, module `linkmeta`). Default true: with the setting `link_previews` `always`, a preview of the body's first https link is attached (from `linkmeta preview`'s cache, else fetched now; the row is stored and drawn at once, and the stanza goes once the preview is there or after 5 s without it; a scheduled send or a reply takes only a cached one). False: no preview, as when the composer's preview was removed. Ignored under any other setting. */
+    /** Since 1.1.6 (XEP-0511, module `linkmeta`). Default true: with the setting `link_previews` `always`, a preview of the body's first https link is attached (from `linkmeta preview`'s cache, else fetched now; the row is stored and drawn at once, and the stanza goes once the preview is there or after 5 s without it; a reply takes only a cached one). False: no preview, as when the composer's preview was removed. Ignored under any other setting. */
     link_preview?: boolean | 0 | 1;
     /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/> (0.1.0's, and since 1.3.0 beside it 0.1.1's #occupant in a <markup/> span where an occupant id is known): by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
     mentions?: Mention[];
@@ -6492,8 +6570,6 @@ export type MessageSendArgs = {
 export type MessageSendAlbumArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. Into an OMEMO chat, where an album goes as its files one by one and the caption after them, each is scheduled so (the caption a second later); the answer is then the last file's key. Since 1.1.5 a scheduled album in the clear keeps the one-message form of before (the caption and the urls as its body), which is still read. */
-    at?: TimestampUs;
     /** The words sent with the files, as the caption message (see send_file's caption); may be empty. */
     caption?: string;
     /** The chat's JID. */
@@ -6541,8 +6617,6 @@ export type MessageSendFileArgs = {
     acc: Jid;
     /** Since 1.3.0. Send the file as an animation (https://ns.another.im/animation/0, docs/protocol/animation-0.md): a short clip drawn playing, muted and looping, with no controls. The share's XEP-0446 <file/> (and its XEP-0385 one) carries <animation xmlns='https://ns.another.im/animation/0'/>, in the clear or inside the OMEMO envelope as the share goes, and our row's attachment is `kind` `animation`. The file goes as it is, never converted: its media type must be image/gif, video/webm or video/mp4 (the path's extension, else `mime`, else the name's or the url's); anything else, or `kind` voice or video_note beside it, is refused with an error in words and nothing is stored or sent. An MTProto secret chat sends it as Telegram's animated document; an encrypted Matrix chat and a mail chat take it as the plain video or picture file it is (the hint is XMPP's). A legacy OMEMO (0.3) share carries it only beside the ciphertext, with the rest of its metadata, when `legacy_file_metadata` is 1. */
     animation?: boolean | 0 | 1;
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
-    at?: TimestampUs;
     /** Since 1.1.5. Words shown under the file: sent after the file's message as a message of their own with <attach-to/> naming it (XEP-0367) and the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, as anotherim-desktop sends a caption; in a room after the file's reflection, naming its stanza-id. The caption's row is folded into the file's (Message.caption_ts) and a client without XEP-0367 shows a file and a text. Empty: no caption. */
     caption?: string;
     /** The chat's JID. */
@@ -6666,8 +6740,6 @@ export type MessageUploadFileArgs = {
 export type MessageUploadSlotArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.2.11. The file is for a scheduled send (`send_file` with `url` and `at`): its slot is never the chat's gateway's, which would have to keep the file until it goes; the account's own service, encrypted as the chat's rules say. Absent or 0: an ordinary send. */
-    at?: TimestampUs;
     /** The chat's JID. */
     chat: Jid;
     /** The MIME type. */
@@ -7005,6 +7077,46 @@ export type MtprotoVerifyArgs = {
     chat: Jid;
     /** 1 when the key was compared and matched, 0 to take it back. */
     verified: boolean | 0 | 1;
+};
+
+export type MtprotoWebappKeepArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact: the chat's bare JID (a bot behind a gateway). A room, a room occupant, a JID with a resource and our own are refused, nothing sent. */
+    jid: Jid;
+    /** MtprotoWebApp.session of the open page. */
+    session: string;
+};
+
+export type MtprotoWebappListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact: the chat's bare JID (a bot behind a gateway). A room, a room occupant, a JID with a resource and our own are refused, nothing sent. */
+    jid: Jid;
+};
+
+export type MtprotoWebappOpenArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact: the chat's bare JID (a bot behind a gateway). A room, a room occupant, a JID with a resource and our own are refused, nothing sent. */
+    jid: Jid;
+    /** `menu` or `main`, for the contact's own app (MtprotoWebAppOffer.kind). */
+    kind?: string;
+    /** The button's app_ref. */
+    ref?: string;
+    /** The host's colours as a JSON object (text, at most 4096 bytes), passed to the contact for the page; the keys are the bridge's (for instance bg_color, text_color). */
+    theme?: string;
+};
+
+export type MtprotoWebappSendDataArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The page's data, 1 to 4096 bytes of UTF-8. */
+    data: string;
+    /** The contact: the chat's bare JID (a bot behind a gateway). A room, a room occupant, a JID with a resource and our own are refused, nothing sent. */
+    jid: Jid;
+    /** MtprotoWebApp.session of the open page. */
+    session: string;
 };
 
 export type MucAcceptInviteArgs = {
@@ -8345,7 +8457,7 @@ export type OtrSmpStartArgs = {
 export type OtrStartArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The contact: a full JID names the device; a bare JID lets tacky pick the most available online resource (show, then priority), since 1.2.0 among those whose caps carry urn:xmpp:otr:0 (since 1.3.11) or https://ns.another.im/otr/0 when any does (ChatEntry.otr_capable). */
+    /** The contact: a full JID names the device; a bare JID lets tacky pick the most available online resource (show, then priority), since 1.2.0 among those whose caps carry urn:xmpp:otr:0 (since 1.4.0; https://ns.another.im/otr/0 before) when any does (ChatEntry.otr_capable). */
     jid: Jid;
 };
 
@@ -8898,51 +9010,6 @@ export type RosterUnsubscribeArgs = {
     jid: Jid;
 };
 
-export type ScheduleCancelArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
-    chat: Jid;
-    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
-    timestamp: TimestampUs;
-};
-
-export type ScheduleEditArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The new time, microseconds since the epoch. */
-    at?: TimestampUs;
-    /** The new text. */
-    body?: string;
-    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
-    chat: Jid;
-    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
-    timestamp: TimestampUs;
-};
-
-export type ScheduleListArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** One chat's only. */
-    chat?: Jid;
-};
-
-export type ScheduleSendNowArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
-    chat: Jid;
-    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
-    timestamp: TimestampUs;
-};
-
-export type ScheduleSupportedArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
-    chat: Jid;
-};
-
 export type SearchFormArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -9053,6 +9120,13 @@ export type SharedBlobArgs = {
     acc: Jid;
     /** The SHA-256, from SharedItem.blobs. */
     hash: string;
+};
+
+export type SharedFetchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The blobs' SHA-256, lower-case hex, at most 64. */
+    hashes: string[];
 };
 
 export type SharedGetArgs = {
@@ -9305,8 +9379,6 @@ export type StickersRemovePackArgs = {
 export type StickersSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
-    at?: TimestampUs;
     /** The chat, as `message send` names it: a bare JID, or room@service?join for a room. */
     jid: Jid;
     /** The pack's id (StickerPack.id). */
@@ -9705,6 +9777,43 @@ export type VideoGetPreferredCameraArgs = Record<string, never>;
 export type VideoSetPreferredCameraArgs = {
     /** The camera id; empty for the backend's pick. */
     id: string;
+};
+
+export type WebxdcDescribeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The instance. */
+    app_id: string;
+    /** The .xdc's bytes, from a host that keeps them itself (the browser build): read instead of the widget's file and kept for `file`. */
+    data?: Base64;
+    /** The chat, as send_app takes it. */
+    jid: Jid;
+    /** The .xdc on disk, read instead of the widget's file. */
+    path?: string;
+};
+
+export type WebxdcFileArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The instance. */
+    app_id: string;
+    /** The .xdc's bytes, from a host that keeps them itself (the browser build): read instead of the widget's file and kept for `file`. */
+    data?: Base64;
+    /** The chat, as send_app takes it. */
+    jid: Jid;
+    /** The file's name in the archive (WebxdcFile.name); one leading / is dropped. */
+    name: string;
+    /** The .xdc on disk, read instead of the widget's file. */
+    path?: string;
+};
+
+export type WebxdcInspectArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The .xdc's bytes (the browser build, which has no host paths). */
+    data?: Base64;
+    /** The .xdc on disk; one of path and data is required. */
+    path?: string;
 };
 
 export type WebxdcSendAppArgs = {
@@ -10962,7 +11071,7 @@ export type HistoryReceivedEvent = {
     jid?: Jid;
 };
 
-/** On the device that asks: a verified device of the account, on a version before 1.3.11, has not been allowed to answer yet; its user is being asked there. Once per device in a session; <Received> or <Progress> follows the yes. A device of 1.3.11 or later never waits for this. */
+/** On the device that asks: a verified device of the account, on a version before 1.4.0, has not been allowed to answer yet; its user is being asked there. Once per device in a session; <Received> or <Progress> follows the yes. A device of 1.4.0 or later never waits for this. */
 export type HistoryWaitingEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12347,16 +12456,6 @@ export type RosterSubscribeEvent = {
     type?: string;
 };
 
-/** A chat's scheduled messages changed (one added, changed, failed, cancelled, sent; here or on another device, or by the scheduler): read schedule list for it again. */
-export type ScheduleChangedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The chat whose list changed. */
-    chat: Jid;
-    /** How many scheduled messages the chat has now (its chip's number). */
-    count: number;
-};
-
 /** The domain's services were found. */
 export type SearchServicesEvent = {
     /** The account the event is about. */
@@ -12556,7 +12655,7 @@ export type SyncChangedEvent = {
     value?: string;
 };
 
-/** The store could not be published: `reason` is `no_pep` (the server keeps nothing private), `full` (a merge from another device would pass a limit: the newest entries kept) or the error condition of a refused publish. The entries stay here and go up again at the next change or connect; a refusal that may pass (a wait condition, a timeout, an internal error) is also tried again after 5 s, the wait doubling up to 10 minutes. */
+/** The store could not be published: `reason` is `no_pep` (the server keeps nothing private), `full` (a merge from another device would pass a limit: the newest entries kept) or the error condition of a refused publish. The entries stay here and go up again at the next change or connect; a refusal that may pass (a wait condition, a timeout, an internal error) is also tried again after 5 s, the wait doubling up to 10 minutes. `resource-constraint` is the server's quota of what the account keeps in PEP (show "Storage full"); it is tried again as a wait condition. A write over the store's own limits fails at once with {TACKY SYNC FULL} instead (`sync set`). */
 export type SyncFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12903,7 +13002,6 @@ export interface TackyEvents {
     'pubsub.Notification': PubsubNotificationEvent;
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
-    'schedule.Changed': ScheduleChangedEvent;
     'search.Services': SearchServicesEvent;
     'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
@@ -13007,7 +13105,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'ignore_certificate_errors', args);
     }
 
-    /** Import a Conversations backup (.ceb, written by Android's Conversations or a fork that keeps its format: Monocles, Cheogram, blabber.im; file versions 1 and 2): the account, made when it is not here with the backup's password; its chats' messages (text, and files by their URL, never the file itself), added beside what the account holds and never twice; and its OMEMO 0.3 device, the same device id and identity with its signed and one-time pre-keys, its sessions and its peers' keys with the trust the user gave them (since 1.3.11 a device of the account's own that the backup marks TRUSTED comes in undecided: Conversations' blind trust writes TRUSTED too, and here an own device is trusted only through a comparison; VERIFIED, a compared key, stays trusted), so the device goes on here and the sessions peers hold keep working. The backup is checked whole before anything changes. The account is taken off the network while its store is written and, with `enable` (the default), enabled after: the first connect publishes the device's bundle and device list. Conversations must not go on using the account on the old device: two devices with one id overwrite each other's bundle. Since 1.3.6 the reply comes when the import is over, which for years of history is minutes, not seconds: a host waits for it without a timeout of its own (anotherim-js lists it among its untimed requests). Meanwhile the import yields to the event loop between slices of rows, so the account's connections and the host's other requests are answered, and <ConversationsImportProgress> tells where it is. One import at a time: another asked meanwhile is refused (BUSY). An import that fails part of the way leaves the account's OMEMO rows as they were (they are written in one commit, just before the messages) and the messages stored so far in place, the account enabled again if it was; importing the same file again adds the rest, nothing twice. Errors (errorcode {TACKY CEB <NAME>}): BUSY, PASSWORD (the password does not open the file, or the file was altered: AES-GCM's tag does not verify), VERSION (a version this does not read), TRUNCATED, FORMAT, TOO_LARGE (256 MiB a file, 512 MiB inflated), ACCOUNT (the account row does not match the header or the password), OMEMO (key material that does not hold together), OMEMO_CONFLICT, IO. Not imported: the roster (not in the backup; the server's comes at the first connect), bookmarks (the server's), reactions, corrections' history, receipts beyond read state, calls, files' bytes, a session's skipped message keys and its older receiving chains (a message of an older ratchet chain still on its way when the backup was made does not open), trust of a peer key no session names, and a one-time pre-key whose id is also a signed pre-key's. */
+    /** Import a Conversations backup (.ceb, written by Android's Conversations or a fork that keeps its format: Monocles, Cheogram, blabber.im; file versions 1 and 2): the account, made when it is not here with the backup's password; its chats' messages (text, and files by their URL, never the file itself), added beside what the account holds and never twice; and its OMEMO 0.3 device, the same device id and identity with its signed and one-time pre-keys, its sessions and its peers' keys with the trust the user gave them (since 1.4.0 a device of the account's own that the backup marks TRUSTED comes in undecided: Conversations' blind trust writes TRUSTED too, and here an own device is trusted only through a comparison; VERIFIED, a compared key, stays trusted), so the device goes on here and the sessions peers hold keep working. The backup is checked whole before anything changes. The account is taken off the network while its store is written and, with `enable` (the default), enabled after: the first connect publishes the device's bundle and device list. Conversations must not go on using the account on the old device: two devices with one id overwrite each other's bundle. Since 1.3.6 the reply comes when the import is over, which for years of history is minutes, not seconds: a host waits for it without a timeout of its own (anotherim-js lists it among its untimed requests). Meanwhile the import yields to the event loop between slices of rows, so the account's connections and the host's other requests are answered, and <ConversationsImportProgress> tells where it is. One import at a time: another asked meanwhile is refused (BUSY). An import that fails part of the way leaves the account's OMEMO rows as they were (they are written in one commit, just before the messages) and the messages stored so far in place, the account enabled again if it was; importing the same file again adds the rest, nothing twice. Errors (errorcode {TACKY CEB <NAME>}): BUSY, PASSWORD (the password does not open the file, or the file was altered: AES-GCM's tag does not verify), VERSION (a version this does not read), TRUNCATED, FORMAT, TOO_LARGE (256 MiB a file, 512 MiB inflated), ACCOUNT (the account row does not match the header or the password), OMEMO (key material that does not hold together), OMEMO_CONFLICT, IO. Not imported: the roster (not in the backup; the server's comes at the first connect), bookmarks (the server's), reactions, corrections' history, receipts beyond read state, calls, files' bytes, a session's skipped message keys and its older receiving chains (a message of an older ratchet chain still on its way when the backup was made does not open), trust of a peer key no session names, and a one-time pre-key whose id is also a signed pre-key's. */
     import_conversations_backup<T = ConversationsImport>(args: AccountImportConversationsBackupArgs): Promise<T> {
         return this.#backend.request<T>('account', 'import_conversations_backup', args);
     }
@@ -13022,7 +13120,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'invalidate_fast_token', args);
     }
 
-    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (module `history`; since 1.3.11 with no further question), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
+    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). Since 1.3.0-rc9 a verified device may also be handed the account's encrypted history (module `history`; since 1.4.0 with no further question), so a link gives away the past as well as what comes: a host should ask for the device's own unlock (biometry, PIN, passphrase) before it shows one. */
     link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'link_device', args);
     }
@@ -13360,12 +13458,12 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'request', args);
     }
 
-    /** Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. A room listed in the chat list with no bookmark (since 1.3.0-rc7) keeps its groups in the account's private list instead: sealed on our own node https://ns.another.im/folders/0, every device of the account reading it (folders-0 section 3); its ChatEntry.groups carries them. Fails on a room neither bookmarked nor listed (none is made for it). Groups already as asked send nothing. */
+    /** Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. A room listed in the chat list with no bookmark (since 1.3.0-rc7) keeps its groups in the account's private list instead: since 1.4.0 the sync store's entry folders/<room>, every device of the account reading it (folders-0 section 3; before, sealed on our own node https://ns.another.im/folders/0); its ChatEntry.groups carries them. Fails on a room neither bookmarked nor listed (none is made for it). Groups already as asked send nothing. */
     set_groups<T = string>(args: BookmarksSetGroupsArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'set_groups', args);
     }
 
-    /** Name the channels of a MUX room the chat list shows as rows of their own, in the room's (its lobby's) XEP-0402 bookmark: <channels xmlns='https://ns.another.im/chatlist-channels/0'> with a <channel jid/> each in its extensions, replaced whole (every other extension kept) and republished, so every device of the account lists the same ones; Bookmark.listed carries it. Fails on a room with no bookmark (none is made for it) and on a JID with no local part. A list already as asked sends nothing. The channels are not joined or left by it. */
+    /** Name the channels of a MUX room the chat list shows as rows of their own, for the room's (its lobby's) XEP-0402 bookmark: since 1.4.0 the sync store's entry channels/<room> (docs/protocol/sync-0.md section 7.4), replaced whole, so every device of the account lists the same ones; the bookmark is not rewritten, and a <channels xmlns='https://ns.another.im/chatlist-channels/0'> earlier releases put in its extensions stays there, no longer read once this device moved it into the store. Bookmark.listed carries it. Fails on a room with no bookmark (none is made for it) and on a JID with no local part. A list already as asked sends nothing. The channels are not joined or left by it. */
     set_listed<T = string>(args: BookmarksSetListedArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'set_listed', args);
     }
@@ -13586,17 +13684,17 @@ export class ChatlistWire {
         return this.#backend.request<T>('chatlist', 'get', args);
     }
 
-    /** Mark a chat unread, or take the mark away: its row is re-emitted with `marked_unread`, and `unread` keeps the real count. The mark goes by itself when the chat is read on this device (`message mark_own_read`, `chats view` of the chat on screen, whether or not the read point moves) and when our read point moves past the moment it was made (a message of ours, or a XEP-0490 read point or displayed marker from another device of ours read after it); a new message from someone else leaves it. The marks are the account's and synced to its other devices through the private PEP node https://ns.another.im/chatunread/0, sealed to the account's own devices and signed as the pins are (pte_seal); a newer list from another device replaces them whole, and without an OMEMO identity they stay on this device. A secret chat's mark stays on this device. Marking a marked chat, or unmarking one that is not marked, changes nothing. Fails on a chat the list has no row for (marking only). */
+    /** Mark a chat unread, or take the mark away: its row is re-emitted with `marked_unread`, and `unread` keeps the real count. The mark goes by itself when the chat is read on this device (`message mark_own_read`, `chats view` of the chat on screen, whether or not the read point moves) and when our read point moves past the moment it was made (a message of ours, or a XEP-0490 read point or displayed marker from another device of ours read after it); a new message from someone else leaves it. The marks are the account's and synced to its other devices through the sync store (since 1.4.0; an entry unread/<chat> per mark, a mark taken away a tombstone, so marks changed on two devices at once both hold), and without an OMEMO identity they stay on this device; before, the private PEP node https://ns.another.im/chatunread/0 carried the list whole, and each device moves it into the store once. A secret chat's mark stays on this device. Marking a marked chat, or unmarking one that is not marked, changes nothing. Fails on a chat the list has no row for (marking only). */
     mark_unread<T = string>(args: ChatlistMarkUnreadArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'mark_unread', args);
     }
 
-    /** Move a pinned chat to another place in the pinned run, the chats between shifting by one: a place before the first is the first, any place after the foot the foot. Places count as ChatEntry.pinned does, a chat pinned on another device that has no row here among them. Every pinned row this device has is re-emitted with its place, and the new order is synced as `pin`'s is; a secret chat's pin stays on this device wherever it moves and keeps its place through another device's list, and a move that changes only where a secret chat's pin sits is kept here, not synced. A move to the place the chat has changes nothing. Fails on a chat the list has no row for and on one that is not pinned ("not pinned: J"). Answers the pin list. */
+    /** Move a pinned chat to another place in the pinned run, the chats between shifting by one: a place before the first is the first, any place after the foot the foot. Places count as ChatEntry.pinned does, a chat pinned on another device that has no row here among them. Every row of this device whose place moved is re-emitted with it, and the new order is synced as `pin`'s is, the moved chat's weight alone written while there is room between its new neighbours; a secret chat's pin stays on this device wherever it moves and keeps its place through another device's changes, and a move that changes only where a secret chat's pin sits is kept here, not synced. A move to the place the chat has changes nothing. Fails on a chat the list has no row for and on one that is not pinned ("not pinned: J"). Answers the pin list. */
     move<T = string>(args: ChatlistMoveArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'move', args);
     }
 
-    /** Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node https://ns.another.im/chatpins/0, sealed to the account's own devices and signed as drafts are (pte_seal); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for. */
+    /** Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the sync store (since 1.4.0; an entry chatpin/<chat> {"weight":N} per pinned chat, ascending, so pins made on two devices at once are both kept), and without an OMEMO identity it stays on this device; before, the private PEP node https://ns.another.im/chatpins/0 carried the list whole, and each device moves it into the store once. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for. */
     pin<T = string>(args: ChatlistPinArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'pin', args);
     }
@@ -13612,7 +13710,7 @@ export class ChatlistWire {
     }
 }
 
-/** Per-chat mute policy, pinned messages, drafts and (since 1.3.0) styles, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under https://ns.another.im/sealed/1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear. Also which chats the host has on screen and how far down (show, hide, view, looking): memory-only, so the host hides its chats when the app goes to the background or the screen locks. */
+/** Per-chat mute policy, synced to our other devices (NOTIFY.md §2-§3) through the account's sync store since 1.4.0 (one entry per chat, sealed to our own devices under https://ns.another.im/sealed/1; until 1.3.10 one list on a private PEP node of its own, https://ns.another.im/mute/0, which is now read once to move it); pinned messages, drafts and (since 1.3.0) styles through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed the same way. Without an OMEMO identity drafts and mutes stay on this device and the pins go out in clear. Also which chats the host has on screen and how far down (show, hide, view, looking): memory-only, so the host hides its chats when the app goes to the background or the screen locks. */
 export class ChatsWire {
     readonly #backend: WireBackend;
 
@@ -13917,12 +14015,12 @@ export class FileWire {
         this.#backend.notify('file', 'transfer_progress', args);
     }
 
-    /** Trust a sender for auto-download: "treat as a contact for auto-download". Their files and stickers then come by themselves under the same policies and limits as a mutual contact's (`never` refuses them too; the host and size rules apply). Kept as the bare JID wherever it is known: `jid`, or a room's occupant whose real JID the room shows. A room's occupant whose JID the room hides is kept by the occupant id that room vouches for, and counts in that room alone, under any nick; one in a room that vouches for no occupant ids is refused. Trusting a trusted sender changes nothing (an occupant's newer `nick` is kept). Answers the list. The list, synced to the account's other devices through the private PEP node https://ns.another.im/autofetch-senders/0 (docs/protocol/autofetch-senders-0.md), sealed to the account's own devices and read only when signed by this device or one of ours the user verified (pte_seal); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. At most 500 entries; an occupant id or nick of more than 128 characters is refused or cut. */
+    /** Trust a sender for auto-download: "treat as a contact for auto-download". Their files and stickers then come by themselves under the same policies and limits as a mutual contact's (`never` refuses them too; the host and size rules apply). Kept as the bare JID wherever it is known: `jid`, or a room's occupant whose real JID the room shows. A room's occupant whose JID the room hides is kept by the occupant id that room vouches for, and counts in that room alone, under any nick; one in a room that vouches for no occupant ids is refused. Trusting a trusted sender changes nothing (an occupant's newer `nick` is kept). Answers the list. The list, synced to the account's other devices since 1.4.0 as one entry per sender in the sync store's verified tier (docs/protocol/sync-0.md section 7.4), sealed to the account's own devices and taken only when signed by this device or one of ours the user verified, so two devices trusting different senders both keep them; the list of 1.3.10's node https://ns.another.im/autofetch-senders/0 is read once per device to move it. Without an OMEMO identity it stays on this device. At most 500 entries; an occupant id or nick of more than 128 characters is refused or cut. */
     trust_sender<T = TrustedSender[]>(args: FileTrustSenderArgs): Promise<T> {
         return this.#backend.request<T>('file', 'trust_sender', args);
     }
 
-    /** The senders the user trusts for auto-download, in the order trusted: their files come by themselves as a mutual contact's do (`attachment_autofetch` and `attachment_autofetch_stickers` `contacts`), without their being on the roster. The list, synced to the account's other devices through the private PEP node https://ns.another.im/autofetch-senders/0 (docs/protocol/autofetch-senders-0.md), sealed to the account's own devices and read only when signed by this device or one of ours the user verified (pte_seal); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. */
+    /** The senders the user trusts for auto-download, in the order trusted: their files come by themselves as a mutual contact's do (`attachment_autofetch` and `attachment_autofetch_stickers` `contacts`), without their being on the roster. The list, synced to the account's other devices since 1.4.0 as one entry per sender in the sync store's verified tier (docs/protocol/sync-0.md section 7.4), sealed to the account's own devices and taken only when signed by this device or one of ours the user verified, so two devices trusting different senders both keep them; the list of 1.3.10's node https://ns.another.im/autofetch-senders/0 is read once per device to move it. Without an OMEMO identity it stays on this device. */
     trusted_senders<T = TrustedSender[]>(args: FileTrustedSendersArgs): Promise<T> {
         return this.#backend.request<T>('file', 'trusted_senders', args);
     }
@@ -14115,7 +14213,7 @@ export class GroupcallWire {
     }
 }
 
-/** Since 1.3.0-rc9. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is an own device trusted on both sides, which since 1.3.11 only a comparison makes it (`verify`, a scanned code, a device link's, `account link_device`, or such a verification synced from another device of ours); one trusted before 1.3.11 by a bare tap, blind or not, still counts. The blind-trust setting alone never counts, and a device it alone covers is told nothing. No code is compared and nobody is asked: since 1.3.11 a verified device is answered with no further question (`allow`, `deny` and <Asked> of 1.3.0 to 1.3.10 are removed; a yes or no they kept is deleted). A device on a version before 1.3.11 still asks its user before it answers: <Waiting> says so on the device that asks. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; any other value ("auto", "1") or none leaves them on. */
+/** Since 1.3.0-rc9. The archive of the account's own devices (https://ns.another.im/history/0, docs/protocol/history-0.md): a device asks another device of the account, as the server's archive is asked (a XEP-0313 query, by chat, time and pages, or by message ids), for the end-to-end encrypted messages it cannot read itself (sent before it had a key, or not encrypted to it), and keeps what comes marked as handed over (Message.transferred_from, its sender_fp cleared). It took the place of `historytransfer` and `historyrelay` of the 1.3.0 release candidates. The gate is an own device trusted on both sides, which since 1.4.0 only a comparison makes it (`verify`, a scanned code, a device link's, `account link_device`, or such a verification synced from another device of ours); one trusted before 1.4.0 by a bare tap, blind or not, still counts. The blind-trust setting alone never counts, and a device it alone covers is told nothing. No code is compared and nobody is asked: since 1.4.0 a verified device is answered with no further question (`allow`, `deny` and <Asked> of 1.3.0 to 1.3.10 are removed; a yes or no they kept is deleted). A device on a version before 1.4.0 still asks its user before it answers: <Waiting> says so on the device that asks. The asking is automatic: 3 s after the last catch-up that stored something, at a session's start, when a verified device comes online or is verified, the messages the runs of unreadable messages count are asked for by ids (50 at a time, newest first), and once per verified device its whole history is pulled, the chats with the newest messages first, each from its newest page back (250 messages a page; where it stopped is kept, so it goes on in the next session). Only OMEMO messages are handed over (`encryption` omemo, or mls in a store that has such rows), never a secret chat's (OTR, MTProto). Queries and pages are sealed (https://ns.another.im/sealed/1), a page to a one-time key of its query. A device answers at most 600 queries and 60000 messages an hour per device. The setting `history_sync` "0" turns the asking and the answering off for the account; any other value ("auto", "1") or none leaves them on. */
 export class HistoryWire {
     readonly #backend: WireBackend;
 
@@ -14628,7 +14726,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'p2p_target', args);
     }
 
-    /** Every row of ours whose file is still only on this device -- `uploading`, or `failed` and waiting for retry_upload -- with the local path it is sent from, oldest first. For a host that keeps a copy of each file it sends and bounds those copies by a size: these are the ones it must keep, since without the file there is nothing to retry from. A row whose attachment names no path (a url the host uploaded itself, a direct transfer's) is left out. Since 1.1.4 a scheduled message's files too (schedule list's rows, keyed the same way), while they upload (`uploading`) and after their upload failed (`failed`, uploaded again by schedule send_now or edit), until they are up. */
+    /** Every row of ours whose file is still only on this device -- `uploading`, or `failed` and waiting for retry_upload -- with the local path it is sent from, oldest first. For a host that keeps a copy of each file it sends and bounds those copies by a size: these are the ones it must keep, since without the file there is nothing to retry from. A row whose attachment names no path (a url the host uploaded itself, a direct transfer's) is left out. */
     pending_uploads<T = PendingUpload[]>(args: MessagePendingUploadsArgs): Promise<T> {
         return this.#backend.request<T>('message', 'pending_uploads', args);
     }
@@ -14743,7 +14841,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'upload_file', args);
     }
 
-    /** An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. Since 1.2.11 a chat with no encryption of its own (no OMEMO) whose JID is behind a gateway the account is registered with gets a slot of that JID when it lists XEP-0363 (as `file upload`'s `peer` says), with `encrypt` 0 whatever `file_never_plain` says; a gateway that gives no slot leaves it to the account's own service, unless it refused the file as too large (the error leg, `file exceeds gateway limit`). A scheduled file's (`at`) never goes to the gateway. Since 1.3.0-rc6 the slot of a file to be encrypted (`encrypt` 1) for a chat OMEMO seals names a random name of 16 hex digits: with no extension and the type application/octet-stream under OMEMO 2 alone, with the file's extension and type when a device reads the message under OMEMO 0.3 (`content_type` says which type the PUT states). Since 1.2.14 a gateway's slot whose PUT host is neither the gateway's (its domain, below it, or the domain above it) nor the account's server's is not handed over: the account's own service instead. That is a check of names only, the gateway's DNS saying where they lead; the host's PUT into a gateway's slot should be held to the public internet unless its host is the account's server's. */
+    /** An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. Since 1.2.11 a chat with no encryption of its own (no OMEMO) whose JID is behind a gateway the account is registered with gets a slot of that JID when it lists XEP-0363 (as `file upload`'s `peer` says), with `encrypt` 0 whatever `file_never_plain` says; a gateway that gives no slot leaves it to the account's own service, unless it refused the file as too large (the error leg, `file exceeds gateway limit`). Since 1.3.0-rc6 the slot of a file to be encrypted (`encrypt` 1) for a chat OMEMO seals names a random name of 16 hex digits: with no extension and the type application/octet-stream under OMEMO 2 alone, with the file's extension and type when a device reads the message under OMEMO 0.3 (`content_type` says which type the PUT states). Since 1.2.14 a gateway's slot whose PUT host is neither the gateway's (its domain, below it, or the domain above it) nor the account's server's is not handed over: the account's own service instead. That is a check of names only, the gateway's DNS saying where they lead; the host's PUT into a gateway's slot should be held to the public internet unless its host is the account's server's. */
     upload_slot<T = UploadSlot>(args: MessageUploadSlotArgs): Promise<T> {
         return this.#backend.request<T>('message', 'upload_slot', args);
     }
@@ -14862,7 +14960,7 @@ export class MoodWire {
     }
 }
 
-/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0-rc8; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.4 since 1.3.0-rc8: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module. */
+/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0-rc8; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.4 since 1.3.0-rc8: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module. Since 1.4.0 also a gateway contact's web apps (docs/protocol/mtproto-1.md, "Web apps"): `webapp_list`, `webapp_open`, `webapp_keep`, `webapp_send_data`, and `app`/`app_ref` on a received message's QuickAction and QuickResponse; these four work in every full-tier client, the browser build's and a build without MTProto included. */
 export class MtprotoWire {
     readonly #backend: WireBackend;
 
@@ -14928,6 +15026,26 @@ export class MtprotoWire {
     /** Mark the chat's key verified (or not): the user compared its picture, hex or emoji (`mtproto fingerprint`) with the peer. Kept with the chat on this device; a new chat is unverified and sending is allowed while it is. Emits mtproto <State>. Replies the new value. Errorcode {MTPROTO NO_CHAT} for no chat of this device; {MTPROTO NO_KEY} to verify a chat with no key yet. */
     verify<T = boolean>(args: MtprotoVerifyArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'verify', args);
+    }
+
+    /** Keep an open page's session alive (<webapp-keep/>), every MtprotoWebApp.keep seconds while it is open. `gone` means the session ended: close the page. Since the 1.4.0 audit only for a bot on a gateway the account is registered with (its domain a roster item subscribed to) whose disco#info lists https://ns.another.im/mtproto/1: any other JID is refused with the words `not a web app gateway` before anything is sent to it (the gateway's disco#info asked first when its features are not known yet). */
+    webapp_keep<T = boolean>(args: MtprotoWebappKeepArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'webapp_keep', args);
+    }
+
+    /** Ask the contact which web apps it offers outside its messages (<webapps/>): its menu app and its main app, each at most once. [] when it offers none or answers that it knows no web apps. A gateway without web apps (one older than 1.4.0's) answers so; its contacts' buttons carry no `app` either. Since the 1.4.0 audit only for a bot on a gateway the account is registered with (its domain a roster item subscribed to) whose disco#info lists https://ns.another.im/mtproto/1: any other JID is refused with the words `not a web app gateway` before anything is sent to it (the gateway's disco#info asked first when its features are not known yet). */
+    webapp_list<T = MtprotoWebAppOffer[]>(args: MtprotoWebappListArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'webapp_list', args);
+    }
+
+    /** Ask the contact for a web app's page (<webapp-open/>): the app of a button (`ref`, a received message's QuickAction.app_ref or QuickResponse.app_ref) or the contact's own (`kind` menu or main); exactly one of the two. The answer is checked (an https url, a session, keep 0..3600 seconds). A ref no received message of the chat offers, or one a message that came encrypted offered, is refused, nothing sent. Only on the user's press: the contact's site learns the user's address and its login data. Errors, by their words: `gone` (the button or session is no longer valid: close the page), `not acceptable`, `unsupported` (no web apps there), `refused: CONDITION`, `timed out`, `failed: CONDITION`, `bad answer: WHY` (`bad answer: not https`). Requests go only to the contact's bare JID: a room, an occupant, a secret chat's JID and our own are refused. The url is a bearer secret: answered to the host alone, never logged, stored or put in an event, blanked in the XML console. Unlike the secret chats, available in every full-tier client, the browser build's and a build without MTProto included (a Tcl part of its own, modules/mtprotoapps.tcl). Since the 1.4.0 audit only for a bot on a gateway the account is registered with (its domain a roster item subscribed to) whose disco#info lists https://ns.another.im/mtproto/1: any other JID is refused with the words `not a web app gateway` before anything is sent to it (the gateway's disco#info asked first when its features are not known yet). */
+    webapp_open<T = MtprotoWebApp>(args: MtprotoWebappOpenArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'webapp_open', args);
+    }
+
+    /** Send the data a page hands back (<webapp-data/>), for an app whose MtprotoWebApp.data is true; the host closes the page after it. 1 to 4096 bytes of text. Since the 1.4.0 audit only for a bot on a gateway the account is registered with (its domain a roster item subscribed to) whose disco#info lists https://ns.another.im/mtproto/1: any other JID is refused with the words `not a web app gateway` before anything is sent to it (the gateway's disco#info asked first when its features are not known yet). */
+    webapp_send_data<T = boolean>(args: MtprotoWebappSendDataArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'webapp_send_data', args);
     }
 }
 
@@ -15513,7 +15631,7 @@ export class OmemoWire {
         this.#backend = backend;
     }
 
-    /** Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device). Since 1.3.11 a device of the account's own is refused with {OMEMO OWN_VERIFY} (the message starts with OWN_VERIFY: and names `verify start`): `verify start` on it pins the new key itself and verifies it; an own device whose new key another of ours accepted starts over undecided here. Since 1.0.0-beta4 the acceptance goes to the account's other devices (pte_seal), which accept the same key when they see the device claim it. */
+    /** Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device). Since 1.4.0 a device of the account's own is refused with {OMEMO OWN_VERIFY} (the message starts with OWN_VERIFY: and names `verify start`): `verify start` on it pins the new key itself and verifies it; an own device whose new key another of ours accepted starts over undecided here. Since 1.0.0-beta4 the acceptance goes to the account's other devices (since 1.4.0 as an omemo-trust entry of the sync store's verified tier; before, pte_seal's https://ns.another.im/omemo-trust/0), which accept the same key when they see the device claim it. */
     accept_identity<T = string>(args: OmemoAcceptIdentityArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'accept_identity', args);
     }
@@ -15593,7 +15711,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'prepare_chat', args);
     }
 
-    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. Since 1.2.0, a pull while the session's read of the account's trust list (https://ns.another.im/omemo-trust/0) is still out -- at a start, from the account's `connected` -- is answered once that read is in, or after 20 seconds at most, so a device our other device decided about while this one was away is not told; one while no session is up or coming up, or once the read is in, is answered at once. */
+    /** Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not. Since 1.2.0, a pull while the session's read of the account's trust decisions (since 1.4.0 the sync store's verified tier, and on a device that has not moved them yet the old node https://ns.another.im/omemo-trust/0 after it; before, that node) is still out -- at a start, from the account's `connected` -- is answered once that read is in, or after 20 seconds at most, so a device our other device decided about while this one was away is not told; one while no session is up or coming up, or once the read is in, is answered at once. */
     pull<T = string>(args: OmemoPullArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'pull', args);
     }
@@ -15633,7 +15751,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_mode', args);
     }
 
-    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". A device listed whose key is not in yet cannot be trusted, blind or not ({OMEMO TRUST_NO_KEY}): the key would be one the user was never shown; untrusted is kept for it (OmemoTrust's pending) and becomes its trust when the key comes, and undecided takes that back. Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. Since 1.2.5 a blind trust of a device that was verified (Verified moved to the prompt's "Accepted") goes too, as the verification taken back: on the other devices a device they trust stays trusted but is no longer verified (OmemoTrust's verified false, <TrustList>), one they do not trust becomes undecided, never trusted; and a decision equal to the one last synced goes again when the device's trust moved since, so Verified, Accepted, Verified reaches the other devices at every step. After 1.3.10 any other blind trust goes too, as `blind`: on the other devices the device becomes trusted but not verified once each has pinned that key itself; one verified there stays verified, and the newer of a blind trust and a refusal wins. Blind trust the omemo.blind_trust setting gives on its own is not a decision and does not go. Since 1.3.11 a device of the account's own is never trusted this way: state trusted, with blind 1 or without, on one is refused with {OMEMO OWN_VERIFY} (the message starts with OWN_VERIFY: and names `verify start`) and nothing changes; an own device becomes trusted only through a comparison (the verify window, `verify scan`, `omemo apply_trust_uri`, a device link). untrusted and undecided stay allowed for it (Decline, a trust taken back). An own device trusted here counts as verified for history/0 and the lists synced between our devices (for own devices trust is verification); one trusted before 1.3.11 by a bare tap, blind or not, keeps counting until its trust is taken back. OmemoTrust's verified still says whether the key was compared. */
+    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". A device listed whose key is not in yet cannot be trusted, blind or not ({OMEMO TRUST_NO_KEY}): the key would be one the user was never shown; untrusted is kept for it (OmemoTrust's pending) and becomes its trust when the key comes, and undecided takes that back. Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. Since 1.2.5 a blind trust of a device that was verified (Verified moved to the prompt's "Accepted") goes too, as the verification taken back: on the other devices a device they trust stays trusted but is no longer verified (OmemoTrust's verified false, <TrustList>), one they do not trust becomes undecided, never trusted; and a decision equal to the one last synced goes again when the device's trust moved since, so Verified, Accepted, Verified reaches the other devices at every step. After 1.3.10 any other blind trust goes too, as `blind`: on the other devices the device becomes trusted but not verified once each has pinned that key itself; one verified there stays verified, and the newer of a blind trust and a refusal wins. Blind trust the omemo.blind_trust setting gives on its own is not a decision and does not go. Since 1.4.0 a device of the account's own is never trusted this way: state trusted, with blind 1 or without, on one is refused with {OMEMO OWN_VERIFY} (the message starts with OWN_VERIFY: and names `verify start`) and nothing changes; an own device becomes trusted only through a comparison (the verify window, `verify scan`, `omemo apply_trust_uri`, a device link). untrusted and undecided stay allowed for it (Decline, a trust taken back). An own device trusted here counts as verified for history/0 and the lists synced between our devices (for own devices trust is verification); one trusted before 1.4.0 by a bare tap, blind or not, keeps counting until its trust is taken back. OmemoTrust's verified still says whether the key was compared. */
     trust<T = string>(args: OmemoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust', args);
     }
@@ -15659,7 +15777,7 @@ export class OmemoWire {
     }
 }
 
-/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints, the XEP-0280 <private/> and (since 1.2.0) https://ns.another.im/push-hint/0's <no-push kind='otr'/>, never OMEMO-wrapped, so neither the server's archive nor a carbon to our other devices keeps it and no push tells of it; no receipt, marker, chat state or XEP-0490 read point is sent for it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid (a correction's or retraction's target rides inside OTR, a TLV of libtacky's own, never beside the body); what OTR cannot carry (files, albums, locations, reactions, stickers, forwards in or out) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before: turning it to 0 ends every live secret chat session (TLV 1 to an encrypted peer, otr <State> `finished` by us), and while it is 0 a send (its row failed, fail_reason `otr`), correction, retraction, SMP and `otr accept` are refused with errorcode {OTR REFUSED disabled}; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. Since 1.2.0 the account announces https://ns.another.im/otr/0 (docs/protocol/otr-0.md; deprecated since 1.3.11, dropped in 1.4) and since 1.3.11 XEP-0378's urn:xmpp:otr:0 in its disco#info and caps while otr_enabled is on, and ChatEntry.otr_capable and otr_tagged say whether a contact announced OTR (caps) or showed it (a v3 whitespace tag). */
+/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints, the XEP-0280 <private/> and (since 1.2.0) https://ns.another.im/push-hint/0's <no-push kind='otr'/>, never OMEMO-wrapped, so neither the server's archive nor a carbon to our other devices keeps it and no push tells of it; no receipt, marker, chat state or XEP-0490 read point is sent for it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid (a correction's or retraction's target rides inside OTR, a TLV of libtacky's own, never beside the body); what OTR cannot carry (files, albums, locations, reactions, stickers, forwards in or out) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before: turning it to 0 ends every live secret chat session (TLV 1 to an encrypted peer, otr <State> `finished` by us), and while it is 0 a send (its row failed, fail_reason `otr`), correction, retraction, SMP and `otr accept` are refused with errorcode {OTR REFUSED disabled}; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. While otr_enabled is on the account announces XEP-0378's urn:xmpp:otr:0 in its disco#info and caps (since 1.4.0; from 1.2.0 to 1.3.10 https://ns.another.im/otr/0, docs/protocol/otr-0.md, neither advertised nor read since), and ChatEntry.otr_capable and otr_tagged say whether a contact announced OTR (caps) or showed it (a v3 whitespace tag). */
 export class OtrWire {
     readonly #backend: WireBackend;
 
@@ -16072,40 +16190,6 @@ export class RosterWire {
     }
 }
 
-/** Scheduled messages (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): a message written now and sent later by a scheduler, the chat's own domain when its disco#info lists the feature (a gateway to a network with scheduling of its own, which holds the message there) or else the account's server. message send, send_file, send_album and stickers send take `at` to schedule; this module lists, changes, cancels and sends them early. Every device of the account sees the same list: a device lists every scheduler it knows on each <Ready>, and again for a chat on each <changed/> headline its scheduler sends (taken only from that chat's scheduler). At the release the scheduler sends the message as the user (the server from the user's bare JID, into the archive and every resource's carbons); the copy is matched to the row by its origin-id before anything is decrypted, and the row, with the plaintext this device holds, moves into the history (message <New>). A row the scheduler no longer lists whose time is past waits, hidden, up to 30 days for that copy. Rooms: only while we are a MUC/Sub subscriber (the server's release comes from our bare JID). */
-export class ScheduleWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Cancel a scheduled message: the scheduler deletes it (one it no longer has counts as deleted) and it goes from the list; it is never sent. The scheduler's refusal is the error. */
-    cancel<T = string>(args: ScheduleCancelArgs): Promise<T> {
-        return this.#backend.request<T>('schedule', 'cancel', args);
-    }
-
-    /** Change a scheduled message's text, its time, or both. A new text is for a message with no file, location or sticker (else the error): encrypted afresh as a send is, its mentions dropped, its reply kept. The scheduler's refusal is the error ({SCHEDULE TOO_FAR} past its horizon). A failed one goes back to scheduled; one never taken by the scheduler is submitted again. */
-    edit<T = string>(args: ScheduleEditArgs): Promise<T> {
-        return this.#backend.request<T>('schedule', 'edit', args);
-    }
-
-    /** The scheduled messages kept here, by their time: Messages with `scheduled_at`, `schedule_id` and `server_status` (`uploading`, `pending`, `scheduled` or `failed` with `error`), `is_outgoing` 1. Without `chat`, every chat's. Answers what is stored; the module lists from the schedulers on every <Ready> and on each <changed/> headline, and says <Changed> when a chat's list changed. */
-    list<T = Message[]>(args: ScheduleListArgs): Promise<T> {
-        return this.#backend.request<T>('schedule', 'list', args);
-    }
-
-    /** Send a scheduled message now: the scheduler releases it (a failed one is the retry; one never taken is submitted to go at once). It leaves the list and reaches the history when its copy comes back, as at its time. */
-    send_now<T = string>(args: ScheduleSendNowArgs): Promise<T> {
-        return this.#backend.request<T>('schedule', 'send_now', args);
-    }
-
-    /** Whether messages to the chat can be scheduled, asking the chat's domain and the account's server (XEP-0030) what this session has not asked yet. `reason` when not: `secret` (an OTR or MTProto secret chat), `pm` (a room's private message), `not_subscribed` (a room we are not a MUC/Sub subscriber of: offer it greyed, saying so), `unsupported` (no scheduler), `offline` (signed out, and the chat's scheduler not known yet: ask again once online). `max_at` is the latest time the scheduler takes (now plus its max-horizon); a time picker stops there. */
-    supported<T = ScheduleSupport>(args: ScheduleSupportedArgs): Promise<T> {
-        return this.#backend.request<T>('schedule', 'supported', args);
-    }
-}
-
 /** XEP-0055 directory search, and the services the domain's disco walk found. */
 export class SearchWire {
     readonly #backend: WireBackend;
@@ -16119,7 +16203,7 @@ export class SearchWire {
         return this.#backend.request<T>('search', 'form', args);
     }
 
-    /** List the account in a people directory: what others may find it by. Since 1.3.11 it is an XEP-0077 registration (a submitted jabber:iq:register form) when the service's disco#info has jabber:iq:register and the service is a bare domain other than the account's own, else the deprecated https://ns.another.im/directory/0 listing. A field left out or empty is not listed, and the listing replaces the last. A personal code another account holds is refused (conflict), and so is a change to a field the directory's registry set; the error is the service's text. */
+    /** List the account in a people directory: what others may find it by. It is an XEP-0077 registration (a submitted jabber:iq:register form; since 1.4.0, https://ns.another.im/directory/0's listing before) and goes only to a bare domain other than the account's own whose disco#info has jabber:iq:register; anything else is refused with nothing sent, the error saying why (not a bare domain, the account's own server, no answer to disco#info, no jabber:iq:register). A field left out or empty is not listed, and the listing replaces the last. A personal code another account holds is refused (conflict), and so is a change to a field the directory's registry set; the error is the service's text. */
     listing<T = Dict>(args: SearchListingArgs): Promise<T> {
         return this.#backend.request<T>('search', 'listing', args);
     }
@@ -16134,13 +16218,13 @@ export class SearchWire {
         return this.#backend.request<T>('search', 'submit', args);
     }
 
-    /** Remove the account's listing from a people directory: XEP-0077's <remove/> under the rule `search listing` follows, else the deprecated https://ns.another.im/directory/0 unlist. Nothing listed is no error; an entry the directory's registry made is refused. */
+    /** Remove the account's listing from a people directory: XEP-0077's <remove/> under the rule `search listing` follows (since 1.4.0; https://ns.another.im/directory/0's unlist before). Nothing listed is no error; an entry the directory's registry made is refused. */
     unlist<T = Dict>(args: SearchUnlistArgs): Promise<T> {
         return this.#backend.request<T>('search', 'unlist', args);
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `attachment_autofetch` and `attachment_autofetch_stickers` (since 1.2.2 each `contacts`, `never` or `anyone`; unset is `contacts`): whether a file or picture a sender shares (`file download -auto`, `http download -auto`), and for the second a sticker (`http download -auto 1 -sticker 1`), is downloaded without a tap. `contacts`, the default of both (the stickers' was `everyone` before 1.2.2): only from mutual contacts since 1.2.5, a contact with a subscription both ways (`both`; to or from was enough before), or the account itself; a room's occupant counts as the contact the room shows behind the nick since 1.3.0-beta6 (the real JID it showed with the message's occupant id, or the occupant now under the nick; never the nick's own words), a room's private message alike, and an occupant whose JID the room hides does not (from 1.2.2 to 1.3.0-beta5 no occupant counted). A sender the user trusts for auto-download (`file trust_sender`, since 1.3.0-beta6) counts as a contact under both policies. A service of the account's own server counts as a contact since 1.2.2: a JID with no localpart and no resource whose domain is the account's or a subdomain of it (pubsub.example.org for example.org: the sticker catalogue's service, and a pack sheet served from there); another server's service does not, nor a user of the account's server who is not a contact. `never`: none. `anyone`: from any sender. WARNING: `anyone` lets any sender, strangers included, make this device fetch a URL of their choosing by itself, which tells that host the user's IP address and that they are online, and fetches content nobody vetted; a host should not offer it to its users. The older value `everyone` is `contacts`, not `anyone`: a store holding it is rewritten as `contacts` when it opens (the installation's settings and an account's copy, logged once at inform), and any other unknown value reads as `contacts` too. `attachment_autofetch_foreign` (the host) and `attachment_autofetch_max` (the size) apply on top of `attachment_autofetch`. `happy_eyeballs` (`0` off, unset or anything else on; since 1.2.0, on by default since 1.3.0, before which only `1` was on): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, the losing attempts closed once one wins; read at each connect. An account with a proxy never races: it dials the proxy once and the proxy resolves the domain. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream (no server known to the rigs does yet). Since 1.3.0 the version and the server's pre-authentication offer are kept in the account's store, never a credential, so the first dial after a restart pipelines too; dropped when the server reports a changed configuration or the account's server changes. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `1` since 1.3.0, `0` in 1.2): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused; on, an account whose server has no Matrix gateway registers nothing and advertises nothing of Matrix until one is found. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `matrix_rtc_private_focus` (`0` or `1`, unset is `0`, since 1.3.0): at `1` a MatrixRTC call's server and its JWT service may be on a private or loopback address (a test rig); at `0` they must be on public addresses. They are dialled over https and wss, except that at `1` (since 1.3.0-beta6) a MUX voice channel's SFU on a private or loopback address may also be dialled over plain ws; a public address is never dialled over http or ws. The setting applies to a MUX voice channel's SFU the same way. `muc_legacy_mentions` (`0` or `1`, unset is `0`, since 1.3.0-rc7; the user's ruling of 2026-11-28, libtacky#55): at `0` a room's message mentions us only when its sender marked it so (a XEP-0372 reference, a XEP-0513 mention) or it replies to a message of ours (Message.mentions_me, unread_mentions, notifications, and what mod_apush pushes for a room on mentions only); at `1` our nick written anywhere in its text counts too, as a whole word and caseless, never inside a link or a code span, and every apush target is enabled again with apushNickMentions `1` so the server reads a body it can read the same way. Read at each message. An account's own setting (`setting set -acc A`, the account's scope, not the installation's): `retract_hint` (`0` or `1`, unset is `1`, since 1.2.4): in a chat on OMEMO 2 a retraction rides inside the encryption, and on, a bare `<retract id/>` stands beside the ciphertext, which the server's archive (ejabberd's mod_mam) deletes the original message by; the server learns which message was retracted. At `0` nothing of the retraction is outside the envelope and the archive keeps the original's ciphertext; a retraction that cannot be sealed (a device on OMEMO 0.3 alone aside, which gets it in the clear as always) is then not sent at all, where on it goes as the bare `<retract/>`. Read at each retraction; not synced between devices. `legacy_file_metadata` (`0` or `1`, since 1.2.1; unset is `0` since 1.2.8, `1` before): at `1` an uploaded file sent under OMEMO 0.3, which has no envelope, carries its XEP-0385 SIMS beside the ciphertext so a 0.3 reader shows it by name and a voice note as one: the file's name, size and media type and a note's length go in the clear, to the peer's server and into both sides' archives (never the thumbnail, the hash or the source, which is the encrypted aesgcm:// body); at `0` or unset nothing of the file stands beside the ciphertext, the body alone, and a 0.3 reader shows a file with no name. OMEMO 2 seals the metadata either way, and the account's own server sees the size and the type but not the name in the upload slot request since 1.3.0-rc6 (a random name keeping the file's extension; before, the file's name too). `file_never_plain` (`0` or `1`, unset is `1`, since 1.2.9): at `1` every file sent through an upload (`message send_file`, `send_album`, a forward of an encrypted file, `retry_upload`, a scheduled file, `upload_slot`'s `encrypt` for a host that uploads itself) goes up encrypted (XEP-0454, AES-256-GCM), its aesgcm:// url carrying the key, in a chat without OMEMO too: one-to-one, a room, a channel, a gateway's user (a gateway that cannot open aesgcm:// refuses the message, and the row fails with its words; tackygram from 0.4.3). Without OMEMO the url and its key go in the clear in the message, so this keeps the file off the server's disk in the clear, not from anyone who reads the message, the server's operator included; such a share carries no hash and of thumbnails only a tiny one (the host's `thumb-png` when it is at most 32 pixels a side and 2 KiB, in a sourceless XEP-0385 SIMS with the picture's width and height, since 1.3.0-rc7), its name, size and type only as `legacy_file_metadata` allows, and an album goes as one message per file. A client without XEP-0454 shows a link it cannot open. At `0` a chat without OMEMO uploads in the clear as before 1.2.9. OMEMO chats are encrypted either way; stickers already on a server (a pack's) are sent by their url and uploaded by nobody. Since 1.2.11 a file for a user or a room behind a gateway the account is registered with, in a chat without OMEMO, goes to the gateway's own upload service when the peer's bare JID lists urn:xmpp:http:upload:0 in its disco#info (a gateway serving its users' uploads advertises it on their and its rooms' JIDs, never on its domain), in the clear over TLS whatever this says: the gateway is the recipient's side and hands the bytes on to its network, so nothing of the file is stored on the account's server (`file upload` `peer`); a gateway with no such service, or that gives no slot, gets the file through the account's own service as above (so too a file whose PUT to the gateway failed, tried once more there). An album to such a chat keeps its one-row form, each file asked of the gateway first. A scheduled file still goes through the account's own service. `file_direct_fallback` (`0` or `1`, unset is `1`, since 1.2.9): at `1` a file whose upload failed for any reason but the user's cancel (the server's limit, its quota, a refused slot, the network) goes straight to the contact's device where a one-to-one chat allows (JINGLE-FT.md: a contact, not a gateway's user, with a device online that takes XEP-0234, in an OMEMO chat XEP-0391 too); at `0` the row fails and its `<Status>` says with `direct` whether `message send_direct` can still send it, for the host to ask. A file over the server's known limit, or for a server known to have no upload service, is not tried: it fails or goes direct at once. Before 1.2.9 only that case went direct, whatever was set. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone and, since 1.3.0, an XEP-0482 invite to a direct Jingle session (which rings only when its <jingle jid/> is one of the inviter's own resources, so the session's peer is the account the rule judged), so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offer_timeout` (seconds, 10 to 600; unset or anything else is 60; since 1.2.21): how long an offer waits for the other side to accept, one timeout for both kinds (the user's ruling of 2026-11-18, libtacky #41): a call's ring (XEP-0353 propose; then missed, or unanswered for ours, and a propose older than it in offline storage never rings) and a direct file's offer (XEP-0234; then the sender ends the session `timeout` and sends the file through the server on the same row, and the receiver's offer row ends with `fail_reason` and `p2p_state` `expired`, its transfer failed with error `expired`; the receiver itself gives the offer up half a minute later, should no word come). The transport's own minute after an accept is apart from it. Read at each offer. `room_presence_status` (`0` or `1`, unset is `1`, since 1.3.0): at 1 every room we are in gets our presence's status text and XEP-0319 idle time beside our show (XEP-0045 §7.7), as our contacts do; at 0 a room gets our show alone, no status text and no idle time, which strangers in an open room would otherwise see; a room's own text set with `muc status` still goes to it. The rooms hear the change at once. `ice_relay_only` (`0` or `1`, unset is `0`, since 1.2.13): at `1` no peer learns this device's address. Calls (one-to-one, group-call legs) open their peer connection with the ICE transport policy relay on every media backend (tacky_media_peer_config.relay_only, the host's createPeer relayOnly, the page's <MediaOpen> relay_only), with only the TURN services the account's server lists (XEP-0215; since 1.3.0-rc1 the domain's MUX service's where the server lists none, `extdisco fetch`), and no host or server-reflexive candidate is ever sent (any the backend still reports is dropped); a call where the server lists no TURN service, or none answers with credentials, fails with reason `relay-unavailable` (calls <Failed>) and the peer gets <failed-transport/>, rather than go direct. Since 1.3.5 a MatrixRTC call's and a MUX voice channel's SFU pcs are relay-only too, over the TURN services the SFU lists, and one whose SFU lists none leaves with groupcall <Warning> code `relay-unavailable`. Direct file transfers (XEP-0234) use only relayed transports: the data channel over TURN with the same policy, SOCKS5 with no listener or address of ours offered and only our own server's XEP-0065 proxy dialled or offered (a candidate of the peer's own proxy on another server is not tried), and IBB; with no TURN service a data channel is skipped for the next transport (as the sender) or replaced with IBB (as the receiver), and a file that cannot go so goes by upload. Read at each call and transfer; a host should say the setting needs a TURN service of the account's server (`extdisco fetch` answers its URLs). `room_markers_public` (`0` or `1`, unset is `0`, since 1.2.22; the user's ruling of 2026-11-18): at 1 a room that is not private gets our XEP-0333 read markers too (`message mark_displayed`); at 0 only a private room does, one whose disco#info lists muc_membersonly and muc_nonanonymous, as Conversations does, and a room at a gateway the account is registered with unless its disco#info says muc_public or muc_semianonymous. `send_chat_markers` `0` sends no marker anywhere whatever this says. Read at each read. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `attachment_autofetch` and `attachment_autofetch_stickers` (since 1.2.2 each `contacts`, `never` or `anyone`; unset is `contacts`): whether a file or picture a sender shares (`file download -auto`, `http download -auto`), and for the second a sticker (`http download -auto 1 -sticker 1`), is downloaded without a tap. `contacts`, the default of both (the stickers' was `everyone` before 1.2.2): only from mutual contacts since 1.2.5, a contact with a subscription both ways (`both`; to or from was enough before), or the account itself; a room's occupant counts as the contact the room shows behind the nick since 1.3.0-beta6 (the real JID it showed with the message's occupant id, or the occupant now under the nick; never the nick's own words), a room's private message alike, and an occupant whose JID the room hides does not (from 1.2.2 to 1.3.0-beta5 no occupant counted). A sender the user trusts for auto-download (`file trust_sender`, since 1.3.0-beta6) counts as a contact under both policies. A service of the account's own server counts as a contact since 1.2.2: a JID with no localpart and no resource whose domain is the account's or a subdomain of it (pubsub.example.org for example.org: the sticker catalogue's service, and a pack sheet served from there); another server's service does not, nor a user of the account's server who is not a contact. `never`: none. `anyone`: from any sender. WARNING: `anyone` lets any sender, strangers included, make this device fetch a URL of their choosing by itself, which tells that host the user's IP address and that they are online, and fetches content nobody vetted; a host should not offer it to its users. The older value `everyone` is `contacts`, not `anyone`: a store holding it is rewritten as `contacts` when it opens (the installation's settings and an account's copy, logged once at inform), and any other unknown value reads as `contacts` too. `attachment_autofetch_foreign` (the host) and `attachment_autofetch_max` (the size) apply on top of `attachment_autofetch`. `happy_eyeballs` (`0` off, unset or anything else on; since 1.2.0, on by default since 1.3.0, before which only `1` was on): XEP-0495 Happy Eyeballs, each account's SRV dial racing the targets of one SRV priority together (IPv6 first, the families alternating, 250 ms apart) before it tries the next priority, the losing attempts closed once one wins; read at each connect. An account with a proxy never races: it dials the proxy once and the proxy resolves the domain. `iap` (`1` on, unset or anything else off, since 1.2.0): XEP-0509 Initial Authentication Pipelining, a redial's SASL2 authentication sent with the stream open, before the features, where the server advertised a config version on an earlier stream (no server known to the rigs does yet). Since 1.3.0 the version and the server's pre-authentication offer are kept in the account's store, never a credential, so the first dial after a restart pipelines too; dropped when the server reports a changed configuration or the account's server changes. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): MTProto secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `software_info_public` (`0` or `1`, unset is `0`, since 1.2.0): at 1 every account's disco#info carries a XEP-0232 software information form (XEP-0128; FORM_TYPE urn:xmpp:dataforms:softwareinfo) naming the software and the library's version as XEP-0092 would, never the OS; public, unlike `software_version_private`'s answer, since anyone may ask a client's disco#info, and hashed into the caps ver, which peers learn from the next presence. `matrix_e2e_enabled` (`0` or `1`, since 1.2.0; unset is `1` since 1.3.0, `0` in 1.2): Matrix end-to-end encryption through a gateway (module `matrix`); at 0 nothing is advertised or registered and the gateway's iqs are refused; on, an account whose server has no Matrix gateway registers nothing and advertises nothing of Matrix until one is found. `matrix_encrypt_dms` (`0` or `1`, unset is `1`, since 1.2.0): a new Matrix DM we start is created encrypted. `matrix_rtc_private_focus` (`0` or `1`, unset is `0`, since 1.3.0): at `1` a MatrixRTC call's server and its JWT service may be on a private or loopback address (a test rig); at `0` they must be on public addresses. They are dialled over https and wss, except that at `1` (since 1.3.0-beta6) a MUX voice channel's SFU on a private or loopback address may also be dialled over plain ws; a public address is never dialled over http or ws. The setting applies to a MUX voice channel's SFU the same way. `muc_legacy_mentions` (`0` or `1`, unset is `0`, since 1.3.0-rc7; the user's ruling of 2026-11-28, libtacky#55): at `0` a room's message mentions us only when its sender marked it so (a XEP-0372 reference, a XEP-0513 mention) or it replies to a message of ours (Message.mentions_me, unread_mentions, notifications, and what mod_apush pushes for a room on mentions only); at `1` our nick written anywhere in its text counts too, as a whole word and caseless, never inside a link or a code span, and every apush target is enabled again with apushNickMentions `1` so the server reads a body it can read the same way. Read at each message. An account's own setting (`setting set -acc A`, the account's scope, not the installation's): `retract_hint` (`0` or `1`, unset is `1`, since 1.2.4): in a chat on OMEMO 2 a retraction rides inside the encryption, and on, a bare `<retract id/>` stands beside the ciphertext, which the server's archive (ejabberd's mod_mam) deletes the original message by; the server learns which message was retracted. At `0` nothing of the retraction is outside the envelope and the archive keeps the original's ciphertext; a retraction that cannot be sealed (a device on OMEMO 0.3 alone aside, which gets it in the clear as always) is then not sent at all, where on it goes as the bare `<retract/>`. Read at each retraction; not synced between devices. `legacy_file_metadata` (`0` or `1`, since 1.2.1; unset is `0` since 1.2.8, `1` before): at `1` an uploaded file sent under OMEMO 0.3, which has no envelope, carries its XEP-0385 SIMS beside the ciphertext so a 0.3 reader shows it by name and a voice note as one: the file's name, size and media type and a note's length go in the clear, to the peer's server and into both sides' archives (never the thumbnail, the hash or the source, which is the encrypted aesgcm:// body); at `0` or unset nothing of the file stands beside the ciphertext, the body alone, and a 0.3 reader shows a file with no name. OMEMO 2 seals the metadata either way, and the account's own server sees the size and the type but not the name in the upload slot request since 1.3.0-rc6 (a random name keeping the file's extension; before, the file's name too). `file_never_plain` (`0` or `1`, unset is `1`, since 1.2.9): at `1` every file sent through an upload (`message send_file`, `send_album`, a forward of an encrypted file, `retry_upload`, `upload_slot`'s `encrypt` for a host that uploads itself) goes up encrypted (XEP-0454, AES-256-GCM), its aesgcm:// url carrying the key, in a chat without OMEMO too: one-to-one, a room, a channel, a gateway's user (a gateway that cannot open aesgcm:// refuses the message, and the row fails with its words; tackygram from 0.4.3). Without OMEMO the url and its key go in the clear in the message, so this keeps the file off the server's disk in the clear, not from anyone who reads the message, the server's operator included; such a share carries no hash and of thumbnails only a tiny one (the host's `thumb-png` when it is at most 32 pixels a side and 2 KiB, in a sourceless XEP-0385 SIMS with the picture's width and height, since 1.3.0-rc7), its name, size and type only as `legacy_file_metadata` allows, and an album goes as one message per file. A client without XEP-0454 shows a link it cannot open. At `0` a chat without OMEMO uploads in the clear as before 1.2.9. OMEMO chats are encrypted either way; stickers already on a server (a pack's) are sent by their url and uploaded by nobody. Since 1.2.11 a file for a user or a room behind a gateway the account is registered with, in a chat without OMEMO, goes to the gateway's own upload service when the peer's bare JID lists urn:xmpp:http:upload:0 in its disco#info (a gateway serving its users' uploads advertises it on their and its rooms' JIDs, never on its domain), in the clear over TLS whatever this says: the gateway is the recipient's side and hands the bytes on to its network, so nothing of the file is stored on the account's server (`file upload` `peer`); a gateway with no such service, or that gives no slot, gets the file through the account's own service as above (so too a file whose PUT to the gateway failed, tried once more there). An album to such a chat keeps its one-row form, each file asked of the gateway first. `file_direct_fallback` (`0` or `1`, unset is `1`, since 1.2.9): at `1` a file whose upload failed for any reason but the user's cancel (the server's limit, its quota, a refused slot, the network) goes straight to the contact's device where a one-to-one chat allows (JINGLE-FT.md: a contact, not a gateway's user, with a device online that takes XEP-0234, in an OMEMO chat XEP-0391 too); at `0` the row fails and its `<Status>` says with `direct` whether `message send_direct` can still send it, for the host to ask. A file over the server's known limit, or for a server known to have no upload service, is not tried: it fails or goes direct at once. Before 1.2.9 only that case went direct, whatever was set. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, file offer, captcha, mediated invite, and a call propose where `calls_from_strangers` is unset) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies; someone this account has written to in a one-to-one chat (a message of ours in the chat of that bare JID, sent here or by another device of ours and stored from a carbon or the archive), so a stranger's answer to us is kept; someone this account has asked to subscribe to while the request waits (a roster item at subscription none with ask subscribe). The archive catch-up applies the same rule, a page of the archive judged as a whole: a message of ours on the page to the sender counts as one stored, and what the rule dropped earlier in the same catch-up run (500 at most) is stored once a later page of the run brings our message to its sender (since 1.2.0). Only messages of ours in the store count: one `message clear_history` moved away, or one older than anything this device read from the archive, does not, so a device may keep a stranger's answer another device drops. `calls_from_strangers` (`0` or `1`; unset follows `messages_from_strangers`; since 1.2.0): the same rule for a call propose (XEP-0353) alone and, since 1.3.0, an XEP-0482 invite to a direct Jingle session (which rings only when its <jingle jid/> is one of the inviter's own resources, so the session's peer is the account the rule judged), so a host can let strangers write but not ring, or the other way round. At 0 a stranger's propose, a stranger as `messages_from_strangers` has it, is dropped before anything is answered: no `<ringing/>` (which would tell the caller the device is online and its full JID), no `<reject/>`, no calls `<Incoming>`, no call record; it is told as message `<Blocked>` with reason `stranger`. A server or component (a JID with no localpart) is no stranger here either, as mod_block_strangers has it for messages, so whoever runs a domain can ring from its bare domain. Read at each propose. A client in the call tier (storage `call`) applies neither rule: the roster is in the shut store. `offer_timeout` (seconds, 10 to 600; unset or anything else is 60; since 1.2.21): how long an offer waits for the other side to accept, one timeout for both kinds (the user's ruling of 2026-11-18, libtacky #41): a call's ring (XEP-0353 propose; then missed, or unanswered for ours, and a propose older than it in offline storage never rings) and a direct file's offer (XEP-0234; then the sender ends the session `timeout` and sends the file through the server on the same row, and the receiver's offer row ends with `fail_reason` and `p2p_state` `expired`, its transfer failed with error `expired`; the receiver itself gives the offer up half a minute later, should no word come). The transport's own minute after an accept is apart from it. Read at each offer. `room_presence_status` (`0` or `1`, unset is `1`, since 1.3.0): at 1 every room we are in gets our presence's status text and XEP-0319 idle time beside our show (XEP-0045 §7.7), as our contacts do; at 0 a room gets our show alone, no status text and no idle time, which strangers in an open room would otherwise see; a room's own text set with `muc status` still goes to it. The rooms hear the change at once. `ice_relay_only` (`0` or `1`, unset is `0`, since 1.2.13): at `1` no peer learns this device's address. Calls (one-to-one, group-call legs) open their peer connection with the ICE transport policy relay on every media backend (tacky_media_peer_config.relay_only, the host's createPeer relayOnly, the page's <MediaOpen> relay_only), with only the TURN services the account's server lists (XEP-0215; since 1.3.0-rc1 the domain's MUX service's where the server lists none, `extdisco fetch`), and no host or server-reflexive candidate is ever sent (any the backend still reports is dropped); a call where the server lists no TURN service, or none answers with credentials, fails with reason `relay-unavailable` (calls <Failed>) and the peer gets <failed-transport/>, rather than go direct. Since 1.3.5 a MatrixRTC call's and a MUX voice channel's SFU pcs are relay-only too, over the TURN services the SFU lists, and one whose SFU lists none leaves with groupcall <Warning> code `relay-unavailable`. Direct file transfers (XEP-0234) use only relayed transports: the data channel over TURN with the same policy, SOCKS5 with no listener or address of ours offered and only our own server's XEP-0065 proxy dialled or offered (a candidate of the peer's own proxy on another server is not tried), and IBB; with no TURN service a data channel is skipped for the next transport (as the sender) or replaced with IBB (as the receiver), and a file that cannot go so goes by upload. Read at each call and transfer; a host should say the setting needs a TURN service of the account's server (`extdisco fetch` answers its URLs). `room_markers_public` (`0` or `1`, unset is `0`, since 1.2.22; the user's ruling of 2026-11-18): at 1 a room that is not private gets our XEP-0333 read markers too (`message mark_displayed`); at 0 only a private room does, one whose disco#info lists muc_membersonly and muc_nonanonymous, as Conversations does, and a room at a gateway the account is registered with unless its disco#info says muc_public or muc_semianonymous. `send_chat_markers` `0` sends no marker anywhere whatever this says. Read at each read. `offline` (since 1.1.5) was removed in 1.2.0: the installation-wide offline mode is gone, a written key is kept and does nothing; an account is taken off the network on its own with `account disable` (its push targets disabled on the server first) and brought back with `account enable`. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -16194,7 +16278,7 @@ export class SettingWire {
     }
 }
 
-/** Items shared with contacts (https://ns.another.im/shared/0, docs/protocol/sync-0.md section 5): a host's value under a key -- a profile style, a cover -- in a PEP node per audience (open, presence, roster groups, whitelist), the bytes it names beside it under their SHA-256, as XEP-0084 keeps an avatar. libtacky never reads a value. */
+/** Items shared with contacts (https://ns.another.im/shared/0, docs/protocol/sync-0.md section 5): a host's value under a key -- a profile style, a cover -- in a PEP node per audience (open, presence, roster groups, whitelist), the bytes it names beside it under their SHA-256, as XEP-0084 keeps an avatar. libtacky never reads a value. Since 1.4.0 our own keys starting `saved.` are lazy: their items are read and told as any, their bytes fetched only by `fetch`. */
 export class SharedWire {
     readonly #backend: WireBackend;
 
@@ -16212,6 +16296,11 @@ export class SharedWire {
         return this.#backend.request<T>('shared', 'blob', args);
     }
 
+    /** Fetch the bytes of blobs our own shared items name, on the host's word: those of the keys starting `saved.` (a saved GIF's or app's parts, sync-0.md §7.1), which are never fetched unasked (not at sign-in, on a catch-up or on an event), and any other of ours alike. Each hash is asked of the data node of the audience of our item that names it, a few ids a request, checked against its SHA-256 and kept once (`blob` reads it), told as <Blob> as an eager fetch is. Answers once every hash is settled: `fetched` the hashes held now (held before included, never asked again), `missing` the ones no item of ours names, that the server does not have, or whose bytes are not what the hash names or over 1 MiB (show "Not available"). A hash already being fetched for another call is not asked twice. At most 64 hashes a call ({TACKY SHARED BAD_VALUE}). */
+    fetch<T = SharedFetch>(args: SharedFetchArgs): Promise<T> {
+        return this.#backend.request<T>('shared', 'fetch', args);
+    }
+
     /** A JID's shared item as held here (`exists` false when none is known). */
     get<T = SharedItem>(args: SharedGetArgs): Promise<T> {
         return this.#backend.request<T>('shared', 'get', args);
@@ -16227,12 +16316,12 @@ export class SharedWire {
         return this.#backend.request<T>('shared', 'list', args);
     }
 
-    /** Publish (or replace) a shared item of ours: the value under the key in the audience's node, with its access model in publish-options. A key published to another audience than before is retracted from the old one after. Answers once the server has it; <Update> follows for our own JID. A server whose PEP lacks the audience's access model answers {TACKY SHARED UNSUPPORTED}. */
+    /** Publish (or replace) a shared item of ours: the value under the key in the audience's node, with its access model in publish-options. A key published to another audience than before is retracted from the old one after. Answers once the server has it; <Update> follows for our own JID. A server whose PEP lacks the audience's access model answers {TACKY SHARED UNSUPPORTED}. Since 1.4.0 a refusal with resource-constraint (the server's quota of what the account keeps in PEP) is the error `shared publish: storage full: …` (show "Storage full"). */
     publish<T = SharedItem>(args: SharedPublishArgs): Promise<T> {
         return this.#backend.request<T>('shared', 'publish', args);
     }
 
-    /** Publish bytes for a shared item to name, in an audience's data node under their SHA-256. At most 73728 bytes ({TACKY SHARED TOO_LARGE}). Answers once the server has them; publish the item naming the hash with `-blobs` afterwards (bytes no item names are retracted after its next publish). */
+    /** Publish bytes for a shared item to name, in an audience's data node under their SHA-256. At most 73728 bytes ({TACKY SHARED TOO_LARGE}). Answers once the server has them; publish the item naming the hash with `-blobs` afterwards (bytes no item names are retracted after its next publish). A refusal by the server is an error in words: `storage full: …` when it answers resource-constraint (its quota of what the account keeps in PEP, since 1.4.0: show "Storage full"), else `the server refused the bytes: CONDITION`. Since 1.4.0 at most 900 distinct items in one audience's data node (a default ejabberd keeps 1000 a node, mod_pubsub's max_items_node, and silently drops the oldest past it): bytes that would pass it are refused before anything is sent with the same words, `shared put_blob: storage full: …` (naming the node's item limit), errorcode {TACKY SHARED NODE_FULL}; what our items of the audience name and bytes put and not yet named count, a hash already there costs nothing. 900 parts of 73728 bytes are about 63 MiB of saved items an account; a deployment wanting more must raise max_items_node. */
     put_blob<T = SharedBlob>(args: SharedPutBlobArgs): Promise<T> {
         return this.#backend.request<T>('shared', 'put_blob', args);
     }
@@ -16631,7 +16720,7 @@ export class VcardWire {
     }
 }
 
-/** Since 1.3.11. Interactive verification of another device of the account (https://ns.another.im/verify/0, docs/protocol/verify-0.md): both devices show eight emoji derived from both identity keys (as each pinned them) and two nonces, committed before they are revealed, and each user says whether they match; a device marks the other verified only when both users confirmed. Or one device scans the other's code (`uri`), which verifies both at once when the code's secret comes back as a MAC. Every message is an iq between two full JIDs of the account, sealed (https://ns.another.im/sealed/1) to the other device's seal key and signed by the sender's OMEMO identity. A device that cannot speak this (no seal key, or a resource without the feature) gets a `manual` session: the fingerprints and the scan, one way. At most four sessions at once, ten minutes each; six requests an hour from one device. `undecided` and <Undecided> are the reminder: the own devices the user never decided about or whose key changed, announced when they come online. The only way the host makes an own device trusted: `omemo trust` and `accept_identity` refuse one (OWN_VERIFY). */
+/** Since 1.4.0. Interactive verification of another device of the account (https://ns.another.im/verify/0, docs/protocol/verify-0.md): both devices show eight emoji derived from both identity keys (as each pinned them) and two nonces, committed before they are revealed, and each user says whether they match; a device marks the other verified only when both users confirmed. Or one device scans the other's code (`uri`), which verifies both at once when the code's secret comes back as a MAC. Every message is an iq between two full JIDs of the account, sealed (https://ns.another.im/sealed/1) to the other device's seal key and signed by the sender's OMEMO identity. A device that cannot speak this (no seal key, or a resource without the feature) gets a `manual` session: the fingerprints and the scan, one way. At most four sessions at once, ten minutes each; six requests an hour from one device. `undecided` and <Undecided> are the reminder: the own devices the user never decided about or whose key changed, announced when they come online. The only way the host makes an own device trusted: `omemo trust` and `accept_identity` refuse one (OWN_VERIFY). */
 export class VerifyWire {
     readonly #backend: WireBackend;
 
@@ -16644,7 +16733,7 @@ export class VerifyWire {
         return this.#backend.request<T>('verify', 'cancel', args);
     }
 
-    /** This device's user says the emoji (or the fingerprints) match: the other device is told (`<confirm/>`). The other device is marked verified here (`omemo trust -state trusted`, not blind) once its own confirm has come as well, or at once in `manual` (one way). The key pinned for it must still be the one the session started with, else the session is cancelled `error`. Errorcode {VERIFY NOT_READY} in `waiting` (the other device has not shown the emoji yet), {VERIFY NO_SESSION} for an unknown or ended session; the message starts with the code. */
+    /** This device's user says the emoji (or the fingerprints) match: the other device is told (`<confirm/>`). The other device is marked verified here (trusted, not blind: an internal step, since the host's `omemo trust -state trusted` refuses an own device with OWN_VERIFY) once its own confirm has come as well, or at once in `manual` (one way). The key pinned for it must still be the one the session started with, else the session is cancelled `error`. Errorcode {VERIFY NOT_READY} in `waiting` (the other device has not shown the emoji yet), {VERIFY NO_SESSION} for an unknown or ended session; the message starts with the code. */
     confirm<T = VerifySession>(args: VerifyConfirmArgs): Promise<T> {
         return this.#backend.request<T>('verify', 'confirm', args);
     }
@@ -16664,7 +16753,7 @@ export class VerifyWire {
         return this.#backend.request<T>('verify', 'start', args);
     }
 
-    /** The account's other devices the user has not decided about: listed (`active`), their key in, and trust `undecided` (blind trust's policy does not decide; a device trusted, verified or blind before 1.3.11, or untrusted is decided), and those whose key changed (trust `compromised`, or `new_fingerprint` set), which need the window again. For a reminder to verify them. Each row is `omemo trust_list`'s with `online` added: an own resource known to be that device is online now. */
+    /** The account's other devices the user has not decided about: listed (`active`), their key in, and trust `undecided` (blind trust's policy does not decide; a device trusted, verified or blind before 1.4.0, or untrusted is decided), and those whose key changed (trust `compromised`, or `new_fingerprint` set), which need the window again. For a reminder to verify them. Each row is `omemo trust_list`'s with `online` added: an own resource known to be that device is online now. */
     undecided<T = OmemoTrust[]>(args: VerifyUndecidedArgs): Promise<T> {
         return this.#backend.request<T>('verify', 'undecided', args);
     }
@@ -16694,7 +16783,7 @@ export class VideoWire {
     }
 }
 
-/** XEP-0491 WebXDC apps in a chat, since 1.2.0 (reserved at 0.9.9-alpha6, a skeleton in 1.1.6). An app is a .xdc file share whose message carries a <thread/>: that thread is the instance's app_id. A received app is an ordinary Message whose `media` names `webxdc` (beside `file`) and whose `thread` is the app_id. Its state updates are XEP-0491 messages of the thread (<x xmlns='urn:xmpp:webxdc:0'/>: document, summary, the XEP-0335 JSON payload, the info as the body), never chat rows: each is filed in the webxdc_update table, numbered per instance in arrival order, deduplicated on its message id and sender, and told as <Update>; `message clear_history` clears them with the chat. Realtime data (XEP-0491 section 8) is told live as <Realtime> and never stored. Since 1.3.0, in a chat (or a room) whose OMEMO is on, updates and realtime data go inside an OMEMO 2 envelope (XEP-0420) to its :2 devices and ours, nothing of the app beside the ciphertext, and are read back after decryption; a chat none of whose devices reads OMEMO 2 (0.3 alone) refuses them (error code WEBXDC ENCRYPTED) rather than go in the clear, as they are refused (with that module's error) in an OTR or MTProto secret chat or an encrypted Matrix chat. Missing: the host renders and sandboxes the app. */
+/** XEP-0491 WebXDC apps in a chat, since 1.2.0 (reserved at 0.9.9-alpha6, a skeleton in 1.1.6). An app is a .xdc file share whose message carries a <thread/>: that thread is the instance's app_id. A received app is an ordinary Message whose `media` names `webxdc` (beside `file`) and whose `thread` is the app_id. Its state updates are XEP-0491 messages of the thread (<x xmlns='urn:xmpp:webxdc:0'/>: document, summary, the XEP-0335 JSON payload, the info as the body), never chat rows: each is filed in the webxdc_update table, numbered per instance in arrival order, deduplicated on its message id and sender, and told as <Update>; `message clear_history` clears them with the chat. Realtime data (XEP-0491 section 8) is told live as <Realtime> and never stored; since 1.4.0 it is sent in Cheogram's form (<x><data/></x> in a chat message) and read in both that and the XEP's. Since 1.4.0 `describe` and `file` read an instance's .xdc for the host to run it (bounded, in memory; selfAddr and selfName as Cheogram gives them) and `inspect` reads one in no chat. Since 1.3.0, in a chat (or a room) whose OMEMO is on, updates and realtime data go inside an OMEMO 2 envelope (XEP-0420) to its :2 devices and ours, nothing of the app beside the ciphertext, and are read back after decryption; a chat none of whose devices reads OMEMO 2 (0.3 alone) refuses them (error code WEBXDC ENCRYPTED) rather than go in the clear, as they are refused (with that module's error) in an OTR or MTProto secret chat or an encrypted Matrix chat. Since 1.4.0 an update or realtime data arriving in the clear is taken only where ours would go in the clear (OMEMO off for the chat, or a contact with no OMEMO at all): elsewhere it is dropped, never filed or told. Missing: the host renders and sandboxes the app. */
 export class WebxdcWire {
     readonly #backend: WireBackend;
 
@@ -16702,12 +16791,27 @@ export class WebxdcWire {
         this.#backend = backend;
     }
 
+    /** Read an app instance's .xdc for a host to run it: its name, icon and files, selfAddr and selfName, and the instance's document, summary and last serial. The archive is the widget's file read through the file module (an encrypted-at-rest file decrypted in memory; nothing unpacked to disk), or what the host hands over (`data` or `path`). It is read with bounds (32 MiB, 2000 entries, 16 MiB a file, 64 MiB together; a zip bomb, a name that climbs out, encryption or zip64 refused) and its directory kept in memory for `file` (a few instances, least recently used first). Errors, by their message's words: `no app` (the chat has no app of that instance), `not downloaded` (its file is not on this device: offer Download), `too large`, `not an app` (a refused archive, or no index.html). */
+    describe<T = WebxdcApp>(args: WebxdcDescribeArgs): Promise<T> {
+        return this.#backend.request<T>('webxdc', 'describe', args);
+    }
+
+    /** One file of an app instance's .xdc, inflated, for the host to serve to the app (from memory: nothing is written to disk). Answered from the directory `describe` read: a cold one is the error `not loaded` (describe again, with `data` where the host keeps the bytes). Errors besides: `no file` (the archive has no such name), `not an app` (its entry is refused: a bomb, a bad CRC). */
+    file<T = Base64>(args: WebxdcFileArgs): Promise<T> {
+        return this.#backend.request<T>('webxdc', 'file', args);
+    }
+
+    /** Read a .xdc that is in no chat (an app the host keeps on a shelf): its name, icon and files, with describe's bounds and errors (`too large`, `not an app`). Nothing is kept. */
+    inspect<T = WebxdcArchive>(args: WebxdcInspectArgs): Promise<T> {
+        return this.#backend.request<T>('webxdc', 'inspect', args);
+    }
+
     /** Send a WebXDC app (.xdc) to a chat, starting an instance: the file goes as `message send_file` sends one (its row, upload and events), its media type application/webxdc+zip, under a fresh <thread/>, the instance's app_id. Answers the app_id (a UUID, the widget message's <thread/>) once the file's row is stored; the upload goes on as a file's does. Since 1.2.0 (reserved at 0.9.9-alpha6). */
     send_app<T = string>(args: WebxdcSendAppArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_app', args);
     }
 
-    /** Send ephemeral realtime data of an app instance to the peers online now (a WebXDC realtime channel, XEP-0491 section 8): a headline message (a groupchat one in a room) of the instance's thread with <no-store/> and the data in base64, never archived or stored. Answers the message's id. Since 1.3.0 in a chat whose OMEMO is on the thread and the data go inside an OMEMO 2 envelope (<no-store/> beside it); dropped when the chat's keys are still being fetched (realtime data is worth nothing late). Refused (WEBXDC ENCRYPTED) in an OMEMO chat none of whose devices reads OMEMO 2, and with the module's own error in an OTR or MTProto secret chat or an encrypted Matrix chat. */
+    /** Send ephemeral realtime data of an app instance to the peers online now (a WebXDC realtime channel, XEP-0491 section 8): since 1.4.0 in the form Cheogram and Monocles send and read, a chat message (a groupchat one in a room) of the instance's thread with <no-store/> and the data in base64 as <x xmlns='urn:xmpp:webxdc:0'><data/></x> (until 1.3.10 a headline with <data/> beside <x/>, the XEP's form, which is still read), never archived or stored. Answers the message's id. Since 1.3.0 in a chat whose OMEMO is on the thread and the data go inside an OMEMO 2 envelope (<no-store/> beside it); dropped when the chat's keys are still being fetched (realtime data is worth nothing late). Refused (WEBXDC ENCRYPTED) in an OMEMO chat none of whose devices reads OMEMO 2, and with the module's own error in an OTR or MTProto secret chat or an encrypted Matrix chat. */
     send_realtime<T = string>(args: WebxdcSendRealtimeArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_realtime', args);
     }
@@ -18383,6 +18487,22 @@ export class MtprotoTell {
     verify(args: MtprotoVerifyArgs): void {
         this.#backend.notify('mtproto', 'verify', args);
     }
+
+    webapp_keep(args: MtprotoWebappKeepArgs): void {
+        this.#backend.notify('mtproto', 'webapp_keep', args);
+    }
+
+    webapp_list(args: MtprotoWebappListArgs): void {
+        this.#backend.notify('mtproto', 'webapp_list', args);
+    }
+
+    webapp_open(args: MtprotoWebappOpenArgs): void {
+        this.#backend.notify('mtproto', 'webapp_open', args);
+    }
+
+    webapp_send_data(args: MtprotoWebappSendDataArgs): void {
+        this.#backend.notify('mtproto', 'webapp_send_data', args);
+    }
 }
 
 /** `muc` with every method sent as a notify (no token, no reply). */
@@ -19323,35 +19443,6 @@ export class RosterTell {
     }
 }
 
-/** `schedule` with every method sent as a notify (no token, no reply). */
-export class ScheduleTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    cancel(args: ScheduleCancelArgs): void {
-        this.#backend.notify('schedule', 'cancel', args);
-    }
-
-    edit(args: ScheduleEditArgs): void {
-        this.#backend.notify('schedule', 'edit', args);
-    }
-
-    list(args: ScheduleListArgs): void {
-        this.#backend.notify('schedule', 'list', args);
-    }
-
-    send_now(args: ScheduleSendNowArgs): void {
-        this.#backend.notify('schedule', 'send_now', args);
-    }
-
-    supported(args: ScheduleSupportedArgs): void {
-        this.#backend.notify('schedule', 'supported', args);
-    }
-}
-
 /** `search` with every method sent as a notify (no token, no reply). */
 export class SearchTell {
     readonly #backend: WireBackend;
@@ -19440,6 +19531,10 @@ export class SharedTell {
 
     blob(args: SharedBlobArgs): void {
         this.#backend.notify('shared', 'blob', args);
+    }
+
+    fetch(args: SharedFetchArgs): void {
+        this.#backend.notify('shared', 'fetch', args);
     }
 
     get(args: SharedGetArgs): void {
@@ -19852,6 +19947,18 @@ export class WebxdcTell {
         this.#backend = backend;
     }
 
+    describe(args: WebxdcDescribeArgs): void {
+        this.#backend.notify('webxdc', 'describe', args);
+    }
+
+    file(args: WebxdcFileArgs): void {
+        this.#backend.notify('webxdc', 'file', args);
+    }
+
+    inspect(args: WebxdcInspectArgs): void {
+        this.#backend.notify('webxdc', 'inspect', args);
+    }
+
     send_app(args: WebxdcSendAppArgs): void {
         this.#backend.notify('webxdc', 'send_app', args);
     }
@@ -19923,7 +20030,6 @@ export class TackyTell {
     readonly push: PushTell;
     readonly register: RegisterTell;
     readonly roster: RosterTell;
-    readonly schedule: ScheduleTell;
     readonly search: SearchTell;
     readonly setting: SettingTell;
     readonly shared: SharedTell;
@@ -19991,7 +20097,6 @@ export class TackyTell {
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
         this.roster = new RosterTell(backend);
-        this.schedule = new ScheduleTell(backend);
         this.search = new SearchTell(backend);
         this.setting = new SettingTell(backend);
         this.shared = new SharedTell(backend);
@@ -20063,7 +20168,6 @@ export class TackyWire {
     readonly push: PushWire;
     readonly register: RegisterWire;
     readonly roster: RosterWire;
-    readonly schedule: ScheduleWire;
     readonly search: SearchWire;
     readonly setting: SettingWire;
     readonly shared: SharedWire;
@@ -20132,7 +20236,6 @@ export class TackyWire {
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
         this.roster = new RosterWire(backend);
-        this.schedule = new ScheduleWire(backend);
         this.search = new SearchWire(backend);
         this.setting = new SettingWire(backend);
         this.shared = new SharedWire(backend);
@@ -20481,6 +20584,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mtproto.start': 'request',
     'mtproto.state': 'request',
     'mtproto.verify': 'request',
+    'mtproto.webapp_keep': 'request',
+    'mtproto.webapp_list': 'request',
+    'mtproto.webapp_open': 'request',
+    'mtproto.webapp_send_data': 'request',
     'muc.accept_invite': 'request',
     'muc.affiliation': 'request',
     'muc.answer_voice_request': 'notify',
@@ -20684,11 +20791,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.subscribe': 'notify',
     'roster.subscription': 'request',
     'roster.unsubscribe': 'notify',
-    'schedule.cancel': 'request',
-    'schedule.edit': 'request',
-    'schedule.list': 'request',
-    'schedule.send_now': 'request',
-    'schedule.supported': 'request',
     'search.form': 'request',
     'search.listing': 'request',
     'search.services': 'request',
@@ -20705,6 +20807,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'setting.untrust_certificate': 'request',
     'shared.audience': 'request',
     'shared.blob': 'request',
+    'shared.fetch': 'request',
     'shared.get': 'request',
     'shared.invisible': 'notify',
     'shared.list': 'request',
@@ -20785,6 +20888,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'video.enumerate_cameras': 'request',
     'video.get_preferred_camera': 'request',
     'video.set_preferred_camera': 'request',
+    'webxdc.describe': 'request',
+    'webxdc.file': 'request',
+    'webxdc.inspect': 'request',
     'webxdc.send_app': 'request',
     'webxdc.send_realtime': 'request',
     'webxdc.send_update': 'request',
