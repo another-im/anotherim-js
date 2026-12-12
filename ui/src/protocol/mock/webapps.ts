@@ -2,6 +2,7 @@ import type { JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { telegramLinked } from './people.js';
 
 /*
  * A gateway bot's web apps as the mock plays them (docs/webapps.md): `mock
@@ -18,6 +19,11 @@ import { mockHandler, type MockContext } from './handlers.js';
  * an origin of its own, as a real bot's https site is. `keep` 60, and
  * `data` true for the reply keyboard's app alone. `webapp_send_data` files
  * the data as a message of ours, as the gateway's answer would show it.
+ *
+ * As libtacky has it, a contact's web apps exist only behind a gateway the
+ * account is registered with: the bot is a contact of the mock's Telegram
+ * gateway, and once that is unlinked its buttons carry no app marks and
+ * `webapp_list` / `webapp_open` refuse.
  */
 
 export const DEMO_BOT = 'demoshop_bot@telegram.another.im';
@@ -70,6 +76,11 @@ function botRow(): ChatEntry {
     } as ChatEntry;
 }
 
+/** A button's web-app mark, only while the bot's gateway is one the account is registered with. */
+function appMark(ctx: MockContext, ref: string): { app?: boolean; app_ref?: string } {
+    return telegramLinked(ctx) ? { app: true, app_ref: ref } : {};
+}
+
 mockHandler('mock.webapps', (_args, ctx) => {
     if (!ctx.chats.some((c) => c.jid === DEMO_BOT)) {
         const row = botRow();
@@ -87,12 +98,9 @@ mockHandler('mock.webapps', (_args, ctx) => {
         reply_to_ts: 0,
         reactions: {},
         content: { type: 'text', body: 'Welcome to the Demo Shop.' },
-        actions: [
-            { id: 'shop', label: 'Open shop', app: true, app_ref: 'ref-inline-shop' },
-            { id: 'help', label: 'Help' },
-        ],
+        actions: [{ id: 'shop', label: 'Open shop', ...appMark(ctx, 'ref-inline-shop') }, { id: 'help', label: 'Help' }],
         responses: [
-            { label: 'Order', value: 'Order', app: true, app_ref: 'ref-keyboard-order' },
+            { label: 'Order', value: 'Order', ...appMark(ctx, 'ref-keyboard-order') },
             { label: 'Prices', value: 'Prices' },
         ],
     } as Message;
@@ -106,7 +114,7 @@ mockHandler('mock.webappsSeen', (_args, ctx) => state(ctx) as unknown as JsonVal
 
 mockHandler('mtproto.webapp_list', (args, ctx) => {
     state(ctx).lists++;
-    if (str(args.jid) !== DEMO_BOT) return [];
+    if (str(args.jid) !== DEMO_BOT || !telegramLinked(ctx)) return [];
     return [
         { kind: 'menu', label: 'Catalogue' },
         { kind: 'main', label: '' },
@@ -115,7 +123,7 @@ mockHandler('mtproto.webapp_list', (args, ctx) => {
 
 mockHandler('mtproto.webapp_open', (args, ctx) => {
     const jid = str(args.jid);
-    if (jid !== DEMO_BOT) throw new Error('unsupported');
+    if (jid !== DEMO_BOT || !telegramLinked(ctx)) throw new Error('unsupported');
     const ref = str(args.ref);
     const kind = str(args.kind);
     if (ref && !ref.startsWith('ref-')) throw new Error('gone');

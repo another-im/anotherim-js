@@ -693,3 +693,23 @@ describe('the controller', () => {
         expect(logs).toContain('probe');
     });
 });
+
+describe("the mock's demo bot (libtacky's rule: web apps only behind a registered gateway)", () => {
+    it('is a contact of the linked Telegram gateway; unlinked, its buttons carry no app marks and its apps are refused', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const acc = (await backend.request('account', 'list', {}) as Array<{ jid: string }>)[0]!.jid;
+        expect(DEMO_BOT.split('@')[1]).toBe('telegram.another.im');
+        const newest = async () => ((await backend.request('message', 'history', { acc, chat: DEMO_BOT })) as Array<{ actions?: Array<{ app?: boolean }>; responses?: Array<{ app?: boolean }> }>).at(-1)!;
+        await backend.request('mock', 'webapps', {});
+        expect((await newest()).actions![0]!.app).toBe(true);
+        expect(await backend.request('mtproto', 'webapp_list', { acc, jid: DEMO_BOT })).not.toEqual([]);
+        await backend.request('gateway', 'unregister', { acc, jid: 'telegram.another.im' });
+        await backend.request('mock', 'webapps', {});
+        const m = await newest();
+        expect([...m.actions!, ...m.responses!].some((b) => b.app)).toBe(false);
+        expect(await backend.request('mtproto', 'webapp_list', { acc, jid: DEMO_BOT })).toEqual([]);
+        await expect(backend.request('mtproto', 'webapp_open', { acc, jid: DEMO_BOT, ref: 'ref-inline-shop' })).rejects.toThrow(/unsupported/);
+        await backend.stop();
+    });
+});

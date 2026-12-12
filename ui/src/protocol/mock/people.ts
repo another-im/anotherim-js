@@ -136,6 +136,11 @@ interface TgState {
     qrRounds: number;
 }
 
+/** Whether the account is registered with the mock's Telegram gateway (libtacky gives a contact's web apps only behind one). */
+export function telegramLinked(ctx: MockContext): boolean {
+    return tgState(ctx).linked;
+}
+
 function tgState(ctx: MockContext): TgState {
     let s = ctx.state.get('telegram') as TgState | undefined;
     if (!s) {
