@@ -1319,8 +1319,8 @@ export class AimMediaViewer extends LitElement {
                               </button>`
                         : nothing}
                 </div>
-                <button class="shut" title=${t('Close (Esc)')} @click=${() => this.#close()}>
-                    ${icon('close', 22)}<span class="sr-only">${t('Close (Esc)')}</span>
+                <button class="shut" title=${t('Close')} @click=${() => this.#close()}>
+                    ${icon('close', 22)}<span class="sr-only">${t('Close')}</span>
                 </button>
                 <div class="band">
                     ${item

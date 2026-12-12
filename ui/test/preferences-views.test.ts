@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LOCK_KEY, accountMenuItems, lockKeyLabel } from '../src/views/account-menu.js';
+import { accountMenuItems } from '../src/views/account-menu.js';
 import '../src/views/drawer.js';
 import { viewMenuItems } from '../src/views/account-menu.js';
 import { chatlistView } from '../src/state/chatlist-view.js';
@@ -2408,8 +2408,8 @@ describe('unlock with this device', () => {
         });
     }
 
-    // In the account menu and on Ctrl+L since 2026-11-29; a row on Settings' Privacy page before.
-    it('the account menu offers Lock now, with its key, where the messages open again with the person; the item and the key ask the shell, and Settings has no such row (the Kraken-style lock, 2026-10-27)', async () => {
+    // In the account menu and on Ctrl+L since 2026-11-29; a row on Settings' Privacy page before. No key hint beside it (the owner, 2026-12-12).
+    it('the account menu offers Lock now, without a key hint, where the messages open again with the person; the item and the key ask the shell, and Settings has no such row (the Kraken-style lock, 2026-10-27)', async () => {
         const s = keystoreShell();
         let locks = 0;
         (s as { lockNow?: () => void }).lockNow = () => void locks++;
@@ -2419,8 +2419,7 @@ describe('unlock with this device', () => {
         expect(root.querySelector('.lock-now')).toBeNull();
         const item = () => accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Lock the app');
         expect(item()).toBeTruthy();
-        expect(item()!.trail).toBe(lockKeyLabel());
-        expect(lockKeyLabel()).toBe(LOCK_KEY);
+        expect(item()!.trail).toBeUndefined();
         item()!.run();
         await vi.waitFor(() => expect(locks).toBe(1), WAIT);
         // The key does the same, and is taken.

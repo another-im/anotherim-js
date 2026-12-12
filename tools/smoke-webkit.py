@@ -6622,6 +6622,8 @@ def account_screens(theme):
             # Account ›: Disconnect, Log out and Add an account under it; Settings stays last.
             ('Set status… first, My profile to Service discovery, a line, XML console and Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Settings'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
+            # No key hints anywhere in the UI (the owner, 2026-12-12): no Ctrl+L beside Lock the app.
+            ('no entry shows a key hint', f"![...{DRAWER}.querySelectorAll('.items li')].some((l) => /Ctrl\\+|⌘/.test(l.textContent))"),
         ], '', None, theme),
         # An account's own things are its row's ⋯ among the drawer's accounts
         # (▾ on the name opens them): Disconnect, Edit account, Add an account….
@@ -11951,7 +11953,7 @@ def viewer_screens(width, theme):
         checks = [
             frame,
             ('no title and no cross in the header: nothing is slotted into it', f"!{VIEWER_CARD}.querySelector('header .x') && !{VIEWER}.querySelector('[slot]') && getComputedStyle({VIEWER_CARD}.querySelector('h2')).display === 'none'"),
-            ('the close is a 40px round at the top right', f"!!{VIEWER_SHUT} && {VIEWER_SHUT}.title === 'Close (Esc)' && (() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); "
+            ('the close is a 40px round at the top right', f"!!{VIEWER_SHUT} && {VIEWER_SHUT}.title === 'Close' && (() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); "
              "return r.width === 40 && r.height === 40 && f.right - r.right <= 12 && r.top - f.top < 90 && r.left > f.left + f.width / 2; })() && " + f"getComputedStyle({VIEWER_SHUT}).borderRadius === '50%'"),
             corner,
             ('and the only thing up there: every other button and line sits lower', f"(() => {{ const s = {VIEWER_SHUT}.getBoundingClientRect(); return [...{VIEWER}.querySelectorAll('button, .info, .tools')].filter((x) => x !== {VIEWER_SHUT}).every((x) => {{ const r = x.getBoundingClientRect(); return r.height === 0 || r.top >= s.bottom; }}); }})()"),
