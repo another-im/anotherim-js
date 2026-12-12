@@ -31,8 +31,11 @@ import { fromBase64, toBase64 } from '../protocol/bytes.js';
  *   first shown (`want`, the sheet's visible cells) or when it is sent
  *   (`blob`), a few items at a time; joined, opened, checked against the
  *   hash, and kept in this device's cache (IndexedDB, per account:
- *   `acc|sha256`), which never asks again. A part missing or wrong: the
- *   item is "Not available". A cache row whose entry is gone goes too.
+ *   `acc|sha256`), which never asks again. A part missing (gone from the
+ *   server, or the stream down): "Not available" until the account
+ *   connects again; bytes that do not open or are not the saved ones:
+ *   "Not available". Saves go one at a time, each `saved.*` item right
+ *   after its parts. A cache row whose entry is gone goes too.
  * - Making room (D21): GIFs and apps share one pool, the whitelist data
  *   node's `POOL_PARTS`. A save past a kind's count or the pool, or one
  *   the server or the store refuses for room (`storage full`, `TACKY
@@ -120,6 +123,14 @@ export class ShelfUnsupported extends Error {
     constructor() {
         super('TACKY SHARED UNSUPPORTED');
         this.name = 'ShelfUnsupported';
+    }
+}
+
+/** An item's part `shared fetch` answered missing: not on the server, or the stream down. */
+export class PartsMissing extends Error {
+    constructor() {
+        super('a part is not to be had');
+        this.name = 'PartsMissing';
     }
 }
 
@@ -334,7 +345,11 @@ export interface ShelfTransfer {
      * retracted before the error is thrown.
      */
     put(acc: string, id: string, bytes: Uint8Array): Promise<Sealing>;
-    /** The plain bytes, its parts asked of the server where not here; null when a part is not to be had or does not open. */
+    /**
+     * The plain bytes, its parts asked of the server where not here; null
+     * when they do not open; `PartsMissing` when a part is not to be had
+     * now (tried again after a reconnect).
+     */
     get(acc: string, id: string, sealing: Sealing): Promise<Uint8Array | null>;
     /** Retract the item's parts (`shared retract` of its `saved.*` keys), whatever the server answers. */
     drop(acc: string, id: string, parts: number): Promise<void>;
@@ -384,14 +399,17 @@ export function pepTransfer(store: Store): ShelfTransfer {
             const keys = partItems(id, pieces.length);
             let published = 0;
             try {
-                for (const piece of pieces) {
-                    const b = await shared.put_blob<SharedBlob>({ acc, audience: SAVED_AUDIENCE, data: toBase64(piece), type: 'application/octet-stream' });
-                    const h = String(b?.hash ?? '').toLowerCase();
-                    if (!HEX64.test(h)) throw new Error('the server kept no part');
-                    hashes.push(h);
-                }
+                // Each item right after its parts: libtacky sweeps blobs no item names after an hour.
                 for (let n = 0; n < keys.length; n++) {
-                    await shared.publish({ acc, key: keys[n]!, audience: SAVED_AUDIENCE, value: '{}', blobs: hashes.slice(n * PART_GROUP, (n + 1) * PART_GROUP) });
+                    const group: string[] = [];
+                    for (const piece of pieces.slice(n * PART_GROUP, (n + 1) * PART_GROUP)) {
+                        const b = await shared.put_blob<SharedBlob>({ acc, audience: SAVED_AUDIENCE, data: toBase64(piece), type: 'application/octet-stream' });
+                        const h = String(b?.hash ?? '').toLowerCase();
+                        if (!HEX64.test(h)) throw new Error('the server kept no part');
+                        group.push(h);
+                    }
+                    await shared.publish({ acc, key: keys[n]!, audience: SAVED_AUDIENCE, value: '{}', blobs: group });
+                    hashes.push(...group);
                     published = n + 1;
                 }
             } catch (err) {
@@ -407,7 +425,8 @@ export function pepTransfer(store: Store): ShelfTransfer {
             const wanted = sealing.parts.filter((_h, i) => !datas[i]);
             for (let i = 0; i < wanted.length; i += FETCH_MAX) {
                 const r = await store.backend.request<SharedFetch>('shared', 'fetch', { acc, hashes: wanted.slice(i, i + FETCH_MAX) });
-                if (r?.missing?.length) return null;
+                // Not had now: gone from the server, or the stream down -- tried again after a reconnect.
+                if (r?.missing?.length) throw new PartsMissing();
             }
             for (let i = 0; i < datas.length; i++) if (!datas[i]) datas[i] = await read(sealing.parts[i]!);
             if (datas.some((d) => !d)) return null;
@@ -445,6 +464,8 @@ interface PoolItem {
 
 /** Every shelf of a store: the GIFs and the apps share one pool (D21). */
 const pools = new WeakMap<object, Set<SyncedShelf<ShelfEntry>>>();
+/** The saves of a store, one at a time (every shelf's), so making room weighs a settled pool. */
+const saving = new WeakMap<object, Promise<unknown>>();
 
 /** When an item was last used, for making room: `used`, else `added`. */
 const lastUsed = (e: ShelfEntry) => e.used ?? e.added;
@@ -468,8 +489,10 @@ interface AccountState {
     held: Map<string, Held>;
     /** The cache read for this account. */
     read: Promise<void> | null;
-    /** id -> when its fetch failed, ms (Infinity: a part is not to be had). */
+    /** id -> when its fetch failed, ms (Infinity: its bytes do not open). */
     failed: Map<string, number>;
+    /** ids a part of which was missing: "Not available" until the account connects again. */
+    gone: Set<string>;
     /** id -> its fetch under way (or waiting its turn). */
     busy: Map<string, Promise<void>>;
     /** The cache rows whose entry is gone were dropped once the store was read. */
@@ -531,6 +554,14 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         store.backend.on('sync', 'Synced', (args) => {
             const acc = String(args.acc ?? '');
             if (acc) this.#status.delete(acc);
+        });
+        store.backend.on('conn', 'State', (args) => {
+            // Parts missing while the stream was down are asked again at the next show.
+            const a = this.#accounts.get(String(args.acc ?? ''));
+            if (args.state === 'connected' && a?.gone.size) {
+                a.gone.clear();
+                this.changed();
+            }
         });
         store.backend.on('sync', 'Failed', (args) => {
             // libtacky's sync <Failed>: the server refused the store's publish.
@@ -601,7 +632,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
     #account(acc: string): AccountState {
         let a = this.#accounts.get(acc);
         if (!a) {
-            a = { held: new Map(), read: null, failed: new Map(), busy: new Map(), pruned: false, stale: new Set() };
+            a = { held: new Map(), read: null, failed: new Map(), gone: new Set(), busy: new Map(), pruned: false, stale: new Set() };
             this.#accounts.set(acc, a);
         }
         if (!a.read) {
@@ -679,7 +710,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
 
     #state0(a: AccountState, id: string, entry: E): ShelfItem<E>['state'] {
         if (a.busy.has(id)) return 'loading';
-        if (!entry.parts.length) return 'missing';
+        if (!entry.parts.length || a.gone.has(id)) return 'missing';
         const failedAt = a.failed.get(id);
         if (failedAt === Infinity) return 'missing';
         return 'remote';
@@ -690,7 +721,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         const a = this.#account(acc);
         if (a.held.has(id) || a.busy.has(id)) return;
         const found = this.entries(acc).find((x) => x.id === id);
-        if (!found || !found.entry.parts.length) return;
+        if (!found || !found.entry.parts.length || a.gone.has(id)) return;
         const failedAt = a.failed.get(id);
         if (failedAt !== undefined && (failedAt === Infinity || this.#now() - failedAt <= RETRY_MS)) return;
         void this.#fetch(acc, a, id, found.entry);
@@ -705,6 +736,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         const found = this.entries(acc).find((x) => x.id === id);
         if (!found) return null;
         a.failed.delete(id);
+        a.gone.delete(id);
         await this.#fetch(acc, a, id, found.entry);
         return a.held.get(id)?.blob ?? null;
     }
@@ -746,7 +778,13 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
      * nothing kept. `ShelfUnsupported` where the server keeps no shared
      * items; else the error as it came.
      */
-    async save(acc: string, blob: Blob, fields: Omit<E, 'added' | 'size' | keyof Own>, opts: { added?: number; evict?: boolean } = {}): Promise<SavedResult> {
+    save(acc: string, blob: Blob, fields: Omit<E, 'added' | 'size' | keyof Own>, opts: { added?: number; evict?: boolean } = {}): Promise<SavedResult> {
+        const run = (saving.get(this.#store) ?? Promise.resolve()).catch(() => undefined).then(() => this.#save(acc, blob, fields, opts));
+        saving.set(this.#store, run);
+        return run;
+    }
+
+    async #save(acc: string, blob: Blob, fields: Omit<E, 'added' | 'size' | keyof Own>, opts: { added?: number; evict?: boolean }): Promise<SavedResult> {
         const a = this.#account(acc);
         await a.read;
         if (blob.size > ITEM_MAX_BYTES) throw new ShelfTooLarge();
@@ -939,7 +977,8 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
                 }
                 await this.#keep(acc, a, id, new Blob([bytes as BlobPart], { type: this.#kind.mime(entry) }), entry);
             } catch (err) {
-                a.failed.set(id, this.#now());
+                if (err instanceof PartsMissing) a.gone.add(id);
+                else a.failed.set(id, this.#now());
                 console.warn('anotherim: a saved item was not fetched', errorText(err));
             } finally {
                 this.#done();

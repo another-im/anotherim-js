@@ -355,6 +355,52 @@ describe('the synced shelf', () => {
     });
 });
 
+describe('the order of the writes', () => {
+    it("each saved.* item right after its parts, and two saves one after the other", async () => {
+        const { backend, store } = await onMock();
+        const order: string[] = [];
+        const request = backend.request.bind(backend);
+        vi.spyOn(backend, 'request').mockImplementation(((m: string, n: string, a?: Args) => {
+            if (m === 'shared' && (n === 'put_blob' || n === 'publish')) order.push(n === 'publish' ? `publish ${String(a?.key).split('.').slice(1).join('.')}` : 'put');
+            return request(m, n, a);
+        }) as typeof backend.request);
+        const { s } = shelf(store);
+        const one = bytesOf(PART_BYTES * 4 + 10);
+        const two = gif('GIF89a second');
+        const [a, b] = await Promise.all([s.save(ACC, one, FIELDS), s.save(ACC, two, FIELDS)]);
+        const ia = a.id.slice(0, 16);
+        const ib = b.id.slice(0, 16);
+        expect(order).toEqual(['put', 'put', 'put', 'put', `publish ${ia}.0`, 'put', `publish ${ia}.1`, 'put', `publish ${ib}.0`]);
+        await backend.stop();
+    });
+});
+
+describe('a part missing while the stream is down', () => {
+    it('"Not available" now, asked again at the next show once the account connects', async () => {
+        const { backend, store, frames } = await onMock();
+        const { id } = await shelf(store).s.save(ACC, gif('GIF89a later'), FIELDS);
+        const parts = entryOf(store, id)!.parts;
+        await backend.request('mock', 'sharedLazy', { hashes: parts });
+        const { s } = shelf(store);
+        const fetch = vi.spyOn(store.backend, 'request');
+        const real = fetch.getMockImplementation()!;
+        fetch.mockImplementation(((m: string, n: string, a?: Args) =>
+            m === 'shared' && n === 'fetch' ? Promise.resolve({ fetched: [], missing: parts }) : real(m, n, a)) as typeof backend.request);
+        s.want(ACC, id);
+        await waitUntil(() => s.items(ACC)[0]!.state === 'missing');
+        s.want(ACC, id);
+        await new Promise((r) => setTimeout(r, 20));
+        fetch.mockImplementation(real);
+        expect(s.items(ACC)[0]!.state).toBe('missing');
+        await backend.request('mock', 'emit', { module: 'conn', name: 'State', args: { acc: ACC, state: 'connected' } });
+        await waitUntil(() => s.items(ACC)[0]!.state === 'remote');
+        s.want(ACC, id);
+        await waitUntil(() => s.items(ACC)[0]!.state === 'ready');
+        expect(frames('shared', 'fetch').length).toBeGreaterThanOrEqual(1);
+        await backend.stop();
+    });
+});
+
 describe('making room (D21)', () => {
     /** Another device's saved GIF filling `parts` of the pool: its entry and its saved.* items. */
     async function seed(backend: Backend, n: number, parts: number, over: Record<string, unknown> = {}) {

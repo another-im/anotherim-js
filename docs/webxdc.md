@@ -150,7 +150,9 @@ order and the key stays in the sealed sync store. Another device fetches
 an item's parts only when its cell is first shown or it is sent (`shared
 fetch`, a few items at a time), joins and opens them, checks the hash, and
 caches the bytes per account; a part missing or wrong greys the app, "Not
-available". One app is at most 4 MiB ("Too large to save"). GIFs and
+available" (a part missing is asked again once the account connects again:
+the stream may have been down). Saves go one at a time, each `saved.*` item
+right after its parts. One app is at most 4 MiB ("Too large to save"). GIFs and
 apps share one pool, the whitelist data node's 900 parts (about 63 MiB).
 When a save does not fit -- past 100 apps, past the pool, or refused by the
 server or the store (`storage full`, `TACKY SHARED NODE_FULL`, `TACKY SYNC
