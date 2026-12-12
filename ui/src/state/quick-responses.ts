@@ -15,12 +15,15 @@ import type { Store } from './store.js';
  * and the bot answers with a message or by correcting the one with the
  * buttons; on an encrypted row it is the button's label sent as an
  * ordinary message (`pressAction`). A pressed encrypted row's buttons
- * give way to a chip with the choice (`QuickPressed`); a plain row's stay. A message's `responses` (a reply keyboard) are canned replies
- * offered as chips over the composer, only for the chat's most recent
- * received message with something in it (the XEP's rule); choosing one
- * sends its value as an ordinary message, and nothing stops the reader
- * typing something else. The labels come from the wire, so nothing here
- * needs words of its own but the refusal.
+ * give way to a chip with the choice (`QuickPressed`); a plain row's stay.
+ * A message's `responses` (a reply keyboard) are canned replies drawn as
+ * buttons in its bubble too, the same way: pressable only on the chat's
+ * most recent received message with something in it (the XEP's rule,
+ * `respondingRow`), dimmed and disabled on any older one, whose keyboard
+ * a later message took away; choosing one sends its value as an ordinary
+ * message, and nothing stops the reader typing something else. The labels
+ * come from the wire, so nothing here needs words of its own but the
+ * refusal.
  */
 
 /**
@@ -113,26 +116,38 @@ export function chosenAction(m: Pick<Message, 'encryption'>, actions: readonly Q
 }
 
 /**
- * The responses to offer over the composer of a chat whose loaded rows are
- * `messages` (oldest first): those of the newest message from the other
- * side that has words, buttons or replies in it, whoever sent it (a bot or
- * a person), none when that message offers none (a later message without
- * the keyboard took it away), none once we answered it (a message of ours
- * with something in it came after), and none for a room.
+ * The row whose responses are live in a chat whose loaded rows are
+ * `messages` (oldest first): the newest message from the other side that
+ * has words, buttons or replies in it, whoever sent it (a bot or a person),
+ * when it offers responses; null when it offers none (a later message
+ * without the keyboard took it away), once we answered it (a message of
+ * ours with something in it came after), in a room, and while the loaded
+ * rows are not the chat's newest (`atTail` false: the newest is not here
+ * to say). Every other row's responses are drawn disabled.
  */
-export function offeredResponses(messages: readonly Message[], room = false): QuickResponse[] {
-    if (room) return [];
+export function respondingRow(messages: readonly Message[], room = false, atTail = true): Message | null {
+    if (room || !atTail) return null;
     for (let i = messages.length - 1; i >= 0; i--) {
         const m = messages[i]!;
         if (m.retracted) continue;
         if (m.is_outgoing) {
-            if (messageBody(m) || m.content?.type === 'media') return [];
+            if (messageBody(m) || m.content?.type === 'media') return null;
             continue;
         }
         if (!m.responses?.length && !m.actions?.length && !messageBody(m)) continue;
-        return m.responses ?? [];
+        return m.responses?.length ? m : null;
     }
-    return [];
+    return null;
+}
+
+/**
+ * The responses a received row draws as buttons in its bubble, live or
+ * not (`respondingRow` says which): none on our own or a retracted one,
+ * and none in a room, where any occupant could draw them.
+ */
+export function rowResponses(m: Message, room = false): QuickResponse[] {
+    if (room || m.is_outgoing || m.retracted) return [];
+    return m.responses ?? [];
 }
 
 /**
@@ -159,7 +174,7 @@ export function actionText(m: Pick<Message, 'actions'>, id: string): string {
  * select_action asks (its body-less stanza would name the action in the
  * clear): it goes encrypted like any message, and the reply's quote is a
  * XEP-0428 fallback, so a reader that strips it reads the label alone. It
- * takes the reply chips' way (`askOfflineSend`, then `Store.send` in the
+ * takes the response buttons' way (`askOfflineSend`, then `Store.send` in the
  * open chat), so the chat's encryption applies as to a typed message. An
  * encrypted press that went is remembered (`QuickPressed`); a plain row's
  * is not, its buttons stay pressable.
@@ -198,9 +213,9 @@ export function ownOffer(m: Message): { actions: QuickAction[]; responses: Quick
 }
 
 /**
- * What a response's chip shows besides its label: the value it sends
+ * What a response's button shows besides its label: the value it sends
  * (XEP-0439 sends the value, the label is only shown), when the two say
- * different things, so a chip never sends words the reader did not see.
+ * different things, so a button never sends words the reader did not see.
  * Empty when they match but for
  * case and spacing.
  */

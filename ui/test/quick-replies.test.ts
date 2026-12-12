@@ -6,7 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { drafts } from '../src/state/drafts.js';
-import { offeredResponses, ownOffer } from '../src/state/quick-responses.js';
+import { ownOffer, respondingRow } from '../src/state/quick-responses.js';
 import {
     QUICK_MAX,
     actionsOf,
@@ -343,25 +343,25 @@ describe('the chat page', () => {
     });
 });
 
-describe('chips over the composer', () => {
+describe('which message\'s responses are live', () => {
     const SIZES = [
         { value: 'Small', label: 'Small' },
         { value: 'Large', label: 'Large' },
     ];
 
-    it('offers a contact\'s chips as a bot\'s, for the newest received message only', () => {
+    it('makes a contact\'s live as a bot\'s, for the newest received message only', () => {
         const contact = msg({ timestamp: 2, from_jid: 'mira@example.org', responses: SIZES });
-        expect(offeredResponses([msg({ timestamp: 1 }), contact])).toEqual(SIZES);
-        expect(offeredResponses([contact, msg({ timestamp: 3, from_jid: 'mira@example.org', content: { type: 'text', body: 'or?' } })])).toEqual([]);
+        expect(respondingRow([msg({ timestamp: 1 }), contact])?.responses).toEqual(SIZES);
+        expect(respondingRow([contact, msg({ timestamp: 3, from_jid: 'mira@example.org', content: { type: 'text', body: 'or?' } })])).toBeNull();
     });
 
     it('takes them away once we answered, by a chip or by typing', () => {
         const offer = msg({ timestamp: 2, responses: SIZES });
-        expect(offeredResponses([offer, msg({ timestamp: 3, is_outgoing: true, content: { type: 'text', body: 'Small' } })])).toEqual([]);
-        expect(offeredResponses([offer, msg({ timestamp: 3, is_outgoing: true, content: { type: 'text', body: 'Something else' } })])).toEqual([]);
+        expect(respondingRow([offer, msg({ timestamp: 3, is_outgoing: true, content: { type: 'text', body: 'Small' } })])).toBeNull();
+        expect(respondingRow([offer, msg({ timestamp: 3, is_outgoing: true, content: { type: 'text', body: 'Something else' } })])).toBeNull();
         // A row of ours with nothing in it (a call's line) is no answer.
-        expect(offeredResponses([offer, msg({ timestamp: 3, is_outgoing: true, content: { type: 'call' } })])).toEqual(SIZES);
+        expect(respondingRow([offer, msg({ timestamp: 3, is_outgoing: true, content: { type: 'call' } })])?.responses).toEqual(SIZES);
         // A retracted answer gives them back.
-        expect(offeredResponses([offer, msg({ timestamp: 3, is_outgoing: true, retracted: true })])).toEqual(SIZES);
+        expect(respondingRow([offer, msg({ timestamp: 3, is_outgoing: true, retracted: true })])?.responses).toEqual(SIZES);
     });
 });

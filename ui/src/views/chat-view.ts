@@ -123,7 +123,7 @@ import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
 import { arrivals, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
-import { offeredResponses, pressAction, quickPressed, shownValue } from '../state/quick-responses.js';
+import { pressAction, quickPressed, respondingRow } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
 import './request-bar.js';
@@ -311,41 +311,6 @@ export class AimChatView extends LitElement {
 
             .scheduled-chip:hover {
                 background: var(--menu-hover);
-            }
-
-            /* XEP-0439 responses over the composer: a row of chips that
-               wraps, as a bot's reply keyboard is laid out. */
-            .quick-responses {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 6px;
-                margin: 4px 12px 2px;
-            }
-
-            .quick-response {
-                max-width: 100%;
-                padding: 4px 12px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: 999px;
-                background: var(--surface);
-                color: var(--text-primary);
-                font: inherit;
-                font-size: var(--font-size-small);
-                box-shadow: var(--shadow-raised);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                cursor: pointer;
-            }
-
-            .quick-response:hover {
-                background: var(--menu-hover);
-            }
-
-            /* What a chip sends, where its label says something else. */
-            .quick-value {
-                color: var(--text-dim);
             }
 
             .scheduled-chip.failed {
@@ -3150,6 +3115,9 @@ export class AimChatView extends LitElement {
                                 if (this.store && this.chat)
                                     void pressAction(this.store, this.acc, this.chat.jid, e.detail.key, this.#find(e.detail.key), e.detail.id);
                             }}
+                            @quick-response=${(e: CustomEvent<{ key: MsgKey; value: string }>) => {
+                                if (this.store) void this.#quickResponse(this.store, e.detail.value);
+                            }}
                             @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                             @restart-upload=${(e: CustomEvent<{ id: string }>) => this.store?.restartUpload(e.detail.id)}
                             @restart-transfer=${(e: CustomEvent<{ key: MsgKey; ts?: number }>) => {
@@ -3844,6 +3812,8 @@ export class AimChatView extends LitElement {
         // The chat's encryption is on: a row in the clear in it is drawn red
         // (message-row.ts `exposed`).
         const secret = this.#lockOn() === true;
+        // The row whose XEP-0439 responses are pressable; older rows' are dimmed.
+        const responding = respondingRow(this.messages, chat.groupchat, this.hist?.atTail ?? true);
         // Each piece of the feed with its key (`#keyed`).
         const out: [string, unknown][] = [];
         const keys = new Set<string>();
@@ -4081,6 +4051,7 @@ export class AimChatView extends LitElement {
                     seenBy: this.#seenBy,
                     leftOut: m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES,
                     pressed: store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : '',
+                    liveResponses: m === responding,
                 }),
             );
         }
@@ -4963,7 +4934,7 @@ export class AimChatView extends LitElement {
         if (out?.followed || out?.left) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
-        return html`${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out
+        return html`${this.#scheduledChip(store, chat.jid)}${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
@@ -5106,26 +5077,7 @@ export class AimChatView extends LitElement {
         });
     }
 
-    /**
-     * XEP-0439 responses (a bot's reply keyboard, state/quick-responses.ts):
-     * chips over the composer for the chat's newest received message, each
-     * sending its value as it stands, and showing it after the label when
-     * the two differ; typing anything else stays open.
-     */
-    #quickResponses(store: Store, chat: ChatEntry) {
-        const offered = offeredResponses(this.messages, !!chat.groupchat);
-        if (!offered.length) return nothing;
-        return html`<div class="quick-responses">
-            ${offered.map((r) => {
-                const value = shownValue(r);
-                return html`<button type="button" class="quick-response" title=${r.value} @click=${() => void this.#quickResponse(store, r.value)}>
-                    ${r.label || r.value}${value ? html` <span class="quick-value">${value}</span>` : nothing}
-                </button>`;
-            })}
-        </div>`;
-    }
-
-    /** A quick response pressed: sent, once asked where the account is not connected. */
+    /** A response pressed in a row's bubble: its value sent, once asked where the account is not connected. */
     async #quickResponse(store: Store, value: string) {
         if (await askOfflineSend(store, this.acc)) store.send(value);
     }

@@ -5,7 +5,7 @@ import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { Message } from '../src/protocol/model.js';
 import { forgetLocal, QUICK_PRESSED_KEY } from '../src/state/local-keys.js';
-import { actionText, chosenAction, offeredResponses, pressAction, QuickPressed, quickPressed, rowActions, selectAction, shownValue } from '../src/state/quick-responses.js';
+import { actionText, chosenAction, pressAction, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
@@ -19,8 +19,9 @@ import { waitUntil } from './timing.js';
  * XEP-0439 Quick Responses (libtacky 1.1.7, tackygram 0.3.8's bot
  * keyboards): actions as buttons under any received message, pressed with
  * `message select_action` (an encrypted row's label sent as a message);
- * responses as chips over the composer for the
- * chat's newest received message only, each sent as a plain message.
+ * responses as buttons in the bubble too, pressable on the chat's newest
+ * received message only, each sent as a plain message; nothing over the
+ * composer.
  */
 
 afterEach(() => {
@@ -80,19 +81,29 @@ describe('which buttons and chips are offered', () => {
         expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo' }), true)).toEqual([]);
     });
 
-    it('offers the responses of the newest received message with something in it', () => {
+    it('makes live the responses of the newest received message with something in it', () => {
         const older = msg({ timestamp: 1, responses: [{ value: 'Old', label: 'Old' }] });
         const newest = msg({ timestamp: 2, responses: SIZES });
         const ours = msg({ timestamp: 3, is_outgoing: true, content: { type: 'text', body: 'Small' } });
-        expect(offeredResponses([older, newest])).toEqual(SIZES);
+        expect(respondingRow([older, newest])).toBe(newest);
         // Our answer after it takes them away (XEP-0439: the most recent message's alone).
-        expect(offeredResponses([older, newest, ours])).toEqual([]);
+        expect(respondingRow([older, newest, ours])).toBeNull();
         // A later message without the keyboard takes it away.
-        expect(offeredResponses([newest, msg({ timestamp: 4, content: { type: 'text', body: 'Done' } })])).toEqual([]);
+        expect(respondingRow([newest, msg({ timestamp: 4, content: { type: 'text', body: 'Done' } })])).toBeNull();
         // A message with nothing to show is passed over.
-        expect(offeredResponses([newest, msg({ timestamp: 5, content: { type: 'text', body: '' } })])).toEqual(SIZES);
-        expect(offeredResponses([newest], true)).toEqual([]);
-        expect(offeredResponses([])).toEqual([]);
+        expect(respondingRow([newest, msg({ timestamp: 5, content: { type: 'text', body: '' } })])).toBe(newest);
+        expect(respondingRow([newest], true)).toBeNull();
+        // Rows paged back from the chat's end: the newest is not here to say.
+        expect(respondingRow([newest], false, false)).toBeNull();
+        expect(respondingRow([])).toBeNull();
+    });
+
+    it('draws a received message\'s responses, none on our own, a retracted one or in a room', () => {
+        expect(rowResponses(msg({ responses: SIZES }))).toEqual(SIZES);
+        expect(rowResponses(msg({ responses: SIZES, is_outgoing: true }))).toEqual([]);
+        expect(rowResponses(msg({ responses: SIZES, retracted: true }))).toEqual([]);
+        expect(rowResponses(msg({ responses: SIZES }), true)).toEqual([]);
+        expect(rowResponses(msg({}))).toEqual([]);
     });
 });
 
@@ -366,22 +377,53 @@ describe('the chat page', () => {
         return { backend, store, view, frames };
     }
 
-    it('shows the newest message\'s responses over the composer and sends the one chosen', async () => {
+    const responsesOf = (row: AimMessageRow) => [...row.shadowRoot!.querySelectorAll<HTMLButtonElement>('.bubble .quick-actions .quick-response')];
+
+    it('draws the newest message\'s responses in its bubble, none over the composer, and sends the one chosen', async () => {
         const { backend, view, frames } = await page([msg({ timestamp: 10, responses: SIZES })]);
-        const chips = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick-response')];
-        expect(chips.map((c) => c.textContent!.trim().replace(/\s+/g, ' '))).toEqual(['Small', 'Large one Large']);
-        expect(chips.map((c) => c.querySelector('.quick-value')?.textContent ?? '')).toEqual(['', 'Large']);
-        chips[1]!.click();
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        expect(view.shadowRoot!.querySelector('.quick-responses, .quick-response')).toBeNull();
+        const buttons = responsesOf(row);
+        expect(buttons.map((c) => c.textContent!.trim().replace(/\s+/g, ' '))).toEqual(['Small', 'Large one Large']);
+        expect(buttons.map((c) => c.querySelector('.quick-value')?.textContent ?? '')).toEqual(['', 'Large']);
+        expect(buttons.every((b) => !b.disabled && b.classList.contains('quick-action'))).toBe(true);
+        buttons[1]!.click();
         await waitUntil(() => frames('message', 'send').length > 0);
         expect(frames('message', 'send')[0]).toMatchObject({ acc: ACC, chat: PAVEL, body: 'Large' });
+        expect(frames('message', 'select_action')).toEqual([]);
         await backend.stop();
     });
 
-    it('shows no chips when the newest received message offers none', async () => {
+    it('draws an older message\'s responses dimmed and disabled, the newest one\'s live', async () => {
+        const { backend, view, frames } = await page([
+            msg({ id: 'r1', timestamp: 10, responses: [{ value: 'Order', label: 'Order' }], actions: KEYBOARD }),
+            msg({ id: 'r2', timestamp: 11, responses: SIZES }),
+        ]);
+        const [older, newest] = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as AimMessageRow[];
+        await older!.updateComplete;
+        await newest!.updateComplete;
+        const old = responsesOf(older!);
+        expect(old.map((b) => b.textContent!.trim())).toEqual(['Order']);
+        expect(old.every((b) => b.disabled && b.classList.contains('stale'))).toBe(true);
+        // Its actions stay pressable, as before.
+        expect([...older!.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick-action:not(.quick-response)')].every((b) => !b.disabled)).toBe(true);
+        expect(responsesOf(newest!).every((b) => !b.disabled && !b.classList.contains('stale'))).toBe(true);
+        old[0]!.click();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(frames('message', 'send')).toEqual([]);
+        await backend.stop();
+    });
+
+    it('draws every response disabled once the newest received message offers none', async () => {
         const { backend, view } = await page([
             msg({ timestamp: 10, responses: SIZES }),
             msg({ timestamp: 11, content: { type: 'text', body: 'Thanks!' } }),
         ]);
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        expect(responsesOf(row).length).toBe(2);
+        expect(responsesOf(row).every((b) => b.disabled)).toBe(true);
         expect(view.shadowRoot!.querySelector('.quick-responses')).toBeNull();
         await backend.stop();
     });
@@ -419,9 +461,11 @@ describe('the chat page', () => {
         await backend.stop();
     });
 
-    it('sends an encrypted row\'s reply chip as an ordinary message too', async () => {
+    it('sends an encrypted row\'s response as an ordinary message too', async () => {
         const { backend, view, frames } = await page([msg({ timestamp: 12, responses: SIZES, encryption: 'omemo' })]);
-        view.shadowRoot!.querySelector<HTMLButtonElement>('.quick-response')!.click();
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        responsesOf(row)[0]!.click();
         await waitUntil(() => frames('message', 'send').length > 0);
         expect(frames('message', 'send')[0]).toMatchObject({ acc: ACC, chat: PAVEL, body: 'Small' });
         await backend.stop();

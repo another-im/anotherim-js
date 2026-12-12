@@ -12827,6 +12827,61 @@ def quick_reply_screens(theme, width=1100):
 SCREENS += quick_reply_screens('night') + quick_reply_screens('day') + quick_reply_screens('night', 380) + quick_reply_screens('day', 380)
 
 
+
+# XEP-0439's receiving side (state/quick-responses.ts): `mock botKeyboard`
+# lands a bot's welcome with two buttons and a reply keyboard, then a newer
+# question with a reply keyboard of four. Every button is in the bubble of
+# the message that carried it, nothing over the composer; the welcome's
+# replies are an older message's, dimmed and disabled, its buttons still
+# pressable; the question's replies are live and wrap on a narrow bubble.
+# The press: the value goes as an ordinary message and the question's
+# replies are dimmed in turn.
+BOT_OLD = f"{ROWS}.find((r) => r.message?.content?.body === 'Welcome to the Demo Shop.')"
+BOT_NEW = f"{ROWS}.find((r) => r.message?.content?.body === 'Which size?')"
+BOT_ON = [
+    OPEN_PAVEL,
+    "void 0",
+    "anotherim.backend.notify('mock', 'botKeyboard', {})",
+    "",
+    "",
+]
+def BOT_BUTTONS(row):
+    return f"[...{row}.shadowRoot.querySelectorAll('.bubble .quick-actions button')]"
+BOT_INSIDE = ('every button inside its bubble', f"[{BOT_OLD}, {BOT_NEW}].every((row) => {{ const b = row.shadowRoot.querySelector('.bubble').getBoundingClientRect(); return [...row.shadowRoot.querySelectorAll('.quick-actions button')].every((e) => {{ const x = e.getBoundingClientRect(); return x.width > 0 && x.left >= b.left - 0.5 && x.right <= b.right + 0.5 && x.bottom <= b.bottom + 0.5; }}); }})")
+
+
+def bot_keyboard_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    day = '' if theme == 'night' else ' day'
+    return [
+        (f'chat bot keyboard{phone}{day}', width, 720, BOT_ON + [
+            ('the welcome\'s buttons, then its replies, in its bubble', f"{BOT_BUTTONS(BOT_OLD)}.map((b) => b.textContent.trim()).join('|') === 'Open shop|Help|Order|Prices'"),
+            ('the welcome\'s replies dimmed and disabled, its buttons pressable', f"(() => {{ const b = {BOT_BUTTONS(BOT_OLD)}; return !b[0].disabled && !b[1].disabled && b.slice(2).every((x) => x.disabled && x.classList.contains('stale') && Number(getComputedStyle(x).opacity) < 0.6); }})()"),
+            ('the newest\'s replies live, the value after a label that differs', f"(() => {{ const b = {BOT_BUTTONS(BOT_NEW)}; return b.length === 4 && b.every((x) => !x.disabled && !x.classList.contains('stale')) && b[2].querySelector('.quick-value')?.textContent === 'Large'; }})()"),
+            ('replies drawn as the buttons are', f"(() => {{ const [a, r] = [{BOT_BUTTONS(BOT_OLD)}[0], {BOT_BUTTONS(BOT_NEW)}[0]]; const ca = getComputedStyle(a), cr = getComputedStyle(r); return ca.borderRadius === cr.borderRadius && ca.fontWeight === cr.fontWeight && ca.paddingLeft === cr.paddingLeft; }})()"),
+            BOT_INSIDE,
+            ('no chips over the composer', f"!{CHAT}.querySelector('.quick-responses, .quick-response')"),
+            ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += bot_keyboard_screens('night') + bot_keyboard_screens('day') + bot_keyboard_screens('night', 380) + bot_keyboard_screens('day', 380)
+SCREENS += [
+    ('chat bot keyboard press', 1100, 720, BOT_ON + [
+        f"{BOT_BUTTONS(BOT_NEW)}[0].focus()",
+        ('a reply takes the keyboard\'s focus', f"{BOT_NEW}.shadowRoot.activeElement?.textContent.trim() === 'Small'"),
+        f"{BOT_BUTTONS(BOT_OLD)}[2].click()",
+        "",
+        ('an older message\'s reply sends nothing', f"!{ROWS}.some((r) => r.message?.is_outgoing && r.message.content?.body === 'Order')"),
+        f"{BOT_BUTTONS(BOT_NEW)}[2].click()",
+        "",
+        "",
+        ('the newest\'s reply sent its value as a message', f"{ROWS}.some((r) => r.message?.is_outgoing && r.message.content?.body === 'Large')"),
+        ('answered: its replies dimmed and disabled too', f"{BOT_BUTTONS(BOT_NEW)}.every((x) => x.disabled)"),
+    ], '', None, 'night'),
+]
+
 # Disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)
 # and Keep history on the server (XEP-0441), on the mock's `mock ephemeral`
 # rows in Mira's chat.

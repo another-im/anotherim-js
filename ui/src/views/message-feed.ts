@@ -103,7 +103,7 @@ type RowExtras = Partial<
     Pick<
         AimMessageRow,
         | 'fileGone' | 'contactKnown' | 'local' | 'avatarJid' | 'avatarNick' | 'forwardAuthor' | 'threadFooter' | 'selected' | 'selecting' | 'pickedFiles'
-        | 'replySticker' | 'replyTarget' | 'senderTrust' | 'senderDevice' | 'weakDevices' | 'exposed' | 'matrixUi' | 'leftOut' | 'pressed'
+        | 'replySticker' | 'replyTarget' | 'senderTrust' | 'senderDevice' | 'weakDevices' | 'exposed' | 'matrixUi' | 'leftOut' | 'pressed' | 'liveResponses'
     >
 >;
 
@@ -168,6 +168,7 @@ export function messageRow(
         .leftOut=${o.leftOut ?? NO_NAMES}
         .marks=${!!f.marks.key && f.marks.key === mk ? f.marks.ranges : NO_MARKS}
         .pressed=${o.pressed ?? ''}
+        ?liveResponses=${o.liveResponses ?? false}
         ?queued=${!!store && m.is_outgoing && m.server_status === 'pending' && store.state.connState[acc] !== 'connected'}
         .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
     ></aim-message-row>`;

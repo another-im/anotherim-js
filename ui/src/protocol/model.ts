@@ -287,8 +287,8 @@ export interface Message {
     actions?: QuickAction[];
     /**
      * XEP-0439: canned replies the message suggests (a
-     * bot's reply keyboard), chips over the composer for the chat's newest
-     * received message only.
+     * bot's reply keyboard), buttons in its bubble, pressable on the chat's
+     * newest received message only.
      */
     responses?: QuickResponse[];
 }

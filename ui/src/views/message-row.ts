@@ -26,7 +26,7 @@ import './rows/poll-card.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
-import { chosenAction, ownOffer, rowActions } from '../state/quick-responses.js';
+import { chosenAction, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
@@ -1109,9 +1109,16 @@ export class AimMessageRow extends LitElement {
                 background: color-mix(in srgb, currentColor 8%, transparent);
             }
 
-            .quick-action.quick-reply {
-                border-radius: 999px;
+            /* An older message's responses: its keyboard is gone, a later
+               message took it away. */
+            .quick-action.stale {
+                opacity: 0.45;
+            }
+
+            /* What a response sends, where its label says something else. */
+            .quick-value {
                 font-weight: 400;
+                opacity: 0.75;
             }
 
             /* The button we pressed, in place of the buttons: a small chip. */
@@ -2212,6 +2219,8 @@ export class AimMessageRow extends LitElement {
     @property({ type: String }) pressed = '';
     /** Under a received row with buttons: the action id we pressed (state/quick-responses.ts `QuickPressed`); '' for none. */
     @property({ type: String }) chosen = '';
+    /** Its responses are the chat's live ones (state/quick-responses.ts `respondingRow`): pressable; otherwise dimmed and disabled. */
+    @property({ type: Boolean }) liveResponses = false;
 
     #press: ReturnType<typeof setTimeout> | undefined;
 
@@ -3937,28 +3946,46 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * XEP-0439 actions, one button each; a press asks the chat view to send
-     * it (`quick-action`). Once an encrypted row's is pressed (`chosen`,
-     * while the row still offers it) the buttons give way to one chip with
-     * the choice; a plain row's stay pressable.
+     * XEP-0439 actions and responses, one button each, in the bubble. An
+     * action's press asks the chat view to send it (`quick-action`); once
+     * an encrypted row's is pressed (`chosen`, while the row still offers
+     * it) the actions give way to one chip with the choice; a plain row's
+     * stay pressable. A response's press asks the chat view to send its
+     * value (`quick-response`), on the chat's live row only
+     * (`liveResponses`); an older row's are dimmed and disabled.
      */
     #quickActions(m: Message) {
         if (m.is_outgoing) return this.#ownOffer(m);
         const actions = rowActions(m, this.showNick);
-        if (!actions.length) return nothing;
-        const chosen = chosenAction(m, actions, this.chosen);
-        if (chosen) return html`<div class="quick-actions"><span class="quick-chosen" title=${chosen.label}>✓ ${chosen.label || chosen.id}</span></div>`;
+        const responses = rowResponses(m, this.showNick);
+        if (!actions.length && !responses.length) return nothing;
+        const chosen = actions.length ? chosenAction(m, actions, this.chosen) : null;
+        const live = this.liveResponses;
         return html`<div class="quick-actions">
-            ${actions.map(
-                (a) => html`<button
+            ${chosen
+                ? html`<span class="quick-chosen" title=${chosen.label}>✓ ${chosen.label || chosen.id}</span>`
+                : actions.map(
+                      (a) => html`<button
+                          type="button"
+                          class="quick-action"
+                          title=${a.label}
+                          @click=${(e: Event) => this.#quickAction(e, a.id)}
+                      >
+                          ${a.label}
+                      </button>`,
+                  )}
+            ${responses.map((r) => {
+                const value = shownValue(r);
+                return html`<button
                     type="button"
-                    class="quick-action"
-                    title=${a.label}
-                    @click=${(e: Event) => this.#quickAction(e, a.id)}
+                    class="quick-action quick-response ${live ? '' : 'stale'}"
+                    title=${r.value}
+                    ?disabled=${!live}
+                    @click=${(e: Event) => this.#quickResponse(e, r.value)}
                 >
-                    ${a.label}
-                </button>`,
-            )}
+                    ${r.label || r.value}${value ? html` <span class="quick-value">${value}</span>` : nothing}
+                </button>`;
+            })}
         </div>`;
     }
 
@@ -3973,7 +4000,7 @@ export class AimMessageRow extends LitElement {
         return html`<div class="quick-actions own">
                 ${actions.map((a) => html`<button type="button" class="quick-action" disabled title=${a.label}>${a.label}</button>`)}
                 ${responses.map(
-                    (r) => html`<button type="button" class="quick-action quick-reply" disabled title=${r.value}>${r.label || r.value}</button>`,
+                    (r) => html`<button type="button" class="quick-action quick-response" disabled title=${r.value}>${r.label || r.value}</button>`,
                 )}
             </div>
             ${this.pressed ? html`<div class="quick-pressed">${this.pressed}</div>` : nothing}`;
@@ -3983,6 +4010,12 @@ export class AimMessageRow extends LitElement {
         if (this.selecting || !this.message) return;
         e.stopPropagation();
         this.#fire('quick-action', { key: keyOf(this.message), id });
+    }
+
+    #quickResponse(e: Event, value: string) {
+        if (this.selecting || !this.message || !this.liveResponses) return;
+        e.stopPropagation();
+        this.#fire('quick-response', { key: keyOf(this.message), value });
     }
 
     /**
