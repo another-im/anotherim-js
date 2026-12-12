@@ -64,11 +64,8 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
  * what needs an identity (Set status, My profile, Saved messages, Calls)
  * waits for one.
  */
-/** The key that locks, as a menu shows it: Ctrl+L, as Telegram's; ⌘L on a Mac. */
-export const LOCK_KEY = 'Ctrl+L';
-export function lockKeyLabel(): string {
-    return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? '') ? '⌘L' : LOCK_KEY;
-}
+/** The key that locks: Ctrl+L, as Telegram's (Cmd+L on a Mac). No menu shows it: the UI carries no key hints. */
+const LOCK_KEY = 'Ctrl+L';
 
 /**
  * Whether "Lock now" means anything here (`canLockNow`): an open store whose
@@ -120,7 +117,7 @@ export function accountMenuItems(store: Store, acc: string, opts: { pick?: boole
             run: () => dock.toggle(acc),
         },
         // Lock the app (out of Settings, into this menu, its key shown): only where it means anything.
-        ...(canLock(store) ? [{ label: t('Lock the app'), icon: 'lock', trail: lockKeyLabel(), run: () => lockNow(store) } satisfies MenuItem] : []),
+        ...(canLock(store) ? [{ label: t('Lock the app'), icon: 'lock', run: () => lockNow(store) } satisfies MenuItem] : []),
         { label: t('Settings'), icon: 'settings', run: () => store.ui.open('preferences') },
     ];
 }

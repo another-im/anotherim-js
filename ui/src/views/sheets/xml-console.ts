@@ -698,7 +698,7 @@ export class AimXmlConsole extends LitElement {
                 <span class="dir" aria-hidden="true">→</span>
                 <span class="what">${t('Send raw XML')}</span>
                 <button class="btn btn--quiet cancel" @click=${() => this.#toggleDraft()}>${t('Cancel')}</button>
-                <button class="btn send" ?disabled=${this.#sending} title="Ctrl+Enter" @click=${() => void this.#sendDraft()}>
+                <button class="btn send" ?disabled=${this.#sending} @click=${() => void this.#sendDraft()}>
                     ${icon('send', 16)} ${t('Send')}
                 </button>
             </div>

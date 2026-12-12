@@ -417,7 +417,7 @@ describe('the media viewer: its own close and the focus (#29, #31)', () => {
         expect(sheet.hasAttribute('own-close')).toBe(true);
         expect(sheet.shadowRoot!.querySelector('.x')).toBeNull();
         const shut = el.shadowRoot!.querySelector<HTMLButtonElement>('.frame > .shut')!;
-        expect(shut.title).toBe('Close (Esc)');
+        expect(shut.title).toBe('Close');
         shut.click();
         expect(closed).toBe(1);
         expect(el.current!.key).toBe('k0');
