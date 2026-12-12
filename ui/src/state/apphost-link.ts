@@ -1,6 +1,7 @@
 import { androidShell, androidCallbacks } from './android-shell.js';
 import { XDC_FRAME_PAGE, bundleXdc, isInstance } from '../protocol/webxdc.js';
 import { base64ToBytes } from '../apphost/protocol.js';
+import { WEB_FRAME_PAGE, webFrameOk } from '../protocol/webapp.js';
 
 /*
  * The main page's way to an app's chrome (docs/webxdc.md, CONTRACT of
@@ -56,6 +57,8 @@ export interface AppHostLink {
     focus?(label: string): void;
     /** Forget every app's storage on this device (Start over). */
     forgetAll?(): Promise<void>;
+    /** Forget one instance's storage (a web app's contact forgotten); refused while it is open. */
+    forget?(instance: string): Promise<void>;
     /** An attached chrome: move it over the pane's rectangle, or hide it. */
     place?(label: string, rect: { x: number; y: number; width: number; height: number }, visible: boolean): void;
     /** An attached chrome to a window of its own: the new label (the old one is gone, with no closed event). */
@@ -185,6 +188,9 @@ export function tauriLink(
         async forgetAll() {
             await (await api).invoke('apphost_forget_all');
         },
+        async forget(instance) {
+            await (await api).invoke('apphost_forget', { instance });
+        },
         onMessage: (label, cb) => l.onMessage(label, cb),
         onClosed: (label, cb) => l.onClosed(label, cb),
     };
@@ -197,6 +203,9 @@ export interface AndroidAppHost {
     appHostOpen(json: string): string;
     appHostSend(label: string, message: string): void;
     appHostClose(label: string): void;
+    /** '' or the refusal's words. */
+    appHostForget?(instance: string): string;
+    appHostForgetAll?(): void;
 }
 
 /** The Android shell's AppHostActivity. */
@@ -227,6 +236,13 @@ export function androidLink(shell: AndroidAppHost, callbacks: Record<string, unk
         },
         send: (label, message) => shell.appHostSend(label, message),
         close: (label) => shell.appHostClose(label),
+        async forget(instance) {
+            const why = shell.appHostForget?.(instance) ?? '';
+            if (why) throw new Error(why);
+        },
+        async forgetAll() {
+            shell.appHostForgetAll?.();
+        },
         onMessage: (label, cb) => l.onMessage(label, cb),
         onClosed: (label, cb) => l.onClosed(label, cb),
     };
@@ -235,6 +251,12 @@ export function androidLink(shell: AndroidAppHost, callbacks: Record<string, unk
 /** A direct chrome: the dialog draws it, and the two ends meet here. */
 export interface DirectSession {
     label: string;
+    /** An xdc app (one document in the loader page) or a gateway's web app (its https page). */
+    kind: 'xdc' | 'web';
+    /** The mock build's demo web app may be on localhost http. */
+    loopbackHttp: boolean;
+    /** A web app's page, which the relay page in `frame` (public/web-frame.html) frames; '' for an xdc app. */
+    relay: string;
     instance: string;
     title: string;
     /** Where the frame loads: the loader page, the instance in its fragment. */
@@ -267,21 +289,36 @@ export function directSession(label: string): DirectSession | undefined {
  * (views/apphost-pane.ts, which finds it by label), the app one sandboxed
  * document.
  */
-export function directLink(base: () => string = () => document.baseURI): AppHostLink {
+export function directLink(base: () => string = () => document.baseURI, loopbackHttp = import.meta.env.VITE_MOCK === '1' || !!import.meta.env.DEV): AppHostLink {
     const l = new Listeners();
     let serial = 0;
     return {
         kind: 'direct',
         async open(spec) {
-            if (spec.kind !== 'xdc' || !isInstance(spec.instance)) throw new Error('only an app of a chat opens here');
-            const files = new Map<string, Uint8Array>();
-            for (const f of spec.files ?? []) files.set(f.name, base64ToBytes(f.data));
-            const api = files.get('webxdc.js');
-            const bundle = bundleXdc(files, api ? new TextDecoder().decode(api) : '');
-            const frame = new URL(`${XDC_FRAME_PAGE}#${spec.instance}`, base()).toString();
+            if (!isInstance(spec.instance)) throw new Error('only an app of a chat opens here');
+            let frame: string;
+            let bundle = '';
+            let relay = '';
+            if (spec.kind === 'web') {
+                // A gateway's web app: its https page (the mock's demo on localhost
+                // http), framed by our relay page, since this page frames its own
+                // origin alone (a webxdc frame must never reach another site).
+                if (!spec.url || !webFrameOk(spec.url, loopbackHttp)) throw new Error("a web app's address is https");
+                relay = spec.url;
+                frame = new URL(WEB_FRAME_PAGE, base()).toString();
+            } else {
+                const files = new Map<string, Uint8Array>();
+                for (const f of spec.files ?? []) files.set(f.name, base64ToBytes(f.data));
+                const api = files.get('webxdc.js');
+                bundle = bundleXdc(files, api ? new TextDecoder().decode(api) : '');
+                frame = new URL(`${XDC_FRAME_PAGE}#${spec.instance}`, base()).toString();
+            }
             const label = `direct-${++serial}`;
             const s: DirectSession = {
                 label,
+                kind: spec.kind,
+                loopbackHttp,
+                relay,
                 instance: spec.instance,
                 title: spec.title,
                 frame,

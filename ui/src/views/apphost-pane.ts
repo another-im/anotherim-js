@@ -145,7 +145,15 @@ export class AimApphostPane extends LitElement {
             <div class="body">
                 ${m.holds === 'direct'
                     ? d
-                        ? html`<aim-apphost-chrome no-header .link=${{ post: (msg: string) => d.fromChrome(msg) }} .frame=${d.frame} .bundle=${d.bundle}></aim-apphost-chrome>`
+                        ? html`<aim-apphost-chrome
+                              no-header
+                              .kind=${d.kind}
+                              .loopbackHttp=${d.loopbackHttp}
+                              .relay=${d.relay}
+                              .link=${{ post: (msg: string) => d.fromChrome(msg) }}
+                              .frame=${d.frame}
+                              .bundle=${d.bundle}
+                          ></aim-apphost-chrome>`
                         : nothing
                     : html`<div class="place"></div>`}
             </div>

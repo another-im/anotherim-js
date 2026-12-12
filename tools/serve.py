@@ -57,6 +57,13 @@ CSP = (
 # policy of its own in place of CSP: sandboxed, inline code (the app is one
 # document), nothing on the network, framed by this site alone. The same as
 # docker/web-image.nginx.conf's and ui/src/protocol/webxdc.ts's XDC_FRAME_CSP.
+# A gateway's web app in a browser tab (ui/public/web-frame.html,
+# docs/webapps.md): the page of ours that frames the app's https page, as
+# docker/web-image.nginx.conf serves it.
+WEB_FRAME_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
+    "frame-src https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+)
 XDC_FRAME_CSP = (
     "default-src 'none'; "
     "script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; "
@@ -79,19 +86,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # confusing thing that can happen here: the page looks fine and the
         # backend is last week's.
         self.send_header("Cache-Control", "no-store")
-        xdc = self.path.partition("?")[0].partition("#")[0].endswith("/xdc-frame.html")
-        self.send_header("Content-Security-Policy", XDC_FRAME_CSP if xdc else CSP)
-        if xdc:
+        path = self.path.partition("?")[0].partition("#")[0]
+        xdc = path.endswith("/xdc-frame.html")
+        web = path.endswith("/web-frame.html")
+        self.send_header("Content-Security-Policy", XDC_FRAME_CSP if xdc else WEB_FRAME_CSP if web else CSP)
+        if xdc or web:
             self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
     # Single-page app: the UI has no routes yet, but a 404 on a reload is a
     # trap worth closing before it is one.
     def send_head(self):
-        # Nothing of the site goes into a frame but the webxdc loader page
-        # (docs/webxdc.md): an app navigating its frame to a page of ours
-        # gets nothing (docker/web-image.nginx.conf does the same).
-        if self.headers.get("Sec-Fetch-Dest") == "iframe" and not self.path.partition("?")[0].endswith("/xdc-frame.html"):
+        # Nothing of the site goes into a frame but the loader pages
+        # (docs/webxdc.md, docs/webapps.md): an app navigating its frame to a
+        # page of ours gets nothing (docker/web-image.nginx.conf does the same).
+        if self.headers.get("Sec-Fetch-Dest") == "iframe" and not self.path.partition("?")[0].endswith(("/xdc-frame.html", "/web-frame.html")):
             self.send_error(403)
             return None
         # A conference link (ui/src/state/guest-link.ts): /m/ROOM/TOKEN and
