@@ -6649,7 +6649,8 @@ ANN_PIC = ("void (() => { const c = document.createElement('canvas'); c.width = 
 FACE_PRESS_LOG = ("void " + COARSE_MEDIA + "('not all'); window.__drags = 0; document.addEventListener('dragstart', () => window.__drags++, true)")
 TITLE_FACE = f"{LIST}.querySelector('.title .me aim-avatar')"
 NO_FACE_DRAG_OR_SELECTION = "window.__drags === 0 && getSelection().type !== 'Range'"
-MY_PROFILE_UP = "anotherim.store.ui.state.sheets.some((x) => x.kind === 'contact-info' && x.props?.jid === 'ann@another.im')"
+# The drawer's picture opens the accounts, as ▾ does (fix/drawer-settings-spacing).
+DRAWER_ACCOUNTS_UP = f"!!{OVERLAYS}.querySelector('aim-drawer') && !!{DRAWER}.querySelector('.accounts') && {DRAWER}.querySelector('.head .face').getAttribute('aria-expanded') === 'true' && !anotherim.store.ui.state.sheets.some((x) => x.kind === 'contact-info')"
 SCREENS += [
     ('avatar hurried press', 1100, 720, [
         ANN_PIC, "", "", FACE_PRESS_LOG,
@@ -6657,13 +6658,13 @@ SCREENS += [
         GtkSlip(TITLE_FACE),
         ('a press on the title\'s picture that slips 6px opens the drawer, no picture dragged', f"!!{OVERLAYS}.querySelector('aim-drawer') && {NO_FACE_DRAG_OR_SELECTION}"),
         GtkSlip(f"{DRAWER}.querySelector('.head .face aim-avatar')"),
-        ('and one on the drawer\'s picture My profile', f"{MY_PROFILE_UP} && !{OVERLAYS}.querySelector('aim-drawer') && {NO_FACE_DRAG_OR_SELECTION}"),
+        ('and one on the drawer\'s picture opens the accounts, no picture dragged', f"{DRAWER_ACCOUNTS_UP} && {NO_FACE_DRAG_OR_SELECTION}"),
     ]),
     ('avatar double click', 1100, 720, [
         ANN_PIC, "", "", FACE_PRESS_LOG,
         # The second press lands on the drawer's picture, which the first opened over the title's.
         GtkDoubleClick(TITLE_FACE, 320),
-        ('two quick presses on the title\'s picture: the drawer, then My profile, nothing selected', f"{MY_PROFILE_UP} && {NO_FACE_DRAG_OR_SELECTION}"),
+        ('two quick presses on the title\'s picture: the drawer, then its accounts, nothing selected', f"{DRAWER_ACCOUNTS_UP} && {NO_FACE_DRAG_OR_SELECTION}"),
     ]),
     ('avatar double click chat header', 1100, 720, [
         OPEN_PAVEL, "", FACE_PRESS_LOG,
