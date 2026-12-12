@@ -6,6 +6,15 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.9.11 — 2026-12-12
+
+Built on libtacky 1.3.11 (f8b90831). A patch of the 0.9 line.
+
+- Read state: chats read on another device while this one was inactive
+  are marked read when it becomes active (libtacky 1.3.11).
+- Android: not in this patch; the fix is in 0.10.0-beta4. The Android
+  versionCode stays 9024 (no Android build of 0.9.11).
+
 ## 0.9.10 — 2026-12-11
 
 Built on libtacky 1.3.10 (2194075a). A patch of the 0.9 line.
