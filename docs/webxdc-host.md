@@ -152,6 +152,35 @@ The chrome cannot resize, move or focus its own webview
 `apphost_place` are all refused from it). If its top frame leaves the
 chrome, the child is closed.
 
+### A gateway's web app (kind `web`)
+
+What the client does with one is in docs/webapps.md. On the shell's side:
+
+- The frame is the page's https address (`web_url_ok`). The chrome's
+  `frame-src` is `https:`. The navigation guard lets frames load https and
+  holds the top frame to the chrome.
+- The data directory is per instance, the same as for xdc. The page makes
+  that instance one per account and contact, so each contact's cookies and
+  storage are its own. `apphost_forget` deletes them when the account goes.
+- There is no blackhole proxy and no RTC removal: the page is on the
+  network by design. WebKitGTK's WebRTC and media-stream switches stay off,
+  every permission request is refused, and new windows and downloads are
+  refused.
+- `apphost_detach` / `apphost_reattach` refuse a web app ("a web app does
+  not move yet"). The page offers neither.
+- Seal test: the real-chrome runs of `make apphost-seal` serve
+  `src-tauri/tests/apphost-web/` over https on 127.0.0.1
+  (`tools/apphost-web-server.py`, a certificate of the run's own). A **test
+  build alone** trusts it (`seal_webkit`, `#[cfg(test)]`,
+  `allow_tls_certificate_for_host` from `APPHOST_TEST_TLS_CERT`). A release
+  build has no such code. Results: docs/webapps.md.
+- Android: each web app's WebView gets its own profile, `webapp-<instance>`
+  (androidx.webkit `MULTI_PROFILE`), before it loads anything.
+  `appHostForget` and `appHostForgetAll` delete the profiles. A WebView
+  without profiles keeps the default one, so its pages are kept apart only
+  by their origins. `serve` answers nothing for kind web, so the network
+  serves the page. Built, not run.
+
 ## Android (`AppHosts.kt`, `AppHostActivity.kt`)
 
 - Bridge calls: `AndroidShell.appHostFiles(json)`, `appHostOpen(json)` →

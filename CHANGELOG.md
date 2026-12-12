@@ -8,6 +8,18 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Web apps of a bot behind a gateway (the Telegram gateway's mini
+  apps): a button or a reply that opens one carries a small mark and,
+  pressed, opens the bot's page beside the chat (on the desktop in a
+  window of its own; on Android over the app), sealed off from
+  another.im; a bot's own apps are in its chat's menu ("Open app", and
+  its menu button's words). The first open of a bot's apps asks once:
+  "{bot} opens its own web page. It will see your IP address and your
+  name." Its buttons, popups and the question before it closes are
+  ours; a link out is asked about first. Payments, your phone number,
+  the bot's cloud storage, fullscreen and the like are declined. Each
+  bot's page keeps its own storage on this device, gone with the account
+  and with Start over. Needs libtacky 1.3.11 and a gateway with web apps.
 - Apps in chats (XEP-0491 webxdc, the .xdc apps Delta Chat, Cheogram
   and Monocles Chat send): an app arrives as a card with its icon, name
   and latest line; Download first, then Open. It runs sealed off from
