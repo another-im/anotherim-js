@@ -2747,7 +2747,7 @@
   "Verify to join {room}": "Kinnita, et liituda: {room}",
   "Verify with emoji": "Kontrolli emotikonidega",
   "Verify with emoji, or compare the key with their app, before marking it verified.": "Kinnita emojidega või võrdle võtit nende rakendusega, enne kui märgid kinnitatuks.",
-  "Verify your other devices to sync encryption settings with them; Accepted is not enough.": "Kinnita oma teised seadmed, et krüpteerimisseadeid nendega sünkroonida; „Vastu võetud“ ei piisa.",
+  "Verify your devices to share history and settings between them.": "Kinnita oma seadmed, et ajalugu ja seaded oleksid ühised.",
   "Verify {name}": "Kinnita: {name}",
   "Verifying with {name}…": "Kinnitamine kasutajaga {name}…",
   "Verifying…": "Kinnitamine…",

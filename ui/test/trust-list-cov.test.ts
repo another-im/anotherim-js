@@ -100,21 +100,27 @@ describe("the account's own list", () => {
         expect(store.ui.state.toast).toBe('The inactive devices could not be cleared.');
     });
 
-    // Interop inspection 2026-11-09 item 8: our devices' sealed lists are
-    // read only from one verified here, whatever blind trust says.
-    const HINT = 'Verify your other devices to sync encryption settings with them; Accepted is not enough.';
+    // History and the synced lists go between own devices that trust each
+    // other (libtacky 1.3.11): the line is up while one is still undecided.
+    const HINT = 'Verify your devices to share history and settings between them.';
 
-    it('says the sync needs a Verified device while none of the other active ones is', async () => {
-        const accepted = [ROWS[0], { device: 11, active: true, trust: 'trusted', verified: false, fingerprint: FP }, ROWS[2]];
-        const { root } = await ours(() => {}, accepted);
+    it('says to verify while another active device is undecided', async () => {
+        const { root } = await ours(() => {});
         expect(root.querySelector('.own .sync-hint')!.textContent).toBe(HINT);
     });
 
-    it('says it without the own controls too, and not once one other device is Verified', async () => {
+    it('says it without the own controls too, and not once the other device is trusted, Accepted or Verified', async () => {
         expect((await ours((el) => (el.ownControls = false))).root.querySelector('.sync-hint')!.textContent).toBe(HINT);
-        document.body.innerHTML = '';
-        const verified = [ROWS[0], { device: 11, active: true, trust: 'trusted', verified: true, fingerprint: FP }, ROWS[2]];
-        expect((await ours(() => {}, verified)).root.querySelector('.sync-hint')).toBeNull();
+        for (const verified of [false, true]) {
+            document.body.innerHTML = '';
+            const rows = [ROWS[0], { device: 11, active: true, trust: 'trusted', verified, fingerprint: FP }, ROWS[2]];
+            expect((await ours(() => {}, rows)).root.querySelector('.sync-hint')).toBeNull();
+        }
+    });
+
+    it('says nothing of a device the user declined', async () => {
+        const rows = [ROWS[0], { device: 11, active: true, trust: 'untrusted', fingerprint: FP }, ROWS[2]];
+        expect((await ours(() => {}, rows)).root.querySelector('.sync-hint')).toBeNull();
     });
 
     it('says nothing while there is no other active device to sync with', async () => {

@@ -2787,7 +2787,7 @@
   "Verify to join {room}": "Verifica para unirte a {room}",
   "Verify with emoji": "Verificar con emoji",
   "Verify with emoji, or compare the key with their app, before marking it verified.": "Verifica con emoji, o compara la clave con su app, antes de marcarla como verificada.",
-  "Verify your other devices to sync encryption settings with them; Accepted is not enough.": "Verifica tus otros dispositivos para sincronizar los ajustes de cifrado; Aceptado no basta.",
+  "Verify your devices to share history and settings between them.": "Verifica tus dispositivos para compartir historial y ajustes entre ellos.",
   "Verify {name}": "Verificar a {name}",
   "Verifying with {name}…": "Verificando con {name}…",
   "Verifying…": "Verificando…",

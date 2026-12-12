@@ -907,15 +907,14 @@ export class AimTrustList extends LitElement {
 
     /**
      * Our own list. `others` are the account's other active devices: while
-     * there are some and none of them is Verified, a line says that
-     * settings and key trust come over only from a device marked Verified
-     * here (libtacky reads the sealed omemo-chats and omemo-trust lists of
-     * our own devices only from one the user verified; Accepted, and so
-     * "Trust new devices automatically", is not enough), so the sync does
-     * not silently do nothing.
+     * one of them is neither trusted nor declined (undecided, or its key
+     * changed), a line says to verify it: history and the synced settings
+     * go only between devices that trust each other (libtacky's rule since
+     * 1.3.11: a trusted own device counts, Verified or the Accepted of an
+     * earlier version alike).
      */
     #own(d: OmemoDevices, others: readonly OmemoDevice[]) {
-        const unsynced = others.length > 0 && !others.some((r) => trustLevel(r) === 'verified');
+        const unsynced = others.some((r) => r.trust !== 'trusted' && r.trust !== 'untrusted');
         // The name row: plain, or a field to rename this device in where the
         // list holds the account's own controls.
         const name = this.ownControls
@@ -966,7 +965,7 @@ export class AimTrustList extends LitElement {
                       <p class="note">${t('Applies to this account. New keys are trusted until you decide otherwise.')}</p>`
                 : nothing}
             ${unsynced
-                ? html`<p class="note sync-hint">${t('Verify your other devices to sync encryption settings with them; Accepted is not enough.')}</p>`
+                ? html`<p class="note sync-hint">${t('Verify your devices to share history and settings between them.')}</p>`
                 : nothing}
         </div>`;
     }

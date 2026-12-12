@@ -2829,7 +2829,7 @@
   "Verify to join {room}": "Підтвердьте, щоб увійти до {room}",
   "Verify with emoji": "Перевірити за емодзі",
   "Verify with emoji, or compare the key with their app, before marking it verified.": "Підтвердьте за емодзі або порівняйте ключ із їхнім застосунком, перш ніж позначати перевіреним.",
-  "Verify your other devices to sync encryption settings with them; Accepted is not enough.": "Підтвердьте інші пристрої, щоб синхронізувати налаштування шифрування; «Прийнято» недостатньо.",
+  "Verify your devices to share history and settings between them.": "Перевірте свої пристрої, щоб історія та налаштування були спільними.",
   "Verify {name}": "Перевірити: {name}",
   "Verifying with {name}…": "Перевірка з {name}…",
   "Verifying…": "Перевірка…",

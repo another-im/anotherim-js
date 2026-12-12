@@ -4628,9 +4628,8 @@ SCREENS = [
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the rows draw their keys in colour', f"[...{TRUST}.querySelectorAll('.device aim-fingerprint')].every((f) => f.hasAttribute('colored'))"),
     ]),
-    # Our own keys while no other device of ours is Verified (the mock's
-    # other one is undecided): the line that the sync needs one Verified,
-    # on screen under the blind
+    # Our own keys while another device of ours is undecided (the mock's Qt
+    # one): the line that says to verify, on screen under the blind
     # trust switch; gone once that device is verified from its menu, whose
     # items are Verify and Decline alone (our own devices are trusted
     # through the verify window alone, the owner's ruling of 2026-12-12):
@@ -4638,9 +4637,9 @@ SCREENS = [
     *[(f'own keys sync hint{suffix}', w, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         "",
-        ('the line under the switch, inside the window', f"(() => {{ const h = {TRUST}.querySelector('.own .sync-hint'); if (!h) return false; const r = h.getBoundingClientRect(), s = {TRUST}.querySelector('.own .blind-trust').getBoundingClientRect(); return h.textContent.trim().startsWith('Verify your other devices') && r.top >= s.bottom && r.right <= innerWidth && r.width > 0; }})()"),
+        ('the line under the switch, inside the window', f"(() => {{ const h = {TRUST}.querySelector('.own .sync-hint'); if (!h) return false; const r = h.getBoundingClientRect(), s = {TRUST}.querySelector('.own .blind-trust').getBoundingClientRect(); return h.textContent.trim().startsWith('Verify your devices') && r.top >= s.bottom && r.right <= innerWidth && r.width > 0; }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        f"{TRUST}.querySelector('.device .controls button.trust').click()",
+        f"{TRUST}.querySelector('.device .controls button.trust.undecided').click()",
         "",
         ('its menu: Verify and Decline, nothing that trusts', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Verify|Decline'"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
@@ -4650,7 +4649,7 @@ SCREENS = [
         f"{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.match').click()",
         ('done', f"!!{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.lead.done')"),
         f"{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.finish').click()",
-        ('gone once the other device is Verified', f"!{TRUST}.querySelector('.sync-hint') && !!{TRUST}.querySelector('.device .controls button.trust.verified')"),
+        ('gone once the undecided device is verified', f"!{TRUST}.querySelector('.sync-hint') && !{TRUST}.querySelector('.device .controls button.trust.undecided') && !!{TRUST}.querySelector('.device .controls button.trust.verified')"),
     ]) for suffix, w in (('', 1100), (' phone', 360))],
     # -- unified dialogs (0.7.x): every modal kind at a desktop and a phone width
     # Each kind the unified dialogs moved (registerDialog with its meta), opened
