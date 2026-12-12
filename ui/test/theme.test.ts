@@ -53,7 +53,8 @@ const OLD_OCEAN = {
     '--accent': '#387ab9',
     '--accent2': '#6aa6dd',
     '--accent-deep': '#2c6aa6',
-    '--positive': '#2fae8f',
+    // Ocean's #2fae8f, darkened in lightness alone to 4.8:1 off white (the owner, 2026-12-12: "online a bit more contrast").
+    '--positive': '#238069',
     '--quote': '#2c8a66',
     '--negative': '#c73a36',
     '--warning': '#dda01f',

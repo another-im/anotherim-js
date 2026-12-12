@@ -88,6 +88,7 @@ describe("the theme's own colours at AA 4.5:1 (0.7.9)", () => {
         ["Day's chat side: the accent as a link on white", '--chat-accent', '#387ab9', '--chat-background', '#ffffff'],
         ["Day's chat side: white words on the accent", '--chat-accent-fill', '#387ab9', '--chat-text-on-accent', '#ffffff'],
         ['Day: "Online" and "Linked" in green on white', '--positive', '#28874e', '--background', '#ffffff'],
+        ["Day's chat side: \"Online\" in green on the white header", '--chat-positive', '#238069', '--chat-surface', '#ffffff'],
         ['Day: dim words on a picked chat-list row', '--text-dim', '#696969', '--selection', '#e9e9e9'],
     ];
     for (const [what, token, value, on, ground] of cases) {
@@ -105,6 +106,7 @@ describe("the theme's own colours at AA 4.5:1 (0.7.9)", () => {
             ['#5b8def', '#6091ef'],
             ['#3b82c4', '#387ab9'],
             ['#2e9d5b', '#28874e'],
+            ['#2fae8f', '#238069'],
             ['#6b6b6b', '#696969'],
         ] as const) {
             const [h0, s0] = toHsl(was);

@@ -142,7 +142,7 @@ export const profileHeadStyles = css`
     }
 
     .line.tone-recent {
-        color: var(--presence-recent, var(--positive));
+        color: color-mix(in oklab, var(--presence-recent, var(--positive)) var(--recent-words-share, 100%), var(--text-primary));
     }
 
     .line.tone-busy {

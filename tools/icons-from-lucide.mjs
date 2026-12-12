@@ -72,6 +72,7 @@ const NAMES = {
     chevronRight: 'chevron-right',
     arrowBack: 'arrow-left',
     keyboardArrowUp: 'chevron-up',
+    arrowUp: 'arrow-up',
     keyboardArrowDown: 'chevron-down',
     refresh: 'refresh-cw',
     fullscreen: 'maximize',
@@ -91,6 +92,7 @@ const NAMES = {
     crown: 'crown',
     atSign: 'at-sign',
     sticker: 'sticker',
+    smile: 'face-slightly-smiling',
     // The attach menu's place and contact; a bot's commands.
     mapPin: 'map-pin',
     contactCard: 'contact',

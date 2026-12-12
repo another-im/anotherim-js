@@ -806,6 +806,12 @@ export class AimMessageRow extends LitElement {
                 transition: opacity 0.12s ease;
             }
 
+            /* A verified shield on the pill is the pill's words' colour, its
+               check cut in the accent: in the accent itself it vanished. */
+            .row .bubble--sticker .meta .shield--verified {
+                color: var(--text-on-accent);
+            }
+
             .bubble--sticker:hover .meta,
             .bubble--sticker:focus-within .meta {
                 opacity: 1;
@@ -899,9 +905,10 @@ export class AimMessageRow extends LitElement {
 
             /* Our own bubble re-points the accent to its words; a verified
                shield takes the read ticks' accent-ish colour, made to read
-               on it in every palette (theme.css --receipt). */
+               on it in every palette (theme.css --receipt), or the theme's
+               own pick for it (Day: --own-shield, a calmer shade). */
             .row--own .meta .shield--verified {
-                color: var(--receipt);
+                color: var(--own-shield, var(--receipt));
             }
 
             /* The ticks: sent one check, delivered and read the pair, all in

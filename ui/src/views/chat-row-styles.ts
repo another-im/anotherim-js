@@ -34,8 +34,9 @@ export const presenceTones = css`
         background: var(--presence-chat) !important;
     }
 
+    /* As its words (presenceWords), so the two never disagree. */
     .dot--recent {
-        background: var(--presence-recent) !important;
+        background: color-mix(in oklab, var(--presence-recent) var(--recent-words-share, 100%), var(--text-primary)) !important;
     }
 
     .dot--busy {
@@ -68,8 +69,9 @@ export const presenceWords = css`
         color: var(--presence-chat);
     }
 
+    /* Its words lean toward the words' colour where the theme says (Day: to AA, styles/theme.css). */
     .presence.presence--recent {
-        color: var(--presence-recent);
+        color: color-mix(in oklab, var(--presence-recent) var(--recent-words-share, 100%), var(--text-primary));
     }
 
     .presence.presence--busy {

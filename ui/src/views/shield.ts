@@ -219,9 +219,8 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     // does not resolve: it goes in as a style.
     const mark = (stroke: string) => svg`<g style=${`stroke: ${stroke}`}>${marks.map((d) => svg`<path d=${d}></path>`)}</g>`;
     let body: SVGTemplateResult;
-    // The shield's own edge in `--shield-edge`: Day's a darker shade of the
-    // trust colour, so an amber or accent shield keeps its outline on a light
-    // bubble; Night's is the colour itself.
+    // The shield's own edge in `--shield-edge`, the colour itself unless a
+    // theme says otherwise (none does: styles/theme.css says why).
     const edge = 'stroke: var(--shield-edge, currentColor)';
     if (fill === 'solid') {
         body = svg`<path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}`;

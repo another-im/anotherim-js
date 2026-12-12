@@ -123,7 +123,7 @@ describe('the delivery ticks', () => {
         expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
         expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
         expect(flat).not.toContain('.row > .read-eye');
-        expect(flat).toContain('.row--own .meta .shield--verified { color: var(--receipt); }');
+        expect(flat).toContain('.row--own .meta .shield--verified { color: var(--own-shield, var(--receipt)); }');
     });
 
     it('is an ellipsis while on its way, and no tick at all', async () => {
