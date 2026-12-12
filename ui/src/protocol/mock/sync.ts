@@ -232,7 +232,8 @@ mockHandler('sync.status', (_args, ctx) => {
     const m = accStore(st(ctx), ctx.acc);
     let bytes = 0;
     for (const [k, e] of m) bytes += k.length + e.value.length;
-    return { state: 'ready', entries: m.size, bytes, max_bytes: 1 << 20, max_entries: 4096, pending: 0 };
+    // The open tier's limits since libtacky 1.4.0 (sync.tcl OPEN_MAX_*): 4 MiB, 16384 entries.
+    return { state: 'ready', entries: m.size, bytes, max_bytes: 4 << 20, max_entries: 16384, pending: 0 };
 });
 
 mockStartup((ctx) =>

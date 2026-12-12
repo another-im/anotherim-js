@@ -187,6 +187,17 @@ describe('the synced shelf', () => {
         await backend.stop();
     });
 
+    it("the store's limits are its status's: libtacky 1.4's open tier (4 MiB, 16384 entries) takes a save past 1 MiB", async () => {
+        const { backend, store } = await onMock();
+        expect(await store.api.wire.sync.status({ acc: ACC })).toMatchObject({ max_bytes: 4 << 20, max_entries: 16384 });
+        const { s, transfer } = shelf(store);
+        vi.spyOn(store.api.wire.sync, 'status').mockResolvedValue({ state: 'ready', bytes: 2 << 20, entries: 5000, max_bytes: 4 << 20, max_entries: 16384 } as never);
+        await s.save(ACC, gif('GIF89a past 1 MiB'), FIELDS);
+        expect(transfer.upload).toHaveBeenCalledTimes(1);
+        expect(s.entries(ACC)).toHaveLength(1);
+        await backend.stop();
+    });
+
     it("the server's refusal of the kept upload is \"Storage full\" too, with nothing written", async () => {
         const { backend, store } = await onMock();
         const { s, transfer } = shelf(store);
