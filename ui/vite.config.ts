@@ -1,10 +1,11 @@
 import { defineConfig, type Plugin } from 'vitest/config';
 import { build as esbuild } from 'esbuild';
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { execFileSync, spawn } from 'node:child_process';
 import { extname, join, resolve, sep } from 'node:path';
 import { XDC_FRAME_CSP } from './src/protocol/webxdc.js';
+import { mockWebFrameHtml, mockWebFrameJs } from './src/protocol/web-frame-mock.js';
 
 /**
  * The syntax every bundle is built to -- the page's chunks, the worker
@@ -101,23 +102,45 @@ function xdcFrame(): Plugin {
  * The mock's demo web app (src/protocol/mock/webapps.ts, docs/webapps.md):
  * `make dev` serves test/fixtures/mock-miniapp.html at /mock-miniapp.html,
  * and the mock build (VITE_MOCK=1) carries it there; the mock answers it on
- * the server's other loopback name, an origin of its own (public/web-frame.html
- * frames it). A release build does not carry it.
+ * the server's other loopback name, an origin of its own. public/web-frame.html
+ * and .js frame https alone; these two builds get the copy that also frames
+ * loopback http (src/protocol/web-frame-mock.ts). A release build carries
+ * neither the demo nor that copy.
  */
 function mockMiniApp(): Plugin {
     const page = resolve(__dirname, 'test/fixtures/mock-miniapp.html');
     const mock = process.env.VITE_MOCK === '1';
+    const relayHtml = resolve(__dirname, 'public/web-frame.html');
+    const relayJs = resolve(__dirname, 'public/web-frame.js');
+    let outDir = '';
     return {
         name: 'anotherim-mock-miniapp',
+        configResolved(c) {
+            outDir = resolve(c.root, c.build.outDir);
+        },
         configureServer(server) {
             server.middlewares.use((req, res, next) => {
-                if ((req.url ?? '').split(/[?#]/, 1)[0] !== '/mock-miniapp.html') return next();
+                const path = (req.url ?? '').split(/[?#]/, 1)[0];
+                // The relay page as the mock build has it: its demo app on loopback http too.
+                if (path === '/web-frame.html' || path === '/web-frame.js') {
+                    const html = path.endsWith('.html');
+                    res.setHeader('Content-Type', html ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8');
+                    res.end(html ? mockWebFrameHtml(readFileSync(relayHtml, 'utf8')) : mockWebFrameJs(readFileSync(relayJs, 'utf8')));
+                    return;
+                }
+                if (path !== '/mock-miniapp.html') return next();
                 res.setHeader('Content-Type', 'text/html; charset=utf-8');
                 res.end(readFileSync(page));
             });
         },
         generateBundle() {
             if (mock) this.emitFile({ type: 'asset', fileName: 'mock-miniapp.html', source: readFileSync(page, 'utf8') });
+        },
+        // After public/ is copied: the mock build's relay page replaces the release's.
+        closeBundle() {
+            if (!mock || !outDir) return;
+            writeFileSync(join(outDir, 'web-frame.html'), mockWebFrameHtml(readFileSync(relayHtml, 'utf8')));
+            writeFileSync(join(outDir, 'web-frame.js'), mockWebFrameJs(readFileSync(relayJs, 'utf8')));
         },
     };
 }

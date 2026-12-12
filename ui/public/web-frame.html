@@ -9,11 +9,12 @@
             stands between, frames the web app's https page and passes the bridge's
             messages both ways. It takes the page's address from the chrome alone,
             by postMessage (never from its own address), and only from its parent of
-            this same origin. The mock build's demo app is on localhost http.
+            this same origin. https alone here; the mock and dev builds' copy
+            also frames their demo app on loopback http (src/protocol/web-frame-mock.ts).
         -->
         <meta
             http-equiv="Content-Security-Policy"
-            content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'"
+            content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src https:; base-uri 'none'; form-action 'none'"
         />
         <style>
             html,

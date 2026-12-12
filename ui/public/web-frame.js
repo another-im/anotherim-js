@@ -5,13 +5,16 @@
     var SANDBOX = 'allow-scripts allow-forms allow-modals allow-popups allow-same-origin allow-pointer-lock';
     var frame = null;
     var own = location.origin;
+    // The hosts a plain-http page may be on: none in a release. The mock and
+    // dev builds name their loopback here (src/protocol/web-frame-mock.ts).
+    var HTTP_HOSTS = [];
     var ok = function (url, loopback) {
         if (typeof url !== 'string' || url.length > 16384 || /[\s\\\u0000-\u001f\u007f]/.test(url)) return false;
         try {
             var u = new URL(url);
             if (u.username || u.password || !u.hostname || u.origin === own) return false;
             if (u.protocol === 'https:') return true;
-            return loopback === true && u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+            return loopback === true && u.protocol === 'http:' && HTTP_HOSTS.indexOf(u.hostname) >= 0;
         } catch (e) {
             return false;
         }

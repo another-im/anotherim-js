@@ -74,7 +74,12 @@ address from the chrome by postMessage, never from its own address, frames
 the app with the same sandbox, and passes the bridge's messages both ways
 along with their origin. The relay page has a policy of its own: in the web
 image's nginx and in `tools/serve.py`, `frame-src https:` and
-`frame-ancestors 'self'`.
+`frame-ancestors 'self'`. What a release ships (`public/web-frame.html` and `.js`)
+frames https alone and names no loopback host. Only the mock and dev
+builds get a copy that also frames the mock's demo app on loopback http,
+which `vite.config.ts` writes over the release's from
+`src/protocol/web-frame-mock.ts`. `test/web-frame-build.test.ts` fails if
+the release's copy, or the servers' policy for it, names a loopback host.
 
 ## The frame
 
