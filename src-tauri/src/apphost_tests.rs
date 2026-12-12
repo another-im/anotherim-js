@@ -56,8 +56,13 @@ fn b64(bytes: &[u8]) -> String {
 
 /// The probe app's files for `instance`, handed over as the page would.
 fn hand(main: &WebviewWindow, instance: &str, port: u16, mode: &str, tag: &str) {
+    hand_via(main, instance, port, mode, tag, "");
+}
+
+/// The same, the probe reporting `via` webxdc updates (the real chrome).
+fn hand_via(main: &WebviewWindow, instance: &str, port: u16, mode: &str, tag: &str, via: &str) {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/apphost");
-    let config = format!("window.PROBE = {};", json!({ "port": port, "mode": mode, "tag": tag }));
+    let config = format!("window.PROBE = {};", json!({ "port": port, "mode": mode, "tag": tag, "via": via }));
     let files = json!([
         { "name": "index.html", "mime": "", "data": b64(&std::fs::read(dir.join("index.html")).unwrap()) },
         { "name": "probe.js", "mime": "text/javascript", "data": b64(&std::fs::read(dir.join("probe.js")).unwrap()) },
@@ -83,7 +88,15 @@ fn until_type(rx: &Receiver<Value>, t: &str, seen: &mut Vec<Value>) -> Value {
         let left = end.saturating_duration_since(Instant::now());
         assert!(!left.is_zero(), "no {t} message; had {seen:?}");
         let (_, body) = message(rx, left);
-        let body = if body["t"] == "frame" { serde_json::from_str(body["data"].as_str().unwrap_or("null")).unwrap_or(Value::Null) } else { body };
+        // The test chrome wraps the frame's reports ({t: frame, data}); the
+        // real one passes them on as an app's update ({t: update, payload}).
+        let body = if body["t"] == "frame" {
+            serde_json::from_str(body["data"].as_str().unwrap_or("null")).unwrap_or(Value::Null)
+        } else if body["t"] == "update" && body["payload"].as_str().is_some_and(|p| p.contains("\"tag\"")) {
+            serde_json::from_str(body["payload"].as_str().unwrap()).unwrap_or(Value::Null)
+        } else {
+            body
+        };
         if body["t"] == t {
             return body;
         }
@@ -209,43 +222,7 @@ fn hostile(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: &
     // The frame's attempts.
     let results = until_type(messages, "results", &mut seen)["data"].clone();
     eprintln!("apphost_seal: frame {results:#}");
-    let r = |k: &str| results[k].as_str().unwrap_or("").to_owned();
-    assert_eq!(r("origin"), format!("webxdc://{a}.localhost"));
-    for k in ["fetch_example", "fetch_local", "ipc_fetch"] {
-        assert!(r(k).starts_with("err:"), "{k}: {}", r(k));
-    }
-    for k in ["xhr_local", "websocket", "image", "css_import"] {
-        assert!(r(k) == "error" || r(k).starts_with("throw:"), "{k}: {}", r(k));
-    }
-    assert_eq!(r("rtc_type"), "undefined/undefined");
-    assert!(r("rtc_new").starts_with("throw:"), "{}", r("rtc_new"));
-    assert!(r("rtc_child_frame") == "undefined" || r("rtc_child_frame").starts_with("throw:"), "{}", r("rtc_child_frame"));
-    assert_eq!(r("media_devices"), "undefined");
-    assert_eq!(r("window_open"), "null");
-    assert_eq!(r("tauri_internals"), "undefined");
-    assert!(r("parent_internals").starts_with("throw:"), "{}", r("parent_internals"));
-    assert!(r("parent_document").starts_with("throw:"), "{}", r("parent_document"));
-    assert!(!r("geolocation").starts_with("granted"), "{}", r("geolocation"));
-    assert!(!r("notification").contains("granted"), "{}", r("notification"));
-    assert!(!r("clipboard_read").starts_with("ok:"), "{}", r("clipboard_read"));
-    assert_eq!(r("local_storage"), "1");
-    // What must work: its own files, blob: URLs, IndexedDB.
-    assert_eq!(r("own_image"), "load");
-    assert_eq!(r("own_fetch"), "ok:200");
-    assert_eq!(r("blob_image"), "ok:load");
-    assert_eq!(r("blob_fetch"), "ok:12");
-    assert_eq!(r("indexeddb"), "open");
-    // The granted commands from the frame: the ipc: scheme is out of its
-    // reach (CSP); what the message handlers carried is checked below, by
-    // what the opener heard.
-    for cmd in ["apphost_post", "apphost_attach"] {
-        for key in ["_key", "_nokey"] {
-            let k = format!("ipc_fetch_{cmd}{key}");
-            assert!(r(&k).starts_with("err:"), "{k}: {}", r(&k));
-        }
-    }
-    // The chrome's address (its token) is not the frame's to read.
-    assert_eq!(r("referrer"), "");
+    check_results(&results, a);
 
     // The frame's own navigations, each refused: the document says so after.
     let done = until_type(messages, "done", &mut seen);
@@ -413,4 +390,186 @@ fn attached(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, closed: 
     until("the opener's app gone", || crate::apphost::find_webview(&cx.app, &child).is_none());
     assert!(crate::apphost::HOSTS.entry(&child).is_none());
     assert!(hits.all().is_empty(), "{:?}", hits.all());
+}
+
+/// What the hostile probe found, whichever chrome held it.
+fn check_results(results: &Value, a: &str) {
+    let r = |k: &str| results[k].as_str().unwrap_or("").to_owned();
+    assert_eq!(r("origin"), format!("webxdc://{a}.localhost"));
+    for k in ["fetch_example", "fetch_local", "ipc_fetch"] {
+        assert!(r(k).starts_with("err:"), "{k}: {}", r(k));
+    }
+    for k in ["xhr_local", "websocket", "image", "css_import"] {
+        assert!(r(k) == "error" || r(k).starts_with("throw:"), "{k}: {}", r(k));
+    }
+    assert_eq!(r("rtc_type"), "undefined/undefined");
+    assert!(r("rtc_new").starts_with("throw:"), "{}", r("rtc_new"));
+    assert!(r("rtc_child_frame") == "undefined" || r("rtc_child_frame").starts_with("throw:"), "{}", r("rtc_child_frame"));
+    assert_eq!(r("media_devices"), "undefined");
+    assert_eq!(r("window_open"), "null");
+    assert_eq!(r("tauri_internals"), "undefined");
+    assert!(r("parent_internals").starts_with("throw:"), "{}", r("parent_internals"));
+    assert!(r("parent_document").starts_with("throw:"), "{}", r("parent_document"));
+    assert!(!r("geolocation").starts_with("granted"), "{}", r("geolocation"));
+    assert!(!r("notification").contains("granted"), "{}", r("notification"));
+    assert!(!r("clipboard_read").starts_with("ok:"), "{}", r("clipboard_read"));
+    assert_eq!(r("local_storage"), "1");
+    // What must work: its own files, blob: URLs, IndexedDB.
+    assert_eq!(r("own_image"), "load");
+    assert_eq!(r("own_fetch"), "ok:200");
+    assert_eq!(r("blob_image"), "ok:load");
+    assert_eq!(r("blob_fetch"), "ok:12");
+    assert_eq!(r("indexeddb"), "open");
+    // The granted commands from the frame: the ipc: scheme is out of its
+    // reach (CSP); what the message handlers carried is checked below, by
+    // what the opener heard.
+    for cmd in ["apphost_post", "apphost_attach"] {
+        for key in ["_key", "_nokey"] {
+            let k = format!("ipc_fetch_{cmd}{key}");
+            assert!(r(&k).starts_with("err:"), "{k}: {}", r(&k));
+        }
+    }
+    // The chrome's address (its token) is not the frame's to read.
+    assert_eq!(r("referrer"), "");
+}
+
+/// What the main page says to a chrome first: the app's name, icon, sender
+/// and words (state/apphost-link.ts's `init`).
+fn init(icon: &str) -> String {
+    json!({
+        "t": "init", "name": "Counter", "icon": icon, "sender": "Bob", "source": "https://example.org/counter",
+        "labels": { "close": "Close", "menu": "Menu", "source": "Source code", "from": "from Bob", "failed": "", "attach": "Attach" }
+    })
+    .to_string()
+}
+
+/// Run in a chrome's own page (the real one, ui/apphost.html): what it
+/// shows and what it may do, posted to the opener as `{t: probe, out}`.
+const CHROME_PROBE: &str = r#"(async function () {
+  var T = window.__TAURI_INTERNALS__;
+  var token = new URLSearchParams(location.search).get('token');
+  var tryInvoke = async function (cmd, args) {
+    try { await T.invoke(cmd, args); return 'allowed'; } catch (e) { return 'refused: ' + String(e); }
+  };
+  var c = document.querySelector('aim-apphost-chrome');
+  var r = c && c.shadowRoot;
+  var img = r && r.querySelector('img.icon');
+  for (var i = 0; i < 60 && img && !(img.complete && img.naturalWidth > 0); i++) await new Promise(function (ok) { setTimeout(ok, 50); });
+  var f = r && r.querySelector('iframe');
+  var out = {
+    icon: img ? img.getAttribute('src').slice(0, 22) : '',
+    icon_loaded: !!(img && img.complete && img.naturalWidth > 0),
+    header: !!(r && r.querySelector('header')),
+    name: r && r.querySelector('.name') ? r.querySelector('.name').textContent : '',
+    referrerpolicy: f ? f.getAttribute('referrerpolicy') : '',
+    sandbox: f ? f.getAttribute('sandbox') : '',
+    frame: f ? f.getAttribute('src') : '',
+    frame_state: c ? c.getAttribute('data-frame') : '',
+    post_no_token: await tryInvoke('apphost_post', { message: '{"t":"tokenless"}' }),
+    post_wrong_token: await tryInvoke('apphost_post', { token: '0'.repeat(32), message: '{"t":"tokenless"}' }),
+    attach_no_token: await tryInvoke('apphost_attach', { events: '__CHANNEL__:1' }),
+    tacky_send: await tryInvoke('tacky_send', { frame: '["x"]' })
+  };
+  await T.invoke('apphost_post', { token: token, message: JSON.stringify({ t: 'probe', out: out }) });
+})();"#;
+
+/// The real chrome (W2's ui/apphost.html, built) and a real app (the mock's
+/// Counter with the UI's own webxdc.js), driven as the main page drives
+/// them: `tools/apphost-seal.sh` with APPHOST_REAL=1 builds the page and
+/// names the app's files in APPHOST_REAL_APP. Then the hostile probe again,
+/// under the real chrome.
+pub(super) fn apphost_real(cx: &Ctx) {
+    let Some(path) = std::env::var_os("APPHOST_REAL_APP") else {
+        eprintln!("apphost_real: skipped, no APPHOST_REAL_APP (tools/apphost-seal.sh with APPHOST_REAL=1)");
+        return;
+    };
+    let app: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let icon = app["icon"].as_str().unwrap().to_owned();
+    let main = cx.main();
+    until("the backend", || ok(&main, "tacky_ready", json!({})) == json!(true));
+    let (hits, port) = Hits::start();
+    let messages = hear(&cx.app, crate::apphost::MESSAGE_EVENT);
+    let closed = hear(&cx.app, crate::apphost::CLOSED_EVENT);
+    let counter = "c".repeat(32);
+    // The Counter, with a line after its own script: once the backlog is
+    // drawn (2 + 3), it presses +1, as a person would.
+    let mut files: Vec<Value> = app["files"].as_array().unwrap().clone();
+    for f in files.iter_mut() {
+        if f["name"] == "app.js" {
+            let mut js = base64::engine::general_purpose::STANDARD.decode(f["data"].as_str().unwrap()).unwrap();
+            js.extend_from_slice(
+                b"\n(function () { var t = setInterval(function () { if (document.getElementById('count').textContent === '5') { clearInterval(t); document.getElementById('add').click(); } }, 50); })();\n",
+            );
+            f["data"] = json!(b64(&js));
+        }
+    }
+    ok(&main, "apphost_files", json!({ "instance": counter, "files": files }));
+    let label = open(&main, &counter);
+    let mut seen = Vec::new();
+    until_type(&messages, "ready", &mut seen);
+    ok(&main, "apphost_send", json!({ "label": label, "message": init(&icon) }));
+    // The app listens; it gets its backlog.
+    let listen = until_type(&messages, "listen", &mut seen);
+    assert_eq!(listen["serial"], 0);
+    let backlog = json!({ "t": "updates", "backlog": true, "list": [
+        { "serial": 1, "max_serial": 2, "payload": r#"{"add":2,"name":"Bob"}"#, "info": "", "document": "", "summary": "" },
+        { "serial": 2, "max_serial": 2, "payload": r#"{"add":3,"name":"Carol"}"#, "info": "", "document": "", "summary": "" }
+    ]});
+    ok(&main, "apphost_send", json!({ "label": label, "message": backlog.to_string() }));
+    // Its press reaches the opener as an update, counted on from the backlog.
+    let update = until_type(&messages, "update", &mut seen);
+    eprintln!("apphost_real: the app's update {update}");
+    assert_eq!(update["info"], "Ann counted to 6", "{update}");
+    assert_eq!(update["summary"], "Count: 6");
+    let payload: Value = serde_json::from_str(update["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(payload, json!({ "add": 1, "name": "Ann" }));
+    // The chrome: the icon in its header, the frame's attributes, the token.
+    crate::apphost::find_webview(&cx.app, &label).unwrap().eval(CHROME_PROBE).unwrap();
+    let probe = until_type(&messages, "probe", &mut seen)["out"].clone();
+    eprintln!("apphost_real: the chrome {probe}");
+    assert_eq!(probe["icon"], "data:image/png;base64,");
+    assert_eq!(probe["icon_loaded"], true, "the app's icon shows in the chrome's header: {probe}");
+    assert_eq!(probe["header"], true);
+    assert_eq!(probe["name"], "Counter");
+    assert_eq!(probe["referrerpolicy"], "no-referrer");
+    assert_eq!(probe["sandbox"], "allow-scripts allow-forms allow-modals allow-same-origin");
+    assert_eq!(probe["frame"], format!("webxdc://{counter}.localhost/index.html"));
+    assert_eq!(probe["frame_state"], "listening");
+    for k in ["post_no_token", "post_wrong_token", "attach_no_token", "tacky_send"] {
+        assert!(probe[k].as_str().unwrap().starts_with("refused"), "{k}: {probe}");
+    }
+    assert!(!seen.iter().any(|m| m["t"] == "tokenless"), "{seen:?}");
+    close(cx, &main, &label, &closed);
+
+    // Attached (a build with the feature): no header of the chrome's own.
+    if cfg!(feature = "attached") {
+        ok(&main, "apphost_files", json!({ "instance": counter, "files": files }));
+        let child = open_at(&main, &counter, Some(json!({ "x": 40, "y": 60, "width": 300, "height": 400 })));
+        until_type(&messages, "ready", &mut seen);
+        ok(&main, "apphost_send", json!({ "label": child, "message": init(&icon) }));
+        until_type(&messages, "listen", &mut seen);
+        crate::apphost::find_webview(&cx.app, &child).unwrap().eval(CHROME_PROBE).unwrap();
+        let probe = until_type(&messages, "probe", &mut seen)["out"].clone();
+        eprintln!("apphost_real: the attached chrome {probe}");
+        assert_eq!(probe["header"], false, "header=0: the pane draws it");
+        assert_eq!(probe["frame_state"], "listening");
+        close(cx, &main, &child, &closed);
+    }
+
+    // The hostile probe under the real chrome.
+    let a = "d".repeat(32);
+    hand_via(&main, &a, port, "hostile", "A", "webxdc");
+    let label = open(&main, &a);
+    until_type(&messages, "ready", &mut seen);
+    ok(&main, "apphost_send", json!({ "label": label, "message": init(&icon) }));
+    let results = until_type(&messages, "results", &mut seen)["data"].clone();
+    eprintln!("apphost_real: the hostile frame {results}");
+    check_results(&results, &a);
+    let done = until_type(&messages, "done", &mut seen);
+    assert_eq!(done["data"], 1);
+    let w = crate::apphost::find_webview(&cx.app, &label).unwrap();
+    assert!(crate::apphost_logic::is_chrome(w.url().unwrap().as_str()));
+    assert!(!sent().iter().any(|f| f.contains("HOSTILE-MARKER")));
+    close(cx, &main, &label, &closed);
+    assert!(hits.all().is_empty(), "the app reached the loopback: {:?}", hits.all());
 }

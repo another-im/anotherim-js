@@ -233,6 +233,30 @@ Notes from the run:
   `permission-request`. The handler that denies every request is still
   installed.
 
+### With the real chrome
+
+`make apphost-seal` also runs W2's built `ui/apphost.html` (`APPHOST_REAL=1`,
+in both builds), driven as the main page drives it. The hosted app is the
+mock's Counter with the UI's own `webxdc.js` (`tools/apphost-real-app.mjs`).
+What the run shows:
+
+- The chrome says `ready`, and the test sends `init`.
+- The app's `listen` comes through, and the test sends a backlog (2, then 3).
+- The app's own `+1` reaches the opener as an update, "Ann counted to 6"
+  (`summary` "Count: 6"), so the backlog was drawn.
+- The chrome's header shows the `data:` icon, which has loaded. The frame has
+  `referrerpolicy="no-referrer"` and sandbox
+  `allow-scripts allow-forms allow-modals allow-same-origin`, and the frame
+  state is `listening`.
+- `apphost_post` and `apphost_attach` without the token, or with another
+  one, are refused.
+- Attached (the `attached` build): the chrome has no header of its own
+  (`header=0`).
+- The hostile probe then runs under the real chrome, reporting as webxdc
+  updates, with the same results as under the test chrome.
+- Checked by breaking it: with the chrome's CSP narrowed to `img-src 'self'`,
+  the icon check fails.
+
 The iframe sandbox used is the design's
 (`allow-scripts allow-forms allow-modals allow-same-origin`). The real
 chrome (`ui/apphost.html`) must use the same attribute.

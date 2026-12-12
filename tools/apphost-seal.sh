@@ -7,14 +7,28 @@
 # with what each attempt answered, is OUT/stderr.txt.
 #
 #   tools/apphost-seal.sh [OUT]     (APPHOST_SEAL_ALL=1: all of app_tests, not the seal alone;
-#                                    APPHOST_FEATURES=attached: the build with attached apps)
+#                                    APPHOST_FEATURES=attached: the build with attached apps;
+#                                    APPHOST_REAL=1: the UI's real chrome and a real app)
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-$here/build/apphost-seal}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 manifest=$here/src-tauri/Cargo.toml
-export TAURI_CONFIG="{\"build\":{\"frontendDist\":\"$here/src-tauri/tests/page\"}}"
+page=$here/src-tauri/tests/page
+# APPHOST_REAL=1: the real chrome, the UI's built apphost.html and its
+# scripts, beside the test page's index.html, and a real app (the mock's
+# Counter with the UI's webxdc.js, tools/apphost-real-app.mjs).
+if [ -n "${APPHOST_REAL-}" ]; then
+    (cd "$here/ui" && npx vite build --outDir "$out/ui-dist" --emptyOutDir >/dev/null)
+    page=$out/page
+    rm -rf "$page" && mkdir -p "$page"
+    cp -a "$out/ui-dist/." "$page/"
+    cp "$here/src-tauri/tests/page/index.html" "$page/index.html"
+    node "$here/tools/apphost-real-app.mjs" "$out/real-app.json"
+    export APPHOST_REAL_APP=$out/real-app.json
+fi
+export TAURI_CONFIG="{\"build\":{\"frontendDist\":\"$page\"}}"
 cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run
 bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run --message-format=json 2>/dev/null \
     | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
@@ -38,6 +52,7 @@ until (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do
     sleep 0.1
 done
 export BROADWAY_DISPLAY=":$n" GDK_BACKEND=broadway ANOTHERIM_TEST_STEPS=apphost_seal,quit
+[ -z "${APPHOST_REAL-}" ] || export ANOTHERIM_TEST_STEPS=apphost_real,quit
 # APPHOST_SEAL_ALL=1: every step of the glue's tests, the seal among them.
 [ -z "${APPHOST_SEAL_ALL-}" ] || unset ANOTHERIM_TEST_STEPS
 # As coverage-shell-all.sh: the platform's opener a stub noting what it

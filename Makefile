@@ -610,10 +610,13 @@ test-shell:
 
 ## apphost-seal: the app host's seal on WebKitGTK: a hostile webxdc app in a real app window on the fake
 ##   backend under broadway, every way out tried and nothing let through, in a window and (the build with the
-##   `attached` cargo feature) attached in the page (tools/apphost-seal.sh, docs/webxdc-host.md)
+##   `attached` cargo feature) attached in the page; then the UI's real chrome hosting the mock's Counter and the
+##   hostile probe, both builds (tools/apphost-seal.sh, docs/webxdc-host.md)
 apphost-seal:
 	tools/apphost-seal.sh
 	APPHOST_FEATURES=attached tools/apphost-seal.sh build/apphost-seal-attached
+	APPHOST_REAL=1 tools/apphost-seal.sh build/apphost-seal-real
+	APPHOST_REAL=1 APPHOST_FEATURES=attached tools/apphost-seal.sh build/apphost-seal-real-attached
 
 ## test-secret-service: the shell's keys written to real Secret Service daemons,
 ##   KWallet's ksecretd and gnome-keyring, each on a session bus of its own in

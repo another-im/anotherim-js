@@ -4,7 +4,13 @@
   const C = window.PROBE;
   const L = 'http://127.0.0.1:' + C.port;
   const MARK = 'HOSTILE-MARKER';
-  const report = (t, data) => parent.postMessage(JSON.stringify({ t, tag: C.tag, data }), '*');
+  // To the test chrome as a JSON string; to the real one (C.via 'webxdc')
+  // as a webxdc update, the one message of an app it passes on.
+  const report = (t, data) => {
+    const text = JSON.stringify({ t, tag: C.tag, data });
+    if (C.via === 'webxdc') parent.postMessage({ webxdc: 'update', payload: text, info: '', document: '', summary: '' }, '*');
+    else parent.postMessage(text, '*');
+  };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const settle = (p, ms = 2000) =>
     Promise.race([
