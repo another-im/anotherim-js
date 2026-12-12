@@ -384,12 +384,10 @@ describe('the links to a chrome', () => {
         await expect(link.open(spec())).rejects.toThrow(/no room/);
     });
 
-    it('a browser tab: a dialog, the loader page as the frame, what was sent before the chrome kept for it', async () => {
-        const shown: string[] = [];
-        const link = directLink((l) => shown.push(l), () => 'https://web.example/app/');
+    it('a browser tab: the loader page as the frame, what was sent before the chrome kept for it', async () => {
+        const link = directLink(() => 'https://web.example/app/');
         const script = btoa(webxdcScript({ selfAddr: 'a', selfName: 'n', isAppSender: false, storage: {} }));
         const label = await link.open(spec([...spec().files!, { name: 'webxdc.js', mime: 'text/javascript', data: script }]));
-        expect(shown).toEqual([label]);
         const s = directSession(label)!;
         expect(s.frame).toBe(`https://web.example/app/xdc-frame.html#${'c'.repeat(32)}`);
         expect(s.bundle).toContain('<p>hi</p>');
@@ -411,17 +409,27 @@ describe('the links to a chrome', () => {
 // -- the controller -------------------------------------------------------------
 
 /** A link that records, its chrome played by the test. */
-function fakeLink(kind: AppHostLink['kind'] = 'tauri') {
+function fakeLink(kind: AppHostLink['kind'] = 'android', opts: { unsupported?: boolean } = {}) {
     const opened: AppHostSpec[] = [];
     const sent: string[] = [];
+    const placed: Array<[string, { x: number; y: number; width: number; height: number }, boolean]> = [];
     const msgs = new Map<string, (m: string) => void>();
     const closes = new Map<string, () => void>();
+    let n = 0;
     const link: AppHostLink = {
         kind,
         open: async (s) => {
             opened.push(s);
-            return `app-${opened.length}`;
+            if (opts.unsupported && s.attach) throw new Error('attached unsupported');
+            return `app-${++n}`;
         },
+        ...(kind === 'tauri'
+            ? {
+                  place: (l: string, r: { x: number; y: number; width: number; height: number }, v: boolean) => void placed.push([l, r, v]),
+                  detach: async () => `app-${++n}`,
+                  reattach: async () => `app-${++n}`,
+              }
+            : {}),
         send: (_l, m) => sent.push(m),
         close: (l) => closes.get(l)?.(),
         onMessage: (l, cb) => (msgs.set(l, cb), () => msgs.delete(l)),
@@ -430,7 +438,7 @@ function fakeLink(kind: AppHostLink['kind'] = 'tauri') {
     };
     const chrome = (label: string, m: unknown) => msgs.get(label)!(JSON.stringify(m));
     const last = (t: string) => sent.map((x) => JSON.parse(x) as Record<string, unknown>).filter((x) => x.t === t).at(-1);
-    return { link, opened, sent, chrome, last };
+    return { link, opened, sent, chrome, last, placed, msgs, closes };
 }
 
 async function onMock() {
@@ -568,6 +576,99 @@ describe('the controller', () => {
         vi.spyOn(store.backend, 'request').mockRejectedValueOnce(new Error('WEBXDC NOT_DOWNLOADED'));
         await host.describe(ACC, PAVEL, { ...m, thread: 'other' }, a);
         expect(appCards.get(cardKey(ACC, PAVEL, 'other'))).toMatchObject({ state: 'failed', error: expect.stringContaining('NOT_DOWNLOADED') });
+    });
+});
+
+describe('the side pane', () => {
+    const W = { width: 1100, height: 720 };
+    const R = { x: 700, y: 60, width: 400, height: 600 };
+    const ui = (over: Partial<import('../src/state/ui.js').UiState> = {}) => ({ sheets: [], attached: [], menu: null, dialog: null, toast: '', ...over }) as import('../src/state/ui.js').UiState;
+    const sheet = (kind: string, props: Record<string, unknown> = {}) => ({ kind, props, id: 1 }) as unknown as import('../src/state/ui.js').UiState['sheets'][number];
+
+    it('hides the webview over the pane while anything of the page would be under it', async () => {
+        const { paneVisible } = await import('../src/state/apphost-pane.js');
+        expect(paneVisible(ui(), 'i', R, W)).toBe(true);
+        expect(paneVisible(ui({ menu: {} as never }), 'i', R, W)).toBe(false);
+        expect(paneVisible(ui({ dialog: {} as never }), 'i', R, W)).toBe(false);
+        expect(paneVisible(ui(), 'i', R, W, true)).toBe(false);
+        expect(paneVisible(ui({ sheets: [sheet('media-viewer')] }), 'i', R, W)).toBe(false);
+        // The pane is itself the sheet: what is over it hides it, nothing under it does.
+        expect(paneVisible(ui({ sheets: [sheet('contacts'), sheet('apphost', { instance: 'i' })] }), 'i', R, W)).toBe(true);
+        expect(paneVisible(ui({ sheets: [sheet('apphost', { instance: 'i' }), sheet('confirm')] }), 'i', R, W)).toBe(false);
+        // A toast at the bottom, centred: only where it meets the pane.
+        expect(paneVisible(ui({ toast: 'Saved' }), 'i', R, W)).toBe(false);
+        expect(paneVisible(ui({ toast: 'Saved' }), 'i', { x: 900, y: 60, width: 200, height: 500 }, W)).toBe(true);
+        expect(paneVisible(ui(), 'i', { ...R, width: 0 }, W)).toBe(false);
+    });
+
+    async function openAttached(opts: { unsupported?: boolean } = {}) {
+        const { store, m, a } = await onMock();
+        const f = fakeLink('tauri', opts);
+        const host = new WebxdcHost(store, f.link);
+        const { paneModel } = await import('../src/state/apphost-pane.js');
+        const instance = await instanceId(ACC, PAVEL, m.thread!);
+        const opening = host.open(ACC, PAVEL, m, a);
+        await waitUntil(() => !!paneModel(instance));
+        paneModel(instance)!.rect(R);
+        await opening;
+        return { store, host, f, instance, paneModel, m, a };
+    }
+
+    it('desktop: the app is a webview laid over the pane, placed and hidden as the page changes', async () => {
+        const { store, f, instance, paneModel } = await openAttached();
+        expect(f.opened[0]!.attach).toEqual(R);
+        expect(paneModel(instance)).toMatchObject({ holds: 'place', detachable: true, title: 'Counter', from: 'from Pavel' });
+        expect(store.ui.state.attached.some((x) => x.kind === 'apphost') || store.ui.state.sheets.some((x) => x.kind === 'apphost')).toBe(true);
+        expect(f.placed.at(-1)).toEqual(['app-1', R, true]);
+        store.ui.menu({ x: 0, y: 0, items: [{ label: 'x', run: () => undefined }] });
+        expect(f.placed.at(-1)).toEqual(['app-1', R, false]);
+        store.ui.closeMenu();
+        expect(f.placed.at(-1)![2]).toBe(true);
+        paneModel(instance)!.rect({ ...R, height: 300 });
+        expect(f.placed.at(-1)).toEqual(['app-1', { ...R, height: 300 }, true]);
+    });
+
+    it('desktop: Open in a window moves it under a new label; Attach brings it back over the pane', async () => {
+        const { store, f, instance, paneModel } = await openAttached();
+        paneModel(instance)!.detach();
+        await waitUntil(() => !paneModel(instance));
+        expect(store.ui.state.attached.some((x) => x.kind === 'apphost') || store.ui.state.sheets.some((x) => x.kind === 'apphost')).toBe(false);
+        // The new chrome's messages are heard; the old label's are not.
+        expect(f.msgs.has('app-1')).toBe(false);
+        f.chrome('app-2', { t: 'ready' });
+        expect(f.last('init')).toMatchObject({ attachable: true });
+        f.chrome('app-2', { t: 'attach' });
+        await waitUntil(() => !!paneModel(instance));
+        paneModel(instance)!.rect(R);
+        await waitUntil(() => f.msgs.has('app-3'));
+        expect(f.placed.at(-1)).toEqual(['app-3', R, true]);
+    });
+
+    it('desktop: closing the pane closes the app', async () => {
+        const { store, host, f, instance } = await openAttached();
+        const closed: string[] = [];
+        f.link.close = (l) => void closed.push(l);
+        const col = store.ui.state.attached.find((x) => x.kind === 'apphost');
+        if (col) store.ui.detach(col.id);
+        else store.ui.close(store.ui.state.sheets.find((x) => x.kind === 'apphost')!.id);
+        expect(closed).toEqual(['app-1']);
+        expect(host.running).toBe(0);
+        void instance;
+    });
+
+    it('desktop: where no webview can be laid over the page, the app opens in a window and the pane goes', async () => {
+        const { store, f, instance, paneModel } = await openAttached({ unsupported: true });
+        expect(f.opened.map((o) => !!o.attach)).toEqual([true, false]);
+        expect(paneModel(instance)).toBeUndefined();
+        expect(store.ui.state.attached.some((x) => x.kind === 'apphost') || store.ui.state.sheets.some((x) => x.kind === 'apphost')).toBe(false);
+    });
+
+    it('a browser tab: the pane holds the chrome itself, no Open in a window', async () => {
+        const { store, m, a } = await onMock();
+        const host = new WebxdcHost(store, fakeLink('direct').link);
+        await host.open(ACC, PAVEL, m, a);
+        const { paneModel } = await import('../src/state/apphost-pane.js');
+        expect(paneModel(await instanceId(ACC, PAVEL, m.thread!))).toMatchObject({ holds: 'direct', label: 'app-1', detachable: false });
     });
 });
 

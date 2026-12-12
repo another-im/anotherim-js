@@ -72,6 +72,8 @@ async function boot(): Promise<void> {
     const native = android() ?? tauri();
     const chrome = document.createElement('aim-apphost-chrome') as AimApphostChrome;
     chrome.frame = q.get('frame') ?? '';
+    // Over the side pane, whose header is the page's (state/apphost-pane.ts).
+    chrome.noHeader = q.get('header') === '0';
     if (!native) {
         document.body.textContent = 'This page is opened by another.im only.';
         return;

@@ -8,7 +8,7 @@ import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
 import { shortSize } from '../format.js';
 import { cardEvent, cardStyles } from './card-styles.js';
-import '../apphost-dialog.js';
+import '../apphost-pane.js';
 
 /**
  * A XEP-0491 app in a message (docs/webxdc.md): its icon and name, what its

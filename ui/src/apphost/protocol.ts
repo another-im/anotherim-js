@@ -151,7 +151,9 @@ export type ToMain =
     | { t: 'send-to-chat'; id: number; text: string; name: string; base64: string }
     | { t: 'link'; url: string }
     | { t: 'storage'; data: Record<string, string> }
-    | { t: 'close' };
+    | { t: 'close' }
+    /** A window's chrome asks to go back into the pane. */
+    | { t: 'attach' };
 
 /** One update as the frame gets it. */
 export interface UpdateIn {
@@ -170,6 +172,8 @@ export interface ChromeLabels {
     source: string;
     from: string;
     failed: string;
+    /** "Attach": back into the pane. */
+    attach: string;
 }
 
 /** The main page to the chrome. */
@@ -188,6 +192,8 @@ export type ToChrome =
           frame?: string;
           /** The main page's colours, CSS custom properties by name. */
           theme?: Record<string, string>;
+          /** A window of its own that can go back into the pane. */
+          attachable?: boolean;
       }
     | { t: 'updates'; list: UpdateIn[]; backlog: boolean }
     | { t: 'realtime'; data: string }
@@ -212,6 +218,7 @@ export function readToMain(text: string): ToMain | null {
         case 'realtime-join':
         case 'realtime-leave':
         case 'close':
+        case 'attach':
             return { t: m.t };
         case 'listen':
             return { t: 'listen', serial: int(m.serial) };
@@ -269,7 +276,9 @@ export function readToChrome(text: string): ToChrome | null {
                     source: line(l.source, 80) || 'Source code',
                     from: line(l.from, 200),
                     failed: line(l.failed, 200),
+                    attach: line(l.attach, 80) || 'Attach',
                 },
+                attachable: m.attachable === true,
                 ...(typeof m.frame === 'string' && m.frame ? { frame: str(m.frame, 2048) } : {}),
                 theme,
             };

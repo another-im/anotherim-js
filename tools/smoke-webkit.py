@@ -14964,11 +14964,13 @@ SCREENS += chatlist_menu_screens('night', '') + chatlist_menu_screens('day', ' d
 # XEP-0491 apps (docs/webxdc.md): the mock's Counter (`mock webxdc`, its
 # own demo app, three presses filed) in Pavel's chat: the card with the
 # app's icon, name, summary and last line; Open runs it in the chrome, in a
-# dialog here (a browser tab: the app one document written into the
-# sandboxed loader page xdc-frame.html), and the app draws the count its updates make;
+# side pane here (a browser tab: the chrome in the pane, the app one
+# document written into the sandboxed loader page xdc-frame.html), and the app draws the count its updates make;
 # Save app keeps it for the Media sheet's Apps tab.
 XDC_CARD = f"(() => {{ const r = {ROWS}.find((x) => x.shadowRoot.querySelector('aim-webxdc-card')); return r ? r.shadowRoot.querySelector('aim-webxdc-card').shadowRoot : null; }})()"
-XDC_CHROME = f"{OVERLAYS}.querySelector('aim-apphost-dialog')?.shadowRoot.querySelector('aim-apphost-chrome')"
+XDC_PANE = f"({SHELL}.querySelector('aim-chat-view > aside[data-kind=apphost] aim-apphost-pane') || {OVERLAYS}.querySelector('aim-apphost-pane'))"
+XDC_CHROME = f"{XDC_PANE}?.shadowRoot.querySelector('aim-apphost-chrome')"
+XDC_SHEET = f"{XDC_PANE}?.shadowRoot.querySelector('aim-sheet')"
 XDC_SETUP = [
     OPEN_PAVEL,
     "",
@@ -14995,7 +14997,8 @@ def webxdc_screens(theme, width=1100):
             ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
             f"{XDC_CARD}.querySelector('button.open').click()",
             "",
-            ('the chrome opens in a dialog: name and sender', f"(() => {{ const c = {XDC_CHROME}; return !!c && c.shadowRoot.querySelector('.name').textContent.trim() === 'Counter' && c.shadowRoot.querySelector('.from').textContent.trim() === 'from Pavel'; }})()"),
+            ('the app opens in the side pane: its name and sender in the pane\'s header, no Open in a window in a tab', f"(() => {{ const h = {XDC_SHEET}; const r = h && h.shadowRoot; return !!r && r.querySelector('h2').textContent.trim() === 'Counter' && r.querySelector('.subheading').textContent.trim() === 'from Pavel' && !{XDC_PANE}.shadowRoot.querySelector('button.detach') && !!{XDC_PANE}.shadowRoot.querySelector('button.source') && {XDC_CHROME}.hasAttribute('no-header'); }})()"),
+            *([] if phone else [('beside the chat, as the profile is', f"!!{SHELL}.querySelector('aim-chat-view > aside.details[data-kind=apphost]')")]),
             ("the frame is sandboxed without the page's origin", f"(() => {{ const f = {XDC_CHROME}.shadowRoot.querySelector('iframe'); return !!f && f.getAttribute('sandbox') === 'allow-scripts allow-forms allow-modals' && /xdc-frame\\.html#[0-9a-f]{{32}}$/.test(f.src); }})()"),
             ("the app ran: webxdc.js asked for the updates", f"{XDC_CHROME}.getAttribute('data-frame') === 'listening'"),
             ("the app's frame is no window of this origin", f"(() => {{ try {{ return {XDC_CHROME}.shadowRoot.querySelector('iframe').contentDocument === null; }} catch (e) {{ return true; }} }})()"),

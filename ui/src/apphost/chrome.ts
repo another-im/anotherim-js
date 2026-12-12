@@ -142,11 +142,15 @@ export class AimApphostChrome extends LitElement {
      * it says it is ready; '' in the shells, whose frames load the files.
      */
     @property({ attribute: false }) bundle = '';
+    /** The pane around it draws the header (state/apphost-pane.ts); `header=0` in the chrome page's address says the same. */
+    @property({ type: Boolean, attribute: 'no-header' }) noHeader = false;
+    /** A window of its own that can go back into the pane: an Attach button (the init's `attachable`). */
+    @state() private attachable = false;
 
     @state() private name = '';
     @state() private icon = '';
     @state() private source = '';
-    @state() private labels: ChromeLabels = { close: 'Close', menu: 'Menu', source: 'Source code', from: '', failed: '' };
+    @state() private labels: ChromeLabels = { close: 'Close', menu: 'Menu', source: 'Source code', from: '', failed: '', attach: 'Attach' };
     @state() private menuOpen = false;
     @state() private error = '';
 
@@ -228,6 +232,7 @@ export class AimApphostChrome extends LitElement {
                 this.icon = m.icon;
                 this.source = m.source;
                 this.labels = m.labels;
+                this.attachable = m.attachable === true;
                 if (!this.frame && m.frame) this.frame = m.frame;
                 for (const [k, v] of Object.entries(m.theme ?? {})) this.style.setProperty(k, v);
                 return;
@@ -293,12 +298,19 @@ export class AimApphostChrome extends LitElement {
     override render() {
         const ok = this.#frameAllowed();
         const sandbox = this.#sameOrigin() ? FRAME_SANDBOX : `${FRAME_SANDBOX} allow-same-origin`;
-        return html`<header>
+        const header = this.noHeader
+            ? nothing
+            : html`<header>
                 ${this.icon ? html`<img class="icon" src=${this.icon} alt="" />` : html`<span class="icon"></span>`}
                 <div class="who">
                     <span class="name">${this.name}</span>
                     ${this.labels.from ? html`<span class="from">${this.labels.from}</span>` : nothing}
                 </div>
+                ${this.attachable
+                    ? html`<button class="attach" title=${this.labels.attach} aria-label=${this.labels.attach} @click=${() => this.#post({ t: 'attach' })}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM14 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+                      </button>`
+                    : nothing}
                 <button class="more" title=${this.labels.menu} aria-label=${this.labels.menu} aria-haspopup="menu" @click=${() => (this.menuOpen = !this.menuOpen)}>
                     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor" /><circle cx="12" cy="12" r="2" fill="currentColor" /><circle cx="12" cy="19" r="2" fill="currentColor" /></svg>
                 </button>
@@ -322,7 +334,8 @@ export class AimApphostChrome extends LitElement {
                           <button role="menuitem" class="menu-close" @click=${() => this.#close()}>${this.labels.close}</button>
                       </div>`
                     : nothing}
-            </header>
+            </header>`;
+        return html`${header}
             ${this.error
                 ? html`<div class="failed">${this.error}</div>`
                 : ok

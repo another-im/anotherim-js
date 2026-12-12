@@ -5,7 +5,8 @@ import { writeFile } from '../protocol/transport.js';
 import { MAX_APP_BYTES, MAX_APP_FILES, MAX_STORAGE, chatKey, instanceId, mimeOf, webxdcScript } from '../protocol/webxdc.js';
 import type { WebxdcApp } from '../protocol/generated/api.js';
 import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type UpdateIn } from '../apphost/protocol.js';
-import { platformLink, type AppFile, type AppHostLink } from './apphost-link.js';
+import { ATTACHED_UNSUPPORTED, platformLink, type AppFile, type AppHostLink, type AppHostSpec } from './apphost-link.js';
+import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneModel, type PaneRect } from './apphost-pane.js';
 import { appCards, cardKey } from './webxdc-cards.js';
 import { askToOpen, platformOpener } from './links.js';
 import { drafts } from './drafts.js';
@@ -32,6 +33,14 @@ export type ArchiveSource = { path: string } | { data: string } | Record<string,
 /** A running app: one chrome per instance. */
 interface Session {
     label: string;
+    /** Where its chrome is: over the side pane, a window of its own, the Android activity. */
+    mode: 'pane' | 'window' | 'activity';
+    /** The pane has been seen up since it was asked for (so its going is a close). */
+    shown?: boolean;
+    /** The pane's rectangle, as last told. */
+    rect: PaneRect | null;
+    /** Who waits for the pane's first rectangle. */
+    waiting: Array<(r: PaneRect | null) => void>;
     instance: string;
     acc: string;
     chat: string;
@@ -120,7 +129,20 @@ export class WebxdcHost {
 
     constructor(store: Store, link?: AppHostLink) {
         this.#store = store;
-        this.#link = link ?? platformLink((label) => store.ui.open('apphost', { label }));
+        this.#link = link ?? platformLink();
+        // The pane closed (its close, Esc, the back gesture): the app with it.
+        // And whatever the page draws over it hides the native webview there.
+        store.ui.subscribe((state) => {
+            for (const s of [...this.#sessions.values()]) {
+                if (s.mode !== 'pane') continue;
+                if (!paneUp(state, s.instance)) {
+                    if (s.shown) this.#close(s);
+                } else {
+                    s.shown = true;
+                    this.#place(s);
+                }
+            }
+        });
         store.backend.on('webxdc', 'Update', (args) => this.#onUpdate(args));
         store.backend.on('webxdc', 'Realtime', (args) => this.#onRealtime(args));
     }
@@ -247,9 +269,11 @@ export class WebxdcHost {
             });
             files.push({ name: 'webxdc.js', mime: 'text/javascript', data: bytesToBase64(new TextEncoder().encode(script)) });
             const name = app.name || a.name.replace(/\.xdc$/i, '');
-            const label = await this.#link.open({ instance, kind: 'xdc', title: name, files });
             const s: Session = {
-                label,
+                label: '',
+                mode: 'window',
+                rect: null,
+                waiting: [],
                 instance,
                 acc,
                 chat,
@@ -265,9 +289,14 @@ export class WebxdcHost {
                 bucket: new Bucket(),
                 off: [],
             };
-            s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
-            s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
             this.#sessions.set(instance, s);
+            try {
+                await this.#start(s, { instance, kind: 'xdc', title: name, files });
+            } catch (err) {
+                this.#sessions.delete(instance);
+                this.#hidePane(s);
+                throw err;
+            }
         } catch (err) {
             const why = errorText(err);
             appCards.patch(key, { error: why });
@@ -279,7 +308,158 @@ export class WebxdcHost {
 
     /** Close every app. */
     closeAll(): void {
-        for (const s of [...this.#sessions.values()]) this.#link.close(s.label);
+        for (const s of [...this.#sessions.values()]) this.#close(s);
+    }
+
+    /**
+     * Where the chrome goes (docs/webxdc.md "Where it opens"): the side pane
+     * on the desktop (a webview of the window laid over it, `apphost_place`)
+     * and in a browser tab (the chrome itself in the pane); the shell's own
+     * activity on Android. A desktop that cannot lay a webview over the page
+     * (`attached unsupported`) opens the app's own window instead.
+     */
+    async #start(s: Session, spec: AppHostSpec): Promise<void> {
+        const kind = this.#link.kind;
+        if (kind === 'android') {
+            s.mode = 'activity';
+            this.#bind(s, await this.#link.open(spec));
+            return;
+        }
+        s.mode = 'pane';
+        if (kind === 'direct') {
+            this.#bind(s, await this.#link.open(spec));
+            this.#showPane(s, 'direct');
+            return;
+        }
+        this.#showPane(s, 'place');
+        const rect = await this.#firstRect(s);
+        try {
+            if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
+            this.#bind(s, await this.#link.open({ ...spec, attach: rect }));
+        } catch (err) {
+            if (!errorText(err).includes(ATTACHED_UNSUPPORTED)) throw err;
+            this.#hidePane(s);
+            s.mode = 'window';
+            this.#bind(s, await this.#link.open(spec));
+            return;
+        }
+        this.#place(s);
+    }
+
+    /** The session's chrome is `label` now: its messages and its end heard, whatever was bound before let go. */
+    #bind(s: Session, label: string): void {
+        for (const off of s.off.splice(0)) off();
+        s.label = label;
+        s.listening = false;
+        s.joined = false;
+        s.off.push(this.#link.onMessage(label, (msg) => this.#fromChrome(s, msg)));
+        s.off.push(this.#link.onClosed(label, () => this.#ended(s)));
+    }
+
+    #showPane(s: Session, holds: PaneModel['holds']): void {
+        s.shown = false;
+        setPaneModel({
+            instance: s.instance,
+            title: s.app.name,
+            from: this.#fromLine(s),
+            icon: s.icon,
+            source: this.#sourceOf(s),
+            holds,
+            label: holds === 'direct' ? s.label : '',
+            detachable: holds === 'place' && !!this.#link.detach,
+            rect: (r) => {
+                s.rect = r;
+                if (r) for (const w of s.waiting.splice(0)) w(r);
+                this.#place(s);
+            },
+            detach: () => void this.#detach(s),
+            openSource: () => {
+                const src = this.#sourceOf(s);
+                if (src) void this.#openLink(src);
+            },
+        });
+        this.#store.ui.show('apphost', { instance: s.instance });
+    }
+
+    /** The pane away (the app gone, or moved to its own window), and its model with it. */
+    #hidePane(s: Session): void {
+        s.shown = false;
+        const ui = this.#store.ui;
+        const col = ui.state.attached.find((x) => x.kind === 'apphost' && x.props.instance === s.instance);
+        if (col) ui.detach(col.id);
+        const sheet = ui.state.sheets.find((x) => x.kind === 'apphost' && x.props.instance === s.instance);
+        if (sheet) ui.close(sheet.id);
+        dropPaneModel(s.instance);
+        for (const w of s.waiting.splice(0)) w(null);
+    }
+
+    /** The pane's first rectangle, once it is laid out; null when none comes. */
+    #firstRect(s: Session): Promise<PaneRect | null> {
+        if (s.rect) return Promise.resolve(s.rect);
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(s.rect), 3000);
+            s.waiting.push((r) => {
+                clearTimeout(timer);
+                resolve(r);
+            });
+        });
+    }
+
+    /** An attached webview over the pane's rectangle, hidden while the page draws something it would cover. */
+    #place(s: Session): void {
+        if (s.mode !== 'pane' || !s.label || !s.rect || !this.#link.place) return;
+        const win = typeof window === 'undefined' ? { width: 0, height: 0 } : { width: window.innerWidth, height: window.innerHeight };
+        const visible = paneUp(this.#store.ui.state, s.instance) && paneVisible(this.#store.ui.state, s.instance, s.rect, win, this.#store.ui.shellModal);
+        this.#link.place(s.label, s.rect, visible);
+    }
+
+    /** "Open in a window": the attached webview goes, a window comes with a new label; the app reloads and gets its updates again. */
+    async #detach(s: Session): Promise<void> {
+        if (s.mode !== 'pane' || !this.#link.detach) return;
+        try {
+            const label = await this.#link.detach(s.label);
+            s.mode = 'window';
+            this.#bind(s, label);
+            this.#hidePane(s);
+        } catch (err) {
+            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+        }
+    }
+
+    /** "Attach" in the app's window: back over the pane, a new label again. */
+    async #reattach(s: Session): Promise<void> {
+        if (s.mode !== 'window' || !this.#link.reattach) return;
+        s.mode = 'pane';
+        s.rect = null;
+        this.#showPane(s, 'place');
+        const rect = await this.#firstRect(s);
+        if (!rect) {
+            s.mode = 'window';
+            this.#hidePane(s);
+            return;
+        }
+        try {
+            this.#bind(s, await this.#link.reattach(s.label, rect));
+            this.#place(s);
+        } catch (err) {
+            s.mode = 'window';
+            this.#hidePane(s);
+            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+        }
+    }
+
+    /** End an app: its chrome closed, its pane away. */
+    #close(s: Session): void {
+        if (s.label) this.#link.close(s.label);
+        this.#ended(s);
+    }
+
+    #fromLine(s: Session): string {
+        return s.own ? t('Sent by you') : t('from {name}', { name: s.sender });
+    }
+
+    #sourceOf(s: Session): string {
+        return /^https?:\/\//i.test(s.app.source_code_url ?? '') ? s.app.source_code_url : '';
     }
 
     /**
@@ -321,8 +501,9 @@ export class WebxdcHost {
             close: t('Close'),
             menu: t('Menu'),
             source: t('Source code'),
-            from: s.own ? t('Sent by you') : t('from {name}', { name: s.sender }),
+            from: this.#fromLine(s),
             failed: t('The app could not be loaded.'),
+            attach: t('Dock window'),
         };
     }
 
@@ -341,6 +522,7 @@ export class WebxdcHost {
                     labels: this.#labels(s),
                     ...(this.#link.kind === 'android' ? { frame: `https://${s.instance}.xdc.localhost/index.html` } : {}),
                     theme: themeOf(typeof document === 'undefined' ? undefined : document),
+                    attachable: s.mode === 'window' && !!this.#link.reattach,
                 });
                 return;
             case 'listen':
@@ -390,8 +572,10 @@ export class WebxdcHost {
                 }
                 return;
             case 'close':
-                this.#link.close(s.label);
-                this.#ended(s);
+                this.#close(s);
+                return;
+            case 'attach':
+                void this.#reattach(s);
                 return;
         }
     }
@@ -460,7 +644,8 @@ export class WebxdcHost {
     #ended(s: Session): void {
         if (this.#sessions.get(s.instance) !== s) return;
         this.#sessions.delete(s.instance);
-        for (const off of s.off) off();
+        for (const off of s.off.splice(0)) off();
+        this.#hidePane(s);
     }
 
     #matching(args: Record<string, JsonValue>): Session[] {

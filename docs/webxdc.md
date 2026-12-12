@@ -34,11 +34,33 @@ instance, the realtime data. This client draws it and runs it sealed.
 An instance is the first 32 hex digits of SHA-256 over `account|chat|app
 id`: one origin, and one storage, per app in a chat of an account.
 
+## Where it opens
+
+In the side pane, as the profile and a room's members do: beside the chat
+on a wide window, the whole window at 720 px and narrower. The pane's
+header is the page's (`ui/src/views/apphost-pane.ts`): the app's icon and
+name, who sent it, its source code, close, and on the desktop "Open in a
+window".
+
+- Desktop: the app is not in the page. The shell lays the chrome, a webview
+  of the window (`app-N`, the same seal), over the pane's rectangle, which
+  the page tells it on every change of layout (`apphost_place`), and hides
+  it while the page draws anything it would cover: a menu, a question, a
+  sheet over the window, a toast where it meets the pane
+  (`state/apphost-pane.ts` `paneVisible`, the one place that decides).
+  "Open in a window" moves it to a window of its own; "Dock window" there
+  brings it back. Each move makes the webview anew: the app reloads and
+  gets its updates again (its storage stays, the instance's own); what was
+  typed in it and not sent is lost. A desktop that cannot lay a webview
+  over the page opens the window instead.
+- Android: the shell's own activity, the whole screen.
+- A browser tab: the chrome and the frame in the pane itself; no window.
+
 ## Sealed, per platform
 
 | | Desktop (Tauri) | Android | Browser tab |
 |---|---|---|---|
-| Chrome | window `app-N` of its own | AppHostActivity, its own WebView | a dialog of the page |
+| Chrome | a webview over the side pane, or a window `app-N` of its own | AppHostActivity, its own WebView | in the side pane of the page |
 | App's origin | `webxdc://<instance>.localhost` (Windows `http://webxdc.<instance>.localhost`) | `https://<instance>.xdc.localhost` | none (opaque, sandboxed) |
 | Files | served from memory by the shell | served from memory by the shell | one document, written into `xdc-frame.html` |
 | Storage | the engine's, per instance | the engine's, per instance | `localStorage` stood in for, kept by the page per instance (512 KiB); no IndexedDB |
@@ -67,6 +89,12 @@ under the site's policy, which refuses inline code: the app then does
 not run. Apps that import ES modules, start workers or keep IndexedDB do
 not work in a tab. This is best effort; a real fix is an app origin of
 its own (`*.xdc.<domain>`).
+
+What does not work in a tab, then: IndexedDB, Cache and service workers
+in the app; ES modules importing siblings, and Workers; a page of the app
+loading another of its pages by navigation; `fetch` of the app's files
+beyond 4 MiB each. The network is closed by the loader's policy alone (no
+proxy, no WebRTC switch: what the engine's CSP enforces).
 
 ## What an app may do
 

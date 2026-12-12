@@ -35,6 +35,12 @@ export interface AppHostSpec {
     url?: string;
     width?: number;
     height?: number;
+    /**
+     * The desktop shell: lay the chrome as a webview of this window over
+     * this rectangle (the side pane's, CSS px of the page) rather than open
+     * a window. Refused `attached unsupported` where it cannot be.
+     */
+    attach?: { x: number; y: number; width: number; height: number };
 }
 
 export interface AppHostLink {
@@ -50,7 +56,16 @@ export interface AppHostLink {
     focus?(label: string): void;
     /** Forget every app's storage on this device (Start over). */
     forgetAll?(): Promise<void>;
+    /** An attached chrome: move it over the pane's rectangle, or hide it. */
+    place?(label: string, rect: { x: number; y: number; width: number; height: number }, visible: boolean): void;
+    /** An attached chrome to a window of its own: the new label (the old one is gone, with no closed event). */
+    detach?(label: string): Promise<string>;
+    /** A window's chrome back over the pane: the new label. */
+    reattach?(label: string, attach: { x: number; y: number; width: number; height: number }): Promise<string>;
 }
+
+/** The desktop shell's answer when it cannot lay a webview over the page. */
+export const ATTACHED_UNSUPPORTED = 'attached unsupported';
 
 /** Per-label listeners, shared by every link. */
 class Listeners {
@@ -104,6 +119,12 @@ export function fileParts(files: AppFile[]): AppFile[][] {
     return parts;
 }
 
+/** A label the desktop shell answered: `app-N`, else refused. */
+function appLabel(label: unknown): string {
+    if (typeof label !== 'string' || !/^app-\d+$/.test(label)) throw new Error(`the shell answered no app window: ${String(label)}`);
+    return label;
+}
+
 type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 type Listen = (event: string, cb: (e: { payload: unknown }) => void) => Promise<() => void>;
 
@@ -139,9 +160,20 @@ export function tauriLink(
                 ...(spec.url ? { url: spec.url } : {}),
                 ...(spec.width ? { width: spec.width } : {}),
                 ...(spec.height ? { height: spec.height } : {}),
+                ...(spec.attach ? { attach: spec.attach } : {}),
             });
-            if (typeof label !== 'string' || !/^app-\d+$/.test(label)) throw new Error(`the shell answered no app window: ${String(label)}`);
-            return label;
+            return appLabel(label);
+        },
+        place(label, rect, visible) {
+            void api.then(({ invoke }) => invoke('apphost_place', { label, ...rect, visible })).catch(report('place'));
+        },
+        async detach(label) {
+            const { invoke } = await api;
+            return appLabel(await invoke('apphost_detach', { label }));
+        },
+        async reattach(label, attach) {
+            const { invoke } = await api;
+            return appLabel(await invoke('apphost_reattach', { label, attach }));
         },
         send(label, message) {
             void api.then(({ invoke }) => invoke('apphost_send', { label, message })).catch(report('send'));
@@ -225,16 +257,17 @@ export interface DirectSession {
 
 const directSessions = new Map<string, DirectSession>();
 
-/** The direct session a dialog draws. */
+/** The direct session a pane draws. */
 export function directSession(label: string): DirectSession | undefined {
     return directSessions.get(label);
 }
 
 /**
- * A browser tab's chrome: a dialog of this page (`show(label)` opens it,
- * views/apphost-dialog.ts draws it), the app one sandboxed document.
+ * A browser tab's chrome: drawn by the side pane of this page
+ * (views/apphost-pane.ts, which finds it by label), the app one sandboxed
+ * document.
  */
-export function directLink(show: (label: string) => void, base: () => string = () => document.baseURI): AppHostLink {
+export function directLink(base: () => string = () => document.baseURI): AppHostLink {
     const l = new Listeners();
     let serial = 0;
     return {
@@ -267,7 +300,6 @@ export function directLink(show: (label: string) => void, base: () => string = (
                 closeDialog: null,
             };
             directSessions.set(label, s);
-            show(label);
             return label;
         },
         send(label, message) {
@@ -288,9 +320,9 @@ export function directLink(show: (label: string) => void, base: () => string = (
 }
 
 /** The link this host has: a shell's app windows where there is one, else the page's dialog. */
-export function platformLink(show: (label: string) => void): AppHostLink {
+export function platformLink(): AppHostLink {
     const shell = androidShell() as unknown as Partial<AndroidAppHost> | null;
     if (shell && typeof shell.appHostOpen === 'function') return androidLink(shell as AndroidAppHost);
     if ('__TAURI_INTERNALS__' in globalThis) return tauriLink();
-    return directLink(show);
+    return directLink();
 }
