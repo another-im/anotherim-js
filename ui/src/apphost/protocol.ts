@@ -10,6 +10,7 @@
  * alone -- never the app's store.
  */
 
+import { MAX_WEB_DATA, knownBridge, readTheme, utf8Bytes, type Bridge, type ThemeParams } from '../protocol/webapp.js';
 import { MAX_CHAT_FILE, MAX_CHAT_TEXT, MAX_DOCUMENT, MAX_INFO, MAX_PAYLOAD, MAX_REALTIME, MAX_STORAGE, MAX_SUMMARY } from '../protocol/webxdc.js';
 
 /** An update as the chrome passes it on: the payload JSON text, the words cut to their bounds. */
@@ -153,7 +154,11 @@ export type ToMain =
     | { t: 'storage'; data: Record<string, string> }
     | { t: 'close' }
     /** A window's chrome asks to go back into the pane. */
-    | { t: 'attach' };
+    | { t: 'attach' }
+    /** A web app's data for its contact (a reply keyboard's app, `mtproto webapp_send_data`); the app closes after it. */
+    | { t: 'web-data'; data: string }
+    /** A web app wants to be asked about (or no longer) before it closes. */
+    | { t: 'web-closing'; confirm: boolean };
 
 /** One update as the frame gets it. */
 export interface UpdateIn {
@@ -174,6 +179,22 @@ export interface ChromeLabels {
     failed: string;
     /** "Attach": back into the pane. */
     attach: string;
+    /** A web app's: its popups' buttons, the Back button, the question before closing. */
+    ok?: string;
+    cancel?: string;
+    back?: string;
+    closeAsk?: string;
+    closeAnyway?: string;
+}
+
+/** What a chrome hosting a gateway's web app is told besides (init `web`). */
+export interface WebInit {
+    bridge: Bridge;
+    /** A reply keyboard's app: its data may be sent, once. */
+    data: boolean;
+    /** The page is on the gateway's own origin (Telegram's same_origin): messages from that origin alone. */
+    sameOrigin: boolean;
+    theme: ThemeParams;
 }
 
 /** The main page to the chrome. */
@@ -194,7 +215,10 @@ export type ToChrome =
           theme?: Record<string, string>;
           /** A window of its own that can go back into the pane. */
           attachable?: boolean;
+          /** Kind web: the bridge and its options. */
+          web?: WebInit;
       }
+    | { t: 'web-theme'; theme: ThemeParams }
     | { t: 'updates'; list: UpdateIn[]; backlog: boolean }
     | { t: 'realtime'; data: string }
     | { t: 'sent'; id: number; ok: boolean; error?: string }
@@ -238,6 +262,13 @@ export function readToMain(text: string): ToMain | null {
             const f = readFrameMessage({ webxdc: 'storage', data: m.data });
             return f && f.kind === 'storage' ? { t: 'storage', data: f.data } : null;
         }
+        case 'web-data': {
+            if (typeof m.data !== 'string') return null;
+            const n = utf8Bytes(m.data);
+            return n >= 1 && n <= MAX_WEB_DATA ? { t: 'web-data', data: m.data } : null;
+        }
+        case 'web-closing':
+            return { t: 'web-closing', confirm: m.confirm === true };
         default:
             return null;
     }
@@ -277,8 +308,16 @@ export function readToChrome(text: string): ToChrome | null {
                     from: line(l.from, 200),
                     failed: line(l.failed, 200),
                     attach: line(l.attach, 80) || 'Attach',
+                    ok: line(l.ok, 80) || 'OK',
+                    cancel: line(l.cancel, 80) || 'Cancel',
+                    back: line(l.back, 80) || 'Back',
+                    closeAsk: line(l.closeAsk, 200) || 'Close the app?',
+                    closeAnyway: line(l.closeAnyway, 80) || 'Close',
                 },
                 attachable: m.attachable === true,
+                ...(isObj(m.web) && typeof m.web.bridge === 'string' && knownBridge(m.web.bridge)
+                    ? { web: { bridge: m.web.bridge, data: m.web.data === true, sameOrigin: m.web.sameOrigin === true, theme: readTheme(m.web.theme) } }
+                    : {}),
                 ...(typeof m.frame === 'string' && m.frame ? { frame: str(m.frame, 2048) } : {}),
                 theme,
             };
@@ -297,6 +336,8 @@ export function readToChrome(text: string): ToChrome | null {
             return { t: 'sent', id: int(m.id), ok: m.ok === true, ...(typeof m.error === 'string' ? { error: line(m.error, 200) } : {}) };
         case 'error':
             return { t: 'error', text: line(m.text, 300) };
+        case 'web-theme':
+            return { t: 'web-theme', theme: readTheme(m.theme) };
         default:
             return null;
     }

@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { FRAME_SANDBOX, frameInstance } from '../protocol/webxdc.js';
+import { WEB_FRAME_PAGE, WEB_SANDBOX, WEB_SANDBOX_NO_ORIGIN, webFrameOk } from '../protocol/webapp.js';
+import { TelegramBridge, type WebButton, type WebButtons, type WebPopup } from './telegram-bridge.js';
 import {
     base64ToBytes,
     bytesToBase64,
@@ -8,6 +10,7 @@ import {
     readToChrome,
     type ChromeLabels,
     type ToMain,
+    type WebInit,
 } from './protocol.js';
 
 /**
@@ -130,6 +133,95 @@ export class AimApphostChrome extends LitElement {
             color: var(--dim, #9a9a9a);
             text-align: center;
         }
+        .stage {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        .backbar {
+            display: flex;
+            align-items: center;
+            min-height: 36px;
+            padding: 2px 6px;
+            border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+        }
+        .backbar button,
+        header button.back {
+            width: auto;
+            padding: 0 8px;
+            gap: 4px;
+            display: inline-flex;
+        }
+        .bar {
+            display: flex;
+            gap: 8px;
+            padding: 8px;
+            border-top: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+        }
+        .bar.column {
+            flex-direction: column;
+        }
+        .bar button.web-button {
+            flex: 1;
+            width: auto;
+            height: 40px;
+            border-radius: 8px;
+            font-weight: 600;
+            background: var(--accent, #5288c1);
+            color: #fff;
+        }
+        .bar button.web-button.secondary {
+            background: transparent;
+            color: var(--accent, #6ab3f3);
+            border: 1px solid var(--line, rgba(127, 127, 127, 0.35));
+        }
+        .bar button.web-button[disabled] {
+            opacity: 0.5;
+            cursor: default;
+        }
+        .scrim {
+            position: absolute;
+            inset: 0;
+            z-index: 3;
+            display: grid;
+            place-items: center;
+            background: rgba(0, 0, 0, 0.45);
+            padding: 16px;
+        }
+        .popup {
+            max-width: 320px;
+            width: 100%;
+            border-radius: 12px;
+            padding: 16px;
+            background: var(--card, #2b2d31);
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+        }
+        .popup h3 {
+            margin: 0 0 6px;
+            font-size: 15px;
+        }
+        .popup p {
+            margin: 0 0 12px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .popup .actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 6px;
+        }
+        .popup .actions button {
+            width: auto;
+            padding: 0 10px;
+            color: var(--accent, #6ab3f3);
+            font-weight: 600;
+        }
+        .popup .actions button.destructive {
+            color: var(--danger, #ec3942);
+        }
     `;
 
     /** The way to the main page. */
@@ -146,6 +238,26 @@ export class AimApphostChrome extends LitElement {
     @property({ type: Boolean, attribute: 'no-header' }) noHeader = false;
     /** A window of its own that can go back into the pane: an Attach button (the init's `attachable`). */
     @state() private attachable = false;
+    /**
+     * What the frame holds: an xdc app, or a gateway's web app (an https
+     * page, `kind=web` in the chrome's address or the pane's), whose frame
+     * waits for the init's bridge.
+     */
+    @property({ type: String }) kind: 'xdc' | 'web' = 'xdc';
+    /** A web app on http at localhost: the mock build's demo app alone (the pane in the page sets it). */
+    @property({ type: Boolean }) loopbackHttp = false;
+    /**
+     * A browser tab's web app: its page, which the relay page in `frame`
+     * (public/web-frame.html, of this origin) frames and passes messages
+     * for; '' where the frame is the app's page itself (the shells).
+     */
+    @property({ type: String }) relay = '';
+    @state() private web: WebInit | null = null;
+    @state() private webButtons: WebButtons | null = null;
+    @state() private popup: WebPopup | null = null;
+    @state() private askClose = false;
+    #bridge: TelegramBridge | null = null;
+    #resize: ResizeObserver | null = null;
 
     @state() private name = '';
     @state() private icon = '';
@@ -162,6 +274,26 @@ export class AimApphostChrome extends LitElement {
     #onMessage = (ev: MessageEvent) => {
         const win = this.iframe?.contentWindow;
         if (!win || ev.source !== win) return;
+        if (this.kind === 'web') {
+            if (this.relay) {
+                // The relay page of ours: its own messages, and the app's it passes on with their origin.
+                if (ev.origin !== location.origin) return;
+                const r = ev.data as { webFrame?: unknown; data?: unknown; origin?: unknown } | null;
+                if (!r || typeof r !== 'object') return;
+                if (r.webFrame === 'ready') {
+                    win.postMessage({ webFrame: 'open', url: this.relay, loopback: this.loopbackHttp }, location.origin);
+                    return;
+                }
+                if (r.webFrame !== 'from' || !this.#bridge) return;
+                if (this.web?.sameOrigin && r.origin !== this.#appOrigin()) return;
+                this.#bridge.receive(r.data);
+                return;
+            }
+            // A same-origin app's messages from its own origin alone.
+            if (!this.#bridge || (this.web?.sameOrigin && ev.origin !== this.#appOrigin())) return;
+            this.#bridge.receive(ev.data);
+            return;
+        }
         const d = ev.data as { xdcLoader?: unknown } | null;
         if (d && typeof d === 'object' && d.xdcLoader === 'ready') {
             if (this.bundle) win.postMessage({ xdcDocument: this.bundle }, '*');
@@ -216,6 +348,71 @@ export class AimApphostChrome extends LitElement {
         super.disconnectedCallback();
         window.removeEventListener('message', this.#onMessage);
         this.removeEventListener('keydown', this.#onKey);
+        this.#resize?.disconnect();
+        this.#resize = null;
+    }
+
+    override updated(): void {
+        const f = this.iframe;
+        if (this.kind !== 'web' || !f || typeof ResizeObserver === 'undefined') return;
+        if (!this.#resize) {
+            this.#resize = new ResizeObserver(() => this.#bridge?.sendViewport());
+        }
+        this.#resize.disconnect();
+        this.#resize.observe(f);
+    }
+
+    /** The web app's frame origin, '' when it has none. */
+    #frameOrigin(): string {
+        try {
+            return new URL(this.frame, location.href).origin;
+        } catch {
+            return '';
+        }
+    }
+
+    /** The web app's own origin: its page's, relayed or framed. */
+    #appOrigin(): string {
+        try {
+            return new URL(this.relay || this.frame).origin;
+        } catch {
+            return '';
+        }
+    }
+
+    /** A web app's bridge, once the init named one this chrome speaks. */
+    #startBridge(web: WebInit): void {
+        this.web = web;
+        this.#bridge = new TelegramBridge(
+            {
+                toFrame: (text) => {
+                    const win = this.iframe?.contentWindow;
+                    if (!win) return;
+                    // As Web A: a same-origin app by its origin, any other by '*'
+                    // (the page may move within its frame; nothing sent is secret).
+                    const target = web.sameOrigin ? this.#appOrigin() || '*' : '*';
+                    if (this.relay) win.postMessage({ webFrame: 'to', data: text, target }, location.origin);
+                    else win.postMessage(text, target);
+                },
+                buttons: (b) => (this.webButtons = b),
+                popup: (p) => (this.popup = p),
+                viewport: () => {
+                    const r = this.iframe?.getBoundingClientRect();
+                    return { width: r?.width ?? 0, height: r?.height ?? 0 };
+                },
+                link: (url) => this.#post({ t: 'link', url }),
+                data: (data) => this.#post({ t: 'web-data', data }),
+                close: () => this.#post({ t: 'close' }),
+                confirmClose: (confirm) => this.#post({ t: 'web-closing', confirm }),
+                ready: () => (this.frameState = 'ready'),
+            },
+            { data: web.data, theme: web.theme },
+        );
+    }
+
+    /** The bridge, for a test to drive. */
+    get bridge(): TelegramBridge | null {
+        return this.#bridge;
     }
 
     #post(m: ToMain): void {
@@ -235,6 +432,10 @@ export class AimApphostChrome extends LitElement {
                 this.attachable = m.attachable === true;
                 if (!this.frame && m.frame) this.frame = m.frame;
                 for (const [k, v] of Object.entries(m.theme ?? {})) this.style.setProperty(k, v);
+                if (this.kind === 'web' && m.web && !this.#bridge) this.#startBridge(m.web);
+                return;
+            case 'web-theme':
+                this.#bridge?.setTheme(m.theme);
                 return;
             case 'updates':
                 this.#toFrame({ webxdc: 'updates', list: m.list, backlog: m.backlog });
@@ -261,6 +462,17 @@ export class AimApphostChrome extends LitElement {
      * or a stranger's.
      */
     #frameAllowed(): boolean {
+        if (this.kind === 'web') {
+            if (!this.#bridge) return false;
+            if (!this.relay) return webFrameOk(this.frame, this.loopbackHttp);
+            // The relay page of this origin, and the app's page it is to frame.
+            try {
+                const f = new URL(this.frame, location.href);
+                return f.origin === location.origin && f.pathname.endsWith(`/${WEB_FRAME_PAGE}`) && webFrameOk(this.relay, this.loopbackHttp);
+            } catch {
+                return false;
+            }
+        }
         return !!this.frame && frameInstance(this.frame, location.href) !== null;
     }
 
@@ -292,7 +504,92 @@ export class AimApphostChrome extends LitElement {
 
     #close(): void {
         this.menuOpen = false;
+        // A web app that asked to be asked first.
+        if (this.#bridge?.needsConfirmation && !this.askClose) {
+            this.askClose = true;
+            return;
+        }
+        this.askClose = false;
         this.#post({ t: 'close' });
+    }
+
+    #button(b: WebButton, cls: string, press: () => void) {
+        if (!b.visible || !b.text) return nothing;
+        const style = `${b.color ? `background:${b.color};` : ''}${b.textColor ? `color:${b.textColor};` : ''}`;
+        return html`<button class="web-button ${cls}" style=${style} ?disabled=${!b.active || b.progress} @click=${press}>${b.progress ? '…' : b.text}</button>`;
+    }
+
+    /** The web app's buttons under its page. */
+    #bar() {
+        const b = this.webButtons;
+        if (!b || (!(b.main.visible && b.main.text) && !(b.secondary.visible && b.secondary.text))) return nothing;
+        const main = this.#button(b.main, 'main', () => this.#bridge?.mainPressed());
+        const second = this.#button(b.secondary, 'secondary', () => this.#bridge?.secondaryPressed());
+        const column = b.secondary.position === 'top' || b.secondary.position === 'bottom';
+        const first = b.secondary.position === 'left' || b.secondary.position === 'top';
+        return html`<div class="bar ${column ? 'column' : ''}">${first ? [second, main] : [main, second]}</div>`;
+    }
+
+    #popupView() {
+        const p = this.popup;
+        if (!p) return nothing;
+        const done = (id?: string) => {
+            this.popup = null;
+            this.#bridge?.popupClosed(id);
+        };
+        const label = (b: { type: string; text: string }) =>
+            b.text || (b.type === 'ok' ? this.labels.ok : b.type === 'cancel' ? this.labels.cancel : this.labels.close);
+        return html`<div class="scrim" @click=${(e: Event) => e.target === e.currentTarget && done()}>
+            <div class="popup" role="dialog" aria-modal="true">
+                ${p.title ? html`<h3>${p.title}</h3>` : nothing}
+                <p>${p.message}</p>
+                <div class="actions">
+                    ${p.buttons.map((b) => html`<button class=${b.type} @click=${() => done(b.id)}>${label(b)}</button>`)}
+                </div>
+            </div>
+        </div>`;
+    }
+
+    #askCloseView() {
+        if (!this.askClose) return nothing;
+        return html`<div class="scrim">
+            <div class="popup ask-close" role="dialog" aria-modal="true">
+                <p>${this.labels.closeAsk}</p>
+                <div class="actions">
+                    <button class="cancel" @click=${() => (this.askClose = false)}>${this.labels.cancel}</button>
+                    <button class="destructive close-anyway" @click=${() => this.#close()}>${this.labels.closeAnyway}</button>
+                </div>
+            </div>
+        </div>`;
+    }
+
+    #backButton(cls: string) {
+        return html`<button class=${cls} title=${this.labels.back ?? 'Back'} @click=${() => this.#bridge?.backPressed()}>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span>${this.labels.back}</span>
+        </button>`;
+    }
+
+    #renderWeb(header: unknown) {
+        const ok = this.#frameAllowed();
+        // An app's page of the chrome's own origin never gets it; the relay
+        // page of ours (a browser tab) frames the page with the sandbox itself.
+        let sandbox = WEB_SANDBOX;
+        if (this.#frameOrigin() === location.origin) sandbox = WEB_SANDBOX_NO_ORIGIN;
+        const back = this.webButtons?.back ?? false;
+        return html`${header}
+            ${this.noHeader && back ? html`<div class="backbar">${this.#backButton('back')}</div>` : nothing}
+            <div class="stage">
+                ${this.error
+                    ? html`<div class="failed">${this.error}</div>`
+                    : ok
+                      ? this.relay
+                          ? html`<iframe class="relay" src=${this.frame} allow="" referrerpolicy="no-referrer" title=${this.name}></iframe>`
+                          : html`<iframe src=${this.frame} sandbox=${sandbox} allow="" referrerpolicy="no-referrer" title=${this.name}></iframe>`
+                      : nothing}
+                ${this.#popupView()} ${this.#askCloseView()}
+            </div>
+            ${this.#bar()}`;
     }
 
     override render() {
@@ -302,6 +599,7 @@ export class AimApphostChrome extends LitElement {
             ? nothing
             : html`<header>
                 ${this.icon ? html`<img class="icon" src=${this.icon} alt="" />` : html`<span class="icon"></span>`}
+                ${this.kind === 'web' && this.webButtons?.back ? this.#backButton('back') : nothing}
                 <div class="who">
                     <span class="name">${this.name}</span>
                     ${this.labels.from ? html`<span class="from">${this.labels.from}</span>` : nothing}
@@ -335,6 +633,7 @@ export class AimApphostChrome extends LitElement {
                       </div>`
                     : nothing}
             </header>`;
+        if (this.kind === 'web') return this.#renderWeb(header);
         return html`${header}
             ${this.error
                 ? html`<div class="failed">${this.error}</div>`
