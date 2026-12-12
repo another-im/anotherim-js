@@ -15,7 +15,9 @@ new words: the end-to-end tests find controls by their English labels.
   and on Android, in a dialog in a browser tab. "App…" in the
   paperclip's menu sends one; "Save app" on its card keeps it for the
   new Apps tab of the Media sheet (beside Stickers and GIFs), where
-  "Add from file…" adds one. Needs libtacky 1.3.11.
+  "Add from file…" adds one. Saved apps belong to the account and follow
+  it to its other devices, as saved GIFs do (below); past 100 apps the
+  answer is "Storage full". Needs libtacky 1.4.0.
 - Saved GIFs belong to the account now and follow it to its other
   devices (through its encrypted sync store; the files go to its upload
   service, sealed). The GIFs tab shows the open chat's account. GIFs

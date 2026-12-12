@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
+import { syncStore } from '../src/state/sync.js';
 import type { GifStore, SavedGif } from '../src/state/gifs.js';
 import { EMOJI_RECENTS } from '../src/state/emoji-recents.js';
 import { SEND_OFFLINE } from '../src/state/preferences.js';
@@ -57,6 +58,8 @@ function fakeGifs(store: Store, list: SavedGif[] = SAVED) {
 async function rigged(list?: SavedGif[]) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // The sync store the Apps tab's shelf reads (state/synced-shelf.ts), opened with a store.
+    syncStore(store);
     // No session here: Send while offline on, so a GIF goes without the
     // offline question (state/offline-send.ts).
     store.settings.set(SEND_OFFLINE, '1');

@@ -15020,6 +15020,10 @@ def webxdc_screens(theme, width=1100):
             f"{OVERLAYS}.querySelector('aim-media-sheet').shadowRoot.querySelector('button[data-tab=apps]').click()",
             "",
             ('the Apps tab lists the saved app: its icon and name', f"(() => {{ const m = {OVERLAYS}.querySelector('aim-media-sheet').shadowRoot; const b = m.querySelector('.app-grid button.app'); return !!b && b.querySelector('.app-name').textContent.trim() === 'Counter' && b.querySelector('img.app-icon')?.naturalWidth === 48 && !!m.querySelector('button.pick'); }})()"),
+            # An app another device saved whose file the server lost, and nobody holds: greyed.
+            "anotherim.backend.request('mock', 'syncRemote', { acc: 'ann@another.im', key: 'app/' + 'f'.repeat(64), value: JSON.stringify({ name: 'gone.xdc', size: 10, added: 1, url: '' }) })",
+            "",
+            ('an app whose bytes are nowhere is greyed, "Not available"', f"(() => {{ const b = {OVERLAYS}.querySelector('aim-media-sheet').shadowRoot.querySelector('.app-grid button.app.missing'); return !!b && b.querySelector('.app-name').textContent.trim() === 'Not available' && getComputedStyle(b).opacity < 0.6; }})()"),
         ], '', None, theme),
     ]
 

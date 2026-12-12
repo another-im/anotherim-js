@@ -332,7 +332,7 @@ export class AimMediaSheet extends LitElement {
     }
 
     #apps() {
-        const list = apps(this.store).list();
+        const list = apps(this.store).list(this.acc);
         return html`<div class="gifs apps">
             <div class="top">
                 <button class="btn btn--quiet pick" type="button" @click=${this.#chooseApp}>${icon('add', 18)}${t('Add from file…')}</button>
@@ -347,26 +347,29 @@ export class AimMediaSheet extends LitElement {
     }
 
     #appCell(a: SavedApp) {
+        const here = a.state === 'ready';
         return html`<button
-            class="app"
+            class="app ${a.state === 'missing' ? 'missing' : ''}"
             type="button"
             data-id=${a.id}
-            title=${a.name}
-            @click=${() => void this.#sendApp(a.id)}
+            data-state=${a.state}
+            title=${a.state === 'missing' ? `${a.name}: ${t('Not available')}` : a.name}
+            aria-disabled=${here ? 'false' : 'true'}
+            @click=${() => here && void this.#sendApp(a.id)}
             @contextmenu=${(e: MouseEvent) => {
                 e.preventDefault();
                 this.store.ui.menu({
                     x: e.clientX,
                     y: e.clientY,
                     items: [
-                        { label: t('Send'), icon: 'send', run: () => void this.#sendApp(a.id) },
-                        { label: t('Remove'), icon: 'trash', danger: true, separator: true, run: () => void apps(this.store).remove(a.id) },
+                        ...(here ? [{ label: t('Send'), icon: 'send' as const, run: () => void this.#sendApp(a.id) }] : []),
+                        { label: t('Remove'), icon: 'trash', danger: true, separator: here, run: () => void apps(this.store).remove(this.acc, a.id) },
                     ],
                 });
             }}
         >
             ${a.icon ? html`<img class="app-icon" src=${a.icon} alt="" />` : html`<span class="app-icon glyph">${icon('apps', 28)}</span>`}
-            <span class="app-name">${a.name}</span>
+            <span class="app-name">${a.state === 'missing' ? t('Not available') : a.name}</span>
         </button>`;
     }
 
@@ -388,7 +391,7 @@ export class AimMediaSheet extends LitElement {
         const input = e.target as HTMLInputElement;
         const file = input.files?.[0];
         input.value = '';
-        if (file) await apps(this.store).addFile(file);
+        if (file) await apps(this.store).addFile(this.acc, file);
     };
 
     #gifs() {

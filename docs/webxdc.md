@@ -117,10 +117,18 @@ in one line. A secret chat (OTR, Telegram's) takes no apps.
 ## Saved apps
 
 The Media sheet's Apps tab keeps apps as the GIFs tab keeps GIFs
-(`ui/src/state/apps.ts`, `app-shelf.ts`): this installation's IndexedDB,
-one row per `.xdc` keyed by the SHA-256 of its bytes, at most 100 apps
-and 256 MiB, newest first, gone with Start over. Name and icon come from
-libtacky's `webxdc inspect`. Nothing is fetched from anywhere.
+(`ui/src/state/apps.ts` on `synced-shelf.ts`): per account, in its sync
+store (libtacky `docs/protocol/sync-0.md` §7.1, `app/<sha256>` →
+`{"name","size","added","url"}`, the name the file's), the bytes sealed
+on the account's upload service (`file upload -keep 1`; a card of a
+message we sent keeps that file with `file keep` instead of a copy) and
+cached per account on each device, checked against the hash. At most 100
+apps and 256 MiB: past them, or when the store or the server is full,
+the app is not saved ("Storage full"), nothing is evicted. Name and icon
+come from libtacky's `webxdc inspect` on the bytes, never from the entry.
+An app whose bytes are nowhere is greyed, "Not available". Start over
+and removing the account clear the cache. Nothing is fetched from any
+catalogue.
 
 ## The mock
 

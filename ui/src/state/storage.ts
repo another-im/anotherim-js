@@ -9,7 +9,6 @@ import type { RoomMirror } from './room-mirror.js';
 import { forgetLocal } from './local-keys.js';
 import { forgetGifs } from './gif-shelf.js';
 import { forgetShelfCache } from './synced-shelf.js';
-import { forgetApps } from './app-shelf.js';
 import type { AppStore } from './apps.js';
 import type { GifStore } from './gifs.js';
 import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
@@ -917,14 +916,11 @@ export class StorageControl extends Observable {
             // The saved GIFs too (state/gifs.ts): every account's bytes cached here, and the installation's GIFs of before.
             const saved = this.#store.peekFeature<GifStore>('gifs');
             if (saved) void saved.clear();
-            else {
-                forgetGifs();
-                forgetShelfCache();
-            }
-            // And the saved apps (state/apps.ts), kept the same way.
+            else forgetGifs();
+            // And the saved apps' (state/apps.ts), in the same cache.
             const apps = this.#store.peekFeature<AppStore>('apps');
             if (apps) void apps.clear();
-            else forgetApps();
+            if (!saved && !apps) forgetShelfCache();
             // And what the apps kept themselves (state/webxdc.ts): the shells' per-instance storage, a tab's stand-in.
             void import('./webxdc.js').then(({ webxdc }) => webxdc(this.#store).forgetAll());
             this.#slots = null;

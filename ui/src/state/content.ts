@@ -86,7 +86,7 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             if (!att) return;
             if (a.action === 'app-open') await webxdc(store).open(acc, chat, m, att);
             else if (a.action === 'app-describe') await webxdc(store).describe(acc, chat, m, att);
-            else await apps(store).saveFromMessage(att);
+            else await apps(store).saveFromMessage(acc, { ...att, own: m.is_outgoing });
             return;
         }
     }
