@@ -3777,5 +3777,7 @@
   "Verified; click to see how": "Перевірено; клацніть, щоб побачити як",
   "Click to load": "Клацніть, щоб завантажити",
   "{device} wants to send you a file": "{device} хоче надіслати вам файл",
-  "Storage full": "Сховище заповнене"
+  "Storage full": "Сховище заповнене",
+  "Too large to save": "Завеликий, щоб зберегти",
+  "Not supported by this server": "Цей сервер не підтримує"
 }

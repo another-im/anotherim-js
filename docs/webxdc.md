@@ -140,18 +140,26 @@ in one line. A secret chat (OTR, Telegram's) takes no apps.
 The Media sheet's Apps tab keeps apps as the GIFs tab keeps GIFs
 (`ui/src/state/apps.ts` on `synced-shelf.ts`): per account, in its sync
 store (libtacky `docs/protocol/sync-0.md` §7.1, `app/<sha256>` →
-`{"name","size","added","url"}`, the name the file's), the bytes sealed
-on the account's upload service (`file upload -keep 1`; a card of a
-message we sent keeps that file with `file keep` instead of a copy) and
-cached per account on each device, checked against the hash. At most 100
-apps, and 32 MiB for an account's saved GIFs and apps together (the
-upload service's quota of kept objects, so a server without the keep
-feature behaves the same): past them, or when the store or the server is full,
-the app is not saved ("Storage full"), nothing is evicted. Name and icon
-come from libtacky's `webxdc inspect` on the bytes, never from the entry.
-An app whose bytes are nowhere is greyed, "Not available". Start over
-and removing the account clear the cache. Nothing is fetched from any
-catalogue.
+`{"name","size","added","key","iv","parts"}`, the name the file's). The
+bytes are in the account's own PEP, not on an upload service: sealed once
+with AES-256-GCM under a fresh key, the ciphertext cut into parts of at
+most 73728 bytes, each a `shared put_blob` in the `whitelist` audience with
+no members (the account alone), named by shared items
+`saved.<16 hex>.<n>`, four parts an item; `parts` lists their hashes in
+order and the key stays in the sealed sync store. Another device fetches
+an item's parts only when its cell is first shown or it is sent (`shared
+fetch`, a few items at a time), joins and opens them, checks the hash, and
+caches the bytes per account; a part missing or wrong greys the app, "Not
+available". One app is at most 4 MiB ("Too large to save"), at most 100
+apps. When the server or the store has no room (`storage full`, `TACKY
+SYNC FULL`, or a late `sync <Failed>` resource-constraint), what went up is
+retracted, the app is not saved ("Storage full") and nothing is evicted; a
+server without shared items says "Not supported by this server". Without
+an OMEMO identity the store stays on the device and nothing is published.
+Remove deletes the entry, then retracts its `saved.*` items. Name and icon
+come from libtacky's `webxdc inspect` on the bytes, never from the entry;
+an app not fetched yet shows the entry's name. Start over and removing the
+account clear the cache. Nothing is fetched from any catalogue.
 
 ## The mock
 

@@ -3551,5 +3551,7 @@
   "Verified; click to see how": "Kinnitatud; klõpsa, et näha, kuidas",
   "Click to load": "Laadimiseks klõpsa",
   "{device} wants to send you a file": "{device} soovib sulle faili saata",
-  "Storage full": "Salvestusruum on täis"
+  "Storage full": "Salvestusruum on täis",
+  "Too large to save": "Liiga suur salvestamiseks",
+  "Not supported by this server": "See server seda ei toeta"
 }

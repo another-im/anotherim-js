@@ -49,6 +49,7 @@ function fakeGifs(store: Store, list: SavedGif[] = SAVED) {
             for (const fn of subs) fn();
         }),
         saveFromMessage: vi.fn(async () => {}),
+        want: vi.fn((_acc: string, _id: string) => {}),
         clear: vi.fn(async () => {}),
     } satisfies GifStore;
     store.feature('gifs', () => g);
@@ -244,20 +245,23 @@ describe('the GIFs tab', () => {
         expect([...root.querySelectorAll<HTMLButtonElement>('.grid button.gif')].map((c) => c.dataset.id)).toEqual(['g2']);
     });
 
-    it('greys a GIF whose bytes are nowhere: "Not available", no Send, a tap sends nothing, Remove still offered', async () => {
+    it('greys a GIF whose bytes are nowhere: "Not available", no Send, a tap sends nothing, Remove still offered; one not here yet is sent, fetched first', async () => {
         const { root, g, store } = await sheet({ list: [{ ...SAVED[0]!, src: '', state: 'missing' }, { ...SAVED[1]!, src: '', state: 'loading' }] });
         const cells = [...root.querySelectorAll<HTMLButtonElement>('.grid button.gif')];
         expect(cells.map((c) => [c.dataset.state, c.classList.contains('missing'), c.getAttribute('aria-disabled')])).toEqual([
             ['missing', true, 'true'],
-            ['loading', false, 'true'],
+            ['loading', false, 'false'],
         ]);
         expect(cells[0]!.title).toBe('Not available');
         expect(cells[0]!.textContent!.trim()).toBe('Not available');
         expect(cells[0]!.querySelector('aim-gif')).toBeNull();
+        expect(cells[1]!.querySelector('aim-gif')).toBeNull();
         cells[0]!.click();
-        cells[1]!.click();
         await flush();
         expect(g.sendGif).not.toHaveBeenCalled();
+        cells[1]!.click();
+        await flush();
+        expect(g.sendGif).toHaveBeenCalledWith(ACC, PAVEL, SAVED[1]!.id);
         cells[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Remove']);
     });
@@ -284,6 +288,39 @@ describe('the GIFs tab', () => {
         await flush();
         expect(g.sendFileAsGif).toHaveBeenCalledWith(ACC, PAVEL, file);
         expect(gone).toHaveBeenCalledOnce();
+    });
+});
+
+describe("the saved items' cells ask for their bytes when shown (D19)", () => {
+    it('only a cell in view and not here yet asks, once', async () => {
+        const watched: Element[] = [];
+        let fire: (targets: Element[]) => void = () => undefined;
+        class Watch {
+            constructor(cb: (e: Array<{ target: Element; isIntersecting: boolean }>) => void) {
+                fire = (targets) => cb(targets.map((target) => ({ target, isIntersecting: true })));
+            }
+            observe(t: Element) {
+                watched.push(t);
+            }
+            disconnect() {}
+        }
+        vi.stubGlobal('IntersectionObserver', Watch);
+        localStorage.setItem(MEDIA_TAB_KEY, 'gifs');
+        try {
+            const list: SavedGif[] = [
+                { ...SAVED[0]!, src: '', state: 'remote' },
+                { ...SAVED[1]!, src: '', state: 'remote' },
+                { ...SAVED[0]!, id: 'g9', src: 'blob:x', state: 'ready' },
+            ];
+            const { root, g } = await sheet({ list });
+            expect(watched.map((c) => (c as HTMLElement).dataset.id)).toEqual([SAVED[0]!.id, SAVED[1]!.id, 'g9']);
+            expect(g.want).not.toHaveBeenCalled();
+            const cells = [...root.querySelectorAll<HTMLButtonElement>('.grid button.gif')];
+            fire([cells[1]!, cells[2]!]);
+            expect(g.want.mock.calls).toEqual([[ACC, SAVED[1]!.id]]);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });
 

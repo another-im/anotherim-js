@@ -33,6 +33,6 @@ contribute('message', 410, ({ acc, message: m, file, text }, store) => {
         label: atts.length > 1 ? t('Save GIF ({n})', { n: i + 1 }) : t('Save GIF'),
         icon: 'bookmark' as const,
         separator: i === 0,
-        run: () => void gifs(store).saveFromMessage(acc, { ...a, own: m.is_outgoing }),
+        run: () => void gifs(store).saveFromMessage(acc, a),
     }));
 });

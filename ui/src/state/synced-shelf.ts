@@ -2,44 +2,47 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import type { SyncStore } from './sync.js';
 import { onAccountRemoved } from './per-account.js';
-import type { SyncStatus } from '../protocol/generated/api.js';
-import { HttpError, httpGet } from '../protocol/http.js';
-import { decryptMedia, isAesgcmUrl, parseAesgcmUrl } from '../protocol/media.js';
-import { toBase64 } from '../protocol/bytes.js';
-import { writeFile } from '../protocol/transport.js';
+import type { SharedAudience, SharedBlob, SyncStatus } from '../protocol/generated/api.js';
+import { decryptMedia, encryptMedia, IV_BYTES, KEY_BYTES } from '../protocol/media.js';
+import { fromBase64, toBase64 } from '../protocol/bytes.js';
 
 /*
  * What the user saved for an account -- GIFs (state/gifs.ts) and apps
  * (state/apps.ts) -- kept so it follows the account to its other devices
- * (DESIGN §5 of webapps-1212; libtacky docs/protocol/sync-0.md §7.1):
+ * (DESIGN §5a of webapps-1212, the owner's D18 and D19; libtacky
+ * docs/protocol/sync-0.md §7.1):
  *
  * - The list is the account's sync store, namespace `shared`, one entry an
  *   item: `gif/<sha256>` or `app/<sha256>`, the hex SHA-256 of the plain
- *   bytes, its value the kind's JSON with `added` (seconds) and `url`, an
- *   aesgcm:// link to the bytes on the account's upload service under a
- *   key of their own. Merged by the store (per key, last writer wins);
- *   removing is `sync delete`, a tombstone.
- * - The bytes are fetched the first time the sheet shows an item this
- *   device has not got, checked against the hash (other bytes are not kept:
- *   the item is "Not available"), and kept in this device's cache
- *   (IndexedDB, per account: `acc|sha256`). A cache row whose entry is gone
- *   goes too.
- * - Saving uploads the bytes encrypted under a fresh key, then writes the
- *   entry. Without OMEMO the store stays on this device (`sync status`
- *   `local`): the entry is written with no url and nothing goes up.
- * - A url the server no longer has (404) is cleared from the entry by the
- *   device that found it so ("" = no copy on the server); a device that
- *   holds the bytes uploads them again when its sheet shows the item and
- *   writes the new url. An item whose bytes are nowhere stays greyed.
- * - No silent eviction (the owner, 2026-12-12): a save past the kind's
- *   bounds (count, bytes), a store refusing the write (`TACKY SYNC FULL`,
- *   the server's resource-constraint) or a refused kept upload is not
- *   saved -- `ShelfFull`, which the views say as "Storage full". Uploads
- *   ask the server to keep them (`file upload -keep 1`, upload-keep/0).
- * - `TACKY SYNC FULL` (or a store whose `sync status` says the entry would
- *   not fit): nothing is uploaded, nothing kept, `ShelfFull` thrown.
+ *   bytes, its value the kind's JSON with `added` (seconds), and `key`,
+ *   `iv` (hex) and `parts` (the blobs' SHA-256, in order): where the
+ *   bytes are and how they open. Merged by the store (per key, last writer
+ *   wins); removing is `sync delete`, a tombstone. The sync store is
+ *   sealed, so the key is read by the account's devices alone.
+ * - The bytes are in the account's own PEP, never on an upload service:
+ *   sealed once with AES-256-GCM under a fresh key, the ciphertext cut into
+ *   parts of at most `PART_BYTES`, each a `shared put_blob` in the
+ *   `whitelist` audience with no members (the account alone, as the chat
+ *   styles' pictures, state/shared-picture.ts), named by shared items
+ *   `saved.<16 hex of the sha256>.<n>`, four blobs an item. One item is at
+ *   most `ITEM_MAX_BYTES` ("Too large to save").
+ * - The bytes come lazily (D19): libtacky fetches no `saved.*` blob by
+ *   itself. An item's parts are asked (`shared fetch`) when its cell is
+ *   first shown (`want`, the sheet's visible cells) or when it is sent
+ *   (`blob`), a few items at a time; joined, opened, checked against the
+ *   hash, and kept in this device's cache (IndexedDB, per account:
+ *   `acc|sha256`), which never asks again. A part missing or wrong: the
+ *   item is "Not available". A cache row whose entry is gone goes too.
+ * - No eviction: a save past the kind's count, or one the server or the
+ *   store refuses for room (`storage full`, `TACKY SYNC FULL`, `TACKY
+ *   SHARED TOO_LARGE`), is not saved -- what was published of it already
+ *   is retracted -- and `ShelfFull` says "Storage full"; a server without
+ *   shared items (`TACKY SHARED UNSUPPORTED`) is `ShelfUnsupported`.
+ * - Without OMEMO the store stays on this device (`sync status` `local`):
+ *   the entry is written with no parts and nothing is published.
+ * - Entries of the shape before (an aesgcm:// `url`) are dropped on sight.
  *
- * Nothing here asks any server for anything the user did not save.
+ * Nothing here asks any server for anything the user did not save or show.
  */
 
 /** What every entry has; a kind adds its own fields. */
@@ -48,9 +51,15 @@ export interface ShelfEntry {
     size: number;
     /** When it was saved, seconds since the epoch. */
     added: number;
-    /** The aesgcm:// link to the bytes; '' when the server has no copy. */
-    url: string;
+    /** The AES-256-GCM key and IV, hex; '' for an entry of a local store. */
+    key: string;
+    iv: string;
+    /** The parts' blob hashes (SHA-256 hex), in order; [] for an entry of a local store. */
+    parts: string[];
 }
+
+/** The fields the shelf itself writes into every entry. */
+type Sealing = Pick<ShelfEntry, 'key' | 'iv' | 'parts'>;
 
 /** One kind of item on the shelf. */
 export interface ShelfKind<E extends ShelfEntry> {
@@ -58,11 +67,9 @@ export interface ShelfKind<E extends ShelfEntry> {
     kind: 'gif' | 'app';
     /** How many may be kept; a save past it is refused (`ShelfFull`). */
     max: number;
-    /** The most bytes all of them may take together (apps); a save past it is refused. */
-    maxBytes?: number;
-    /** An entry's value as the kind writes it, or null for one that is not (left out of the list). */
-    parse(v: unknown): E | null;
-    /** The value written: exactly the kind's fields. */
+    /** The kind's own fields of an entry's value (the sealing is read by the shelf), or null for one that is not. */
+    parse(v: Record<string, unknown>): Omit<E, keyof Sealing> | null;
+    /** The kind's own fields as written (the shelf adds the sealing). */
     write(e: E): Record<string, string | number>;
     /** What this device reads off the bytes once, kept beside them in the cache (an app's name and icon). */
     describe?(acc: string, blob: Blob, entry: E): Promise<Record<string, string>>;
@@ -76,15 +83,19 @@ export interface ShelfItem<E extends ShelfEntry> {
     /** The hex SHA-256 of the bytes. */
     id: string;
     entry: E;
-    /** `ready`: the bytes are here; `loading`: being fetched; `missing`: not to be had now ("Not available"). */
-    state: 'ready' | 'loading' | 'missing';
+    /**
+     * `ready`: the bytes are here; `remote`: on the server, not asked yet
+     * (a cell not shown yet); `loading`: being fetched; `missing`: not to
+     * be had ("Not available").
+     */
+    state: 'ready' | 'remote' | 'loading' | 'missing';
     /** An object URL over the bytes, '' unless ready. */
     src: string;
     /** What `describe` read off the bytes; {} until then. */
     meta: Record<string, string>;
 }
 
-/** A save that does not fit in the account's sync store: nothing was written. */
+/** A save there is no room for (the server's, the store's, the kind's count): nothing was kept. */
 export class ShelfFull extends Error {
     constructor() {
         super('TACKY SYNC FULL');
@@ -92,41 +103,85 @@ export class ShelfFull extends Error {
     }
 }
 
-/** A link the server answered 404 for. */
-export class DeadLink extends Error {
-    constructor(url: string) {
-        super(`gone: ${url.replace(/#.*$/, '')}`);
-        this.name = 'DeadLink';
+/** A save the account's server cannot take: it keeps no shared items. */
+export class ShelfUnsupported extends Error {
+    constructor() {
+        super('TACKY SHARED UNSUPPORTED');
+        this.name = 'ShelfUnsupported';
+    }
+}
+
+/** An item over `ITEM_MAX_BYTES`. */
+export class ShelfTooLarge extends Error {
+    constructor() {
+        super('too large to save');
+        this.name = 'ShelfTooLarge';
     }
 }
 
 /**
  * Whether `err` is a refusal for want of room, in libtacky's words: the
- * sync store's `TACKY SYNC FULL`, and the upload service's for a kept
- * object (`file upload -keep 1` and `file keep` answer `storage full: …`,
- * upload-keep-0.md). An ordinary upload's failure is not one: it keeps its
- * own words.
+ * sync store's `TACKY SYNC FULL`, a blob or item the server refused with
+ * resource-constraint (`shared put_blob: storage full: …`, `shared
+ * publish: storage full: …`) and `TACKY SHARED TOO_LARGE`.
  */
 export function syncFull(err: unknown): boolean {
-    return err instanceof ShelfFull || /SYNC FULL|^\s*storage full\b/i.test(errorText(err));
+    if (err instanceof ShelfFull) return true;
+    const text = errorText(err);
+    return /SYNC FULL|SHARED TOO_LARGE|(^|:\s*)storage full\b/i.test(text);
 }
 
-/**
- * The most the saved GIFs and apps of one account take together: the
- * upload service's quota of kept objects (32 MiB per account on our
- * server), so a server without the keep feature behaves the same. Past it
- * a save is refused ("Storage full"), never made room for.
- */
-export const SAVED_MAX_BYTES = 32 * 1024 * 1024;
+/** Whether `err` says the server keeps no shared items. */
+export function sharedUnsupported(err: unknown): boolean {
+    return err instanceof ShelfUnsupported || /SHARED UNSUPPORTED/i.test(errorText(err));
+}
 
-/** Every shelf of a store, for the bound the GIFs and the apps share. */
-const shelves = new WeakMap<object, Set<{ entries(acc: string): Array<{ entry: ShelfEntry }> }>>();
+/** The words a refused save is shown with; '' for a failure that keeps its own. */
+export function refusalLine(err: unknown, t: (s: string) => string): string {
+    if (err instanceof ShelfTooLarge) return t('Too large to save');
+    if (sharedUnsupported(err)) return t('Not supported by this server');
+    if (syncFull(err)) return t('Storage full');
+    return '';
+}
 
-/** The bytes the saved items of `acc` take on every shelf of `store`. */
-export function savedBytes(store: object, acc: string): number {
-    let n = 0;
-    for (const shelf of shelves.get(store) ?? []) for (const x of shelf.entries(acc)) n += Number(x.entry.size) || 0;
-    return n;
+/** `shared put_blob`'s cap: one part's ciphertext. */
+export const PART_BYTES = 73_728;
+/** Blobs one shared item names. */
+export const PART_GROUP = 4;
+/** One saved item's most, its plain bytes (57 parts). */
+export const ITEM_MAX_BYTES = 4 * 1024 * 1024;
+/** `shared fetch`'s most hashes a call. */
+const FETCH_MAX = 64;
+/** Items fetched at once. */
+const FETCHING = 3;
+/** The audience: the account alone. */
+export const SAVED_AUDIENCE = 'whitelist';
+
+/** The ciphertext cut into parts of at most `PART_BYTES`, in order (never none). */
+export function cutParts(bytes: Uint8Array): Uint8Array[] {
+    const out: Uint8Array[] = [];
+    for (let i = 0; i < bytes.length; i += PART_BYTES) out.push(bytes.subarray(i, i + PART_BYTES));
+    return out.length ? out : [bytes.subarray(0, 0)];
+}
+
+/** The shared items' keys an item's parts are named by: `saved.<16 hex>.<n>`. */
+export function partItems(id: string, parts: number): string[] {
+    const keys: string[] = [];
+    for (let n = 0; n * PART_GROUP < parts; n++) keys.push(`saved.${id.slice(0, 16)}.${n}`);
+    return keys;
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** The sealing fields of an entry's value, checked; null when they are not. */
+function readSealing(o: Record<string, unknown>): Sealing | null {
+    const key = typeof o.key === 'string' ? o.key.toLowerCase() : '';
+    const iv = typeof o.iv === 'string' ? o.iv.toLowerCase() : '';
+    const parts = Array.isArray(o.parts) ? o.parts.map((x) => String(x).toLowerCase()) : null;
+    if (!parts || parts.length > Math.ceil((ITEM_MAX_BYTES + 16) / PART_BYTES) || !parts.every((h) => HEX64.test(h))) return null;
+    if (!parts.length) return key || iv ? null : { key: '', iv: '', parts: [] };
+    if (!new RegExp(`^[0-9a-f]{${KEY_BYTES * 2}}$`).test(key) || !new RegExp(`^[0-9a-f]{${IV_BYTES * 2}}$`).test(iv)) return null;
+    return { key, iv, parts };
 }
 
 // -- the cache --------------------------------------------------------------
@@ -242,69 +297,107 @@ export function forgetShelfCache(): void {
     }
 }
 
-// -- the bytes on the server --------------------------------------------------
+// -- the bytes in the account's PEP ---------------------------------------------
 
 /** How the bytes go up and come down. */
 export interface ShelfTransfer {
-    /** Upload `blob` encrypted under a fresh key; its aesgcm:// url. */
-    upload(acc: string, blob: Blob): Promise<string>;
-    /** The plain bytes behind an aesgcm:// url; `DeadLink` for a 404. */
-    download(acc: string, url: string): Promise<Uint8Array>;
     /**
-     * Ask the server to keep (or, `keep` false, to let expire again) a file
-     * of the account's own already on its upload service (`file keep`): a
-     * GIF or app saved from a message this account sent needs no copy.
-     * Rejects when the server will not (not our upload, no such service).
+     * Seal `bytes` (the item `id`'s) and publish them as `saved.*` parts;
+     * the sealing for its entry. On a refusal, what was published of it is
+     * retracted before the error is thrown.
      */
-    keep(acc: string, url: string, keep: boolean): Promise<void>;
+    put(acc: string, id: string, bytes: Uint8Array): Promise<Sealing>;
+    /** The plain bytes, its parts asked of the server where not here; null when a part is not to be had or does not open. */
+    get(acc: string, id: string, sealing: Sealing): Promise<Uint8Array | null>;
+    /** Retract the item's parts (`shared retract` of its `saved.*` keys), whatever the server answers. */
+    drop(acc: string, id: string, parts: number): Promise<void>;
 }
 
-let uploads = 0;
+/** libtacky's `shared fetch` answer (since 1.4.0, D19): every hash settled, fetched or missing. */
+interface SharedFetch {
+    fetched?: string[];
+    missing?: string[];
+}
 
-/** A 404 in libtacky's words (`file download`) or the page's (HttpError). */
-function notFound(err: unknown): boolean {
-    if (err instanceof HttpError) return err.status === 404 || err.status === 410;
-    return /\b(404|410)\b|not found/i.test(errorText(err));
+const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+function unhex(s: string): Uint8Array<ArrayBuffer> {
+    const out = new Uint8Array(s.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+    return out;
 }
 
 /**
- * The transfer of this backend. Up: libtacky's `file upload -encrypt 1
- * -hide 1 -keep 1` (a fresh key, the slot hiding name and type, the object
- * exempt from expiry), by path where the backend takes files by path (the
- * shells), else the bytes as base64 `data` (a browser tab's worker). Down:
- * `file download` + `file read` on the shells; in a browser tab, whose
- * worker moves no file of this kind (no sockets; it hands the page sealed
- * transfers of Megolm files alone), the page fetches and opens it itself.
+ * The transfer through libtacky's module `shared` (sync-0.md §5): blobs
+ * in the account's own `whitelist` audience, which must have no members
+ * (checked once a session: a member would be handed the parts' ciphertext).
  */
-export function shelfTransfer(store: Store): ShelfTransfer {
-    const api = store.api;
-    const byBackend = () => store.backend.hostUploads && !!store.backend.files;
+export function pepTransfer(store: Store): ShelfTransfer {
+    const shared = store.api.wire.shared;
+    const alone = new Map<string, Promise<void>>();
+    const checkAlone = (acc: string) => {
+        let p = alone.get(acc);
+        if (!p) {
+            p = shared.audience<SharedAudience>({ acc, audience: SAVED_AUDIENCE }).then((a) => {
+                if (a?.members?.length || a?.groups?.length) throw new Error('the private audience has members');
+            });
+            p.catch(() => alone.delete(acc));
+            alone.set(acc, p);
+        }
+        return p;
+    };
+    const drop = async (acc: string, id: string, parts: number) => {
+        for (const key of partItems(id, parts)) await shared.retract({ acc, key }).catch(() => undefined);
+    };
     return {
-        async upload(acc, blob) {
-            // keep: the slot asks the server to exempt the object from expiry (upload-keep/0).
-            const where =
-                byBackend() ? { path: await writeFile(store.backend.files!, 'xfer', 'saved', blob) } : { data: toBase64(new Uint8Array(await blob.arrayBuffer())), name: 'saved' };
-            const url = String((await api.wire.file.upload({ acc, id: `shelf-${++uploads}`, ...where, encrypt: 1, hide: '1', keep: true })) ?? '');
-            if (!isAesgcmUrl(url)) throw new Error('the upload was not encrypted');
-            return url;
-        },
-        async keep(acc, url, keep) {
-            await api.wire.file.keep({ acc, url, keep });
-        },
-        async download(acc, url) {
-            const secret = parseAesgcmUrl(url);
-            if (!secret) throw new Error('not an aesgcm:// link');
+        async put(acc, id, bytes) {
+            await checkAlone(acc);
+            const sealed = await encryptMedia(bytes as Uint8Array<ArrayBuffer>);
+            const pieces = cutParts(new Uint8Array(sealed.bytes));
+            const hashes: string[] = [];
+            const keys = partItems(id, pieces.length);
+            let published = 0;
             try {
-                if (byBackend()) {
-                    await api.fileDownload(acc, url);
-                    return await api.fileRead(acc, url);
+                for (const piece of pieces) {
+                    const b = await shared.put_blob<SharedBlob>({ acc, audience: SAVED_AUDIENCE, data: toBase64(piece), type: 'application/octet-stream' });
+                    const h = String(b?.hash ?? '').toLowerCase();
+                    if (!HEX64.test(h)) throw new Error('the server kept no part');
+                    hashes.push(h);
                 }
-                return new Uint8Array(await decryptMedia(await httpGet(secret.url, { acc }), secret));
+                for (let n = 0; n < keys.length; n++) {
+                    await shared.publish({ acc, key: keys[n]!, audience: SAVED_AUDIENCE, value: '{}', blobs: hashes.slice(n * PART_GROUP, (n + 1) * PART_GROUP) });
+                    published = n + 1;
+                }
             } catch (err) {
-                if (notFound(err)) throw new DeadLink(url);
+                // Half an item is none: what went up goes again (its blobs with the items naming them).
+                if (published) await drop(acc, id, Math.min(pieces.length, published * PART_GROUP));
                 throw err;
             }
+            return { key: hex(sealed.key), iv: hex(sealed.iv), parts: hashes };
         },
+        async get(acc, _id, sealing) {
+            const read = async (h: string) => String((await shared.blob<string>({ acc, hash: h })) ?? '').replace(/\s+/g, '');
+            const datas = await Promise.all(sealing.parts.map(read));
+            const wanted = sealing.parts.filter((_h, i) => !datas[i]);
+            for (let i = 0; i < wanted.length; i += FETCH_MAX) {
+                const r = await store.backend.request<SharedFetch>('shared', 'fetch', { acc, hashes: wanted.slice(i, i + FETCH_MAX) });
+                if (r?.missing?.length) return null;
+            }
+            for (let i = 0; i < datas.length; i++) if (!datas[i]) datas[i] = await read(sealing.parts[i]!);
+            if (datas.some((d) => !d)) return null;
+            const chunks = datas.map((d) => fromBase64(d));
+            const joined = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+            let at = 0;
+            for (const c of chunks) {
+                joined.set(c, at);
+                at += c.length;
+            }
+            try {
+                return new Uint8Array(await decryptMedia(joined, { key: unhex(sealing.key), iv: unhex(sealing.iv) }));
+            } catch {
+                return null;
+            }
+        },
+        drop,
     };
 }
 
@@ -316,8 +409,10 @@ export async function sha256Hex(blob: Blob | Uint8Array): Promise<string> {
 
 // -- the shelf ------------------------------------------------------------------
 
-/** A fetch that failed for another reason than a 404 or other bytes is tried again after this long. */
+/** A fetch that failed for another reason than a part missing is tried again after this long. */
 const RETRY_MS = 60_000;
+/** How long after a save the server's late refusal of the store's publish undoes it. */
+const LATE_MS = 60_000;
 /** What an entry takes in the store besides its value, roughly: its key, the stamps, the XML around it. */
 const ENTRY_OVERHEAD = 160;
 
@@ -332,12 +427,14 @@ interface AccountState {
     held: Map<string, Held>;
     /** The cache read for this account. */
     read: Promise<void> | null;
-    /** id -> when its fetch failed, ms. */
+    /** id -> when its fetch failed, ms (Infinity: a part is not to be had). */
     failed: Map<string, number>;
-    /** ids being fetched or uploaded again. */
-    busy: Set<string>;
+    /** id -> its fetch under way (or waiting its turn). */
+    busy: Map<string, Promise<void>>;
     /** The cache rows whose entry is gone were dropped once the store was read. */
     pruned: boolean;
+    /** Keys of the shape before, deleted already. */
+    stale: Set<string>;
 }
 
 export interface SavedResult {
@@ -361,17 +458,21 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
     #accounts = new Map<string, AccountState>();
     #status = new Map<string, string>();
     #now: () => number;
+    /** Fetches running, and those waiting for a turn. */
+    #running = 0;
+    #queue: Array<() => void> = [];
+    /** acc -> the saves whose entry the server may still refuse (`sync <Failed>`): id, when, parts. */
+    #recent = new Map<string, Array<{ id: string; at: number; parts: number }>>();
+    #onFull: (acc: string) => void;
 
-    constructor(store: Store, kind: ShelfKind<E>, opts: { cache: ShelfCache; transfer: ShelfTransfer; sync?: SyncStore; now?: () => number }) {
+    constructor(store: Store, kind: ShelfKind<E>, opts: { cache: ShelfCache; transfer: ShelfTransfer; sync?: SyncStore; now?: () => number; onFull?: (acc: string) => void }) {
         super();
         this.#store = store;
         this.#kind = kind;
-        let mine = shelves.get(store);
-        if (!mine) shelves.set(store, (mine = new Set()));
-        mine.add(this);
         this.#cache = opts.cache;
         this.#transfer = opts.transfer;
         this.#now = opts.now ?? (() => Date.now());
+        this.#onFull = opts.onFull ?? (() => undefined);
         this.#prefix = `${kind.kind}/`;
         if (opts.sync) this.#attach(opts.sync);
         else void this.#sync;
@@ -379,7 +480,31 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
             const acc = String(args.acc ?? '');
             if (acc) this.#status.delete(acc);
         });
+        store.backend.on('sync', 'Failed', (args) => {
+            // libtacky's sync <Failed>: the server refused the store's publish.
+            if (String(args.reason ?? '') === 'resource-constraint') void this.#refusedLate(String(args.acc ?? ''));
+        });
         onAccountRemoved(store.backend, (acc) => void this.forget(acc));
+    }
+
+    /**
+     * The server refused the store's publish for room (`sync <Failed>`
+     * resource-constraint) after a save here: the saves of the last
+     * `LATE_MS` are undone -- the entry deleted, the parts retracted, the
+     * bytes dropped -- and "Storage full" is said once.
+     */
+    async #refusedLate(acc: string): Promise<void> {
+        const recent = (this.#recent.get(acc) ?? []).filter((r) => this.#now() - r.at <= LATE_MS);
+        this.#recent.delete(acc);
+        if (!recent.length) return;
+        const a = this.#account(acc);
+        for (const r of recent) {
+            this.#drop(acc, a, r.id);
+            await this.#sync.set(acc, this.#prefix + r.id, null).catch(() => undefined);
+            await this.#transfer.drop(acc, r.id, r.parts);
+        }
+        this.changed();
+        this.#onFull(acc);
     }
 
     /**
@@ -404,7 +529,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
             if (!value) {
                 if (a) this.#drop(acc, a, id);
             } else if (a) {
-                // A new url may be worth a try at once.
+                // New parts may be worth a try at once.
                 a.failed.delete(id);
             }
             this.changed();
@@ -415,7 +540,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
     #account(acc: string): AccountState {
         let a = this.#accounts.get(acc);
         if (!a) {
-            a = { held: new Map(), read: null, failed: new Map(), busy: new Set(), pruned: false };
+            a = { held: new Map(), read: null, failed: new Map(), busy: new Map(), pruned: false, stale: new Set() };
             this.#accounts.set(acc, a);
         }
         if (!a.read) {
@@ -442,28 +567,42 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         await this.#account(acc).read;
     }
 
-    /** `acc`'s entries as the store holds them, newest first. */
+    /** `acc`'s entries as the store holds them, newest first; an entry of the shape before is deleted on sight. */
     entries(acc: string): Array<{ id: string; entry: E }> {
         const out: Array<{ id: string; entry: E }> = [];
         for (const [key, v] of this.#sync.entries(acc, this.#prefix)) {
             const id = key.slice(this.#prefix.length);
-            if (!/^[0-9a-f]{64}$/.test(id)) continue;
+            if (!HEX64.test(id)) continue;
             let json: unknown;
             try {
                 json = JSON.parse(v.value);
             } catch {
                 continue;
             }
-            const entry = this.#kind.parse(json);
-            if (entry) out.push({ id, entry });
+            if (!json || typeof json !== 'object' || Array.isArray(json)) continue;
+            const o = json as Record<string, unknown>;
+            const sealing = readSealing(o);
+            const own = sealing && this.#kind.parse(o);
+            if (own && sealing) {
+                out.push({ id, entry: { ...own, ...sealing } as E });
+            } else if ('url' in o && !('parts' in o)) {
+                this.#dropStale(acc, key);
+            }
         }
         return out.sort((a, b) => b.entry.added - a.entry.added || (a.id < b.id ? -1 : 1));
     }
 
+    /** An entry of our own unreleased builds' shape (an upload `url`): deleted, once. */
+    #dropStale(acc: string, key: string): void {
+        const a = this.#account(acc);
+        if (a.stale.has(key)) return;
+        a.stale.add(key);
+        void this.#sync.set(acc, key, null).catch(() => undefined);
+    }
+
     /**
-     * The items of `acc`, newest first, as the sheet draws them; showing them
-     * is what fetches the bytes this device lacks (and uploads again the ones
-     * the server lost, from here).
+     * The items of `acc`, newest first, as the sheet draws them. Drawing
+     * fetches nothing: a cell shown asks for its bytes (`want`).
      */
     items(acc: string): Array<ShelfItem<E>> {
         const a = this.#account(acc);
@@ -471,15 +610,28 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         if (this.#sync.loaded(acc) && !a.pruned) void a.read!.then(() => this.#prune(acc, a));
         return list.map(({ id, entry }) => {
             const held = a.held.get(id);
-            if (held) {
-                if (!entry.url) void this.#reupload(acc, a, id);
-                return { acc, id, entry, state: 'ready', src: held.src, meta: held.meta };
-            }
-            const failedAt = a.failed.get(id);
-            const fetchable = !!entry.url && (failedAt === undefined || this.#now() - failedAt > RETRY_MS);
-            if (fetchable) void this.#fetch(acc, a, id, entry);
-            return { acc, id, entry, state: a.busy.has(id) || fetchable ? 'loading' : 'missing', src: '', meta: {} };
+            if (held) return { acc, id, entry, state: 'ready', src: held.src, meta: held.meta };
+            return { acc, id, entry, state: this.#state0(a, id, entry), src: '', meta: {} };
         });
+    }
+
+    #state0(a: AccountState, id: string, entry: E): ShelfItem<E>['state'] {
+        if (a.busy.has(id)) return 'loading';
+        if (!entry.parts.length) return 'missing';
+        const failedAt = a.failed.get(id);
+        if (failedAt === Infinity) return 'missing';
+        return 'remote';
+    }
+
+    /** An item's cell is shown: its bytes asked for when not here (deduplicated, a few at a time). */
+    want(acc: string, id: string): void {
+        const a = this.#account(acc);
+        if (a.held.has(id) || a.busy.has(id)) return;
+        const found = this.entries(acc).find((x) => x.id === id);
+        if (!found || !found.entry.parts.length) return;
+        const failedAt = a.failed.get(id);
+        if (failedAt !== undefined && (failedAt === Infinity || this.#now() - failedAt <= RETRY_MS)) return;
+        void this.#fetch(acc, a, id, found.entry);
     }
 
     /** The bytes of an item, fetched when not here; null when not to be had. */
@@ -490,12 +642,13 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         if (held) return held.blob;
         const found = this.entries(acc).find((x) => x.id === id);
         if (!found) return null;
+        a.failed.delete(id);
         await this.#fetch(acc, a, id, found.entry);
         return a.held.get(id)?.blob ?? null;
     }
 
-    /** The account's `sync status` state, asked once until the store syncs again: `local` keeps everything here. */
-    async #state(acc: string): Promise<SyncStatus | null> {
+    /** The account's `sync status`, asked once until the store syncs again: `local` keeps everything here. */
+    async #statusOf(acc: string): Promise<SyncStatus | null> {
         try {
             const s = await this.#store.api.wire.sync.status<SyncStatus>({ acc });
             if (s?.state) this.#status.set(acc, String(s.state));
@@ -509,79 +662,78 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
     async local(acc: string): Promise<boolean> {
         const known = this.#status.get(acc);
         if (known !== undefined) return known === 'local';
-        return (await this.#state(acc))?.state === 'local';
+        return (await this.#statusOf(acc))?.state === 'local';
     }
 
     /**
-     * Keep `blob` on `acc`'s shelf: uploaded (unless the store is local),
-     * then its entry written. The same bytes again move to the front. Throws
-     * `ShelfFull` with nothing written past the kind's bounds, when the store
-     * or the server has no room; else the upload's or the store's error.
+     * Keep `blob` on `acc`'s shelf: sealed and published in parts (unless
+     * the store is local), then its entry written. The same bytes again move
+     * to the front. Throws `ShelfTooLarge` past `ITEM_MAX_BYTES`, `ShelfFull`
+     * with nothing kept past the kind's count or when the server or the
+     * store has no room, `ShelfUnsupported` where the server keeps no shared
+     * items; else the error as it came.
      */
-    async save(acc: string, blob: Blob, fields: Omit<E, 'added' | 'size' | 'url'>, opts: { added?: number; reuse?: string } = {}): Promise<SavedResult> {
+    async save(acc: string, blob: Blob, fields: Omit<E, 'added' | 'size' | keyof Sealing>, opts: { added?: number } = {}): Promise<SavedResult> {
         const a = this.#account(acc);
         await a.read;
+        if (blob.size > ITEM_MAX_BYTES) throw new ShelfTooLarge();
         const id = await sha256Hex(blob);
         const key = this.#prefix + id;
         const added = opts.added ?? Math.floor(this.#now() / 1000);
         const had = this.entries(acc).find((x) => x.id === id);
-        const status = await this.#state(acc);
+        const status = await this.#statusOf(acc);
         const local = status?.state === 'local';
-        let url = had?.entry.url ?? '';
         if (!had) {
-            const estimate = key.length + JSON.stringify(this.#kind.write({ ...fields, added, size: blob.size, url: 'x'.repeat(180) } as E)).length + ENTRY_OVERHEAD;
+            if (this.entries(acc).length + 1 > this.#kind.max) throw new ShelfFull();
+            const parts = Math.ceil((blob.size + 16) / PART_BYTES);
+            const estimate = key.length + JSON.stringify(this.#kind.write({ ...fields, added, size: blob.size } as E)).length + 120 + parts * 67 + ENTRY_OVERHEAD;
             if (status && status.max_bytes && status.bytes + estimate > status.max_bytes) throw new ShelfFull();
             if (status && status.max_entries && status.entries + 1 > status.max_entries) throw new ShelfFull();
         }
-        if (!had) {
-            const list = this.entries(acc);
-            if (list.length + 1 > this.#kind.max) throw new ShelfFull();
-            const max = this.#kind.maxBytes;
-            if (max && list.reduce((n, x) => n + x.entry.size, 0) + blob.size > max) throw new ShelfFull();
-            if (savedBytes(this.#store, acc) + blob.size > SAVED_MAX_BYTES) throw new ShelfFull();
-        }
-        if (!url && !local && opts.reuse && isAesgcmUrl(opts.reuse)) {
-            // Our own upload already (a message this account sent): kept as it is, no copy.
+        let sealing: Sealing = had && (had.entry.parts.length || local) ? { key: had.entry.key, iv: had.entry.iv, parts: had.entry.parts } : { key: '', iv: '', parts: [] };
+        let fresh = false;
+        if (!sealing.parts.length && !local) {
             try {
-                await this.#transfer.keep(acc, opts.reuse, true);
-                url = opts.reuse;
+                sealing = await this.#transfer.put(acc, id, new Uint8Array(await blob.arrayBuffer()));
+                fresh = true;
             } catch (err) {
-                if (syncFull(err)) throw new ShelfFull();
-                // Not ours to keep (another's file, a server without it): a copy of our own below.
-                console.info('anotherim: a saved item is uploaded anew', errorText(err));
+                throw this.#refusal(err);
             }
         }
-        if (!url && !local) {
-            try {
-                url = await this.#transfer.upload(acc, blob);
-            } catch (err) {
-                if (syncFull(err)) throw new ShelfFull();
-                throw err;
-            }
-        }
-        const entry = { ...(had?.entry ?? {}), ...fields, added, size: blob.size, url } as E;
+        const entry = { ...(had?.entry ?? {}), ...fields, added, size: blob.size, ...sealing } as E;
         try {
-            await this.#sync.set(acc, key, this.#kind.write(entry));
+            await this.#sync.set(acc, key, this.#write(entry));
         } catch (err) {
-            if (syncFull(err)) throw new ShelfFull();
-            throw err;
+            if (fresh) await this.#transfer.drop(acc, id, sealing.parts.length);
+            throw this.#refusal(err);
+        }
+        if (fresh) {
+            const list = (this.#recent.get(acc) ?? []).filter((r) => this.#now() - r.at <= LATE_MS);
+            list.push({ id, at: this.#now(), parts: sealing.parts.length });
+            this.#recent.set(acc, list);
         }
         await this.#keep(acc, a, id, blob, entry);
         return { id };
     }
 
-    /**
-     * Remove an item: its entry deleted (a tombstone the other devices take),
-     * its bytes here dropped, and the server told it need not keep the file
-     * any longer (`file keep -keep 0`, whatever it answers).
-     */
+    #write(e: E): Record<string, unknown> {
+        return { ...this.#kind.write(e), key: e.key, iv: e.iv, parts: e.parts };
+    }
+
+    #refusal(err: unknown): unknown {
+        if (sharedUnsupported(err)) return new ShelfUnsupported();
+        if (syncFull(err)) return new ShelfFull();
+        return err;
+    }
+
+    /** Remove an item: its entry deleted (a tombstone the other devices take), then its parts retracted, its bytes here dropped. */
     async remove(acc: string, id: string): Promise<void> {
         const a = this.#account(acc);
-        const url = this.entries(acc).find((x) => x.id === id)?.entry.url ?? '';
+        const parts = this.entries(acc).find((x) => x.id === id)?.entry.parts.length ?? 0;
         this.#drop(acc, a, id);
         this.changed();
         await this.#sync.set(acc, this.#prefix + id, null);
-        if (url) await this.#transfer.keep(acc, url, false).catch(() => undefined);
+        if (parts) await this.#transfer.drop(acc, id, parts);
     }
 
     /** Everything this device keeps of `acc` gone (the account removed); the entries stay the account's. */
@@ -645,47 +797,46 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         if (any) this.changed();
     }
 
-    async #fetch(acc: string, a: AccountState, id: string, entry: E): Promise<void> {
-        if (a.busy.has(id) || a.held.has(id) || !entry.url) return;
-        a.busy.add(id);
-        try {
-            const bytes = await this.#transfer.download(acc, entry.url);
-            if ((await sha256Hex(bytes)) !== id) throw new Error('the bytes are not the saved ones');
-            await this.#keep(acc, a, id, new Blob([bytes as BlobPart], { type: this.#kind.mime(entry) }), entry);
-        } catch (err) {
-            a.failed.set(id, err instanceof DeadLink || /not the saved ones/.test(errorText(err)) ? Infinity : this.#now());
-            console.warn('anotherim: a saved item was not fetched', errorText(err));
-            // The server lost it: said so in the entry, so a device that holds the bytes puts them up again.
-            if (err instanceof DeadLink) await this.#clearUrl(acc, id, entry.url);
-        } finally {
-            a.busy.delete(id);
+    /** A turn among the fetches (`FETCHING` at once). */
+    #turn(): Promise<void> {
+        if (this.#running < FETCHING) {
+            this.#running++;
+            return Promise.resolve();
+        }
+        return new Promise((resolve) => this.#queue.push(resolve));
+    }
+
+    #done(): void {
+        const next = this.#queue.shift();
+        if (next) next();
+        else this.#running--;
+    }
+
+    #fetch(acc: string, a: AccountState, id: string, entry: E): Promise<void> {
+        const running = a.busy.get(id);
+        if (running) return running;
+        if (a.held.has(id) || !entry.parts.length) return Promise.resolve();
+        const p = (async () => {
             this.changed();
-        }
-    }
-
-    async #clearUrl(acc: string, id: string, url: string): Promise<void> {
-        const now = this.entries(acc).find((x) => x.id === id);
-        if (!now || now.entry.url !== url) return;
-        await this.#sync.set(acc, this.#prefix + id, this.#kind.write({ ...now.entry, url: '' })).catch(() => undefined);
-    }
-
-    /** An entry with no copy on the server whose bytes are here: put up again and the entry given the new url. */
-    async #reupload(acc: string, a: AccountState, id: string): Promise<void> {
-        if (a.busy.has(id)) return;
-        const held = a.held.get(id);
-        if (!held) return;
-        a.busy.add(id);
-        try {
-            if (await this.local(acc)) return;
-            const url = await this.#transfer.upload(acc, held.blob);
-            const now = this.entries(acc).find((x) => x.id === id);
-            if (!now || now.entry.url) return;
-            await this.#sync.set(acc, this.#prefix + id, this.#kind.write({ ...now.entry, url }));
-        } catch (err) {
-            console.warn('anotherim: a saved item was not put up again', errorText(err));
-        } finally {
-            a.busy.delete(id);
-        }
+            await this.#turn();
+            try {
+                const bytes = await this.#transfer.get(acc, id, entry);
+                if (!bytes || (await sha256Hex(bytes)) !== id) {
+                    a.failed.set(id, Infinity);
+                    console.warn('anotherim: a saved item is not available', id.slice(0, 16));
+                    return;
+                }
+                await this.#keep(acc, a, id, new Blob([bytes as BlobPart], { type: this.#kind.mime(entry) }), entry);
+            } catch (err) {
+                a.failed.set(id, this.#now());
+                console.warn('anotherim: a saved item was not fetched', errorText(err));
+            } finally {
+                this.#done();
+                a.busy.delete(id);
+                this.changed();
+            }
+        })();
+        a.busy.set(id, p);
+        return p;
     }
 }
-

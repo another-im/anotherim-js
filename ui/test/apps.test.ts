@@ -2,38 +2,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { APPS_MAX, APPS_MAX_BYTES, apps } from '../src/state/apps.js';
+import { APP_MAX_BYTES, APPS_MAX, apps } from '../src/state/apps.js';
 import { Store } from '../src/state/store.js';
 import { syncStore } from '../src/state/sync.js';
 import { memoryShelfCache, sha256Hex } from '../src/state/synced-shelf.js';
 import { waitUntil } from './timing.js';
+import { fakeTransfer } from './shelf-fakes.js';
 
 /*
  * The saved apps (DESIGN §5 of webapps-1212): per account on the synced
- * shelf as the saved GIFs are (`app/<sha256>` {name, size, added, url}),
+ * shelf as the saved GIFs are (`app/<sha256>` {name, size, added, key, iv,
+ * parts}, the bytes in the account's PEP),
  * named and drawn by libtacky's `webxdc inspect` on the bytes, sent again
- * by `webxdc send_app`; bounds refused as "Storage full", never evicting.
+ * by `webxdc send_app`; the count refused as "Storage full", never
+ * evicting, one past 4 MiB as "Too large to save".
  */
 
 const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
-const KEY = 'ab'.repeat(44);
 const POLL = { name: 'Poll', source_code_url: 'https://codeberg.org/webxdc/poll', icon: 'iVBO', icon_mime: 'image/png', files: [], size: 9 };
-
-function fakeTransfer() {
-    const server = new Map<string, Uint8Array>();
-    let n = 0;
-    return {
-        server,
-        upload: vi.fn(async (_acc: string, blob: Blob) => {
-            const url = `aesgcm://upload.another.im/u/${++n}/f#${KEY}`;
-            server.set(url, new Uint8Array(await blob.arrayBuffer()));
-            return url;
-        }),
-        download: vi.fn(async (_acc: string, url: string) => server.get(url)!),
-        keep: vi.fn(async () => {}),
-    };
-}
 
 async function onMock(opts: { files?: boolean; kind?: string } = {}) {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -69,40 +56,44 @@ describe('the saved apps', () => {
         expect(a.list(ACC)).toMatchObject([{ name: 'Poll', file: 'poll.xdc', icon: 'data:image/png;base64,iVBO', source: 'https://codeberg.org/webxdc/poll', state: 'ready' }]);
         const id = await sha256Hex(new TextEncoder().encode('bytes of https://x/poll.xdc'));
         const entry = JSON.parse(syncStore(store).get(ACC, `app/${id}`)!.value) as Record<string, unknown>;
-        expect(Object.keys(entry)).toEqual(['name', 'size', 'added', 'url']);
-        expect(entry).toMatchObject({ name: 'poll.xdc', url: `aesgcm://upload.another.im/u/1/f#${KEY}` });
+        expect(Object.keys(entry)).toEqual(['name', 'size', 'added', 'key', 'iv', 'parts']);
+        expect(entry).toMatchObject({ name: 'poll.xdc', key: 'a'.repeat(64), iv: 'b'.repeat(24), parts: [expect.stringMatching(/^[0-9a-f]{64}$/)] });
         expect(a.list('other@another.im')).toEqual([]);
         await a.saveFromMessage(ACC, { url: 'https://x/poll.xdc', name: 'poll.xdc' });
         expect(a.list(ACC)).toHaveLength(1);
-        expect(transfer.upload).toHaveBeenCalledOnce();
+        expect(transfer.put).toHaveBeenCalledOnce();
         await a.saveFromMessage(ACC, { url: 'https://x/other.xdc', name: 'other' });
         expect(a.list(ACC).map((x) => x.file).sort()).toEqual(['other.xdc', 'poll.xdc']);
         await a.remove(ACC, id);
         expect(a.list(ACC).map((x) => x.file)).toEqual(['other.xdc']);
+        expect(transfer.drop).toHaveBeenCalledWith(ACC, id, 1);
         await backend.stop();
     });
 
-    it("an app another device saved: fetched, then named by this device's reader", async () => {
+    it("an app another device saved: its entry's name until shown, then fetched and named by this device's reader", async () => {
         const { backend, inspect, transfer, a } = await onMock();
         const bytes = new TextEncoder().encode('zip from the phone');
         const id = await sha256Hex(bytes);
-        const url = `aesgcm://upload.another.im/u/9/p#${KEY}`;
-        transfer.server.set(url, bytes);
-        await backend.request('mock', 'syncRemote', { acc: ACC, key: `app/${id}`, value: JSON.stringify({ name: 'poll.xdc', size: bytes.length, added: 5, url }) });
+        transfer.server.set(id, bytes);
+        const parts = ['c'.repeat(64)];
+        await backend.request('mock', 'syncRemote', { acc: ACC, key: `app/${id}`, value: JSON.stringify({ name: 'poll.xdc', size: bytes.length, added: 5, key: 'a'.repeat(64), iv: 'b'.repeat(24), parts }) });
         await waitUntil(() => a.list(ACC).length === 1);
-        expect(a.list(ACC)[0]).toMatchObject({ name: 'poll', state: 'loading' });
+        expect(a.list(ACC)[0]).toMatchObject({ name: 'poll', state: 'remote' });
+        expect(transfer.get).not.toHaveBeenCalled();
+        a.want(ACC, id);
         await waitUntil(() => a.list(ACC)[0]!.state === 'ready');
+        expect(transfer.get).toHaveBeenCalledOnce();
         expect(a.list(ACC)[0]).toMatchObject({ name: 'Poll', icon: 'data:image/png;base64,iVBO' });
         expect(inspect).toHaveBeenCalledOnce();
         await backend.stop();
     });
 
-    it('an app card of a message we sent: its file kept where it is, no copy', async () => {
-        const { backend, transfer, a } = await onMock();
-        const url = `aesgcm://upload.another.im/u/4/mine#${KEY}`;
-        await a.saveFromMessage(ACC, { url, name: 'poll.xdc', own: true });
-        expect(transfer.keep).toHaveBeenCalledWith(ACC, url, true);
-        expect(transfer.upload).not.toHaveBeenCalled();
+    it('one past 4 MiB: "Too large to save", nothing published', async () => {
+        const { backend, toast, transfer, a } = await onMock();
+        await a.addFile(ACC, new File([new Uint8Array(APP_MAX_BYTES + 1)], 'big.xdc'));
+        expect(toast).toHaveBeenLastCalledWith('Too large to save', 5000);
+        expect(transfer.put).not.toHaveBeenCalled();
+        expect(a.list(ACC)).toEqual([]);
         await backend.stop();
     });
 
@@ -113,7 +104,7 @@ describe('the saved apps', () => {
         await backend.stop();
     });
 
-    it(`past ${APPS_MAX} apps, or ${APPS_MAX_BYTES} bytes of them, "Storage full": nothing is removed`, async () => {
+    it(`past ${APPS_MAX} apps, "Storage full": nothing is removed`, async () => {
         const { backend, toast, a } = await onMock();
         for (let i = 0; i < APPS_MAX; i++) await a.saveFromMessage(ACC, { url: `https://x/${i}.xdc`, name: `${i}.xdc` });
         expect(a.list(ACC)).toHaveLength(APPS_MAX);

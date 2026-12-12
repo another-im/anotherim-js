@@ -3777,5 +3777,7 @@
   "Verified; click to see how": "Проверено; щёлкните, чтобы увидеть как",
   "Click to load": "Щёлкните, чтобы загрузить",
   "{device} wants to send you a file": "{device} хочет отправить вам файл",
-  "Storage full": "Хранилище заполнено"
+  "Storage full": "Хранилище заполнено",
+  "Too large to save": "Слишком большой, чтобы сохранить",
+  "Not supported by this server": "Этот сервер не поддерживает"
 }

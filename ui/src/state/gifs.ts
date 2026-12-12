@@ -1,7 +1,7 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { forgetGifs, idbShelf, type GifRecord, type GifShelf } from './gif-shelf.js';
-import { ShelfFull, SyncedShelf, idbShelfCache, memoryShelfCache, shelfTransfer, syncFull, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
+import { ShelfFull, ShelfTooLarge, ShelfUnsupported, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, syncFull, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
 import { localJson, localSetJson } from './local.js';
 import { imageSize } from '../protocol/thumbs.js';
 import { t } from '../i18n/index.js';
@@ -15,9 +15,11 @@ import { t } from '../i18n/index.js';
  * looping.
  *
  * Saved per ACCOUNT and synced to its other devices (state/synced-shelf.ts,
- * sync-0.md §7.1 `gif/<sha256>`), at most `GIFS_MAX`; a save past that, or
- * one the store or the server has no room for, is refused as "Storage
- * full" (never an eviction). The tab shows the open chat's account's.
+ * sync-0.md §7.1 `gif/<sha256>`, the bytes sealed in the account's own
+ * PEP), at most `GIFS_MAX`, each at most 4 MiB ("Too large to save"); a
+ * save past the count, or one the store or the server has no room for, is
+ * refused as "Storage full" (never an eviction). The tab shows the open
+ * chat's account's; a GIF's bytes are fetched when its cell is shown.
  *
  * Builds before this one kept them per installation (gif-shelf.ts): on the
  * first run they move into the account in front then, one after another in
@@ -38,8 +40,8 @@ export interface SavedGif {
     added: number;
     /** An object URL over its bytes, for the grid; '' while they are not here. */
     src: string;
-    /** `ready`, `loading` (being fetched), `missing` ("Not available": the bytes are nowhere to be had now). */
-    state: 'ready' | 'loading' | 'missing';
+    /** `ready`, `remote` (on the server, not asked yet), `loading` (being fetched), `missing` ("Not available": not to be had). */
+    state: 'ready' | 'remote' | 'loading' | 'missing';
     /** Kept on this device alone: left from before GIFs were per account, the account had no room. */
     local?: boolean;
 }
@@ -53,12 +55,10 @@ export interface GifStore {
     /** Send a picked file as a GIF: image/gif, video/webm or video/mp4, else refused in words. */
     sendFileAsGif(acc: string, chat: string, file: File): Promise<void>;
     remove(acc: string, id: string): Promise<void>;
-    /**
-     * Keep a GIF from a message of `acc`'s: its bytes fetched (decrypted) as
-     * Save… fetches them. `own`: a message this account sent, whose file is
-     * on its own upload service already: kept there (`file keep`), no copy.
-     */
-    saveFromMessage(acc: string, a: { url: string; name?: string; mime?: string; width?: number; height?: number; own?: boolean }): Promise<void>;
+    /** A GIF's cell is shown: its bytes asked for when not here. */
+    want(acc: string, id: string): void;
+    /** Keep a GIF from a message of `acc`'s: its bytes fetched (decrypted) as Save… fetches them. */
+    saveFromMessage(acc: string, a: { url: string; name?: string; mime?: string; width?: number; height?: number }): Promise<void>;
     /** Every saved GIF's bytes gone from this device (Start over). */
     clear(): Promise<void>;
 }
@@ -98,15 +98,12 @@ export const GIF_KIND: ShelfKind<GifEntry> = {
     kind: 'gif',
     max: GIFS_MAX,
     parse(v) {
-        if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
-        const o = v as Record<string, unknown>;
+        const o = v;
         const type = str(o.type, 64).toLowerCase();
         if (!Object.values(GIF_TYPES).includes(type)) return null;
-        const url = str(o.url, 4096);
-        if (url && !/^aesgcm:\/\//i.test(url)) return null;
-        return { name: str(o.name, 240), type, size: num(o.size), width: num(o.width), height: num(o.height), added: num(o.added), url };
+        return { name: str(o.name, 240), type, size: num(o.size), width: num(o.width), height: num(o.height), added: num(o.added) };
     },
-    write: (e) => ({ name: e.name, type: e.type, size: e.size, width: e.width, height: e.height, added: e.added, url: e.url }),
+    write: (e) => ({ name: e.name, type: e.type, size: e.size, width: e.width, height: e.height, added: e.added }),
     mime: (e) => e.type,
 };
 
@@ -137,7 +134,7 @@ class Gifs extends Observable implements GifStore {
     constructor(store: Store, opts: { cache: ShelfCache; transfer: ShelfTransfer; legacy: GifShelf | null }) {
         super();
         this.#store = store;
-        this.#shelf = new SyncedShelf(store, GIF_KIND, { cache: opts.cache, transfer: opts.transfer });
+        this.#shelf = new SyncedShelf(store, GIF_KIND, { cache: opts.cache, transfer: opts.transfer, onFull: () => store.ui.toast(t('Storage full'), 5000) });
         this.#shelf.subscribe(() => this.changed());
         this.#legacy = readMoved()?.state === 'done' ? null : opts.legacy;
     }
@@ -192,26 +189,28 @@ class Gifs extends Observable implements GifStore {
         ));
     }
 
-    async saveFromMessage(acc: string, a: { url: string; name?: string; mime?: string; width?: number; height?: number; own?: boolean }): Promise<void> {
+    want(acc: string, id: string): void {
+        this.#shelf.want(acc, id);
+    }
+
+    async saveFromMessage(acc: string, a: { url: string; name?: string; mime?: string; width?: number; height?: number }): Promise<void> {
         try {
             const bytes = await this.#store.attachmentBytes(a.url);
             const mime = gifType({ type: a.mime ?? '', name: a.name ?? '' }) || (a.mime ?? '');
             const blob = new Blob([bytes as BlobPart], { type: mime });
-            await this.#save(acc, blob, a.name ?? '', mime, a.width, a.height, undefined, a.own ? a.url : undefined);
+            await this.#save(acc, blob, a.name ?? '', mime, a.width, a.height);
             this.#store.ui.toast(t('GIF saved'));
         } catch (err) {
-            if (syncFull(err)) this.#store.ui.toast(t('Storage full'), 5000);
+            const line = refusalLine(err, t);
+            if (line) this.#store.ui.toast(line, 5000);
             else this.#store.ui.toast(t('Could not save the GIF: {why}', { why: errorText(err) }), 5000);
         }
     }
 
-    async #save(acc: string, blob: Blob, name: string, mime: string, width?: number, height?: number, added?: number, reuse?: string): Promise<void> {
+    async #save(acc: string, blob: Blob, name: string, mime: string, width?: number, height?: number, added?: number): Promise<void> {
         let size = width && height ? { width, height } : null;
         if (!size && mime === 'image/gif') size = await imageSize(blob).catch(() => null);
-        await this.#shelf.save(acc, blob, { name, type: mime, width: size?.width ?? 0, height: size?.height ?? 0 }, {
-            ...(added ? { added } : {}),
-            ...(reuse ? { reuse } : {}),
-        });
+        await this.#shelf.save(acc, blob, { name, type: mime, width: size?.width ?? 0, height: size?.height ?? 0 }, added ? { added } : {});
     }
 
     async #blob(acc: string, id: string): Promise<{ blob: Blob; name: string; mime: string } | null> {
@@ -272,9 +271,10 @@ class Gifs extends Observable implements GifStore {
      * Move the installation's GIFs of before into the account in front (the
      * first run's; resumed into the same one), oldest first, one after
      * another: each already in the account's list is only taken off the old
-     * shelf (re-keyed, not doubled). The first refusal ("Storage full")
-     * stops it for good: the rest stay on this device. Any other failure
-     * (offline, the upload service down) stops it until the next start.
+     * shelf (re-keyed, not doubled). The first refusal ("Storage full", one
+     * too large, a server without shared items) stops it for good: the rest
+     * stay on this device. Any other failure (offline) stops it until the
+     * next start.
      */
     migrate(): Promise<void> {
         return (this.#moving ??= this.#migrate().finally(() => (this.#moving = null)));
@@ -298,7 +298,7 @@ class Gifs extends Observable implements GifStore {
             try {
                 await this.#save(acc, r.blob, r.name, r.mime, r.width, r.height, Math.floor(r.added / 1000) || undefined);
             } catch (err) {
-                if (err instanceof ShelfFull || syncFull(err)) {
+                if (err instanceof ShelfFull || err instanceof ShelfTooLarge || err instanceof ShelfUnsupported || syncFull(err)) {
                     localSetJson(GIFS_MOVED_KEY, { acc, state: 'stopped' });
                     this.changed();
                 } else {
@@ -332,7 +332,7 @@ export function gifs(store: Store, opts?: { cache?: ShelfCache; transfer?: Shelf
         () =>
             new Gifs(store, {
                 cache: opts?.cache ?? idbShelfCache() ?? memoryShelfCache(),
-                transfer: opts?.transfer ?? shelfTransfer(store),
+                transfer: opts?.transfer ?? pepTransfer(store),
                 legacy: opts && 'legacy' in opts ? (opts.legacy ?? null) : idbShelf(),
             }),
     );

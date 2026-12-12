@@ -3658,5 +3658,7 @@
   "Verified; click to see how": "Verificado; haz clic para ver cómo",
   "Click to load": "Haz clic para cargar",
   "{device} wants to send you a file": "{device} quiere enviarte un archivo",
-  "Storage full": "Almacenamiento lleno"
+  "Storage full": "Almacenamiento lleno",
+  "Too large to save": "Demasiado grande para guardar",
+  "Not supported by this server": "No es compatible con este servidor"
 }

@@ -267,6 +267,9 @@ export class AimMediaSheet extends LitElement {
     @state() private tab: MediaTab = lastMediaTab();
 
     #off: Array<() => void> = [];
+    /** The saved items' cells being watched: one coming into view asks for its bytes (D19). */
+    #seen: IntersectionObserver | null = null;
+    #watched = new WeakSet<Element>();
 
     override connectedCallback() {
         super.connectedCallback();
@@ -284,7 +287,43 @@ export class AimMediaSheet extends LitElement {
         super.disconnectedCallback();
         for (const off of this.#off) off();
         this.#off = [];
+        this.#seen?.disconnect?.();
+        this.#seen = null;
+        this.#watched = new WeakSet();
         this.removeEventListener('keydown', this.#onKey);
+    }
+
+    override updated() {
+        this.#watchCells();
+    }
+
+    /**
+     * A saved GIF's or app's cell shown asks for its bytes (state/synced-shelf.ts
+     * `want`): the cells in view, never the whole list. Without an
+     * IntersectionObserver every drawn cell counts as shown.
+     */
+    #watchCells() {
+        const cells = [...this.renderRoot.querySelectorAll<HTMLElement>('.grid [data-want]')];
+        if (!cells.length) return;
+        if (typeof IntersectionObserver === 'undefined') {
+            for (const c of cells) this.#want(c);
+            return;
+        }
+        this.#seen ??= new IntersectionObserver((seen) => {
+            for (const e of seen) if (e.isIntersecting) this.#want(e.target as HTMLElement);
+        });
+        for (const c of cells) {
+            if (this.#watched.has(c)) continue;
+            this.#watched.add(c);
+            this.#seen.observe(c);
+        }
+    }
+
+    #want(cell: HTMLElement) {
+        const id = cell.dataset.id ?? '';
+        if (!id || cell.dataset.want !== '1') return;
+        if (cell.classList.contains('app')) apps(this.store).want(this.acc, id);
+        else gifs(this.store).want(this.acc, id);
     }
 
     /** The tab shown, for the owner and the tests. */
@@ -347,12 +386,14 @@ export class AimMediaSheet extends LitElement {
     }
 
     #appCell(a: SavedApp) {
-        const here = a.state === 'ready';
+        // Not here yet (remote, loading): sent all the same, fetched first.
+        const here = a.state !== 'missing';
         return html`<button
             class="app ${a.state === 'missing' ? 'missing' : ''}"
             type="button"
             data-id=${a.id}
             data-state=${a.state}
+            data-want=${a.state === 'remote' ? '1' : '0'}
             title=${a.state === 'missing' ? `${a.name}: ${t('Not available')}` : a.name}
             aria-disabled=${here ? 'false' : 'true'}
             @click=${() => here && void this.#sendApp(a.id)}
@@ -411,12 +452,14 @@ export class AimMediaSheet extends LitElement {
 
     #cell(g: SavedGif) {
         const name = g.name || t('GIF');
-        const here = g.state === 'ready';
+        // Not here yet (remote, loading): sent all the same, fetched first.
+        const here = g.state !== 'missing';
         return html`<button
             class="gif ${g.state === 'missing' ? 'missing' : ''}"
             type="button"
             data-id=${g.id}
             data-state=${g.state}
+            data-want=${g.state === 'remote' ? '1' : '0'}
             title=${g.state === 'missing' ? t('Not available') : name}
             aria-label=${g.state === 'missing' ? `${name}: ${t('Not available')}` : name}
             aria-disabled=${here ? 'false' : 'true'}
@@ -433,7 +476,7 @@ export class AimMediaSheet extends LitElement {
                 });
             }}
         >
-            ${here
+            ${g.state === 'ready'
                 ? html`<aim-gif
                       mode="hover"
                       kind=${g.mime.startsWith('video/') ? 'video' : 'image'}

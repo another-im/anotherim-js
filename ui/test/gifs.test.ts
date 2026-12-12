@@ -23,6 +23,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimMediaViewer, ViewerItem } from '../src/views/media-viewer.js';
 import { viewerItem } from '../src/views/media-viewer.js';
 import { waitUntil } from './timing.js';
+import { fakeTransfer } from './shelf-fakes.js';
 
 // The page's own upload (a browser's) to the mock's slot: taken, nothing on the network.
 vi.mock('../src/protocol/http.js', async (orig) => ({
@@ -78,6 +79,7 @@ class OnScreen {
         this.cb([{ target, isIntersecting: true }]);
     }
     unobserve() {}
+    disconnect() {}
 }
 vi.stubGlobal('IntersectionObserver', OnScreen);
 
@@ -103,21 +105,6 @@ async function onMock() {
     return { backend, store, frames };
 }
 
-/** The account's upload service, in memory (state/synced-shelf.ts ShelfTransfer). */
-function fakeTransfer() {
-    const server = new Map<string, Uint8Array>();
-    let n = 0;
-    return {
-        server,
-        upload: vi.fn(async (_acc: string, blob: Blob) => {
-            const url = `aesgcm://upload.another.im/u/${++n}/f#${'ab'.repeat(44)}`;
-            server.set(url, new Uint8Array(await blob.arrayBuffer()));
-            return url;
-        }),
-        download: vi.fn(async (_acc: string, url: string) => server.get(url)!),
-        keep: vi.fn(async () => {}),
-    };
-}
 
 /** The GIF store over the mock with an in-memory cache and upload service, and the installation's shelf of before. */
 function onShelf(store: Store, legacy: GifShelf | null = null) {
@@ -150,7 +137,7 @@ describe('the saved GIFs', () => {
         await g.saveFromMessage(ACC, { url: 'https://x/a.webm', name: 'a.webm', mime: 'video/webm', width: 320, height: 240 });
         await g.saveFromMessage(ACC, { url: 'https://x/b.gif', name: 'b.gif', mime: 'image/gif' });
         expect(toast).toHaveBeenLastCalledWith('GIF saved');
-        expect(transfer.upload).toHaveBeenCalledTimes(2);
+        expect(transfer.put).toHaveBeenCalledTimes(2);
         let list = g.list(ACC);
         expect(list.map((x) => x.name)).toEqual(['b.gif', 'a.webm']);
         expect(list[1]).toMatchObject({ mime: 'video/webm', width: 320, height: 240, bytes: 'bytes of https://x/a.webm'.length, state: 'ready' });
@@ -161,19 +148,20 @@ describe('the saved GIFs', () => {
         await g.saveFromMessage(ACC, { url: 'https://x/a.webm', name: 'a.webm', mime: 'video/webm' });
         list = g.list(ACC);
         expect(list.map((x) => x.name)).toEqual(['a.webm', 'b.gif']);
-        expect(transfer.upload).toHaveBeenCalledTimes(2);
+        expect(transfer.put).toHaveBeenCalledTimes(2);
         await g.remove(ACC, list[0]!.id);
         expect(g.list(ACC).map((x) => x.name)).toEqual(['b.gif']);
         await backend.stop();
     });
 
-    it('a GIF of a message we sent is kept where it is (file keep), not uploaded again', async () => {
-        const { backend, store } = await withToasts();
+    it('one past 4 MiB is "Too large to save", nothing published', async () => {
+        const { backend, store, toast, bytes } = await withToasts();
         const { g, transfer } = onShelf(store);
-        const url = `aesgcm://upload.another.im/u/5/sent#${'cd'.repeat(44)}`;
-        await g.saveFromMessage(ACC, { url, name: 'mine.gif', mime: 'image/gif', own: true });
-        expect(transfer.keep).toHaveBeenCalledWith(ACC, url, true);
-        expect(transfer.upload).not.toHaveBeenCalled();
+        bytes.mockResolvedValueOnce(new Uint8Array(4 * 1024 * 1024 + 1));
+        await g.saveFromMessage(ACC, { url: 'https://x/huge.gif', name: 'huge.gif', mime: 'image/gif' });
+        expect(toast).toHaveBeenLastCalledWith('Too large to save', 5000);
+        expect(transfer.put).not.toHaveBeenCalled();
+        expect(g.list(ACC)).toEqual([]);
         await backend.stop();
     });
 
@@ -232,7 +220,7 @@ describe("the installation's saved GIFs of before", () => {
         const legacy = await before(3);
         const { g, transfer } = onShelf(store, legacy);
         await g.migrate();
-        expect(transfer.upload).toHaveBeenCalledTimes(3);
+        expect(transfer.put).toHaveBeenCalledTimes(3);
         expect(await legacy.all()).toEqual([]);
         expect(JSON.parse(localStorage.getItem(GIFS_MOVED_KEY)!)).toEqual({ acc: ACC, state: 'done' });
         const list = g.list(ACC);
@@ -242,7 +230,7 @@ describe("the installation's saved GIFs of before", () => {
             ['old0.gif', 1_600_000_000_000, undefined],
         ]);
         await g.migrate();
-        expect(transfer.upload).toHaveBeenCalledTimes(3);
+        expect(transfer.put).toHaveBeenCalledTimes(3);
         await backend.stop();
     });
 
@@ -259,11 +247,13 @@ describe("the installation's saved GIFs of before", () => {
             width: 4,
             height: 4,
             added: 1_600_000_000,
-            url: `aesgcm://upload.another.im/u/77/x#${'ab'.repeat(44)}`,
+            key: 'a'.repeat(64),
+            iv: 'b'.repeat(24),
+            parts: ['c'.repeat(64)],
         });
         const { g, transfer } = onShelf(store, legacy);
         await g.migrate();
-        expect(transfer.upload).toHaveBeenCalledOnce();
+        expect(transfer.put).toHaveBeenCalledOnce();
         expect(g.list(ACC)).toHaveLength(2);
         expect(await legacy.all()).toEqual([]);
         await backend.stop();
@@ -273,7 +263,8 @@ describe("the installation's saved GIFs of before", () => {
         const { backend, store } = await withToasts();
         const legacy = await before(3);
         const { g, transfer } = onShelf(store, legacy);
-        transfer.upload.mockImplementationOnce(async () => `aesgcm://upload.another.im/u/1/f#${'ab'.repeat(44)}`).mockRejectedValueOnce(new Error('storage full (slot refused: resource-constraint)'));
+        const put = transfer.put.getMockImplementation()!;
+        transfer.put.mockImplementationOnce(put).mockRejectedValueOnce(new Error('shared put_blob: storage full: resource-constraint'));
         await g.migrate();
         expect(JSON.parse(localStorage.getItem(GIFS_MOVED_KEY)!)).toEqual({ acc: ACC, state: 'stopped' });
         expect(await legacy.all()).toHaveLength(2);
@@ -284,7 +275,7 @@ describe("the installation's saved GIFs of before", () => {
             ['old0.gif', false, 'ready'],
         ]);
         await g.migrate();
-        expect(transfer.upload).toHaveBeenCalledTimes(2);
+        expect(transfer.put).toHaveBeenCalledTimes(2);
         // One left here is removed from this device.
         await g.remove(ACC, list[0]!.id);
         expect(await legacy.all()).toHaveLength(1);
@@ -297,7 +288,7 @@ describe("the installation's saved GIFs of before", () => {
         const legacy = await before(2);
         const { g, transfer } = onShelf(store, legacy);
         await g.migrate();
-        expect(transfer.upload).not.toHaveBeenCalled();
+        expect(transfer.put).not.toHaveBeenCalled();
         expect(g.list(ACC).map((x) => x.state)).toEqual(['ready', 'ready']);
         expect(await legacy.all()).toEqual([]);
         await backend.stop();

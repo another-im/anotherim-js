@@ -1,7 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import { fromBase64, toBase64 } from '../bytes.js';
 import { ACCOUNT } from './fixtures.js';
-import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { autoId, normAuto, type Tag, type TagFilter } from '../../state/tag-filter.js';
 
 /*
@@ -61,14 +61,19 @@ interface SyncState {
     seq: number;
     /** Accounts whose startup <Synced> is held (`mock.syncHold`) until `mock.syncSynced`. */
     held: Set<string>;
-    /** Saved items' uploads (`file upload -keep 1`), url -> plain bytes: `file download`/`file read` answer them. */
-    kept: Map<string, Uint8Array>;
+    /** Our own `saved.*` blobs not held here yet (libtacky fetches them only when asked, `shared fetch`). */
+    lazy: Set<string>;
+    /** Every hash `shared fetch` was asked for, in order (`mock.sharedFetched`). */
+    asked: string[];
+    /** `mock.sharedFull`: writes of shared blobs and items still taken before "storage full" (-1: no limit); `unsupported`: TACKY SHARED UNSUPPORTED. */
+    sharedRoom: number;
+    sharedUnsupported: boolean;
 }
 
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), kept: new Map() };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), lazy: new Set(), asked: [], sharedRoom: -1, sharedUnsupported: false };
         ctx.state.set('sync', s);
     }
     return s;
@@ -259,6 +264,13 @@ mockHandler('mock.syncSynced', (_args, ctx) => {
 const KEY_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const AUDIENCES = ['open', 'presence', 'roster', 'whitelist'];
 
+/** A write of a shared blob or item the server takes, as `mock.sharedFull` / `mock.sharedUnsupported` say (libtacky's words). */
+function sharedWrite(s: SyncState, what: string): void {
+    if (s.sharedUnsupported) throw new Error('TACKY SHARED UNSUPPORTED the server keeps no shared items');
+    if (s.sharedRoom === 0) throw new Error(`shared ${what}: storage full: the server refused it (resource-constraint)`);
+    if (s.sharedRoom > 0) s.sharedRoom--;
+}
+
 mockHandler('shared.put_blob', (args, ctx) => {
     const data = String(args.data ?? '');
     const type = String(args.type ?? 'application/octet-stream');
@@ -269,7 +281,9 @@ mockHandler('shared.put_blob', (args, ctx) => {
     let h = 0;
     for (let i = 0; i < data.length; i++) h = (Math.imul(h, 31) + data.charCodeAt(i)) | 0;
     const hash = ((h >>> 0).toString(16).padStart(8, '0') + data.length.toString(16)).padEnd(64, '0');
+    sharedWrite(st(ctx), 'put_blob');
     st(ctx).blobs.set(hash, { data, type });
+    st(ctx).lazy.delete(hash);
     return { hash, bytes, type, cached: true };
 });
 
@@ -281,6 +295,7 @@ mockHandler('shared.publish', (args, ctx) => {
     const value = String(args.value ?? '');
     if (new TextEncoder().encode(value).length > 16384) throw new Error('shared: the value is too long');
     const s = st(ctx);
+    sharedWrite(s, 'publish');
     const blobs = Array.isArray(args.blobs) ? args.blobs.map(String).slice(0, 4) : [];
     const it: MockSharedItem = { value, ts: tick(s), audience, type: String(args.type ?? 'application/json'), blobs };
     const jid = lc(ctx.acc);
@@ -317,7 +332,54 @@ mockHandler('shared.refresh', (args, ctx) => {
     return [...sharedOf(s, ctx.acc, jid)].map(([k, it]) => itemOut(s, jid, k, it));
 });
 
-mockHandler('shared.blob', (args, ctx) => st(ctx).blobs.get(String(args.hash ?? ''))?.data ?? '');
+mockHandler('shared.blob', (args, ctx) => {
+    const hash = String(args.hash ?? '');
+    const s = st(ctx);
+    return s.lazy.has(hash) ? '' : (s.blobs.get(hash)?.data ?? '');
+});
+
+/** Our own blobs asked of the server (since 1.4.0, D19): held ones at once, lazy ones fetched and told by <Blob>, the rest missing. */
+mockHandler('shared.fetch', (args, ctx) => {
+    const s = st(ctx);
+    const hashes = Array.isArray(args.hashes) ? args.hashes.map(String) : [];
+    if (hashes.length > 64) throw new Error('shared fetch: at most 64 hashes');
+    const fetched: string[] = [];
+    const missing: string[] = [];
+    for (const h of hashes) {
+        s.asked.push(h);
+        if (!s.blobs.has(h)) {
+            missing.push(h);
+            continue;
+        }
+        fetched.push(h);
+        if (s.lazy.delete(h)) ctx.emit('shared', 'Blob', { acc: ctx.acc, jid: lc(ctx.acc), hash: h });
+    }
+    return { fetched, missing };
+});
+
+/** Knobs for the saved items' tests: what `shared fetch` was asked, blobs as another device's (not held here), a blob lost on the server, room for N more writes. */
+mockHandler('mock.sharedFetched', (_args, ctx) => st(ctx).asked as unknown as JsonValue);
+mockHandler('mock.sharedLazy', (args, ctx) => {
+    const s = st(ctx);
+    for (const h of Array.isArray(args.hashes) ? args.hashes.map(String) : []) if (s.blobs.has(h)) s.lazy.add(h);
+    return null;
+});
+mockHandler('mock.sharedLose', (args, ctx) => {
+    const s = st(ctx);
+    for (const h of Array.isArray(args.hashes) ? args.hashes.map(String) : []) {
+        s.blobs.delete(h);
+        s.lazy.delete(h);
+    }
+    return null;
+});
+mockHandler('mock.sharedFull', (args, ctx) => {
+    st(ctx).sharedRoom = args.after === undefined || args.after === null ? 0 : Number(args.after);
+    return null;
+});
+mockHandler('mock.sharedUnsupported', (args, ctx) => {
+    st(ctx).sharedUnsupported = args.on === undefined ? true : !!Number(args.on) || args.on === true;
+    return null;
+});
 
 mockHandler('shared.visible', (args, ctx) => {
     const jid = lc(args.jid);
@@ -415,13 +477,6 @@ mockHandler('file.upload', (args, ctx) => {
     const bytes = args.data !== undefined ? fromBase64(String(args.data)) : ctx.file?.(String(args.path ?? ''));
     if (!bytes) throw new Error(`${String(args.path ?? '')}: no such file`);
     const s = st(ctx);
-    // A saved GIF's or app's upload (state/synced-shelf.ts): sealed, its name and type hidden, kept from expiry.
-    if (isPersonal(args.encrypt) && String(args.hide ?? '1') === '1' && isPersonal(args.keep)) {
-        overLimit(s, bytes.length);
-        const url = `aesgcm://upload.another.im/u/${++s.seq}/${(s.seq * 2654435761).toString(16).padStart(16, '0').slice(0, 16)}#${'00'.repeat(12)}${'11'.repeat(32)}`;
-        s.kept.set(url, bytes);
-        return url;
-    }
     const personal = isPersonal(args.personal);
     // libtacky 1.3.0-rc8 to rc11: refused, never a silent transient copy ({TACKY FILE NO_PERSONAL_STORAGE}).
     if (personal && s.noStorage) throw new Error(`file upload: ${NO_PERSONAL_STORAGE}`);
@@ -611,29 +666,3 @@ mockHandler('mock.syncRemote', (args, ctx) => {
     return null;
 });
 
-/*
- * The saved items' files (state/synced-shelf.ts) as the backend moves them
- * on the shells: `file download` of one this mock uploaded answers '' (kept
- * sealed) and `file read` its bytes; `file keep` keeps one of ours (a file
- * this mock uploaded, or one of the account's own messages' at
- * upload.another.im) and refuses anything else as libtacky does. Every other
- * url goes to the handlers before (mtproto.ts).
- */
-const downloadBefore = findMockHandler('file.download');
-const readBefore = findMockHandler('file.read');
-mockHandler('file.download', (args, ctx) => {
-    if (st(ctx).kept.has(String(args.url ?? ''))) return '';
-    if (!downloadBefore) throw new Error('unsupported url scheme');
-    return downloadBefore(args, ctx);
-});
-mockHandler('file.read', (args, ctx) => {
-    const bytes = st(ctx).kept.get(String(args.url ?? ''));
-    if (bytes) return toBase64(bytes);
-    if (!readBefore) throw new Error('file is not on disk');
-    return readBefore(args, ctx);
-});
-mockHandler('file.keep', (args) => {
-    const url = String(args.url ?? '');
-    if (!/^aesgcm:\/\/upload\.another\.im\//i.test(url)) throw new Error('TACKY FILE FORBIDDEN: not an upload of this account');
-    return { url, keep: isPersonal(args.keep) };
-});

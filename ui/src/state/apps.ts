@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import { SyncedShelf, idbShelfCache, memoryShelfCache, shelfTransfer, syncFull, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
+import { ITEM_MAX_BYTES, ShelfTooLarge, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
 import { writeFile } from '../protocol/transport.js';
 import type { WebxdcArchive } from '../protocol/generated/api.js';
 import { WEBXDC_MIME } from '../protocol/webxdc.js';
@@ -12,12 +12,14 @@ import { t } from '../i18n/index.js';
  * The apps the user saved, for the Media sheet's Apps tab (DESIGN §5 of
  * webapps-1212): per ACCOUNT and synced to its other devices exactly as the
  * saved GIFs are (state/synced-shelf.ts, sync-0.md §7.1 `app/<sha256>`
- * {name, size, added, url}, the name the .xdc's file name), bounded in
- * count and in bytes, a save past either refused as "Storage full" (never
- * an eviction). A tap sends one into the open chat as an app (`webxdc
- * send_app`). "Save app" on an app's card keeps its bytes as Save GIF does
- * (a card of a message we sent: its file kept where it is, `file keep`);
- * "Add from file…" keeps a picked one. Name and icon are read off the
+ * {name, size, added, key, iv, parts}, the name the .xdc's file name, the
+ * bytes sealed in the account's own PEP), bounded in count (a save past it,
+ * or one the server has no room for, refused as "Storage full", never an
+ * eviction) and each at most 4 MiB ("Too large to save"). A tap sends one
+ * into the open chat as an app (`webxdc send_app`), its bytes fetched
+ * first when not here. "Save app" on an app's card keeps its bytes as
+ * Save GIF does; "Add from file…" keeps a picked one. Name and icon are
+ * read off the
  * bytes by libtacky's bounded reader (`webxdc inspect`) on each device,
  * never stored in the entry; the page reads no zip. The tab shows the open
  * chat's account's. Nothing here asks any server for anything else.
@@ -36,8 +38,8 @@ export interface SavedApp {
     bytes: number;
     /** When it was saved, ms since the epoch. */
     added: number;
-    /** `ready`, `loading` (being fetched), `missing` ("Not available"). */
-    state: 'ready' | 'loading' | 'missing';
+    /** `ready`, `remote` (on the server, not asked yet), `loading` (being fetched), `missing` ("Not available"). */
+    state: 'ready' | 'remote' | 'loading' | 'missing';
 }
 
 export interface AppStore {
@@ -50,18 +52,19 @@ export interface AppStore {
     sendFile(acc: string, chat: string, file: File): Promise<void>;
     /** Keep a picked .xdc on `acc`'s shelf. */
     addFile(acc: string, file: File): Promise<void>;
-    /** Keep an app from a message of `acc`'s (`own`: one this account sent, whose file is kept where it is). */
-    saveFromMessage(acc: string, a: { url: string; name?: string; own?: boolean }): Promise<void>;
+    /** Keep an app from a message of `acc`'s. */
+    saveFromMessage(acc: string, a: { url: string; name?: string }): Promise<void>;
+    /** An app's cell is shown: its bytes asked for when not here. */
+    want(acc: string, id: string): void;
     remove(acc: string, id: string): Promise<void>;
     /** Every saved app's bytes gone from this device (Start over). */
     clear(): Promise<void>;
 }
 
-/** How many saved apps an account keeps, and how many bytes of them. */
+/** How many saved apps an account keeps. */
 export const APPS_MAX = 100;
-export const APPS_MAX_BYTES = 32 * 1024 * 1024;
-/** One app's most: libtacky's reader refuses a bigger archive (32 MiB). */
-export const APP_MAX_BYTES = 32 * 1024 * 1024;
+/** One saved app's most (a saved item's, synced-shelf.ts). */
+export const APP_MAX_BYTES = ITEM_MAX_BYTES;
 
 /** An `app/<sha256>` entry (sync-0.md §7.1). */
 export type AppEntry = ShelfEntry;
@@ -95,17 +98,12 @@ function appKind(store: Store): ShelfKind<AppEntry> {
     return {
         kind: 'app',
         max: APPS_MAX,
-        maxBytes: APPS_MAX_BYTES,
-        parse(v) {
-            if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
-            const o = v as Record<string, unknown>;
-            const url = typeof o.url === 'string' ? o.url.slice(0, 4096) : '';
-            if (url && !/^aesgcm:\/\//i.test(url)) return null;
+        parse(o) {
             const size = num(o.size);
             if (size > APP_MAX_BYTES) return null;
-            return { name: xdcName(typeof o.name === 'string' ? o.name.slice(0, 240) : ''), size, added: num(o.added), url };
+            return { name: xdcName(typeof o.name === 'string' ? o.name.slice(0, 240) : ''), size, added: num(o.added) };
         },
-        write: (e) => ({ name: e.name, size: e.size, added: e.added, url: e.url }),
+        write: (e) => ({ name: e.name, size: e.size, added: e.added }),
         mime: () => WEBXDC_MIME,
         async describe(acc, blob, entry) {
             const meta = inspected.get(blob) ?? (await inspect(store, acc, blob, entry.name));
@@ -125,7 +123,7 @@ class Apps extends Observable implements AppStore {
     constructor(store: Store, opts: { cache: ShelfCache; transfer: ShelfTransfer }) {
         super();
         this.#store = store;
-        this.#shelf = new SyncedShelf(store, appKind(store), opts);
+        this.#shelf = new SyncedShelf(store, appKind(store), { ...opts, onFull: () => store.ui.toast(t('Storage full'), 5000) });
         this.#shelf.subscribe(() => this.changed());
     }
 
@@ -142,10 +140,14 @@ class Apps extends Observable implements AppStore {
         }));
     }
 
-    async saveFromMessage(acc: string, a: { url: string; name?: string; own?: boolean }): Promise<void> {
+    want(acc: string, id: string): void {
+        this.#shelf.want(acc, id);
+    }
+
+    async saveFromMessage(acc: string, a: { url: string; name?: string }): Promise<void> {
         try {
             const bytes = await this.#store.attachmentBytes(a.url);
-            await this.#add(acc, new Blob([bytes as BlobPart], { type: WEBXDC_MIME }), xdcName(a.name ?? ''), a.own ? a.url : undefined);
+            await this.#add(acc, new Blob([bytes as BlobPart], { type: WEBXDC_MIME }), xdcName(a.name ?? ''));
             this.#store.ui.toast(t('App saved'));
         } catch (err) {
             this.#refused(err);
@@ -163,15 +165,16 @@ class Apps extends Observable implements AppStore {
     }
 
     #refused(err: unknown): void {
-        if (syncFull(err)) this.#store.ui.toast(t('Storage full'), 5000);
+        const line = refusalLine(err, t);
+        if (line) this.#store.ui.toast(line, 5000);
         else this.#store.ui.toast(t('Could not save the app: {why}', { why: errorText(err) }), 5000);
     }
 
-    async #add(acc: string, blob: Blob, file: string, reuse?: string): Promise<void> {
-        if (blob.size > APP_MAX_BYTES) throw new Error(t('This app is too large to open.'));
+    async #add(acc: string, blob: Blob, file: string): Promise<void> {
+        if (blob.size > APP_MAX_BYTES) throw new ShelfTooLarge();
         // libtacky's reader first: what it refuses (no archive, no index.html) is not kept.
         inspected.set(blob, await inspect(this.#store, acc, blob, file));
-        await this.#shelf.save(acc, blob, { name: file }, reuse ? { reuse } : {});
+        await this.#shelf.save(acc, blob, { name: file });
     }
 
     async sendSaved(acc: string, chat: string, id: string): Promise<void> {
@@ -214,6 +217,6 @@ class Apps extends Observable implements AppStore {
 export function apps(store: Store, opts?: { cache?: ShelfCache; transfer?: ShelfTransfer }): AppStore {
     return store.feature(
         'apps',
-        () => new Apps(store, { cache: opts?.cache ?? idbShelfCache() ?? memoryShelfCache(), transfer: opts?.transfer ?? shelfTransfer(store) }),
+        () => new Apps(store, { cache: opts?.cache ?? idbShelfCache() ?? memoryShelfCache(), transfer: opts?.transfer ?? pepTransfer(store) }),
     );
 }
