@@ -118,6 +118,15 @@ Notes from the run:
 - The blackhole proxy took one connection during the run and read nothing
   from it. Which request opened it is not known. No connection reached the
   loopback listener.
+- Each layer was also checked on its own, with local edits that were not
+  committed:
+  - With the CSP replaced by `default-src *`, the blackhole proxy took
+    every attempt (`CONNECT example.org:443`, and GET/POST to the loopback
+    for fetch, XHR, WebSocket, image, stylesheet and beacon). The loopback
+    still saw nothing, so WebKitGTK proxies loopback addresses as well.
+  - With the proxy also gone, the loopback saw six requests and the test
+    failed. The page-side results were the same "error" in every run, so
+    only the listener tells the runs apart.
 - WebKit refused geolocation and notification without emitting
   `permission-request`. The handler that denies every request is still
   installed.
