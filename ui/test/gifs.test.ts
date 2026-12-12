@@ -362,8 +362,11 @@ describe("the Media sheet's GIFs tab on this store", () => {
         menuItems('message', { acc: ACC, chat: { jid: PAVEL } as never, message: webmGif() }, store)
             .find((i) => i.label === 'Save GIF')!
             .run!();
+        // The entry is in the store (sync set tells it at once) before this
+        // device holds the bytes: the cell is drawn "loading" first, and a
+        // tap on that one sends nothing. The tap waits for the cell drawn ready.
         await waitUntil(() => g.list(ACC).length === 1);
-        await el.updateComplete;
+        await waitUntil(() => cells(el)[0]?.dataset.state === 'ready');
         expect(cells(el).map((c) => c.getAttribute('aria-label'))).toEqual(['dog.webm']);
         cells(el)[0]!.click();
         await waitUntil(() => frames('message', 'send_file').length > 0);
