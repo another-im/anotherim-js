@@ -36,7 +36,10 @@ describe('src-tauri/tauri.conf.json', () => {
         expect(tauri('src/app.rs')).toMatch(/WindowEvent::DragDrop\(dragged\) if page_windows::is_page\(window\.label\(\)\) => files::on_drag_drop\(window, dragged\)/);
     });
 
-    it('lets no webview load anything but the app itself', () => {
-        expect(tauri('src/app.rs')).toMatch(/\.on_navigation\(\|webview, url\| \{\s*let ok = crate::navigation::may_load\(url\.as_str\(\)\);/);
+    it('lets no webview load anything but the app itself, and an app window its chrome and its own app alone', () => {
+        const app = tauri('src/app.rs');
+        expect(app).toMatch(
+            /\.on_navigation\(\|webview, url\| \{[^}]*?let ok = if crate::apphost_logic::is_app_label\(webview\.label\(\)\) \{\s*crate::apphost::may_load\(webview\.label\(\), url\.as_str\(\)\)\s*\} else \{\s*crate::navigation::may_load\(url\.as_str\(\)\)\s*\};/,
+        );
     });
 });

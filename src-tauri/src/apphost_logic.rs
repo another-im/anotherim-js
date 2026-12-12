@@ -1184,13 +1184,11 @@ mod tests {
                 }
             }
             assert!(!strings(get(cap, "permissions")).iter().any(|p| p == "allow-apphost-post" || p == "allow-apphost-attach"), "{name}");
-            // A page window hosts attached apps as child webviews: a
-            // capability naming it by window label would reach them too.
-            for g in strings(get(cap, "windows")) {
-                for page in ["main", "main-2"] {
-                    assert!(!glob(&g, page), "{name}: window glob {g} would reach the apps attached in {page}");
-                }
-            }
+            // Every capability by webview label: a window label reaches any
+            // child webview made in that window (an attached app in a page
+            // window would get the page's capability).
+            assert!(get(cap, "windows").is_none(), "{name}: granted by window label; use webviews");
+            assert!(!strings(get(cap, "webviews")).is_empty(), "{name}: names no webview");
         }
         // The page windows open, feed, talk to and close them.
         let (_, default) = caps.iter().find(|(n, _)| n == "default.json").unwrap();

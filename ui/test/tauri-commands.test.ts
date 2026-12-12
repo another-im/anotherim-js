@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -24,8 +24,26 @@ function commands(): string[] {
     return [...m![1]!.matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1]!);
 }
 
-function capability(name: string): { windows: string[]; permissions: Array<string | { identifier: string }> } {
-    return JSON.parse(tauri(`capabilities/${name}.json`)) as { windows: string[]; permissions: Array<string | { identifier: string }> };
+type Capability = { windows?: string[]; webviews?: string[]; remote?: unknown; permissions: Array<string | { identifier: string }> };
+
+function capability(name: string): Capability {
+    return JSON.parse(tauri(`capabilities/${name}.json`)) as Capability;
+}
+
+/** Every capability file, by name. */
+function capabilities(): Map<string, Capability> {
+    const dir = fileURLToPath(new URL('../../src-tauri/capabilities/', import.meta.url));
+    return new Map(
+        readdirSync(dir)
+            .filter((f) => f.endsWith('.json'))
+            .map((f) => [f.replace(/\.json$/, ''), capability(f.replace(/\.json$/, ''))]),
+    );
+}
+
+/** Tauri's label glob: `*` any run of characters. */
+function glob(pattern: string, label: string): boolean {
+    const re = new RegExp('^' + pattern.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
+    return re.test(label);
 }
 
 function allowed(name = 'default'): string[] {
@@ -35,6 +53,43 @@ function allowed(name = 'default'): string[] {
         .filter((p) => p.startsWith('allow-'))
         .map((p) => p.slice('allow-'.length).replaceAll('-', '_'));
 }
+
+describe("the shell's capabilities", () => {
+    it('name webviews, never windows: a window label would reach the child webviews made in that window (an attached app)', () => {
+        const caps = capabilities();
+        expect([...caps.keys()].sort()).toEqual(expect.arrayContaining(['apphost', 'call', 'default', 'xml-console']));
+        for (const [name, cap] of caps) {
+            expect(cap.windows, name).toBeUndefined();
+            expect(cap.webviews?.length, name).toBeGreaterThan(0);
+            expect(cap.remote, name).toBeUndefined();
+        }
+    });
+
+    it('reach an app window (app-*) through apphost.json alone, which grants its two commands and nothing else', () => {
+        const caps = capabilities();
+        expect(caps.get('apphost')!.webviews).toEqual(['app-*']);
+        expect(allowed('apphost').sort()).toEqual(['apphost_attach', 'apphost_post']);
+        expect(caps.get('apphost')!.permissions.map((p) => (typeof p === 'string' ? p : p.identifier)).filter((p) => !p.startsWith('allow-'))).toEqual([]);
+        for (const [name, cap] of caps) {
+            if (name === 'apphost') continue;
+            for (const g of cap.webviews ?? []) {
+                for (const label of ['app-1', 'app-42']) expect(glob(g, label), `${name}: ${g}`).toBe(false);
+            }
+            expect(allowed(name).filter((c) => c === 'apphost_attach' || c === 'apphost_post'), name).toEqual([]);
+        }
+        // The page windows open, feed, place, move, close and forget them.
+        expect(allowed()).toEqual(
+            expect.arrayContaining(['apphost_files', 'apphost_open', 'apphost_send', 'apphost_close', 'apphost_place', 'apphost_detach', 'apphost_reattach', 'apphost_forget', 'apphost_forget_all']),
+        );
+        expect(glob('main-*', 'main-2') && !glob('main-*', 'app-2') && glob('*', 'app-2')).toBe(true);
+    });
+
+    it('keep the XML console smaller than the main window: no backend, no events', () => {
+        expect(capability('xml-console').webviews).toEqual(['xml-console-*']);
+        expect(allowed('xml-console')).not.toContain('tacky_send');
+        expect(capability('xml-console').permissions.some((p) => (typeof p === 'string' ? p : p.identifier).startsWith('core:event'))).toBe(false);
+    });
+});
 
 describe("the shell's commands", () => {
     it('are all in build.rs COMMANDS, the ACL manifest', () => {
@@ -62,8 +117,9 @@ describe("the shell's commands", () => {
     });
 
     it("give a call window its own, smaller capability: the backend and its own commands, nothing of the main window's (delta audit Low 8)", () => {
-        expect(capability('default').windows).not.toContain('call-*');
-        expect(capability('call').windows).toEqual(['call-*']);
+        expect(capability('default').webviews).toEqual(['main', 'main-*']);
+        expect(capability('default').webviews).not.toContain('call-*');
+        expect(capability('call').webviews).toEqual(['call-*']);
         expect(allowed('call').sort()).toEqual(
             [
                 'tacky_send',
