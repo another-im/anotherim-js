@@ -715,3 +715,38 @@ describe("the mock's demo bot (libtacky's rule: web apps only behind a registere
         await backend.stop();
     });
 });
+
+describe('app marks that come late (libtacky re-sends the rows as message <Edited>)', () => {
+    it('redraws the bot\'s buttons with the mark, and without it once the gateway goes, no reload', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const acc = store.state.activeAccount;
+        await backend.request('mock', 'webappsGateway', { linked: 0 });
+        await backend.request('mock', 'webapps', {});
+        await store.openChat(DEMO_BOT);
+        const row = () => store.history.state.messages.find((m) => m.actions?.length);
+        await waitUntil(() => !!row());
+        expect(row()!.actions!.some((a) => a.app)).toBe(false);
+        await import('../src/views/message-row.js');
+        const el = document.createElement('aim-message-row') as HTMLElement & { message: unknown; avatarAcc: string; updateComplete: Promise<unknown> };
+        el.avatarAcc = acc;
+        el.message = row();
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.opens-app')).toBeNull();
+        await backend.request('mock', 'webappsGateway', { linked: 1 });
+        await waitUntil(() => !!row()!.actions!.some((a) => a.app));
+        el.message = row();
+        await el.updateComplete;
+        expect([...el.shadowRoot!.querySelectorAll('.opens-app')].map((b) => b.textContent!.trim())).toEqual(['Open shop', 'Order']);
+        await backend.request('mock', 'webappsGateway', { linked: 0 });
+        await waitUntil(() => !row()!.actions!.some((a) => a.app));
+        el.message = row();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.opens-app')).toBeNull();
+        el.remove();
+        await backend.stop();
+    });
+});

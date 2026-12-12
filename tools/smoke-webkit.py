@@ -15174,6 +15174,21 @@ def webapp_screens(theme):
 
 SCREENS += webapp_screens('night') + webapp_screens('day')
 
+# Marks that come late: libtacky asks a gateway's disco as its domain enters
+# the roster and re-sends the rows as message <Edited> when marks appear or
+# go (`mock webappsGateway {linked}`); the open chat redraws them, no reload.
+WA_BOT_ROW = f"{ROWS}.find((r) => r.message?.content?.body === 'Welcome to the Demo Shop.')"
+SCREENS += [
+    ('webapps late marks', 1100, 720, [
+        "anotherim.backend.request('mock', 'webappsGateway', { linked: 0 })",
+        *WA_SETUP,
+        ('no marks while the gateway is no web app gateway', f"(() => {{ const r = {WA_BOT_ROW}; return !!r && !!r.shadowRoot.querySelector('.quick-action') && !r.shadowRoot.querySelector('.opens-app'); }})()"),
+        "anotherim.backend.request('mock', 'webappsGateway', { linked: 1 })",
+        "",
+        ('the re-sent row is drawn with its marks', f"(() => {{ const r = {WA_BOT_ROW}; return !!r && [...r.shadowRoot.querySelectorAll('.opens-app')].map((b) => b.textContent.trim()).join('|') === 'Open shop|Order'; }})()"),
+    ], '', None, 'night'),
+]
+
 
 def _probe_clean(text, name):
     try:

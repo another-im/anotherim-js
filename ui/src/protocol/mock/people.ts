@@ -141,6 +141,11 @@ export function telegramLinked(ctx: MockContext): boolean {
     return tgState(ctx).linked;
 }
 
+/** Link or unlink the mock's Telegram gateway quietly (a test's or the smoke's stage). */
+export function setTelegramLinked(ctx: MockContext, on: boolean): void {
+    tgState(ctx).linked = on;
+}
+
 function tgState(ctx: MockContext): TgState {
     let s = ctx.state.get('telegram') as TgState | undefined;
     if (!s) {

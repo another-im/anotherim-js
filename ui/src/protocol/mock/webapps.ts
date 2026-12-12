@@ -2,7 +2,7 @@ import type { JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
-import { telegramLinked } from './people.js';
+import { setTelegramLinked, telegramLinked } from './people.js';
 
 /*
  * A gateway bot's web apps as the mock plays them (docs/webapps.md): `mock
@@ -23,7 +23,10 @@ import { telegramLinked } from './people.js';
  * As libtacky has it, a contact's web apps exist only behind a gateway the
  * account is registered with: the bot is a contact of the mock's Telegram
  * gateway, and once that is unlinked its buttons carry no app marks and
- * `webapp_list` / `webapp_open` refuse.
+ * `webapp_list` / `webapp_open` refuse. `mock webappsGateway {linked}`
+ * links or unlinks it and, as libtacky does when a gateway's disco answer
+ * comes late or changes, re-sends the bot's rows as `message <Edited>`
+ * with their marks put on or taken away.
  */
 
 export const DEMO_BOT = 'demoshop_bot@telegram.another.im';
@@ -107,6 +110,32 @@ mockHandler('mock.webapps', (_args, ctx) => {
     (ctx.history[DEMO_BOT] ??= []).push(msg);
     ctx.emit('message', 'New', { acc: ctx.acc, jid: DEMO_BOT, message: msg as unknown as JsonValue });
     return DEMO_BOT;
+});
+
+/** The marks of a Demo Shop row as the gateway's state has them now. */
+function remark(ctx: MockContext, m: Message): Message {
+    const strip = <T extends { app?: boolean; app_ref?: string }>(b: T): T => {
+        const { app: _a, app_ref: _r, ...rest } = b;
+        return rest as T;
+    };
+    const ref = (b: { app_ref?: string }, fallback: string) => b.app_ref || fallback;
+    return {
+        ...m,
+        ...(m.actions ? { actions: m.actions.map((a) => (a.id === 'shop' ? { ...strip(a), ...appMark(ctx, ref(a, 'ref-inline-shop')) } : a)) } : {}),
+        ...(m.responses ? { responses: m.responses.map((r) => (r.value === 'Order' ? { ...strip(r), ...appMark(ctx, ref(r, 'ref-keyboard-order')) } : r)) } : {}),
+    };
+}
+
+mockHandler('mock.webappsGateway', (args, ctx) => {
+    setTelegramLinked(ctx, !!args.linked);
+    const rows = ctx.history[DEMO_BOT] ?? [];
+    for (let i = 0; i < rows.length; i++) {
+        const m = rows[i]!;
+        if (m.is_outgoing || (!m.actions?.length && !m.responses?.length)) continue;
+        rows[i] = remark(ctx, m);
+        ctx.emit('message', 'Edited', { acc: ctx.acc, jid: DEMO_BOT, message: rows[i] as unknown as JsonValue });
+    }
+    return null;
 });
 
 /** What the mock was asked so far (`mock webappsSeen`). */
