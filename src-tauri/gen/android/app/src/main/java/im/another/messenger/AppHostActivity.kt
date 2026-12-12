@@ -82,6 +82,8 @@ class AppHostActivity : ComponentActivity() {
 
     val wv = WebView(this)
     web = wv
+    // A gateway's web app: its contact's own profile, before anything loads.
+    if (e.kind == "web") AppHosts.useProfile(wv, e.instance)
     val s = wv.settings
     s.javaScriptEnabled = true
     s.domStorageEnabled = true

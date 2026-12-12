@@ -288,6 +288,12 @@ object AppHosts {
           if (windows.values.none { w -> w.instance == instance }) android.webkit.WebStorage.getInstance().deleteOrigin(it)
         }
       }
+      // And every web app's profile not open.
+      if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) {
+        androidx.webkit.ProfileStore.getInstance().allProfileNames.filter { isWebAppProfile(it) }.forEach { name ->
+          if (windows.values.none { w -> profileName(w.instance) == name }) deleteProfile(name)
+        }
+      }
     }
   }
 
@@ -297,7 +303,48 @@ object AppHosts {
     return o.startsWith("https://") && o.endsWith(".xdc.localhost") && validInstance(o.removePrefix("https://").removeSuffix(".xdc.localhost"))
   }
 
-  private fun deleteStorage(instance: String) = onMain { android.webkit.WebStorage.getInstance().deleteOrigin(instanceOrigin(instance)) }
+  private fun deleteStorage(instance: String) = onMain {
+    android.webkit.WebStorage.getInstance().deleteOrigin(instanceOrigin(instance))
+    deleteProfile(profileName(instance))
+  }
+
+  // -- a gateway's web app: a WebView profile per account and contact ---------
+
+  /** The WebView profile of a web app's instance (state/webapps.ts: one per account and contact). Pure. */
+  fun profileName(instance: String) = "webapp-$instance"
+
+  /** Whether a profile name is a web app's. Pure. */
+  fun isWebAppProfile(name: String) = name.startsWith("webapp-") && validInstance(name.removePrefix("webapp-"))
+
+  /**
+   * A web app's WebView gets its contact's own profile (cookies, storage,
+   * cache), shared with no other contact, no xdc app and not the main
+   * WebView. Where the WebView has no profiles (MULTI_PROFILE, WebView 123+)
+   * it keeps the default one: its pages are still apart from the others by
+   * their origins alone. Called before the WebView loads anything.
+   */
+  fun useProfile(wv: android.webkit.WebView, instance: String) {
+    if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) {
+      Log.w(TAG, "this WebView has no profiles: a web app's storage is its origin's in the default one")
+      return
+    }
+    val name = profileName(instance)
+    androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(name)
+    androidx.webkit.WebViewCompat.setProfile(wv, name)
+  }
+
+  private fun deleteProfile(name: String) {
+    if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)) return
+    try {
+      val store = androidx.webkit.ProfileStore.getInstance()
+      if (store.getProfile(name) != null) store.deleteProfile(name)
+    } catch (x: IllegalStateException) {
+      // Still held by a WebView not yet gone: its data stays till the next forgetting.
+      Log.w(TAG, "a web app's profile is still in use, not deleted: ${x.message}")
+    } catch (x: IllegalArgumentException) {
+      Log.w(TAG, "a web app's profile was not deleted: ${x.message}")
+    }
+  }
 
   private fun onMain(f: () -> Unit) {
     try {

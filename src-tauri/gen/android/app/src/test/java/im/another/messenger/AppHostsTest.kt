@@ -96,4 +96,13 @@ class AppHostsTest {
     assertTrue(AppHostActivity.mayLoad(w, Uri.parse("https://example.org/"), false))
     assertFalse(AppHostActivity.mayLoad(w, Uri.parse("http://example.org/"), false))
   }
+
+  @Test
+  fun webAppProfilesAreNamedByInstance() {
+    val i = "0123456789abcdef0123456789abcdef"
+    assertEquals("webapp-$i", AppHosts.profileName(i))
+    assertTrue(AppHosts.isWebAppProfile(AppHosts.profileName(i)))
+    assertFalse(AppHosts.isWebAppProfile("Default"))
+    assertFalse(AppHosts.isWebAppProfile("webapp-x"))
+  }
 }
