@@ -124,6 +124,36 @@ export function offersLookup(g: Pick<Gateway, 'features' | 'show'> & { kind?: st
     return (translates(g) && g.show !== 'offline') || translatesLocally(g);
 }
 
+/** XEP-0055 jabber:iq:search: a gateway that answers a search (a Telegram username). */
+export const SEARCH_NS = 'jabber:iq:search';
+
+/** The service answers XEP-0055 searches. */
+export function searchable(s: Pick<Service, 'features'>): boolean {
+    return (s.features ?? []).includes(SEARCH_NS);
+}
+
+/**
+ * The node of the ad-hoc command that links an account to a gateway, for
+ * one that does not register (jabber:iq:register, the standard way): the
+ * fallback only.
+ */
+export const LINK_NODE = 'register';
+/** The node of the command that unlinks it, likewise. */
+export const UNLINK_NODE = 'unregister';
+
+/**
+ * The account has to link itself to this gateway before it reaches anyone
+ * there. One that registers (XEP-0077) says so itself: not registered
+ * (XEP-0100 4.2's <registered/> missing). Until it has said, or for one
+ * reached through its commands only, by its presence: offline to us with
+ * commands -- tackygram sends unavailable until a Telegram account is
+ * linked, and a plain available presence once it is.
+ */
+export function needsLink(g: Pick<Gateway, 'features' | 'show' | 'commands' | 'kind'> & Partial<Pick<Gateway, 'registers' | 'registered'>>): boolean {
+    if (g.registers && g.registered !== undefined) return !g.registered;
+    return (g.commands || !!g.registers) && g.show === 'offline' && (translates(g) || searchable(g) || g.kind === 'telegram');
+}
+
 /** The gateway's icon: the network's, or a plain arrow out for one we do not know. */
 export function gatewayIcon(kind: string): 'telegram' | 'matrix' | 'sip' | 'openInNew' {
     return kind === 'telegram' || kind === 'matrix' || kind === 'sip' ? kind : 'openInNew';
@@ -131,12 +161,12 @@ export function gatewayIcon(kind: string): 'telegram' | 'matrix' | 'sip' | 'open
 
 /**
  * The gateways the account's domain lists, and what each one's presence
- * says, for everything that needs to recognise one: the Find people rows,
+ * says, for everything that needs to recognise one: Add contact's rows,
  * the contact requests card (a gateway's knock is not a stranger's), the
  * contact details of a peer behind one.
  *
  * Fed by `search <Services>` (tacky discovers per session) and by whoever
- * asks `search services` (PeopleSearch hands its answer over); `ensure` asks
+ * asks `search services` (Add contact hands its answer over); `ensure` asks
  * once for an account nothing has told it about. Each gateway's presence is
  * read with `presence get` and re-read on `presence <Changed>`.
  */

@@ -319,8 +319,7 @@ export function actionLabel(action: string): string {
  * nothing is executed. Resolves with the completed stage's notes; rejects
  * with the service's words on an error, a cancel, or a completed stage
  * whose note is an error. A command that will not end in `maxSteps` stages
- * is cancelled. For a command that is a setting, as the people directory's
- * `list` and `unlist` are (state/directory-listing.ts).
+ * is cancelled. For a command that is a setting.
  */
 export async function runCommand(
     backend: Backend,

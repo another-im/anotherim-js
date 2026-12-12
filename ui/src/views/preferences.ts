@@ -79,8 +79,6 @@ import { historySync } from '../state/history-sync.js';
 import { deliveryOf } from '../state/delivery.js';
 import { historyRows } from './account-fields.js';
 import { lockLine } from '../state/device-lock.js';
-import { directoryListing } from '../state/directory-listing.js';
-import { directories } from '../state/people.js';
 import { domainOf } from '../protocol/jid.js';
 import { trustedSenders } from '../state/trusted-senders.js';
 import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-only.js';
@@ -855,7 +853,6 @@ export class AimPreferences extends LitElement {
             accountsState(this.store).subscribe(bump),
             historySync(this.store).subscribe(bump),
             deliveryOf(this.store).subscribe(bump),
-            directories(this.store).subscribe(bump),
             // Data and storage's trusted senders, read late and changed on other devices.
             trustedSenders(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
@@ -964,7 +961,6 @@ export class AimPreferences extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         for (const off of this.#off.splice(0)) off();
-        this.#watched.clear();
         this.#cssFlush();
     }
 
@@ -2533,33 +2529,6 @@ export class AimPreferences extends LitElement {
         setTimeout(() => row.classList.remove('landed'), 1500);
     }
 
-    /** The accounts whose directory listing this sheet listens to. */
-    #watched = new Set<string>();
-
-    /** "Listed in the people directory", the profile's switch, here for the account picked. */
-    #listedRow(acc: string) {
-        if (!this.#watched.has(acc)) {
-            this.#watched.add(acc);
-            this.#off.push(directoryListing(this.store, acc).subscribe(() => this.rev++));
-        }
-        const dirs = directories(this.store);
-        dirs.ensure(acc);
-        const has = dirs.has(acc);
-        const d = directoryListing(this.store, acc);
-        const domain = acc.slice(acc.indexOf('@') + 1);
-        return toggleRow({
-            title: t('Listed in the people directory'),
-            subtitle:
-                has === false
-                    ? t('{domain} has no people directory.', { domain })
-                    : t('People on {domain} can find you by name, phone number or personal code.', { domain }),
-            checked: has !== false && d.listing.listed,
-            disabled: d.busy || has !== true,
-            cls: 'listed',
-            onChange: (on) => void d.setListed(on),
-        });
-    }
-
     /** Whether an account's own page is open under Accounts; not for an account removed meanwhile. */
     #accountOpen(): boolean {
         return this.sub === 'account' && accountsState(this.store).listed(this.store.state.accounts).includes(this.pageAcc);
@@ -2782,7 +2751,6 @@ export class AimPreferences extends LitElement {
             card({ title: t('Profile and server'), cls: 'history' }, [
                 acc ? actionRow({ title: t('Blocked contacts'), cls: 'peracc-blocked', onClick: () => this.store.ui.open('blocked-contacts', { acc }) }) : nothing,
                 acc ? actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc }) }) : nothing,
-                acc && !found ? this.#listedRow(acc) : nothing,
                 found || !acc
                     ? this.#serverHistoryRow()
                     : (() => {

@@ -6,7 +6,6 @@ import type { RosterItem } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { bookmarks, type RoomBookmark } from '../src/state/bookmarks.js';
 import { chatActions } from '../src/state/chat-actions.js';
-import { directories } from '../src/state/people.js';
 import '../src/views/contacts-sheet.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
 import { flush } from './fake-transport.js';
@@ -59,13 +58,12 @@ describe('the Contacts window\'s account (the user, 2026-10-31: "looking just gr
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Contacts');
     });
 
-    it("has the compact selector in its header, and the account picked is the one listed, its rooms and directory asked for, the ways in opened on it", async () => {
+    it("has the compact selector in its header, and the account picked is the one listed, its rooms asked for, the ways in opened on it", async () => {
         const { store, el, root, names, select, rosterGet } = await window_([ACC, BOB]);
         expect(root.querySelector('aim-account-select')!.getAttribute('slot')).toBe('header');
         expect((await select())!.querySelector('.name')!.textContent).toBe('ann');
         expect(names()).toEqual(['Mira']);
         const marks = vi.spyOn(bookmarks(store), 'refresh');
-        const dirs = vi.spyOn(directories(store), 'ensure');
         const menu = vi.spyOn(store.ui, 'menu').mockImplementation(() => {});
         (await select())!.click();
         const items = menu.mock.calls.at(-1)![0].items as Array<{ label: string; checked?: boolean; run: () => void }>;
@@ -78,7 +76,6 @@ describe('the Contacts window\'s account (the user, 2026-10-31: "looking just gr
         expect(el.acc).toBe(BOB);
         expect(rosterGet).toHaveBeenLastCalledWith(BOB);
         expect(marks).toHaveBeenCalledWith(BOB);
-        expect(dirs).toHaveBeenCalledWith(BOB);
         expect((await select())!.querySelector('.name')!.textContent).toBe('bob');
         expect(names()).toEqual(['Igor', 'Olga']);
         const open = vi.spyOn(store.ui, 'open');

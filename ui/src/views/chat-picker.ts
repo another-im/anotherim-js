@@ -116,8 +116,7 @@ const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward'
  * adds a first row "Start a chat with …" carrying the resolver's verdict --
  * the old address form's whole behaviour (a roster item, for XMPP or behind a
  * gateway, with the "Add to my contacts" tick). There is no per-network mode: finding someone behind a
- * gateway is the gateway's own search (Find people, XEP-0055 on the
- * gateway), and an address typed here is whatever the server resolves it
+ * gateway is Add contact's, and an address typed here is whatever the server resolves it
  * to -- except a Matrix ID where the domain lists a Matrix gateway, which the
  * resolver translates itself, at once ("@alice:matrix.org on Matrix via
  * matrix.another.im"; a `#room:server` alias is joined as a room, and the

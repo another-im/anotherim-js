@@ -7,7 +7,7 @@ import { identifyShown, once, vetContact } from './identify.js';
 
 /*
  * Adding someone with a name they chose: a carried
- * nick, a published one, a directory listing's or an xmpp: link's name is
+ * nick, a published one or an xmpp: link's name is
  * never copied into the roster unasked -- once there it is the user's own
  * name for them and stands alone, address gone (state/stranger-name.ts).
  * A small dialog asks first: the name in a field, prefilled and editable,

@@ -33,10 +33,8 @@ import { profileStyles } from '../state/profile-styles.js';
 import { accentTokens } from '../state/accent.js';
 import { currentTheme } from '../state/theme.js';
 import { covers } from '../state/covers.js';
-import { directoryListing } from '../state/directory-listing.js';
 import { profileVisibility, visibilityNote, visibilityOptions, type Visibility } from '../state/profile-visibility.js';
 import { hasProfile, jobLine, localTime, mailHref, minutesAhead, orgLine, placeLine, telHref, vcardProfiles, webHref, zoneName, type Profile } from '../state/vcard-profiles.js';
-import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
@@ -588,12 +586,8 @@ export class AimContactInfo extends LitElement {
             this.#off.push(
                 s.subscribe(bump),
                 s.onSaved(() => (this.editing = null)),
-                directoryListing(this.store, this.acc).subscribe(bump),
-                // Whether there is a directory to be listed in.
-                directories(this.store).subscribe(bump),
                 profileVisibility(this.store, this.acc).subscribe(bump),
             );
-            directories(this.store).ensure(this.acc);
             void profileVisibility(this.store, this.acc).read();
             s.refresh();
             // Where we are signed in is aim-own-sessions' (own-sessions.ts), which reads it itself.
@@ -910,7 +904,7 @@ export class AimContactInfo extends LitElement {
         return html`${this.#head(name, { text: line, tone })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
-                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#listingRows()}</div>
+                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()}</div>
             </section>
             <aim-own-sessions .store=${this.store} acc=${acc}></aim-own-sessions>
             ${this.#ownProfileCard(name)}
@@ -966,58 +960,6 @@ export class AimContactInfo extends LitElement {
         })}
         ${note ? noteRow(note, { cls: 'profile-access' }) : nothing}
         ${vis.error ? noteRow(vis.error, { cls: 'visibility-error', error: true }) : nothing}`;
-    }
-
-    /**
-     * Under our name: a phone number and a personal code, both optional, and
-     * "Listed in the people directory", off by default, which publishes the
-     * three to the server's directory (state/directory-listing.ts). The
-     * switch moves when the directory has answered. Where the server has no
-     * directory there are no fields and the switch is off and greyed with
-     * the reason; while that is not known yet, greyed alone.
-     */
-    #listingRows() {
-        const d = directoryListing(this.store, this.acc);
-        const l = d.listing;
-        const domain = this.acc.slice(this.acc.indexOf('@') + 1);
-        const has = directories(this.store).has(this.acc);
-        if (has === false) {
-            return toggleRow({
-                title: t('Listed in the people directory'),
-                subtitle: t('{domain} has no people directory.', { domain }),
-                checked: false,
-                disabled: true,
-                cls: 'listed',
-                onChange: () => undefined,
-            });
-        }
-        const field = (id: 'phone' | 'code', caption: string, inputmode: string) =>
-            this.#fact(
-                html`<input
-                    id=${`listing-${id}`}
-                    type="text"
-                    inputmode=${inputmode}
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-label=${caption}
-                    placeholder=${t('Optional')}
-                    ?disabled=${d.busy}
-                    .value=${l[id]}
-                    @change=${(e: Event) => void d.setField(id, (e.target as HTMLInputElement).value)}
-                />`,
-                caption,
-                `listing-field listing-${id}`,
-            );
-        return html`${field('phone', t('Phone number'), 'tel')} ${field('code', t('Personal code'), 'numeric')}
-        ${toggleRow({
-            title: t('Listed in the people directory'),
-            subtitle: t('People on {domain} can find you by name, phone number or personal code.', { domain }),
-            checked: l.listed,
-            disabled: d.busy || has !== true,
-            cls: 'listed',
-            onChange: (on) => void d.setListed(on),
-        })}
-        ${d.error ? noteRow(d.error, { cls: 'listing-error', error: true }) : nothing}`;
     }
 
     /** Someone in a room: what the occupant list knows, and a private message. */

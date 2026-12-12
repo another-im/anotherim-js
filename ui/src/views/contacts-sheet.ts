@@ -9,7 +9,6 @@ import { onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { ChatSelection } from '../state/chat-selection.js';
-import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
 import { statusText } from '../state/one-status.js';
 import { registerDialog } from './sheets/registry.js';
@@ -25,7 +24,6 @@ import { rename, remove } from './contact-edits.js';
 import { sheetBack } from './sheet.js';
 import './account-select.js';
 import './add-contact-sheet.js';
-import './find-people-sheet.js';
 import { shownJid } from '../protocol/jid.js';
 import { byShownName, groupNames, matchesQuery } from '../state/order.js';
 
@@ -125,11 +123,8 @@ interface Pick {
  * be refused, in one line over the list.
  *
  * The bar along the bottom has the ways in on its left in both modes, Add
- * contact… (add-contact-sheet.ts, where a Telegram @username is added too)
- * and Find people… (greyed where the server has no people directory --
- * state/people.ts `directories` -- or while that is not known yet; the
- * reason is its hover text and a tap says it in a toast), and on its right
- * Select. Select
+ * contact… (add-contact-sheet.ts, where a Telegram @username is added
+ * too), and on its right Select. Select
  * starts a selection: the rows get the chat picker's round check, a tap on a
  * row ticks it, each section's heading says how many of its rows are ticked
  * and has a check of its own on its right that ticks (or, all ticked,
@@ -146,7 +141,7 @@ interface Pick {
  *
  * Bookmarks, the account menu's own entry, is this sheet with
  * `only` set to `rooms`: headed Bookmarks, the search and Rooms alone, and
- * on the bar Add bookmark… in place of Add contact… and Find people….
+ * on the bar Add bookmark… in place of Add contact….
  */
 @customElement('aim-contacts-sheet')
 export class AimContactsSheet extends LitElement {
@@ -184,7 +179,7 @@ export class AimContactsSheet extends LitElement {
                 gap: 6px;
             }
 
-            .action[data-action='find-people'] {
+            .action[data-action='add-contact'] {
                 margin-right: auto;
             }
 
@@ -385,14 +380,12 @@ export class AimContactsSheet extends LitElement {
         this.#front = this.store.state.activeAccount;
         const bump = () => this.rev++;
         const marks = bookmarks(this.store);
-        const dirs = directories(this.store);
         this.#off = [
             this.store.subscribe(() => {
                 bump();
                 this.#follow();
             }),
             marks.subscribe(bump),
-            dirs.subscribe(bump),
             // The badges or the dots switched: what the rows' pictures wear.
             networkBadges(this.store).subscribe(bump),
             onStatusDots(this.store, bump),
@@ -400,7 +393,6 @@ export class AimContactsSheet extends LitElement {
         ];
         if (this.sheetId) this.#off.push(this.store.ui.onBack(this.sheetId, () => this.back()));
         void marks.refresh(this.acc);
-        dirs.ensure(this.acc);
         void this.#read();
         if (!this.pages.length && this.start.length) this.pages = this.start.map((p) => this.#page(p));
     }
@@ -462,7 +454,6 @@ export class AimContactsSheet extends LitElement {
         this.error = '';
         this.roster = acc === this.store.state.activeAccount ? this.store.state.roster : [];
         void bookmarks(this.store).refresh(acc);
-        directories(this.store).ensure(acc);
         void this.#read();
     }
 
@@ -612,19 +603,7 @@ export class AimContactsSheet extends LitElement {
         if (this.only === 'rooms') {
             return [{ id: 'add-bookmark', label: t('Add bookmark…'), icon: 'add', run: () => this.push({ kind: 'bookmark', jid: '' }) }];
         }
-        const directory = directories(this.store).has(acc);
-        return [
-            { id: 'add-contact', label: t('Add contact…'), icon: 'personAdd', run: open('add-contact') },
-            {
-                id: 'find-people',
-                label: t('Find people'),
-                icon: 'search',
-                run: open('find-people'),
-                // Greyed while it is not known yet either.
-                disabled: directory !== true,
-                note: directoryNote(directory),
-            },
-        ];
+        return [{ id: 'add-contact', label: t('Add contact…'), icon: 'personAdd', run: open('add-contact') }];
     }
 
     /*

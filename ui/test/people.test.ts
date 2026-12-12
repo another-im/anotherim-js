@@ -4,7 +4,6 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import { AdhocCommand, actionLabel, conditionOf } from '../src/state/adhoc.js';
 import { displayForm, formComplete, formValues, type WireForm } from '../src/state/forms.js';
 import { AddressResolver, atName, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
-import { PeopleFinder, fits, nameField, prefixOf } from '../src/state/people.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/command-sheet.js';
 import type { AimDataForm } from '../src/views/data-form.js';
@@ -139,102 +138,12 @@ describe('forms', () => {
     });
 });
 
-describe('PeopleFinder', () => {
-    async function setup() {
-        const { transport, backend } = await fakeBackend();
-        const store = new Store(backend);
-        const people = new PeopleFinder(store, ACC);
-        return { transport, store, people };
-    }
-
-    it('lists the services and takes the people directory from them, no gateway', async () => {
-        const { transport, people } = await setup();
-        // Opened by the user: the domain is walked again, for a gateway that came up since login (#5).
-        people.refreshServices();
-        expect(transport.sent).toEqual([['search', 'services', { acc: ACC, refresh: 1 }, expect.any(Number)]]);
-        transport.answer('search', 'services', [SERVICES[1], GATEWAYS[2], GATEWAYS[1], GATEWAYS[0]] as never);
-        await flush();
-        // The directory alone: the gateways are Add contact's and Service discovery's.
-        expect(people.directories.map((d) => d.jid)).toEqual(['vjud.x']);
-        expect(people.state.servicesKnown).toBe(true);
-        // Nothing is asked of a directory before a search.
-        expect(transport.calls('search', 'form')).toHaveLength(0);
-    });
-
-    it('hears search <Services> for its account, and re-reads on connect', async () => {
-        const { transport, store, people } = await setup();
-        // The connected hooks run from the store's own wiring.
-        void store.begin();
-        transport.event('search', 'Services', { acc: 'other@x', services: SERVICES as never });
-        expect(people.state.servicesKnown).toBe(false);
-        transport.event('search', 'Services', { acc: ACC, services: [] });
-        expect(people.state.servicesKnown).toBe(true);
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        // On connect tacky walks by itself: the cached list is asked for, not another walk.
-        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
-        people.dispose();
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(transport.calls('search', 'services')).toHaveLength(1);
-    });
-
-    it('searches ejabberd\'s vjud the old way: the text in its name field with a star, the form asked once, each hit named', async () => {
-        const { transport, people } = await setup();
-        transport.event('search', 'Services', { acc: ACC, services: SERVICES as never });
-        people.search('  Ka ');
-        expect(people.state.query).toBe('Ka');
-        expect(people.state).toMatchObject({ busy: true, hits: [], error: '' });
-        transport.answer('search', 'form', SEARCH_FORM as never);
-        await flush();
-        expect(transport.calls('search', 'submit')[0]![0]).toEqual({
-            acc: ACC,
-            service: 'vjud.x',
-            form: SEARCH_FORM as unknown as JsonValue,
-            values: { fn: 'Ka*', tags: ['a'] },
-        });
-        transport.answer('search', 'submit', {
-            reported: [],
-            rows: [
-                { jid: 'a@x', fields: { fn: 'Kadri Tamm', nick: 'k' } },
-                { jid: 'b@x', fields: { first: 'Mirjam', last: 'Kask' } },
-                { jid: 'c@x', fields: {} },
-            ],
-        });
-        await flush();
-        expect(people.state.hits.map((r) => [r.jid, r.name])).toEqual([
-            ['a@x', 'Kadri Tamm'],
-            ['b@x', 'Mirjam Kask'],
-            ['c@x', ''],
-        ]);
-        // Again: the form is not asked twice.
-        people.search('Mi');
-        await flush();
-        expect(transport.calls('search', 'form')).toHaveLength(1);
-        transport.fail('search', 'submit', 'The directory did not answer');
-        await flush();
-        expect(people.state).toMatchObject({ busy: false, hits: [], error: 'The directory did not answer' });
-    });
-
-    it('asks a gateway only what fits it, and picks the form\'s name field', () => {
-        const tg = { kind: 'telegram' };
-        expect(['@alice_example', 'alice_example', '100200300'].map((x) => fits(tg, x))).toEqual([true, true, true]);
-        expect(['Kadri Tamm', 'alice@x', '@alice:matrix.org', '@a'].map((x) => fits(tg, x))).toEqual([false, false, false, false]);
-        expect(['+372 5550 0001', 'alice'].map((x) => fits({ kind: 'sip' }, x))).toEqual([true, false]);
-        expect(['@alice:matrix.org', 'alice'].map((x) => fits({ kind: 'matrix' }, x))).toEqual([true, false]);
-        expect(['someone', 'alice@x'].map((x) => fits({ kind: 'irc' }, x))).toEqual([true, false]);
-        expect(nameField(SEARCH_FORM)).toBe('fn');
-        expect(nameField({ fields: [{ var: 'username', type: 'text-single' }] })).toBe('username');
-        expect(nameField({ fields: [{ var: 'x', type: 'boolean' }, { var: 'q', type: 'text-single' }] })).toBe('q');
-        expect(nameField(null)).toBe('');
-        // The home directory matches the start of a name: a star after it, unless typed, or an address or an @username.
-        expect(['Ka', 'Ka*', 'kadri@x', '@alice_example'].map(prefixOf)).toEqual(['Ka*', 'Ka*', 'kadri@x', '@alice_example']);
-    });
-});
-
 describe('gateways', () => {
     it('classifies by identities, falls back to category and type, and reads each gateway\'s presence', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const people = new PeopleFinder(store, ACC);
+        // Hears search <Services> from now on.
+        gateways(store);
         transport.event('search', 'Services', { acc: ACC, services: [SERVICES[0], ...GATEWAYS] as never });
         expect(gateways(store).list(ACC).map((g) => [g.jid, g.kind, g.name, g.commands])).toEqual([
             ['tg.x', 'telegram', 'Telegram', true],
@@ -258,7 +167,6 @@ describe('gateways', () => {
         expect(gateways(store).ofPeer(ACC, 'alice%matrix.org@matrix.x')).toBeUndefined();
         transport.event('search', 'Services', { acc: ACC, services: GATEWAYS as never });
         expect(gateways(store).ofPeer(ACC, 'alice%matrix.org@matrix.x')!.kind).toBe('matrix');
-        people.dispose();
     });
 
     it('resolves a bare JID locally and asks tacky about everything else, debounced', async () => {

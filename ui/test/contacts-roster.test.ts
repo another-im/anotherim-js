@@ -134,7 +134,7 @@ describe('the roster in the Contacts window', () => {
     it("Groups… ticks a contact into a group with the whole list, the menu staying up; New group… there is the one way to a new group", async () => {
         const { el, store, root, heads, contactMenu, pick, calls, menu, pushed } = await mounted();
         // No New group… of its own in the bar: the ways in, then Select.
-        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Add contact…', 'Find people', 'Select']);
+        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Add contact…', 'Select']);
         await contactMenu('bob@tg.another.im');
         pick('Groups');
         expect(menu().title).toBe('Groups');

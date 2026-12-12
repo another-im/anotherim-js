@@ -23,6 +23,8 @@ import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { dialogLayout } from './sheet.js';
+import { switchStyles } from './settings-rows.js';
+import { currentTheme, onThemeChange, setNightMode } from '../state/theme.js';
 import './avatar.js';
 import './column-divider.js';
 
@@ -65,6 +67,7 @@ export class AimDrawer extends LitElement {
         badgeStyles,
         presenceDotStyles,
         presenceWords,
+        switchStyles,
         css`
             :host {
                 position: fixed;
@@ -329,6 +332,11 @@ export class AimDrawer extends LitElement {
                 display: inline-flex;
             }
 
+            /* Night mode: its switch at the row's end (settings-rows.ts's). */
+            .row.night .switch {
+                margin-inline-start: auto;
+            }
+
             .row .label {
                 flex: 1;
                 min-width: 0;
@@ -507,6 +515,7 @@ export class AimDrawer extends LitElement {
         const s = this.store;
         this.#off = [
             s.subscribe(again),
+            onThemeChange(again),
             s.ui.subscribe(() => {
                 if (this.menuFor && !s.ui.state.menu) this.menuFor = '';
             }),
@@ -613,7 +622,7 @@ export class AimDrawer extends LitElement {
                 ${group ? this.#groupHead(group) : acc ? this.#head(acc) : nothing}
                 ${this.accountsOpen || !acc ? this.#accounts(group ? this.picked : acc, group, pick) : nothing}
                 <ul class="items">
-                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))}
+                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))} ${this.#night()}
                 </ul>
                 ${this.#foot()}
             </nav>
@@ -768,6 +777,20 @@ export class AimDrawer extends LitElement {
             <li>
                 <button class="row ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>${menuItemBody(it, 20)}</button>
             </li>`;
+    }
+
+    /**
+     * Night mode, Telegram's: the theme of this window alone, kept on this
+     * device (state/theme.ts `setNightMode`); the drawer stays open.
+     */
+    #night() {
+        const on = currentTheme() === 'night';
+        return html`<li>
+            <button class="row night" role="switch" aria-checked=${on ? 'true' : 'false'} @click=${() => setNightMode(!on)}>
+                <span class="icon-slot">${icon('moon', 20)}</span><span class="label">${t('Night mode')}</span>
+                <span class="switch" aria-hidden="true" aria-checked=${on ? 'true' : 'false'}></span>
+            </button>
+        </li>`;
     }
 
     /** The app's and libtacky's versions with their commits; a press opens Settings, whose list ends with them. */

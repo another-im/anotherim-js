@@ -8,13 +8,13 @@ import {
     localResolution,
     matrixId,
     matrixResolution,
+    needsLink,
     networkName,
     resolutionOf,
     translates,
     translatesLocally,
     type Gateway,
 } from './gateways.js';
-import { needsLink } from './people.js';
 import { reason } from './reason.js';
 import { Stateful } from './observable.js';
 import { identifyAddress, isRoom, notAContact, unanswered } from './identify.js';

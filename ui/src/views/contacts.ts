@@ -8,7 +8,6 @@ import { addContactChecked } from '../state/identify.js';
 import { isPm } from '../state/muc-pm.js';
 import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
-import { directories, directoryNote } from '../state/people.js';
 import { contribute } from './menus.js';
 import { rename, remove } from './contact-edits.js';
 import { muteEntry } from './quiet-actions.js';
@@ -16,7 +15,6 @@ import { exitEntry, joinEntry, removeEntry, rowKind, selectEntry, workspaceEntry
 import './chat-picker.js';
 import './invite-sheet.js';
 import './contact-info.js';
-import './find-people-sheet.js';
 import './command-sheet.js';
 import './room-follow-actions.js';
 import './chat-groups.js';
@@ -185,24 +183,10 @@ contribute('chat-row', 510, ({ acc, chat }, store) => [removeEntry(acc, chat, st
  */
 // The pencil's menu: New chat first (chat-list.ts).
 // Join room... sits before these, from rooms.ts.
-// Find people greyed out, with the reason under it, where the server has no
-// people directory, and while that is not known yet.
 contribute('compose', 120, (_ctx, store) => {
     const acc = store.state.activeAccount;
     const open = (kind: string) => () => store.ui.open(kind, { acc });
-    const dirs = directories(store);
-    dirs.ensure(acc);
-    const has = dirs.has(acc);
-    return [
-        {
-            label: t('Find people'),
-            icon: 'search',
-            disabled: !acc || has !== true,
-            subtitle: acc ? directoryNote(has) : undefined,
-            run: open('find-people'),
-        },
-        { label: t('Invite a contact…'), icon: 'qrCode', disabled: !acc, run: open('invite') },
-    ];
+    return [{ label: t('Invite a contact…'), icon: 'qrCode', disabled: !acc, run: open('invite') }];
 });
 
 /*

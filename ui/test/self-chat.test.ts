@@ -105,7 +105,7 @@ describe('the pencil\'s menu', () => {
     it('has no entry for the chat with oneself any more', async () => {
         const { store } = await seeded();
         const labels = menuItems('compose', {}, store).map((i) => i.label);
-        expect(labels).toEqual(['Join room…', 'Find people', 'Invite a contact…']);
+        expect(labels).toEqual(['Join room…', 'Invite a contact…']);
     });
 });
 
