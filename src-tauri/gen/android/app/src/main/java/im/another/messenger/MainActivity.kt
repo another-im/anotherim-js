@@ -19,6 +19,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -246,18 +247,35 @@ class MainActivity : TauriActivity() {
 
   private val padGuard get() = KeyboardTouchpad.guard
 
-  /** A physical key is typing (KeyboardTouchpad.key); the key goes on as before. */
+  /**
+   * A physical key is typing (KeyboardTouchpad.key); an Alt or Shift
+   * pressed alone before it counts as held (StickyMeta), else the key goes
+   * on as before.
+   */
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-    if (event.action == KeyEvent.ACTION_DOWN) {
-      val virtual = event.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD || event.device?.isVirtual != false
-      padGuard.key(event.source, virtual, event.keyCode)
+    val virtual = event.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD || event.device?.isVirtual != false
+    if (event.action == KeyEvent.ACTION_DOWN) padGuard.key(event.source, virtual, event.keyCode)
+    val physical = !virtual && event.source and InputDevice.SOURCE_KEYBOARD == InputDevice.SOURCE_KEYBOARD
+    val meta = StickyMeta.keys.key(event.action, event.keyCode, event.repeatCount, event.metaState, physical) { code, m ->
+      event.keyCharacterMap?.get(code, m) ?: 0
     }
-    return super.dispatchKeyEvent(event)
+    if (meta == event.metaState) return super.dispatchKeyEvent(event)
+    return super.dispatchKeyEvent(
+      KeyEvent(event.downTime, event.eventTime, event.action, event.keyCode, event.repeatCount, meta, event.deviceId, event.scanCode, event.flags, event.source)
+    )
+  }
+
+  /** The window's focus gone: a one-time Alt or Shift is not for wherever typing goes on. */
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (!hasFocus) StickyMeta.keys.clear()
   }
 
   /** Touches: the keyboard's pad dropped while typing (KeyboardTouchpad), the screen's always through. */
-  override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
-    when (padGuard.motion(ev.actionMasked, ev.source, ev.deviceId, ev.buttonState)) {
+  override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    // A tap (another field, a button): a one-time Alt or Shift was not for it.
+    if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.source and InputDevice.SOURCE_TOUCHSCREEN == InputDevice.SOURCE_TOUCHSCREEN) StickyMeta.keys.clear()
+    return when (padGuard.motion(ev.actionMasked, ev.source, ev.deviceId, ev.buttonState)) {
       KeyboardTouchpad.Verdict.PASS -> super.dispatchTouchEvent(ev)
       KeyboardTouchpad.Verdict.DROP -> true
       KeyboardTouchpad.Verdict.CANCEL -> {
@@ -268,6 +286,7 @@ class MainActivity : TauriActivity() {
         true
       }
     }
+  }
 
   /** Scrolls and hovers (a touchpad's, a mouse's): as touches. */
   override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
