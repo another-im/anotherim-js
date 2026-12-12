@@ -33,7 +33,7 @@ import { sharedStyles } from './shared-styles.js';
  * never go. Once a QR link verifies two own devices for each other, the
  * own devices blind trust stops covering -- undecided ones, which no
  * longer receive encrypted messages -- are counted: the window shows them
- * ("Your devices", `<aim-own-review>`), with Trust and Verify, so the bar
+ * ("Your devices", `<aim-own-review>`), with Verify, so the bar
  * can be cleared there (`state/own-review.ts`).
  *
  * A Matrix chat (state/matrix.ts) has Matrix's devices in place of the

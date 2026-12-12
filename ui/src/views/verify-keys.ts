@@ -74,11 +74,13 @@ function cleanHex(hex: string): string {
 /**
  * Apply a scanned code to a contact's devices: every device whose key the
  * code names is set trusted. Returns how many were, or -1 when the code is
- * somebody else's (a wrong JID), so the caller can say so.
+ * somebody else's (a wrong JID), so the caller can say so. Never our own
+ * devices: they are verified in the verify window (device-verify.ts),
+ * whose Scan takes their code; libtacky refuses a trust for them.
  */
 export function verifyScanned(d: OmemoDevices, contactJid: string, text: string): number {
     const parsed = parseOmemoQr(text);
-    if (!parsed) return 0;
+    if (!parsed || d.isOwn) return 0;
     if (parsed.jid !== contactJid.split('/')[0]!.toLowerCase()) return -1;
     let n = 0;
     for (const row of d.rows) {

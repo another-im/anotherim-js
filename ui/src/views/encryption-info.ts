@@ -921,13 +921,15 @@ export class AimEncryptionInfo extends LitElement {
                                             ${m.guest ? html`<span class="guest-mark">${t('Guest')}</span>` : nothing}
                                             ${this.#memberName(m.jid) !== shownJid(m.jid) ? html`<span class="member-jid">${shownJid(m.jid)}</span>` : nothing}
                                         </h4>
-                                        <button
-                                            class="tool verify"
-                                            title=${t('Verify keys with a QR code')}
-                                            @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: m.jid })}
-                                        >
-                                            ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
-                                        </button>
+                                        ${m.jid === this.acc
+                                            ? nothing
+                                            : html`<button
+                                                  class="tool verify"
+                                                  title=${t('Verify keys with a QR code')}
+                                                  @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: m.jid })}
+                                              >
+                                                  ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
+                                              </button>`}
                                     </div>
                                     <p class="caption key-counts">${t('Keys: {keys}, trusted: {trusted}', { keys: m.keys, trusted: m.trusted })}</p>
                                     ${m.attention ? html`<p class="caption member-attention" role="status">${memberAttention(m)}</p>` : nothing}

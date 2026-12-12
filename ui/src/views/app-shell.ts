@@ -71,6 +71,7 @@ import './guest.js';
 import { workspaces } from '../state/workspaces.js';
 import './workspace-rail.js';
 import './scrollbars.js';
+import { openEncryptionInfo } from './encryption-info.js';
 
 /**
  * The window, laid out as Telegram for macOS: the
@@ -429,7 +430,7 @@ export class AimAppShell extends LitElement {
     /**
      * Right after a QR link verified this device: blind trust no longer
      * covers the account's other devices, so any left undecided stops
-     * receiving encrypted messages. Said once, with Trust and Verify
+     * receiving encrypted messages. Said once, with Verify
      * (`own-review`), when the account's list, read again, names one.
      */
     async #reviewOwnDevices(acc: string) {
@@ -854,7 +855,10 @@ export class AimAppShell extends LitElement {
             this.#deepLink = null;
             const on = this.store.state.activeAccount;
             void this.#askDeepLink(link).then((yes) => {
-                if (yes && on) this.store.ui.open('verify-keys', { acc: on, jid: link.jid, code: link.uri });
+                if (!yes || !on) return;
+                // Our own devices are verified in the verify window: the account's devices, each with Verify.
+                if (link.jid.split('/')[0]!.toLowerCase() === on.toLowerCase()) openEncryptionInfo(this.store, on, on);
+                else this.store.ui.open('verify-keys', { acc: on, jid: link.jid, code: link.uri });
             });
             return;
         }

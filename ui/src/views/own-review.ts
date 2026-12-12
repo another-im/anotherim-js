@@ -14,9 +14,9 @@ import './sheet.js';
 /**
  * The account's own devices that no longer receive encrypted messages
  * (`state/own-review.ts`), each with Verify (the device verification window,
- * device-verify.ts) and
- * Trust: in Encryption information, and the `own-review` sheet after a QR
- * link. Draws nothing when none is left.
+ * device-verify.ts), the one way an own device becomes trusted: in
+ * Encryption information, and the `own-review` sheet after a QR link.
+ * Draws nothing when none is left.
  */
 @customElement('aim-own-review')
 export class AimOwnReview extends LitElement {
@@ -104,28 +104,22 @@ export class AimOwnReview extends LitElement {
     override render() {
         const rows = this.devices;
         if (!rows.length) return nothing;
-        const own = omemoDevices(this.store, this.acc, this.acc);
         return html`<ul>
             ${rows.map(
                 (d) => html`<li class="own-device" data-device=${d.device}>
                     <p class="why">
                         ${icon('triangleAlert', 16)}
                         <span
-                            >${t('Your device {name} is not verified and gets no encrypted messages. Verify or trust it.', {
+                            >${t('Your device {name} is not verified and gets no encrypted messages.', {
                                 name: d.label || String(d.device),
                             })}</span
                         >
                     </p>
                     <p class="fp">${fingerprintGroups(d.fingerprint).join(' ')}</p>
                     <div class="buttons">
-                        <button
-                            type="button"
-                            class="btn btn--quiet verify"
-                            @click=${() => void ownVerify(this.store).start(this.acc, d.device)}
-                        >
+                        <button type="button" class="btn verify" @click=${() => void ownVerify(this.store).start(this.acc, d.device)}>
                             ${t('Verify')}
                         </button>
-                        <button type="button" class="btn trust" @click=${() => own.setTrust(d.device, 'trusted')}>${t('Trust')}</button>
                     </div>
                 </li>`,
             )}

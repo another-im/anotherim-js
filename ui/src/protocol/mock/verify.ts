@@ -14,6 +14,13 @@ import { OWN_DEVICE, OWN_FINGERPRINT, listFor } from './omemo.js';
  * - `scan` takes the device's own code (`omemo-sid-771001=<its key>`):
  *   done at once; another verification's code is BAD_URI, a code with
  *   another key KEY_MISMATCH;
+ * - a device whose key changed (`compromised`, or a `new_fingerprint`
+ *   waiting) is named by `undecided` too, and `start` pins its new key
+ *   first (undecided, as libtacky's AcceptKey leaves it) and runs over it;
+ * - `mock ownNewDevice` has the Qt device ask as a new device of ours
+ *   (`omemo <NewDevice>`, the new-device prompt), `mock ownKeyChanged`
+ *   gives it a new key (compromised while undecided, the change waiting
+ *   beside a trust otherwise);
  * - `mock verifyUndecided` says the device came online undecided
  *   (<Undecided>), `mock verifyRequest` has it start a verification of
  *   this one (a responder's window), `mock verifyPeerCancel` has it cancel
@@ -104,9 +111,14 @@ function find(ctx: MockContext, sid: unknown): Session {
     return s;
 }
 
+/** Whether `verify undecided` names a row: undecided, or its key changed (since 1.3.11). */
+function wantsVerify(r: { trust?: string; new_fingerprint?: string }): boolean {
+    return r.trust === 'undecided' || r.trust === 'compromised' || !!r.new_fingerprint;
+}
+
 mockHandler('verify.undecided', (_args, ctx) =>
     listFor(ctx, ctx.acc)
-        .filter((r) => r.device !== OWN_DEVICE && r.active && r.trust === 'undecided' && !!r.fingerprint)
+        .filter((r) => r.device !== OWN_DEVICE && r.active && wantsVerify(r) && !!r.fingerprint)
         .map((r) => ({ ...r, online: r.device === PEER })) as unknown as JsonValue,
 );
 
@@ -114,7 +126,15 @@ mockHandler('verify.start', (args, ctx) => {
     const device = Number(args.device);
     const row = ownRow(ctx, device);
     if (!row || !row.fingerprint) throw new Error('{VERIFY NO_DEVICE} not a device of this account');
-    if (row.trust === 'compromised') throw new Error('{VERIFY KEY_CHANGED} the key changed');
+    if (row.trust === 'compromised' || row.new_fingerprint) {
+        // Pressing Verify is the user's word that the new key is to be looked at: pinned, undecided.
+        if (row.new_fingerprint) row.fingerprint = row.new_fingerprint;
+        row.new_fingerprint = '';
+        row.trust = row.trust === 'untrusted' ? 'untrusted' : 'undecided';
+        row.verified = false;
+        const rows = listFor(ctx, ctx.acc);
+        ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    }
     const running = [...sessions(ctx).values()].find((s) => s.device === device && live(s));
     if (running) return { ...running };
     const s = make(ctx, device, 'initiator');
@@ -170,6 +190,32 @@ mockHandler('verify.sessions', (_args, ctx) => [...sessions(ctx).values()].filte
 mockHandler('mock.verifyUndecided', (_args, ctx) => {
     const row = ownRow(ctx, PEER);
     ctx.emit('verify', 'Undecided', { acc: ctx.acc, devices: row ? ([{ ...row, online: true }] as unknown as JsonValue) : [] });
+    return null;
+});
+
+mockHandler('mock.ownNewDevice', (_args, ctx) => {
+    const row = ownRow(ctx, PEER);
+    if (row) {
+        ctx.emit('omemo', 'NewDevice', {
+            acc: ctx.acc,
+            jid: ctx.acc,
+            device: PEER,
+            fingerprint: row.fingerprint ?? '',
+            profiles: (row.profiles ?? ['v2']) as unknown as JsonValue,
+            own: true,
+        });
+    }
+    return null;
+});
+
+mockHandler('mock.ownKeyChanged', (args, ctx) => {
+    const row = ownRow(ctx, Number(args.device) || PEER);
+    if (!row) return null;
+    row.new_fingerprint = '05' + 'c4'.repeat(32);
+    if (row.trust === 'undecided') row.trust = 'compromised';
+    const rows = listFor(ctx, ctx.acc);
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    ctx.emit('verify', 'Undecided', { acc: ctx.acc, devices: [{ ...row, online: row.device === PEER }] as unknown as JsonValue });
     return null;
 });
 

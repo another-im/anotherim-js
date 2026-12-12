@@ -28,7 +28,9 @@ onStoreOpen((store) => void newDevicePrompts(store));
  * ("A new device signed in to your account") --, its key in the groups the
  * Encryption information and Verify keys pages show keys in, the versions it
  * speaks, and three answers: Trust (the user compared the key), Blind trust
- * (trusted without that) and Decline. Closing the sheet puts the question
+ * (trusted without that) and Decline. A device of our own has two: Verify
+ * (the verify window, device-verify.ts: our own devices are trusted
+ * through it alone) and Decline. Closing the sheet puts the question
  * away until the next start. One device at a time, the next one after.
  */
 @customElement('aim-new-device-prompt')
@@ -133,15 +135,17 @@ export class AimNewDevicePrompt extends LitElement {
                       ${versions.map((v) => html`<span class="version">${v}</span>`)}
                   </div>`
                 : nothing}
-            <p class="note">${t('Blind trust encrypts to the device without marking its key as verified.')}</p>
+            ${d.own ? nothing : html`<p class="note">${t('Blind trust encrypts to the device without marking its key as verified.')}</p>`}
             ${more > 0 ? html`<p class="note more">${tn('{n} more device waiting', '{n} more devices waiting', more)}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--danger decline" @click=${() => p.decline()}>
                 ${t('Decline')}
             </button>
-            <button slot="actions" type="button" class="btn btn--quiet blind" @click=${() => p.blindTrust()}>
-                ${t('Blind trust')}
-            </button>
-            <button slot="actions" type="button" class="btn trust" @click=${() => p.trust()}>${t('Trust')}</button>
+            ${d.own
+                ? html`<button slot="actions" type="button" class="btn verify" @click=${() => p.verify()}>${t('Verify')}</button>`
+                : html`<button slot="actions" type="button" class="btn btn--quiet blind" @click=${() => p.blindTrust()}>
+                          ${t('Blind trust')}
+                      </button>
+                      <button slot="actions" type="button" class="btn trust" @click=${() => p.trust()}>${t('Trust')}</button>`}
         </aim-sheet>`;
     }
 }

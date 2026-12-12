@@ -493,4 +493,17 @@ describe('a deep link that would act for the user', () => {
         });
         await backend.stop();
     });
+
+    // The owner, 2026-12-12: our own devices are trusted through the verify window alone, never by a scanned key list.
+    it("opens our own devices, each with Verify, for a link with our own account's keys, not the key sheet", async () => {
+        const { backend, store } = await boot(`#xmpp:${ACCOUNT}?omemo-sid-771001=05aa11`);
+        const dialog = await question(store);
+        const opened = vi.spyOn(store.ui, 'open');
+        const shown = vi.spyOn(store.ui, 'show');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(shown).toHaveBeenCalled());
+        expect(shown).toHaveBeenCalledWith('encryption-info', { acc: ACCOUNT, jid: ACCOUNT });
+        expect(opened.mock.calls.some(([kind]) => kind === 'verify-keys')).toBe(false);
+        await backend.stop();
+    });
 });

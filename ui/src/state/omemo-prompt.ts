@@ -3,6 +3,7 @@ import type { Store } from './store.js';
 import { PromptQueue } from './prompt-queue.js';
 import { Observable } from './observable.js';
 import { wireBool } from '../protocol/coerce.js';
+import { ownVerify } from './own-verify.js';
 
 /*
  * The new-device prompt (libtacky's `omemo <NewDevice>`, Contract C of the
@@ -18,6 +19,11 @@ import { wireBool } from '../protocol/coerce.js';
  *   blind trust  `omemo trust -state trusted -blind 1`: trusted, not verified
  *   decline      `omemo trust -state untrusted`
  *   later        nothing is sent; the next start asks again
+ *
+ * A device of our own account is trusted only through the verify window
+ * (libtacky refuses `omemo trust -state trusted` for it, {OMEMO
+ * OWN_VERIFY}): its question offers Verify (`verify start` and the
+ * window, state/own-verify.ts) and Decline alone.
  *
  * The questions come once the messages are open: nothing reaches here
  * while the storage gate stands (the store is in `call`, with no OMEMO).
@@ -103,14 +109,26 @@ export class NewDevicePrompts extends Observable {
         return this.#queue.waiting;
     }
 
-    /** Trust the device shown: the user checked its key. */
+    /** Trust the device shown: the user checked its key. Not for a device of our own (`verify`). */
     trust(): void {
         this.#answer('trusted', false);
     }
 
-    /** Trust the device shown without verifying it. */
+    /** Trust the device shown without verifying it. Not for a device of our own (`verify`). */
     blindTrust(): void {
         this.#answer('trusted', true);
+    }
+
+    /**
+     * Verify the device of our own shown: the verify window over it (`verify
+     * start`); the question goes, the device staying undecided until the
+     * window ends done (the reminder keeps it meanwhile).
+     */
+    verify(): void {
+        const d = this.pending;
+        if (!d || !d.own) return;
+        this.#drop((q) => q === d);
+        void ownVerify(this.#store).start(d.acc, d.device);
     }
 
     /** Refuse the device shown: nothing is encrypted to it. */
@@ -127,6 +145,7 @@ export class NewDevicePrompts extends Observable {
     #answer(state: 'trusted' | 'untrusted', blind: boolean): void {
         const d = this.pending;
         if (!d) return;
+        if (state === 'trusted' && d.own) return;
         this.#store.api.omemoTrust(d.acc, d.jid, d.device, state, blind);
         this.#drop((q) => q === d);
     }

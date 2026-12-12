@@ -188,7 +188,7 @@ describe('<aim-own-sessions>', () => {
         el.remove();
     });
 
-    it('shows a session its OMEMO device key and trust, this device its own key alone, a session no device answers to nothing', async () => {
+    it('shows a session its OMEMO device key and trust with Verify and Decline, this device its own key alone, a session no device answers to nothing', async () => {
         const { transport, store, q, qa, el, redraw } = await mounted();
         const OWN = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
         const PHONE = '05b7e41c9d20a6f3385c71e0d94a2b6f1e8c03d75a9f4b2c6e1d8a0f37b5c9e2';
@@ -234,20 +234,23 @@ describe('<aim-own-sessions>', () => {
         peek.click();
         await redraw();
         expect(phone!.querySelector('aim-fingerprint')).toBeNull();
-        // The trust menu is the Encryption window's: Verified goes out as `omemo trust`.
+        // The trust menu is the Encryption window's own-device one: Verify (the verify window) and Decline,
+        // never a trust (our own devices are trusted through the verify window alone).
         const specs: Array<{ items: MenuItem[]; title?: string | undefined }> = [];
         store.ui.menu = (spec) => void specs.push({ items: spec.items.filter((i): i is MenuItem => !!i), title: spec.title });
         trust.click();
         expect(specs.at(-1)!.title).toBe('Pixel 8 #771003');
         expect(specs.at(-1)!.items.map((i) => [i.label, !!i.checked])).toEqual([
-            ['Verified', false],
-            ['Accepted', true],
-            ['Not trusted', false],
+            ['Verify', false],
+            ['Decline', false],
         ]);
         transport.sent = [];
         specs.at(-1)!.items[0]!.run!();
-        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: ACC, device: 771003, state: 'trusted' }]);
-        // The new list lands: the row follows.
+        expect(transport.calls('verify', 'start').map(([a]) => a)).toEqual([{ acc: ACC, device: 771003 }]);
+        expect(transport.calls('omemo', 'trust')).toEqual([]);
+        specs.at(-1)!.items[1]!.run!();
+        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: ACC, device: 771003, state: 'untrusted' }]);
+        // The verification ends: the new list lands, the row follows.
         transport.event('omemo', 'TrustList', {
             acc: ACC,
             jid: ACC,

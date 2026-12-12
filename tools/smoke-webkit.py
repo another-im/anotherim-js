@@ -1003,6 +1003,32 @@ def own_verify_screens():
             ('both keys in their groups, inside the card', f"(() => {{ const c = {card}.getBoundingClientRect(); const f = [...{win}.querySelectorAll('.keys aim-fingerprint')]; return f.length === 2 && f.every((x) => {{ const r = x.getBoundingClientRect(); return r.height > 0 && r.left >= c.left - 0.5 && r.right <= c.right + 0.5; }}); }})()"),
             ('This device and Other device', f"[...{win}.querySelectorAll('.keys h3')].map((h) => h.textContent.trim()).join('|') === 'This device|Other device'"),
         ]))
+    # The new-device prompt for a device of our own: Verify and Decline
+    # alone (our own devices are trusted through the verify window alone);
+    # Verify opens the window. The round's screenshots (own-new-device).
+    nd = f"{SHELL}.querySelector('aim-new-device-prompt').shadowRoot"
+    nd_card = f"{nd}.querySelector('aim-sheet').shadowRoot.querySelector('.card')"
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'own new device{kind}', w, 720, [
+            "anotherim.backend.notify('mock', 'ownNewDevice', {})",
+            ('the prompt says a device of ours signed in', f"{nd}.querySelector('aim-sheet')?.getAttribute('heading').includes('A new device signed in to your account')"),
+            ('Decline and Verify, no Trust and no Blind trust', f"!!{nd}.querySelector('button.decline') && !!{nd}.querySelector('button.verify') && !{nd}.querySelector('button.trust, button.blind')"),
+            ('the buttons say so', f"[...{nd}.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Decline|Verify'"),
+            ('no line on blind trust', f"!{nd}.textContent.includes('Blind trust')"),
+            ('the card inside the window', f"(() => {{ const c = {nd_card}.getBoundingClientRect(); return c.width > 0 && c.left >= 0 && c.right <= innerWidth + 0.5 && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        ]))
+    out.append(('own new device verify', 1100, 720, [
+        "anotherim.backend.notify('mock', 'ownNewDevice', {})",
+        f"{nd}.querySelector('button.verify').click()",
+        ('the prompt goes, the verify window with the emoji comes', f"!{nd}.querySelector('aim-sheet') && {emoji_in}"),
+    ]))
+    # The notice after a link verified our phone: the Qt device left out,
+    # with Verify alone (no Trust).
+    out.append(('own review', 1100, 720, [
+        ("void (async () => { const acc = 'ann@another.im'; const s = await anotherim.backend.request('verify', 'start', { acc, device: 771003 }); "
+         "await anotherim.backend.request('verify', 'confirm', { acc, sid: s.sid }); anotherim.store.ui.open('own-review', { acc }); })()"),
+        ('the Qt device with Verify alone', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-own-review')?.shadowRoot; return !!r && r.querySelectorAll('li.own-device').length === 1 && !!r.querySelector('button.verify') && !r.querySelector('button.trust'); }})()"),
+    ]))
     out.append(('own verify responder', 1100, 720, [
         "anotherim.backend.notify('mock', 'verifyRequest', {})",
         ('the other device started one: the window opens by itself with the emoji', emoji_in),
@@ -4605,7 +4631,10 @@ SCREENS = [
     # Our own keys while no other device of ours is Verified (the mock's
     # other one is undecided): the line that the sync needs one Verified,
     # on screen under the blind
-    # trust switch; gone once that device is marked Verified from its menu.
+    # trust switch; gone once that device is verified from its menu, whose
+    # items are Verify and Decline alone (our own devices are trusted
+    # through the verify window alone, the owner's ruling of 2026-12-12):
+    # the window, compared by hand (the phone speaks no verify/0), They match.
     *[(f'own keys sync hint{suffix}', w, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         "",
@@ -4613,8 +4642,14 @@ SCREENS = [
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{TRUST}.querySelector('.device .controls button.trust').click()",
         "",
+        ('its menu: Verify and Decline, nothing that trusts', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Verify|Decline'"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
-        "",
+        ('the verify window, at its QR code', f"!!{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.tabs button.tab-fingerprint')"),
+        f"{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.tabs button.tab-fingerprint').click()",
+        ('the fingerprints, They match', f"!!{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.match')"),
+        f"{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.match').click()",
+        ('done', f"!!{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.lead.done')"),
+        f"{SHELL}.querySelector('aim-device-verify').shadowRoot.querySelector('.finish').click()",
         ('gone once the other device is Verified', f"!{TRUST}.querySelector('.sync-hint') && !!{TRUST}.querySelector('.device .controls button.trust.verified')"),
     ]) for suffix, w in (('', 1100), (' phone', 360))],
     # -- unified dialogs (0.7.x): every modal kind at a desktop and a phone width
@@ -7666,8 +7701,8 @@ SCREENS += shield_screens('night') + shield_screens('day')
 # one) and Pavel seven more with his verified key only trusted now, so blind
 # trust sends to his undecided ones too -- eight. The shield's line counts
 # them, and its menu says theirs and ours apart in one line, with Review
-# devices…, Trust Pavel's new devices, Trust my new devices and Encryption
-# information…, and no device by name. Then the Encryption information window
+# devices…, Trust Pavel's new devices and Encryption information… (ours are
+# trusted through the verify window alone), and no device by name. Then the Encryption information window
 # on our own account: each device by its last activity, the live ones first,
 # and Remove unused devices…, whose sheet ticks the ten silent a week or more
 # or not seen yet though listed that long (one listed yesterday is left out).
@@ -7693,7 +7728,8 @@ def own_shield_screens(theme):
             f"{OWN_SHIELD}.click()",
             ('the line counts the devices', f"{OWN_SHIELD}.getAttribute('aria-label') === '22 devices · Undecided (OMEMO 2)'"),
             ('the menu says theirs and ours apart in one line', f"{OVERLAYS}.querySelector('.menu-title span').textContent === 'Sent to 8 devices of Pavel and 14 of yours that nobody has decided about'"),
-            ('four items, no device by name', f"{MENU_LABELS}.join('|') === 'Review devices…|Trust Pavel\\'s new devices|Trust my new devices|Encryption information'"),
+            # Ours are trusted through the verify window alone (the owner, 2026-12-12): no Trust my new devices.
+            ('three items, no device by name, nothing trusting ours', f"{MENU_LABELS}.join('|') === 'Review devices…|Trust Pavel\\'s new devices|Encryption information'"),
             ('the menu fits the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()"),
         ], '', None, theme))
         out.append((f'own devices by activity{kind} {theme}', w, 720, [

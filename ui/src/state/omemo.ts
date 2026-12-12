@@ -82,6 +82,19 @@ export function profileNames(profiles: readonly string[]): string[] {
 }
 
 /**
+ * Whether a row is a device of the account itself (`jid` the account): a row
+ * of our own list, or of a room's list that names us. Such a device is
+ * trusted only through the verify window (libtacky's `verify`, the owner's
+ * ruling of 2026-12-12): `omemo trust -state trusted`, blind or not, and
+ * `omemo accept_identity` refuse it ({OMEMO OWN_VERIFY}), so no control
+ * here offers them for it; Verify (`ownVerify(store).start`) and Decline
+ * (`untrusted`) do.
+ */
+export function ownDeviceRow(acc: string, listJid: string, row: Pick<OmemoDevice, 'jid'>): boolean {
+    return acc !== '' && (row.jid || listJid) === acc;
+}
+
+/**
  * Whether a row's trust can be changed from here (`OmemoDevicesModel::Device::settable`):
  * not a compromised one, and not one whose key has not arrived. A device on a
  * list whose bundle never came (an OMEMO 2 device never met) shows no
@@ -178,6 +191,11 @@ export class OmemoDevices extends Observable {
     /** The account's own devices, rather than a contact's. */
     get isOwn(): boolean {
         return this.jid !== '' && this.jid === this.acc;
+    }
+
+    /** Whether a row of this list is a device of the account itself (`ownDeviceRow`). */
+    ownRow(row: Pick<OmemoDevice, 'jid'>): boolean {
+        return ownDeviceRow(this.acc, this.jid, row);
     }
 
     /** The rows to draw; for the account itself, without this device. */
@@ -289,6 +307,8 @@ export class OmemoDevices extends Observable {
         if (!this.acc || !this.jid || !CHOICES.includes(state)) return;
         const row = this.#all.find((d) => d.device === device);
         if (row && !settable(row)) return;
+        // Our own devices are trusted by the verify window alone.
+        if (state === 'trusted' && (this.isOwn || (row && this.ownRow(row)))) return;
         if (blind && state === 'trusted') this.#store.api.omemoTrust(this.acc, this.jid, device, state, true);
         else this.#store.api.omemoTrust(this.acc, this.jid, device, state);
     }
@@ -331,20 +351,22 @@ export class OmemoDevices extends Observable {
         if (!this.acc || !this.jid || !CHOICES.includes(state)) return;
         const row = this.byFingerprint(fingerprint);
         if (!row || !settable(row)) return;
+        if (state === 'trusted' && this.ownRow(row)) return;
         this.#store.api.omemoTrust(this.acc, row.jid || this.jid, row.device, state);
     }
 
     /**
      * Trust the keys named without verifying them (`omemo trust -blind 1`,
-     * as the new-device prompt's Trust does): the shield menu's "Trust my
-     * new devices" and "Trust {contact}'s new devices". A key the list does
-     * not hold, or one that cannot be set, is skipped.
+     * as the new-device prompt's Trust does): the shield menu's "Trust
+     * {contact}'s new devices". A key the list does not hold, one that
+     * cannot be set, and a device of our own (trusted through the verify
+     * window alone) are skipped.
      */
     trustUnchecked(fingerprints: readonly string[]): void {
         if (!this.acc || !this.jid) return;
         for (const fp of fingerprints) {
             const row = this.byFingerprint(fp);
-            if (!row || !settable(row)) continue;
+            if (!row || !settable(row) || this.ownRow(row)) continue;
             this.#store.api.omemoTrust(this.acc, row.jid || this.jid, row.device, 'trusted', true);
         }
     }
@@ -357,7 +379,8 @@ export class OmemoDevices extends Observable {
      * if it was refused), and the new list arrives as `<TrustList>`.
      */
     async acceptKey(device: number, fingerprint: string): Promise<void> {
-        if (!this.acc || !this.jid || !device || !fingerprint) return;
+        // Our own device's new key is looked at in the verify window (libtacky re-pins it at `verify start`).
+        if (!this.acc || !this.jid || !device || !fingerprint || this.isOwn) return;
         await this.#store.api.omemoAcceptIdentity(this.acc, this.jid, device, fingerprint);
     }
 

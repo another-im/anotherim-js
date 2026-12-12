@@ -33,6 +33,7 @@ import { reason } from '../state/reason.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { changedOnly, chatTrust, matrixShieldFill, matrixShieldLabel, matrixShieldTrust, outgoingTrust, senderDevice, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
+import { ownVerify } from '../state/own-verify.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
@@ -5702,7 +5703,9 @@ export class AimChatView extends LitElement {
      * A message's shield, right-clicked or held (message-row.ts): the trust
      * menu of the key that sealed it. A key trusted without
      * checking, or undecided, is offered Trust this key and Refuse this
-     * key (`omemo trust`, on the member that holds it in a room); any other
+     * key (`omemo trust`, on the member that holds it in a room) -- a key of
+     * a device of our own Verify (the verify window, the one way our own
+     * devices become trusted) in place of Trust; any other
      * -- verified, refused, compromised, or a key the list does not hold --
      * only says how it stands. Encryption information under them either way.
      */
@@ -5721,7 +5724,9 @@ export class AimChatView extends LitElement {
         const items: MenuItem[] = [];
         if (keys && open && e.detail.trustable) {
             items.push(
-                { label: t('Trust this key'), icon: 'shieldCheck', run: () => keys.trustKey(fingerprint, 'trusted') },
+                row && keys.ownRow(row)
+                    ? { label: t('Verify'), icon: 'shieldCheck', run: () => void ownVerify(store).start(this.acc, row.device) }
+                    : { label: t('Trust this key'), icon: 'shieldCheck', run: () => keys.trustKey(fingerprint, 'trusted') },
                 { label: t('Refuse this key'), icon: 'shieldCross', danger: true, run: () => keys.trustKey(fingerprint, 'untrusted') },
             );
         }
@@ -5733,13 +5738,14 @@ export class AimChatView extends LitElement {
      * Our own row's shield menu: its line, and when devices it went to are
      * ones nobody decided about, the way to settle them here. Up to
      * NAMED_WEAK of them get a Trust item each by name (on the list that
-     * holds it: the chat's, or ours for a device of our own). More -- an
+     * holds it: the chat's), a device of our own a Verify item (the verify
+     * window: our own devices are trusted through it alone). More -- an
      * account that kept every reinstall's device -- get one line that counts
      * them, theirs and ours apart, and Review devices… (the Encryption
      * information window at the first undecided one: the chat's, or ours
-     * when only ours are), Trust {contact}'s new devices and Trust my new
-     * devices, each only when that side has any, trusting without
-     * verifying. Encryption information under them for the rest.
+     * when only ours are) and Trust {contact}'s new devices when they have
+     * any, trusting without verifying; ours are left to Review devices….
+     * Encryption information under them for the rest.
      */
     #ownShieldMenu(key: MsgKey, title: string, subtitle: string | undefined, x: number, y: number) {
         const store = this.store;
@@ -5748,7 +5754,6 @@ export class AimChatView extends LitElement {
         const m = this.messages.find((r) => keyOf(r) === key && r.is_outgoing);
         const send = m ? this.#ownSend(chat, m) : null;
         const keys = this.#keys(chat);
-        const own = omemoDevices(store, this.acc, this.acc);
         const weak = send?.weak ?? [];
         const items: MenuItem[] = [];
         if (weak.length > NAMED_WEAK) {
@@ -5762,17 +5767,17 @@ export class AimChatView extends LitElement {
                     run: () => keys.trustUnchecked(theirs.map((d) => d.fingerprint)),
                 });
             }
-            if (mine.length) {
-                items.push({ label: t('Trust my new devices'), icon: 'shieldCheck', run: () => own.trustUnchecked(mine.map((d) => d.fingerprint)) });
-            }
             items.push({ label: t('Encryption information'), icon: 'info', separator: true, run: () => this.#openEncryption() });
             store.ui.menu({ x, y, title, subtitle: this.#weakSummary(chat, theirs, mine), items });
             return;
         }
         for (const w of weak) {
-            const list = w.mine ? own : keys;
-            if (!list) continue;
-            items.push({ label: t('Trust {device}', { device: this.#deviceName(w.device, w.mine) }), icon: 'shieldCheck', run: () => list.trustKey(w.device.fingerprint, 'trusted') });
+            if (w.mine) {
+                items.push({ label: t('Verify {device}', { device: this.#deviceName(w.device, true) }), icon: 'shieldCheck', run: () => void ownVerify(store).start(this.acc, w.device.device) });
+                continue;
+            }
+            if (!keys) continue;
+            items.push({ label: t('Trust {device}', { device: this.#deviceName(w.device, false) }), icon: 'shieldCheck', run: () => keys.trustKey(w.device.fingerprint, 'trusted') });
         }
         items.push({ label: t('Encryption information'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
         store.ui.menu({ x, y, title, subtitle: subtitle || undefined, items });

@@ -26,6 +26,7 @@ import { resetKeyboard, watchKeyboard } from '../src/views/soft-keyboard.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
 import { chatTrust, outgoingTrust } from '../src/views/shield.js';
 import type { OmemoDevice } from '../src/state/omemo.js';
+import { ownVerify } from '../src/state/own-verify.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import { AimMessageRow, failReasonText } from '../src/views/message-row.js';
@@ -2582,7 +2583,8 @@ describe('the header\'s encryption button', () => {
     });
 
     // The user, 2026-10-25: "mine shield is with warning... all theirs device trusted. all my devices are trusted".
-    it('settles our own row\'s "!" from its menu, which names the device, and draws a key the user trusted as the check', async () => {
+    // The owner, 2026-12-12: our own devices are trusted through the verify window alone, so the item is Verify.
+    it('settles our own row\'s "!" from its menu by verifying the device it names, and draws a key trusted unchecked as the check', async () => {
         const { store, rowOf, frames, done } = await page();
         const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && m.omemo_profiles?.includes('v2'))!;
         await settle();
@@ -2597,25 +2599,29 @@ describe('the header\'s encryption button', () => {
         button().click();
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('another.im (Qt) (you) · Undecided (OMEMO 2)');
-        const trust = menu.items.find((i) => i.label === 'Trust another.im (Qt) (you)')!;
-        expect(trust).toBeTruthy();
+        expect(menu.items.some((i) => i.label.startsWith('Trust'))).toBe(false);
+        const verify = menu.items.find((i) => i.label === 'Verify another.im (Qt) (you)')!;
+        expect(verify).toBeTruthy();
         expect(menu.items.at(-1)!.label).toBe('Encryption information');
-        trust.run();
-        expect(frames('omemo', 'trust').at(-1)).toMatchObject({ acc: ACC, jid: ACC, device: 771001 });
-        // Our phone, Accepted in the mock, verified too (as My profile's sessions would).
-        store.api.omemoTrust(ACC, ACC, 771003, 'trusted');
-        // Every device it went to is verified now: Pavel's phone, our Qt and our phone.
-        expect(await look()).toEqual(['verified', 'Their devices · Verified (OMEMO 2)']);
+        verify.run();
+        expect(frames('verify', 'start').at(-1)).toMatchObject({ acc: ACC, device: 771001 });
+        expect(frames('omemo', 'trust')).toEqual([]);
+        // The window's emoji, They match, and the other device's match: the Qt one verified.
+        const v = ownVerify(store);
+        await vi.waitFor(() => expect(v.window?.sid && v.session(v.window.sid)?.state).toBe('ready'), WAIT);
+        v.confirm();
+        await vi.waitFor(() => expect(v.session(v.window!.sid!)?.state).toBe('done'), WAIT);
+        // Our phone stays Accepted (trusted before, unchecked): the plain check, no warning.
+        expect(await look()).toEqual(['trusted', 'Their devices · Trusted, not verified (OMEMO 2)']);
         button().click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information']);
-        // Trusted without verifying (the new-device prompt's Trust blind): the plain check, no warning.
-        store.api.omemoTrust(ACC, ACC, 771001, 'trusted', true);
-        expect(await look()).toEqual(['trusted', 'Their devices · Trusted, not verified (OMEMO 2)']);
+        expect(frames('omemo', 'trust')).toEqual([]);
         await done();
     });
 
     // The user, 2026-10-27: a menu of 23 "Trust Device 4826" lines on our own row's "!".
-    it("counts our own row's undecided devices once there are more than three, theirs and ours apart, and settles each side at once", async () => {
+    // The owner, 2026-12-12: ours are not trusted from here (the verify window alone): Review devices… is their way.
+    it("counts our own row's undecided devices once there are more than three, theirs and ours apart, settles theirs at once and leaves ours to Review devices…", async () => {
         const { store, backend, rowOf, frames, done } = await page();
         const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && m.omemo_profiles?.includes('v2'))!;
         await settle();
@@ -2631,20 +2637,21 @@ describe('the header\'s encryption button', () => {
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('19 devices · Undecided (OMEMO 2)');
         expect(menu.subtitle).toBe('Sent to 4 devices of Pavel and 15 of yours that nobody has decided about');
-        expect(menu.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Trust my new devices', 'Encryption information']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Encryption information']);
         expect(menu.items.some((i) => i.label.startsWith('Trust Device'))).toBe(false);
-        menu.items[2]!.run();
-        const ours = frames('omemo', 'trust').filter((f) => f.jid === ACC);
-        expect(ours).toHaveLength(15);
-        expect(ours.every((f) => f.state === 'trusted' && (f.blind === 1 || f.blind === true))).toBe(true);
+        menu.items[1]!.run();
+        const theirs = frames('omemo', 'trust');
+        expect(theirs).toHaveLength(4);
+        expect(theirs.every((f) => f.jid === PAVEL && f.state === 'trusted' && (f.blind === 1 || f.blind === true))).toBe(true);
         await settle();
         await row.updateComplete;
         button.click();
-        // Ours settled: Pavel's four are left, still counted, with no Trust my new devices.
-        expect(store.ui.state.menu!.subtitle).toBe('Sent to 4 devices of Pavel that nobody has decided about');
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Encryption information']);
+        // Pavel's settled: our fifteen are left, still counted, with Review devices… for them.
+        expect(store.ui.state.menu!.subtitle).toBe('Sent to 15 of your devices that nobody has decided about');
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Review devices…', 'Encryption information']);
         store.ui.state.menu!.items[0]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: PAVEL, review: true } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: ACC, review: true } });
+        expect(frames('omemo', 'trust').filter((f) => f.jid === ACC)).toEqual([]);
         await done();
     });
 });

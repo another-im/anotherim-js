@@ -202,12 +202,22 @@ mockHandler('omemo.set_device_label', (args, ctx) => {
     return null;
 });
 
-/** One device's verdict; the list comes back whole, as `<TrustList>`. */
+/** libtacky's refusal of a trust (or a new key) for a device of the account's own: the verify window decides those (1.3.11). */
+function ownVerifyRefusal(ctx: MockContext): Error {
+    return new Error(`{OMEMO OWN_VERIFY} OWN_VERIFY: a device of ${ctx.acc} is trusted through verify start, not omemo trust`);
+}
+
+/**
+ * One device's verdict; the list comes back whole, as `<TrustList>`. A
+ * trust (blind or not) for a device of our own is refused as libtacky
+ * refuses it, so a test catches a stray call.
+ */
 mockHandler('omemo.trust', (args, ctx) => {
     const state = String(args.state ?? '');
     if (!['trusted', 'untrusted', 'undecided'].includes(state)) throw new Error(`bad trust state "${state}"`);
     const blind = args.blind === 1 || args.blind === true || args.blind === '1';
     if (blind && state !== 'trusted') throw new Error('-blind 1 goes with -state trusted alone');
+    if (state === 'trusted' && ctx.jid === ctx.acc) throw ownVerifyRefusal(ctx);
     const rows = listFor(ctx, ctx.jid);
     const row = rows.find((r) => r.device === Number(args.device));
     if (!row || row.trust === 'compromised') return;
@@ -220,6 +230,26 @@ mockHandler('omemo.trust', (args, ctx) => {
         jid: ctx.jid,
         trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue,
     });
+});
+
+/**
+ * A device's new key taken (`omemo accept_identity`): pinned, the device
+ * undecided again (untrusted stays so). Refused for a device of our own,
+ * as libtacky refuses it: `verify start` re-pins that one.
+ */
+mockHandler('omemo.accept_identity', (args, ctx) => {
+    if (ctx.jid === ctx.acc) throw ownVerifyRefusal(ctx);
+    const rows = listFor(ctx, ctx.jid);
+    const row = rows.find((r) => r.device === Number(args.device));
+    const fp = String(args.fingerprint ?? '').toLowerCase();
+    if (!row || !row.new_fingerprint) throw new Error('{OMEMO TRUST_TRANSITION} no new key waits for this device');
+    if (row.new_fingerprint !== fp) throw new Error('{OMEMO FINGERPRINT_MISMATCH} the device now claims another key than the one shown');
+    row.fingerprint = fp;
+    row.new_fingerprint = '';
+    row.trust = row.trust === 'untrusted' ? 'untrusted' : 'undecided';
+    row.verified = false;
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.jid, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    return '';
 });
 
 /**

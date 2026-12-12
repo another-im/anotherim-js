@@ -405,7 +405,8 @@ describe('own devices after a QR verification', () => {
         expect(ownDevicesToReview({ rows }).map((d) => d.device)).toEqual([2]);
     });
 
-    it('the review lists each with what it means, Trust and Verify', async () => {
+    // The owner, 2026-12-12: our own devices are trusted through the verify window alone, so Trust went.
+    it('the review lists each with what it means, and Verify alone', async () => {
         const { fakeBackend, flush } = await import('./fake-transport.js');
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -429,14 +430,14 @@ describe('own devices after a QR verification', () => {
         await el.updateComplete;
         const items = el.shadowRoot!.querySelectorAll('li.own-device');
         expect(items).toHaveLength(1);
-        expect(items[0]!.textContent).toContain('Your device Laptop is not verified and gets no encrypted messages. Verify or trust it.');
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.trust')!.click();
-        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc, jid: acc, device: 2, state: 'trusted' }]);
+        expect(items[0]!.textContent).toContain('Your device Laptop is not verified and gets no encrypted messages.');
+        expect(el.shadowRoot!.querySelector('.trust')).toBeNull();
         const opened: unknown[] = [];
         vi.spyOn(store.ui, 'open').mockImplementation((...a: unknown[]) => void opened.push(a));
         // Verify is the own device's verification (device-verify.ts), not the QR sheet.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.verify')!.click();
         expect(transport.calls('verify', 'start').map(([a]) => a)).toEqual([{ acc, device: 2 }]);
+        expect(transport.calls('omemo', 'trust')).toEqual([]);
         expect(opened).toEqual([]);
         await backend.stop();
     });

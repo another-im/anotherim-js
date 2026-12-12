@@ -10,6 +10,7 @@ import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { below } from './menus.js';
 import { deviceId, deviceName as readableName, deviceNames } from '../state/device-names.js';
+import { ownVerify } from '../state/own-verify.js';
 import './fingerprint.js';
 
 /**
@@ -63,14 +64,36 @@ export function modeWord(profiles: readonly string[]): string {
 /**
  * The trust menu's three entries (no "Undecided": the menu is the
  * decision): Verified, Accepted, Not trusted, the one
- * `current` ticked. `pick` gets the level chosen.
+ * `current` ticked. `pick` gets the level chosen. `only`: Not trusted
+ * alone (our own devices, which nothing here trusts but the verify window).
  */
-export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLevel) => void): MenuItem[] {
-    return [
+export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLevel) => void, only = false): MenuItem[] {
+    const items: MenuItem[] = [
         { label: t('Verified'), subtitle: t('checked by you'), icon: 'shieldCheck', checked: current === 'verified', run: () => pick('verified') },
         { label: t('Accepted'), subtitle: t('trusted, not checked'), icon: 'shield', checked: current === 'accepted', run: () => pick('accepted') },
         { label: t('Not trusted'), icon: 'shieldCross', checked: current === 'untrusted', run: () => pick('untrusted') },
     ];
+    return only ? items.slice(2) : items;
+}
+
+/**
+ * The menu of a device of our own (the owner's ruling of 2026-12-12: our
+ * own devices are trusted through the verify window alone, libtacky
+ * refusing `omemo trust -state trusted` and `accept_identity` for them):
+ * Verify -- the window, device-verify.ts; for a key changed too, which
+ * libtacky pins anew at `verify start` -- unless it is verified and kept
+ * its key, and Decline (`untrusted`) unless refused already or
+ * compromised (which only a new verification leaves).
+ */
+export function ownTrustMenuItems(store: Store, d: OmemoDevices, row: OmemoDevice): MenuItem[] {
+    const items: MenuItem[] = [];
+    if (trustLevel(row) !== 'verified' || row.trust === 'compromised' || row.newFingerprint !== '') {
+        items.push({ label: t('Verify'), icon: 'shieldCheck', run: () => void ownVerify(store).start(d.acc, row.device) });
+    }
+    if (row.trust !== 'untrusted' && row.trust !== 'compromised') {
+        items.push({ label: t('Decline'), icon: 'shieldCross', danger: true, run: () => d.trustKey(row.fingerprint, 'untrusted') });
+    }
+    return items;
 }
 
 /**
@@ -143,9 +166,11 @@ export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, f
     openMenu(
         store,
         from,
-        trustMenuItems(current, (level) => {
-            if (level !== current) d.setLevel(row.device, level);
-        }),
+        d.ownRow(row)
+            ? ownTrustMenuItems(store, d, row)
+            : trustMenuItems(current, (level) => {
+                  if (level !== current) d.setLevel(row.device, level);
+              }),
         named ? deviceName(row) : undefined,
     );
 }
@@ -154,8 +179,9 @@ export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, f
  * The trust at a key's row's end: on an active key that can be set, the
  * word and its shield as a button opening the trust menu; a compromised
  * key, one whose key has not arrived and an inactive one show it plainly --
- * an inactive one as "Unused" unless it was refused. Wants
- * `trustControlStyles`.
+ * an inactive one as "Unused" unless it was refused. A device of our own
+ * whose key changed (compromised) has its menu all the same: Verify
+ * (`ownTrustMenuItems`). Wants `trustControlStyles`.
  */
 export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice, named = false) {
     if (!row.active) {
@@ -167,7 +193,8 @@ export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice, na
     const word = trustWord(row.trust, row.verified);
     const glyph = icon(shieldFor(row.trust, row.verified), 18);
     const tone = level || row.trust;
-    if (!settable(row)) return html`<span class="trust ${tone} ${row.fingerprint ? '' : 'plain'}">${word}${glyph}</span>`;
+    const menu = settable(row) || (row.fingerprint !== '' && d.ownRow(row));
+    if (!menu) return html`<span class="trust ${tone} ${row.fingerprint ? '' : 'plain'}">${word}${glyph}</span>`;
     return html`<button
         type="button"
         class="trust ${tone}"
@@ -707,7 +734,8 @@ export class AimTrustList extends LitElement {
         const levels = new Set(d.rows.filter((r) => r.active && settable(r)).map((r) => trustLevel(r)));
         const [only] = levels;
         const current = levels.size === 1 && only ? only : '';
-        openMenu(this.store, from, trustMenuItems(current, (level) => void this.#setAll(d, level)));
+        // Our own: Not trusted alone; nothing here trusts them but the verify window.
+        openMenu(this.store, from, trustMenuItems(current, (level) => void this.#setAll(d, level), d.isOwn));
     }
 
     /**
@@ -785,6 +813,14 @@ export class AimTrustList extends LitElement {
      * device of the contact, or had decided about this one.
      */
     #newKey(d: OmemoDevices, row: OmemoDevice) {
+        // Our own: Verify, which looks at the new key (libtacky pins it at `verify start`).
+        if (d.ownRow(row)) {
+            return html`<div class="new-key">
+                <span class="new-key-text">${t('This device now uses a new key. Verify it again.')}</span>
+                <aim-fingerprint compact .value=${row.newFingerprint} .ui=${this.store.ui}></aim-fingerprint>
+                <button type="button" class="btn verify-key" @click=${() => void ownVerify(this.store).start(d.acc, row.device)}>${t('Verify')}</button>
+            </div>`;
+        }
         return html`<div class="new-key">
             <span class="new-key-text">${t('This device now uses a new key. Check it with the contact before you accept it.')}</span>
             <aim-fingerprint compact .value=${row.newFingerprint} .ui=${this.store.ui}></aim-fingerprint>
