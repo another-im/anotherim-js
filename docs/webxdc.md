@@ -123,7 +123,9 @@ store (libtacky `docs/protocol/sync-0.md` §7.1, `app/<sha256>` →
 on the account's upload service (`file upload -keep 1`; a card of a
 message we sent keeps that file with `file keep` instead of a copy) and
 cached per account on each device, checked against the hash. At most 100
-apps and 256 MiB: past them, or when the store or the server is full,
+apps, and 32 MiB for an account's saved GIFs and apps together (the
+upload service's quota of kept objects, so a server without the keep
+feature behaves the same): past them, or when the store or the server is full,
 the app is not saved ("Storage full"), nothing is evicted. Name and icon
 come from libtacky's `webxdc inspect` on the bytes, never from the entry.
 An app whose bytes are nowhere is greyed, "Not available". Start over

@@ -273,7 +273,7 @@ describe("the installation's saved GIFs of before", () => {
         const { backend, store } = await withToasts();
         const legacy = await before(3);
         const { g, transfer } = onShelf(store, legacy);
-        transfer.upload.mockImplementationOnce(async () => `aesgcm://upload.another.im/u/1/f#${'ab'.repeat(44)}`).mockRejectedValueOnce(new Error('resource-constraint'));
+        transfer.upload.mockImplementationOnce(async () => `aesgcm://upload.another.im/u/1/f#${'ab'.repeat(44)}`).mockRejectedValueOnce(new Error('storage full (slot refused: resource-constraint)'));
         await g.migrate();
         expect(JSON.parse(localStorage.getItem(GIFS_MOVED_KEY)!)).toEqual({ acc: ACC, state: 'stopped' });
         expect(await legacy.all()).toHaveLength(2);

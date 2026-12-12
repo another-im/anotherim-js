@@ -190,9 +190,25 @@ describe('the synced shelf', () => {
     it("the server's refusal of the kept upload is \"Storage full\" too, with nothing written", async () => {
         const { backend, store } = await onMock();
         const { s, transfer } = shelf(store);
-        transfer.upload.mockRejectedValueOnce(new Error('upload slot: resource-constraint'));
+        transfer.upload.mockRejectedValueOnce(new Error('storage full (slot refused: resource-constraint)'));
         await expect(s.save(ACC, gif('GIF89a quota'), FIELDS)).rejects.toBeInstanceOf(ShelfFull);
         expect(s.entries(ACC)).toEqual([]);
+        // An ordinary upload failure keeps its own words: it is no "Storage full".
+        transfer.upload.mockRejectedValueOnce(new Error('upload slot: resource-constraint (file too large)'));
+        const err = await s.save(ACC, gif('GIF89a other'), FIELDS).catch((e: unknown) => e);
+        expect(err).not.toBeInstanceOf(ShelfFull);
+        expect(String(err)).toContain('file too large');
+        await backend.stop();
+    });
+
+    it('the GIFs and apps of an account share 32 MiB: past it a save is refused, nothing evicted', async () => {
+        const { backend, store } = await onMock();
+        const { s } = shelf(store);
+        const other = shelf(store, { kind: { ...GIF_KIND, kind: 'app' } }).s;
+        const big = (tag: string) => new Blob([new Uint8Array(20 * 1024 * 1024).fill(tag.charCodeAt(0))], { type: 'image/gif' });
+        await s.save(ACC, big('a'), FIELDS);
+        await expect(other.save(ACC, big('b'), FIELDS)).rejects.toBeInstanceOf(ShelfFull);
+        expect(s.entries(ACC)).toHaveLength(1);
         await backend.stop();
     });
 
@@ -239,7 +255,7 @@ describe('the synced shelf', () => {
         expect(transfer.upload).toHaveBeenCalledOnce();
         expect(entryOf(store, await sha256Hex(b))!.url).toBe(`aesgcm://upload.another.im/u/1/f#${KEY}`);
         // The kept-uploads quota: refused whole.
-        transfer.keep.mockRejectedValueOnce(new Error('resource-constraint: kept uploads quota'));
+        transfer.keep.mockRejectedValueOnce(new Error('storage full: kept uploads quota'));
         await expect(s.save(ACC, gif('GIF89a over'), FIELDS, { reuse: own.replace('/3/', '/4/') })).rejects.toBeInstanceOf(ShelfFull);
         expect(transfer.upload).toHaveBeenCalledOnce();
         await backend.stop();

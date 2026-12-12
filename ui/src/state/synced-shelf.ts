@@ -100,9 +100,33 @@ export class DeadLink extends Error {
     }
 }
 
-/** Whether `err` is the sync store's refusal of a write past its limits. */
+/**
+ * Whether `err` is a refusal for want of room, in libtacky's words: the
+ * sync store's `TACKY SYNC FULL`, and the upload service's for a kept
+ * object (`file upload -keep 1` and `file keep` answer `storage full: …`,
+ * upload-keep-0.md). An ordinary upload's failure is not one: it keeps its
+ * own words.
+ */
 export function syncFull(err: unknown): boolean {
-    return err instanceof ShelfFull || /SYNC FULL|resource-constraint|STORAGE FULL|STORAGE_FULL|quota/i.test(errorText(err));
+    return err instanceof ShelfFull || /SYNC FULL|^\s*storage full\b/i.test(errorText(err));
+}
+
+/**
+ * The most the saved GIFs and apps of one account take together: the
+ * upload service's quota of kept objects (32 MiB per account on our
+ * server), so a server without the keep feature behaves the same. Past it
+ * a save is refused ("Storage full"), never made room for.
+ */
+export const SAVED_MAX_BYTES = 32 * 1024 * 1024;
+
+/** Every shelf of a store, for the bound the GIFs and the apps share. */
+const shelves = new WeakMap<object, Set<{ entries(acc: string): Array<{ entry: ShelfEntry }> }>>();
+
+/** The bytes the saved items of `acc` take on every shelf of `store`. */
+export function savedBytes(store: object, acc: string): number {
+    let n = 0;
+    for (const shelf of shelves.get(store) ?? []) for (const x of shelf.entries(acc)) n += Number(x.entry.size) || 0;
+    return n;
 }
 
 // -- the cache --------------------------------------------------------------
@@ -260,13 +284,12 @@ export function shelfTransfer(store: Store): ShelfTransfer {
             // keep: the slot asks the server to exempt the object from expiry (upload-keep/0).
             const where =
                 byBackend() ? { path: await writeFile(store.backend.files!, 'xfer', 'saved', blob) } : { data: toBase64(new Uint8Array(await blob.arrayBuffer())), name: 'saved' };
-            const url = String((await api.wire.file.upload<string>({ acc, id: `shelf-${++uploads}`, ...where, encrypt: 1, hide: '1', keep: true } as never)) ?? '');
+            const url = String((await api.wire.file.upload({ acc, id: `shelf-${++uploads}`, ...where, encrypt: 1, hide: '1', keep: true })) ?? '');
             if (!isAesgcmUrl(url)) throw new Error('the upload was not encrypted');
             return url;
         },
         async keep(acc, url, keep) {
-            // Not in the pinned libtacky's generated API yet (W1 adds it): asked by name.
-            await store.backend.request('file', 'keep', { acc, url, keep });
+            await api.wire.file.keep({ acc, url, keep });
         },
         async download(acc, url) {
             const secret = parseAesgcmUrl(url);
@@ -343,6 +366,9 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         super();
         this.#store = store;
         this.#kind = kind;
+        let mine = shelves.get(store);
+        if (!mine) shelves.set(store, (mine = new Set()));
+        mine.add(this);
         this.#cache = opts.cache;
         this.#transfer = opts.transfer;
         this.#now = opts.now ?? (() => Date.now());
@@ -512,6 +538,7 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
             if (list.length + 1 > this.#kind.max) throw new ShelfFull();
             const max = this.#kind.maxBytes;
             if (max && list.reduce((n, x) => n + x.entry.size, 0) + blob.size > max) throw new ShelfFull();
+            if (savedBytes(this.#store, acc) + blob.size > SAVED_MAX_BYTES) throw new ShelfFull();
         }
         if (!url && !local && opts.reuse && isAesgcmUrl(opts.reuse)) {
             // Our own upload already (a message this account sent): kept as it is, no copy.

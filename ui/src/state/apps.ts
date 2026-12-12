@@ -59,7 +59,7 @@ export interface AppStore {
 
 /** How many saved apps an account keeps, and how many bytes of them. */
 export const APPS_MAX = 100;
-export const APPS_MAX_BYTES = 256 * 1024 * 1024;
+export const APPS_MAX_BYTES = 32 * 1024 * 1024;
 /** One app's most: libtacky's reader refuses a bigger archive (32 MiB). */
 export const APP_MAX_BYTES = 32 * 1024 * 1024;
 
