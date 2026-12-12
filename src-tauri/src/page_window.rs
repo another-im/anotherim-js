@@ -124,6 +124,7 @@ pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
             // The main window, last shown: as it always closed (the tray's
             // close says the Show / Hide item's word itself).
             crate::console_window::close_all(app);
+            crate::apphost::close_all(app);
             app.get_webview_window(label).is_some_and(|w| crate::tray::on_close_requested(app, &w))
         }
         CloseStep::TrayRule { close_it: true } => {
@@ -131,6 +132,7 @@ pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
             // the app quits or stays in the tray as the main window would.
             if !crate::tray::last_window_closed(app) {
                 crate::console_window::close_all(app);
+                crate::apphost::close_all(app);
             }
             false
         }
@@ -179,6 +181,7 @@ pub(crate) fn call_window_gone(app: &AppHandle, label: &str) {
     AFTER_CALL.store(false, Ordering::SeqCst);
     if !crate::tray::last_window_closed(app) {
         crate::console_window::close_all(app);
+        crate::apphost::close_all(app);
     }
 }
 

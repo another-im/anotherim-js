@@ -518,6 +518,8 @@ pub fn app_quit(app: AppHandle) {
 pub(crate) fn quit(app: &AppHandle) {
     #[cfg(desktop)]
     crate::console_window::close_all(app);
+    #[cfg(desktop)]
+    crate::apphost::close_all(app);
     app.exit(0);
 }
 
@@ -679,6 +681,7 @@ fn toggle_with(app: &AppHandle, token: Option<String>) {
         Toggle::Hide => {
             // As the main window's close does: its console windows go with it.
             crate::console_window::close_all(app);
+            crate::apphost::close_all(app);
             let _ = w.hide();
             refresh_as(app, false);
         }

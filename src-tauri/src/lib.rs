@@ -105,6 +105,12 @@ mod unifiedpush;
 pub mod push_linger;
 #[cfg(feature = "desktop")]
 mod background;
+// The app host's windows (a webxdc app sealed in a window of its own):
+// the commands, the `webxdc` scheme and the seal, over `apphost_logic`,
+// which is plain std (`make test-shell`).
+#[cfg(feature = "desktop")]
+mod apphost;
+pub mod apphost_logic;
 // The XML console's own windows: the commands and window events, over
 // `console_windows` below.
 #[cfg(feature = "desktop")]

@@ -99,6 +99,12 @@ const COMMANDS: &[&str] = &[
     "window_open",
     "window_touch_move",
     "display_caps",
+    "apphost_files",
+    "apphost_open",
+    "apphost_send",
+    "apphost_close",
+    "apphost_attach",
+    "apphost_post",
 ];
 
 fn main() {
