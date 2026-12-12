@@ -396,10 +396,8 @@ export class AimApphostChrome extends LitElement {
                 },
                 buttons: (b) => (this.webButtons = b),
                 popup: (p) => (this.popup = p),
-                viewport: () => {
-                    const r = this.iframe?.getBoundingClientRect();
-                    return { width: r?.width ?? 0, height: r?.height ?? 0 };
-                },
+                // The frame's layout size in CSS px.
+                viewport: () => ({ width: this.iframe?.clientWidth ?? 0, height: this.iframe?.clientHeight ?? 0 }),
                 link: (url) => this.#post({ t: 'link', url }),
                 data: (data) => this.#post({ t: 'web-data', data }),
                 close: () => this.#post({ t: 'close' }),

@@ -363,7 +363,8 @@ export class TelegramBridge {
     /** The page's size, told again (a resize, an expand). */
     sendViewport(): void {
         const { width, height } = this.#host.viewport();
-        this.#send('viewport_changed', { height: Math.round(height), width: Math.round(width), is_expanded: true, is_state_stable: true });
+        const px = (n: number) => (Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
+        this.#send('viewport_changed', { height: px(height), width: px(width), is_expanded: true, is_state_stable: true });
     }
 
     /** Our colours changed. */
