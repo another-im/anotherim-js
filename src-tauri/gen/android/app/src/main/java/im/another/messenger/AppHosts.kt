@@ -172,12 +172,41 @@ object AppHosts {
     return e to ""
   }
 
+  /**
+   * `https://`, a host and an optional port and nothing else: no user part,
+   * no percent-escape, no backslash anywhere; the host a dotted ASCII name
+   * or a bracketed IPv6 address, the port 1 to 65535 (apphost_logic.rs web_url_ok).
+   */
   fun webUrlOk(url: String): Boolean {
     if (!url.startsWith("https://", ignoreCase = true)) return false
+    if (url.any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return false
     val rest = url.substring(8)
-    val authority = rest.substring(0, rest.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) rest.length else it })
-    return authority.isNotEmpty() && !authority.contains('@') && url.none { it.isWhitespace() || it.isISOControl() } &&
-      authority.all { it.isLetterOrDigit() && it.code < 128 || it in ".-:[]" }
+    val end = rest.indexOfAny(charArrayOf('/', '?', '#')).let { if (it < 0) rest.length else it }
+    val authority = rest.substring(0, end)
+    val host: String
+    val port: String?
+    if (authority.startsWith("[")) {
+      val close = authority.indexOf(']')
+      if (close < 0) return false
+      host = authority.substring(1, close)
+      if (host.isEmpty() || !host.contains(':') || !host.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' || it == ':' || it == '.' }) return false
+      val after = authority.substring(close + 1)
+      port = when {
+        after.isEmpty() -> null
+        after.startsWith(":") -> after.substring(1)
+        else -> return false
+      }
+    } else {
+      val colon = authority.indexOf(':')
+      host = if (colon < 0) authority else authority.substring(0, colon)
+      port = if (colon < 0) null else authority.substring(colon + 1)
+      if (host.isEmpty() || host.split('.').any { l -> l.isEmpty() || !l.all { (it.isLetterOrDigit() && it.code < 128) || it == '-' } }) return false
+    }
+    if (port != null) {
+      if (port.isEmpty() || port.length > 5 || !port.all { it.isDigit() }) return false
+      if (port.toInt() !in 1..65535) return false
+    }
+    return true
   }
 
   fun entry(label: String): Entry? = windows[label]
@@ -229,8 +258,53 @@ object AppHosts {
   /** `label`'s activity is gone: forgotten, its files dropped, the page told. */
   fun gone(label: String) {
     val e = windows.remove(label) ?: return
-    if (windows.values.none { it.instance == e.instance }) files.remove(e.instance)
+    if (windows.values.none { it.instance == e.instance }) {
+      files.remove(e.instance)
+      if (forgetOnClose.remove(e.instance)) deleteStorage(e.instance)
+    }
     closedToPage?.invoke(label)
+  }
+
+  // -- an app's own storage (its origin's, in the app's WebView profile) ----
+
+  private val forgetOnClose = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+  /** An app forgotten (its message deleted): its origin's storage deleted. Refused while it is open. */
+  fun forget(instance: String): String? {
+    if (!validInstance(instance)) return "bad instance"
+    if (windows.values.any { it.instance == instance }) return "the app is open"
+    deleteStorage(instance)
+    return null
+  }
+
+  /** Every app forgotten (Start over): the app windows close, every app origin's storage deleted. */
+  fun forgetAll() {
+    windows.values.forEach { forgetOnClose.add(it.instance) }
+    closeAll()
+    onMain {
+      android.webkit.WebStorage.getInstance().getOrigins { origins ->
+        origins?.keys?.map { it.toString() }?.filter { isAppOrigin(it) }?.forEach {
+          val instance = it.removePrefix("https://").removeSuffix(".xdc.localhost").trimEnd('/')
+          if (windows.values.none { w -> w.instance == instance }) android.webkit.WebStorage.getInstance().deleteOrigin(it)
+        }
+      }
+    }
+  }
+
+  /** Whether a WebStorage origin is an xdc instance's. Pure. */
+  fun isAppOrigin(origin: String): Boolean {
+    val o = origin.trimEnd('/')
+    return o.startsWith("https://") && o.endsWith(".xdc.localhost") && validInstance(o.removePrefix("https://").removeSuffix(".xdc.localhost"))
+  }
+
+  private fun deleteStorage(instance: String) = onMain { android.webkit.WebStorage.getInstance().deleteOrigin(instanceOrigin(instance)) }
+
+  private fun onMain(f: () -> Unit) {
+    try {
+      android.os.Handler(android.os.Looper.getMainLooper()).post(f)
+    } catch (e: RuntimeException) {
+      Log.w(TAG, "no main thread to delete an app's storage on: ${e.message}")
+    }
   }
 
   /** Close one app window. */

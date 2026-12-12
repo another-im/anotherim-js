@@ -42,7 +42,13 @@ class AppHostsTest {
 
   @Test fun webAppsAreHttpsPages() {
     assertTrue(AppHosts.webUrlOk("https://bot.example.org/app?x=1"))
-    for (bad in listOf("http://example.org/", "https://user@example.org/", "javascript:alert(1)", "https://")) assertFalse(bad, AppHosts.webUrlOk(bad))
+    assertTrue(AppHosts.webUrlOk("https://[::1]/"))
+    assertTrue(AppHosts.webUrlOk("https://example.org:8443/a%20b"))
+    for (bad in listOf(
+      "http://example.org/", "https://user@example.org/", "javascript:alert(1)", "https://", "https:///x",
+      "https://a\\@b", "https://a%2f@b", "https://example.org:0/", "https://example.org:65536/", "https://a..b/",
+      "https://[]/", "https://[::1]x/", "https://пример.рф/",
+    )) assertFalse(bad, AppHosts.webUrlOk(bad))
   }
 
   @Test fun filesAreBoundedAndOpenNeedsAnIndex() {
@@ -68,6 +74,15 @@ class AppHostsTest {
     AppHosts.gone(e.label)
     assertNull(AppHosts.file(i2, "index.html"))
     assertEquals("no such app window", AppHosts.send(e.label, "x"))
+  }
+
+  @Test fun forgettingNamesAppOriginsAlone() {
+    assertTrue(AppHosts.isAppOrigin("https://$i1.xdc.localhost"))
+    assertTrue(AppHosts.isAppOrigin("https://$i1.xdc.localhost/"))
+    assertFalse(AppHosts.isAppOrigin("https://tauri.localhost"))
+    assertFalse(AppHosts.isAppOrigin("https://apphost.localhost"))
+    assertFalse(AppHosts.isAppOrigin("https://evil.xdc.localhost"))
+    assertEquals("bad instance", AppHosts.forget("x"))
   }
 
   @Test fun theTopIsTheChromeAndTheFrameItsInstance() {

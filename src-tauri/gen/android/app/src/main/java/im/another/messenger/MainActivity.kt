@@ -991,6 +991,14 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun appHostClose(label: String) = AppHosts.close(label)
 
+    /** An app's own storage deleted (its message deleted): "" when done, else why not (its window is open). */
+    @JavascriptInterface
+    fun appHostForget(instance: String): String = AppHosts.forget(instance) ?: ""
+
+    /** Every app's storage deleted (Start over); the app windows close. */
+    @JavascriptInterface
+    fun appHostForgetAll() = AppHosts.forgetAll()
+
     /**
      * The screen kept on while a voice or video note records
      * (state/keep-screen-on.ts): the screen timeout would otherwise turn
