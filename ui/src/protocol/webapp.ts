@@ -199,7 +199,8 @@ export const MAX_WEB_DATA = 4096;
 /** libtacky's refusal words, as the reader sees them; '' when the words are none of these. */
 export function webAppError(text: string): 'gone' | 'unsupported' | 'refused' | 'timeout' | 'other' {
     if (/\bgone\b/.test(text)) return 'gone';
-    if (/\bunsupported\b|not acceptable/.test(text)) return 'unsupported';
+    // libtacky refuses anyone but a bot of a registered gateway that speaks mtproto/1: `not a web app gateway: …`.
+    if (/\bunsupported\b|not acceptable|not a web app gateway/.test(text)) return 'unsupported';
     if (/\brefused\b/.test(text)) return 'refused';
     if (/timed out/.test(text)) return 'timeout';
     return 'other';

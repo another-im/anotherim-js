@@ -104,6 +104,8 @@ describe('the pure parts', () => {
         expect(webAppError('not acceptable')).toBe('unsupported');
         expect(webAppError('refused: forbidden')).toBe('refused');
         expect(webAppError('timed out')).toBe('timeout');
+        expect(webAppError('not a web app gateway: pavel@another.im')).toBe('unsupported');
+        expect(openFailure('not a web app gateway: pavel@another.im')).toBe('This app is not supported here.');
         expect(openFailure('gone')).toBe('This button no longer works.');
         expect(openFailure('failed: x')).toContain('failed: x');
     });
@@ -709,7 +711,7 @@ describe("the mock's demo bot (libtacky's rule: web apps only behind a registere
         const m = await newest();
         expect([...m.actions!, ...m.responses!].some((b) => b.app)).toBe(false);
         expect(await backend.request('mtproto', 'webapp_list', { acc, jid: DEMO_BOT })).toEqual([]);
-        await expect(backend.request('mtproto', 'webapp_open', { acc, jid: DEMO_BOT, ref: 'ref-inline-shop' })).rejects.toThrow(/unsupported/);
+        await expect(backend.request('mtproto', 'webapp_open', { acc, jid: DEMO_BOT, ref: 'ref-inline-shop' })).rejects.toThrow(/not a web app gateway:/);
         await backend.stop();
     });
 });

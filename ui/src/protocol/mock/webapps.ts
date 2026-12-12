@@ -123,7 +123,7 @@ mockHandler('mtproto.webapp_list', (args, ctx) => {
 
 mockHandler('mtproto.webapp_open', (args, ctx) => {
     const jid = str(args.jid);
-    if (jid !== DEMO_BOT || !telegramLinked(ctx)) throw new Error('unsupported');
+    if (jid !== DEMO_BOT || !telegramLinked(ctx)) throw new Error(`not a web app gateway: ${jid}`);
     const ref = str(args.ref);
     const kind = str(args.kind);
     if (ref && !ref.startsWith('ref-')) throw new Error('gone');
