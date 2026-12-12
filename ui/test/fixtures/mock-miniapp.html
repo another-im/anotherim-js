@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <!--
+            The mock's demo web app (src/protocol/mock/webapps.ts, docs/webapps.md):
+            a bot's page as a gateway's web app shows it, speaking the bridge's
+            JSON-string events by postMessage as Telegram's script does. Written
+            for this repository; it is not telegram-web-app.js. Served by `make
+            dev` and the mock build only (vite.config.ts mockMiniApp), never
+            shipped in a release.
+        -->
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Demo Shop</title>
+        <style>
+            body {
+                margin: 0;
+                padding: 16px;
+                font: 15px/1.4 system-ui, sans-serif;
+                background: var(--bg, #fff);
+                color: var(--fg, #000);
+            }
+            h1 {
+                font-size: 20px;
+                margin: 0 0 8px;
+            }
+            p {
+                margin: 6px 0;
+            }
+            button {
+                font: inherit;
+                padding: 6px 12px;
+                margin: 4px 4px 0 0;
+            }
+        </style>
+    </head>
+    <body>
+        <h1 id="title">Demo Shop</h1>
+        <p id="viewport">viewport: unknown</p>
+        <p id="theme">theme: unknown</p>
+        <p id="last">no events yet</p>
+        <p id="pressed">main button: not pressed</p>
+        <button id="popup" type="button">Ask</button>
+        <button id="link" type="button">Website</button>
+        <button id="pay" type="button">Pay</button>
+        <script>
+            (function () {
+                var app = new URLSearchParams(location.search).get('app') || '';
+                var keyboard = app === 'ref-keyboard-order';
+                var hash = new URLSearchParams(location.hash.slice(1));
+                var post = function (eventType, eventData) {
+                    window.parent.postMessage(JSON.stringify(eventData === undefined ? { eventType: eventType } : { eventType: eventType, eventData: eventData }), '*');
+                };
+                var $ = function (id) {
+                    return document.getElementById(id);
+                };
+                $('title').textContent = 'Demo Shop (' + (app || 'menu') + ', bridge ' + (hash.get('tgWebAppVersion') || '?') + ')';
+                window.addEventListener('message', function (ev) {
+                    if (ev.source !== window.parent || typeof ev.data !== 'string') return;
+                    var m;
+                    try {
+                        m = JSON.parse(ev.data);
+                    } catch (e) {
+                        return;
+                    }
+                    if (!m || typeof m.eventType !== 'string') return;
+                    var d = m.eventData || {};
+                    $('last').textContent = 'last: ' + m.eventType;
+                    if (m.eventType === 'viewport_changed') $('viewport').textContent = 'viewport: ' + d.width + 'x' + d.height;
+                    if (m.eventType === 'theme_changed' && d.theme_params) {
+                        $('theme').textContent = 'theme: ' + d.theme_params.bg_color;
+                        document.body.style.setProperty('--bg', d.theme_params.bg_color);
+                        document.body.style.setProperty('--fg', d.theme_params.text_color);
+                    }
+                    if (m.eventType === 'main_button_pressed') {
+                        $('pressed').textContent = 'main button: pressed';
+                        if (keyboard) post('web_app_data_send', { data: 'order:1' });
+                        else {
+                            post('web_app_setup_main_button', { is_visible: true, is_active: true, text: 'Thank you', color: '#2e7d32', text_color: '#ffffff' });
+                            post('web_app_open_popup', { title: 'Demo Shop', message: 'Add to the basket?', buttons: [{ id: 'yes', type: 'default', text: 'Add' }, { id: 'no', type: 'cancel' }] });
+                        }
+                    }
+                    if (m.eventType === 'popup_closed') $('last').textContent = 'popup closed: ' + (d.button_id || 'none');
+                    if (m.eventType === 'invoice_closed') $('last').textContent = 'invoice: ' + d.status;
+                });
+                $('popup').addEventListener('click', function () {
+                    post('web_app_open_popup', { title: 'Demo Shop', message: 'Add to the basket?', buttons: [{ id: 'yes', type: 'default', text: 'Add' }, { id: 'no', type: 'cancel' }] });
+                });
+                $('link').addEventListener('click', function () {
+                    post('web_app_open_link', { url: 'https://example.org/shop' });
+                });
+                $('pay').addEventListener('click', function () {
+                    post('web_app_open_invoice', { slug: 'demo' });
+                });
+                post('iframe_ready', { reload_supported: false });
+                post('web_app_request_theme');
+                post('web_app_request_viewport');
+                post('web_app_setup_main_button', { is_visible: true, is_active: true, text: keyboard ? 'Send order' : 'Buy', color: '#5288c1', text_color: '#ffffff' });
+                post('web_app_setup_back_button', { is_visible: true });
+                post('web_app_ready');
+            })();
+        </script>
+    </body>
+</html>

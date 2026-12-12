@@ -36,5 +36,6 @@ import './history-sync.js';
 import './verify.js';
 import './sync.js';
 import './webxdc.js';
+import './webapps.js';
 
 import 'virtual:optional-mocks';

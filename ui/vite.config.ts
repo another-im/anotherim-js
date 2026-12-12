@@ -98,6 +98,31 @@ function xdcFrame(): Plugin {
 }
 
 /**
+ * The mock's demo web app (src/protocol/mock/webapps.ts, docs/webapps.md):
+ * `make dev` serves test/fixtures/mock-miniapp.html at /mock-miniapp.html,
+ * and the mock build (VITE_MOCK=1) carries it there; the mock answers it on
+ * the server's other loopback name, an origin of its own (public/web-frame.html
+ * frames it). A release build does not carry it.
+ */
+function mockMiniApp(): Plugin {
+    const page = resolve(__dirname, 'test/fixtures/mock-miniapp.html');
+    const mock = process.env.VITE_MOCK === '1';
+    return {
+        name: 'anotherim-mock-miniapp',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                if ((req.url ?? '').split(/[?#]/, 1)[0] !== '/mock-miniapp.html') return next();
+                res.setHeader('Content-Type', 'text/html; charset=utf-8');
+                res.end(readFileSync(page));
+            });
+        },
+        generateBundle() {
+            if (mock) this.emitFile({ type: 'asset', fileName: 'mock-miniapp.html', source: readFileSync(page, 'utf8') });
+        },
+    };
+}
+
+/**
  * The service worker (`src/push/sw.ts`), bundled on its own into `sw.js` at
  * the root of the output.
  *
@@ -595,7 +620,7 @@ export default defineConfig({
         __UI_LIBRARIES__: JSON.stringify(uiLibraries()),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [optionalModules(process.env.VITE_MODULES), xdcFrame(), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), guestLinks(), mapsBeside()],
+    plugins: [optionalModules(process.env.VITE_MODULES), xdcFrame(), mockMiniApp(), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), guestLinks(), mapsBeside()],
     server: {
         watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
     },

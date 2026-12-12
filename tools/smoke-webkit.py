@@ -333,8 +333,9 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         # As tools/serve.py and the web image's nginx: nothing of the site is
-        # loaded into a frame but the webxdc loader page.
-        if dest == 'iframe' and key != '/xdc-frame.html':
+        # loaded into a frame but the loader pages (and the mock's demo web
+        # app, which the mock answers on the server's other name).
+        if dest == 'iframe' and key not in ('/xdc-frame.html', '/web-frame.html', '/mock-miniapp.html'):
             self.send_error(403)
             return
         hit = UPLOADS.get(key)
@@ -15090,6 +15091,87 @@ def seal_screen(way):
 
 
 SCREENS += [seal_screen(w) for w in ('href', 'replace', 'meta', 'anchor', 'form', 'top', 'open', 'same')]
+
+
+# A gateway bot's web apps (docs/webapps.md): the mock's Demo Shop (`mock
+# webapps`, a bot behind the Telegram gateway) with an inline web-app button
+# beside a plain one and a web-app reply; the first open asks once; the app
+# opens in the side pane, its page (the mock's demo app on the server's other
+# name, an origin of its own) framed by the relay page; its main button is
+# ours, and a press goes to the page and back (the page relabels it and opens
+# a popup of ours); a reply keyboard's app sends its data and closes; the
+# bot's own apps are in its chat's menu.
+WA_BOT = 'demoshop_bot@telegram.another.im'
+WA_SETUP = [
+    "anotherim.backend.request('mock', 'webapps', {})",
+    "",
+    f"anotherim.store.openChat('{WA_BOT}')",
+    "",
+    f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+    "",
+]
+WA_ROW = f"{ROWS}.find((r) => r.shadowRoot.querySelector('.quick-action.opens-app'))?.shadowRoot"
+WA_CONSENT = "localStorage.setItem('anotherim.webappConsent', JSON.stringify(['ann@another.im\\u001f" + WA_BOT + "']))"
+WA_PANE = XDC_PANE
+WA_CHROME = XDC_CHROME
+WA_MAIN = f"{WA_CHROME}?.shadowRoot.querySelector('.bar button.web-button.main')"
+WA_SEEN = "anotherim.backend.request('mock', 'webappsSeen', {}).then((s) => { window.__wa = s; })"
+
+
+def webapp_screens(theme):
+    return [
+        (f'webapps buttons {theme}', 1100, 720, [
+            *WA_SETUP,
+            ('the web-app button carries the mark, the plain one none', f"(() => {{ const r = {WA_ROW}; const b = [...r.querySelectorAll('.quick-action')]; return b.length === 2 && b[0].classList.contains('opens-app') && !!b[0].querySelector('.app-mark svg') && b[0].textContent.trim() === 'Open shop' && !b[1].classList.contains('opens-app'); }})()"),
+            ('the web-app reply too', f"(() => {{ const c = [...{CHAT}.querySelectorAll('.quick-response')]; return c.length === 2 && c[0].classList.contains('opens-app') && !c[1].classList.contains('opens-app'); }})()"),
+        ], '', None, theme),
+        (f'webapps consent {theme}', 1100, 720, [
+            *WA_SETUP,
+            f"{WA_ROW}.querySelector('.quick-action.opens-app').click()",
+            ('the first open asks, naming the bot', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.textContent.includes('Demo Shop opens its own web page. It will see your IP address and your name.'); }})()"),
+            ('and nothing opened before the answer', f"!{WA_PANE}"),
+        ], '', None, theme),
+        (f'webapps open {theme}', 1100, 720, [
+            WA_CONSENT,
+            *WA_SETUP,
+            f"{WA_ROW}.querySelector('.quick-action.opens-app').click()",
+            "",
+            ("the app opens in the side pane, the site's host under the bot's name", f"(() => {{ const r = {XDC_SHEET}?.shadowRoot; return !!r && r.querySelector('h2').textContent.trim() === 'Demo Shop' && /^(localhost|127\\.0\\.0\\.1):\\d+$/.test(r.querySelector('.subheading').textContent.trim()) && !{WA_PANE}.shadowRoot.querySelector('button.detach'); }})()"),
+            ("the relay page of ours is framed, the app's address not in its src", f"(() => {{ const f = {WA_CHROME}.shadowRoot.querySelector('iframe.relay'); return !!f && /\\/web-frame\\.html$/.test(f.src) && !f.src.includes('tgWebAppData'); }})()"),
+            ('the page set its main button, which the chrome draws', f"{WA_MAIN}?.textContent.trim() === 'Buy'"),
+            ('the page said it is ready', f"{WA_CHROME}.getAttribute('data-frame') === 'ready'"),
+            f"{WA_MAIN}.click()",
+            ('the press went to the page and came back: relabelled, its colour', f"(() => {{ const b = {WA_MAIN}; return b?.textContent.trim() === 'Thank you' && getComputedStyle(b).backgroundColor === 'rgb(46, 125, 50)'; }})()"),
+        ], '', None, theme),
+        (f'webapps popup {theme}', 1100, 720, [
+            WA_CONSENT,
+            *WA_SETUP,
+            f"{WA_ROW}.querySelector('.quick-action.opens-app').click()",
+            "",
+            ('the main button is up', f"{WA_MAIN}?.textContent.trim() === 'Buy'"),
+            f"{WA_MAIN}.click()",
+            ('the page asked for a popup: ours, over the page', f"(() => {{ const p = {WA_CHROME}.shadowRoot.querySelector('.popup'); return !!p && p.querySelector('h3').textContent === 'Demo Shop' && p.querySelector('p').textContent === 'Add to the basket?' && [...p.querySelectorAll('.actions button')].map((b) => b.textContent.trim()).join('|') === 'Add|Cancel'; }})()"),
+        ], '', None, theme),
+        (f'webapps keyboard {theme}', 1100, 720, [
+            WA_CONSENT,
+            *WA_SETUP,
+            f"[...{CHAT}.querySelectorAll('.quick-response.opens-app')][0].click()",
+            "",
+            ('the reply keyboard app is up with its button', f"{WA_MAIN}?.textContent.trim() === 'Send order'"),
+            f"{WA_MAIN}.click()",
+            ('its data went to the bot and the app closed', f"!{WA_PANE}"),
+            WA_SEEN,
+            ('the bot got the data once', "!!window.__wa && JSON.stringify(window.__wa.data) === '[\"order:1\"]' && window.__wa.opens.at(-1).ref === 'ref-keyboard-order' && JSON.parse(window.__wa.opens.at(-1).theme).bg_color.startsWith('#')"),
+        ], '', None, theme),
+        (f'webapps menu {theme}', 1100, 720, [
+            *WA_SETUP,
+            f"{SHELL}.querySelector('aim-chat-view').dispatchEvent(new CustomEvent('show-details', {{ detail: {{ x: 700, y: 80 }}, bubbles: true, composed: true }}))",
+            ("the bot's own apps in its menu: the menu button's label and Open app", f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((i) => i.textContent.trim()); return items.includes('Catalogue') && items.includes('Open app') && !items.includes('Loading…'); }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += webapp_screens('night') + webapp_screens('day')
 
 
 def _probe_clean(text, name):
