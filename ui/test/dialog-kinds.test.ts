@@ -83,6 +83,8 @@ const MAY_ATTACH = [
     'server-info',
     'threads',
     'encryption-info',
+    // A webxdc app's side pane (views/apphost-pane.ts, the owner's ruling of 2026-12-12).
+    'apphost',
 ];
 
 describe('dialog kinds', () => {
