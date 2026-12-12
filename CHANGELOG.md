@@ -6,6 +6,38 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.0-beta3 — 2026-12-12
+
+Built on libtacky 1.4.0-beta3 (c68dc82a). The third beta of the 0.10 line.
+
+- The browser version no longer gets its tab killed by Safari on an
+  iPhone ("A problem repeatedly occurred"): the library underneath now
+  loads in a fraction of the memory and CPU in WebKit browsers.
+- A new device of yours asks once: one window, "Verify your device",
+  names your whole account (not cut, selectable) and the device, with
+  Decline and Verify; Verify goes on to the emoji in the same window.
+  Before, the new-device question came first, and the verify window could
+  show the fingerprints and then a second window with the emoji.
+- Night mode in the drawer (☰), after Settings: a switch for this window
+  only, kept on this device; switched back, the window follows Settings.
+- The people directory is gone: Find people, My profile's phone number,
+  personal code and "Listed in the people directory", and the switch in
+  Settings. Add contact, gateways, invites and Service discovery stay.
+- The message field is a rounded pill with a round "+" for attachments
+  on its left, a smiley for emoji, stickers and GIFs, and Send as a round
+  arrow; the OMEMO shields in the Day theme are calmer, and the typing,
+  online and "recent" words read better (WCAG AA).
+- No keyboard-shortcut hints anywhere ("Close (Esc)" is now "Close";
+  Lock the app loses its Ctrl+L). The keys still work.
+- A quick click on a picture (the list's title, the drawer, the chat
+  header) is a click, no longer a drag of the picture.
+- The drawer's and Settings' rows are 46px; a tap on the drawer's
+  picture opens the accounts as ▾ does (My profile stays in the menu);
+  the status on the drawer's cover is readable on any picture.
+- Quiet messages and push hints use libtacky's one hints namespace
+  (https://ns.another.im/hints/0); the server's push service needs to know
+  it first (another.im's does).
+
 ## 0.10.0-beta2 — 2026-12-12
 
 Built on libtacky 1.4.0-beta2 (bcce2d9e). The second beta of the 0.10 line.
