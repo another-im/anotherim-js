@@ -372,6 +372,18 @@ describe('the window', () => {
         expect(verify.window!.sid).toBe('c'.repeat(32));
     });
 
+    it("gives way to the other device's request when both pressed Verify", async () => {
+        const { transport, store, verify } = await setup();
+        await mountWindow(store);
+        const started = verify.start(ACC, 771001);
+        transport.answer('verify', 'start', session());
+        await started;
+        expect(verify.window!.sid).toBe('a'.repeat(32));
+        tell(transport, { role: 'initiator', state: 'cancelled', reason: 'conflict', by: 'self' });
+        tell(transport, { sid: 'd'.repeat(32), role: 'responder', state: 'waiting' });
+        expect(verify.window!.sid).toBe('d'.repeat(32));
+    });
+
     it('lets the reminder go when the session is done', async () => {
         const { transport, verify } = await setup();
         await announce(transport, [771001], [row(771001)]);

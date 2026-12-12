@@ -359,6 +359,11 @@ export class OwnVerify extends Observable {
         if (!s.sid) return;
         const known = this.#sessions.has(s.sid);
         this.#put(s);
+        // Both pressed Verify and the other device's request stands: this window makes room for it.
+        if (this.#window?.sid === s.sid && s.state === 'cancelled' && s.reason === 'conflict') {
+            this.#window = null;
+            this.#next();
+        }
         // A responder's first word opens its window, on whatever screen.
         if (!known && s.role === 'responder' && (s.state === 'waiting' || s.state === 'ready')) this.#show({ acc, sid: s.sid });
         this.changed();
