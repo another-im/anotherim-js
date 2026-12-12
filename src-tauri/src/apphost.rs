@@ -57,6 +57,70 @@ use tauri::{AppHandle, Emitter, Manager, Webview};
 
 use crate::apphost_logic::{self as logic, Delivery, Entry, Hosts, Inbox, Kind, Opened};
 
+/// The seal every app webview is built with, a window's
+/// (`WebviewWindowBuilder`) or a child's (`WebviewBuilder`), which share
+/// these methods by name:
+/// - its webview data of its own: a directory per instance (WebKitGTK and
+///   WebView2: a web context, and so a proxy, of its own too); on macOS a
+///   data store keyed on the instance (macOS 14 and later; earlier ones
+///   share the default store, the origin still the instance's own);
+/// - the chrome's own policy: its frame may load the instance alone (xdc)
+///   or an https page (web); the global one frames nothing;
+/// - no new windows, no downloads, no file drops taken by the shell;
+/// - an xdc app: the blackhole proxy, WebView2's arguments, and the RTC
+///   constructors removed in every frame.
+#[cfg(desktop)]
+macro_rules! sealed {
+    ($builder:expr, $app:expr, $kind:expr, $instance:expr) => {{
+        let frames = logic::frame_sources($kind, $instance, cfg!(windows));
+        let b = $builder
+            // Dropped files stay the page's (an app's own drop zone), never
+            // the shell's (files.rs takes drops on page windows alone).
+            .disable_drag_drop_handler()
+            .on_web_resource_request(move |_request, response| {
+                let narrowed = response
+                    .headers()
+                    .get("Content-Security-Policy")
+                    .and_then(|v| v.to_str().ok())
+                    .map(|base| logic::chrome_csp(base, &frames));
+                if let Some(csp) = narrowed.and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
+                    response.headers_mut().insert("Content-Security-Policy", csp);
+                }
+            })
+            .on_new_window(|url, _| {
+                eprintln!("anotherim: an app asked for a new window ({url}): refused");
+                tauri::webview::NewWindowResponse::Deny
+            })
+            .on_download(|webview, event| {
+                if let tauri::webview::DownloadEvent::Requested { url, .. } = event {
+                    eprintln!("anotherim: {} asked to download {url}: refused", webview.label());
+                }
+                false
+            });
+        #[cfg(target_os = "macos")]
+        let b = match logic::instance_bytes($instance) {
+            Some(id) => b.data_store_identifier(id),
+            None => b,
+        };
+        #[cfg(not(target_os = "macos"))]
+        let b = match data_dir_for($app, $instance) {
+            Some(dir) => b.data_directory(dir),
+            None => b,
+        };
+        match $kind {
+            Kind::Xdc => {
+                let proxy = blackhole().ok_or("no blackhole proxy, the app is not opened")?;
+                let b = b.initialization_script_for_all_frames(logic::NO_RTC_SCRIPT);
+                let b = b.proxy_url(proxy.parse().map_err(|e| format!("{e}"))?);
+                #[cfg(windows)]
+                let b = b.additional_browser_args(&logic::webview2_args(&proxy));
+                b
+            }
+            Kind::Web => b,
+        }
+    }};
+}
+
 /// The app windows there are and their instances' files.
 pub(crate) static HOSTS: LazyLock<Hosts> = LazyLock::new(Hosts::new);
 
@@ -130,6 +194,7 @@ pub async fn apphost_open(
     url: Option<String>,
     width: Option<f64>,
     height: Option<f64>,
+    attach: Option<Rect>,
 ) -> Result<String, String> {
     page_only(&webview)?;
     let kind = Kind::parse(&kind).ok_or("kind is xdc or web")?;
@@ -138,11 +203,15 @@ pub async fn apphost_open(
     }
     #[cfg(mobile)]
     {
-        let _ = (app, kind, title, url, width, height);
+        let _ = (app, kind, title, url, width, height, attach);
         Err("apps open in their own activity here".to_owned())
     }
     #[cfg(desktop)]
     {
+        if attach.is_some() && !ATTACHED_SUPPORTED {
+            return Err("attached unsupported".to_owned());
+        }
+        let attach = attach.map(Rect::checked).transpose()?;
         let frame = match kind {
             Kind::Xdc => {
                 if HOSTS.file(&instance, "index.html").is_none() {
@@ -168,8 +237,13 @@ pub async fn apphost_open(
         // navigation guard, the scheme) come while `build` runs.
         // The chrome's token: 128 random bits, in its address alone.
         let token = format!("{:032x}", rand::random::<u128>());
-        HOSTS.made(&label, Entry { instance: instance.clone(), kind, opener: webview.label().to_owned(), token: token.clone() });
-        match make_window(&app, &label, kind, &instance, &frame, &token, &title, width, height) {
+        let opener = webview.label().to_owned();
+        HOSTS.made(&label, Entry { instance: instance.clone(), kind, opener: opener.clone(), token: token.clone(), attached: attach.is_some() });
+        let made = match attach {
+            Some(rect) => make_child(&app, &opener, &label, kind, &instance, &frame, &token, rect),
+            None => make_window(&app, &label, kind, &instance, &frame, &token, &title, width, height),
+        };
+        match made {
             Ok(()) => Ok(label),
             Err(e) => {
                 HOSTS.remove(&label);
@@ -187,86 +261,260 @@ fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: 
     let title = if title.is_empty() { "App".to_owned() } else { title };
     let fit = |v: Option<f64>, d: f64, lo: f64, hi: f64| v.filter(|v| v.is_finite()).map(|v| v.clamp(lo, hi)).unwrap_or(d);
     let (w, h) = (fit(width, DEFAULT_SIZE.0, MIN_SIZE.0, MAX_SIZE.0), fit(height, DEFAULT_SIZE.1, MIN_SIZE.1, MAX_SIZE.1));
-    let frames = logic::frame_sources(kind, instance, cfg!(windows));
     let path = logic::chrome_path(kind, label, frame, token);
     let builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(path.into()))
         .title(title)
         .inner_size(w, h)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
-        .resizable(true)
-        // Dropped files stay the page's (an app's own drop zone), never
-        // the shell's (files.rs takes drops on page windows alone).
-        .disable_drag_drop_handler()
-        // The chrome's own policy: its frame may load the instance alone
-        // (xdc) or an https page (web); the global one frames nothing.
-        .on_web_resource_request(move |_request, response| {
-            let narrowed = response
-                .headers()
-                .get("Content-Security-Policy")
-                .and_then(|v| v.to_str().ok())
-                .map(|base| logic::chrome_csp(base, &frames));
-            if let Some(csp) = narrowed.and_then(|c| tauri::http::HeaderValue::from_str(&c).ok()) {
-                response.headers_mut().insert("Content-Security-Policy", csp);
-            }
-        })
-        .on_new_window(|url, _| {
-            eprintln!("anotherim: an app window asked for a new window ({url}): refused");
-            tauri::webview::NewWindowResponse::Deny
-        })
-        .on_download(|webview, event| {
-            if let tauri::webview::DownloadEvent::Requested { url, .. } = event {
-                eprintln!("anotherim: {} asked to download {url}: refused", webview.label());
-            }
-            false
-        })
-        .on_page_load(|window, payload| on_page_load(&window, payload.url().as_str()));
-    let builder = seal_data(app, builder, instance);
-    let builder = match kind {
-        Kind::Xdc => {
-            let proxy = blackhole().ok_or("no blackhole proxy, the app is not opened")?;
-            let builder = builder.initialization_script_for_all_frames(logic::NO_RTC_SCRIPT);
-            let builder = builder.proxy_url(proxy.parse().map_err(|e| format!("{e}"))?);
-            #[cfg(windows)]
-            let builder = builder.additional_browser_args(&logic::webview2_args(&proxy));
-            builder
-        }
-        Kind::Web => builder,
-    };
+        .resizable(true);
+    let app_ = app.clone();
+    let builder = sealed!(builder, app, kind, instance).on_page_load(move |w, payload| on_page_load(&app_, w.label(), payload.url().as_str()));
     let window = builder.build().map_err(|e| e.to_string())?;
     crate::screen_protect::dress(&window);
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
-        seal_webkit(&window, kind);
+        seal_webkit(window.as_ref(), kind);
         crate::app::no_native_menu(&window, false);
     }
     Ok(())
 }
 
-/// The webview's data of its own: a directory per instance (WebKitGTK and
-/// WebView2: a web context, and so a proxy, of its own too); on macOS a
-/// data store keyed on the instance (macOS 14 and later; earlier ones share
-/// the default store, the origin still the instance's own).
+/// The data directory of an instance's webview now: the generation the
+/// instance is at, any older one swept (WebKit may write a forgotten one
+/// back; it keeps storage in memory).
+#[cfg(all(desktop, not(target_os = "macos")))]
+fn data_dir_for(app: &AppHandle, instance: &str) -> Option<std::path::PathBuf> {
+    let root = data_root(app)?;
+    let generation = generation(&root, instance);
+    let _ = sweep(&root, instance, Some(generation));
+    Some(root.join(logic::data_dir_name(instance, generation)))
+}
+
+
+/// Where an attached app sits over its opener's page: the page's viewport
+/// pixels (`getBoundingClientRect`), which are the window's logical pixels
+/// (the app zooms its interface with CSS, not the webview).
+#[derive(serde::Deserialize, Clone, Copy, Debug)]
+pub struct Rect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl Rect {
+    fn checked(self) -> Result<Rect, String> {
+        let ok = [self.x, self.y, self.width, self.height].iter().all(|v| v.is_finite() && (-1.0e5..=1.0e5).contains(v));
+        if ok && self.width >= 0.0 && self.height >= 0.0 { Ok(self) } else { Err("bad rectangle".to_owned()) }
+    }
+}
+
+/// Whether an app can be attached here: a child webview of the opener's
+/// window (Tauri's multiwebview). Linux places it in an overlay of its own
+/// ([`place_child`]); Windows and macOS through Tauri's own bounds.
 #[cfg(desktop)]
-fn seal_data<'a>(app: &AppHandle, builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, instance: &str) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    #[cfg(target_os = "macos")]
+const ATTACHED_SUPPORTED: bool = cfg!(feature = "attached");
+
+/// An app's webview by label: a window's, or (attached) a child's.
+pub(crate) fn find_webview(app: &AppHandle, label: &str) -> Option<tauri::Webview> {
+    #[cfg(feature = "attached")]
     {
-        let _ = app;
-        match logic::instance_bytes(instance) {
-            Some(id) => builder.data_store_identifier(id),
-            None => builder,
+        app.get_webview(label)
+    }
+    #[cfg(not(feature = "attached"))]
+    {
+        app.get_webview_window(label).map(|w| w.as_ref().clone())
+    }
+}
+
+/// An attached app: the chrome in a child webview of the opener's window,
+/// laid over `rect` of its page, with the same seal as a window's.
+#[cfg(desktop)]
+#[allow(clippy::too_many_arguments)]
+fn make_child(app: &AppHandle, opener: &str, label: &str, kind: Kind, instance: &str, frame: &str, token: &str, rect: Rect) -> Result<(), String> {
+    #[cfg(not(feature = "attached"))]
+    {
+        let _ = (app, opener, label, kind, instance, frame, token, rect);
+        Err("attached unsupported".to_owned())
+    }
+    #[cfg(feature = "attached")]
+    {
+    let page = app.get_webview_window(opener).ok_or("the opener's window is gone")?;
+    let window = page.as_ref().window();
+    let path = format!("{}&header=0", logic::chrome_path(kind, label, frame, token));
+    let builder = tauri::webview::WebviewBuilder::new(label, tauri::WebviewUrl::App(path.into()));
+    let app_ = app.clone();
+    let builder = sealed!(builder, app, kind, instance).on_page_load(move |w, payload| on_page_load(&app_, w.label(), payload.url().as_str()));
+    let child = window
+        .add_child(builder, tauri::LogicalPosition::new(rect.x, rect.y), tauri::LogicalSize::new(rect.width, rect.height))
+        .map_err(|e| e.to_string())?;
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    seal_webkit(&child, kind);
+    place_child(&child, rect, true);
+    Ok(())
+    }
+}
+
+/// An attached app moved, resized, hidden or shown. On Linux Tauri packs a
+/// child webview into the window's box beside the page, where bounds do
+/// nothing: the child goes into a GtkOverlay over the page's view instead
+/// (made at the first attach, the page's view moved into it), placed by the
+/// overlay's get-child-position. Elsewhere Tauri's own bounds.
+#[cfg(desktop)]
+fn place_child(child: &tauri::Webview, rect: Rect, visible: bool) {
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        let label = child.label().to_owned();
+        let done = child.with_webview(move |wv| {
+            use gtk::prelude::*;
+            let widget: gtk::Widget = wv.inner().upcast();
+            if overlay_for(&widget).is_none() {
+                eprintln!("anotherim: {label} could not be laid over its page");
+                return;
+            }
+            // The overlay asks where each child goes (`overlay_for`'s
+            // get-child-position, by the widget's name: its label).
+            PLACES.lock().unwrap_or_else(|p| p.into_inner()).insert(label.clone(), rect);
+            widget.set_widget_name(&label);
+            widget.set_visible(visible && rect.width >= 1.0 && rect.height >= 1.0);
+            widget.queue_resize();
+        });
+        if let Err(err) = done {
+            eprintln!("anotherim: an attached app was not placed: {err}");
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(feature = "attached", not(all(unix, not(target_os = "macos"), not(target_os = "android")))))]
     {
-        match data_root(app) {
-            Some(root) => {
-                let generation = generation(&root, instance);
-                // A forgotten generation the engine wrote back after it was
-                // deleted (it keeps storage in memory) goes now.
-                sweep(&root, instance, Some(generation));
-                builder.data_directory(root.join(logic::data_dir_name(instance, generation)))
+        let _ = child.set_position(tauri::LogicalPosition::new(rect.x, rect.y));
+        let _ = child.set_size(tauri::LogicalSize::new(rect.width, rect.height));
+        let _ = if visible { child.show() } else { child.hide() };
+    }
+    #[cfg(all(not(feature = "attached"), not(all(unix, not(target_os = "macos"), not(target_os = "android")))))]
+    let _ = (child, rect, visible);
+}
+
+/// Where each attached app goes in its overlay (Linux), by label.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+static PLACES: std::sync::Mutex<std::collections::BTreeMap<String, Rect>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// The overlay over the page's view a child webview lives in (Linux): the
+/// one it is in, or one made now in the window's box, the page's view moved
+/// into it and the child laid over it.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn overlay_for(child: &gtk::Widget) -> Option<gtk::Overlay> {
+    use gtk::prelude::*;
+    let parent = child.parent()?;
+    if let Ok(o) = parent.clone().downcast::<gtk::Overlay>() {
+        return Some(o);
+    }
+    let vbox = parent.downcast::<gtk::Box>().ok()?;
+    let others: Vec<gtk::Widget> = vbox.children().into_iter().filter(|w| w != child).collect();
+    let overlay = match others.iter().find_map(|w| w.clone().downcast::<gtk::Overlay>().ok()) {
+        Some(o) => o,
+        None => {
+            let page = others.iter().find(|w| w.is::<webkit2gtk::WebView>())?.clone();
+            let o = gtk::Overlay::new();
+            // Each child exactly where the page said: GtkOverlay would
+            // otherwise size it by its own preferred size.
+            o.connect_get_child_position(|_, child| {
+                let name = child.widget_name();
+                let r = *PLACES.lock().unwrap_or_else(|p| p.into_inner()).get(name.as_str())?;
+                Some(gtk::Rectangle::new(r.x.round() as i32, r.y.round() as i32, r.width.round().max(1.0) as i32, r.height.round().max(1.0) as i32))
+            });
+            vbox.remove(&page);
+            o.add(&page);
+            vbox.pack_start(&o, true, true, 0);
+            o.show();
+            page.show();
+            o
+        }
+    };
+    vbox.remove(child);
+    overlay.add_overlay(child);
+    child.show();
+    Some(overlay)
+}
+
+/// Move, resize, hide or show an attached app (its opener alone): the page
+/// calls it as its layout changes, and hides the app while an overlay of
+/// its own (a dialog, a menu, the media viewer) would be under it.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn apphost_place(app: AppHandle, webview: Webview, label: String, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Result<(), String> {
+    page_only(&webview)?;
+    let entry = HOSTS.entry(&label).filter(|e| e.opener == webview.label()).ok_or("not this window's app")?;
+    if !entry.attached {
+        return Err("not an attached app".to_owned());
+    }
+    let rect = Rect { x, y, width, height }.checked()?;
+    #[cfg(desktop)]
+    {
+        let child = find_webview(&app, &label).ok_or("the app is gone")?;
+        place_child(&child, rect, visible);
+        Ok(())
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, rect, visible);
+        Err("attached unsupported".to_owned())
+    }
+}
+
+/// An attached app to a window of its own: the child webview closed and a
+/// window made for the same instance (the same data, the page reloaded).
+/// Answers the new label; nothing is told of the old one's going.
+#[tauri::command]
+pub async fn apphost_detach(app: AppHandle, webview: Webview, label: String) -> Result<String, String> {
+    move_app(app, webview, label, None).await
+}
+
+/// A detached app back into its opener's page, over `attach`.
+#[tauri::command]
+pub async fn apphost_reattach(app: AppHandle, webview: Webview, label: String, attach: Rect) -> Result<String, String> {
+    move_app(app, webview, label, Some(attach)).await
+}
+
+async fn move_app(app: AppHandle, webview: Webview, label: String, attach: Option<Rect>) -> Result<String, String> {
+    page_only(&webview)?;
+    let entry = HOSTS.entry(&label).filter(|e| e.opener == webview.label()).ok_or("not this window's app")?;
+    if entry.attached == attach.is_some() {
+        return Err(if entry.attached { "already attached" } else { "already in a window" }.to_owned());
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, entry);
+        Err("attached unsupported".to_owned())
+    }
+    #[cfg(desktop)]
+    {
+        if attach.is_some() && !ATTACHED_SUPPORTED {
+            return Err("attached unsupported".to_owned());
+        }
+        let attach = attach.map(Rect::checked).transpose()?;
+        let frame = match entry.kind {
+            Kind::Xdc => logic::frame_url(&entry.instance, cfg!(windows)),
+            Kind::Web => return Err("a web app does not move yet".to_owned()),
+        };
+        let token = format!("{:032x}", rand::random::<u128>());
+        let new = HOSTS.replace(&label, token.clone(), attach.is_some()).ok_or("the app is gone")?;
+        INBOX.forget(&label);
+        // The old one goes without a word: the answer names its successor.
+        if let Some(w) = app.get_webview_window(&label) {
+            let _ = w.destroy();
+        } else if let Some(v) = find_webview(&app, &label) {
+            let _ = v.close();
+        }
+        let title = app.get_webview_window(&entry.opener).and_then(|w| w.title().ok()).unwrap_or_default();
+        let made = match attach {
+            Some(rect) => make_child(&app, &entry.opener, &new, entry.kind, &entry.instance, &frame, &token, rect),
+            None => make_window(&app, &new, entry.kind, &entry.instance, &frame, &token, &title, None, None),
+        };
+        match made {
+            Ok(()) => Ok(new),
+            Err(e) => {
+                gone(&app, &new);
+                Err(e)
             }
-            None => builder,
         }
     }
 }
@@ -274,6 +522,7 @@ fn seal_data<'a>(app: &AppHandle, builder: tauri::WebviewWindowBuilder<'a, tauri
 /// Where the app windows' webview data directories are: the cache's
 /// `apphost/`, one directory per instance (not macOS, whose are data
 /// stores keyed on the instance).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) fn data_root(app: &AppHandle) -> Option<std::path::PathBuf> {
     crate::profile::cache_dir().or_else(|| app.path().app_cache_dir().ok()).map(|b| b.join("apphost"))
 }
@@ -429,7 +678,7 @@ pub(crate) static BLACKHOLED: std::sync::atomic::AtomicUsize = std::sync::atomic
 /// request (camera, microphone, location, notifications, clipboard,
 /// storage access, ...) refused.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn seal_webkit(window: &tauri::WebviewWindow, kind: Kind) {
+fn seal_webkit(window: &tauri::Webview, kind: Kind) {
     let label = window.label().to_owned();
     let done = window.with_webview(move |wv| {
         use webkit2gtk::{PermissionRequestExt, SettingsExt, WebViewExt};
@@ -468,12 +717,17 @@ pub(crate) static PERMISSIONS_REFUSED: std::sync::atomic::AtomicUsize = std::syn
 /// closes. The engines' navigation hooks do not say which frame navigates,
 /// so [`may_load`] lets the instance's origin through for both.
 #[cfg(desktop)]
-fn on_page_load(window: &tauri::WebviewWindow, url: &str) {
+fn on_page_load(app: &AppHandle, label: &str, url: &str) {
     if !logic::is_chrome(url) && url != "about:blank" {
-        eprintln!("anotherim: {} left its chrome for {url}: closed", window.label());
+        eprintln!("anotherim: {label} left its chrome for {url}: closed");
         #[cfg(test)]
         TOP_LEFT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let _ = window.destroy();
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.destroy();
+        } else if let Some(v) = find_webview(app, label) {
+            let _ = v.close();
+            gone(app, label);
+        }
     }
 }
 
@@ -519,13 +773,8 @@ pub async fn apphost_close(app: AppHandle, webview: Webview, label: String) -> R
     if !logic::is_app_label(&label) {
         return Err("not an app window".to_owned());
     }
-    match app.get_webview_window(&label) {
-        Some(w) => w.close().map_err(|e| e.to_string()),
-        None => {
-            gone(&app, &label);
-            Ok(())
-        }
-    }
+    close(&app, &label);
+    Ok(())
 }
 
 /// The chrome attaching its channel (each load of it): what the opener sent
@@ -563,6 +812,8 @@ pub async fn apphost_post(app: AppHandle, webview: Webview, token: String, messa
 /// An app window is gone: forgotten with its files, and its opener told.
 pub(crate) fn gone(app: &AppHandle, label: &str) {
     INBOX.forget(label);
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    PLACES.lock().unwrap_or_else(|p| p.into_inner()).remove(label);
     if let Some(entry) = HOSTS.remove(label) {
         let forget = {
             let mut f = FORGET_ON_CLOSE.lock().unwrap_or_else(|p| p.into_inner());
@@ -611,12 +862,16 @@ pub(crate) fn close_all(app: &AppHandle) {
 }
 
 fn close(app: &AppHandle, label: &str) {
-    match app.get_webview_window(label) {
-        Some(w) => {
-            let _ = w.close();
-        }
-        None => gone(app, label),
+    if let Some(w) = app.get_webview_window(label) {
+        // Its Destroyed event says it is gone (app.rs).
+        let _ = w.close();
+        return;
     }
+    // An attached app: a child webview, which has no window events.
+    if let Some(v) = find_webview(app, label) {
+        let _ = v.close();
+    }
+    gone(app, label);
 }
 
 /// The `webxdc` scheme: a file of the instance the host names, to the app

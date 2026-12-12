@@ -44,6 +44,15 @@ xml-log = ["desktop"]
 ## and run under `make coverage-shell-all` with no backend archive. build.rs
 ## links nothing under it. Never for a build anyone runs.
 fake-tacky = ["dep:serde_json"]
+## Attached apps (src/apphost.rs): an app's chrome as a child webview of its
+## opener's window, over the side pane. Needs Tauri's `unstable` feature for
+## `Window::add_child`, which also makes every window's own webview a child
+## webview of its window (tauri-runtime-wry: WindowChild in place of
+## WindowContent, with auto-resize bounds). That changes how the main window's
+## view is packed and sized and was seen to break app_tests' portal_drop, so it
+## stays off: without it `apphost_open` with `attach` answers "attached
+## unsupported" and the page opens the app in its own window.
+attached = ["desktop", "tauri/unstable"]
 
 [dependencies]
 # tray-icon: the system tray (src/tray.rs), desktop only inside tauri itself;

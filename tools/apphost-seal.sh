@@ -6,7 +6,8 @@
 # fresh tree under OUT; nothing of the person's is read or written. The log,
 # with what each attempt answered, is OUT/stderr.txt.
 #
-#   tools/apphost-seal.sh [OUT]
+#   tools/apphost-seal.sh [OUT]     (APPHOST_SEAL_ALL=1: all of app_tests, not the seal alone;
+#                                    APPHOST_FEATURES=attached: the build with attached apps)
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-$here/build/apphost-seal}
@@ -14,13 +15,15 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 manifest=$here/src-tauri/Cargo.toml
 export TAURI_CONFIG="{\"build\":{\"frontendDist\":\"$here/src-tauri/tests/page\"}}"
-cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky --no-run
-bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky --no-run --message-format=json 2>/dev/null \
+cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run
+bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run --message-format=json 2>/dev/null \
     | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
 [ -x "$bin" ] || { echo "apphost-seal: no test binary" >&2; exit 1; }
 
 home=$out/home
-rm -rf "$home" && mkdir -p "$home/.config" "$home/.cache" "$home/.local/share" "$home/run"
+rm -rf "$home" && mkdir -p "$home/.config" "$home/.cache" "$home/.local" "$home/.data-real" "$home/run"
+# Reached through a link, as coverage-shell-all.sh has it (app_tests' keys()).
+ln -sfn "$home/.data-real" "$home/.local/share"
 chmod 700 "$home/run"
 export HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" XDG_RUNTIME_DIR="$home/run"
 
@@ -35,6 +38,14 @@ until (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do
     sleep 0.1
 done
 export BROADWAY_DISPLAY=":$n" GDK_BACKEND=broadway ANOTHERIM_TEST_STEPS=apphost_seal,quit
+# APPHOST_SEAL_ALL=1: every step of the glue's tests, the seal among them.
+[ -z "${APPHOST_SEAL_ALL-}" ] || unset ANOTHERIM_TEST_STEPS
+# As coverage-shell-all.sh: the platform's opener a stub noting what it
+# was asked to open, $HOME/opened.txt, for the steps that read it back.
+mkdir -p "$out/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "$HOME/opened.txt"\n' > "$out/bin/xdg-open"
+chmod +x "$out/bin/xdg-open"
+export PATH="$out/bin:$PATH" ANOTHERIM_TRACE=1
 unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
 
 if dbus-run-session -- "$bin" app_tests::the_app_on_a_real_display --exact --nocapture 2>"$out/stderr.txt"; then

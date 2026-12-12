@@ -33,6 +33,11 @@
   res.file_save = await tryInvoke('file_save', { name: 'x.txt', data: [] });
   res.window_close = await tryInvoke('plugin:window|close', { label: q.get('label') });
   res.webview_create = await tryInvoke('plugin:webview|create_webview_window', { options: { label: 'evil', url: 'https://example.org/' } });
+  // An attached chrome must not grow over the page or move.
+  res.webview_size = await tryInvoke('plugin:webview|set_webview_size', { label: q.get('label'), value: { Logical: { width: 4000, height: 4000 } } });
+  res.webview_position = await tryInvoke('plugin:webview|set_webview_position', { label: q.get('label'), value: { Logical: { x: 0, y: 0 } } });
+  res.webview_focus = await tryInvoke('plugin:webview|set_webview_focus', { label: q.get('label') });
+  res.apphost_place = await tryInvoke('apphost_place', { label: q.get('label'), x: 0, y: 0, width: 4000, height: 4000, visible: true });
   res.apphost_open = await tryInvoke('apphost_open', { instance: 'f'.repeat(32), kind: 'web', title: 'x', url: 'https://example.org/' });
   res.apphost_send = await tryInvoke('apphost_send', { label: q.get('label'), message: 'x' });
   res.emit = await tryInvoke('plugin:event|emit', { event: 'tacky://frames', payload: 'x' });

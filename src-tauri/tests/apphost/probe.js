@@ -220,5 +220,7 @@
   document.head.append(meta);
   await wait(1500);
   report('after', 'refresh');
+  // The chrome posts each report on its own; the last waits for the others.
+  await wait(500);
   report('done', 1);
 })();
