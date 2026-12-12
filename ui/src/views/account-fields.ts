@@ -4,7 +4,7 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
-import { historyDeviceName, historySync, shortFingerprint, type HistoryLine } from '../state/history-sync.js';
+import { historySync, type HistoryLine } from '../state/history-sync.js';
 import { confirmOwner } from '../state/owner-check.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -59,8 +59,7 @@ export { certificateSummary };
  * after the device's own unlock (`state/owner-check.ts`).
  *
  * Encrypted history is libtacky's `history` (`state/history-sync.ts`): the
- * switch, one line on where it stands, and each verified device with
- * whether it may fetch from this one.
+ * switch and one line on where it stands.
  */
 @customElement('aim-account-fields')
 export class AimAccountFields extends LitElement {
@@ -897,9 +896,7 @@ declare global {
 
 /**
  * Encrypted history (`state/history-sync.ts`): the switch, then one line on
- * where it stands, then each verified device of the account with whether
- * it may fetch from this one (turning one on asks for the device's unlock
- * first). Nothing until the setting is read. Settings' Per-account page
+ * where it stands. Nothing until the setting is read. Settings' Per-account page
  * draws them (preferences.ts).
  */
 export function historyRows(store: Store, acc: string): TemplateResult[] {
@@ -907,7 +904,6 @@ export function historyRows(store: Store, acc: string): TemplateResult[] {
     const on = sync.on(acc);
     if (on === null) return [];
     const line = on ? sync.line(acc) : null;
-    const devices = on ? (sync.devices(acc) ?? []) : [];
     return [
         toggleRow({
             title: t('Share history between my devices'),
@@ -917,15 +913,6 @@ export function historyRows(store: Store, acc: string): TemplateResult[] {
             onChange: (yes) => sync.set(acc, yes),
         }),
         ...(line ? [historyLine(store, acc, line)] : []),
-        ...devices.map((d) =>
-            toggleRow({
-                title: t('Let {device} fetch history', { device: historyDeviceName(d.label, d.device) }),
-                subtitle: shortFingerprint(d.fingerprint),
-                checked: d.allowed === 'yes',
-                cls: 'history-allow',
-                onChange: (yes) => void sync.setAllowed(acc, d.device, yes),
-            }),
-        ),
     ];
 }
 

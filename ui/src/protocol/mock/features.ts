@@ -34,6 +34,7 @@ import './trusted-senders.js';
 import './mux-voice.js';
 import './quick-replies.js';
 import './history-sync.js';
+import './verify.js';
 import './sync.js';
 
 import 'virtual:optional-mocks';

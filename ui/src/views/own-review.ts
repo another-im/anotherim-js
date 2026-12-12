@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoDevices, type OmemoDevice } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
+import { ownVerify } from '../state/own-verify.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -12,7 +13,8 @@ import './sheet.js';
 
 /**
  * The account's own devices that no longer receive encrypted messages
- * (`state/own-review.ts`), each with Verify (the QR check on our own JID) and
+ * (`state/own-review.ts`), each with Verify (the device verification window,
+ * device-verify.ts) and
  * Trust: in Encryption information, and the `own-review` sheet after a QR
  * link. Draws nothing when none is left.
  */
@@ -119,7 +121,7 @@ export class AimOwnReview extends LitElement {
                         <button
                             type="button"
                             class="btn btn--quiet verify"
-                            @click=${() => this.store.ui.open('verify-keys', { acc: this.acc, jid: this.acc })}
+                            @click=${() => void ownVerify(this.store).start(this.acc, d.device)}
                         >
                             ${t('Verify')}
                         </button>

@@ -26,8 +26,8 @@ function ago(secs: number): number {
 }
 
 /** This device, in every mock account. */
-const OWN_DEVICE = 4242;
-const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
+export const OWN_DEVICE = 4242;
+export const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
 
 /**
  * Kalev, who writes privately from the tacky room (the fixtures' room/nick
@@ -129,7 +129,8 @@ function lists(ctx: MockContext): Map<string, OmemoTrust[]> {
     return m;
 }
 
-function listFor(ctx: MockContext, jid: string): OmemoTrust[] {
+/** A JID's devices as the mock's trust list holds them (the rows themselves). */
+export function listFor(ctx: MockContext, jid: string): OmemoTrust[] {
     const key = `${ctx.acc}\n${jid}`;
     let rows = lists(ctx).get(key);
     if (!rows) lists(ctx).set(key, (rows = seed(ctx.acc, jid)));

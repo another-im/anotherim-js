@@ -2,25 +2,22 @@ import type { JsonValue } from '../frames.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
 /*
- * libtacky's `history` (1.3.0) as the account page and the question see
- * it: one other device of the account, "Laptop", verified and online, whose
- * history was pulled already, so the page says "Up to date". `history pull`
- * walks three chats (<Progress>, then <Pulled>); `mock historyAsked` has
- * that device ask this one, for the question's screens.
+ * libtacky's `history` as the account page sees it: one other device of
+ * the account, "Laptop", verified and online, whose history was pulled
+ * already, so the page says "Up to date". `history pull` walks three chats
+ * (<Progress>, then <Pulled>).
  */
 
 const LAPTOP = 4242;
 const FP = '3f1c9a07'.repeat(8);
 
 interface World {
-    allowed: string;
-    asked: boolean;
     pulling: boolean;
 }
 
 function world(ctx: MockContext): World {
     let w = ctx.state.get('history-sync') as World | undefined;
-    if (!w) ctx.state.set('history-sync', (w = { allowed: 'ask', asked: false, pulling: false }));
+    if (!w) ctx.state.set('history-sync', (w = { pulling: false }));
     return w;
 }
 
@@ -45,24 +42,12 @@ mockHandler('history.devices', (_args, ctx): JsonValue => {
             device: LAPTOP,
             label: 'Laptop',
             fingerprint: FP,
-            allowed: w.allowed,
-            asked: w.asked,
             jid: `${ctx.acc}/laptop`,
             waiting: false,
             pull: w.pulling ? 'chats' : 'done',
             kept: 240,
         },
     ];
-});
-
-mockHandler('history.allow', (_args, ctx) => {
-    Object.assign(world(ctx), { allowed: 'yes', asked: false });
-    return '';
-});
-
-mockHandler('history.deny', (_args, ctx) => {
-    Object.assign(world(ctx), { allowed: 'no', asked: false });
-    return '';
 });
 
 // Nothing is missing in the mock's world.
@@ -80,10 +65,4 @@ mockHandler('history.pull', (_args, ctx) => {
         ctx.emit('history', 'Pulled', { acc: ctx.acc, device: LAPTOP, kept: 240 });
     }, 300 + (total + 1) * 400);
     return '';
-});
-
-mockHandler('mock.historyAsked', (_args, ctx) => {
-    world(ctx).asked = true;
-    ctx.emit('history', 'Asked', { acc: ctx.acc, device: LAPTOP, label: 'Laptop', fingerprint: FP });
-    return null;
 });

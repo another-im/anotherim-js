@@ -2,15 +2,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { HistorySync, historyDeviceName, shortFingerprint } from '../src/state/history-sync.js';
-import type { PresenceAnswer } from '../src/state/android-shell.js';
 import type { Store } from '../src/state/store.js';
-import '../src/views/history-ask.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
  * Encrypted history between the account's own devices (libtacky's
- * `history`): the switch, the account page's one line, the question on the
- * device that is asked, and the device's own unlock before Allow.
+ * `history`): the switch, the account page's one line, and no question on
+ * the device that is asked (libtacky 1.3.11 answers a verified device by
+ * itself).
  */
 
 const FP = 'ab12cd34'.repeat(8);
@@ -19,8 +18,6 @@ const laptop = (over: Record<string, unknown> = {}) => ({
     device: 4242,
     label: 'Laptop',
     fingerprint: FP,
-    allowed: 'ask',
-    asked: false,
     jid: `${ACCOUNT}/laptop`,
     waiting: false,
     pull: 'done',
@@ -28,18 +25,17 @@ const laptop = (over: Record<string, unknown> = {}) => ({
     ...over,
 });
 
-async function world(check: (title: string, subtitle: string) => Promise<PresenceAnswer> = async () => 'yes') {
+async function world() {
     const { transport, backend } = await fakeBackend();
     let made: HistorySync | undefined;
-    const checks: string[][] = [];
     const store = {
         backend,
         feature: (_key: string, make: (s: Store) => HistorySync) => (made ??= make(store as unknown as Store)),
     } as unknown as Store;
-    const sync = store.feature('history-sync', (s) => new HistorySync(s, (title, subtitle) => (checks.push([title, subtitle]), check(title, subtitle))));
+    const sync = store.feature('history-sync', (s) => new HistorySync(s));
     let told = 0;
     sync.subscribe(() => told++);
-    return { transport, store, sync, checks, told: () => told };
+    return { transport, store, sync, told: () => told };
 }
 
 /** Answer the status and devices reads out now. */
@@ -168,86 +164,16 @@ describe('HistorySync, the line', () => {
     });
 });
 
-describe('HistorySync, the question', () => {
-    it('queues one question per device, and Allow unlocks the device before history allow', async () => {
-        let answerCheck: (a: PresenceAnswer) => void = () => undefined;
-        const { transport, sync, checks } = await world(() => new Promise((r) => (answerCheck = r)));
+describe('HistorySync, a device that asks', () => {
+    it('puts no question up and allows or denies nothing: libtacky answers a verified device by itself', async () => {
+        const { transport, sync, told } = await world();
+        const before = told();
         transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 77, label: '', fingerprint: FP });
-        expect(sync.pending).toEqual({ acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        expect(sync.waiting).toBe(2);
-
-        const allowed = sync.allow();
-        expect(sync.checking).toBe(true);
-        expect(checks).toEqual([['Allow this device to fetch encrypted history?', 'Laptop']]);
-        // Nothing is allowed while the unlock's prompt is up; a second tap asks nothing more.
-        void sync.allow();
-        expect(checks).toHaveLength(1);
-        expect(transport.calls('history', 'allow')).toHaveLength(0);
-        answerCheck('yes');
-        await allowed;
-        expect(transport.calls('history', 'allow')[0]![0]).toEqual({ acc: ACCOUNT, device: 4242 });
-        expect(sync.pending?.device).toBe(77);
-    });
-
-    it('keeps the question when the unlock was backed out of, and says so when it could not ask', async () => {
-        let next: PresenceAnswer = 'no';
-        const { transport, sync } = await world(async () => next);
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        await sync.allow();
-        expect(sync.pending?.device).toBe(4242);
-        expect(sync.notice).toBe('');
-        next = 'error';
-        await sync.allow();
-        expect(sync.notice).toBe('Could not check that it is you. Try again.');
-        expect(transport.calls('history', 'allow')).toHaveLength(0);
-    });
-
-    it("denies with Don't allow, and decides nothing when closed", async () => {
-        const { transport, sync, checks } = await world();
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 77, label: '', fingerprint: FP });
-        sync.deny();
-        expect(transport.calls('history', 'deny')[0]![0]).toEqual({ acc: ACCOUNT, device: 4242 });
-        expect(checks).toHaveLength(0);
-        sync.later();
-        expect(sync.pending).toBeNull();
-        expect(transport.calls('history', 'deny')).toHaveLength(1);
-        expect(transport.calls('history', 'allow')).toHaveLength(0);
-    });
-
-    it("changes a device's answer from its row: yes behind the unlock, no at once", async () => {
-        let next: PresenceAnswer = 'no';
-        const { transport, sync, checks } = await world(async () => next);
-        sync.devices(ACCOUNT);
-        await answer(transport, status(), [laptop()]);
-        expect(await sync.setAllowed(ACCOUNT, 4242, true)).toBe(false);
-        expect(checks).toEqual([['Allow this device to fetch encrypted history?', 'Laptop']]);
-        expect(transport.calls('history', 'allow')).toHaveLength(0);
-        next = 'yes';
-        const allowed = sync.setAllowed(ACCOUNT, 4242, true);
         await flush();
-        expect(transport.calls('history', 'allow')).toHaveLength(1);
-        transport.answer('history', 'allow', '');
-        expect(await allowed).toBe(true);
-        const asked = checks.length;
-        const denied = sync.setAllowed(ACCOUNT, 4242, false);
-        transport.answer('history', 'deny', '');
-        expect(await denied).toBe(true);
-        expect(checks).toHaveLength(asked);
-        expect(transport.calls('history', 'deny')[0]![0]).toEqual({ acc: ACCOUNT, device: 4242 });
-    });
-
-    it('a question answered from the row leaves the queue', async () => {
-        const { transport, sync } = await world();
-        sync.devices(ACCOUNT);
-        await answer(transport, status(), [laptop({ asked: true })]);
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        const done = sync.setAllowed(ACCOUNT, 4242, false);
-        transport.answer('history', 'deny', '');
-        await done;
-        expect(sync.pending).toBeNull();
+        expect(told()).toBe(before);
+        expect('pending' in sync).toBe(false);
+        expect(transport.calls('history', 'allow')).toHaveLength(0);
+        expect(transport.calls('history', 'deny')).toHaveLength(0);
     });
 });
 
@@ -263,56 +189,5 @@ describe('HistorySync, a chat with unreadable messages', () => {
         sync.set(ACCOUNT, false);
         sync.askChat(ACCOUNT, 'reed@example.net', 70_000);
         expect(transport.calls('history', 'ask')).toHaveLength(3);
-    });
-});
-
-describe('the question’s sheet', () => {
-    it('names the device with its short key; Allow and Don’t allow answer it', async () => {
-        const { transport, store, sync } = await world();
-        const el = document.createElement('aim-history-ask');
-        el.store = store;
-        document.body.appendChild(el);
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('aim-sheet')).toBeNull();
-
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 77, label: '', fingerprint: '' });
-        await el.updateComplete;
-        const root = el.shadowRoot!;
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Allow this device to fetch encrypted history?');
-        expect(root.querySelector('.name')!.textContent!.trim()).toBe('Laptop');
-        expect(root.querySelector('.fp')!.textContent!.trim()).toBe('ab12cd34');
-        expect(root.querySelector('.more')!.textContent!.trim()).toBe('1 more device waiting');
-
-        root.querySelector<HTMLButtonElement>('.deny')!.click();
-        await el.updateComplete;
-        expect(transport.calls('history', 'deny')[0]![0]).toEqual({ acc: ACCOUNT, device: 4242 });
-        expect(root.querySelector('.name')!.textContent!.trim()).toBe('Device 77');
-        expect(root.querySelector('.fp')).toBeNull();
-
-        root.querySelector<HTMLButtonElement>('.allow')!.click();
-        await flush();
-        await el.updateComplete;
-        expect(transport.calls('history', 'allow')[0]![0]).toEqual({ acc: ACCOUNT, device: 77 });
-        expect(sync.pending).toBeNull();
-        expect(root.querySelector('aim-sheet')).toBeNull();
-    });
-
-    it('names the account whose history it is when there is more than one (FR13 A4)', async () => {
-        const { transport, store } = await world();
-        const stub = store as unknown as { state: { accounts: string[] }; feature: (k: string, m: unknown) => unknown };
-        const feature = stub.feature;
-        stub.feature = (k, m) => (k === 'history-sync' ? feature(k, m) : { own: () => (k === 'chat-style' ? { label: 'Work' } : null) });
-        stub.state = { accounts: [ACCOUNT] };
-        const el = document.createElement('aim-history-ask');
-        el.store = store;
-        document.body.appendChild(el);
-        transport.event('history', 'Asked', { acc: ACCOUNT, device: 4242, label: 'Laptop', fingerprint: FP });
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.account')).toBeNull();
-        stub.state = { accounts: [ACCOUNT, 'bob@example.org'] };
-        el.requestUpdate();
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.account')!.textContent!.trim()).toBe(`Account: Work · ${ACCOUNT}`);
     });
 });

@@ -30,6 +30,7 @@ import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceE
 import { accountLine, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
 import './connection-notice.js';
+import './verify-reminder.js';
 import { ownPresence } from '../state/own-presence.js';
 import { STATUS_DOTS, preferences } from '../state/preferences.js';
 import './presence-sheet.js';
@@ -2675,6 +2676,7 @@ export class AimChatList extends LitElement {
                     : nothing}
             </header>
             ${this.store ? html`<!-- A refused sign-in, a row of its own under the header (connection-notice.ts). --><aim-connection-notice .store=${this.store}></aim-connection-notice>` : nothing}
+            ${this.store ? html`<!-- An own device still undecided, a row of its own too (verify-reminder.ts). --><aim-verify-reminder .store=${this.store}></aim-verify-reminder>` : nothing}
             <div
                 class="scroll"
                 @scroll=${this.#onScroll}

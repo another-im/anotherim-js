@@ -3,8 +3,6 @@ import type { HistoryDevice, HistoryStatus } from '../protocol/generated/api.js'
 import { onStoreOpen, type Store } from './store.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
-import { confirmOwner, type OwnerCheck } from './owner-check.js';
-import type { PresenceAnswer } from './android-shell.js';
 
 /** libtacky's per-account setting: "0" off; unset, "1" (and "auto") on. */
 const KEY = 'history_sync';
@@ -14,20 +12,11 @@ const OLD_KEY = 'history_relay';
 /** A chat is asked for again at the earliest after this long (a chat opened over and over). */
 const CHAT_ASK_MS = 60_000;
 
-/** A verified device of the account that asks to fetch this one's encrypted history (`history <Asked>`). */
-export interface HistoryAsk {
-    acc: string;
-    device: number;
-    /** The name that device gave itself, '' for none. */
-    label: string;
-    fingerprint: string;
-}
-
 /**
  * The account page's one line about it, null for none (off, not read yet,
  * no other device):
  * - `verify`: no other device is verified, so nothing is asked of anyone;
- * - `waiting`: a device was asked and its user has not said yes;
+ * - `waiting`: a device on an older version was asked and its user has not said yes;
  * - `fetching`: a device's whole history is being pulled, `done` of `total` chats (0 of 0 before they are listed);
  * - `current`: nothing is waited for.
  */
@@ -51,27 +40,24 @@ export function shortFingerprint(fp: string): string {
  * The encrypted history the account's devices fetch from each other
  * (libtacky's `history`, docs/protocol/history-0.md). libtacky does the
  * work by itself: after a catch-up a device asks its verified own devices
- * for what it cannot read and pulls each one's whole history once. The
- * app's part:
+ * for what it cannot read and pulls each one's whole history once, and
+ * answers theirs with no question (since libtacky 1.3.11 a device the
+ * user verified both ways may sync; taking its verification back is how
+ * one stops it). The app's part:
  *
  * - the switch on the account page, the setting `history_sync` ("0" off,
  *   "1" on; while it is unset the older `history_relay` says), which asks
  *   at once when turned on;
  * - one line under it (`line`) from `history status` and `devices` and the
- *   events, and each verified device with whether it may fetch from here;
- * - the question on the device that is asked (`<Asked>`), one at a time
- *   (`pending`): Allow runs the device's own unlock first
- *   (state/owner-check.ts), then `history allow`; Don't allow is `deny`;
- *   closing it decides nothing (the device row still can);
+ *   events;
  * - a chat that shows messages this device cannot read is asked for first
  *   (`askChat`).
  *
- * Heard from the start (`onStoreOpen`), so a question is on screen whatever
- * the user was looking at.
+ * Heard from the start (`onStoreOpen`), so the line follows events that
+ * came before the account page was opened.
  */
 export class HistorySync extends Observable {
     #store: Store;
-    #check: OwnerCheck;
     /** acc -> on; absent until read. */
     #on = new Map<string, boolean>();
     #reading = new Set<string>();
@@ -83,17 +69,12 @@ export class HistorySync extends Observable {
     #progress = new Map<string, { device: number; done: number; total: number }>();
     /** acc\njid -> when that chat was last asked for. */
     #chatAsked = new Map<string, number>();
-    #queue: HistoryAsk[] = [];
-    #checking = false;
-    #notice = '';
 
-    constructor(store: Store, check?: OwnerCheck) {
+    constructor(store: Store) {
         super();
         this.#store = store;
-        this.#check = check ?? ((title, subtitle) => confirmOwner(store, title, subtitle));
         const backend = store.backend;
         const acc = (a: Record<string, unknown>) => String(a.acc ?? '');
-        backend.on('history', 'Asked', (a) => this.#asked(a));
         backend.on('history', 'Progress', (a) => {
             this.#progress.set(acc(a), { device: Number(a.device ?? 0), done: Number(a.done ?? 0), total: Number(a.total ?? 0) });
             this.changed();
@@ -110,11 +91,7 @@ export class HistorySync extends Observable {
         });
         backend.on('omemo', 'LinkVerified', (a) => this.#again(acc(a)));
         onAccountRemoved(backend, (gone) => {
-            const before = this.#queue.length;
-            this.#queue = this.#queue.filter((q) => q.acc !== gone);
-            if (dropAccount(gone, this.#on, this.#reading, this.#looked, this.#status, this.#devices, this.#progress, this.#chatAsked) || before !== this.#queue.length) {
-                this.changed();
-            }
+            if (dropAccount(gone, this.#on, this.#reading, this.#looked, this.#status, this.#devices, this.#progress, this.#chatAsked)) this.changed();
         });
     }
 
@@ -215,117 +192,6 @@ export class HistorySync extends Observable {
         return { kind: 'current' };
     }
 
-    /**
-     * Whether `device` may fetch from this one, changed from its row: yes
-     * after the owner's unlock, as the question's Allow; no at once.
-     */
-    async setAllowed(acc: string, device: number, yes: boolean): Promise<boolean> {
-        if (yes) {
-            const d = this.#devices.get(acc)?.find((x) => x.device === device);
-            const answer = await this.#ask(historyDeviceName(d?.label ?? '', device));
-            if (answer !== 'yes') {
-                this.changed();
-                return false;
-            }
-        }
-        await this.#store.backend.request('history', yes ? 'allow' : 'deny', { acc, device }).catch(() => undefined);
-        this.#dropAsk(acc, device);
-        this.refresh(acc);
-        return true;
-    }
-
-    // -- the question --------------------------------------------------------
-
-    /** The question on screen, null for none. */
-    get pending(): HistoryAsk | null {
-        return this.#queue[0] ?? null;
-    }
-
-    /** How many questions are waiting, the one on screen included. */
-    get waiting(): number {
-        return this.#queue.length;
-    }
-
-    /** The unlock's prompt is up for Allow. */
-    get checking(): boolean {
-        return this.#checking;
-    }
-
-    /** Why Allow did nothing (the prompt could not ask), '' otherwise. */
-    get notice(): string {
-        return this.#notice;
-    }
-
-    /** Allow: the device's own unlock, then `history allow`; backed out of, the question stays. */
-    async allow(): Promise<void> {
-        const q = this.#queue[0];
-        if (!q || this.#checking) return;
-        this.#checking = true;
-        this.#notice = '';
-        this.changed();
-        const answer = await this.#ask(historyDeviceName(q.label, q.device));
-        this.#checking = false;
-        if (this.#queue[0] !== q) return this.changed();
-        if (answer !== 'yes') {
-            if (answer === 'error') this.#notice = t('Could not check that it is you. Try again.');
-            return this.changed();
-        }
-        void this.#store.backend.request('history', 'allow', { acc: q.acc, device: q.device }).catch(() => undefined);
-        this.#next();
-        this.#again(q.acc);
-    }
-
-    /** Don't allow. */
-    deny(): void {
-        const q = this.#queue[0];
-        if (!q) return;
-        void this.#store.backend.request('history', 'deny', { acc: q.acc, device: q.device }).catch(() => undefined);
-        this.#next();
-        this.#again(q.acc);
-    }
-
-    /** Closed: nothing decided; the device's row on the account page still can. */
-    later(): void {
-        if (this.#queue.length) this.#next();
-    }
-
-    #next(): void {
-        this.#queue.shift();
-        this.#notice = '';
-        this.changed();
-    }
-
-    #dropAsk(acc: string, device: number): void {
-        const before = this.#queue.length;
-        this.#queue = this.#queue.filter((q) => !(q.acc === acc && q.device === device));
-        if (before !== this.#queue.length) {
-            this.#notice = '';
-            this.changed();
-        }
-    }
-
-    async #ask(name: string): Promise<PresenceAnswer> {
-        try {
-            return await this.#check(t('Allow this device to fetch encrypted history?'), name);
-        } catch {
-            return 'error';
-        }
-    }
-
-    #asked(a: Record<string, unknown>): void {
-        const q: HistoryAsk = {
-            acc: String(a.acc ?? ''),
-            device: Number(a.device ?? 0),
-            label: String(a.label ?? ''),
-            fingerprint: String(a.fingerprint ?? ''),
-        };
-        if (!q.acc || !q.device) return;
-        if (this.#queue.some((x) => x.acc === q.acc && x.device === q.device)) return;
-        this.#queue.push(q);
-        this.changed();
-        this.#again(q.acc);
-    }
-
     // -- a chat --------------------------------------------------------------
 
     /**
@@ -347,5 +213,5 @@ export function historySync(store: Store): HistorySync {
     return store.feature('history-sync', (s) => new HistorySync(s));
 }
 
-// A question asked before any view looked is not lost.
+// The events before any view looked count for the line.
 onStoreOpen((store) => void historySync(store));

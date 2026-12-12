@@ -925,10 +925,10 @@ def history_sync_screens():
     """
     Encrypted history between the account's own devices (libtacky's
     history, the mock's history-sync.ts): the account page's card (the
-    switch, "Up to date", the Laptop's row), and the question on the device
-    that is asked, Don't allow and Allow. Desktop and phone, Night and Day.
+    switch and "Up to date"; no row per device and no question since
+    libtacky 1.3.11 answers a verified device by itself). Desktop and
+    phone, Night and Day.
     """
-    ha = f"{SHELL}.querySelector('aim-history-ask').shadowRoot"
     out = []
     for theme in ('night', 'day'):
         for kind, w in (('', 1100), (' phone', 380)):
@@ -939,13 +939,81 @@ def history_sync_screens():
                 f"{PREFS}.querySelector('.peracc-open').click()",
                 ('the switch is on', f"{PREFS}.querySelector('.card.peracc-devices .history-switch')?.getAttribute('aria-checked') === 'true'"),
                 ('one line on where it stands', f"{PREFS}.querySelector('.card.peracc-devices .history-line')?.textContent.trim() === 'Up to date'"),
-                ('the Laptop has a row of its own', f"{PREFS}.querySelector('.card.peracc-devices .history-allow') !== null"),
+                ('no device has a may-fetch row', f"{PREFS}.querySelector('.card.peracc-devices .history-allow') === null"),
             ], '', None, theme))
-            out.append((f'history sync asked{sfx}', w, 720, [
-                "anotherim.backend.notify('mock', 'historyAsked', {})",
-                ('the question names the device', f"{ha}.querySelector('aim-sheet')?.getAttribute('heading') === 'Allow this device to fetch encrypted history?' && {ha}.querySelector('.name').textContent.trim() === 'Laptop'"),
-                ("Don't allow and Allow", f"!!{ha}.querySelector('.deny') && !!{ha}.querySelector('.allow')"),
-            ], '', None, theme))
+    return out
+
+
+def own_verify_screens():
+    """
+    The verification of the account's own devices (libtacky's verify, the
+    mock's verify.ts with its scripted peer, the Qt device 771001): the
+    reminder under the chat list's header, Verify, the window's emoji, They
+    match and done; a responder's window opening by itself, and a cancel
+    from the other device. Desktop and phone; the reminder and the emoji are
+    the round's screenshots.
+    """
+    rem = f"{LIST}.querySelector('aim-verify-reminder').shadowRoot"
+    win = f"{SHELL}.querySelector('aim-device-verify').shadowRoot"
+    card = f"{win}.querySelector('aim-sheet').shadowRoot.querySelector('.card')"
+    announce = "anotherim.backend.notify('mock', 'verifyUndecided', {})"
+    verify = f"{rem}.querySelector('button.verify').click()"
+    emoji_in = (f"(() => {{ const c = {card}.getBoundingClientRect(); const e = [...{win}.querySelectorAll('.emoji li')]; "
+                "return e.length === 8 && e.every((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= c.left - 0.5 && r.right <= c.right + 0.5; }) "
+                "&& c.right <= innerWidth + 0.5 && document.scrollingElement.scrollWidth <= innerWidth; })()")
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'own verify reminder{kind}', w, 720, [
+            announce,
+            ('the bar under the header: the line, Verify and the x', f"{rem}.querySelector('.line')?.textContent.trim() === 'Unconfirmed device on your account' && !!{rem}.querySelector('button.verify') && !!{rem}.querySelector('button.dismiss')"),
+            ('a row of its own, under the header, covering nothing, inside the window', f"(() => {{ const b = {rem}.querySelector('.bubble').getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const x = {rem}.querySelector('button.dismiss').getBoundingClientRect(); return b.height > 0 && b.top >= h.bottom - 0.5 && x.right <= innerWidth + 0.5 && b.right <= innerWidth + 0.5; }})()"),
+            ('the amber shield', f"!!{rem}.querySelector('.glyph svg.shield--unchecked')"),
+        ]))
+        out.append((f'own verify emoji{kind}', w, 720, [
+            announce,
+            verify,
+            ('the window: Verify device, the Laptop, three tabs', f"{win}.querySelector('aim-sheet')?.getAttribute('heading') === 'Verify device' && {win}.querySelector('.who .name').textContent.trim() === 'another.im (Qt)' && {win}.querySelectorAll('.tabs button').length === 3"),
+            ('the eight emoji with their names, inside the card', emoji_in),
+            ("They don't match and They match", f"!!{win}.querySelector('.mismatch') && !!{win}.querySelector('.match')"),
+        ]))
+    out.append(('own verify done', 1100, 720, [
+        announce,
+        verify,
+        ('the emoji', emoji_in),
+        f"{win}.querySelector('.match').click()",
+        ('both said so: Devices verified, Done', f"{win}.querySelector('.lead.done')?.textContent.trim() === 'Devices verified' && !!{win}.querySelector('.finish')"),
+        ('the reminder went with it', f"{LIST}.querySelector('aim-verify-reminder').hidden"),
+        f"{win}.querySelector('.finish').click()",
+        ('Done closes it', f"!{win}.querySelector('aim-sheet')"),
+    ]))
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'own verify qr{kind}', w, 720, [
+            announce,
+            verify,
+            ('the emoji', emoji_in),
+            f"{win}.querySelector('.tabs button.tab-qr').click()",
+            ('its own code, square, inside the card, and Scan or the paste field', f"(() => {{ const c = {card}.getBoundingClientRect(); const q = {win}.querySelector('aim-qr-code').getBoundingClientRect(); return Math.abs(q.width - q.height) < 1 && q.width >= 200 && q.left >= c.left && q.right <= c.right && (!!{win}.querySelector('.scan') || !!{win}.querySelector('form.paste')); }})()"),
+            ('the line under it', f"{win}.querySelector('.code .caption')?.textContent.trim() === 'Scan this code on the other device'"),
+        ]))
+        out.append((f'own verify fingerprint{kind}', w, 720, [
+            announce,
+            verify,
+            ('the emoji', emoji_in),
+            f"{win}.querySelector('.tabs button.tab-fingerprint').click()",
+            ('both keys in their groups, inside the card', f"(() => {{ const c = {card}.getBoundingClientRect(); const f = [...{win}.querySelectorAll('.keys aim-fingerprint')]; return f.length === 2 && f.every((x) => {{ const r = x.getBoundingClientRect(); return r.height > 0 && r.left >= c.left - 0.5 && r.right <= c.right + 0.5; }}); }})()"),
+            ('This device and Other device', f"[...{win}.querySelectorAll('.keys h3')].map((h) => h.textContent.trim()).join('|') === 'This device|Other device'"),
+        ]))
+    out.append(('own verify responder', 1100, 720, [
+        "anotherim.backend.notify('mock', 'verifyRequest', {})",
+        ('the other device started one: the window opens by itself with the emoji', emoji_in),
+    ]))
+    out.append(('own verify peer cancel', 1100, 720, [
+        announce,
+        verify,
+        ('the emoji', emoji_in),
+        "anotherim.backend.notify('mock', 'verifyPeerCancel', {})",
+        ('cancelled on the other device, Close', f"{win}.querySelector('.lead.cancelled')?.textContent.trim() === 'Cancelled on the other device' && !!{win}.querySelector('.finish')"),
+    ]))
     return out
 
 
@@ -4380,6 +4448,7 @@ SCREENS = [
     # field). Desktop and phone, Night and Day.
     *join_room_screens(),
     *history_sync_screens(),
+    *own_verify_screens(),
     # New room and Join room in the pencil's menu under New chat, the
     # phone's floating pencil opening the same menu upwards from itself.
     ('compose menu', 1100, 720, [

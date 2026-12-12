@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Another device of your account that is online and not confirmed yet
+  shows a bar under the chat list's header: "Unconfirmed device on your
+  account", Verify and ✕ (away until that device comes online again).
+  Verify opens "Verify device": compare eight emoji, scan the other
+  device's QR code, or compare fingerprints; once both devices say they
+  match, each marks the other verified. One that started on the other
+  device opens the window here by itself. The Verify of one of your own
+  devices in Encryption information opens this window too (it opened
+  "Verify keys"). Needs libtacky 1.3.11.
+- The question "Allow this device to fetch encrypted history?" (Allow,
+  Don't allow) and the per-device switches "Let … fetch history" on the
+  account page are gone: a device you verified gets the encrypted
+  history by itself (libtacky 1.3.11). "Share history between my
+  devices" stays.
 - A file, voice or video message sent into a one-to-one chat that is
   not end-to-end encrypted now asks first, as a room without
   encryption does since 0.9.10, while "Encrypt files before sending"

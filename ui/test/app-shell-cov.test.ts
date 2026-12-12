@@ -6,7 +6,6 @@ import { dismissTopLayer } from '../src/state/shell.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { cardAction } from '../src/state/content.js';
 import type { Message } from '../src/protocol/model.js';
-import { historySync } from '../src/state/history-sync.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -263,21 +262,17 @@ describe('a QR link between two devices', () => {
 });
 
 describe('a sign-in', () => {
-    it('asks no history question by itself, unreadable messages or not; a device that asks gets one', async () => {
+    it('asks no history question, unreadable messages or not, and none when a device asks: libtacky answers it', async () => {
         const { store, shell, root, transport } = await mounted();
         shell.dispatchEvent(new CustomEvent('signed-in', { detail: { acc: ACC } }));
         transport.event('message', 'New', { acc: ACC, jid: REED, message: { unreadable: 'run', content: { type: 'unreadable' } } });
         await settle(shell);
-        expect(historySync(store).pending).toBeNull();
-        const ask = root.querySelector('aim-history-ask')!;
-        expect(ask.shadowRoot!.querySelector('aim-sheet')).toBeNull();
-        // The fetching is libtacky's: the app neither allows nor denies anything by itself.
-        expect(transport.calls('history', 'allow')).toHaveLength(0);
-        expect(transport.calls('history', 'deny')).toHaveLength(0);
-
         transport.event('history', 'Asked', { acc: ACC, device: 4242, label: 'Laptop', fingerprint: 'ab'.repeat(32) });
         await settle(shell);
-        await ask.updateComplete;
-        expect(ask.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Allow this device to fetch encrypted history?');
+        expect(root.querySelector('aim-history-ask')).toBeNull();
+        expect(store.ui.state.sheets).toEqual([]);
+        // The fetching is libtacky's: the app neither allows nor denies anything.
+        expect(transport.calls('history', 'allow')).toHaveLength(0);
+        expect(transport.calls('history', 'deny')).toHaveLength(0);
     });
 });

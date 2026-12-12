@@ -434,8 +434,10 @@ describe('own devices after a QR verification', () => {
         expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc, jid: acc, device: 2, state: 'trusted' }]);
         const opened: unknown[] = [];
         vi.spyOn(store.ui, 'open').mockImplementation((...a: unknown[]) => void opened.push(a));
+        // Verify is the own device's verification (device-verify.ts), not the QR sheet.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.verify')!.click();
-        expect(opened).toEqual([['verify-keys', { acc, jid: acc }]]);
+        expect(transport.calls('verify', 'start').map(([a]) => a)).toEqual([{ acc, device: 2 }]);
+        expect(opened).toEqual([]);
         await backend.stop();
     });
 });
