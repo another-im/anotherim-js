@@ -1694,7 +1694,7 @@ export type Message = {
     server_id?: string;
     /** Not in the typed table, so a string: `sent`, `delivered`, ... */
     server_status?: string;
-    /** Since 1.1.4. 1 on a message sent or received quietly (https://ns.another.im/silent/0, or XEP-0334's proposed <no-notify/>; docs/protocol/silent-0.md): draw a small bell-off mark by its time; its alert was quiet. Absent when it was not. */
+    /** Since 1.1.4. 1 on a message sent or received quietly (https://ns.another.im/hints/0, or XEP-0334's proposed <no-notify/>; docs/protocol/hints-0.md): draw a small bell-off mark by its time; its alert was quiet. Absent when it was not. */
     silent?: boolean;
     /** Since 1.1.5. https://ns.another.im/spans/0 (docs/protocol/spans-0.md): hidden links and spoilers over the shown text, offsets in code points of `body` as stored (the fallback ` (url)` after a link already gone from it); absent when there are none. */
     spans?: Span[];
@@ -3133,7 +3133,7 @@ export type PushEnvelope = {
     nick?: string;
     /** Since 1.3.0-rc7. A message from a chat on apushQuiet that does not mention us (silent is set with it); absent otherwise. */
     quiet?: boolean;
-    /** Since 1.3.0-rc7. A message to show with no sound and no banner: sent quietly (https://ns.another.im/silent/0, XEP-0334 no-notify) or from a quiet chat; absent otherwise. */
+    /** Since 1.3.0-rc7. A message to show with no sound and no banner: sent quietly (https://ns.another.im/hints/0, XEP-0334 no-notify) or from a quiet chat; absent otherwise. */
     silent?: boolean;
     /** The summary's version, 2. */
     v: number;
@@ -6555,7 +6555,7 @@ export type MessageSendArgs = {
     reply_to_id?: string;
     /** Since 1.3.0 (XEP-0439 Quick Responses). Replies to offer the reader, each a value its client sends back as a body when chosen (the value is the label): at most 64, each 1 to 64 characters after cleaning, with no control or bidi-override character, no two alike. Written as <response value/> beside the body, and as one line "[Yes] [No]" after the words with the XEP-0428 fallback naming it, so a reader without XEP-0439 (or of OMEMO 0.3 alone) reads them as text; inside the OMEMO 2 envelope in an encrypted chat. Our row keeps them as `responses`. Refused in a room's chat and in a secret chat (OTR {OTR REFUSED secret}, MTProto {MTPROTO REFUSED quick}); an encrypted Matrix chat or a mail chat sends the fallback line alone, in the body. */
     responses?: string[];
-    /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** Since 1.3.10. Send it as a XEP-0382 spoiler: <spoiler xmlns='urn:xmpp:spoiler:0'/> with the whole message, inside an OMEMO 2 envelope, beside a 0.3 ciphertext; the row's `spoiler`. Ignored in a secret chat and an encrypted Matrix chat. */
     spoiler?: boolean | 0 | 1;
@@ -6580,7 +6580,7 @@ export type MessageSendAlbumArgs = {
     mentions?: Mention[];
     /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). The older `reply_to_ts` was removed in 1.3.0: a call that gives it is refused. */
     reply_to_id?: string;
-    /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** The XEP-0201 thread. */
     thread?: string;
@@ -6597,7 +6597,7 @@ export type MessageSendContactArgs = {
     jid: Jid;
     /** The name to show for it, at most 256 characters. */
     name?: string;
-    /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** Phone numbers, at most 8. */
     tel?: string[];
@@ -6641,7 +6641,7 @@ export type MessageSendFileArgs = {
     path?: string;
     /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). The older `reply_to_ts` was removed in 1.3.0: a call that gives it is refused. */
     reply_to_id?: string;
-    /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** The size in bytes; empty when unknown. */
     size?: number | string;
@@ -6682,7 +6682,7 @@ export type MessageSendLocationArgs = {
     lon: number;
     /** Since 1.1.5. The place's name (XEP-0080 <description/>), sent beside the geo: URI; the body then reads "Name, Address" and the URI on the next line. */
     name?: string;
-    /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** A description of the place. */
     text?: string;
@@ -8516,7 +8516,7 @@ export type PollsSendArgs = {
     options: string[];
     /** The question asked. */
     question: string;
-    /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
 };
 
@@ -9017,19 +9017,6 @@ export type SearchFormArgs = {
     service: Jid;
 };
 
-export type SearchListingArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The personal code to be found by. */
-    code?: string;
-    /** The name to be found by. */
-    name?: string;
-    /** The phone number to be found by, as typed: the directory normalises it. */
-    phone?: string;
-    /** The directory service. */
-    service: Jid;
-};
-
 export type SearchServicesArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -9046,13 +9033,6 @@ export type SearchSubmitArgs = {
     service: Jid;
     /** The filled form, field to value. */
     values: Dict;
-};
-
-export type SearchUnlistArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The directory service. */
-    service: Jid;
 };
 
 export type SettingCertificatesArgs = Record<string, never>;
@@ -9385,7 +9365,7 @@ export type StickersSendArgs = {
     pack_id: string;
     /** Since 1.2.22. The id (Message.id) of the message this sticker answers (XEP-0461), as `message send` takes it (`reply_to_ts` was removed in 1.3.0: a call that gives it is refused): a <reply/> naming it goes with the sticker, with no quote in the body (the body is the picture's fallback) and so no reply fallback; the row answers it (reply_to_id, reply_body) as any reply does. */
     reply_to_id?: string;
-    /** Since 1.1.4. Send it quietly (https://ns.another.im/silent/0, docs/protocol/silent-0.md): the message carries <silent xmlns='https://ns.another.im/silent/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    /** Since 1.1.4. Send it quietly (https://ns.another.im/hints/0, docs/protocol/hints-0.md): the message carries <silent xmlns='https://ns.another.im/hints/0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** The sticker's id within the pack (Sticker.id). */
     sticker_id: string;
@@ -12117,7 +12097,7 @@ export type NotifyNotifyEvent = {
     quiet?: boolean;
     /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
     server_id?: string;
-    /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
+    /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/hints-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
     silent?: boolean;
     /** Since 1.3.10. The message is a XEP-0382 spoiler: `body` is its hint, else `Spoiler`, never its words. */
     spoiler?: boolean;
@@ -12141,7 +12121,7 @@ export type NotifySealedEvent = {
     nick?: string;
     /** Since 1.1.12. The <stanza-id/> of our account's archive (the room's for a room's message), "" for none, as `<Notify>`'s. */
     server_id?: string;
-    /** Since 1.1.4. The message carried the silent marker (https://ns.another.im/silent/0, or <no-notify xmlns='urn:xmpp:hints'/>) beside its payload: tell of it quietly. */
+    /** Since 1.1.4. The message carried the silent marker (https://ns.another.im/hints/0, or <no-notify xmlns='urn:xmpp:hints'/>) beside its payload: tell of it quietly. */
     silent: boolean;
     /** When it arrived, in microseconds since the epoch. */
     timestamp: TimestampUs;
@@ -15777,7 +15757,7 @@ export class OmemoWire {
     }
 }
 
-/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints, the XEP-0280 <private/> and (since 1.2.0) https://ns.another.im/push-hint/0's <no-push kind='otr'/>, never OMEMO-wrapped, so neither the server's archive nor a carbon to our other devices keeps it and no push tells of it; no receipt, marker, chat state or XEP-0490 read point is sent for it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid (a correction's or retraction's target rides inside OTR, a TLV of libtacky's own, never beside the body); what OTR cannot carry (files, albums, locations, reactions, stickers, forwards in or out) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before: turning it to 0 ends every live secret chat session (TLV 1 to an encrypted peer, otr <State> `finished` by us), and while it is 0 a send (its row failed, fail_reason `otr`), correction, retraction, SMP and `otr accept` are refused with errorcode {OTR REFUSED disabled}; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. While otr_enabled is on the account announces XEP-0378's urn:xmpp:otr:0 in its disco#info and caps (since 1.4.0; from 1.2.0 to 1.3.10 https://ns.another.im/otr/0, docs/protocol/otr-0.md, neither advertised nor read since), and ChatEntry.otr_capable and otr_tagged say whether a contact announced OTR (caps) or showed it (a v3 whitespace tag). */
+/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints, the XEP-0280 <private/> and (since 1.2.0) https://ns.another.im/hints/0's <no-push kind='otr'/>, never OMEMO-wrapped, so neither the server's archive nor a carbon to our other devices keeps it and no push tells of it; no receipt, marker, chat state or XEP-0490 read point is sent for it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid (a correction's or retraction's target rides inside OTR, a TLV of libtacky's own, never beside the body); what OTR cannot carry (files, albums, locations, reactions, stickers, forwards in or out) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before: turning it to 0 ends every live secret chat session (TLV 1 to an encrypted peer, otr <State> `finished` by us), and while it is 0 a send (its row failed, fail_reason `otr`), correction, retraction, SMP and `otr accept` are refused with errorcode {OTR REFUSED disabled}; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. While otr_enabled is on the account announces XEP-0378's urn:xmpp:otr:0 in its disco#info and caps (since 1.4.0; from 1.2.0 to 1.3.10 https://ns.another.im/otr/0, docs/protocol/otr-0.md, neither advertised nor read since), and ChatEntry.otr_capable and otr_tagged say whether a contact announced OTR (caps) or showed it (a v3 whitespace tag). */
 export class OtrWire {
     readonly #backend: WireBackend;
 
@@ -16203,11 +16183,6 @@ export class SearchWire {
         return this.#backend.request<T>('search', 'form', args);
     }
 
-    /** List the account in a people directory: what others may find it by. It is an XEP-0077 registration (a submitted jabber:iq:register form; since 1.4.0, https://ns.another.im/directory/0's listing before) and goes only to a bare domain other than the account's own whose disco#info has jabber:iq:register; anything else is refused with nothing sent, the error saying why (not a bare domain, the account's own server, no answer to disco#info, no jabber:iq:register). A field left out or empty is not listed, and the listing replaces the last. A personal code another account holds is refused (conflict), and so is a change to a field the directory's registry set; the error is the service's text. */
-    listing<T = Dict>(args: SearchListingArgs): Promise<T> {
-        return this.#backend.request<T>('search', 'listing', args);
-    }
-
     /** The services the domain's disco walk found. */
     services<T = Service[]>(args: SearchServicesArgs): Promise<T> {
         return this.#backend.request<T>('search', 'services', args);
@@ -16216,11 +16191,6 @@ export class SearchWire {
     /** Submit a search form and answer the result rows. A form marked legacy goes as the legacy <first/> <last/> <nick/> <email/> elements, not a data form. */
     submit<T = SearchSubmitReply>(args: SearchSubmitArgs): Promise<T> {
         return this.#backend.request<T>('search', 'submit', args);
-    }
-
-    /** Remove the account's listing from a people directory: XEP-0077's <remove/> under the rule `search listing` follows (since 1.4.0; https://ns.another.im/directory/0's unlist before). Nothing listed is no error; an entry the directory's registry made is refused. */
-    unlist<T = Dict>(args: SearchUnlistArgs): Promise<T> {
-        return this.#backend.request<T>('search', 'unlist', args);
     }
 }
 
@@ -19455,20 +19425,12 @@ export class SearchTell {
         this.#backend.notify('search', 'form', args);
     }
 
-    listing(args: SearchListingArgs): void {
-        this.#backend.notify('search', 'listing', args);
-    }
-
     services(args: SearchServicesArgs): void {
         this.#backend.notify('search', 'services', args);
     }
 
     submit(args: SearchSubmitArgs): void {
         this.#backend.notify('search', 'submit', args);
-    }
-
-    unlist(args: SearchUnlistArgs): void {
-        this.#backend.notify('search', 'unlist', args);
     }
 }
 
@@ -20792,10 +20754,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.subscription': 'request',
     'roster.unsubscribe': 'notify',
     'search.form': 'request',
-    'search.listing': 'request',
     'search.services': 'request',
     'search.submit': 'request',
-    'search.unlist': 'request',
     'setting.certificates': 'request',
     'setting.get': 'request',
     'setting.get_many': 'request',
