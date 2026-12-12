@@ -94,6 +94,91 @@ describe('the console in a window of its own', () => {
     });
 });
 
+describe('the list following what comes in', () => {
+    /** The list's geometry, which happy-dom has none of: 50 px a row in a 100 px box, scrollTop held inside it. */
+    function geometry(el: AimXmlConsole) {
+        const log = el.shadowRoot!.querySelector<HTMLElement>('.log')!;
+        let top = 0;
+        const height = () => el.shadowRoot!.querySelectorAll('.entry').length * 50;
+        Object.defineProperty(log, 'scrollHeight', { get: height, configurable: true });
+        Object.defineProperty(log, 'clientHeight', { get: () => 100, configurable: true });
+        Object.defineProperty(log, 'scrollTop', {
+            get: () => top,
+            set: (v: number) => (top = Math.max(0, Math.min(v, height() - 100))),
+            configurable: true,
+        });
+        const scrollTo = (v: number) => {
+            log.scrollTop = v;
+            log.dispatchEvent(new Event('scroll'));
+        };
+        return { log, scrollTo, bottom: () => height() - 100 };
+    }
+
+    async function mount() {
+        const { source, emit } = fakeSource();
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.source = source;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const g = geometry(el);
+        const add = async (n: number) => {
+            for (let i = 0; i < n; i++) emit(`<m n='${i}'/>`);
+            await Promise.resolve();
+            await el.updateComplete;
+        };
+        return { el, add, ...g };
+    }
+
+    it('at the foot, new elements keep it there and no arrow shows', async () => {
+        const { el, add, log, bottom } = await mount();
+        await add(6);
+        expect(el.following).toBe(true);
+        expect(log.scrollTop).toBe(bottom());
+        await add(4);
+        expect(log.scrollTop).toBe(bottom());
+        expect(el.shadowRoot!.querySelector('.latest')).toBeNull();
+    });
+
+    it('scrolled up, it stays put and shows the arrow; the arrow takes it to the foot and follows again', async () => {
+        const { el, add, log, scrollTo, bottom } = await mount();
+        await add(10);
+        scrollTo(120);
+        await el.updateComplete;
+        expect(el.following).toBe(false);
+        const arrow = el.shadowRoot!.querySelector<HTMLButtonElement>('.log-box > button.latest')!;
+        expect(arrow).not.toBeNull();
+        expect(arrow.getAttribute('aria-label')).toBe('Jump to the latest message');
+        await add(5);
+        expect(log.scrollTop).toBe(120);
+        arrow.click();
+        await el.updateComplete;
+        expect(el.following).toBe(true);
+        expect(log.scrollTop).toBe(bottom());
+        expect(el.shadowRoot!.querySelector('.latest')).toBeNull();
+        await add(3);
+        expect(log.scrollTop).toBe(bottom());
+    });
+
+    it('scrolled back down by hand, it follows again', async () => {
+        const { el, add, log, scrollTo, bottom } = await mount();
+        await add(10);
+        scrollTo(0);
+        await el.updateComplete;
+        expect(el.following).toBe(false);
+        // Down, but not yet at the foot: still not following.
+        scrollTo(200);
+        await el.updateComplete;
+        expect(el.following).toBe(false);
+        scrollTo(bottom());
+        await el.updateComplete;
+        expect(el.following).toBe(true);
+        expect(el.shadowRoot!.querySelector('.latest')).toBeNull();
+        await add(2);
+        expect(log.scrollTop).toBe(bottom());
+    });
+});
+
 describe('the list under a catch-up', () => {
     it('lays out only the elements on screen: each row skips its layout and paint while off it', () => {
         const styles = (customElements.get('aim-xml-console') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles;

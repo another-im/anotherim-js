@@ -47,16 +47,6 @@ describe('the XML console', () => {
         expect(changes).toBeGreaterThan(0);
     });
 
-    it('turns auto-scroll off and on, telling whoever draws it', () => {
-        const c = new XmlConsole({ onXmlConsole: () => () => undefined, accountXmlConsole: async () => ({ enabled: true }) }, ACC);
-        let changes = 0;
-        c.subscribe(() => changes++);
-        c.setAutoScroll(false);
-        expect(c.autoScroll).toBe(false);
-        c.setAutoScroll(true);
-        expect(c.autoScroll).toBe(true);
-        expect(changes).toBe(2);
-    });
 });
 
 describe('the docked console in a page whose storage is blocked', () => {

@@ -168,7 +168,6 @@ export class XmlConsole extends Observable {
     #told = new Coalesced(() => this.changed(), steadySchedule());
 
     paused = false;
-    autoScroll = true;
     filter = '';
     /** The Received toggle: elements from the server shown. */
     showIn = true;
@@ -296,11 +295,6 @@ export class XmlConsole extends Observable {
 
     setPaused(paused: boolean): void {
         this.paused = paused;
-        this.changed();
-    }
-
-    setAutoScroll(on: boolean): void {
-        this.autoScroll = on;
         this.changed();
     }
 

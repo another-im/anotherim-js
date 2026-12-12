@@ -139,7 +139,7 @@ describe('the console-only page', () => {
         expect(root.querySelector('.stop')).toBeNull();
         expect(root.querySelector('.pause')).not.toBeNull();
         expect(root.querySelector('.clear')).not.toBeNull();
-        expect(root.querySelector('.autoscroll')).not.toBeNull();
+        expect(root.querySelector('input[type=checkbox]')).toBeNull();
         emit({ xml: "<message><body>Hi</body></message>", bytes: 2048 });
         emit({ dir: 'out', xml: '<r/>' });
         await el.updateComplete;

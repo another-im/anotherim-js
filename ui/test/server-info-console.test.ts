@@ -342,7 +342,7 @@ describe('the XML console', () => {
         expect(c.visible()).toHaveLength(6);
     });
 
-    it('lays out the filter alone, Pause Clear Save in a row, the toggles, Stop and Auto-scroll in the next; Close in the header', async () => {
+    it('lays out the filter with the toggles in it, Pause Clear Save and Send raw XML in a row; Stop, Pop out and Close in the header', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const el = document.createElement('aim-xml-console') as AimXmlConsole;
@@ -353,10 +353,18 @@ describe('the XML console', () => {
         transport.answer('account', 'xml_console', { enabled: 1 });
         await flush();
         const root = el.shadowRoot!;
-        expect(root.querySelector('.controls')!.firstElementChild!.classList.contains('filter')).toBe(true);
-        expect([...root.querySelectorAll('.actions-row button')].map((b) => b.className.split(' ').pop())).toEqual(['pause', 'clear', 'save']);
-        expect(root.querySelector('.kinds-row .kinds + button.stop + label .autoscroll')).not.toBeNull();
-        const kinds = [...root.querySelectorAll<HTMLButtonElement>('.kinds button')];
+        expect(root.querySelector('.controls')!.firstElementChild!.classList.contains('filter-row')).toBe(true);
+        expect(root.querySelector('.filter-row > .filter + .kinds')).not.toBeNull();
+        expect([...root.querySelectorAll('.actions-row button')].map((b) => b.className.split(' ').pop())).toEqual(['pause', 'clear', 'save', 'compose']);
+        // No Auto-scroll: the list follows while at its foot.
+        expect(root.querySelector('input[type=checkbox]')).toBeNull();
+        // Stop is the header's, just before Pop out where there is one.
+        const stopBtn = root.querySelector<HTMLButtonElement>('button.stop[slot=header]')!;
+        expect(stopBtn.getAttribute('title')).toBe('Stop recording and close the console');
+        expect(stopBtn.textContent!.trim()).toBe('Stop');
+        const next = stopBtn.nextElementSibling;
+        expect(next === null || next.matches('button.pop-out, button.close')).toBe(true);
+        const kinds = [...root.querySelectorAll<HTMLButtonElement>('.filter-row .kinds button')];
         expect(kinds.map((b) => b.textContent!.trim())).toEqual(['←Received', '→Sent', 'Error']);
         expect(kinds.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false']);
         kinds[2]!.click();
@@ -366,7 +374,7 @@ describe('the XML console', () => {
         // Minimize is the sheet's; Close after it ends the capture as Stop does.
         const stop = vi.spyOn(xmlConsoleDock(store), 'stop').mockResolvedValue();
         root.querySelector<HTMLButtonElement>('button[slot=header-end].close')!.click();
-        root.querySelector<HTMLButtonElement>('.kinds-row .stop')!.click();
+        stopBtn.click();
         expect(stop).toHaveBeenCalledTimes(2);
         el.remove();
     });
@@ -382,8 +390,8 @@ describe('the XML console', () => {
         transport.answer('account', 'xml_console', { enabled: 1 });
         await flush();
         const root = el.shadowRoot!;
-        // After Auto-scroll on its row.
-        const compose = root.querySelector<HTMLButtonElement>('.kinds-row label.auto + button.compose')!;
+        // After Save, on its row.
+        const compose = root.querySelector<HTMLButtonElement>('.actions-row button.save + button.compose')!;
         expect(compose.textContent!.trim()).toBe('Send raw XML');
         expect(root.querySelector('.draft')).toBeNull();
         compose.click();

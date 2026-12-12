@@ -11,6 +11,7 @@ import { saveCancelled } from '../../protocol/transport.js';
 import { sharedStyles } from '../shared-styles.js';
 import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
+import { latestArrow, latestArrowStyles } from '../feed-follow.js';
 import { formatXml } from './message-xml.js';
 import { windowFrame } from '../../state/window-frame.js';
 import { titleBarStyles, windowTitleBar } from '../window-controls.js';
@@ -26,9 +27,11 @@ import '../sheet.js';
  * "XML console" (the account menu): the account's stream as it goes, one
  * top-level element a row -- the direction, the time, the size and the
  * element laid out one tag a line, each row folding away -- with a filter
- * the width of the console, a row of Pause, Clear and Save, a row of the
- * Received / Sent / Error toggles, Stop and the auto-scroll switch, and Copy
- * per element. The header names the account under the title and counts the
+ * with the Received / Sent / Error toggles at its end, one row of Pause,
+ * Clear, Save and Send raw XML, and Copy per element. At the foot of the
+ * list it follows what comes in; scrolled up, it stays put and the chat's
+ * arrow to the newest row shows, which (or scrolling back down) follows
+ * again. The header names the account under the title and counts the
  * elements each way since the console was opened (← received, → sent; the
  * bytes in the tooltip), summed from the same events (state/xml-console.ts).
  *
@@ -37,8 +40,8 @@ import '../sheet.js';
  * not: taken down and drawn again, the log is all there. `docked` draws it
  * as a column beside the chat (views/attached-columns.ts), else over the whole
  * window (a phone, a window too narrow for the column, Popups).
- * Its header has Pop out, Minimize and Close: Minimize hides it, recording
- * on; Close, and Stop beside the toggles, end the capture; Pop out, on a desktop, moves it to a window of its own
+ * Its header has Stop, Pop out, Minimize and Close: Minimize hides it, recording
+ * on; Close, and Stop, end the capture; Pop out, on a desktop, moves it to a window of its own
  * (state/xml-console-window.ts).
  *
  * Save writes what the list shows -- the filter and the
@@ -60,6 +63,12 @@ import '../sheet.js';
  * space to drag by and double-click, so the bar follows the app's theme.
  */
 
+/** Narrower than this, the filter's toggles give it their words' room. */
+const FILTER_MIN = 120;
+
+/** Within this many pixels of its end, the list is at its foot. */
+const AT_FOOT = 10;
+
 /** HH:MM:SS.mmm, local. */
 export function consoleTime(ms: number): string {
     const d = new Date(ms);
@@ -72,6 +81,7 @@ export class AimXmlConsole extends LitElement {
     static override styles = [
         sharedStyles,
         titleBarStyles,
+        latestArrowStyles,
         css`
             :host {
                 display: contents;
@@ -131,14 +141,34 @@ export class AimXmlConsole extends LitElement {
                 min-width: 0;
             }
 
-            .controls input[type='search'] {
-                width: 100%;
+            /* The filter, the Received / Sent / Error toggles at its end:
+               one field, the toggles small chips inside it. Where their
+               words would leave the filter too little room (#fit), the
+               chips keep their arrows alone. */
+            .filter-row {
+                display: flex;
+                align-items: center;
+                gap: 4px;
                 min-width: 0;
-                box-sizing: border-box;
-                padding: 6px 10px;
+                padding: 3px 4px 3px 0;
                 border-radius: var(--radius-control);
                 border: var(--hairline-width) solid var(--hairline);
                 background: var(--field);
+            }
+
+            .filter-row:focus-within {
+                border-color: var(--accent);
+            }
+
+            .controls input[type='search'] {
+                flex: 1 1 auto;
+                width: 0;
+                min-width: 0;
+                box-sizing: border-box;
+                padding: 3px 10px;
+                border: 0;
+                outline: none;
+                background: transparent;
                 color: inherit;
                 font: inherit;
             }
@@ -149,27 +179,44 @@ export class AimXmlConsole extends LitElement {
                 gap: 4px;
             }
 
+            /* Pause, Clear, Save and Send raw XML: one row of four, tighter
+               than a dialog's buttons. Where the four do not fit the width
+               (#fit) they lose their glyphs, then, narrower still, their
+               words, the name kept in the tooltip. */
+            .controls .actions-row {
+                gap: 6px 2px;
+            }
+
+            .actions-row .btn {
+                flex: none;
+                padding: 6px 8px;
+                white-space: nowrap;
+            }
+
+            .actions-row[data-fit='text'] .btn svg,
+            .actions-row[data-fit='icons'] .btn .label,
+            .filter-row[data-fit='icons'] .kinds .label {
+                display: none;
+            }
+
             .controls .said {
                 margin-left: auto;
                 font-size: var(--font-size-small);
             }
 
-            /* Received, Sent, Error: one segmented group, each a toggle;
-               Stop beside it at the same size. */
             .kinds {
+                flex: none;
                 display: inline-flex;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-control);
-                overflow: hidden;
+                gap: 2px;
             }
 
-            .kinds button,
-            .kinds-row .stop {
+            .kinds button {
                 display: inline-flex;
                 align-items: center;
-                gap: 6px;
-                padding: 4px 8px;
+                gap: 4px;
+                padding: 2px 8px;
                 border: 0;
+                border-radius: var(--radius-control);
                 background: transparent;
                 color: var(--text-dim);
                 font: inherit;
@@ -177,12 +224,7 @@ export class AimXmlConsole extends LitElement {
                 cursor: pointer;
             }
 
-            .kinds button + button {
-                border-left: var(--hairline-width) solid var(--hairline);
-            }
-
-            .kinds button:hover,
-            .kinds-row .stop:hover {
+            .kinds button:hover {
                 background: var(--menu-hover);
                 color: var(--text-primary);
             }
@@ -205,39 +247,8 @@ export class AimXmlConsole extends LitElement {
             }
 
             .kinds .err svg,
-            .kinds-row .stop svg {
+            .tool.stop svg {
                 color: var(--negative);
-            }
-
-            .kinds-row .stop {
-                padding: 4px 10px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-control);
-            }
-
-            /* Send raw XML: at the toggles' size, after Auto-scroll. */
-            .kinds-row .compose {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                padding: 4px 10px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-control);
-                background: transparent;
-                color: var(--text-dim);
-                font: inherit;
-                font-size: var(--font-size-small);
-                cursor: pointer;
-            }
-
-            .kinds-row .compose:hover,
-            .kinds-row .compose[aria-expanded='true'] {
-                background: var(--menu-hover);
-                color: var(--text-primary);
-            }
-
-            .kinds-row .compose svg {
-                color: var(--accent);
             }
 
             /* The element being written, as the last row of the list: the
@@ -304,12 +315,13 @@ export class AimXmlConsole extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            .controls label.auto {
-                margin-left: auto;
-                display: inline-flex;
-                align-items: center;
-                gap: 4px;
-                font-size: var(--font-size-small);
+            /* The list, and the arrow to its foot over it (feed-follow.ts). */
+            .log-box {
+                position: relative;
+                flex: 1 1 auto;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
             }
 
             .log {
@@ -321,8 +333,8 @@ export class AimXmlConsole extends LitElement {
 
             /* An element off screen is neither laid out nor painted: a
                catch-up is 250 elements of 3.5-8 KB a page, and the list
-               laid out every one of them, a 1000 elements under the
-               auto-scroll, as each page came in -- 280-460 ms of the
+               laid out every one of them, a 1000 elements kept at the
+               foot, as each page came in -- 280-460 ms of the
                page's thread a page in WebKitGTK and a third of a core,
                160 ms and a fifth with this (make bench-catchup). The height an element had when last
                drawn stands in for it, a guess until then. */
@@ -432,6 +444,17 @@ export class AimXmlConsole extends LitElement {
     #sending = false;
     /** The draft row was just opened: bring it into view and give it the keys. */
     #draftOpened = false;
+    /** How much of the four buttons fits the width: glyph and word, the word alone, the glyph alone. */
+    #fitActions: 'full' | 'text' | 'icons' = 'full';
+    /** Whether the toggles in the filter keep their words. */
+    #fitKinds: 'full' | 'icons' = 'full';
+    /** What the fit was last measured for: the width, and the words that change (Pause / Resume, Send raw XML or not). */
+    #fitFor = '';
+    #resize: ResizeObserver | undefined;
+    /** The list is at its foot and kept there as elements come in; scrolled up, it is not. */
+    #following = true;
+    /** The list's scrollTop at its last scroll event: up from it is the reader's own scroll. */
+    #lastTop = 0;
 
     #console: XmlConsole | null = null;
     /** The capture is this element's own (the console's window): on while it is up. */
@@ -463,6 +486,9 @@ export class AimXmlConsole extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#resize?.disconnect();
+        this.#resize = undefined;
+        this.#fitFor = '';
         this.#frameOff?.();
         this.#frameOff = undefined;
         this.#off?.();
@@ -521,12 +547,66 @@ export class AimXmlConsole extends LitElement {
     /** Opened from the account menu, the console takes the focus: its filter, so keys land here and not in the menu left behind. */
     override firstUpdated() {
         this.renderRoot.querySelector<HTMLInputElement>('.filter')?.focus({ preventScroll: true });
+        const controls = this.renderRoot.querySelector('.controls');
+        if (controls && typeof ResizeObserver === 'function') {
+            this.#resize = new ResizeObserver(() => this.#fit());
+            this.#resize.observe(controls);
+        }
+        // The words' widths change once the app's font is in.
+        void document.fonts?.ready.then(() => {
+            this.#fitFor = '';
+            this.#fit();
+        });
+    }
+
+    /**
+     * The four buttons on one line and the filter wide enough to type in,
+     * at any width and in any language: each tried with its words first,
+     * then with less (the styles' data-fit). Layout widths, not boxes: a
+     * sheet still scaling in would read narrower. Measured when the width
+     * or the words change, not per element that comes in.
+     */
+    #fit(): void {
+        const actions = this.renderRoot.querySelector<HTMLElement>('.actions-row');
+        const kinds = this.renderRoot.querySelector<HTMLElement>('.filter-row');
+        const c = this.#console;
+        // Not laid out (put away, or a page with no layout): nothing to measure.
+        if (!actions || !kinds || !c || !actions.clientWidth) return;
+        const key = `${actions.clientWidth}|${c.paused}|${c.canSend}`;
+        if (key === this.#fitFor) return;
+        this.#fitFor = key;
+        const buttons = [...actions.querySelectorAll<HTMLElement>(':scope > button')];
+        const gap = parseFloat(getComputedStyle(actions).columnGap) || 0;
+        const fits = () => buttons.reduce((w, b) => w + b.offsetWidth, 0) + gap * (buttons.length - 1) <= actions.clientWidth + 0.5;
+        let fit: 'full' | 'text' | 'icons' = 'icons';
+        for (const f of ['full', 'text'] as const) {
+            actions.dataset.fit = f;
+            if (fits()) {
+                fit = f;
+                break;
+            }
+        }
+        actions.dataset.fit = fit;
+        kinds.dataset.fit = 'full';
+        const filter = kinds.querySelector<HTMLElement>('.filter');
+        const kindsFit = !filter || filter.offsetWidth >= FILTER_MIN ? 'full' : 'icons';
+        kinds.dataset.fit = kindsFit;
+        if (fit !== this.#fitActions || kindsFit !== this.#fitKinds) {
+            this.#fitActions = fit;
+            this.#fitKinds = kindsFit;
+            this.requestUpdate();
+        }
     }
 
     override updated() {
         const c = this.#console;
+        // Pause became Resume, or Send raw XML came or went: the words to fit changed.
+        if (c && this.#fitFor && !this.#fitFor.endsWith(`|${c.paused}|${c.canSend}`)) this.#fit();
         const log = this.log;
-        if (c && log && ((c.autoScroll && !c.paused) || this.#draftOpened)) log.scrollTop = log.scrollHeight;
+        if (c && log && ((this.#following && !c.paused) || this.#draftOpened)) {
+            log.scrollTop = log.scrollHeight;
+            this.#lastTop = log.scrollTop;
+        }
         if (this.#draftOpened) {
             this.#draftOpened = false;
             this.renderRoot.querySelector<HTMLTextAreaElement>('.draft textarea')?.focus({ preventScroll: true });
@@ -536,6 +616,39 @@ export class AimXmlConsole extends LitElement {
             const first = c.entries[0]?.id ?? 0;
             for (const id of this.#formatted.keys()) if (id < first) this.#formatted.delete(id);
         }
+    }
+
+    /**
+     * The list scrolled: at its foot it follows again; moved up, by the
+     * reader, it stops following. Grown or redrawn without moving up, it
+     * keeps what it was doing.
+     */
+    #scrolled(): void {
+        const log = this.log;
+        if (!log) return;
+        const top = log.scrollTop;
+        const following = log.scrollHeight - top - log.clientHeight <= AT_FOOT ? true : top < this.#lastTop ? false : this.#following;
+        this.#lastTop = top;
+        if (following !== this.#following) {
+            this.#following = following;
+            this.requestUpdate();
+        }
+    }
+
+    /** The arrow pressed: to the newest row, following again. */
+    #toBottom(): void {
+        this.#following = true;
+        const log = this.log;
+        if (log) {
+            log.scrollTop = log.scrollHeight;
+            this.#lastTop = log.scrollTop;
+        }
+        this.requestUpdate();
+    }
+
+    /** Whether the list follows what comes in, for tests. */
+    get following(): boolean {
+        return this.#following;
     }
 
     /** Send raw XML: a row to write an element in at the foot of the list, or that row put away. */
@@ -645,63 +758,68 @@ export class AimXmlConsole extends LitElement {
         const c = this.#console;
         if (!c) return nothing;
         const rows = c.visible();
+        const pause = c.paused ? t('Resume') : t('Pause');
         const body = html`<div class="wrap">
                 ${this.#titleBar()}
                 ${this.windowed ? html`<div class="info" role="status">${this.#subheading(c)}</div>` : nothing}
                 <div class="controls">
-                    <input
-                        type="search"
-                        class="filter"
-                        placeholder=${t('Filter')}
-                        aria-label=${t('Filter')}
-                        .value=${c.filter}
-                        @input=${(e: Event) => c.setFilter((e.target as HTMLInputElement).value)}
-                    />
-                    <div class="row actions-row">
-                        <button class="btn btn--quiet pause" @click=${() => c.setPaused(!c.paused)}>
-                            ${icon(c.paused ? 'playArrow' : 'pause', 16)} ${c.paused ? t('Resume') : t('Pause')}
-                        </button>
-                        <button class="btn btn--quiet clear" @click=${() => c.clear()}>${icon('trash', 16)} ${t('Clear')}</button>
-                        <button class="btn btn--quiet save" ?disabled=${!rows.length} @click=${() => void this.#save()}>${icon('download', 16)} ${t('Save…')}</button>
-                        ${this.#copied ? html`<span class="said copied" role="status">${this.#copied}</span>` : nothing}
-                    </div>
-                    <div class="row kinds-row">
+                    <div class="filter-row" data-fit=${this.#fitKinds}>
+                        <input
+                            type="search"
+                            class="filter"
+                            placeholder=${t('Filter')}
+                            aria-label=${t('Filter')}
+                            .value=${c.filter}
+                            @input=${(e: Event) => c.setFilter((e.target as HTMLInputElement).value)}
+                        />
                         <div class="kinds" role="group" aria-label=${t('Direction')}>
-                            <button class="in" aria-pressed=${c.showIn ? 'true' : 'false'} @click=${() => c.setShown('in', !c.showIn)}>
-                                <span class="arrow" aria-hidden="true">←</span>${t('Received')}
+                            <button class="in" title=${t('Received')} aria-pressed=${c.showIn ? 'true' : 'false'} @click=${() => c.setShown('in', !c.showIn)}>
+                                <span class="arrow" aria-hidden="true">←</span><span class="label">${t('Received')}</span>
                             </button>
-                            <button class="out" aria-pressed=${c.showOut ? 'true' : 'false'} @click=${() => c.setShown('out', !c.showOut)}>
-                                <span class="arrow" aria-hidden="true">→</span>${t('Sent')}
+                            <button class="out" title=${t('Sent')} aria-pressed=${c.showOut ? 'true' : 'false'} @click=${() => c.setShown('out', !c.showOut)}>
+                                <span class="arrow" aria-hidden="true">→</span><span class="label">${t('Sent')}</span>
                             </button>
-                            <button class="err" aria-pressed=${c.errorsOnly ? 'true' : 'false'} @click=${() => c.setErrorsOnly(!c.errorsOnly)}>
-                                ${icon('triangleAlert', 14)}${t('Error')}
+                            <button class="err" title=${t('Error')} aria-pressed=${c.errorsOnly ? 'true' : 'false'} @click=${() => c.setErrorsOnly(!c.errorsOnly)}>
+                                ${icon('triangleAlert', 14)}<span class="label">${t('Error')}</span>
                             </button>
                         </div>
-                        ${this.store
-                            ? html`<button class="stop" title=${t('Stop recording and close the console')} @click=${() => void xmlConsoleDock(this.store!).stop()}>
-                                  ${icon('stop', 14)}${t('Stop')}
-                              </button>`
-                            : nothing}
-                        <label class="auto">
-                            <input type="checkbox" class="autoscroll" .checked=${c.autoScroll} @change=${(e: Event) => c.setAutoScroll((e.target as HTMLInputElement).checked)} />
-                            ${t('Auto-scroll')}
-                        </label>
+                    </div>
+                    <div class="row actions-row" data-fit=${this.#fitActions}>
+                        <button class="btn btn--quiet pause" title=${pause} aria-label=${pause} @click=${() => c.setPaused(!c.paused)}>
+                            ${icon(c.paused ? 'playArrow' : 'pause', 16)}<span class="label">${pause}</span>
+                        </button>
+                        <button class="btn btn--quiet clear" title=${t('Clear')} aria-label=${t('Clear')} @click=${() => c.clear()}>
+                            ${icon('trash', 16)}<span class="label">${t('Clear')}</span>
+                        </button>
+                        <button class="btn btn--quiet save" title=${t('Save…')} aria-label=${t('Save…')} ?disabled=${!rows.length} @click=${() => void this.#save()}>
+                            ${icon('download', 16)}<span class="label">${t('Save…')}</span>
+                        </button>
                         ${c.canSend
-                            ? html`<button class="compose" aria-expanded=${this.#draft !== null ? 'true' : 'false'} @click=${() => this.#toggleDraft()}>
-                                  ${icon('code', 14)}${t('Send raw XML')}
+                            ? html`<button
+                                  class="btn btn--quiet compose"
+                                  title=${t('Send raw XML')}
+                                  aria-label=${t('Send raw XML')}
+                                  aria-expanded=${this.#draft !== null ? 'true' : 'false'}
+                                  @click=${() => this.#toggleDraft()}
+                              >
+                                  ${icon('code', 16)}<span class="label">${t('Send raw XML')}</span>
                               </button>`
                             : nothing}
+                        ${this.#copied ? html`<span class="said copied" role="status">${this.#copied}</span>` : nothing}
                     </div>
                 </div>
                 ${c.error ? html`<p class="error">${c.error}</p>` : nothing}
-                <div class="log">
-                    ${rows.length
-                        ? // A row never changes once drawn: only the new ones are built.
-                          repeat(rows, (e) => e.id, (e) => guard([e], () => this.#entry(e)))
-                        : this.#draft === null
-                          ? html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`
-                          : nothing}
-                    ${this.#draftRow()}
+                <div class="log-box">
+                    <div class="log" @scroll=${() => this.#scrolled()}>
+                        ${rows.length
+                            ? // A row never changes once drawn: only the new ones are built.
+                              repeat(rows, (e) => e.id, (e) => guard([e], () => this.#entry(e)))
+                            : this.#draft === null
+                              ? html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`
+                              : nothing}
+                        ${this.#draftRow()}
+                    </div>
+                    ${this.#following || !rows.length ? nothing : latestArrow({ n: 0, muted: false, onClick: () => this.#toBottom() })}
                 </div>
             </div>`;
         if (this.windowed) return body;
@@ -730,14 +848,17 @@ export class AimXmlConsole extends LitElement {
     }
 
     /**
-     * The header's tools: Pop out (a desktop, not at phone width) before
-     * Minimize, which hides the console recording on, and Close after it,
-     * which ends the capture as Stop does.
+     * The header's tools: Stop, which ends the capture, and Pop out (a
+     * desktop, not at phone width) before Minimize, which hides the console
+     * recording on, and Close after it, which ends the capture as Stop does.
      */
     #headerButtons(c: XmlConsole) {
         if (!this.store) return nothing;
         const store = this.store;
-        return html`${canPopOut() && !consoleFullScreen()
+        return html`<button slot="header" class="tool stop" title=${t('Stop recording and close the console')} @click=${() => void xmlConsoleDock(store).stop()}>
+                ${icon('stop', 18)}<span class="sr-only">${t('Stop')}</span>
+            </button>
+            ${canPopOut() && !consoleFullScreen()
                 ? html`<button slot="header" class="tool pop-out" title=${t('Open in a window')} @click=${() => void popOutXmlConsole(store, c.acc)}>
                       ${icon('openInNew', 18)}<span class="sr-only">${t('Open in a window')}</span>
                   </button>`
