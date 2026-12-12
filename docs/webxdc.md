@@ -150,11 +150,17 @@ order and the key stays in the sealed sync store. Another device fetches
 an item's parts only when its cell is first shown or it is sent (`shared
 fetch`, a few items at a time), joins and opens them, checks the hash, and
 caches the bytes per account; a part missing or wrong greys the app, "Not
-available". One app is at most 4 MiB ("Too large to save"), at most 100
-apps. When the server or the store has no room (`storage full`, `TACKY
-SYNC FULL`, or a late `sync <Failed>` resource-constraint), what went up is
-retracted, the app is not saved ("Storage full") and nothing is evicted; a
-server without shared items says "Not supported by this server". Without
+available". One app is at most 4 MiB ("Too large to save"). GIFs and
+apps share one pool, the whitelist data node's 900 parts (about 63 MiB).
+When a save does not fit -- past 100 apps, past the pool, or refused by the
+server or the store (`storage full`, `TACKY SHARED NODE_FULL`, `TACKY SYNC
+FULL`, a late `sync <Failed>` resource-constraint) -- whole saved items go,
+the least recently used first (`used`, written on a send when the one held
+is a day old, else `added`), until it fits, and one line says "Removed {n}
+old saved items to make room". Only a save on this device removes
+anything. With nothing left to remove, what went up is retracted and the
+app is not saved ("Storage full"); a server without shared items says "Not
+supported by this server". Without
 an OMEMO identity the store stays on the device and nothing is published.
 Remove deletes the entry, then retracts its `saved.*` items. Name and icon
 come from libtacky's `webxdc inspect` on the bytes, never from the entry;

@@ -17,7 +17,7 @@ new words: the end-to-end tests find controls by their English labels.
   new Apps tab of the Media sheet (beside Stickers and GIFs), where
   "Add from file…" adds one. Saved apps belong to the account and follow
   it to its other devices, as saved GIFs do (below); past 100 apps the
-  answer is "Storage full". Needs libtacky 1.4.0.
+  least recently used saved items make room. Needs libtacky 1.4.0.
 - Saved GIFs belong to the account now and follow it to its other
   devices (through its encrypted sync store; the files sealed in the
   account's own server storage, PEP, not on the upload service, and
@@ -25,9 +25,9 @@ new words: the end-to-end tests find controls by their English labels.
   at most 4 MiB ("Too large to save"). The GIFs tab shows the open chat's
   account. GIFs saved on this device before move into the account in
   front once. A GIF whose file is nowhere to be had shows "Not
-  available". When the account has no room, nothing is removed to make
-  room: the GIF is not saved and "Storage full" says so (it said "The
-  oldest saved GIF was removed to make room.").
+  available". When the account has no room (past 200 GIFs, or about
+  63 MiB of saved GIFs and apps together), the least recently used saved
+  items are removed to make room, and one line says how many.
 - Another device of your account that is online and not confirmed yet
   shows a bar under the chat list's header: "Unconfirmed device on your
   account", Verify and ✕ (away until that device comes online again).

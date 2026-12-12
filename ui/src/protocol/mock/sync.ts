@@ -67,13 +67,15 @@ interface SyncState {
     asked: string[];
     /** `mock.sharedFull`: writes of shared blobs and items still taken before "storage full" (-1: no limit); `unsupported`: TACKY SHARED UNSUPPORTED. */
     sharedRoom: number;
+    /** `mock.sharedFull {once}`: the refusal comes once, then there is room again. */
+    sharedOnce: boolean;
     sharedUnsupported: boolean;
 }
 
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), lazy: new Set(), asked: [], sharedRoom: -1, sharedUnsupported: false };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), lazy: new Set(), asked: [], sharedRoom: -1, sharedOnce: false, sharedUnsupported: false };
         ctx.state.set('sync', s);
     }
     return s;
@@ -267,7 +269,10 @@ const AUDIENCES = ['open', 'presence', 'roster', 'whitelist'];
 /** A write of a shared blob or item the server takes, as `mock.sharedFull` / `mock.sharedUnsupported` say (libtacky's words). */
 function sharedWrite(s: SyncState, what: string): void {
     if (s.sharedUnsupported) throw new Error('TACKY SHARED UNSUPPORTED the server keeps no shared items');
-    if (s.sharedRoom === 0) throw new Error(`shared ${what}: storage full: the server refused it (resource-constraint)`);
+    if (s.sharedRoom === 0) {
+        if (s.sharedOnce) s.sharedRoom = -1;
+        throw new Error(`shared ${what}: storage full: the server refused it (resource-constraint)`);
+    }
     if (s.sharedRoom > 0) s.sharedRoom--;
 }
 
@@ -374,6 +379,7 @@ mockHandler('mock.sharedLose', (args, ctx) => {
 });
 mockHandler('mock.sharedFull', (args, ctx) => {
     st(ctx).sharedRoom = args.after === undefined || args.after === null ? 0 : Number(args.after);
+    st(ctx).sharedOnce = !!args.once;
     return null;
 });
 mockHandler('mock.sharedUnsupported', (args, ctx) => {

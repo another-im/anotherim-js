@@ -104,14 +104,17 @@ describe('the saved apps', () => {
         await backend.stop();
     });
 
-    it(`past ${APPS_MAX} apps, "Storage full": nothing is removed`, async () => {
+    it(`past ${APPS_MAX} apps the least recently used app makes room`, async () => {
         const { backend, toast, a } = await onMock();
+        let now = 1_700_000_000_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
         for (let i = 0; i < APPS_MAX; i++) await a.saveFromMessage(ACC, { url: `https://x/${i}.xdc`, name: `${i}.xdc` });
         expect(a.list(ACC)).toHaveLength(APPS_MAX);
         await a.saveFromMessage(ACC, { url: 'https://x/more.xdc', name: 'more.xdc' });
-        expect(toast).toHaveBeenLastCalledWith('Storage full', 5000);
+        expect(toast).toHaveBeenCalledWith('Removed 1 old saved item to make room', 5000);
         expect(a.list(ACC)).toHaveLength(APPS_MAX);
-        expect(a.list(ACC).some((x) => x.file === '0.xdc')).toBe(true);
+        expect(a.list(ACC).some((x) => x.file === '0.xdc')).toBe(false);
+        expect(a.list(ACC).some((x) => x.file === 'more.xdc')).toBe(true);
         await backend.stop();
     });
 

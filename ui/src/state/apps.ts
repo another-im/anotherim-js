@@ -7,6 +7,7 @@ import { WEBXDC_MIME } from '../protocol/webxdc.js';
 import { toBase64 } from '../protocol/bytes.js';
 import { iconUrl, refusalText } from './webxdc.js';
 import { t } from '../i18n/index.js';
+import { madeRoom } from './gifs.js';
 
 /*
  * The apps the user saved, for the Media sheet's Apps tab (DESIGN §5 of
@@ -14,8 +15,8 @@ import { t } from '../i18n/index.js';
  * saved GIFs are (state/synced-shelf.ts, sync-0.md §7.1 `app/<sha256>`
  * {name, size, added, key, iv, parts}, the name the .xdc's file name, the
  * bytes sealed in the account's own PEP), bounded in count (a save past it,
- * or one the server has no room for, refused as "Storage full", never an
- * eviction) and each at most 4 MiB ("Too large to save"). A tap sends one
+ * or one the server has no room for, removes the least recently used saved
+ * items to make room, D21) and each at most 4 MiB ("Too large to save"). A tap sends one
  * into the open chat as an app (`webxdc send_app`), its bytes fetched
  * first when not here. "Save app" on an app's card keeps its bytes as
  * Save GIF does; "Add from file…" keeps a picked one. Name and icon are
@@ -123,7 +124,11 @@ class Apps extends Observable implements AppStore {
     constructor(store: Store, opts: { cache: ShelfCache; transfer: ShelfTransfer }) {
         super();
         this.#store = store;
-        this.#shelf = new SyncedShelf(store, appKind(store), { ...opts, onFull: () => store.ui.toast(t('Storage full'), 5000) });
+        this.#shelf = new SyncedShelf(store, appKind(store), {
+            ...opts,
+            onFull: () => store.ui.toast(t('Storage full'), 5000),
+            onEvicted: (_acc, n) => store.ui.toast(madeRoom(n), 5000),
+        });
         this.#shelf.subscribe(() => this.changed());
     }
 
@@ -184,6 +189,7 @@ class Apps extends Observable implements AppStore {
         const blob = await this.#shelf.blob(acc, id);
         if (!blob) throw new Error(t('Not available'));
         await this.sendFile(acc, chat, new File([blob], r.file, { type: WEBXDC_MIME }));
+        void this.#shelf.touch(acc, id);
     }
 
     async sendFile(acc: string, chat: string, file: File): Promise<void> {

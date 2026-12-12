@@ -33,11 +33,19 @@ import { fromBase64, toBase64 } from '../protocol/bytes.js';
  *   hash, and kept in this device's cache (IndexedDB, per account:
  *   `acc|sha256`), which never asks again. A part missing or wrong: the
  *   item is "Not available". A cache row whose entry is gone goes too.
- * - No eviction: a save past the kind's count, or one the server or the
- *   store refuses for room (`storage full`, `TACKY SYNC FULL`, `TACKY
- *   SHARED TOO_LARGE`), is not saved -- what was published of it already
- *   is retracted -- and `ShelfFull` says "Storage full"; a server without
- *   shared items (`TACKY SHARED UNSUPPORTED`) is `ShelfUnsupported`.
+ * - Making room (D21): GIFs and apps share one pool, the whitelist data
+ *   node's `POOL_PARTS`. A save past a kind's count or the pool, or one
+ *   the server or the store refuses for room (`storage full`, `TACKY
+ *   SHARED NODE_FULL`, `TACKY SYNC FULL`, a late `sync <Failed>`
+ *   resource-constraint), removes whole items, the least recently used
+ *   first (`used`, the last send, else `added`), until it fits, and says
+ *   how many ("Removed {n} old saved items to make room"). Only a save on
+ *   this device removes anything; never a read, never another device's
+ *   entry. With nothing left to remove (or the move of the installation's
+ *   GIFs, which never removes) what went up of it is retracted and
+ *   `ShelfFull` says "Storage full"; a server without shared items
+ *   (`TACKY SHARED UNSUPPORTED`) is `ShelfUnsupported`. A send writes
+ *   `used` again only when the one held is a day old.
  * - Without OMEMO the store stays on this device (`sync status` `local`):
  *   the entry is written with no parts and nothing is published.
  * - Entries of the shape before (an aesgcm:// `url`) are dropped on sight.
@@ -56,10 +64,14 @@ export interface ShelfEntry {
     iv: string;
     /** The parts' blob hashes (SHA-256 hex), in order; [] for an entry of a local store. */
     parts: string[];
+    /** When it was last sent, seconds (D21); absent: `added` stands for it. */
+    used?: number;
 }
 
 /** The fields the shelf itself writes into every entry. */
 type Sealing = Pick<ShelfEntry, 'key' | 'iv' | 'parts'>;
+/** What the shelf itself keeps in every entry besides the kind's fields. */
+type Own = Sealing & Pick<ShelfEntry, 'used'>;
 
 /** One kind of item on the shelf. */
 export interface ShelfKind<E extends ShelfEntry> {
@@ -68,7 +80,7 @@ export interface ShelfKind<E extends ShelfEntry> {
     /** How many may be kept; a save past it is refused (`ShelfFull`). */
     max: number;
     /** The kind's own fields of an entry's value (the sealing is read by the shelf), or null for one that is not. */
-    parse(v: Record<string, unknown>): Omit<E, keyof Sealing> | null;
+    parse(v: Record<string, unknown>): Omit<E, keyof Own> | null;
     /** The kind's own fields as written (the shelf adds the sealing). */
     write(e: E): Record<string, string | number>;
     /** What this device reads off the bytes once, kept beside them in the cache (an app's name and icon). */
@@ -131,6 +143,17 @@ export function syncFull(err: unknown): boolean {
     return /SYNC FULL|SHARED TOO_LARGE|(^|:\s*)storage full\b/i.test(text);
 }
 
+/**
+ * Whether `err` is a refusal that making room answers (D21): the pool's or
+ * the server's `storage full` (`TACKY SHARED NODE_FULL`, the quota's
+ * resource-constraint) and the sync store's `TACKY SYNC FULL`. One part too
+ * large is not.
+ */
+export function noRoom(err: unknown): boolean {
+    if (err instanceof ShelfFull) return true;
+    return /SYNC FULL|NODE_FULL|(^|:\s*)storage full\b/i.test(errorText(err));
+}
+
 /** Whether `err` says the server keeps no shared items. */
 export function sharedUnsupported(err: unknown): boolean {
     return err instanceof ShelfUnsupported || /SHARED UNSUPPORTED/i.test(errorText(err));
@@ -150,6 +173,10 @@ export const PART_BYTES = 73_728;
 export const PART_GROUP = 4;
 /** One saved item's most, its plain bytes (57 parts). */
 export const ITEM_MAX_BYTES = 4 * 1024 * 1024;
+/** The parts all saved items of an account may hold together: the whitelist data node's 900 (sync-0.md §5). */
+export const POOL_PARTS = 900;
+/** A send writes `used` again only when the one held is older than this, seconds. */
+export const USED_STALE_S = 86_400;
 /** `shared fetch`'s most hashes a call. */
 const FETCH_MAX = 64;
 /** Items fetched at once. */
@@ -409,6 +436,20 @@ export async function sha256Hex(blob: Blob | Uint8Array): Promise<string> {
 
 // -- the shelf ------------------------------------------------------------------
 
+/** One saved item of any kind, as making room weighs it. */
+interface PoolItem {
+    shelf: SyncedShelf<ShelfEntry>;
+    id: string;
+    entry: ShelfEntry;
+}
+
+/** Every shelf of a store: the GIFs and the apps share one pool (D21). */
+const pools = new WeakMap<object, Set<SyncedShelf<ShelfEntry>>>();
+
+/** When an item was last used, for making room: `used`, else `added`. */
+const lastUsed = (e: ShelfEntry) => e.used ?? e.added;
+const byAge = (a: PoolItem, b: PoolItem) => lastUsed(a.entry) - lastUsed(b.entry) || a.entry.added - b.entry.added || (a.id < b.id ? -1 : 1);
+
 /** A fetch that failed for another reason than a part missing is tried again after this long. */
 const RETRY_MS = 60_000;
 /** How long after a save the server's late refusal of the store's publish undoes it. */
@@ -439,6 +480,8 @@ interface AccountState {
 
 export interface SavedResult {
     id: string;
+    /** How many items were removed to make room for it. */
+    evicted: number;
 }
 
 const NO_SYNC: Pick<SyncStore, 'entries' | 'loaded' | 'set' | 'load'> = {
@@ -464,8 +507,13 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
     /** acc -> the saves whose entry the server may still refuse (`sync <Failed>`): id, when, parts. */
     #recent = new Map<string, Array<{ id: string; at: number; parts: number }>>();
     #onFull: (acc: string) => void;
+    #onEvicted: (acc: string, n: number) => void;
 
-    constructor(store: Store, kind: ShelfKind<E>, opts: { cache: ShelfCache; transfer: ShelfTransfer; sync?: SyncStore; now?: () => number; onFull?: (acc: string) => void }) {
+    constructor(
+        store: Store,
+        kind: ShelfKind<E>,
+        opts: { cache: ShelfCache; transfer: ShelfTransfer; sync?: SyncStore; now?: () => number; onFull?: (acc: string) => void; onEvicted?: (acc: string, n: number) => void },
+    ) {
         super();
         this.#store = store;
         this.#kind = kind;
@@ -473,6 +521,10 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         this.#transfer = opts.transfer;
         this.#now = opts.now ?? (() => Date.now());
         this.#onFull = opts.onFull ?? (() => undefined);
+        this.#onEvicted = opts.onEvicted ?? (() => undefined);
+        let pool = pools.get(store);
+        if (!pool) pools.set(store, (pool = new Set()));
+        pool.add(this as unknown as SyncedShelf<ShelfEntry>);
         this.#prefix = `${kind.kind}/`;
         if (opts.sync) this.#attach(opts.sync);
         else void this.#sync;
@@ -489,14 +541,23 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
 
     /**
      * The server refused the store's publish for room (`sync <Failed>`
-     * resource-constraint) after a save here: the saves of the last
-     * `LATE_MS` are undone -- the entry deleted, the parts retracted, the
-     * bytes dropped -- and "Storage full" is said once.
+     * resource-constraint) after a save here: room is made by removing the
+     * least recently used item saved before (libtacky tries the publish
+     * again); with none, the saves of the last `LATE_MS` are undone -- the
+     * entry deleted, the parts retracted, the bytes dropped -- and "Storage
+     * full" is said once.
      */
     async #refusedLate(acc: string): Promise<void> {
         const recent = (this.#recent.get(acc) ?? []).filter((r) => this.#now() - r.at <= LATE_MS);
-        this.#recent.delete(acc);
         if (!recent.length) return;
+        const fresh = new Set(recent.map((r) => r.id));
+        const oldest = this.#pool(acc).filter((x) => !fresh.has(x.id))[0];
+        if (oldest) {
+            await oldest.shelf.remove(acc, oldest.id);
+            this.#onEvicted(acc, 1);
+            return;
+        }
+        this.#recent.delete(acc);
         const a = this.#account(acc);
         for (const r of recent) {
             this.#drop(acc, a, r.id);
@@ -584,7 +645,8 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
             const sealing = readSealing(o);
             const own = sealing && this.#kind.parse(o);
             if (own && sealing) {
-                out.push({ id, entry: { ...own, ...sealing } as E });
+                const used = typeof o.used === 'number' && Number.isFinite(o.used) && o.used > 0 ? Math.floor(o.used) : undefined;
+                out.push({ id, entry: { ...own, ...sealing, ...(used !== undefined ? { used } : {}) } as E });
             } else if ('url' in o && !('parts' in o)) {
                 this.#dropStale(acc, key);
             }
@@ -665,15 +727,26 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         return (await this.#statusOf(acc))?.state === 'local';
     }
 
+    /** Every saved item of `acc` on every shelf of the store, least recently used first. */
+    #pool(acc: string): PoolItem[] {
+        const out: PoolItem[] = [];
+        for (const shelf of pools.get(this.#store) ?? []) for (const { id, entry } of shelf.entries(acc)) out.push({ shelf, id, entry });
+        return out.sort(byAge);
+    }
+
     /**
      * Keep `blob` on `acc`'s shelf: sealed and published in parts (unless
      * the store is local), then its entry written. The same bytes again move
-     * to the front. Throws `ShelfTooLarge` past `ITEM_MAX_BYTES`, `ShelfFull`
-     * with nothing kept past the kind's count or when the server or the
-     * store has no room, `ShelfUnsupported` where the server keeps no shared
+     * to the front. Throws `ShelfTooLarge` past `ITEM_MAX_BYTES` (nothing
+     * removed). Where there is no room -- the kind's count, the pool's
+     * `POOL_PARTS`, a refusal of the server or the store on the way -- whole
+     * items, the least recently used first, are removed until it fits (D21;
+     * `onEvicted` told how many); with nothing left to remove, or with
+     * `evict` false (the move of the installation's GIFs), `ShelfFull` and
+     * nothing kept. `ShelfUnsupported` where the server keeps no shared
      * items; else the error as it came.
      */
-    async save(acc: string, blob: Blob, fields: Omit<E, 'added' | 'size' | keyof Sealing>, opts: { added?: number } = {}): Promise<SavedResult> {
+    async save(acc: string, blob: Blob, fields: Omit<E, 'added' | 'size' | keyof Own>, opts: { added?: number; evict?: boolean } = {}): Promise<SavedResult> {
         const a = this.#account(acc);
         await a.read;
         if (blob.size > ITEM_MAX_BYTES) throw new ShelfTooLarge();
@@ -683,41 +756,79 @@ export class SyncedShelf<E extends ShelfEntry> extends Observable {
         const had = this.entries(acc).find((x) => x.id === id);
         const status = await this.#statusOf(acc);
         const local = status?.state === 'local';
-        if (!had) {
-            if (this.entries(acc).length + 1 > this.#kind.max) throw new ShelfFull();
-            const parts = Math.ceil((blob.size + 16) / PART_BYTES);
-            const estimate = key.length + JSON.stringify(this.#kind.write({ ...fields, added, size: blob.size } as E)).length + 120 + parts * 67 + ENTRY_OVERHEAD;
-            if (status && status.max_bytes && status.bytes + estimate > status.max_bytes) throw new ShelfFull();
-            if (status && status.max_entries && status.entries + 1 > status.max_entries) throw new ShelfFull();
-        }
-        let sealing: Sealing = had && (had.entry.parts.length || local) ? { key: had.entry.key, iv: had.entry.iv, parts: had.entry.parts } : { key: '', iv: '', parts: [] };
-        let fresh = false;
-        if (!sealing.parts.length && !local) {
-            try {
-                sealing = await this.#transfer.put(acc, id, new Uint8Array(await blob.arrayBuffer()));
-                fresh = true;
-            } catch (err) {
-                throw this.#refusal(err);
-            }
-        }
-        const entry = { ...(had?.entry ?? {}), ...fields, added, size: blob.size, ...sealing } as E;
+        const mayEvict = opts.evict !== false;
+        let evicted = 0;
+        /** Room made by removing the least recently used item but this one; false when there is none, or none may go. */
+        const makeRoom = async (ofKind: boolean): Promise<boolean> => {
+            if (!mayEvict) return false;
+            const oldest = this.#pool(acc).find((x) => x.id !== id && (!ofKind || x.shelf === (this as unknown as SyncedShelf<ShelfEntry>)));
+            if (!oldest) return false;
+            await oldest.shelf.remove(acc, oldest.id);
+            evicted++;
+            return true;
+        };
         try {
-            await this.#sync.set(acc, key, this.#write(entry));
-        } catch (err) {
-            if (fresh) await this.#transfer.drop(acc, id, sealing.parts.length);
-            throw this.#refusal(err);
+            if (!had) {
+                while (this.entries(acc).length + 1 > this.#kind.max) if (!(await makeRoom(true))) throw new ShelfFull();
+                const parts = Math.ceil((blob.size + 16) / PART_BYTES);
+                if (!local) {
+                    const held = () => this.#pool(acc).reduce((n, x) => n + x.entry.parts.length, 0);
+                    while (held() + parts > POOL_PARTS) if (!(await makeRoom(false))) throw new ShelfFull();
+                }
+                const estimate = key.length + JSON.stringify(this.#kind.write({ ...fields, added, size: blob.size } as E)).length + 120 + parts * 67 + ENTRY_OVERHEAD;
+                if (status && status.max_bytes && status.bytes + estimate > status.max_bytes && !(await makeRoom(false))) throw new ShelfFull();
+                if (status && status.max_entries && status.entries + 1 > status.max_entries && !(await makeRoom(false))) throw new ShelfFull();
+            }
+            let sealing: Sealing = had && (had.entry.parts.length || local) ? { key: had.entry.key, iv: had.entry.iv, parts: had.entry.parts } : { key: '', iv: '', parts: [] };
+            let fresh = false;
+            while (!sealing.parts.length && !local) {
+                try {
+                    sealing = await this.#transfer.put(acc, id, new Uint8Array(await blob.arrayBuffer()));
+                    fresh = true;
+                } catch (err) {
+                    // put retracted what went up of it; room made, it goes again.
+                    if (!noRoom(err) || !(await makeRoom(false))) throw this.#refusal(err);
+                }
+            }
+            const entry = { ...(had?.entry ?? {}), ...fields, added, size: blob.size, ...sealing } as E;
+            for (;;) {
+                try {
+                    await this.#sync.set(acc, key, this.#write(entry));
+                    break;
+                } catch (err) {
+                    if (noRoom(err) && (await makeRoom(false))) continue;
+                    if (fresh) await this.#transfer.drop(acc, id, sealing.parts.length);
+                    throw this.#refusal(err);
+                }
+            }
+            if (fresh) {
+                const list = (this.#recent.get(acc) ?? []).filter((r) => this.#now() - r.at <= LATE_MS);
+                list.push({ id, at: this.#now(), parts: sealing.parts.length });
+                this.#recent.set(acc, list);
+            }
+            await this.#keep(acc, a, id, blob, entry);
+            return { id, evicted };
+        } finally {
+            if (evicted) this.#onEvicted(acc, evicted);
         }
-        if (fresh) {
-            const list = (this.#recent.get(acc) ?? []).filter((r) => this.#now() - r.at <= LATE_MS);
-            list.push({ id, at: this.#now(), parts: sealing.parts.length });
-            this.#recent.set(acc, list);
-        }
-        await this.#keep(acc, a, id, blob, entry);
-        return { id };
+    }
+
+    /**
+     * An item sent: its `used` written again when the one held is more than
+     * `USED_STALE_S` old (a GIF sent ten times a day costs one publish).
+     */
+    async touch(acc: string, id: string): Promise<void> {
+        const found = this.entries(acc).find((x) => x.id === id);
+        if (!found) return;
+        const now = Math.floor(this.#now() / 1000);
+        if (now - lastUsed(found.entry) <= USED_STALE_S) return;
+        await this.#sync.set(acc, this.#prefix + id, this.#write({ ...found.entry, used: now })).catch((err: unknown) => {
+            console.warn('anotherim: a saved item was not marked used', errorText(err));
+        });
     }
 
     #write(e: E): Record<string, unknown> {
-        return { ...this.#kind.write(e), key: e.key, iv: e.iv, parts: e.parts };
+        return { ...this.#kind.write(e), key: e.key, iv: e.iv, parts: e.parts, ...(e.used !== undefined ? { used: e.used } : {}) };
     }
 
     #refusal(err: unknown): unknown {

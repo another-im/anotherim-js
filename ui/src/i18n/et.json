@@ -3553,5 +3553,9 @@
   "{device} wants to send you a file": "{device} soovib sulle faili saata",
   "Storage full": "Salvestusruum on täis",
   "Too large to save": "Liiga suur salvestamiseks",
-  "Not supported by this server": "See server seda ei toeta"
+  "Not supported by this server": "See server seda ei toeta",
+  "Removed {n} old saved item to make room": {
+    "one": "Ruumi tegemiseks eemaldati {n} vana salvestatud üksus",
+    "other": "Ruumi tegemiseks eemaldati {n} vana salvestatud üksust"
+  }
 }

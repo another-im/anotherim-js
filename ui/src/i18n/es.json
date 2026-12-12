@@ -3660,5 +3660,10 @@
   "{device} wants to send you a file": "{device} quiere enviarte un archivo",
   "Storage full": "Almacenamiento lleno",
   "Too large to save": "Demasiado grande para guardar",
-  "Not supported by this server": "No es compatible con este servidor"
+  "Not supported by this server": "No es compatible con este servidor",
+  "Removed {n} old saved item to make room": {
+    "one": "Se quitó {n} elemento guardado antiguo para hacer sitio",
+    "many": "Se quitaron {n} elementos guardados antiguos para hacer sitio",
+    "other": "Se quitaron {n} elementos guardados antiguos para hacer sitio"
+  }
 }

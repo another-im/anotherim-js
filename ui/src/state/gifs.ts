@@ -4,7 +4,7 @@ import { forgetGifs, idbShelf, type GifRecord, type GifShelf } from './gif-shelf
 import { ShelfFull, ShelfTooLarge, ShelfUnsupported, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, syncFull, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
 import { localJson, localSetJson } from './local.js';
 import { imageSize } from '../protocol/thumbs.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 
 /**
  * The GIFs the user saved, for the Media sheet's GIFs tab: "Save GIF" on a
@@ -17,9 +17,10 @@ import { t } from '../i18n/index.js';
  * Saved per ACCOUNT and synced to its other devices (state/synced-shelf.ts,
  * sync-0.md §7.1 `gif/<sha256>`, the bytes sealed in the account's own
  * PEP), at most `GIFS_MAX`, each at most 4 MiB ("Too large to save"); a
- * save past the count, or one the store or the server has no room for, is
- * refused as "Storage full" (never an eviction). The tab shows the open
- * chat's account's; a GIF's bytes are fetched when its cell is shown.
+ * save past the count, or one the store or the server has no room for,
+ * removes the least recently used saved items (GIFs and apps alike) to
+ * make room and says so. The tab shows the open chat's account's; a GIF's
+ * bytes are fetched when its cell is shown, its `used` stamped when sent.
  *
  * Builds before this one kept them per installation (gif-shelf.ts): on the
  * first run they move into the account in front then, one after another in
@@ -107,6 +108,11 @@ export const GIF_KIND: ShelfKind<GifEntry> = {
     mime: (e) => e.type,
 };
 
+/** The one line said when saving removed old items to make room (D21). */
+export function madeRoom(n: number): string {
+    return tn('Removed {n} old saved item to make room', 'Removed {n} old saved items to make room', n);
+}
+
 /** Where the move of the installation's GIFs into an account stands (localStorage, this installation's). */
 export const GIFS_MOVED_KEY = 'anotherim.gifs.moved';
 interface Moved {
@@ -134,7 +140,12 @@ class Gifs extends Observable implements GifStore {
     constructor(store: Store, opts: { cache: ShelfCache; transfer: ShelfTransfer; legacy: GifShelf | null }) {
         super();
         this.#store = store;
-        this.#shelf = new SyncedShelf(store, GIF_KIND, { cache: opts.cache, transfer: opts.transfer, onFull: () => store.ui.toast(t('Storage full'), 5000) });
+        this.#shelf = new SyncedShelf(store, GIF_KIND, {
+            cache: opts.cache,
+            transfer: opts.transfer,
+            onFull: () => store.ui.toast(t('Storage full'), 5000),
+            onEvicted: (_acc, n) => store.ui.toast(madeRoom(n), 5000),
+        });
         this.#shelf.subscribe(() => this.changed());
         this.#legacy = readMoved()?.state === 'done' ? null : opts.legacy;
     }
@@ -207,10 +218,10 @@ class Gifs extends Observable implements GifStore {
         }
     }
 
-    async #save(acc: string, blob: Blob, name: string, mime: string, width?: number, height?: number, added?: number): Promise<void> {
+    async #save(acc: string, blob: Blob, name: string, mime: string, width?: number, height?: number, added?: number, evict = true): Promise<void> {
         let size = width && height ? { width, height } : null;
         if (!size && mime === 'image/gif') size = await imageSize(blob).catch(() => null);
-        await this.#shelf.save(acc, blob, { name, type: mime, width: size?.width ?? 0, height: size?.height ?? 0 }, added ? { added } : {});
+        await this.#shelf.save(acc, blob, { name, type: mime, width: size?.width ?? 0, height: size?.height ?? 0 }, { ...(added ? { added } : {}), evict });
     }
 
     async #blob(acc: string, id: string): Promise<{ blob: Blob; name: string; mime: string } | null> {
@@ -230,6 +241,7 @@ class Gifs extends Observable implements GifStore {
         const g = await this.#blob(acc, id);
         if (!g) throw new Error(this.list(acc).some((x) => x.id === id) ? t('Not available') : t('This GIF is no longer saved.'));
         this.#sendTo(acc, chat, new File([g.blob], fileName(g.name, g.mime), { type: g.mime }));
+        if (!this.#left(acc).some((r) => r.id === id)) void this.#shelf.touch(acc, id);
     }
 
     async sendFileAsGif(acc: string, chat: string, file: File): Promise<void> {
@@ -296,7 +308,8 @@ class Gifs extends Observable implements GifStore {
         if (!sync.loaded(acc)) return;
         for (const r of rows) {
             try {
-                await this.#save(acc, r.blob, r.name, r.mime, r.width, r.height, Math.floor(r.added / 1000) || undefined);
+                // Never at the cost of the account's own saved items: the first "no room" stops it.
+                await this.#save(acc, r.blob, r.name, r.mime, r.width, r.height, Math.floor(r.added / 1000) || undefined, false);
             } catch (err) {
                 if (err instanceof ShelfFull || err instanceof ShelfTooLarge || err instanceof ShelfUnsupported || syncFull(err)) {
                     localSetJson(GIFS_MOVED_KEY, { acc, state: 'stopped' });

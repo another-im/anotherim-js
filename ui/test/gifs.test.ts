@@ -165,16 +165,19 @@ describe('the saved GIFs', () => {
         await backend.stop();
     });
 
-    it('refuses past 200, or when the store is full, as "Storage full", keeping every one saved', async () => {
+    it('past 200 the least recently used GIF makes room, and a toast says so', async () => {
         const { backend, store, toast } = await withToasts();
         const { g } = onShelf(store);
+        let now = 1_700_000_000_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
         for (let i = 0; i < GIFS_MAX; i++) await g.saveFromMessage(ACC, { url: `https://x/${i}.gif`, name: `${i}.gif`, mime: 'image/gif' });
         expect(g.list(ACC)).toHaveLength(GIFS_MAX);
-        expect(toast).not.toHaveBeenCalledWith('Storage full', 5000);
         await g.saveFromMessage(ACC, { url: 'https://x/200.gif', name: '200.gif', mime: 'image/gif' });
-        expect(toast).toHaveBeenLastCalledWith('Storage full', 5000);
+        expect(toast).toHaveBeenCalledWith('Removed 1 old saved item to make room', 5000);
+        expect(toast).toHaveBeenLastCalledWith('GIF saved');
         expect(g.list(ACC)).toHaveLength(GIFS_MAX);
-        expect(g.list(ACC).some((x) => x.name === '0.gif')).toBe(true);
+        expect(g.list(ACC).some((x) => x.name === '0.gif')).toBe(false);
+        expect(g.list(ACC).some((x) => x.name === '200.gif')).toBe(true);
         await backend.stop();
     });
 
@@ -279,6 +282,23 @@ describe("the installation's saved GIFs of before", () => {
         // One left here is removed from this device.
         await g.remove(ACC, list[0]!.id);
         expect(await legacy.all()).toHaveLength(1);
+        await backend.stop();
+    });
+
+    it("never removes the account's own saved items to make room: a full pool stops it, the rest stay here", async () => {
+        const { backend, store } = await withToasts();
+        for (let n = 0; n < 18; n++) {
+            const id = (n + 1).toString(16).padStart(2, '0').repeat(32);
+            const parts = Array.from({ length: 50 }, (_, i) => `${id.slice(0, 56)}${i.toString(16).padStart(8, '0')}`);
+            await syncStore(store).set(ACC, `gif/${id}`, { name: `${n}.gif`, type: 'image/gif', size: 1, width: 1, height: 1, added: 1000 + n, key: 'a'.repeat(64), iv: 'b'.repeat(24), parts });
+        }
+        const legacy = await before(2);
+        const { g, transfer } = onShelf(store, legacy);
+        await g.migrate();
+        expect(JSON.parse(localStorage.getItem(GIFS_MOVED_KEY)!)).toEqual({ acc: ACC, state: 'stopped' });
+        expect(transfer.put).not.toHaveBeenCalled();
+        expect(await legacy.all()).toHaveLength(2);
+        expect(g.list(ACC).filter((x) => !x.local)).toHaveLength(18);
         await backend.stop();
     });
 

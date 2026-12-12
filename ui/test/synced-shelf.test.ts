@@ -9,6 +9,7 @@ import { GIF_KIND, type GifEntry } from '../src/state/gifs.js';
 import {
     ITEM_MAX_BYTES,
     PART_BYTES,
+    POOL_PARTS,
     ShelfFull,
     ShelfTooLarge,
     ShelfUnsupported,
@@ -53,10 +54,16 @@ async function onMock() {
     return { backend, store, frames };
 }
 
-function shelf(store: Store, opts: { cache?: ShelfCache; transfer?: ShelfTransfer; onFull?: (acc: string) => void } = {}) {
+function shelf(store: Store, opts: { cache?: ShelfCache; transfer?: ShelfTransfer; onFull?: (acc: string) => void; onEvicted?: (acc: string, n: number) => void; now?: () => number } = {}) {
     const cache = opts.cache ?? memoryShelfCache();
     const transfer = opts.transfer ?? pepTransfer(store);
-    const s = new SyncedShelf(store, GIF_KIND, { cache, transfer, ...(opts.onFull ? { onFull: opts.onFull } : {}) });
+    const s = new SyncedShelf(store, GIF_KIND, {
+        cache,
+        transfer,
+        ...(opts.onFull ? { onFull: opts.onFull } : {}),
+        ...(opts.onEvicted ? { onEvicted: opts.onEvicted } : {}),
+        ...(opts.now ? { now: opts.now } : {}),
+    });
     return { s, cache, transfer };
 }
 
@@ -344,6 +351,121 @@ describe('the synced shelf', () => {
         expect((await cache.all('gif', ACC))[0]!.id).toBe(await sha256Hex(blob));
         await s.forget(ACC);
         expect(await cache.all('gif', ACC)).toEqual([]);
+        await backend.stop();
+    });
+});
+
+describe('making room (D21)', () => {
+    /** Another device's saved GIF filling `parts` of the pool: its entry and its saved.* items. */
+    async function seed(backend: Backend, n: number, parts: number, over: Record<string, unknown> = {}) {
+        const id = (n + 1).toString(16).padStart(2, '0').repeat(32);
+        const hashes = Array.from({ length: parts }, (_, i) => `${id.slice(0, 56)}${i.toString(16).padStart(8, '0')}`);
+        for (const key of partItems(id, parts)) await backend.request('shared', 'publish', { acc: ACC, key, audience: 'whitelist', value: '{}', blobs: [] });
+        await backend.request('mock', 'syncRemote', {
+            acc: ACC,
+            key: `gif/${id}`,
+            value: JSON.stringify({ name: `${n}.gif`, type: 'image/gif', size: 10, width: 1, height: 1, added: 1000 + n, key: 'a'.repeat(64), iv: 'b'.repeat(24), parts: hashes, ...over }),
+        });
+        return id;
+    }
+
+    it('a full pool: the least recently used item goes whole (its entry, every saved.* key, its cached bytes), the new one is saved, told once', async () => {
+        const { backend, store } = await onMock();
+        const ids: string[] = [];
+        for (let n = 0; n < POOL_PARTS / 50; n++) ids.push(await seed(backend, n, 50));
+        const onEvicted = vi.fn();
+        const { s } = shelf(store, { onEvicted });
+        await waitUntil(() => s.entries(ACC).length === ids.length);
+        const { id, evicted } = await s.save(ACC, gif('GIF89a new'), FIELDS);
+        expect(evicted).toBe(1);
+        expect(onEvicted).toHaveBeenCalledExactlyOnceWith(ACC, 1);
+        expect(s.entries(ACC).map((x) => x.id)).not.toContain(ids[0]);
+        expect(s.entries(ACC).map((x) => x.id)).toContain(id);
+        expect(s.entries(ACC)).toHaveLength(ids.length);
+        const keys = await savedKeys(backend);
+        expect(keys.filter((k) => k.startsWith(`saved.${ids[0]!.slice(0, 16)}.`))).toEqual([]);
+        expect(keys.filter((k) => k.startsWith(`saved.${ids[1]!.slice(0, 16)}.`))).toHaveLength(13);
+        await backend.stop();
+    });
+
+    it('`used` outranks `added`: the item sent lately stays, the older unused one goes', async () => {
+        const { backend, store } = await onMock();
+        const old = await seed(backend, 0, 50, { used: 999_999 });
+        const newer = await seed(backend, 1, 50);
+        for (let n = 2; n < POOL_PARTS / 50; n++) await seed(backend, n, 50, { used: 999_999 });
+        const { s } = shelf(store);
+        await waitUntil(() => s.entries(ACC).length === POOL_PARTS / 50);
+        await s.save(ACC, gif('GIF89a more'), FIELDS);
+        expect(s.entries(ACC).map((x) => x.id)).toContain(old);
+        expect(s.entries(ACC).map((x) => x.id)).not.toContain(newer);
+        await backend.stop();
+    });
+
+    it('a send writes `used` only when the one held is more than a day old', async () => {
+        const { backend, store, frames } = await onMock();
+        let now = 1_700_000_000_000;
+        const { s } = shelf(store, { now: () => now });
+        const { id } = await s.save(ACC, gif('GIF89a fav'), FIELDS);
+        const writes = () => frames('sync', 'set').filter((f) => f.key === `gif/${id}`).length;
+        const n = writes();
+        now += 3600_000;
+        await s.touch(ACC, id);
+        expect(writes()).toBe(n);
+        now += 86_400_000;
+        await s.touch(ACC, id);
+        expect(writes()).toBe(n + 1);
+        expect(entryOf(store, id)!.used).toBe(Math.floor(now / 1000));
+        now += 3600_000;
+        await s.touch(ACC, id);
+        expect(writes()).toBe(n + 1);
+        await backend.stop();
+    });
+
+    it("the server's refusal mid-save makes room the same way, then the save goes through", async () => {
+        const { backend, store } = await onMock();
+        const old = await seed(backend, 0, 4);
+        const { s } = shelf(store);
+        await waitUntil(() => s.entries(ACC).length === 1);
+        await backend.request('mock', 'sharedFull', { after: 0, once: true });
+        const { id, evicted } = await s.save(ACC, gif('GIF89a after'), FIELDS);
+        expect(evicted).toBe(1);
+        expect(s.entries(ACC).map((x) => x.id)).toEqual([id]);
+        expect((await savedKeys(backend)).some((k) => k.startsWith(`saved.${old.slice(0, 16)}.`))).toBe(false);
+        expect(await savedKeys(backend)).toEqual([`saved.${id.slice(0, 16)}.0`]);
+        await backend.stop();
+    });
+
+    it('one past 4 MiB is refused up front and removes nothing', async () => {
+        const { backend, store } = await onMock();
+        const ids = [await seed(backend, 0, 50), await seed(backend, 1, 50)];
+        const onEvicted = vi.fn();
+        const { s } = shelf(store, { onEvicted });
+        await waitUntil(() => s.entries(ACC).length === 2);
+        await expect(s.save(ACC, bytesOf(ITEM_MAX_BYTES + 1), FIELDS)).rejects.toBeInstanceOf(ShelfTooLarge);
+        expect(s.entries(ACC).map((x) => x.id).sort()).toEqual(ids.sort());
+        expect(onEvicted).not.toHaveBeenCalled();
+        await backend.stop();
+    });
+
+    it('evict false (the move of the installation\'s GIFs): a full pool is "Storage full", nothing removed', async () => {
+        const { backend, store } = await onMock();
+        for (let n = 0; n < POOL_PARTS / 50; n++) await seed(backend, n, 50);
+        const { s } = shelf(store);
+        await waitUntil(() => s.entries(ACC).length === POOL_PARTS / 50);
+        await expect(s.save(ACC, gif('GIF89a local'), FIELDS, { evict: false })).rejects.toBeInstanceOf(ShelfFull);
+        expect(s.entries(ACC)).toHaveLength(POOL_PARTS / 50);
+        await backend.stop();
+    });
+
+    it("another device's entry arriving, or a read, removes nothing", async () => {
+        const { backend, store, frames } = await onMock();
+        for (let n = 0; n < POOL_PARTS / 50 + 2; n++) await seed(backend, n, 50);
+        const { s } = shelf(store);
+        await waitUntil(() => s.entries(ACC).length === POOL_PARTS / 50 + 2);
+        s.items(ACC);
+        await new Promise((r) => setTimeout(r, 30));
+        expect(frames('sync', 'delete')).toEqual([]);
+        expect(frames('shared', 'retract')).toEqual([]);
         await backend.stop();
     });
 });

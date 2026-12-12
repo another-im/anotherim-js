@@ -1842,6 +1842,10 @@
   "Removed (loads from the network): {what}": "",
   "Removed by {nick}": "",
   "Removed by {nick}: {reason}": "",
+  "Removed {n} old saved item to make room": {
+    "one": "Removed {n} old saved item to make room",
+    "other": "Removed {n} old saved items to make room"
+  },
   "Removes the account and its messages from this device. It stays on the server; sign in again.": "",
   "Remove…": "",
   "Removing": "",
