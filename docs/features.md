@@ -60,7 +60,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Last seen (XEP-0319)
 - Invitation links and QR codes
 - Telegram chats found by name in New chat and the search, listed by the gateway (disco#items node `contacts`), opened without a roster add
-- Find people: server directory, Telegram, Matrix
+- Add contact by address, Telegram @username, Matrix ID or phone number
 - A stranger's name shown with their address
 - A contact's page lists the rooms in common: rooms you are in whose occupants show them by their address
 
@@ -143,6 +143,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## App
 
 - Night and Day themes, accent colour, wallpaper
+- Night mode switch in the side menu, per window, kept on this device
 - Every dialog over the window, the column beside the chat and the ☰
   drawer resize on a desktop, each size kept
 - A chat's own wallpaper and accent ("Set wallpaper…"), or one for all

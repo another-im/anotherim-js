@@ -4,7 +4,7 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import type { WireForm } from '../src/state/forms.js';
 import { AUTO_ROUND_MS, GatewayRegistration, KEPT_LINK_KEY, KEPT_LINK_MS, linkSession, restoreLink, takeKeptLink, waitingStage } from '../src/state/gateway-register.js';
 import { gateways } from '../src/state/gateways.js';
-import { needsLink } from '../src/state/people.js';
+import { needsLink } from '../src/state/gateways.js';
 import { Store } from '../src/state/store.js';
 import { standing } from '../src/views/sheets/disco-browser.js';
 import type { AimGatewayRegister } from '../src/views/sheets/gateway-register.js';

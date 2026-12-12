@@ -3,15 +3,15 @@ import { mockRig, type MockRig } from './mock-cov-helpers.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 
 /*
- * The mock's people directory and gateways (protocol/mock/people.ts), asked
- * the way the Find people sheet, the add-contact sheet, the gateway login
- * and the command sheet ask them.
+ * The mock's services and gateways (protocol/mock/people.ts), asked the way
+ * the add-contact sheet, the gateway login and the command sheet ask them.
  */
 
 const acc = ACCOUNT;
 const TG = 'telegram.another.im';
 const SIP = 'sip.another.im';
-const DIR = 'people.another.im';
+/** A service that is no gateway. */
+const DIR = 'conference.another.im';
 
 let rig: MockRig;
 beforeEach(async () => {
@@ -50,7 +50,7 @@ describe('the mock domain, as disco and presence answer for it', () => {
 
     it('lists the server\'s services beside its own nodes, and nothing for a node or a stranger', async () => {
         const items = await rig.call<Array<{ jid: string; node: string }>>('disco', 'items', { acc, jid: 'another.im' });
-        expect(items.map((i) => i.jid)).toEqual(expect.arrayContaining(['conference.another.im', DIR, TG, SIP]));
+        expect(items.map((i) => i.jid)).toEqual(expect.arrayContaining([DIR, TG, SIP]));
         expect(items.filter((i) => i.node).map((i) => i.node)).toEqual(['api-commands', 'announce', 'config']);
         await expect(rig.call('disco', 'items', { acc, jid: 'another.im', node: 'config' })).resolves.toEqual([]);
         await expect(rig.call('disco', 'items', { acc, jid: 'x.example' })).resolves.toEqual([]);
@@ -116,84 +116,6 @@ describe('addresses', () => {
         await expect(rig.call('gateway', 'translate', { acc, jid: SIP, address: '+3725123 4567' })).resolves.toBe('+37251234567@sip.another.im');
         await expect(rig.refused('gateway', 'translate', { acc, jid: SIP, address: 'abc' })).resolves.toBe('Not a phone number (bad-request)');
         await expect(rig.refused('gateway', 'translate', { acc, jid: DIR, address: 'x' })).resolves.toBe('The gateway does not translate addresses');
-    });
-});
-
-describe('the directory', () => {
-    it('offers its search form and a Telegram username form, and no form elsewhere', async () => {
-        const form = await rig.call<{ fields: Array<{ var: string }> }>('search', 'form', { acc, service: DIR });
-        expect(form.fields.map((f) => f.var)).toEqual(['FORM_TYPE', 'name', 'phone', 'code']);
-        const tg = await rig.call<{ fields: Array<{ var: string; required: boolean }> }>('search', 'form', { acc, service: TG });
-        expect(tg.fields[1]).toMatchObject({ var: 'username', required: true });
-        await expect(rig.refused('search', 'form', { acc, service: 'x.example' })).resolves.toBe('The directory did not answer');
-    });
-
-    const names = async (service: string, values: Record<string, string>) =>
-        (await rig.call<{ rows: Array<{ fields: { name: string } }> }>('search', 'submit', { acc, service, values })).rows.map((r) => r.fields.name);
-
-    it('finds people by the starts of their names, by phone digits and by code, and nobody for an empty form', async () => {
-        expect(await names(DIR, { name: 'ka' })).toEqual(['Kadri Tamm', 'Kalev Mets', 'Mirjam Kask']);
-        expect(await names(DIR, { name: 'kad tam*' })).toEqual(['Kadri Tamm']);
-        expect(await names(DIR, { phone: '372 5550 1234' })).toEqual(['Riho Moisaar']);
-        expect(await names(DIR, { phone: '+37253337777', name: 'Riho' })).toEqual([]);
-        expect(await names(DIR, { code: '37112244215' })).toEqual(['Kalev Mets']);
-        expect(await names(DIR, { name: 'Mirjam', phone: '1234567' })).toEqual([]);
-        expect(await names(DIR, {})).toEqual([]);
-        const answer = await rig.call<{ reported: string[][] }>('search', 'submit', { acc, service: DIR });
-        expect(answer.reported).toEqual([
-            ['jid', 'Jabber ID'],
-            ['name', 'Name'],
-        ]);
-    });
-
-    it('finds Telegram users by the start of their username, and none for an empty one', async () => {
-        const answer = await rig.call<{ rows: Array<{ jid: string; fields: Record<string, string> }> }>('search', 'submit', {
-            acc,
-            service: TG,
-            values: { username: '@ALI' },
-        });
-        expect(answer.rows).toEqual([
-            { jid: '100200300@telegram.another.im', fields: { jid: '100200300@telegram.another.im', name: 'Alice Example', username: '@alice_example' } },
-        ]);
-        expect(await names(TG, { username: '' })).toEqual([]);
-    });
-
-    it('lists the account once it filled in the list command, refuses a missing name or a short code, and unlists it', async () => {
-        await expect(rig.call('adhoc', 'list', { acc, jid: DIR })).resolves.toEqual([
-            { node: 'list', name: 'List me in the directory', jid: DIR },
-            { node: 'unlist', name: 'Take me out of the directory', jid: DIR },
-        ]);
-        const first = await rig.call<Stage>('adhoc', 'execute', { acc, jid: DIR, node: 'list' });
-        expect(first).toMatchObject({ status: 'executing', actions: ['complete'], form: { title: 'List me in the directory' } });
-        expect(first.sessionid).toMatch(/^mock-\d+$/);
-        const sessionid = first.sessionid;
-
-        const noName = await rig.call<Stage>('adhoc', 'execute', { acc, jid: DIR, node: 'list', sessionid, action: 'complete', values: { name: ' ' } });
-        expect(noName).toMatchObject({ status: 'completed', notes: [{ type: 'error', body: 'A name is needed to be listed.' }] });
-        const badCode = await rig.call<Stage>('adhoc', 'execute', {
-            acc,
-            jid: DIR,
-            node: 'list',
-            sessionid,
-            action: 'execute',
-            values: { name: 'Ann Tamm', code: '123' },
-        });
-        expect(badCode.notes).toEqual([{ type: 'error', body: 'A personal code has 11 digits.' }]);
-        const done = await rig.call<Stage>('adhoc', 'execute', {
-            acc,
-            jid: DIR,
-            node: 'list',
-            sessionid,
-            action: 'complete',
-            values: { name: 'Ann Tamm', phone: ' +37250000001 ', code: '49001010000' },
-        });
-        expect(done.notes).toEqual([{ type: 'info', body: 'You are listed.' }]);
-        expect(await names(DIR, { phone: '37250000001' })).toEqual(['Ann Tamm']);
-
-        const gone = await rig.call<Stage>('adhoc', 'execute', { acc, jid: DIR, node: 'unlist' });
-        expect(gone.notes).toEqual([{ type: 'info', body: 'You are no longer listed.' }]);
-        expect(await names(DIR, { name: 'Ann' })).toEqual([]);
-        await expect(rig.refused('adhoc', 'execute', { acc, jid: DIR, node: 'other' })).resolves.toBe('No such command (item-not-found)');
     });
 });
 

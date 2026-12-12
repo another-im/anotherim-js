@@ -49,17 +49,20 @@ first. 'Commands' should be button in the popup window - just like in
 Contacts." So External networks is a section of Service discovery, and the
 commands sit behind a button in its bottom bar.
 
+The owner, 2026-12-12: the people directory component was removed from
+the server, and from the client too. Find people (the directory search),
+being listed (Phone number, Personal code, "Listed in the people
+directory") and everything that asked a domain for a directory are gone;
+someone new is reached by their address, @username or phone number in Add
+contact, or by an invite.
+
 ## Contacts
 
 Account menu › Contacts. `ui/src/views/contacts-sheet.ts`. For the account
 in front: a search field, filtering the contacts and the rooms by name or
 address (a group it found no one in is hidden), then the list; and the
-bar along the bottom, with the two ways in on its left in every mode --
-Add contact… and Find people… (greyed where the domain lists no people
-directory, `directories` in `ui/src/state/people.ts`, and while that is not
-known; it stays focusable, "This server has no people directory." is its
-hover text and description and a tap shows it in a toast) -- and Select on
-its right. At phone width the two ways in are their glyphs, so the bar
+bar along the bottom, with Add contact… on its left in every mode and
+Select on its right. At phone width the way in is its glyph, so the bar
 stays one row.
 
 The list is the roster by group, then No group (Contacts while there are
@@ -121,26 +124,6 @@ chats (conversations with someone in neither), and the address row "Start
 a chat with …" with its resolver as before. Forward and Share keep their
 account row.
 
-## Find people
-
-Contacts › Find people…, and the pencil's menu, both greyed out
-without a directory. `ui/src/views/find-people-sheet.ts` over
-`PeopleFinder` in `ui/src/state/people.ts`. One line saying what it
-searches ("People on <domain> who chose to be listed: search by name, phone
-number or personal code."), one field and Search, and whom the directory
-answered, a row each with Open chat and Add. The directory is a service the
-domain lists that answers `jabber:iq:search` (XEP-0055) and is no gateway:
-the another.im directory at `people.<domain>` (identity directory/user), or
-ejabberd's vjud. With none, the sheet says "This server has no people
-directory." and nothing else.
-
-The text goes into one field of the directory's form by its shape
-(`queryShape`): exactly 11 digits is a personal code (`code`, the Estonian
-isikukood), 7 to 15 digits with an optional leading + is a phone number
-(`phone`, sent as digits with the + kept), anything else a name (`name`).
-A form with none of those fields (vjud: user, fn, given, family…) gets the
-text in its name field (`nameField`) with a `*` after it, as before.
-
 ## Add contact
 
 Contacts › Add contact…. `ui/src/views/add-contact-sheet.ts`
@@ -158,17 +141,6 @@ an @username then says "Link Telegram under Service discovery to add
 Telegram contacts.", with a button that opens Service discovery over the
 sheet, scrolled to its gateways, and once linked there the text is asked
 again.
-
-## Being listed
-
-My profile, under the name: Phone number and Personal code (both
-optional) and "Listed in the people directory", off by default
-(`ui/src/state/directory-listing.ts`). On runs the directory's `list`
-command (XEP-0050, a form of name, phone and code), off its `unlist`: the
-wire has no call for an IQ of the host's own, so the commands stand in for
-the `https://ns.another.im/directory/0` listing IQs. The switch moves when the
-directory has answered. The phone and code are kept in the listing and in
-the app's settings, never in the vCard.
 
 ## Service discovery
 
@@ -239,12 +211,3 @@ server offers this connection, read once: the transport, TLS, SASL and
 stream management, the server's software and identities, a checklist of the
 XEPs a client cares about, HTTP upload, push, the server's contact
 addresses (XEP-0157) and what we advertise ourselves.
-
-## another.im and a directory
-
-another.im's directory is `people.<domain>`, a component beside ejabberd
-(anotherim-server): only accounts that turned on "Listed in the people
-directory" are found, by name, phone number or personal code. A server with
-ejabberd's `mod_vcard: search: true` instead hosts `vjud.<domain>`, which
-Find people searches the old way, the text in its full name field with a
-`*` after it.

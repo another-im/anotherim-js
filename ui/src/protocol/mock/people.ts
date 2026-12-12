@@ -7,10 +7,7 @@ import { MOCK_OTHER_DOMAIN, MOCK_OTHER_SERVICE, mockRoomExists } from './rooms.j
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
  * disco#info identity in `identities`, GATEWAYS-CONTRACT.md): the
- * another.im people directory at people.<domain> (jabber:iq:search with a
- * form of name, phone and code; the `list` and `unlist` commands that
- * publish and take back one's own listing), and two
- * gateways -- Telegram (tackygram: registration with it, XEP-0077
+ * room service and two gateways -- Telegram (tackygram: registration with it, XEP-0077
  * jabber:iq:register, its login stages -- method, QR code or phone, the code
  * -- as successive forms, the next carried in the refusal of the last; the
  * same stages as its `register` ad-hoc command, with `unregister` and
@@ -22,7 +19,6 @@ import { MOCK_OTHER_DOMAIN, MOCK_OTHER_SERVICE, mockRoomExists } from './rooms.j
  */
 
 const DOMAIN = 'another.im';
-const DIRECTORY = `people.${DOMAIN}`;
 const TELEGRAM = `telegram.${DOMAIN}`;
 const SIP = `sip.${DOMAIN}`;
 const COMMANDS = 'http://jabber.org/protocol/commands';
@@ -46,14 +42,6 @@ const SERVICES: MockService[] = [
         type: 'text',
         features: ['http://jabber.org/protocol/muc', 'http://jabber.org/protocol/disco#items'],
         identities: [{ category: 'conference', type: 'text', name: 'Chatrooms' }],
-    },
-    {
-        jid: DIRECTORY,
-        name: `People on ${DOMAIN}`,
-        category: 'directory',
-        type: 'user',
-        features: ['jabber:iq:search', COMMANDS, 'https://ns.another.im/directory/0'],
-        identities: [{ category: 'directory', type: 'user', name: `People on ${DOMAIN}` }],
     },
     {
         jid: TELEGRAM,
@@ -459,99 +447,6 @@ mockHandler('gateway.translate', (args, ctx) => {
     throw new Error('The gateway does not translate addresses');
 });
 
-// -- the directory -------------------------------------------------------------
-
-/** The form as forms::parse sends it: `var` keys, `value` lists, FORM_TYPE hidden. */
-mockHandler('search.form', (args) => {
-    if (args.service === TELEGRAM) {
-        return {
-            type: 'form',
-            instructions: 'A public username. The result is their address at this gateway.',
-            fields: [
-                { var: 'FORM_TYPE', type: 'hidden', label: 'FORM_TYPE', required: false, value: ['jabber:iq:search'] },
-                { var: 'username', type: 'text-single', label: 'Telegram username', required: true, value: [] },
-            ],
-        };
-    }
-    if (args.service !== DIRECTORY) throw new Error('The directory did not answer');
-    return {
-        type: 'form',
-        instructions: 'Search by name, phone number or personal code. Only people who chose to be listed are found.',
-        fields: [
-            { var: 'FORM_TYPE', type: 'hidden', label: 'FORM_TYPE', required: false, value: ['jabber:iq:search'] },
-            { var: 'name', type: 'text-single', label: 'Name', required: false, value: [] },
-            { var: 'phone', type: 'text-single', label: 'Phone number', required: false, value: [] },
-            { var: 'code', type: 'text-single', label: 'Personal code', required: false, value: [] },
-        ],
-    };
-});
-
-interface Listed {
-    jid: string;
-    name: string;
-    phone: string;
-    code: string;
-}
-
-/** Who chose to be listed: the people of the directory's contract (Estonian numbers and isikukood). */
-const LISTED: Listed[] = [
-    { jid: `toomas@${DOMAIN}`, name: 'Toomas Akkerman', phone: '+37251234567', code: '37605030299' },
-    { jid: `riho@${DOMAIN}`, name: 'Riho Moisaar', phone: '+37255501234', code: '38207162722' },
-    { jid: `kadri@${DOMAIN}`, name: 'Kadri Tamm', phone: '+37253337777', code: '48803050331' },
-    { jid: `kalev@${DOMAIN}`, name: 'Kalev Mets', phone: '+37256660000', code: '37112244215' },
-    { jid: `mirjam@${DOMAIN}`, name: 'Mirjam Kask', phone: '', code: '' },
-];
-
-/** The account's own listing, once published (`list`), else none. */
-function ownListing(ctx: MockContext): Listed | null {
-    return (ctx.state.get('listing') as Listed | undefined) ?? null;
-}
-
-/**
- * The directory's matching: a name by the start of its words (every word
- * typed starts one of the listed name's, a trailing * dropped), a phone
- * number by its digits, a code exactly.
- */
-function matches(p: Listed, values: Record<string, string>): boolean {
-    const name = String(values.name ?? '').replace(/\*$/, '').trim().toLowerCase();
-    const phone = String(values.phone ?? '').replace(/[^\d+]/g, '');
-    const code = String(values.code ?? '').trim();
-    if (!name && !phone && !code) return false;
-    if (name) {
-        const words = p.name.toLowerCase().split(/\s+/);
-        if (!name.split(/\s+/).every((w) => words.some((x) => x.startsWith(w)))) return false;
-    }
-    if (phone && (!p.phone || p.phone.replace(/^\+/, '') !== phone.replace(/^\+/, ''))) return false;
-    if (code && p.code !== code) return false;
-    return true;
-}
-
-mockHandler('search.submit', (args, ctx) => {
-    const values = (args.values ?? {}) as Record<string, string>;
-    if (args.service === TELEGRAM) {
-        const want = String(values.username ?? '').replace(/^@/, '').toLowerCase();
-        const rows = want ? TELEGRAM_PEOPLE.filter((p) => p.username.toLowerCase().startsWith(want)) : [];
-        return {
-            reported: [
-                ['jid', 'Jabber ID'],
-                ['name', 'Name'],
-                ['username', 'Username'],
-            ],
-            rows: rows.map((p) => ({ jid: p.jid, fields: { jid: p.jid, name: p.name, username: `@${p.username}` } })),
-        };
-    }
-    const own = ownListing(ctx);
-    const rows = [...LISTED, ...(own ? [own] : [])].filter((p) => matches(p, values));
-    // The contract: items of jid and name, nothing else.
-    return {
-        reported: [
-            ['jid', 'Jabber ID'],
-            ['name', 'Name'],
-        ],
-        rows: rows.map((p) => ({ jid: p.jid, fields: { jid: p.jid, name: p.name } })),
-    };
-});
-
 // -- commands --------------------------------------------------------------------
 
 /** tackygram's commands (component/main.tcl), with the item's own JID as adhoc.tcl lists it. */
@@ -573,12 +468,6 @@ mockHandler('adhoc.list', (args, ctx) => {
     if (mockBot(ctx, jid)) return BOT_COMMANDS;
     if (jid === TELEGRAM) return TELEGRAM_COMMANDS;
     if (jid === DOMAIN) return SERVER_COMMANDS;
-    if (jid === DIRECTORY) {
-        return [
-            { node: 'list', name: 'List me in the directory', jid: DIRECTORY },
-            { node: 'unlist', name: 'Take me out of the directory', jid: DIRECTORY },
-        ];
-    }
     if (jid === `pavel@${DOMAIN}`) return [{ node: 'set-status', name: 'Set my status', jid: `pavel@${DOMAIN}/desk` }];
     return [];
 });
@@ -620,37 +509,6 @@ mockHandler('adhoc.execute', (args, ctx) => {
     if (jid === DOMAIN) return serverCommand(node, action, values, stage, completed);
     // The bot's page commands and its /commands, done at once (mock/content.ts).
     if (mockBot(ctx, jid)) return completed('info', node.startsWith('bot:') ? `Sent /${node.slice(4)}` : 'Done.');
-    if (jid === DIRECTORY) {
-        // The directory's own listing commands (https://ns.another.im/directory/0): list asks
-        // for name, phone and code, then publishes them; unlist takes them back at once.
-        if (node === 'unlist') {
-            ctx.state.delete('listing');
-            return completed('info', 'You are no longer listed.');
-        }
-        if (node !== 'list') throw new Error('No such command (item-not-found)');
-        if (action === 'complete' || action === 'execute') {
-            const name = String(values.name ?? '').trim();
-            if (!name) return completed('error', 'A name is needed to be listed.');
-            const code = String(values.code ?? '').trim();
-            if (code && !/^\d{11}$/.test(code)) return completed('error', 'A personal code has 11 digits.');
-            ctx.state.set('listing', { jid: ctx.acc, name, phone: String(values.phone ?? '').trim(), code });
-            return completed('info', 'You are listed.');
-        }
-        return stage({
-            actions: ['complete'],
-            default: 'complete',
-            form: {
-                type: 'form',
-                title: 'List me in the directory',
-                fields: [
-                    { var: 'FORM_TYPE', type: 'hidden', value: ['https://ns.another.im/directory/0'] },
-                    { var: 'name', type: 'text-single', label: 'Name', required: true, value: [] },
-                    { var: 'phone', type: 'text-single', label: 'Phone number', required: false, value: [] },
-                    { var: 'code', type: 'text-single', label: 'Personal code', required: false, value: [] },
-                ],
-            },
-        });
-    }
     if (jid === `pavel@${DOMAIN}` || jid === `pavel@${DOMAIN}/desk`) {
         if (node !== 'set-status') throw new Error('No such command (item-not-found)');
         if (action === 'complete') return completed('info', `Status set to "${values.status ?? ''}".`);

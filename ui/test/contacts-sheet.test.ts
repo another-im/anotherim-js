@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RosterItem } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import type { MenuItem } from '../src/state/ui.js';
-import { directories } from '../src/state/people.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/contacts.js';
 import '../src/views/contacts-sheet.js';
@@ -21,14 +20,6 @@ const ROSTER: RosterItem[] = [
     { jid: 'carol@example.org', name: 'Carol', groups: ['Work', 'Friends'], subscription: 'both', approved: true },
 ];
 
-const PEOPLE = {
-    jid: 'people.another.im',
-    name: 'People',
-    category: 'directory',
-    type: 'user',
-    features: ['jabber:iq:search'],
-    identities: [{ category: 'directory', type: 'user', name: 'People' }],
-};
 const TELEGRAM = {
     jid: 'tg.x',
     name: 'Telegram',
@@ -121,59 +112,36 @@ describe('the Contacts window', () => {
         expect(open).toHaveBeenCalledWith('contacts', { acc: ACC });
     });
 
-    it('has the two ways in on the left of the bar, then Select; Find people greyed while unknown and without a directory, its reason on a hover and in a toast, enabled with one', async () => {
-        const { transport, store, open, root, ids, action, services, heading, sheet, closed } = await contactsSheet();
+    it('has Add contact on the left of the bar, then Select; no Find people (the people directory is gone)', async () => {
+        const { transport, root, ids, action, heading, sheet } = await contactsSheet();
         expect(heading()).toBe('Contacts');
         expect(sheet().dataset.page).toBe('contacts');
         expect(sheet().closeFirst).toBe(true);
         expect(root.querySelector('.back')).toBeNull();
         // No ways in over the list any more: they are the bar's, before Select.
         expect(root.querySelector('.contact-actions')).toBeNull();
-        expect([...root.querySelectorAll<HTMLElement>('[slot=actions]')].map((b) => b.dataset.action ?? b.className)).toEqual([
-            'add-contact',
-            'find-people',
-            'btn btn--quiet select',
-        ]);
-        expect([...root.querySelectorAll('[slot=actions].action .label')].map((n) => n.textContent)).toEqual(['Add contact…', 'Find people']);
+        expect([...root.querySelectorAll<HTMLElement>('[slot=actions]')].map((b) => b.dataset.action ?? b.className)).toEqual(['add-contact', 'btn btn--quiet select']);
+        expect([...root.querySelectorAll('[slot=actions].action .label')].map((n) => n.textContent)).toEqual(['Add contact…']);
         expect(action('add-contact').getAttribute('aria-disabled')).toBeNull();
-        // Not known yet: greyed but focusable, saying so, and the domain is asked (#45).
-        const toast = vi.spyOn(store.ui, 'toast');
-        expect(action('find-people').getAttribute('aria-disabled')).toBe('true');
-        expect(action('find-people').disabled).toBe(false);
-        expect(action('find-people').title).toBe('Checking for a people directory…');
-        expect(transport.calls('search', 'services').length).toBeGreaterThan(0);
-        await services([SIP]);
-        expect(action('find-people').getAttribute('aria-disabled')).toBe('true');
-        expect(action('find-people').title).toBe('This server has no people directory.');
-        // A tap says why, and opens nothing.
-        action('find-people').click();
-        expect(toast).toHaveBeenLastCalledWith('This server has no people directory.');
-        expect(open).not.toHaveBeenCalledWith('find-people', expect.anything());
-        expect(closed()).toBe(0);
-        await services([PEOPLE, SIP]);
-        expect(action('find-people').getAttribute('aria-disabled')).toBeNull();
-        expect(action('find-people').title).toBe('Find people');
-        expect(ids()).toEqual(['add-contact', 'find-people']);
+        expect(ids()).toEqual(['add-contact']);
+        // Nobody asks the domain for a directory.
+        expect(transport.calls('search', 'form')).toHaveLength(0);
     });
 
     it('has no Find on <network>, even for a linked gateway: a Telegram @username is Add contact\'s', async () => {
         const { transport, el, ids, services } = await contactsSheet();
-        await services([PEOPLE, TELEGRAM, SIP]);
+        await services([TELEGRAM, SIP]);
         for (const [, id] of transport.calls('presence', 'get').filter(([a]) => a.jid === 'tg.x')) transport.deliver(['result', id!, PRESENCE('linked')]);
         await settle(el);
-        expect(ids()).toEqual(['add-contact', 'find-people']);
+        expect(ids()).toEqual(['add-contact']);
         expect(sheetRenderer('gateway-find')).toBeUndefined();
     });
 
-    it('opens Add contact and Find people as sheets on the account, closing itself', async () => {
-        const { action, open, closed, services } = await contactsSheet();
-        // Find people is there once the server has said it has a directory.
-        await services([PEOPLE]);
-        for (const id of ['add-contact', 'find-people'] as const) {
-            action(id).click();
-            expect(open).toHaveBeenLastCalledWith(id, { acc: ACC });
-        }
-        expect(closed()).toBe(2);
+    it('opens Add contact as a sheet on the account, closing itself', async () => {
+        const { action, open, closed } = await contactsSheet();
+        action('add-contact').click();
+        expect(open).toHaveBeenLastCalledWith('add-contact', { acc: ACC });
+        expect(closed()).toBe(1);
     });
 
     it('lists the roster under its groups, then No group, then the bookmarks under Rooms; the search filters them', async () => {
@@ -204,7 +172,7 @@ describe('the Contacts window', () => {
         await el.updateComplete;
         expect(sections()).toEqual(['Rooms']);
         // The ways in stay in the bar while searching.
-        expect(root.querySelectorAll('[slot=actions].action')).toHaveLength(2);
+        expect(root.querySelectorAll('[slot=actions].action')).toHaveLength(1);
         input.value = 'example.org';
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
@@ -338,10 +306,10 @@ describe('the selection, rooms included', () => {
     it('Select shows the checks and turns the bar to Cancel and Actions, the ways in staying; Cancel lets go', async () => {
         const { root, click, answerBookmarks } = await contactsSheet();
         await answerBookmarks([TACKY, POND]);
-        expect(bar(root)).toEqual(['add-contact', 'find-people', 'select']);
+        expect(bar(root)).toEqual(['add-contact', 'select']);
         expect(root.querySelector('.selection-count, .section-check')).toBeNull();
         await click('.select');
-        expect(bar(root)).toEqual(['add-contact', 'find-people', 'cancel', 'batch']);
+        expect(bar(root)).toEqual(['add-contact', 'cancel', 'batch']);
         expect(root.querySelector('.clear, .all')).toBeNull();
         expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(true);
         // A check on every row, none on the headings' "…", which give way to the count and the section's check.
@@ -358,7 +326,7 @@ describe('the selection, rooms included', () => {
         await click(`.entry.room[data-jid="${TACKY.jid}"] .open`);
         expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(false);
         await click('.cancel');
-        expect(bar(root)).toEqual(['add-contact', 'find-people', 'select']);
+        expect(bar(root)).toEqual(['add-contact', 'select']);
         expect(root.querySelectorAll('.row-check')).toHaveLength(0);
         await click('.select');
         expect(count(root, 'rooms')).toBe('0 selected');
@@ -575,18 +543,14 @@ describe('the bookmark editor', () => {
     });
 });
 
-describe("the pencil's Find people", () => {
-    it('is greyed out, with the reason, where the server has no people directory and while that is unknown (#45)', async () => {
+describe("the pencil's menu", () => {
+    it('has no Find people: Invite a contact… is the way to someone new there', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, activeAccount: ACC });
-        const find = () => menuItems('compose', {}, store).find((i) => i.label === 'Find people')!;
-        expect(find()).toMatchObject({ disabled: true, subtitle: 'Checking for a people directory…' });
-        directories(store).apply(ACC, []);
-        expect(find()).toMatchObject({ disabled: true, subtitle: 'This server has no people directory.' });
-        directories(store).apply(ACC, [{ ...PEOPLE }]);
-        expect(find().disabled).toBe(false);
-        expect(find().subtitle).toBeUndefined();
+        const labels = menuItems('compose', {}, store).map((i) => i.label);
+        expect(labels).not.toContain('Find people');
+        expect(labels).toContain('Invite a contact…');
     });
 });
 

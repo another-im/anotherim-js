@@ -5,7 +5,7 @@ import '../src/views/add-contact-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
- * The Add contact sheet's rows the Find people tests leave: a phone number
+ * The Add contact sheet's rows the other tests leave: a phone number
  * being looked up at the telephone gateway, the gateway's refusal in its
  * place, a Matrix room alias offered to join, and Enter adding the one
  * address the text reached.

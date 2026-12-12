@@ -4,7 +4,7 @@ import type { Store } from '../../state/store.js';
 import type { DiscoInfo, DiscoItem } from '../../protocol/generated/api.js';
 import { COMMANDS_NS, gatewayIcon, gateways, isGateway, networkName, serviceOf, type Gateway, type Service } from '../../state/gateways.js';
 import { unregister } from '../../state/gateway-register.js';
-import { LINK_NODE, UNLINK_NODE, needsLink } from '../../state/people.js';
+import { LINK_NODE, UNLINK_NODE, needsLink } from '../../state/gateways.js';
 import { listCommands, type AdhocItem } from '../../state/adhoc.js';
 import type { JsonValue } from '../../protocol/frames.js';
 import { errorText } from '../../state/observable.js';

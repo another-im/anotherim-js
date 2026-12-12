@@ -37,7 +37,7 @@ import './account-color-card.js';
  *   remove) last.
  *
  * The rest of an account is the drawer's (drawer.ts): My profile (the
- * picture, the cover, the name, the vCard, the people directory listing,
+ * picture, the cover, the name, the vCard,
  * the devices it is online on, Encryption for its OMEMO keys and devices,
  * More's Connection info), Contacts and Calls.
  *

@@ -84,8 +84,8 @@ describe('Service discovery', () => {
         expect(root.querySelector('.items h3')!.textContent).toBe('Services');
         expect([...root.querySelectorAll<HTMLElement>('.row.gateway')].map((r) => r.dataset.kind)).toEqual(['telegram', 'sip']);
         const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
-        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Group chats', 'People directory']);
-        expect(items.map((r) => r.querySelector('.sub')!.textContent)).toEqual(['conference.another.im · Chatrooms', 'people.another.im · People on another.im']);
+        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Group chats']);
+        expect(items.map((r) => r.querySelector('.sub')!.textContent)).toEqual(['conference.another.im · Chatrooms']);
         expect(root.textContent).not.toContain('Announcements');
         root.querySelector<HTMLButtonElement>('.features-toggle')!.click();
         await el.updateComplete;

@@ -357,7 +357,7 @@ function mapsBeside(): Plugin {
  */
 const OPTIONAL_MODULES: ReadonlyArray<{ name: string; views?: string; mock?: string }> = [
     { name: 'backup', views: 'views/backup-sheet.ts' },
-    // Find people's sections for the other networks (find-people-sheet.ts, `modules.transports`): no file of its own.
+    // Add contact's and Service discovery's gateways (`modules.transports`): no file of its own.
     { name: 'transports' },
     { name: 'calls', views: 'views/calls.ts', mock: 'protocol/mock/calls.ts' },
     { name: 'threads', views: 'views/threads.ts' },

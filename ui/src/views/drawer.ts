@@ -23,6 +23,8 @@ import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { dialogLayout } from './sheet.js';
+import { switchStyles } from './settings-rows.js';
+import { currentTheme, onThemeChange, setNightMode } from '../state/theme.js';
 import './avatar.js';
 import './column-divider.js';
 
@@ -33,8 +35,8 @@ import './column-divider.js';
  *
  * Compact, with the app's own menu items: as wide as
  * the chat list's column on a desk (300-340px), 85% of a phone (360px at
- * most); rows the app's menu items at 42px (48px for a finger), so the whole
- * drawer fits a 720px window.
+ * most); rows the settings pages' (`--row-height`, 46px, on a desk as on a
+ * phone, theme.css), so the whole drawer still fits a 720px window.
  *
  * Its head is the account in front -- the identity (or the account whose
  * workspace the list shows, `acc`) -- in two lines: the picture with its
@@ -65,6 +67,7 @@ export class AimDrawer extends LitElement {
         badgeStyles,
         presenceDotStyles,
         presenceWords,
+        switchStyles,
         css`
             :host {
                 position: fixed;
@@ -98,7 +101,6 @@ export class AimDrawer extends LitElement {
                 outline: none;
                 animation: slide 180ms cubic-bezier(0.33, 1, 0.68, 1);
                 touch-action: pan-y;
-                --row: 42px;
             }
 
             /* The inner edge to drag, over the drawer's own. */
@@ -114,11 +116,10 @@ export class AimDrawer extends LitElement {
                 animation-name: slide-rtl;
             }
 
-            /* A phone: 85% of it, a finger's 48px rows. */
+            /* A phone: 85% of it. */
             @media (max-width: 720px) {
                 nav {
                     width: min(85%, 360px);
-                    --row: 48px;
                 }
 
                 aim-column-divider {
@@ -164,13 +165,15 @@ export class AimDrawer extends LitElement {
                 flex: 0 0 auto;
                 display: flex;
                 align-items: center;
-                gap: 12px;
-                padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px 16px;
+                gap: var(--row-gap);
+                padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px var(--row-inset);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
+            /* The shade 60% black: under it even a white cover is
+               #666, which white words stand 5.7:1 off (WCAG AA). */
             .head.has-cover {
-                background-image: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)), var(--cover);
+                background-image: linear-gradient(rgb(0 0 0 / 0.6), rgb(0 0 0 / 0.6)), var(--cover);
                 background-size: cover;
                 background-position: center;
                 color: #fff;
@@ -243,8 +246,17 @@ export class AimDrawer extends LitElement {
 
             .names .line {
                 grid-column: 1 / -1;
+                margin-top: 2px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            /* On a cover the status in white, whatever the presence: its
+               colour (Online's green) stood off the shade 2-3:1; the dot
+               on the picture still tells the presence. */
+            .head.has-cover .names .line,
+            .head.has-cover .names .presence {
+                color: #fff;
             }
 
             .names .chev {
@@ -267,14 +279,14 @@ export class AimDrawer extends LitElement {
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
-            /* A row as the app's menus draw an item (overlays.ts .menu button.item). */
+            /* A row as the settings pages draw one (settings-rows.ts .row). */
             .row {
                 display: flex;
                 align-items: center;
-                gap: 14px;
+                gap: var(--row-gap);
                 width: 100%;
-                min-height: var(--row);
-                padding: 2px 16px;
+                min-height: var(--row-height);
+                padding: 2px var(--row-inset);
                 box-sizing: border-box;
                 border: 0;
                 background: none;
@@ -318,6 +330,11 @@ export class AimDrawer extends LitElement {
 
             .row .icon-slot {
                 display: inline-flex;
+            }
+
+            /* Night mode: its switch at the row's end (settings-rows.ts's). */
+            .row.night .switch {
+                margin-inline-start: auto;
             }
 
             .row .label {
@@ -410,7 +427,7 @@ export class AimDrawer extends LitElement {
 
             /* A workspace of several accounts, none picked: the list asks for one. */
             .pick-hint {
-                padding: 6px 16px 2px;
+                padding: 6px var(--row-inset) 2px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
@@ -431,7 +448,7 @@ export class AimDrawer extends LitElement {
             footer button {
                 display: grid;
                 width: 100%;
-                padding: 6px 8px;
+                padding: 6px calc(var(--row-inset) - 8px);
                 border: 0;
                 border-radius: 8px;
                 background: none;
@@ -498,6 +515,7 @@ export class AimDrawer extends LitElement {
         const s = this.store;
         this.#off = [
             s.subscribe(again),
+            onThemeChange(again),
             s.ui.subscribe(() => {
                 if (this.menuFor && !s.ui.state.menu) this.menuFor = '';
             }),
@@ -604,7 +622,7 @@ export class AimDrawer extends LitElement {
                 ${group ? this.#groupHead(group) : acc ? this.#head(acc) : nothing}
                 ${this.accountsOpen || !acc ? this.#accounts(group ? this.picked : acc, group, pick) : nothing}
                 <ul class="items">
-                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))}
+                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))} ${this.#night()}
                 </ul>
                 ${this.#foot()}
             </nav>
@@ -663,16 +681,21 @@ export class AimDrawer extends LitElement {
         </button>`;
     }
 
-    /** The account in front: its picture (My profile) with its dot, its name with ▾, its status (Online... while none is set). */
+    /**
+     * The account in front: its picture with its dot, its name with ▾, its
+     * status (Online... while none is set). The picture opens and shuts the
+     * accounts as the name and ▾ do, one state, both marked expanded (the
+     * owner, 2026-12-12); My profile is the menu's.
+     */
     #head(acc: string) {
         const store = this.store;
         const name = ownPresence(store).name(acc) || shortJid(acc);
         const line = accountLine(store, acc);
         const cover = covers(store).url(acc, acc);
         return html`<div class="head ${cover ? 'has-cover' : ''}" data-acc=${acc} style=${cover ? `--cover:url("${cover}")` : nothing}>
-            <button class="face" title=${t('My profile')} @click=${() => this.#run(() => store.ui.open('contact-info', { acc, jid: acc }))}>
+            <button class="face" title=${t('Accounts')} aria-expanded=${this.accountsOpen ? 'true' : 'false'} @click=${() => (this.accountsOpen = !this.accountsOpen)}>
                 <aim-avatar .acc=${acc} .jid=${acc} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span>
-                <span class="sr-only">${t('My profile')}</span>
+                <span class="sr-only">${t('Accounts')}</span>
             </button>
             ${this.#names(accountLabel(store, acc, name), html`<span class="presence presence--${line.tone || 'idle'}">${line.text}</span>`)}
         </div>`;
@@ -754,6 +777,20 @@ export class AimDrawer extends LitElement {
             <li>
                 <button class="row ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>${menuItemBody(it, 20)}</button>
             </li>`;
+    }
+
+    /**
+     * Night mode, Telegram's: the theme of this window alone, kept on this
+     * device (state/theme.ts `setNightMode`); the drawer stays open.
+     */
+    #night() {
+        const on = currentTheme() === 'night';
+        return html`<li>
+            <button class="row night" role="switch" aria-checked=${on ? 'true' : 'false'} @click=${() => setNightMode(!on)}>
+                <span class="icon-slot">${icon('moon', 20)}</span><span class="label">${t('Night mode')}</span>
+                <span class="switch" aria-hidden="true" aria-checked=${on ? 'true' : 'false'}></span>
+            </button>
+        </li>`;
     }
 
     /** The app's and libtacky's versions with their commits; a press opens Settings, whose list ends with them. */

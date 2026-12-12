@@ -33,7 +33,6 @@ const SIZES: Record<string, { width?: string; height?: string }> = {
     'sticker-pack': { width: '440px' },
     adhoc: { width: '420px' },
     'add-contact': { width: '440px' },
-    'find-people': { width: '440px' },
     'join-room': { width: '440px' },
     invite: { width: '380px' },
     presence: { width: '340px' },

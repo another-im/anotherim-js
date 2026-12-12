@@ -276,11 +276,11 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
 - **Qt behaviour:**
   - Sort by activity (the default) or by name. Name order is case-insensitive on the name, falling back to the JID, with the JID as tiebreak.
   - Filter matches a substring of the JID or name; Esc clears it.
-  - The overflow menu offers New chat…, Join room…, Find people…, Invite a contact…, the two sorts, Preferences…, New window, Refresh.
+  - The overflow menu offers New chat…, Join room…, Invite a contact…, the two sorts, Preferences…, New window, Refresh.
   - Refresh sends `roster request {acc}` + `bookmarks request {acc}` (notifies) and then `chatlist get`.
 - **Qt files:** `ConversationsPage.qml`, `backend/ChatListFilter.{h,cpp}`, `backend/ChatListModel.cpp` (`reload`).
 - **JS:** partial. Only the filter exists.
-- **Status:** done. Sort by activity/name on the app menu (per page, not saved, as Qt keeps it per window), Esc clears the filter, New chat…, Join room…, Find people…, Invite a contact… and Refresh (`roster request` + `bookmarks request` + `chatlist get`) on the `app` menu. Preferences… and New window are not this feature's.
+- **Status:** done. Sort by activity/name on the app menu (per page, not saved, as Qt keeps it per window), Esc clears the filter, New chat…, Join room…, Invite a contact… and Refresh (`roster request` + `bookmarks request` + `chatlist get`) on the `app` menu. Preferences… and New window are not this feature's.
 
 ### B4. Account-wide message search under the list — size M
 - **Qt behaviour:** typing in the list's search box also searches message text across the account. A "Messages" section shows hits with bolded snippets and a "Load more" button. Clicking a hit opens that chat and jumps to the message with the match highlighted.
@@ -545,6 +545,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
 - **Status:** done as sheet kind `invite` `{acc, uri?}` (`views/invite-sheet.ts`, `state/invite.ts`). The QR code is `vendor/qrcodegen.ts`, the Qt tree's qrcodegen (Project Nayuki, MIT) ported to TypeScript and checked module for module against the C++; drawn as SVG by `<aim-qr-code>` the way `InviteCode::qrSvg` does. `uri` opens it on the accept half for an `xmpp:` link handed in from outside; nothing routes such links to it yet.
 
 ### D5. Find people (directory and gateways) — size M
+- **Removed 2026-12-12:** the people directory left the server and the client (docs/discovery.md); gateways are Add contact's and Service discovery's. The notes below are history.
 - **Qt behaviour:** lists the domain's directory services (a picker when there are several) and shows the service's search form. Results list JID and name; clicking one opens the chat, adding the contact first when chosen. Gateways are listed as "Telegram: link your account…" or "%1 gateway…" and open the ad-hoc command sheet (H1). "Invite someone in person…" goes to D4.
 - **Qt files:** `FindPeopleSheet.qml`, `DataForm.qml`, `backend/PeopleSearch.{h,cpp}`, `backend/FormRows.cpp`.
 - **Frames:**

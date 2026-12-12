@@ -125,7 +125,7 @@ describe('the chat list header', () => {
         // The pencil is a menu now: New chat first, then New room and Join room (one dialog), then the ways to find people.
         compose.click();
         const items = store.ui.state.menu!.items;
-        expect(items.map((i) => i.label)).toEqual(['New chat…', 'New room…', 'Join room…', 'Find people', 'Invite a contact…']);
+        expect(items.map((i) => i.label)).toEqual(['New chat…', 'New room…', 'Join room…', 'Invite a contact…']);
         expect(store.ui.state.menu!.up).toBeFalsy();
         items[0]!.run();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['new-chat', { acc: 'ann@another.im' }]]);

@@ -398,6 +398,15 @@ html[data-theme="day"] {
        `.tool` in shared-styles.ts, an 18px glyph in a 28px box. */
     --tool-button: 28px;
     --header-height: 52px;
+    /* One rhythm for the rows of the navigation drawer (views/drawer.ts)
+       and of the settings pages (views/settings-rows.ts, preferences.ts),
+       on a desk as on a phone: a row 46px high, its icon and words
+       16px in from the edge (a heading's and a foot's too), 14px from the
+       icon to the words, 12px above and below a row of two lines. */
+    --row-height: 46px;
+    --row-inset: 16px;
+    --row-gap: 14px;
+    --row-pad-block: 12px;
 
     /* One frame for everything that floats: the sheet (the call's too),
        the confirm dialog and the sign-in card share the radius, the scrim
