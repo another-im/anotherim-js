@@ -6922,7 +6922,7 @@ def media_screens(theme):
             'gifs': ("the GIFs tab: Pick a file… and the saved GIFs in a grid, standing on painted first frames", "(r) => { const cells = [...r.querySelectorAll('.gifs .grid button.gif')]; return r.querySelector('button.pick').textContent.trim() === 'Pick a file…' && cells.length === 5 && cells.every((c) => c.getBoundingClientRect().width >= 80) && cells.every((c) => { const f = c.querySelector('aim-gif aim-gif-frame'); return !!f && f.paused && f.showing === 'canvas' && f.getBoundingClientRect().width >= 80; }); }"),
         }[tab]
         setup = [f"localStorage.setItem('anotherim.media-tab', '{tab}')"] + ([MEDIA_GIFS] if tab == 'gifs' else [])
-        tabs_ok = (f"((r) => [...r.querySelectorAll('.bar [role=tab]')].map((b) => b.textContent.trim()).join() === 'Emoji,Stickers,GIFs' "
+        tabs_ok = (f"((r) => [...r.querySelectorAll('.bar [role=tab]')].map((b) => b.textContent.trim()).join() === 'Emoji,Stickers,GIFs,Apps' "
                    f"&& r.querySelector('.bar [aria-selected=true]').dataset.tab === '{tab}')")
         button_ok = ("the strip's Media button keeps the sticker glyph",
                      f"(() => {{ const b = {COMPOSER}.querySelector('button.media'); return !!b && b.title === 'Media' && b.querySelector('.sr-only').textContent === 'Media' && b.querySelector('svg[data-icon]').dataset.icon === 'sticker'; }})()")
