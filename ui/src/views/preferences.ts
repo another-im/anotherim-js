@@ -350,7 +350,7 @@ export class AimPreferences extends LitElement {
                Telegram's settings list has, in this page's own rows. */
             .row.category,
             .row.add-account {
-                gap: 12px;
+                gap: var(--row-gap);
             }
 
             .category .glyph,
@@ -449,7 +449,7 @@ export class AimPreferences extends LitElement {
             }
 
             .side .search-box {
-                margin: 0 4px 12px;
+                margin: 0 0 12px;
             }
 
             /* What a search left: each page's matching cards under its title. */
@@ -461,6 +461,7 @@ export class AimPreferences extends LitElement {
 
             .group-title {
                 margin: 0 0 8px;
+                padding-inline: var(--row-inset);
                 font-size: var(--font-size-small);
                 font-weight: 600;
                 letter-spacing: 0.4px;
@@ -495,7 +496,7 @@ export class AimPreferences extends LitElement {
                 display: flex;
                 flex-direction: column;
                 gap: 4px;
-                padding: 28px 16px;
+                padding: 28px 8px;
                 border-right: var(--hairline-width) solid var(--hairline);
                 overflow-y: auto;
             }
@@ -504,7 +505,7 @@ export class AimPreferences extends LitElement {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                margin: 0 4px 8px 14px;
+                margin: 0 4px 8px var(--row-inset);
             }
 
             .side-title {
@@ -516,10 +517,10 @@ export class AimPreferences extends LitElement {
             .nav-item {
                 display: flex;
                 align-items: center;
-                gap: 12px;
+                gap: var(--row-gap);
                 width: 100%;
-                min-height: 36px;
-                padding: 6px 14px;
+                min-height: var(--row-height);
+                padding: 6px var(--row-inset);
                 border-radius: var(--radius-control);
                 text-align: left;
                 font-size: 15px;
@@ -623,7 +624,7 @@ export class AimPreferences extends LitElement {
                 position: relative;
                 display: block;
                 margin: 16px 0 0;
-                padding: 8px 6px;
+                padding: 8px calc(var(--row-inset) - 2px);
                 min-width: 0;
                 font-size: var(--font-size-tiny);
                 line-height: 1.45;
@@ -717,7 +718,7 @@ export class AimPreferences extends LitElement {
             @media (max-width: 960px) {
                 .side {
                     flex-basis: 220px;
-                    padding: 24px 10px;
+                    padding: 24px 4px;
                 }
 
                 .pane {

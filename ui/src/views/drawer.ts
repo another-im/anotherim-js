@@ -33,8 +33,8 @@ import './column-divider.js';
  *
  * Compact, with the app's own menu items: as wide as
  * the chat list's column on a desk (300-340px), 85% of a phone (360px at
- * most); rows the app's menu items at 42px (48px for a finger), so the whole
- * drawer fits a 720px window.
+ * most); rows the settings pages' (`--row-height`, 48px, on a desk as on a
+ * phone, theme.css), so the whole drawer still fits a 720px window.
  *
  * Its head is the account in front -- the identity (or the account whose
  * workspace the list shows, `acc`) -- in two lines: the picture with its
@@ -98,7 +98,6 @@ export class AimDrawer extends LitElement {
                 outline: none;
                 animation: slide 180ms cubic-bezier(0.33, 1, 0.68, 1);
                 touch-action: pan-y;
-                --row: 42px;
             }
 
             /* The inner edge to drag, over the drawer's own. */
@@ -114,11 +113,10 @@ export class AimDrawer extends LitElement {
                 animation-name: slide-rtl;
             }
 
-            /* A phone: 85% of it, a finger's 48px rows. */
+            /* A phone: 85% of it. */
             @media (max-width: 720px) {
                 nav {
                     width: min(85%, 360px);
-                    --row: 48px;
                 }
 
                 aim-column-divider {
@@ -164,8 +162,8 @@ export class AimDrawer extends LitElement {
                 flex: 0 0 auto;
                 display: flex;
                 align-items: center;
-                gap: 12px;
-                padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px 16px;
+                gap: var(--row-gap);
+                padding: calc(14px + env(safe-area-inset-top, 0px)) 12px 14px var(--row-inset);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
@@ -267,14 +265,14 @@ export class AimDrawer extends LitElement {
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
-            /* A row as the app's menus draw an item (overlays.ts .menu button.item). */
+            /* A row as the settings pages draw one (settings-rows.ts .row). */
             .row {
                 display: flex;
                 align-items: center;
-                gap: 14px;
+                gap: var(--row-gap);
                 width: 100%;
-                min-height: var(--row);
-                padding: 2px 16px;
+                min-height: var(--row-height);
+                padding: 2px var(--row-inset);
                 box-sizing: border-box;
                 border: 0;
                 background: none;
@@ -410,7 +408,7 @@ export class AimDrawer extends LitElement {
 
             /* A workspace of several accounts, none picked: the list asks for one. */
             .pick-hint {
-                padding: 6px 16px 2px;
+                padding: 6px var(--row-inset) 2px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
@@ -431,7 +429,7 @@ export class AimDrawer extends LitElement {
             footer button {
                 display: grid;
                 width: 100%;
-                padding: 6px 8px;
+                padding: 6px calc(var(--row-inset) - 8px);
                 border: 0;
                 border-radius: 8px;
                 background: none;

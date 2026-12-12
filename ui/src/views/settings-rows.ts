@@ -99,10 +99,12 @@ export const settingsStyles = css`
         overflow: hidden;
     }
 
+    /* The rows' rhythm is theme.css's --row-*, the drawer's (drawer.ts):
+       words and headings --row-inset in from the card's edge. */
     .card > header {
         display: grid;
         gap: 2px;
-        padding: 16px 16px 6px;
+        padding: 16px var(--row-inset) 6px;
     }
 
     .card > header h3 {
@@ -153,9 +155,9 @@ export const settingsStyles = css`
     .row {
         display: flex;
         align-items: center;
-        gap: 12px;
-        min-height: 52px;
-        padding: 12px 16px;
+        gap: var(--row-gap);
+        min-height: var(--row-height);
+        padding: var(--row-pad-block) var(--row-inset);
         margin: 0;
         text-align: left;
         color: inherit;
@@ -234,7 +236,7 @@ export const settingsStyles = css`
 
     /* Under a card: where a setting that belongs to its subject is found. */
     .see-also {
-        margin: -16px 4px 0;
+        margin: -16px var(--row-inset) 0;
         font-size: var(--font-size-small);
         line-height: 1.5;
         color: var(--text-dim);
@@ -338,7 +340,7 @@ export const settingsStyles = css`
         align-items: center;
         gap: 8px;
         margin: 4px 0 -8px;
-        padding: 0 4px 8px;
+        padding: 0 var(--row-inset) 8px;
         font-size: 16px;
         font-weight: 600;
         color: var(--accent);
@@ -460,7 +462,7 @@ export const settingsStyles = css`
     }
 
     .paned .card > header {
-        padding: 0 4px;
+        padding: 0 var(--row-inset);
     }
 
     .paned .card > header h3 {
