@@ -1061,7 +1061,7 @@ def own_verify_screens():
         out.append((f'own verify emoji{kind}', w, 720, [
             announce,
             verify,
-            ('the window: Verify device, the Laptop, three tabs', f"{win}.querySelector('aim-sheet')?.getAttribute('heading') === 'Verify device' && {win}.querySelector('.who .name').textContent.trim() === 'another.im (Qt)' && {win}.querySelectorAll('.tabs button').length === 3"),
+            ('the window: Verify your device, the account, the Laptop, three tabs', f"{win}.querySelector('aim-sheet')?.getAttribute('heading') === 'Verify your device' && {win}.querySelector('.account .jid')?.textContent === 'ann@another.im' && {win}.querySelector('.who .name').textContent.trim() === 'another.im (Qt)' && {win}.querySelectorAll('.tabs button').length === 3"),
             ('the eight emoji with their names, inside the card', emoji_in),
             ("They don't match and They match", f"!!{win}.querySelector('.mismatch') && !!{win}.querySelector('.match')"),
         ]))
@@ -1092,25 +1092,32 @@ def own_verify_screens():
             ('both keys in their groups, inside the card', f"(() => {{ const c = {card}.getBoundingClientRect(); const f = [...{win}.querySelectorAll('.keys aim-fingerprint')]; return f.length === 2 && f.every((x) => {{ const r = x.getBoundingClientRect(); return r.height > 0 && r.left >= c.left - 0.5 && r.right <= c.right + 0.5; }}); }})()"),
             ('This device and Other device', f"[...{win}.querySelectorAll('.keys h3')].map((h) => h.textContent.trim()).join('|') === 'This device|Other device'"),
         ]))
-    # The new-device prompt for a device of our own: Verify and Decline
-    # alone (our own devices are trusted through the verify window alone);
-    # Verify opens the window. The round's screenshots (own-new-device).
+    # A new device of our own: one prompt, the verify window itself, with
+    # Decline and Verify alone (our own devices are trusted through it
+    # alone), the account's whole JID in its line; Verify goes on in the
+    # same window, to the emoji. The new-device question asks nothing.
+    # The round's screenshots (own-new-device, own-new-device-verify).
     nd = f"{SHELL}.querySelector('aim-new-device-prompt').shadowRoot"
-    nd_card = f"{nd}.querySelector('aim-sheet').shadowRoot.querySelector('.card')"
+    jid_whole = (f"(() => {{ const j = {win}.querySelector('.account .jid'); if (!j) return false; const r = j.getBoundingClientRect(), c = {card}.getBoundingClientRect(); "
+                 "return j.textContent === 'ann@another.im' && getComputedStyle(j).userSelect !== 'none' && j.scrollWidth <= Math.ceil(r.width) + 1 && r.right <= c.right + 0.5; })()")
     for kind, w in (('', 1100), (' phone', 380)):
         out.append((f'own new device{kind}', w, 720, [
             "anotherim.backend.notify('mock', 'ownNewDevice', {})",
-            ('the prompt says a device of ours signed in', f"{nd}.querySelector('aim-sheet')?.getAttribute('heading').includes('A new device signed in to your account')"),
-            ('Decline and Verify, no Trust and no Blind trust', f"!!{nd}.querySelector('button.decline') && !!{nd}.querySelector('button.verify') && !{nd}.querySelector('button.trust, button.blind')"),
-            ('the buttons say so', f"[...{nd}.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Decline|Verify'"),
-            ('no line on blind trust', f"!{nd}.textContent.includes('Blind trust')"),
-            ('the card inside the window', f"(() => {{ const c = {nd_card}.getBoundingClientRect(); return c.width > 0 && c.left >= 0 && c.right <= innerWidth + 0.5 && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+            ('one dialog: the verify window, no new-device question', f"{win}.querySelector('aim-sheet')?.dataset.state === 'offer' && !{nd}.querySelector('aim-sheet')"),
+            ('Verify your device, a new device signed in to the account', f"{win}.querySelector('aim-sheet').getAttribute('heading') === 'Verify your device' && {win}.querySelector('.account').textContent.trim() === 'A new device signed in to ann@another.im.'"),
+            ('the whole JID, selectable, not cut', jid_whole),
+            ('the device, its name and id', f"!!{win}.querySelector('.who .name')?.textContent.trim() && {win}.querySelector('.who').textContent.includes('771001')"),
+            ('the buttons say Decline and Verify, nothing that trusts', f"[...{win}.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Decline|Verify'"),
+            ('the card inside the window', f"(() => {{ const c = {card}.getBoundingClientRect(); return c.width > 0 && c.left >= 0 && c.right <= innerWidth + 0.5 && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
         ]))
-    out.append(('own new device verify', 1100, 720, [
-        "anotherim.backend.notify('mock', 'ownNewDevice', {})",
-        f"{nd}.querySelector('button.verify').click()",
-        ('the prompt goes, the verify window with the emoji comes', f"!{nd}.querySelector('aim-sheet') && {emoji_in}"),
-    ]))
+        out.append((f'own new device verify{kind}', w, 720, [
+            "anotherim.backend.notify('mock', 'ownNewDevice', {})",
+            ('the offer', f"{win}.querySelector('aim-sheet')?.dataset.state === 'offer'"),
+            f"{win}.querySelector('button.verify').click()",
+            ('the same window, now the emoji', emoji_in),
+            ('still one dialog, still the account', f"{win}.querySelectorAll('aim-sheet').length === 1 && !{nd}.querySelector('aim-sheet') && {win}.querySelector('.account').textContent.trim() === 'Your other device on ann@another.im.'"),
+            ('the whole JID, selectable, not cut', jid_whole),
+        ]))
     # The notice after a link verified our phone: the Qt device left out,
     # with Verify alone (no Trust).
     out.append(('own review', 1100, 720, [

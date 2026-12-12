@@ -9,7 +9,7 @@ import type { MenuItem } from '../src/state/ui.js';
 import { newDevicePrompts } from '../src/state/omemo-prompt.js';
 import { omemoDevices, type OmemoDevices } from '../src/state/omemo.js';
 import { ownVerify } from '../src/state/own-verify.js';
-import { AimNewDevicePrompt } from '../src/views/new-device-prompt.js';
+import { AimDeviceVerify } from '../src/views/device-verify.js';
 import { AimOwnReview } from '../src/views/own-review.js';
 import { verifyScanned, omemoQrUri } from '../src/views/verify-keys.js';
 import '../src/views/trust-list.js';
@@ -84,18 +84,20 @@ function menus(store: Store) {
 const labels = (items: MenuItem[]) => items.map((i) => i.label);
 const deviceRow = (el: AimTrustList, device: number) => el.shadowRoot!.querySelector<HTMLElement>(`.device[data-device="${device}"]`)!;
 
-describe('the new-device prompt for a device of our own', () => {
+describe('a new device of our own', () => {
     const own = { acc: ACC, jid: ACC, device: 771001, fingerprint: FP, profiles: ['v2'], own: true };
 
     async function mount(store: Store) {
-        const el = new AimNewDevicePrompt();
+        // The prompts' queue hears <NewDevice> and hands ours to the window.
+        newDevicePrompts(store);
+        const el = new AimDeviceVerify();
         el.store = store;
         document.body.appendChild(el);
         await el.updateComplete;
         return el;
     }
 
-    it('offers Verify and Decline alone, with no word on blind trust', async () => {
+    it('is asked in the verify window with Decline and Verify alone, with no word on blind trust', async () => {
         const { transport, store } = await setup();
         const el = await mount(store);
         transport.event('omemo', 'NewDevice', own);
@@ -108,35 +110,42 @@ describe('the new-device prompt for a device of our own', () => {
         expect(el.shadowRoot!.textContent).not.toContain('Blind trust');
     });
 
-    it('starts the verify window on Verify and sends no trust; Decline refuses the next one', async () => {
+    it('starts the session in that window on Verify and sends no trust; Decline refuses the next one', async () => {
         const { transport, store } = await setup();
         const el = await mount(store);
+        const v = ownVerify(store);
         transport.event('omemo', 'NewDevice', own);
         transport.event('omemo', 'NewDevice', { ...own, device: 771002 });
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.verify')!.click();
         expect(transport.calls('verify', 'start').map(([a]) => a)).toEqual([{ acc: ACC, device: 771001 }]);
         expect(transport.calls('omemo', 'trust')).toEqual([]);
+        transport.answer('verify', 'start', { sid: 'a'.repeat(32), device: 771001, role: 'initiator', state: 'waiting', fingerprint: FP });
+        await flush();
+        expect(v.window).toEqual({ acc: ACC, sid: 'a'.repeat(32) });
+        v.close();
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.id')!.textContent).toBe('#771002');
+        expect(el.shadowRoot!.querySelector('.who .name')!.textContent).toBe('Device 771002');
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.decline')!.click();
         expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: ACC, device: 771002, state: 'untrusted' }]);
+        expect(v.window).toBeNull();
     });
 
-    it('sends nothing for Trust or Blind trust asked of a device of our own, and keeps the question', async () => {
+    it('sends nothing for Trust or Blind trust of the prompts for a device of our own', async () => {
         const { transport, store } = await setup();
         const prompts = newDevicePrompts(store);
         transport.event('omemo', 'NewDevice', own);
         prompts.trust();
         prompts.blindTrust();
         expect(transport.calls('omemo', 'trust')).toEqual([]);
-        expect(prompts.pending?.device).toBe(771001);
+        expect(prompts.pending).toBeNull();
         // A contact's device keeps its three answers.
         transport.event('omemo', 'NewDevice', { ...own, jid: PEER, own: false });
         prompts.decline();
+        transport.event('omemo', 'NewDevice', { ...own, jid: PEER, own: false });
         prompts.blindTrust();
         expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([
-            { acc: ACC, jid: ACC, device: 771001, state: 'untrusted' },
+            { acc: ACC, jid: PEER, device: 771001, state: 'untrusted' },
             { acc: ACC, jid: PEER, device: 771001, state: 'trusted', blind: 1 },
         ]);
     });

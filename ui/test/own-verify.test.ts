@@ -6,6 +6,8 @@ import { ownVerify, sessionFrom, verifyEndText } from '../src/state/own-verify.j
 import { AimDeviceVerify } from '../src/views/device-verify.js';
 import { AimVerifyReminder } from '../src/views/verify-reminder.js';
 import { AimOwnReview } from '../src/views/own-review.js';
+import { AimNewDevicePrompt } from '../src/views/new-device-prompt.js';
+import { newDevicePrompts } from '../src/state/omemo-prompt.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
@@ -53,6 +55,8 @@ const session = (over: Record<string, JsonValue> = {}): Record<string, JsonValue
     by: '',
     ...over,
 });
+
+const tell = (transport: FakeTransport, over: Record<string, JsonValue>) => transport.event('verify', 'Session', session(over));
 
 async function setup(accounts: string[] = [ACC]) {
     const { transport, backend } = await fakeBackend();
@@ -196,7 +200,7 @@ describe('OwnVerify, Verify', () => {
         verify.verify(ACC);
         expect(transport.calls('verify', 'start')).toHaveLength(0);
         const el = await mountWindow(store);
-        expect(q(el, 'aim-sheet')!.getAttribute('heading')).toBe('Verify device');
+        expect(q(el, 'aim-sheet')!.getAttribute('heading')).toBe('Verify your device');
         const rows = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('ul.devices button')];
         expect(rows.map((b) => [b.querySelector('.name')!.textContent, b.querySelector('.short')!.textContent])).toEqual([
             ['Laptop', FP.slice(0, 8)],
@@ -239,11 +243,10 @@ describe('the window', () => {
         return { ...w, el };
     }
 
-    const tell = (transport: FakeTransport, over: Record<string, JsonValue>) => transport.event('verify', 'Session', session(over));
 
     it('walks waiting, the emoji, They match, waiting for the other and done', async () => {
         const { transport, el } = await started();
-        expect(q(el, 'aim-sheet')!.getAttribute('heading')).toBe('Verify device');
+        expect(q(el, 'aim-sheet')!.getAttribute('heading')).toBe('Verify your device');
         expect(text(el, '.who .name')).toBe('Laptop');
         expect(text(el, '.who .short')).toBe(FP.slice(0, 8));
         expect([...el.shadowRoot!.querySelectorAll('.tabs button')].map((b) => b.textContent!.trim())).toEqual(['Emoji', 'QR code', 'Fingerprint']);
@@ -360,7 +363,7 @@ describe('the window', () => {
         expect(q(el, 'aim-sheet')).toBeNull();
         tell(transport, { role: 'responder', state: 'ready', emoji: EMOJI, names: NAMES });
         await redraw(el);
-        expect(q(el, 'aim-sheet')!.getAttribute('heading')).toBe('Verify device');
+        expect(q(el, 'aim-sheet')!.getAttribute('heading')).toBe('Verify your device');
         expect(el.shadowRoot!.querySelectorAll('.emoji li')).toHaveLength(8);
         // A second one waits for the first window.
         tell(transport, { sid: 'c'.repeat(32), device: 771002, label: 'Phone', role: 'responder', state: 'waiting' });
@@ -389,5 +392,93 @@ describe('the window', () => {
         await announce(transport, [771001], [row(771001)]);
         tell(transport, { state: 'done', mutual: true });
         expect(verify.accounts).toEqual([]);
+    });
+});
+
+describe('one prompt for a device of ours', () => {
+    const LONG = 'ann.with.a.rather.long.name@chat.another-example-server.im';
+
+    async function both(store: Store) {
+        const prompt = new AimNewDevicePrompt();
+        prompt.store = store;
+        document.body.appendChild(prompt);
+        const win = await mountWindow(store);
+        await prompt.updateComplete;
+        return { prompt, win };
+    }
+
+    /** Every dialog drawn now, by its sheet. */
+    const sheets = (...els: HTMLElement[]) => els.flatMap((el) => [...el.shadowRoot!.querySelectorAll('aim-sheet')]);
+
+    it('asks once at start: the new-device question is the verify window, and a session of that device takes its place', async () => {
+        const { transport, store, verify } = await setup();
+        newDevicePrompts(store);
+        const { prompt, win } = await both(store);
+        // At start: the pull re-tells the device, the reminder names it online.
+        transport.event('omemo', 'NewDevice', { acc: ACC, jid: ACC, device: 771001, fingerprint: FP, profiles: ['v2'], own: true });
+        await announce(transport, [771001], [row(771001)]);
+        await redraw(win);
+        await prompt.updateComplete;
+        expect(sheets(prompt, win)).toHaveLength(1);
+        expect(q(win, 'aim-sheet')!.dataset.state).toBe('offer');
+        // The other device pressed Verify: its request opens here in the same window.
+        tell(transport, { role: 'responder', state: 'ready', emoji: EMOJI, names: NAMES });
+        await redraw(win);
+        expect(sheets(prompt, win)).toHaveLength(1);
+        expect(q(win, 'aim-sheet')!.dataset.state).toBe('ready');
+        expect(win.shadowRoot!.querySelectorAll('.emoji li')).toHaveLength(8);
+        // Nothing waits behind it: closed, no second window comes.
+        verify.close();
+        await redraw(win);
+        expect(sheets(prompt, win)).toHaveLength(0);
+        expect(verify.window).toBeNull();
+    });
+
+    it("turns a manual window into the other device's emoji when its request replaces it", async () => {
+        const { transport, store, verify } = await setup();
+        const win = await mountWindow(store);
+        const going = verify.start(ACC, 771001);
+        transport.answer('verify', 'start', session({ state: 'manual' }));
+        await going;
+        await redraw(win);
+        expect(q(win, 'aim-sheet')!.dataset.state).toBe('manual');
+        // libtacky ends the manual session as the other device's request comes in.
+        tell(transport, { state: 'cancelled', reason: 'conflict', by: 'self' });
+        tell(transport, { sid: 'd'.repeat(32), role: 'responder', state: 'ready', emoji: EMOJI, names: NAMES });
+        await redraw(win);
+        expect(verify.window).toEqual({ acc: ACC, sid: 'd'.repeat(32) });
+        expect(win.shadowRoot!.querySelectorAll('aim-sheet')).toHaveLength(1);
+        expect(win.shadowRoot!.querySelectorAll('.emoji li')).toHaveLength(8);
+        verify.close();
+        expect(verify.window).toBeNull();
+    });
+
+    it('lets the offer go once the device is decided elsewhere', async () => {
+        const { transport, verify } = await setup();
+        verify.offer(ACC, 771001, FP);
+        expect(verify.window?.offer?.device).toBe(771001);
+        transport.event('omemo', 'TrustChanged', { acc: ACC, jid: ACC, device: 771001, state: 'trusted' });
+        expect(verify.window).toBeNull();
+    });
+
+    it('says the device is one of ours on the account, by its whole JID, in the offer and the emoji', async () => {
+        const { transport, store, verify } = await setup([LONG]);
+        const win = await mountWindow(store);
+        verify.offer(LONG, 771001, FP);
+        await redraw(win);
+        expect(q(win, 'aim-sheet')!.getAttribute('heading')).toBe('Verify your device');
+        expect(text(win, '.account')).toBe(`A new device signed in to ${LONG}.`);
+        expect(text(win, '.account .jid')).toBe(LONG);
+        // No label known yet: the name says the id.
+        expect(text(win, '.who .name')).toBe('Device 771001');
+        q(win, 'button.verify')!.click();
+        transport.answer('verify', 'start', session({ acc: LONG, state: 'ready', emoji: EMOJI, names: NAMES }));
+        await redraw(win);
+        expect(q(win, 'aim-sheet')!.dataset.state).toBe('ready');
+        expect(text(win, '.account')).toBe(`Your other device on ${LONG}.`);
+        expect(text(win, '.account .jid')).toBe(LONG);
+        expect(text(win, '.who .name')).toBe('Laptop');
+        expect(text(win, '.who .id')).toBe('#771001');
+        expect(win.shadowRoot!.querySelectorAll('.emoji li')).toHaveLength(8);
     });
 });

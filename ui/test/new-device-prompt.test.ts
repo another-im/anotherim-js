@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { newDevicePrompts } from '../src/state/omemo-prompt.js';
+import { ownVerify } from '../src/state/own-verify.js';
 import { omemoDevices, profileNames } from '../src/state/omemo.js';
 import { AimNewDevicePrompt } from '../src/views/new-device-prompt.js';
 import '../src/views/trust-list.js';
@@ -105,7 +106,8 @@ describe('NewDevicePrompts', () => {
                 { device: 2, active: true, trust: 'undecided' },
             ],
         });
-        expect(prompts.waiting).toBe(2);
+        // The device of ours went to the verify window, not this queue.
+        expect(prompts.waiting).toBe(1);
         expect(prompts.pending?.device).toBe(2);
         transport.event('account', 'Removed', { acc: ACC });
         expect(prompts.waiting).toBe(0);
@@ -145,14 +147,13 @@ describe('the new-device prompt', () => {
         expect(button(el, 'decline').textContent!.trim()).toBe('Decline');
     });
 
-    it('says a device of our own signed in to the account', async () => {
-        const { transport, store } = await setup();
+    it('asks nothing for a device of our own: the verify window does', async () => {
+        const { transport, store, prompts } = await setup();
         const el = await mount(store);
         transport.event('omemo', 'NewDevice', told({ jid: ACC, own: true, profiles: ['legacy'] }));
-        const sheet = (await sheetOf(el))!;
-        expect(sheet.heading).toBe('A new device signed in to your account');
-        expect(el.shadowRoot!.querySelector('.lead')!.textContent).toContain('If this was not you');
-        expect([...el.shadowRoot!.querySelectorAll('.version')].map((s) => s.textContent)).toEqual(['OMEMO 0.3']);
+        expect(await sheetOf(el)).toBeNull();
+        expect(prompts.pending).toBeNull();
+        expect(ownVerify(store).window).toMatchObject({ acc: ACC, offer: { device: 77, fingerprint: FP } });
     });
 
     it('sends what each button says, and shows the next question after it, with how many wait', async () => {

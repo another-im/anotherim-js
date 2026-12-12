@@ -22,8 +22,10 @@ import { ownVerify } from './own-verify.js';
  *
  * A device of our own account is trusted only through the verify window
  * (libtacky refuses `omemo trust -state trusted` for it, {OMEMO
- * OWN_VERIFY}): its question offers Verify (`verify start` and the
- * window, state/own-verify.ts) and Decline alone.
+ * OWN_VERIFY}): its `<NewDevice>` is not queued here but handed to that
+ * window (`ownVerify(store).offer`, state/own-verify.ts), which asks
+ * Verify or Decline and runs the verification in place, so a device of
+ * ours gets one prompt, not this one and then the window.
  *
  * The questions come once the messages are open: nothing reaches here
  * while the storage gate stands (the store is in `call`, with no OMEMO).
@@ -71,6 +73,11 @@ export class NewDevicePrompts extends Observable {
                 own: wireBool(a.own),
             };
             if (!d.acc || !d.jid || !d.device) return;
+            // A device of ours: the verify window asks, the one prompt it gets.
+            if (d.own) {
+                ownVerify(this.#store).offer(d.acc, d.device, d.fingerprint);
+                return;
+            }
             // Told again (a pull) is the same question, its newer facts kept.
             this.#queue.offer(d);
             this.changed();
@@ -109,26 +116,14 @@ export class NewDevicePrompts extends Observable {
         return this.#queue.waiting;
     }
 
-    /** Trust the device shown: the user checked its key. Not for a device of our own (`verify`). */
+    /** Trust the device shown: the user checked its key. Not for a device of our own (the verify window). */
     trust(): void {
         this.#answer('trusted', false);
     }
 
-    /** Trust the device shown without verifying it. Not for a device of our own (`verify`). */
+    /** Trust the device shown without verifying it. Not for a device of our own (the verify window). */
     blindTrust(): void {
         this.#answer('trusted', true);
-    }
-
-    /**
-     * Verify the device of our own shown: the verify window over it (`verify
-     * start`); the question goes, the device staying undecided until the
-     * window ends done (the reminder keeps it meanwhile).
-     */
-    verify(): void {
-        const d = this.pending;
-        if (!d || !d.own) return;
-        this.#drop((q) => q === d);
-        void ownVerify(this.#store).start(d.acc, d.device);
     }
 
     /** Refuse the device shown: nothing is encrypted to it. */

@@ -16,14 +16,36 @@ export type VerifyUndecided = OmemoTrust & { online: boolean };
 /** A session as kept here (libtacky's `VerifySession`): with its account, its state one of ours. */
 export type OwnSession = Omit<VerifySession, 'state'> & { acc: string; state: VerifyState };
 
-/** What the window shows: a session, or (no `sid`) the account's devices to pick one from. */
+/** A device of ours to offer Verify for, as `omemo <NewDevice>` told it. */
+export interface OwnOffer {
+    device: number;
+    fingerprint: string;
+    label: string;
+}
+
+/**
+ * What the window shows: a session (`sid`), a new device of ours with
+ * Verify and Decline (`offer`), or (neither) the account's devices to pick
+ * one from.
+ */
 export interface VerifyWindow {
     acc: string;
     sid?: string;
+    offer?: OwnOffer;
+}
+
+/** One window's identity in the queue. */
+function windowKey(w: VerifyWindow): string {
+    if (w.sid) return `s ${w.sid}`;
+    if (w.offer) return `o ${w.acc} ${w.offer.device}`;
+    return `p ${w.acc}`;
 }
 
 const STATES: readonly VerifyState[] = ['waiting', 'ready', 'manual', 'done', 'cancelled'];
 const LIVE: readonly VerifyState[] = ['waiting', 'ready', 'manual'];
+
+/** A trust that settles a device of ours: no offer for it any more. */
+const decided = (trust: unknown): boolean => trust === 'trusted' || trust === 'untrusted';
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x ?? '')) : []);
 
@@ -103,6 +125,11 @@ export function scanErrorText(err: unknown): string {
  * - the sessions, by `verify <Session>`, and the window (`window`): the one
  *   the user started, or a responder's, which opens by itself, one at a
  *   time (a queue);
+ * - a new device of ours (`omemo <NewDevice>` with `own`, `offer`): the
+ *   same window, with Verify and Decline. It is the one prompt a device
+ *   of ours gets: Verify starts the session in that window, and a session
+ *   of the same device (the other device pressed Verify, a glare given
+ *   way to) takes that window's place rather than waiting behind it;
  * - Verify (`verify`): one device starts at once, several are listed
  *   first.
  */
@@ -119,7 +146,7 @@ export class OwnVerify extends Observable {
     /** sid -> session. */
     #sessions = new Map<string, OwnSession>();
     #window: VerifyWindow | null = null;
-    #queue = new PromptQueue<VerifyWindow>((a, b) => a.sid === b.sid);
+    #queue = new PromptQueue<VerifyWindow>((a, b) => windowKey(a) === windowKey(b));
     #starting = false;
     #scanError = '';
 
@@ -137,6 +164,18 @@ export class OwnVerify extends Observable {
         backend.on('omemo', 'TrustChanged', own);
         backend.on('omemo', 'TrustList', own);
         backend.on('presence', 'Changed', own);
+        // A device of ours decided elsewhere (trusted or refused): its offer goes unasked.
+        backend.on('omemo', 'TrustChanged', (a) => {
+            const acc = String(a.acc ?? '');
+            if (String(a.jid ?? '').split('/')[0] !== acc) return;
+            if (decided(a.state)) this.#dropOffers(acc, [Number(a.device) || 0]);
+        });
+        backend.on('omemo', 'TrustList', (a) => {
+            const acc = String(a.acc ?? '');
+            if (String(a.jid ?? '').split('/')[0] !== acc || !Array.isArray(a.trustList)) return;
+            const rows = a.trustList as Array<Record<string, unknown>>;
+            this.#dropOffers(acc, rows.filter((r) => r && decided(r.trust)).map((r) => Number(r.device) || 0));
+        });
         onAccountRemoved(backend, (gone) => {
             let any = dropAccount(gone, this.#named, this.#dismissed, this.#rows, this.#reading, this.#again);
             for (const [sid, s] of this.#sessions) if (s.acc === gone) any = this.#sessions.delete(sid) || any;
@@ -282,6 +321,36 @@ export class OwnVerify extends Observable {
         }
     }
 
+    /**
+     * A new device of ours (`omemo <NewDevice>` with `own`): the window
+     * with Verify and Decline, unless a session with it runs already.
+     */
+    offer(acc: string, device: number, fingerprint = ''): void {
+        if (!acc || !device) return;
+        // A session with it runs, or its window (ended) is still up: nothing more to ask.
+        if (this.#liveWith(acc, device)) return;
+        if (this.#window?.sid && this.#window.acc === acc && this.#deviceOf(this.#window) === device) return;
+        const row = this.row(acc, device);
+        this.#show({ acc, offer: { device, fingerprint: fingerprint || row?.fingerprint || '', label: row?.label ?? '' } });
+        // Its name, when `verify undecided` has one.
+        if (!row) this.refresh(acc);
+    }
+
+    /** A device of ours as the last `verify undecided` words it, null when it named none. */
+    row(acc: string, device: number): VerifyUndecided | null {
+        return this.#rows.get(acc)?.find((r) => r.device === device) ?? null;
+    }
+
+    /** Decline on the window's offer: the device is refused (nothing is encrypted to it). */
+    decline(): void {
+        const w = this.#window;
+        if (!w?.offer) return;
+        this.#store.api.omemoTrust(w.acc, w.acc, w.offer.device, 'untrusted', false);
+        this.#window = null;
+        this.#next();
+        this.changed();
+    }
+
     /** They match. */
     confirm(): void {
         const s = this.#current();
@@ -331,6 +400,31 @@ export class OwnVerify extends Observable {
         return sid ? (this.#sessions.get(sid) ?? null) : null;
     }
 
+    /** A session with that device of ours still runs. */
+    #liveWith(acc: string, device: number): boolean {
+        for (const s of this.#sessions.values()) if (s.acc === acc && s.device === device && sessionLive(s)) return true;
+        return false;
+    }
+
+    /** The device of ours a window is about, 0 for the pick page. */
+    #deviceOf(w: VerifyWindow): number {
+        if (w.offer) return w.offer.device;
+        return w.sid ? (this.#sessions.get(w.sid)?.device ?? 0) : 0;
+    }
+
+    /** The offers of these devices go, shown or waiting. */
+    #dropOffers(acc: string, devices: number[]): void {
+        if (!devices.length) return;
+        const gone = (w: VerifyWindow) => !!w.offer && w.acc === acc && devices.includes(w.offer.device);
+        let any = this.#queue.drop(gone);
+        if (this.#window && gone(this.#window)) {
+            this.#window = null;
+            this.#next();
+            any = true;
+        }
+        if (any) this.changed();
+    }
+
     /** A session's answer to confirm or cancel: kept, as its <Session> would be. */
     #answer(acc: string, sent: Promise<JsonValue>): void {
         sent.then(
@@ -349,6 +443,7 @@ export class OwnVerify extends Observable {
         if (s.state === 'done') {
             // Decided now: the reminder lets it go without waiting for the trust events.
             this.#named.get(s.acc)?.delete(s.device);
+            this.#queue.drop((w) => !!w.offer && w.acc === s.acc && w.offer.device === s.device);
         }
         return s;
     }
@@ -370,25 +465,36 @@ export class OwnVerify extends Observable {
     }
 
     #show(w: VerifyWindow): void {
-        if (this.#window && this.#window.sid !== w.sid) {
-            // Another window is up: a responder's waits its turn; the user's own pick replaces a pick page.
-            if (w.sid && this.#window.sid) {
+        const cur = this.#window;
+        const device = this.#deviceOf(w);
+        if (cur && windowKey(cur) !== windowKey(w)) {
+            // The same device of ours (its offer, a manual session the other
+            // device's request replaced): this window turns into the new one.
+            const same = device > 0 && cur.acc === w.acc && this.#deviceOf(cur) === device;
+            // Another window is up: a responder's (or an offer) waits its turn; the user's own pick replaces a pick page.
+            if (!same && (w.sid || w.offer) && (cur.sid || cur.offer)) {
                 this.#queue.offer(w);
+                this.changed();
                 return;
             }
+            // A session of the same device still running here gives way: cancelled, as closing it would.
+            const old = same && cur.sid ? this.#sessions.get(cur.sid) : undefined;
+            if (old && sessionLive(old)) this.#answer(old.acc, this.#store.api.wire.verify.cancel<JsonValue>({ acc: old.acc, sid: old.sid, reason: 'user' }));
         }
+        // Nothing else about this device waits behind it.
+        if (device > 0) this.#queue.drop((q) => q.acc === w.acc && windowKey(q) !== windowKey(w) && this.#deviceOf(q) === device);
         this.#window = w;
         this.#scanError = '';
         this.changed();
     }
 
-    /** The next responder's window, if its session still runs. */
+    /** The next window waiting: a session still running, or an offer with no session since. */
     #next(): void {
         while (this.#queue.pending) {
             const w = this.#queue.pending;
             this.#queue.shift();
             const s = w.sid ? this.#sessions.get(w.sid) : undefined;
-            if (s && sessionLive(s)) {
+            if ((s && sessionLive(s)) || (w.offer && !this.#liveWith(w.acc, w.offer.device))) {
                 this.#window = w;
                 return;
             }
