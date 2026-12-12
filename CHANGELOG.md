@@ -6,6 +6,21 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.0-beta2 — 2026-12-12
+
+Built on libtacky 1.4.0-beta2 (bcce2d9e). The second beta of the 0.10 line.
+
+- Contacts' devices no longer drop out of encryption after updating from
+  0.9: in beta1 a contact could see "Message not encrypted for this
+  device" from you after one of your devices updated. A device already on
+  beta1 repairs this by itself the next time it connects.
+- A caption sent with a picture or file is shown by other apps that hid
+  it (Dino): it is no longer marked as stand-in text for the file
+  (libtacky #80).
+- Android: on a hardware keyboard, Alt or Shift pressed and let go on its
+  own counts for the next key (twice: locked until pressed again), as in
+  other apps.
+
 ## 0.10.0-beta1 — 2026-12-12
 
 Built on libtacky 1.4.0-beta1 (987f34ea). The first beta of the 0.10 line.
