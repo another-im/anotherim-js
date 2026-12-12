@@ -49,6 +49,7 @@ export const icons = {
     chevronRight: [['path', { d: 'm9 18 6-6-6-6' }]], // chevron-right
     arrowBack: [['path', { d: 'm12 19-7-7 7-7' }], ['path', { d: 'M19 12H5' }]], // arrow-left
     keyboardArrowUp: [['path', { d: 'm18 15-6-6-6 6' }]], // chevron-up
+    arrowUp: [['path', { d: 'm5 12 7-7 7 7' }], ['path', { d: 'M12 19V5' }]], // arrow-up
     keyboardArrowDown: [['path', { d: 'm6 9 6 6 6-6' }]], // chevron-down
     refresh: [['path', { d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8' }], ['path', { d: 'M21 3v5h-5' }], ['path', { d: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16' }], ['path', { d: 'M8 16H3v5' }]], // refresh-cw
     fullscreen: [['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }], ['path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }], ['path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }], ['path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }]], // maximize
@@ -67,6 +68,7 @@ export const icons = {
     crown: [['path', { d: 'M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z' }], ['path', { d: 'M5 21h14' }]], // crown
     atSign: [['circle', { cx: '12', cy: '12', r: '4' }], ['path', { d: 'M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8' }]], // at-sign
     sticker: [['path', { d: 'M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z' }], ['path', { d: 'M15 3v5a1 1 0 0 0 1 1h5' }], ['path', { d: 'M8 13h.01' }], ['path', { d: 'M16 13h.01' }], ['path', { d: 'M10 16s.8 1 2 1c1.3 0 2-1 2-1' }]], // sticker
+    smile: [['path', { d: 'M15 10V9' }], ['path', { d: 'M16.472 15a6 6 0 01-8.943 0' }], ['path', { d: 'M9 10V9' }], ['circle', { cx: '12', cy: '12', r: '10' }]], // face-slightly-smiling
     mapPin: [['path', { d: 'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0' }], ['circle', { cx: '12', cy: '10', r: '3' }]], // map-pin
     contactCard: [['path', { d: 'M16 2v2' }], ['path', { d: 'M7 21v-2a2 2 0 012-2h6a2 2 0 012 2v2' }], ['path', { d: 'M8 2v2' }], ['circle', { cx: '12', cy: '10', r: '3' }], ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }]], // contact
     slashCommand: [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }], ['line', { 'x1': '9', 'x2': '15', 'y1': '15', 'y2': '9' }]], // square-slash

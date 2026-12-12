@@ -55,7 +55,9 @@
  * Day's green (`--positive`: "Online", "Linked") and its dim words are a
  * shade darker, the green to 4.5:1 off white, the dim words to
  * 4.5:1 off a picked row's #e9e9e9; its chat side's accent too, so white
- * words on it and it as a link on white both reach 4.5:1.
+ * words on it and it as a link on white both reach 4.5:1. The chat side's
+ * green as well (ocean's #2fae8f, 2.8:1, darkened in lightness alone to
+ * 4.8:1 off white: the owner, 2026-12-12, "online ... a bit more contrast").
  *
  * `--text-on-negative` is the words on a red fill (a destructive button,
  * the mention count, the app's red banner), as `--text-on-accent` is on the
@@ -252,7 +254,7 @@
     --chat-accent-deep: #2c6aa6;
     --chat-accent-fill: #387ab9;
     --chat-accent-strong: #2c6aa6;
-    --chat-positive: #2fae8f;
+    --chat-positive: #238069;
     --chat-quote: #2c8a66;
     --chat-negative: #c73a36;
     --chat-warning: #dda01f;
@@ -272,12 +274,42 @@
     --chat-nick-c: 0.1;
 }
 
-/* Day's shields (views/shield.ts) outlined in a darker shade of each one's
-   own colour, resolved where the shield is drawn, so it shows on a light
-   bubble or header (the user, 2026-10-12); Night draws the colour itself.
-   A rule drawn from the palette, not a colour of it, so it stands apart. */
+/* The shields (views/shield.ts) are drawn in their own colour alone, edge
+   and fill, in both themes: Day's darker edge (the user, 2026-10-12) made
+   an OMEMO 2 shield a dark navy blot at 9.7:1 on the white bubble (the
+   owner, 2026-12-12: "make it like the night theme by contrast and
+   meaning"). Night's verified shield stands 4.5:1 off its bubble, 0.82 of
+   the meta line's dim words; Day's fill alone stands 4.5:1 too (0.85 of
+   them), so no theme sets `--shield-edge` now. On our own pale blue
+   bubble Day's verified shield took the read ticks' deep #2c6aa6, the
+   darker of the two at 4.5:1 (0.92 of that bubble's dim words): it takes
+   the chat side's accent there instead, 3.6:1 (0.73 of them; 3:1 is a
+   graphic's due), the incoming shield's own colour. Night keeps the ticks'
+   white on its accent-filled bubble. */
 html[data-theme="day"] {
-    --shield-edge: color-mix(in srgb, currentColor 58%, #000);
+    --own-shield: var(--chat-accent);
+}
+
+/* The words of a passing state, apart from the palette as the locks below
+   are. "typing..." (views/typing-dots.ts): the accent lifted toward white in
+   Night, a light tint as the user asked (2026-10-13); in Day a tint toward
+   white fell to 2.8:1 on the white header, so there it leans a step toward
+   the words' own colour instead, 5.2:1 on the chat header, 5.4:1 on the
+   list. "Last seen recently" and a status of no known idle time
+   (`--presence-recent`, views/chat-row-styles.ts): Day's green-amber mix is
+   3.5:1 on white, so its words lean toward the words' colour to 4.8:1 (the
+   dot keeps the mix: 3:1 is a graphic's due). The owner, 2026-12-12:
+   "typing and online a bit more contrast". */
+html[data-theme="night"] {
+    --typing-share: 72%;
+    --typing-toward: #ffffff;
+    --recent-words-share: 100%;
+}
+
+html[data-theme="day"] {
+    --typing-share: 90%;
+    --typing-toward: var(--text-primary);
+    --recent-words-share: 75%;
 }
 
 /* An OTR secret chat's lock, where a room shows its group glyph
@@ -334,6 +366,11 @@ html[data-theme="day"] {
        bubble reads one of these; only pictures and avatars stay round. */
     --radius-bubble: 5px;
     --radius-control: 4px;
+    /* The one pill: the composer's field and its round attach button beside
+       it (views/composer.ts; the owner, 2026-12-12, after OpenBubbles):
+       half the 40px line, so a field grown to several lines keeps the same
+       rounded corners rather than half-circle ends. */
+    --radius-pill: 20px;
     --list-width: 320px;
     --avatar: 40px;
     --hairline-width: 1px;

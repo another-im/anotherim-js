@@ -17,11 +17,14 @@ export const typingStyles = css`
        A light tint of the accent rather than the accent itself, as
        Telegram's sky blue (the user, 2026-10-13: "typing notification
        should be way too lighter"): a passing state, not a link. The tint
-       is a property of its own so the dots' beat can mix from it. */
+       is a property of its own so the dots' beat can mix from it. Each
+       theme says how far and toward what (styles/theme.css): Night lifts
+       it toward white, Day leans it a step toward the words' colour, so it
+       reads 4.5:1 on a light header too. */
     .typing-line,
     .subject.typing-line,
     .preview .typing-line {
-        --typing-ink: color-mix(in oklab, var(--accent) 72%, white);
+        --typing-ink: color-mix(in oklab, var(--accent) var(--typing-share, 72%), var(--typing-toward, white));
         color: var(--typing-ink);
         font-weight: 400;
     }

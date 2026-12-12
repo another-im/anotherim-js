@@ -72,7 +72,8 @@ describe('the composer', () => {
     it('slims its buttons in a narrow bar and cuts the placeholder with an ellipsis', () => {
         const css = flat('aim-composer');
         expect(css).toContain('form { container: composer / inline-size; }');
-        expect(css).toMatch(/@container composer \(max-width: 300px\) \{ form > \.attach, form > \.stickers, form > \.send, form > \.mic \{ width: 34px; height: 34px; margin: 3px 0; \}/);
+        expect(css).toMatch(/@container composer \(max-width: 300px\) \{ form > \.attach, \.pill > \.stickers, \.pill > \.mic \{ width: 34px; height: 34px; margin: 3px 0; \}/);
+        expect(css).toMatch(/\.pill > \.send \{ width: 28px; height: 28px; margin: 6px 3px; \}/);
         expect(css).toMatch(/textarea::placeholder \{[^}]*text-overflow: ellipsis;/);
     });
 });
