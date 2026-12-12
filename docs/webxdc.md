@@ -96,6 +96,27 @@ loading another of its pages by navigation; `fetch` of the app's files
 beyond 4 MiB each. The network is closed by the loader's policy alone (no
 proxy, no WebRTC switch: what the engine's CSP enforces).
 
+The app's frame navigating itself is held by the page, not by the frame's
+own policy: the page's `frame-src 'self'` (said aloud in index.html,
+tools/serve.py and the web image's headers) refuses any other origin, the
+sandbox refuses the window around it and popups, the loader's
+`form-action 'none'` refuses forms, and `webxdc.js` turns an anchor and
+`window.open` into a link the reader is asked about. The WebKit smoke's
+`webxdc seal …` screens prove it: a hostile app (the mock's `webxdc
+{hostile}`) tries `location.href`, `location.replace`, a refresh meta, an
+anchor, a GET form, `top.location` and `window.open` toward another origin,
+and none of it reaches that origin. Chromium is not run here.
+
+What is left: a navigation of the frame to this site itself (`/index.html?
+<data>`) is allowed by `frame-src 'self'` and reaches the web server, so
+whatever the app put in the address is in the server's access log. The
+servers answer such a request with nothing: nginx and tools/serve.py refuse
+`Sec-Fetch-Dest: iframe` with 403 for every path but `/xdc-frame.html`
+(`make test-web-redirects` probes the image's nginx; WebKitGTK sends the
+header, the smoke's `webxdc seal same` sees it). An engine that sends no
+`Sec-Fetch-Dest` gets the page itself, inside the sandbox, without its
+origin. A server other than ours keeps whatever rules it has.
+
 ## What an app may do
 
 - `sendUpdate`: at most 128000 bytes of payload; info 1000, document 200,

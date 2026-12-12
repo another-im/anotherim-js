@@ -2,7 +2,7 @@ import type { JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
 import { attachment, media, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
-import { DEMO_ICON, demoEntries, demoFile } from './webxdc-demo.js';
+import { DEMO_ICON, HOSTILE_WAYS, demoEntries, demoFile, hostileApp, type HostileWay } from './webxdc-demo.js';
 
 /*
  * libtacky's `webxdc` module as the mock plays it: each instance's updates
@@ -11,7 +11,8 @@ import { DEMO_ICON, demoEntries, demoFile } from './webxdc-demo.js';
  * any instance, `inspect` likewise, `send_app` a row of ours with a fresh
  * thread. `mock webxdc` puts the Counter in a chat with three presses
  * already made (Pavel's twice, ours once), for the tests and the smoke;
- * `{app: {name, icon, files}}` puts another app there instead, no presses.
+ * `{app: {name, icon, files}}` puts another app there instead, no presses;
+ * `{hostile: way}` the hostile app trying that way out (webxdc-demo.ts).
  */
 
 interface Update {
@@ -203,7 +204,8 @@ mockHandler('mock.webxdc', (args, ctx) => {
     const jid = str(args.jid) || 'pavel@another.im';
     const here = args.here !== false;
     const appId = str(args.app_id) || `mock-counter-${++appSerial}`;
-    const app = args.app;
+    const way = str(args.hostile) as HostileWay;
+    const app = (HOSTILE_WAYS as readonly string[]).includes(way) ? (hostileApp(way) as unknown as JsonValue) : args.app;
     if (app && typeof app === 'object' && !Array.isArray(app)) {
         const a = app as Record<string, JsonValue>;
         const files: Record<string, string> = {};

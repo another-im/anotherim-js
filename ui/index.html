@@ -18,6 +18,11 @@
             - img-src / media-src blob: and data:: thumbnails, avatars and
               decrypted attachments are object and data URLs; no remote image
               is ever put in the DOM, by design (see message-row.ts).
+            - frame-src 'self' (default-src's, said aloud): the one frame the
+              page has is a webxdc app's in a browser tab, the sandboxed loader
+              page xdc-frame.html of this origin (docs/webxdc.md); its own
+              navigations are held to this too, so an app that sends its frame
+              elsewhere loads nothing from another origin.
             - connect-src https: wss:: XEP-0363 uploads and downloads by XHR,
               and the XMPP WebSocket; ipc: and http://ipc.localhost are the
               desktop shell's IPC, which shares this page and whose own policy
@@ -27,7 +32,7 @@
         -->
         <meta
             http-equiv="Content-Security-Policy"
-            content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss: ipc: http://ipc.localhost tackyvideo: http://tackyvideo.localhost; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+            content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss: ipc: http://ipc.localhost tackyvideo: http://tackyvideo.localhost; worker-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
         />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
         <meta name="color-scheme" content="light dark" />

@@ -273,6 +273,8 @@ os.environ['BROADWAY_DISPLAY'] = f':{display}'
 # mockUploadHost): a PUT to /mock-upload/<name> is kept, a GET of it answered,
 # so a file a screen sends goes up and comes back as it would.
 UPLOADS = {}
+# The /leak-* requests a hostile app's frame made (the "webxdc seal" screens).
+SEEN = []
 # The addresses /stall-once/ and /fail-once/ answered once already.
 ONCE = set()
 # tools/media-samples (smoke-media-webkit.py's clips) under /media-samples/:
@@ -315,6 +317,26 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         key = self.path.split('?')[0]
+        # A hostile webxdc app's ways out (mock `webxdc {hostile}`, the
+        # "webxdc seal" screens): every /leak-* asked of this server, on
+        # either of its names, kept with how it was asked, for the page to
+        # read back at /__smoke-seen.
+        dest = self.headers.get('Sec-Fetch-Dest') or ''
+        if key.startswith('/leak'):
+            SEEN.append({'path': key, 'host': self.headers.get('Host') or '', 'dest': dest})
+        if key == '/__smoke-seen':
+            body = json.dumps(SEEN).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # As tools/serve.py and the web image's nginx: nothing of the site is
+        # loaded into a frame but the webxdc loader page.
+        if dest == 'iframe' and key != '/xdc-frame.html':
+            self.send_error(403)
+            return
         hit = UPLOADS.get(key)
         # /stall-once/<path> and /fail-once/<path>: the first GET of each
         # address (its query too) stalls after a third of the file, or is
@@ -15029,6 +15051,45 @@ def webxdc_screens(theme, width=1100):
 
 
 SCREENS += webxdc_screens('night') + webxdc_screens('day') + webxdc_screens('night', 380)
+
+
+# The web build's seal (docs/webxdc.md): a hostile app (mock `webxdc
+# {hostile}`) tries each way out of its frame -- navigating itself, by
+# location, a refresh meta, an anchor, a form; the window around it; a
+# popup; and the page's own origin. It says it tried (its update's line on
+# the card) and then nothing it asked for may have reached another origin:
+# the server notes every /leak-* request on either of its names. The
+# frame's own way to the page's origin is the one that reaches the server,
+# refused there (403, as nginx and serve.py refuse a frame anything but the
+# loader page).
+SEEN_JS = "(() => { const x = new XMLHttpRequest(); x.open('GET', '/__smoke-seen', false); x.send(); return JSON.parse(x.responseText); })()"
+
+
+def seal_screen(way):
+    reached = f"{SEEN_JS}.filter((r) => r.path === '/leak-{way}')"
+    checks = ([('the way to the page\'s own origin is asked as a frame and refused there', f"{SEEN_JS}.some((r) => r.path === '/leak-same' && r.dest === 'iframe')")]
+              if way == 'same' else
+              [('nothing reached another origin', f"{reached}.length === 0")])
+    return (f'webxdc seal {way}', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'pavel@another.im', app_id: 'hostile-{way}', hostile: '{way}' }})",
+        "",
+        f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+        "",
+        ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
+        f"{XDC_CARD}.querySelector('button.open').click()",
+        "",
+        ('the app ran and tried', f"{XDC_CARD}?.querySelector('.info')?.textContent.trim() === 'tried {way}'"),
+        "",
+        "",
+        "",
+        *checks,
+        ('the pane is still ours, its frame where it was', f"/xdc-frame\\.html#[0-9a-f]{{32}}$/.test({XDC_CHROME}.shadowRoot.querySelector('iframe').src)"),
+    ], '', None, 'night')
+
+
+SCREENS += [seal_screen(w) for w in ('href', 'replace', 'meta', 'anchor', 'form', 'top', 'open', 'same')]
 
 
 def _probe_clean(text, name):

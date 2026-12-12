@@ -47,6 +47,7 @@ CSP = (
     "media-src 'self' blob:; "
     "connect-src 'self' https: wss: ipc: http://ipc.localhost; "
     "worker-src 'self'; "
+    "frame-src 'self'; "
     "object-src 'none'; "
     "base-uri 'none'; "
     "form-action 'self'; "
@@ -87,6 +88,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # Single-page app: the UI has no routes yet, but a 404 on a reload is a
     # trap worth closing before it is one.
     def send_head(self):
+        # Nothing of the site goes into a frame but the webxdc loader page
+        # (docs/webxdc.md): an app navigating its frame to a page of ours
+        # gets nothing (docker/web-image.nginx.conf does the same).
+        if self.headers.get("Sec-Fetch-Dest") == "iframe" and not self.path.partition("?")[0].endswith("/xdc-frame.html"):
+            self.send_error(403)
+            return None
         # A conference link (ui/src/state/guest-link.ts): /m/ROOM/TOKEN and
         # the landing pages /m/ and /i/ go to the app's root, the link in the
         # fragment (docker/web-image.nginx.conf does the same).

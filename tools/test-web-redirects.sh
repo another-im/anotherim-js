@@ -17,6 +17,8 @@ name=anotherim-web-redirects-$$
 failures=0
 trap '"$engine" rm -f "$name" >/dev/null 2>&1; rm -rf "$root"' EXIT
 echo ok > "$root/index.html"
+echo loader > "$root/xdc-frame.html"
+chmod 755 "$root"; chmod 644 "$root"/*
 "$engine" run -d --name "$name" -p "127.0.0.1:$port:8080" \
     -v "$here/docker/web-image.nginx.conf:/etc/nginx/nginx.conf:ro" \
     -v "$here/docker/web-image.headers.conf:/etc/nginx/web-headers.conf:ro" \
@@ -44,6 +46,28 @@ probe '/m/a%0d%0aSet-Cookie:%20pwn=1;%20Domain=another.im/tok' '/'
 probe '/m/a@b.c/tok%0d%0aX-Injected:%201' '/'
 probe '/m/a%0aSet-Cookie:%20pwn=1' '/'
 probe '/x' ''
+
+# A webxdc app's frame (docs/webxdc.md): nothing of the site loads into a
+# frame but the loader page, which comes with a sandboxing policy of its own.
+# PATH DEST  the status wanted, and a header line wanted ('' for none)
+frame() {
+    head=$(curl -s -D - -o /dev/null ${2:+-H "Sec-Fetch-Dest: $2"} "http://127.0.0.1:$port$1")
+    status=$(printf '%s\n' "$head" | sed -n '1s/^HTTP\/[0-9.]* \([0-9]*\).*/\1/p')
+    if [ "$status" != "$3" ]; then
+        echo "FAIL  $1 as ${2:-a page} -- $status, wanted $3"; failures=$((failures + 1))
+    elif [ -n "$4" ] && ! printf '%s\n' "$head" | grep -qi "$4"; then
+        echo "FAIL  $1 as ${2:-a page} -- no '$4'"; failures=$((failures + 1))
+    else
+        echo " ok   $1 as ${2:-a page} -> $status"
+    fi
+}
+frame '/' '' 200 ''
+frame '/' iframe 403 ''
+frame '/index.html?leak=1' iframe 403 ''
+frame '/x' iframe 403 ''
+frame '/xdc-frame.html' iframe 200 "^content-security-policy:.*sandbox allow-scripts allow-forms allow-modals"
+frame '/xdc-frame.html' iframe 200 "^content-security-policy:.*frame-ancestors 'self'"
+frame '/' '' 200 "^content-security-policy:.*frame-src 'self'"
 
 # tools/serve.py's rule, the same probes as it sees them (undecoded).
 python3 - "$here/tools/serve.py" <<'PY' || failures=$((failures + 1))
