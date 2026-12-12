@@ -868,6 +868,7 @@ fn close(app: &AppHandle, label: &str) {
         return;
     }
     // An attached app: a child webview, which has no window events.
+    #[cfg(desktop)]
     if let Some(v) = find_webview(app, label) {
         let _ = v.close();
     }
