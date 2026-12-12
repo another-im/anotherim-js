@@ -102,6 +102,8 @@ export class AimAvatar extends LitElement {
                 background: var(--tint, var(--text-dim));
                 color: #fff;
                 font-weight: 600;
+                /* WebKit reads only the prefixed name. */
+                -webkit-user-select: none;
                 user-select: none;
             }
 
@@ -161,13 +163,19 @@ export class AimAvatar extends LitElement {
 
 
             /* Block and absolutely sized: WebKit gives an inline <img> in a
-               grid cell a baseline gap, and object-fit needs a box to fill. */
+               grid cell a baseline gap, and object-fit needs a box to fill.
+               Never dragged: WebKit picks an <img> up as soon as a press on
+               it slips a few pixels, so a quick click on a face that opens
+               something (the list's title, the drawer's My profile) became
+               a drag of the picture, its ghost on the pointer and the click
+               lost (2026-12-12). */
             img {
                 display: block;
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
                 border-radius: inherit;
+                -webkit-user-drag: none;
             }
         `,
     ];
@@ -235,7 +243,7 @@ export class AimAvatar extends LitElement {
             role="img"
             aria-label=${label}
         >
-            ${src ? html`<img src=${src} alt="" decoding="async" />` : initial(label)}
+            ${src ? html`<img src=${src} alt="" decoding="async" draggable="false" />` : initial(label)}
         </div>
         ${badge
             ? html`<span

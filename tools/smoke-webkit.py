@@ -519,7 +519,7 @@ class GtkClick:
         view.evaluate_javascript(js, -1, None, None, None, done)
 
     @staticmethod
-    def press(view, x, y):
+    def press(view, x, y, when=None):
         seat = Gdk.Display.get_default().get_default_seat()
         pointer = seat.get_pointer()
         top = view.get_toplevel()
@@ -539,7 +539,7 @@ class GtkClick:
             e = ev.motion if kind == Gdk.EventType.MOTION_NOTIFY else ev.button
             e.window = window
             e.send_event = 1
-            e.time = Gtk.get_current_event_time()
+            e.time = Gtk.get_current_event_time() if when is None else when
             e.x, e.y = float(x), float(y)
             e.x_root, e.y_root = float(ox + x), float(oy + y)
             e.state = state
@@ -551,6 +551,58 @@ class GtkClick:
         send(Gdk.EventType.MOTION_NOTIFY)
         send(Gdk.EventType.BUTTON_PRESS)
         send(Gdk.EventType.BUTTON_RELEASE, Gdk.ModifierType.BUTTON1_MASK)
+
+
+# Two real presses at one spot in quick succession (GtkClick's, `gap` ms
+# apart, each stamped with the time it is sent): a double-click to WebKit,
+# whatever the first press opened under the pointer meanwhile.
+# GtkDoubleClick(f"{LIST}.querySelector('.title .me aim-avatar')", 320).
+class GtkDoubleClick(GtkClick):
+    def __init__(self, js, gap=120):
+        super().__init__(js)
+        self.gap = gap
+
+    def press(self, view, x, y):
+        GtkClick.press(view, x, y, int(GLib.get_monotonic_time() // 1000) & 0xFFFFFFFF)
+
+        def again():
+            GtkClick.press(view, x, y, int(GLib.get_monotonic_time() // 1000) & 0xFFFFFFFF)
+            return False
+        GLib.timeout_add(self.gap, again)
+
+
+# A quick real press that slips 6px while held, as a hurried click does:
+# past the 5px at which WebKit picks up an <img> to drag. (Not a screen
+# with ?frame, where 4px on a title bar moves the window, window-drag.ts.)
+# GtkSlip(f"{LIST}.querySelector('.title .me aim-avatar')").
+class GtkSlip(GtkClick):
+    def press(self, view, x, y):
+        pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
+        view.grab_focus()
+        window = view.get_window()
+        ox, oy = window.get_origin()[1:]
+        t = [int(GLib.get_monotonic_time() // 1000) & 0xFFFFFFFF]
+
+        def send(kind, px, py, state=0):
+            ev = Gdk.Event.new(kind)
+            e = ev.motion if kind == Gdk.EventType.MOTION_NOTIFY else ev.button
+            e.window = window
+            e.send_event = 1
+            t[0] += 8
+            e.time = t[0]
+            e.x, e.y = float(px), float(py)
+            e.x_root, e.y_root = float(ox + px), float(oy + py)
+            e.state = state
+            if kind != Gdk.EventType.MOTION_NOTIFY:
+                e.button = 1
+            ev.set_device(pointer)
+            ev.set_source_device(pointer)
+            view.event(ev)
+        send(Gdk.EventType.MOTION_NOTIFY, x, y)
+        send(Gdk.EventType.BUTTON_PRESS, x, y)
+        for i in (2, 4, 6):
+            send(Gdk.EventType.MOTION_NOTIFY, x + i, y + i, Gdk.ModifierType.BUTTON1_MASK)
+        send(Gdk.EventType.BUTTON_RELEASE, x + 6, y + 6, Gdk.ModifierType.BUTTON1_MASK)
 
 
 # The screens: (name, width, height, steps[, query]). A step is JS run in the
@@ -6602,6 +6654,43 @@ def SUB_ATTACHED(parent, side):
 def _key(target, key):
     """A keydown on `target` (key_js's, which comes later in this file)."""
     return f"{target}.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', bubbles: true, composed: true, cancelable: true }}))"
+# A face pressed in a hurry (the owner, 2026-12-12: the avatar quickly for
+# the drawer, then My profile, and the picture came up selected and
+# darkened): the picture is no drag source and nothing to select, so a press
+# that slips a few pixels is still the click, and two quick ones are no
+# selection. ann with a picture of her own, a mouse's rules (Broadway
+# answers `pointer: coarse`, whose rules turn selection off everywhere), and
+# every dragstart counted.
+ANN_PIC = ("void (() => { const c = document.createElement('canvas'); c.width = 96; c.height = 96; const x = c.getContext('2d'); "
+           "const g = x.createLinearGradient(0, 0, 96, 96); g.addColorStop(0, '#2a6f97'); g.addColorStop(1, '#f4a261'); x.fillStyle = g; x.fillRect(0, 0, 96, 96); "
+           "anotherim.store.api.avatarPublish('ann@another.im', { data: c.toDataURL('image/png').split(',')[1], width: 96, height: 96 }); })()")
+FACE_PRESS_LOG = ("void " + COARSE_MEDIA + "('not all'); window.__drags = 0; document.addEventListener('dragstart', () => window.__drags++, true)")
+TITLE_FACE = f"{LIST}.querySelector('.title .me aim-avatar')"
+NO_FACE_DRAG_OR_SELECTION = "window.__drags === 0 && getSelection().type !== 'Range'"
+MY_PROFILE_UP = "anotherim.store.ui.state.sheets.some((x) => x.kind === 'contact-info' && x.props?.jid === 'ann@another.im')"
+SCREENS += [
+    ('avatar hurried press', 1100, 720, [
+        ANN_PIC, "", "", FACE_PRESS_LOG,
+        ('ann\'s picture in the title, no drag source, nothing to select', f"(() => {{ const a = {TITLE_FACE}.shadowRoot; const i = a.querySelector('img'); return !!i && i.getAttribute('draggable') === 'false' && getComputedStyle(i).getPropertyValue('-webkit-user-drag') === 'none' && {USER_SELECT}(a.querySelector('.shape')) === 'none'; }})()"),
+        GtkSlip(TITLE_FACE),
+        ('a press on the title\'s picture that slips 6px opens the drawer, no picture dragged', f"!!{OVERLAYS}.querySelector('aim-drawer') && {NO_FACE_DRAG_OR_SELECTION}"),
+        GtkSlip(f"{DRAWER}.querySelector('.head .face aim-avatar')"),
+        ('and one on the drawer\'s picture My profile', f"{MY_PROFILE_UP} && !{OVERLAYS}.querySelector('aim-drawer') && {NO_FACE_DRAG_OR_SELECTION}"),
+    ]),
+    ('avatar double click', 1100, 720, [
+        ANN_PIC, "", "", FACE_PRESS_LOG,
+        # The second press lands on the drawer's picture, which the first opened over the title's.
+        GtkDoubleClick(TITLE_FACE, 320),
+        ('two quick presses on the title\'s picture: the drawer, then My profile, nothing selected', f"{MY_PROFILE_UP} && {NO_FACE_DRAG_OR_SELECTION}"),
+    ]),
+    ('avatar double click chat header', 1100, 720, [
+        OPEN_PAVEL, "", FACE_PRESS_LOG,
+        GtkDoubleClick(f"{CHAT}.querySelector('.who-button aim-avatar')", 60),
+        ('two quick presses on the chat header\'s picture select nothing', NO_FACE_DRAG_OR_SELECTION),
+    ]),
+]
+
+
 def account_screens(theme):
     return [
         # The drawer (Telegram's accounts in a ☰
