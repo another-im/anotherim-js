@@ -173,6 +173,11 @@ export class AimOverlays extends LitElement {
                 text-overflow: ellipsis;
             }
 
+            /* A title that is the whole menu (a padlock's why) is read whole: it wraps. */
+            .menu-title.alone strong {
+                white-space: normal;
+            }
+
             .menu-title span {
                 display: block;
                 color: var(--text-dim);

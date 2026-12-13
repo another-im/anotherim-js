@@ -169,7 +169,7 @@ describe("the encryption row's words", () => {
         const cannot = await mounted(PEOPLE, { omemo: { eligible: false, enabled: false, reasons: ['anonymous'] } });
         await flush();
         await cannot.el.updateComplete;
-        expect(cannot.root.querySelector('.encryption-state')!.textContent).toBe('Not end-to-end encrypted: this room cannot use OMEMO');
+        expect(cannot.root.querySelector('.encryption-state')!.textContent).toBe("Members' addresses are hidden: end-to-end encryption is impossible here");
     });
 });
 

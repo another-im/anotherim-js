@@ -7,7 +7,7 @@ import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
 import { nickCharsWarning } from '../state/nick-chars.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
-import { omemoRooms } from '../state/omemo-room.js';
+import { omemoRooms, roomOmemoImpossible } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { accountsState } from '../state/accounts.js';
 import { matrixChats } from '../state/matrix.js';
@@ -1311,7 +1311,7 @@ export class AimMucDetails extends LitElement {
                 ? t('Encrypted with OMEMO')
                 : st.eligible
                   ? t('Not encrypted')
-                  : t('Not end-to-end encrypted: this room cannot use OMEMO');
+                  : roomOmemoImpossible(st) || t('Not end-to-end encrypted: this room cannot use OMEMO');
         const off = st.known && !st.enabled;
         return html`<button
             type="button"

@@ -5,9 +5,9 @@ import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { OmemoMemberKeys, OmemoRoomStatus } from '../src/protocol/generated/api.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_GATEWAY_ROOM } from '../src/protocol/mock/rooms.js';
-import { omemoRooms, roomStateFrom } from '../src/state/omemo-room.js';
+import { omemoRooms, roomOmemoImpossible, roomStateFrom, roomSwitchable } from '../src/state/omemo-room.js';
 import { Store } from '../src/state/store.js';
-import { roomEncryptionReason, roomEncryptionTitle } from '../src/views/encryption-info.js';
+import { canEnable, roomEncryptionReason, roomEncryptionTitle } from '../src/views/encryption-info.js';
 import { unreachableReason } from '../src/state/omemo-room.js';
 import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
@@ -32,6 +32,10 @@ import type { AimOverlays } from '../src/views/overlays.js';
 const ACC = 'ann@another.im';
 const ROOM = 'tacky@conference.another.im';
 const GATEWAY_ROOM = MOCK_GATEWAY_ROOM;
+const PUBLIC_LINE = 'Anyone can join: end-to-end encryption is impossible here';
+const ANON_LINE = "Members' addresses are hidden: end-to-end encryption is impossible here";
+/** A public, semi-anonymous room, as libtacky reports one (issue #221). */
+const PUBLIC_ROOM = { eligible: false, enabled: false, offered: false, reasons: ['not_members_only', 'anonymous'], members: [], member_list: 'none' };
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -160,11 +164,9 @@ describe('the room state line', () => {
         const s = (over: Partial<OmemoRoomStatus>) => roomStateFrom(status(over));
         expect(roomEncryptionTitle(s({}))).toBe('Encrypted with OMEMO');
         expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('Not encrypted');
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toMatch(/^Anyone may join, so/);
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/OMEMO needs them shown/);
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toMatch(
-            /cannot be end-to-end encrypted\.$/,
-        );
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toBe(PUBLIC_LINE);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe(ANON_LINE);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toBe(PUBLIC_LINE);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['unknown'] }))).toMatch(/^Whether this room can be encrypted/);
         expect(roomEncryptionReason(s({ enabled: false }))).toMatch(/^Turned off by you/);
         expect(unreachableReason('no_devices')).toBe('no device with OMEMO keys');
@@ -245,15 +247,15 @@ describe('the padlock in a room', () => {
         await done();
     });
 
-    it('says only "Not end-to-end encrypted" in a room that cannot use OMEMO, the why in its window', async () => {
+    it('says only why in a room that cannot use OMEMO, one line with nothing to choose (#221)', async () => {
         const { store, lock, done } = await page(status({ eligible: false, enabled: false, reasons: ['not_members_only'], members: [], member_list: 'none' }));
+        expect(lock()!.title).toBe(PUBLIC_LINE);
         lock()!.click();
-        const { items, title, subtitle } = store.ui.state.menu!;
-        expect(title).toBe('Not end-to-end encrypted');
+        const { items, title, subtitle, titleOnly } = store.ui.state.menu!;
+        expect(title).toBe(PUBLIC_LINE);
+        expect(titleOnly).toBe(true);
         expect(subtitle).toBeUndefined();
-        expect(items.map((i) => i.label)).toEqual(['Encryption information']);
-        items[0]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
+        expect(items).toEqual([]);
         await done();
     });
 
@@ -704,5 +706,83 @@ describe('the padlock in a MUX channel', () => {
         const { lock, done } = await page(status({ jid: 'another@mux.another.im', eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'], members: [], member_list: 'none' }), 'another@mux.another.im', true);
         expect(lock()?.classList.contains('channel-lock') ?? false).toBe(false);
         await done();
+    });
+});
+
+/*
+ * Issue #221: a public, semi-anonymous room (OMEMO needs muc_membersonly and
+ * muc_nonanonymous, XEP-0384 §5.6) offers no encryption switch anywhere, and
+ * follows the room's configuration live.
+ */
+describe('a public semi-anonymous room (#221)', () => {
+    const rightClick = (el: HTMLElement) =>
+        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+
+    it('has no switch: the padlock says one line, a right click opens the window, the room page has no switch', async () => {
+        const { store, lock, frames, done } = await page(status(PUBLIC_ROOM));
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        expect(lock()!.title).toBe(PUBLIC_LINE);
+        expect(lock()!.getAttribute('aria-haspopup')).toBe('menu');
+        rightClick(lock()!);
+        expect(store.ui.state.menu).toBeNull();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
+        const el = await info(store);
+        expect(el.shadowRoot!.querySelector('.status .why')!.textContent).toBe(PUBLIC_LINE);
+        expect(el.shadowRoot!.querySelector('.members, .toggle')).toBeNull();
+        el.remove();
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        await done();
+    });
+
+    it('is not made switchable by a stray <Enabled>', async () => {
+        const { store, lock, event, redraw, done } = await page(status(PUBLIC_ROOM));
+        event('Enabled', { acc: ACC, jid: ROOM, value: 1 });
+        await redraw();
+        expect(omemoRooms(store).get(ACC, ROOM)).toMatchObject({ enabled: false, eligible: false });
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        rightClick(lock()!);
+        expect(store.ui.state.menu).toBeNull();
+        await done();
+    });
+
+    it('follows the room live: made members-only and non-anonymous it can be switched, opened again it cannot', async () => {
+        const { store, lock, event, redraw, done } = await page(status(PUBLIC_ROOM));
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({}) as unknown as JsonValue });
+        await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        expect(lock()!.title).not.toBe(PUBLIC_LINE);
+        rightClick(lock()!);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['OMEMO', 'No encryption']);
+        store.ui.closeMenu();
+        // Status 172 then 173 (semi-anonymous again): libtacky re-reads disco#info and says so.
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({ eligible: false, enabled: false, offered: false, reasons: ['anonymous'] }) as unknown as JsonValue });
+        await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(true);
+        expect(lock()!.title).toBe(ANON_LINE);
+        rightClick(lock()!);
+        expect(store.ui.state.menu).toBeNull();
+        await done();
+    });
+
+    it('reads the line and the switch from the room status alone', () => {
+        const s = (over: Partial<OmemoRoomStatus>) => roomStateFrom(status(over));
+        expect(roomOmemoImpossible(s(PUBLIC_ROOM))).toBe(PUBLIC_LINE);
+        expect(roomSwitchable(s(PUBLIC_ROOM))).toBe(false);
+        expect(roomSwitchable(s({}))).toBe(true);
+        expect(roomSwitchable(s({ enabled: false }))).toBe(true);
+        // Not known yet: nothing said, nothing switched.
+        expect(roomOmemoImpossible(s({ eligible: false, enabled: false, offered: false, reasons: ['unknown'] }))).toBe('');
+        expect(roomSwitchable(s({ eligible: false, enabled: false, offered: false, reasons: ['unknown'] }))).toBe(false);
+        // A MUX channel is the component's: always encrypted, no switch, no line.
+        expect(roomOmemoImpossible(s({ channel: true, offered: false }))).toBe('');
+        expect(roomSwitchable(s({ channel: true, offered: false }))).toBe(false);
+        // A gateway's room keeps its own words.
+        expect(roomOmemoImpossible(s({ eligible: false, enabled: false, offered: false, reasons: ['gateway'] }))).toBe('');
+    });
+
+    it('offers no switch where the room is drawn as a one-to-one chat (room_not_eligible)', () => {
+        const chat = { known: true, enabled: false, explicit: false, peerSupports: 'unknown', reason: 'room_not_eligible', profiles: [], legacyJids: [] };
+        expect(canEnable(chat)).toBe(false);
+        expect(canEnable({ ...chat, reason: 'peer_unsupported' })).toBe(true);
     });
 });

@@ -101,6 +101,30 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     };
 }
 
+/**
+ * Why OMEMO can never work in the room as it is now, as one short line, or
+ * '' when it can or that is not known yet: a room anyone can join, or one
+ * that hides its members' addresses (XEP-0384 §5.6 needs muc_membersonly
+ * and muc_nonanonymous). Such a room has no encryption switch anywhere. A
+ * MUX channel is the component's to say (always encrypted), a gateway's
+ * room has its own words.
+ */
+export function roomOmemoImpossible(s: OmemoRoomState): string {
+    if (!s.known || s.channel || s.reasons.includes('gateway')) return '';
+    if (s.reasons.includes('not_members_only')) return t('Anyone can join: end-to-end encryption is impossible here');
+    if (s.reasons.includes('anonymous')) return t("Members' addresses are hidden: end-to-end encryption is impossible here");
+    return '';
+}
+
+/**
+ * Whether the room's encryption may be switched (the padlock's selector):
+ * known, offered by libtacky (eligible, or on), and not a room OMEMO can
+ * never work in, whatever a stale patch says.
+ */
+export function roomSwitchable(s: OmemoRoomState): boolean {
+    return s.known && !s.channel && s.offered && (s.enabled || s.eligible) && !roomOmemoImpossible(s);
+}
+
 /** `OmemoRoomStatus.members`: OmemoMemberKeys entries, or an older libtacky's bare JID. */
 export function membersFrom(raw: unknown): MemberKeys[] {
     if (!Array.isArray(raw)) return [];
@@ -197,7 +221,9 @@ export class OmemoRooms extends Observable {
             if (!was?.known) return;
             // On means eligible too; off may be either, and <RoomStatus> follows to say which.
             const on = wireBool(args.value);
-            this.#set(acc, room, { ...was, enabled: on, eligible: on || was.eligible });
+            // A room open to anyone or anonymous is not made eligible by an <Enabled>: the <RoomStatus> after a change says so.
+            if (on && roomOmemoImpossible(was)) return;
+            this.#set(acc, room, { ...was, enabled: on, eligible: on || was.eligible, offered: on || was.offered });
         });
         on('MembersUnreachable', (acc, room, args) => {
             const was = this.#state.get(accChatKey(acc, room)) ?? { ...UNKNOWN };
