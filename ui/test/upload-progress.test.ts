@@ -5,6 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { putStallForTest } from '../src/state/uploads.js';
 import { UploadLimits } from '../src/state/upload-limit.js';
+import { FILE_DIRECT_FALLBACK, FILE_TRANSFER_P2P } from '../src/state/preferences.js';
 import { progressText, shortSize } from '../src/views/format.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
@@ -231,6 +232,9 @@ describe('a file over the server\'s limit', () => {
             const transport = new MockTransport({ autoScript: false, hostUploads: host });
             const page = await boot(transport);
             await until(() => page.store.uploadMax('ann@another.im') === 104857600);
+            // Neither way direct (#223: either would take it to the contact's device).
+            page.store.settings.set(FILE_TRANSFER_P2P, '0');
+            page.store.settings.set(FILE_DIRECT_FALLBACK, '0');
             const frames: string[] = [];
             const send = transport.send.bind(transport);
             transport.send = (f) => {
