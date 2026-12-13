@@ -4,6 +4,7 @@ import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { forwardedFrom } from '../src/state/forward.js';
 import type { Store } from '../src/state/store.js';
 import { clock } from '../src/views/format.js';
+import { setLanguage } from '../src/i18n/index.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -109,5 +110,26 @@ describe('the header line', () => {
         const off = el.shadowRoot!.querySelector<HTMLElement>('.forwarded')!;
         expect(off.querySelector('aim-avatar')).toBeNull();
         expect(off.textContent!.trim()).toBe('Forwarded from Mira');
+    });
+
+    it('the picture is hidden from a screen reader, and a room occupant takes the nick', async () => {
+        const h = await head({ forward_from: 'tacky@conference.another.im/Kalev' }, 'Kalev');
+        const face = h.querySelector('aim-avatar.fwd-face')!;
+        expect(face.getAttribute('aria-hidden')).toBe('true');
+        expect((face as unknown as { nick: string }).nick).toBe('Kalev');
+    });
+
+    it("another language's word order: the picture right before the name", async () => {
+        await setLanguage('et');
+        try {
+            const h = await head({ forward_from: MIRA, forward_author: MIRA });
+            expect(h.textContent!.trim()).toBe('Edastatud: Mira');
+            const nodes = [...h.childNodes].filter((n) => n.nodeType === 1 || (n.nodeType === 3 && n.textContent!.trim() !== ''));
+            const at = nodes.findIndex((n) => (n as Element).localName === 'aim-avatar');
+            expect(nodes[at - 1]!.textContent!.trim()).toBe('Edastatud:');
+            expect(nodes[at + 1]!.textContent!.trim()).toBe('Mira');
+        } finally {
+            await setLanguage('en');
+        }
     });
 });

@@ -2864,7 +2864,12 @@ export class AimMessageRow extends LitElement {
         // language keeps its own words and order around it. Their picture, else the initial in a circle.
         const mark = '\u0000';
         const [before = '', after = ''] = (when ? t('Forwarded from {who}, {when}', { who: mark, when }) : t('Forwarded from {who}', { who: mark })).split(mark);
-        const face = this.noForwardFaces ? nothing : html`<aim-avatar class="fwd-face" nobadge .acc=${this.avatarAcc} .jid=${m.forward_from ?? ''} .name=${who}></aim-avatar>`;
+        // Hidden from a screen reader, which reads the name next to it; a room occupant (`room/nick`)
+        // in the colour of their nick, as the room draws them.
+        const from = m.forward_from ?? '';
+        const face = this.noForwardFaces
+            ? nothing
+            : html`<aim-avatar class="fwd-face" nobadge aria-hidden="true" .acc=${this.avatarAcc} .jid=${from} .nick=${nickOf(from)} .name=${who}></aim-avatar>`;
         const words = html`${before}${face}${who}${after}`;
         // Our own forward can go back to its original, as Dino's header does.
         if (m.forward_chat && m.forward_timestamp) {
