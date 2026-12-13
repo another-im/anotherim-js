@@ -3666,5 +3666,7 @@
   "The app has closed.": "La aplicación se cerró.",
   "This button no longer works.": "Este botón ya no funciona.",
   "Opens an app": "Abre una aplicación",
-  "Open app": "Abrir aplicación"
+  "Open app": "Abrir aplicación",
+  "Automatic trust": "Confianza automática",
+  "Verified contacts trust your new devices, and you theirs": "Tus contactos verificados confían en tus nuevos dispositivos, y tú en los suyos"
 }

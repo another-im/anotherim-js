@@ -189,6 +189,14 @@ mockHandler('omemo.set_blind_trust', (args, ctx) => {
     return on;
 });
 
+// XEP-0450 automatic trust, on by default as libtacky's since 1.4.0-rc2.
+mockHandler('omemo.auto_trust', (_args, ctx) => (ctx.state.get(`autotrust:${ctx.acc}`) as boolean | undefined) ?? true);
+
+mockHandler('omemo.set_auto_trust', (args, ctx) => {
+    ctx.state.set(`autotrust:${ctx.acc}`, args.enabled === 1 || args.enabled === true || args.enabled === '1');
+    return '';
+});
+
 // Renaming this device republishes the list with the new label; the account's
 // own trust list follows, as it does for real.
 mockHandler('omemo.set_device_label', (args, ctx) => {

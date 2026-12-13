@@ -795,6 +795,30 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
+    it('offers "Automatic trust" under Devices on the per-account page: on as the engine says, omemo set_auto_trust when turned', async () => {
+        const { store, overlays, backend } = await opened();
+        const acc = store.state.accounts[0]!;
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        await perAccount(el);
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.peracc-devices button.switch.auto-trust')!;
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
+        expect(sw().closest('.row')!.textContent).toContain('Automatic trust');
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.wire.omemo.auto_trust<boolean>({ acc })).toBe(false), WAIT);
+        sw().click();
+        await el.updateComplete;
+        await vi.waitFor(async () => expect(await store.api.wire.omemo.auto_trust<boolean>({ acc })).toBe(true), WAIT);
+        await backend.stop();
+    });
+
     it('draws one "Let the server delete retracted messages" switch for the account picked on the per-account page, each account its own; a search draws one per account, each named, the hint once', async () => {
         const { store, overlays, backend } = await opened({ accounts: ['ann@another.im', 'ann@work.example'] });
         store.ui.open('preferences', { section: 'privacy' });

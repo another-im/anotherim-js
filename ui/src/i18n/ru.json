@@ -3786,5 +3786,7 @@
   "The app has closed.": "Приложение закрылось.",
   "This button no longer works.": "Эта кнопка больше не работает.",
   "Opens an app": "Открывает приложение",
-  "Open app": "Открыть приложение"
+  "Open app": "Открыть приложение",
+  "Automatic trust": "Автоматическое доверие",
+  "Verified contacts trust your new devices, and you theirs": "Проверенные контакты доверяют вашим новым устройствам, а вы — их"
 }
