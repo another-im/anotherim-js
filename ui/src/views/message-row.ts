@@ -620,6 +620,21 @@ export class AimMessageRow extends LitElement {
                 text-overflow: ellipsis;
             }
 
+            /* The original author's picture before their name, the line's own height. The initial
+               sized to the circle and set on a line of its own height, so it sits in its middle:
+               the header's words and line height around it would push it off centre. */
+            .forwarded .fwd-face {
+                --size: 16px;
+                display: inline-flex;
+                vertical-align: middle;
+                margin: -2px 4px 0 3px;
+                /* 9 px with a pixel's lift: measured, the size and the lift that put a capital in the
+                   middle of the 16 px circle across and down; at 10 px it sat half a pixel off. */
+                font-size: 9px;
+                line-height: 1;
+                --initial-lift: 1px;
+            }
+
             /* The marks in the meta line: the pin monochrome, in the meta
                line's own colour (the user, 2026-10-05: "We need it to be
                monochrome"); the encryption mark a 16px shield in its trust's
@@ -2098,6 +2113,9 @@ export class AimMessageRow extends LitElement {
     /** "Show stickers as pictures", off: a sticker is drawn as the file share it also is. */
     @property({ type: Boolean }) noStickers = false;
 
+    /** "Avatars in forwarded messages", off: the forwarded header names the author without the picture. */
+    @property({ type: Boolean }) noForwardFaces = false;
+
     /** "GIF autoplay" (state/preferences.ts GIF_AUTOPLAY, off by default): off, a GIF waits for a tap. */
     @property({ type: Boolean }) autoplayGifs = false;
 
@@ -2842,13 +2860,19 @@ export class AimMessageRow extends LitElement {
         const when = m.forward_date ? readAt(m.forward_date * 1_000_000) : '';
         const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
         const line = when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who });
+        // The author's picture just before their name: the sentence is cut where the name goes, so each
+        // language keeps its own words and order around it. Their picture, else the initial in a circle.
+        const mark = '\u0000';
+        const [before = '', after = ''] = (when ? t('Forwarded from {who}, {when}', { who: mark, when }) : t('Forwarded from {who}', { who: mark })).split(mark);
+        const face = this.noForwardFaces ? nothing : html`<aim-avatar class="fwd-face" nobadge .acc=${this.avatarAcc} .jid=${m.forward_from ?? ''} .name=${who}></aim-avatar>`;
+        const words = html`${before}${face}${who}${after}`;
         // Our own forward can go back to its original, as Dino's header does.
         if (m.forward_chat && m.forward_timestamp) {
             return html`<button class="forwarded linked" title=${`${line}\n${t('Go to the original message')}`} @click=${this.#gotoForwarded}>
-                ${line}
+                ${words}
             </button>`;
         }
-        return html`<div class="forwarded" title=${line}>${line}</div>`;
+        return html`<div class="forwarded" title=${line}>${words}</div>`;
     }
 
     // -- the gestures ----------------------------------------------------

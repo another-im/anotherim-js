@@ -138,6 +138,8 @@ export function neverPlainFiles(settings: { get(key: string, dflt?: string): str
     return settings.get(FILE_NEVER_PLAIN, '1') !== '0';
 }
 export const CHAT_AVATARS = 'chat_avatars';
+/** `1` (the default) puts the author's picture before the name in a forwarded message's header; `0` leaves the name alone. */
+export const FORWARD_AVATARS = 'forward_avatars';
 /**
  * XEP-0449 stickers drawn as stickers: `1` (the default) draws a sticker's
  * picture on its own, without a bubble; `0` draws the row as the plain
@@ -359,6 +361,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_DIRECT_FALLBACK]: '1',
     [FILE_NEVER_PLAIN]: '1',
     [CHAT_AVATARS]: '1',
+    [FORWARD_AVATARS]: '1',
     [SHOW_STICKERS]: '1',
     [GIF_AUTOPLAY]: '0',
     [MESSAGE_STYLING]: '1',

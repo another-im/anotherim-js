@@ -8,7 +8,7 @@ import { mentionSource, type MentionSource } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
 import { quickPressed } from '../state/quick-responses.js';
 import { sharedPins } from '../state/shared-pins.js';
-import { gifAutoplay, linkPreviewMode, SHOW_STICKERS } from '../state/preferences.js';
+import { FORWARD_AVATARS, gifAutoplay, linkPreviewMode, SHOW_STICKERS } from '../state/preferences.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { readers } from '../state/readers.js';
 import { selfName } from '../state/self-chat.js';
@@ -41,6 +41,7 @@ export interface FeedContext {
     highlight: string;
     plain: boolean;
     noStickers: boolean;
+    noForwardFaces: boolean;
     autoplayGifs: boolean;
     noLinkPreviews: boolean;
     counting: boolean;
@@ -78,6 +79,7 @@ export function feedContext(
         highlight: hist?.highlight ?? '',
         plain: store ? store.settings.get('message_styling', '1') === '0' : false,
         noStickers: store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false,
+        noForwardFaces: store ? store.settings.get(FORWARD_AVATARS, '1') === '0' : false,
         autoplayGifs: gifAutoplay(store?.settings),
         noLinkPreviews: linkPreviewMode(store?.settings) === 'never',
         counting,
@@ -151,6 +153,7 @@ export function messageRow(
         .pickedFiles=${o.pickedFiles ?? null}
         ?plain=${f.plain}
         ?noStickers=${f.noStickers}
+        ?noForwardFaces=${f.noForwardFaces}
         ?autoplayGifs=${f.autoplayGifs}
         ?noLinkPreviews=${f.noLinkPreviews}
         ?replySticker=${o.replySticker ?? false}

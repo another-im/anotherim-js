@@ -99,4 +99,15 @@ describe('the header line', () => {
         expect(h.textContent!.trim()).toMatch(/^Forwarded from Mira, /);
         expect(h.getAttribute('title')).toContain('Go to the original message');
     });
+
+    it("the author's picture before the name, gone with Avatars in forwarded messages off", async () => {
+        const on = await head({ forward_from: MIRA, forward_author: MIRA });
+        expect(on.querySelector('aim-avatar.fwd-face')).not.toBeNull();
+        const el = (on.getRootNode() as ShadowRoot).host as AimMessageRow;
+        el.noForwardFaces = true;
+        await el.updateComplete;
+        const off = el.shadowRoot!.querySelector<HTMLElement>('.forwarded')!;
+        expect(off.querySelector('aim-avatar')).toBeNull();
+        expect(off.textContent!.trim()).toBe('Forwarded from Mira');
+    });
 });
