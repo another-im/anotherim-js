@@ -6,6 +6,20 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.0-rc1 — 2026-12-13
+
+Built on libtacky 1.4.0-rc1 (5001538a). The first release candidate of the
+0.10 line. There was no 0.10.0-beta4.
+
+- Desktop: no audio device is opened and nothing polls the sound server
+  without a call.
+- Read state: chats read on another device while this one was inactive
+  are marked read when it becomes active (XEP-0490 re-fetch).
+- An album sent without encryption now reaches your other devices and the
+  contact's on Openfire servers.
+- A message that cannot be encrypted because the contact's keys still
+  await your decision (or are all distrusted) says so in its error.
+
 ## 0.10.0-beta3 — 2026-12-12
 
 Built on libtacky 1.4.0-beta3 (c68dc82a). The third beta of the 0.10 line.
