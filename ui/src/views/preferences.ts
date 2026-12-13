@@ -22,6 +22,7 @@ import {
     preservesHistory,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
+    FORWARD_AVATARS,
     CONTACT_TIME_IN_CHAT,
     DIALOG_MODE,
     LOG_LEVEL,
@@ -1063,7 +1064,7 @@ export class AimPreferences extends LitElement {
                         this.#part('palette', t('Interface')),
                         card({ title: t('Appearance'), cls: 'appearance', bare: true }, [l[0], l[1], l[3], l[2], l[4], systemPage ? nothing : l[5]]),
                         this.#part('chatBubble', t('Chats')),
-                        card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [chat[0], beh[2], chat[2], chat[3]]),
+                        card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [chat[0], beh[2], chat[9], chat[2], chat[3]]),
                         card({ title: t('Messages'), mark: onDevice(), cls: 'chats behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), chat[5], chat[6], chat[7]]),
                         this.#seeAlso([{ label: t('Sticker auto-download'), section: 'storage', row: '.autofetch-stickers', where: t('Data and storage') }]),
                         this.#fold('look', tc('settings', 'Advanced'), 'tune', 'adv-look', [
@@ -1818,6 +1819,14 @@ export class AimPreferences extends LitElement {
                       value: dialogModeSetting(p.get(DIALOG_MODE)),
                       onPick: (v) => p.set(DIALOG_MODE, v),
                   }),
+            // Last, so the cards' indexes above stay; it sits in Display under Workspaces.
+            toggleRow({
+                title: t('Avatars in forwarded messages'),
+                subtitle: t("The original author's picture before their name"),
+                checked: p.get(FORWARD_AVATARS) !== '0',
+                cls: 'forward-avatars',
+                onChange: (on) => p.set(FORWARD_AVATARS, on ? '1' : '0'),
+            }),
         ];
     }
 

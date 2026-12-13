@@ -105,6 +105,8 @@ export class AimAvatar extends LitElement {
                 /* WebKit reads only the prefixed name. */
                 -webkit-user-select: none;
                 user-select: none;
+                /* Room under the initial, to lift it where a small face's capital sits low; none by default. */
+                padding-bottom: var(--initial-lift, 0);
             }
 
             /* A mark in place of a face: the picker's "by address" person. */
