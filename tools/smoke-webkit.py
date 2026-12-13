@@ -1030,6 +1030,30 @@ def history_sync_screens():
                 ('one line on where it stands', f"{PREFS}.querySelector('.card.peracc-devices .history-line')?.textContent.trim() === 'Up to date'"),
                 ('no device has a may-fetch row', f"{PREFS}.querySelector('.card.peracc-devices .history-allow') === null"),
             ], '', None, theme))
+    # The open chat filled by our other device (history.tcl Keep, the mock's
+    # mock.historyFill): a day's run and two "cannot be decrypted" rows give
+    # way to the messages they stood for, live, in order, the newest of
+    # them the list row's preview, the rows above them the elements they were.
+    pv = 'pavel@another.im'
+    say = ("(() => { const now = Date.now() * 1000; const say = (m) => anotherim.backend.notify('mock', 'message', { jid: '%s', message: { encryption: 'omemo', ...m } }); "
+           "const no = { unreadable: 'crypto', content: { type: 'text', body: 'This message cannot be decrypted' } }; "
+           "say({ timestamp: now - 3000000, unreadable: 'run', content: { type: 'unreadable', count: 2, crypto: 2, not_for_us: 0 } }); "
+           "say({ timestamp: now - 2000000, ...no }); say({ timestamp: now - 1000000, ...no }); })()") % pv
+    kept = f"{ROWS}.filter((r) => (r.message?.content?.body ?? '').startsWith('Handed over ')).map((r) => r.message.content.body).join()"
+    out.append(('history fill open chat', 1100, 720, [
+        f"anotherim.store.openChat('{pv}')",
+        say,
+        '',
+        ('the run pill and the two undecryptable rows show', f"{CHAT}.querySelectorAll('aim-unreadable-row').length === 1 && {ROWS}.filter((r) => r.message?.unreadable === 'crypto').length === 2"),
+        f"window.__fillKept = {ROWS}.filter((r) => !r.message?.unreadable).slice(-3)",
+        f"anotherim.backend.notify('mock', 'historyFill', {{ jid: '{pv}' }})",
+        '',
+        ('no pill and no undecryptable row is left', f"{CHAT}.querySelectorAll('aim-unreadable-row').length === 0 && !{ROWS}.some((r) => r.message?.unreadable)"),
+        ('the four messages in their place, in order, at the bottom', f"{kept} === 'Handed over 1,Handed over 2,Handed over 3,Handed over 4' && {ROWS}.at(-1).message.content.body === 'Handed over 4'"),
+        ('the rows above them are the elements they were', f"window.__fillKept.length === 3 && window.__fillKept.every((r) => r.isConnected && {ROWS}.includes(r))"),
+        ('the list row shows the newest as its preview', f"{LIST}.querySelector('li[data-jid=\"{pv}\"]')?.textContent.includes('Handed over 4')"),
+        ('nothing waits on a re-read', "anotherim.store.history.state.settling === false && anotherim.store.history.state.atTail === true"),
+    ]))
     return out
 
 
