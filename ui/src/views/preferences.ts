@@ -8,6 +8,7 @@ import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
 import { serverHistory } from '../state/server-history.js';
 import { retractHint } from '../state/retract-hint.js';
+import { autoTrust } from '../state/auto-trust.js';
 import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
@@ -862,6 +863,7 @@ export class AimPreferences extends LitElement {
             // "Hide my IP address": whether each online server has a relay answers late.
             relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
+            autoTrust(this.store).subscribe(bump),
             // Appearance's Workspaces, the synced switch (state/tags.ts enabled).
             chatlistView(this.store).subscribe(bump),
             // Appearance's Workspaces, synced: another device's turn shows here.
@@ -2803,6 +2805,15 @@ export class AimPreferences extends LitElement {
                           subtitle: t('Which devices of this account are confirmed'),
                           cls: 'peracc-verify',
                           onClick: () => this.store.ui.open('encryption-info', { acc, jid: acc }),
+                      })
+                    : nothing,
+                acc
+                    ? toggleRow({
+                          title: t('Automatic trust'),
+                          subtitle: t('Verified contacts trust your new devices, and you theirs'),
+                          checked: (autoTrust(this.store).ensure(), autoTrust(this.store).on(acc)),
+                          cls: 'auto-trust',
+                          onChange: (on) => autoTrust(this.store).set(acc, on),
                       })
                     : nothing,
                 ...(acc ? historyRows(this.store, acc) : []),

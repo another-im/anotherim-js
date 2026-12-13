@@ -3558,5 +3558,7 @@
   "The app has closed.": "Rakendus sulgus.",
   "This button no longer works.": "See nupp enam ei tööta.",
   "Opens an app": "Avab rakenduse",
-  "Open app": "Ava rakendus"
+  "Open app": "Ava rakendus",
+  "Automatic trust": "Automaatne usaldus",
+  "Verified contacts trust your new devices, and you theirs": "Kinnitatud kontaktid usaldavad sinu uusi seadmeid ja sina nende omi"
 }
