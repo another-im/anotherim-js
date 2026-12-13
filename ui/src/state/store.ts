@@ -5,7 +5,7 @@ import { eventKey, type MsgKey } from '../protocol/message-key.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
-import { shortJid } from '../views/format.js';
+import { shortJid, shortSize } from '../views/format.js';
 import type {
     Attachment,
     ChatEntry,
@@ -29,7 +29,7 @@ import { shellStatus } from './android-shell.js';
 import { Avatars, takeKeptAvatars, type KeptAvatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
-import { preservesHistory, USE_THREADS } from './preferences.js';
+import { directFallback, FILE_DIRECT_FALLBACK, FILE_TRANSFER_P2P, preservesHistory, USE_THREADS } from './preferences.js';
 import { modules } from '../build-config.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
@@ -1418,9 +1418,9 @@ export class Store {
     #route(id: string, acc: string, chat: string, file: File): void {
         // Put up from the tray already, or going up now (state/staging.ts).
         const staged = this.#staging.take(file);
-        // Over the server's advertised limit: said on the row at once, its
-        // Remove and Retry beside it, nothing copied and no slot asked.
-        if (this.#refuseOverLimit(id, acc, chat, file)) {
+        // Over the server's advertised limit: direct, asked, or said on the
+        // row at once (`#overLimitWay`), nothing copied and no slot asked.
+        if (this.#overLimitWay(id, acc, chat, file)) {
             staged?.drop();
             return;
         }
@@ -1456,39 +1456,50 @@ export class Store {
                     this.#upload(id, acc, chat, file);
                     return;
                 }
-                const path = await writeFile(this.backend.files, 'xfer', file.name || 'file', file);
-                // The thumbnail goes with the offer as #sendByPath's does, so
-                // the contact's row has a picture before the bytes are in.
-                const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
-                const shot = (await this.#previews.get(id)) ?? null;
-                if (!this.#state.uploads.some((u) => u.id === id)) return;
-                const note = this.#notes.get(file);
-                this.#uploadFiles.set(path, file);
-                if (shot) this.#lendPreview(id, path, shot, file);
-                const answer = this.api.messageSendFile(acc, chat, {
-                    url: '',
-                    path,
-                    name: file.name,
-                    size: file.size,
-                    mime: file.type || 'application/octet-stream',
-                    thumb: thumb?.dataUrl,
-                    thumbWidth: thumb?.width,
-                    thumbHeight: thumb?.height,
-                    thumbPng: thumb?.png || undefined,
-                    ...this.#sends.get(file),
-                    ...(note ?? {}),
-                    duration: note?.duration || durationMs || undefined,
-                    ...this.#sendOpts.get(file),
-                }, true);
-                this.#keepRefused(id, file, answer);
-                // Held until the backend's row, which quotes this path,
-                // arrives as `message <New>`; the timer only guards against a
-                // lost event.
-                this.#patchUpload(id, (u) => ({ ...u, path }));
-                this.#dropLater(id);
+                await this.#sendToDevice(id, acc, chat, file);
             })(),
             'message.send_file',
         );
+    }
+
+    /**
+     * The file behind page row `id` handed to a backend that keeps no files
+     * of its own, by a path in the transport's, for libtacky to send
+     * straight to the contact's device (`message p2p_target` named one).
+     */
+    async #sendToDevice(id: string, acc: string, chat: string, file: File): Promise<void> {
+        const files = this.backend.files;
+        if (!files) return;
+        const path = await writeFile(files, 'xfer', file.name || 'file', file);
+        // The thumbnail goes with the offer as #sendByPath's does, so
+        // the contact's row has a picture before the bytes are in.
+        const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
+        const shot = (await this.#previews.get(id)) ?? null;
+        if (!this.#state.uploads.some((u) => u.id === id)) return;
+        const note = this.#notes.get(file);
+        this.#uploadFiles.set(path, file);
+        if (shot) this.#lendPreview(id, path, shot, file);
+        const answer = this.api.messageSendFile(acc, chat, {
+            url: '',
+            path,
+            name: file.name,
+            size: file.size,
+            mime: file.type || 'application/octet-stream',
+            thumb: thumb?.dataUrl,
+            thumbWidth: thumb?.width,
+            thumbHeight: thumb?.height,
+            thumbPng: thumb?.png || undefined,
+            ...this.#sends.get(file),
+            ...(note ?? {}),
+            duration: note?.duration || durationMs || undefined,
+            ...this.#sendOpts.get(file),
+        }, true);
+        this.#keepRefused(id, file, answer);
+        // Held until the backend's row, which quotes this path,
+        // arrives as `message <New>`; the timer only guards against a
+        // lost event.
+        this.#patchUpload(id, (u) => ({ ...u, path }));
+        this.#dropLater(id);
     }
 
     /**
@@ -1695,6 +1706,87 @@ export class Store {
         if (!why) return false;
         this.#patchUpload(id, (u) => ({ ...u, loaded: 0, error: why }));
         return true;
+    }
+
+    /**
+     * A file over the server's advertised limit (`#overLimit`, issue #223):
+     * no upload takes it, but the contact's device may. With "Send files
+     * directly" on it goes to libtacky as any file does, which sends it
+     * straight to a device of the contact's; with only "If the upload
+     * fails, send directly" on the page asks first, as for an upload that
+     * failed (state/upload-fallback.ts). Either way only in a private chat
+     * with a contact whose device takes it (`message p2p_target`). With
+     * neither setting, no such device or the answer no, the row fails at
+     * once with the limit's words, its Remove and Retry beside it, and the
+     * Retry judges the same way again. A browser's page sends no file this
+     * size directly (libtacky's in-band transfer there carries 1 MB) and
+     * says so. True when the file was dealt with here; false when it is
+     * within the limit.
+     */
+    #overLimitWay(id: string, acc: string, chat: string, file: File): boolean {
+        const why = this.#overLimit(acc, chat, file);
+        if (!why) return false;
+        // The two settings as libtacky has them: read once where no view has yet.
+        const keys = [FILE_TRANSFER_P2P, FILE_DIRECT_FALLBACK];
+        if (keys.every((k) => this.settings.has(k))) {
+            this.#overLimitDecide(id, acc, chat, file, why);
+        } else {
+            detach(
+                Promise.all(keys.map((k) => this.settings.read(k).catch(() => ''))).then(() => {
+                    if (this.#state.uploads.some((u) => u.id === id)) this.#overLimitDecide(id, acc, chat, file, why);
+                }),
+                'setting.get',
+            );
+        }
+        return true;
+    }
+
+    /** `#overLimitWay` with the settings known: refused, asked about or handed on direct. */
+    #overLimitDecide(id: string, acc: string, chat: string, file: File, why: string): void {
+        const refuse = () => this.#patchUpload(id, (u) => ({ ...u, loaded: 0, error: why }));
+        const first = this.settings.get(FILE_TRANSFER_P2P, '0') === '1';
+        const ask = !first && directFallback(this.settings);
+        if (!first && !ask) {
+            refuse();
+            return;
+        }
+        const reason = t('Too large: {size}, the server allows {max}', { size: shortSize(file.size), max: shortSize(this.#limits.max(acc)) });
+        const shell = this.backend.hostUploads;
+        if (this.backend.browser || !this.backend.files || (!shell && heldOf(file)) || !this.#mayGoDirect(chat)) {
+            refuse();
+            if (this.backend.browser) this.ui.toast(t('{reason}. Sending directly needs the desktop or mobile app.', { reason }), 6000);
+            return;
+        }
+        const still = () => this.#state.uploads.some((u) => u.id === id);
+        detach(
+            (async () => {
+                const target = await this.api.messageP2pTarget(acc, chat, file.size).catch(() => '');
+                if (!still()) return;
+                const name = this.#state.chats.find((c) => sameChat(c, acc, chat))?.name || chat;
+                if (!target) {
+                    refuse();
+                    this.ui.toast(t('{reason}. {name} has no device online to send it to directly.', { reason, name }), 6000);
+                    return;
+                }
+                if (ask) {
+                    const ok = await this.ui.confirm({
+                        title: t('Send directly?'),
+                        text: t("{reason}. Send it directly to {name}'s device?", { reason, name }),
+                        confirm: t('Send directly'),
+                    });
+                    if (!still()) return;
+                    if (!ok) {
+                        refuse();
+                        return;
+                    }
+                }
+                // libtacky sends it direct: "Send files directly", or "If the
+                // upload fails" with an upload it knows cannot go (DirectTarget).
+                if (shell) this.#sendByPath(id, acc, chat, file);
+                else await this.#sendToDevice(id, acc, chat, file);
+            })(),
+            'message.p2p_target',
+        );
     }
 
     /**
@@ -2189,7 +2281,7 @@ export class Store {
 
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
-        if (this.#refuseOverLimit(id, acc, chat, file)) return;
+        if (this.#overLimitWay(id, acc, chat, file)) return;
         if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
         else this.#upload(id, acc, chat, file);
     }
