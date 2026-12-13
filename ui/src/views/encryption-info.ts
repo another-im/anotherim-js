@@ -6,7 +6,7 @@ import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
-import { omemoRooms, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
+import { omemoRooms, roomOmemoImpossible, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
 import { channelOfRow, isEncryptedChannel } from '../protocol/mux.js';
@@ -125,27 +125,15 @@ export function roomEncryptionReason(s: OmemoRoomState): string {
             ? t("Messages in this room are end-to-end encrypted to every member's devices.")
             : t('Turned off by you. Messages in this room are sent without end-to-end encryption.');
     }
-    const open = s.reasons.includes('not_members_only');
-    const anonymous = s.reasons.includes('anonymous');
-    if (open && anonymous) {
-        return t(
-            "Anyone may join and members' addresses are hidden, so it cannot be end-to-end encrypted.",
-        );
-    }
-    if (open) {
-        return t('Anyone may join, so it cannot be end-to-end encrypted. OMEMO needs a members-only room.');
-    }
-    if (anonymous) {
-        return t(
-            "Members' addresses are hidden, so it cannot be end-to-end encrypted. OMEMO needs them shown.",
-        );
-    }
+    const never = roomOmemoImpossible(s);
+    if (never) return never;
     return t('Whether this room can be encrypted is known once you join it.');
 }
 
 /** Whether "Enable encryption" can do anything: a peer that announces no device has nothing to encrypt to. */
 export function canEnable(s: OmemoChatState): boolean {
-    return s.known && !s.enabled && s.reason !== 'unavailable' && s.peerSupports !== 'no';
+    // A room's JID drawn as a 1:1 chat (`room_not_eligible`) has no switch either.
+    return s.known && !s.enabled && s.reason !== 'unavailable' && s.reason !== 'room_not_eligible' && s.peerSupports !== 'no';
 }
 
 /**

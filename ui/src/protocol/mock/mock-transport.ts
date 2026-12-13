@@ -160,7 +160,8 @@ export class MockTransport implements Transport {
             jid: room,
             eligible,
             enabled: this.#omemoOn(room),
-            reasons: eligible ? [] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only'],
+            // Any other room is open to anyone and semi-anonymous, a server's default (issue #221).
+            reasons: eligible ? [] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only', 'anonymous'],
             members: keyed,
             attention: keyed.filter((m) => m.attention).length,
             offered: eligible || this.#omemoOn(room),

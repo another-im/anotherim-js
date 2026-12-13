@@ -44,7 +44,7 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
-import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
+import { omemoRooms, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
 import { channelName, channelOfRow, isLobby, isVoiceChat } from '../protocol/mux.js';
@@ -5784,7 +5784,7 @@ export class AimChatView extends LitElement {
                 ? touch
                     ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
                     : t('{what}; click to choose the encryption, right-click for encryption information', { what: mark.label })
-                : t('Not end-to-end encrypted');
+                : this.#roomNever() || t('Not end-to-end encrypted');
         // What a tap opens, and what a right click or a long press opens.
         const tap = (at: { x: number; y: number }) => (swaps ? this.#openEncryption() : this.#lockMenu(at));
         const hold = (at: { x: number; y: number }) => (swaps ? this.#lockSelector(at) : this.#openEncryption());
@@ -5995,6 +5995,18 @@ export class AimChatView extends LitElement {
     }
 
     /**
+     * The one line of a room no end-to-end encryption can work in (open to
+     * anyone, or anonymous: omemo-room.ts roomOmemoImpossible), '' for any
+     * other chat. Such a room offers no switch, OMEMO's or Megolm's.
+     */
+    #roomNever(): string {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || !chat.groupchat || isPm(chat) || (chat.mux_room && megolmMode(chat)) || this.#gateway() || this.#matrix()) return '';
+        return roomOmemoImpossible(omemoRooms(store).get(this.acc, chat.jid));
+    }
+
+    /**
      * Whether the chat can be switched between OMEMO and no encryption from
      * the padlock: known, not through a gateway, and encrypted now or able
      * to be (a members-only non-anonymous room, a contact announcing OMEMO).
@@ -6004,10 +6016,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         // A Megolm chat is never switched back: its padlock is #matrixMenu's.
         if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#channelForced() || this.#matrix()) return false;
-        if (chat.groupchat) {
-            const r = omemoRooms(store).get(this.acc, chat.jid);
-            return r.known && (r.enabled || r.eligible);
-        }
+        if (chat.groupchat) return roomSwitchable(omemoRooms(store).get(this.acc, chat.jid));
         const s = omemoChats(store).get(this.acc, chat.jid);
         return s.known && (s.enabled || canEnable(s));
     }
@@ -6070,7 +6079,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return null;
-        if (this.#gateway() || this.#matrix()) return null;
+        if (this.#gateway() || this.#matrix() || this.#roomNever()) return null;
         const mx = matrixChats(store);
         if (!mx.enabled || !mx.ownKeys(this.acc)?.device_id) return null;
         const v = mx.peek(this.acc, roomOf(chat.jid));
@@ -6090,7 +6099,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return null;
-        if (this.#gateway() || this.#matrix()) return null;
+        if (this.#gateway() || this.#matrix() || this.#roomNever()) return null;
         return matrixChats(store).offer(this.acc, roomOf(chat.jid));
     }
 
@@ -6174,6 +6183,12 @@ export class AimChatView extends LitElement {
         const mx = this.#matrix();
         if (mx) {
             this.#matrixMenu(at, mx.encrypted, mx.trust);
+            return;
+        }
+        // A room OMEMO can never work in (open to anyone, or anonymous): its one line, nothing to choose.
+        const never = this.#roomNever();
+        if (never) {
+            store.ui.menu({ x: at.x, y: at.y, title: never, titleOnly: true, items: [] });
             return;
         }
         const items: MenuItem[] = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);

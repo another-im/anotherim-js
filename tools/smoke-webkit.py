@@ -4986,13 +4986,31 @@ SCREENS = [
         # of it.
         ('and no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice, .plain-card')"),
     ]),
+    # Issue #221: a public semi-anonymous room offers no encryption switch
+    # anywhere; its padlock says one short line and nothing else.
+    ('issue 221 public room composer', 1100, 720, [
+        "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
+        "anotherim.store.openChat('lobby@conference.another.im?join')",
+        "void 0",
+        ('the padlock says why, in one line', f"{LOCK}?.title === 'Anyone can join: end-to-end encryption is impossible here'"),
+        LOCK_TAP,
+        ('its menu is that line alone, nothing to choose', f"anotherim.store.ui.state.menu?.title === 'Anyone can join: end-to-end encryption is impossible here' && anotherim.store.ui.state.menu.items.length === 0 && {OVERLAYS}.querySelectorAll('.menu button.item').length === 0"),
+        ('the line is whole, not cut', f"(() => {{ const t = {OVERLAYS}.querySelector('.menu-title strong'); return !!t && t.scrollWidth <= t.clientWidth + 1 && t.textContent.trim() === 'Anyone can join: end-to-end encryption is impossible here'; }})()"),
+    ]),
+    ('issue 221 public room info', 1100, 720, [
+        "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
+        "anotherim.store.openChat('lobby@conference.another.im?join')",
+        "void 0",
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'lobby@conference.another.im' })",
+        ('the encryption row says why, with no switch', f"{sheet('aim-muc-details')}.querySelector('.encryption-state')?.textContent === 'Anyone can join: end-to-end encryption is impossible here' && !{sheet('aim-muc-details')}.querySelector('.encryption .toggle')"),
+    ]),
     ('open room encryption info', 1100, 720, [
         "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",
         "anotherim.store.openChat('lobby@conference.another.im?join')",
         "void 0",
         # A room that cannot use OMEMO keeps its gestures: a right click opens the window.
         f"(() => {{ const l = {LOCK}; const b = l.getBoundingClientRect(); l.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left, clientY: b.top }})); }})()",
-        ('it says why', f"{sheet('aim-encryption-info')}.querySelector('.status .why').textContent.includes('members-only')"),
+        ('it says why', f"{sheet('aim-encryption-info')}.querySelector('.status .why').textContent === 'Anyone can join: end-to-end encryption is impossible here'"),
         ('no switch here: it is the padlock menu', f"!{sheet('aim-encryption-info')}.querySelector('.toggle')"),
     ]),
     ('room encryption row', 1100, 720, [
