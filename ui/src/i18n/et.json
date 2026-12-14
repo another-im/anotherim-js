@@ -1412,7 +1412,7 @@
   "No statistics yet: they come once the media is connected.": "Statistikat veel pole: see tuleb, kui meedia on ühendatud.",
   "No sticker matches that.": "Sellele ei vasta ükski kleeps.",
   "No stickers yet: find packs with +.": "Kleepse veel pole: leia pakke nupuga +.",
-  "No subject set.": "Teemat pole määratud.",
+  "No topic set": "Teemat pole määratud",
   "No text channel here is open to guests.": "Siin pole külalistele avatud tekstikanalit.",
   "No threads in this chat yet.": "Selles vestluses pole veel lõimi.",
   "No videos here yet.": "Siin pole veel videoid.",
@@ -3273,6 +3273,10 @@
   "{n} file saved to your downloads": {
     "one": "{n} fail salvestati allalaadimistesse",
     "other": "{n} faili salvestati allalaadimistesse"
+  },
+  "{n} here": {
+    "one": "{n} siin",
+    "other": "{n} siin"
   },
   "{n} hour": {
     "one": "{n} tund",

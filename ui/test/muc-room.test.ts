@@ -341,7 +341,7 @@ describe('<aim-muc-details>', () => {
         const { el, root } = await mounted();
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Room details');
         expect((root.querySelector('aim-sheet') as HTMLElement & { count: number | null }).count).toBeNull();
-        expect(root.querySelector('.room-card .chip--count')!.textContent).toBe('4 people');
+        expect(root.querySelector('.room-card .chip--count')!.textContent).toBe('4 here');
         expect(root.querySelector('.not-joined')).toBeNull();
         expect(root.querySelector('.subject')!.textContent).toBe('Stage 5');
         expect(root.querySelector('.my-nick')!.textContent).toBe('ann');

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
-import { membersTip, roomHeadcount, roomSubtitle } from '../src/state/room-headcount.js';
+import { hereCount, hereTip, membersTip, roomHeadcount, roomSubtitle } from '../src/state/room-headcount.js';
 import { memberTotals } from '../src/state/muc-room.js';
 import type { Occupant } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
@@ -21,19 +21,31 @@ const ROOM = 'tacky@conference.another.im';
 const person = (nick: string, jid = '') => ({ nick, role: 'participant', affiliation: 'none', show: '', status: '', ...(jid ? { jid } : {}) });
 
 describe('roomSubtitle', () => {
-    it('takes the subject, then the description, then the headcount, then the address', () => {
-        const all = { subject: 'Stage 5', description: 'The lobby', count: 7 };
-        expect(roomSubtitle(all, `${ROOM}?join`)).toBe('Stage 5');
-        expect(roomSubtitle({ ...all, subject: '  ' }, ROOM)).toBe('The lobby');
-        expect(roomSubtitle({ ...all, subject: '', description: '' }, ROOM)).toBe('7 members');
-        expect(roomSubtitle({ subject: '', description: '', count: 1 }, ROOM)).toBe('1 member');
-        expect(roomSubtitle({ subject: '', description: '', count: null }, `${ROOM}?join`)).toBe(ROOM);
-        expect(roomSubtitle({ subject: '', description: '', count: 0 }, ROOM)).toBe(ROOM);
-        expect(roomSubtitle(null, `${ROOM}?join`)).toBe(ROOM);
+    it('is the subject, one line, else "No topic set"', () => {
+        expect(roomSubtitle({ subject: 'Stage 5', description: 'The lobby', count: 7 }, `${ROOM}?join`)).toBe('Stage 5');
+        expect(roomSubtitle({ subject: 'Stage 5\n\nis  the crux', description: '', count: null }, ROOM)).toBe('Stage 5 is the crux');
+        expect(roomSubtitle({ subject: '  ', description: 'The lobby', count: 7 }, ROOM)).toBe('No topic set');
+        expect(roomSubtitle(null, `${ROOM}?join`)).toBe('No topic set');
     });
 
-    it('reads a subject of several lines as one', () => {
-        expect(roomSubtitle({ subject: 'Stage 5\n\nis  the crux', description: '', count: null }, ROOM)).toBe('Stage 5 is the crux');
+    /*
+     * 0.10.0-rc2 (the owner, 2026-12-14): discuss@ said "25 members" under
+     * its name on the desktop and "31 members" on a phone, with 12 people
+     * in it -- the count was those here plus whoever that device's absent
+     * roster had collected, not the room's members. The line under the
+     * name never counts anyone.
+     */
+    it('never shows a member count, whatever is known of the room', () => {
+        for (const about of [
+            { subject: '', description: '', count: 25, online: 12, active: 25 },
+            { subject: '', description: 'The lobby', count: 31, online: 25 },
+            { subject: '', description: '', count: null, online: 12 },
+            { subject: '', description: '', count: 1 },
+        ]) {
+            const line = roomSubtitle(about, ROOM);
+            expect(line).toBe('No topic set');
+            expect(line).not.toMatch(/\d/);
+        }
     });
 });
 
@@ -121,7 +133,9 @@ describe('RoomHeadcount.about', () => {
         );
         await flush();
         expect(rc.about(ACC, ROOM)).toMatchObject({ count: 5, online: 1, active: 2 });
-        expect(roomSubtitle(rc.about(ACC, ROOM), ROOM)).toBe('5 members');
+        expect(roomSubtitle(rc.about(ACC, ROOM), ROOM)).toBe('No topic set');
+        // The People button's number: who is here, the absent not counted.
+        expect(rc.here(ACC, ROOM)).toBe(1);
         rc.dispose();
     });
 });
@@ -200,5 +214,19 @@ describe('memberTotals and the tooltip', () => {
         const here = [o('troll', { jid: 'troll@x' }), o('ann', { jid: 'ann@x' })];
         const away = [o('troll2', { jid: 'troll2@x', present: false, subscribed: true }), o('cy', { jid: 'cy@x', present: false, subscribed: true })];
         expect(memberTotals(here, away, (p) => p.nick.startsWith('troll'))).toEqual({ online: 1, active: 2, total: 2 });
+    });
+});
+
+describe('hereCount and hereTip', () => {
+    const o = (nick: string, extra: Partial<Occupant> = {}): Occupant => ({ nick, caps: {} as Occupant['caps'], ...extra });
+
+    it('counts who is here, each person once, the ignored and the absent not counted', () => {
+        const here = [o('ann', { jid: 'ann@x/phone' }), o('ann-pc', { jid: 'ann@x/pc' }), o('bob', { jid: 'bob@x' }), o('troll', { jid: 'troll@x' })];
+        const away = [o('cy', { jid: 'cy@x', present: false, affiliation: 'member' }), o('di', { jid: 'di@x', present: false, subscribed: true })];
+        expect(hereCount(here, away, (p) => p.nick === 'troll')).toBe(2);
+        expect(hereCount([], away, () => false)).toBeNull();
+        expect(hereTip(12)).toBe('12 here');
+        expect(hereTip(null)).toBe('');
+        expect(hereTip(0)).toBe('');
     });
 });
