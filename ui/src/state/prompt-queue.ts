@@ -31,6 +31,11 @@ export class PromptQueue<T> {
         this.#items.push(item);
     }
 
+    /** The first question `which` names, waiting or shown, or null. */
+    find(which: (q: T) => boolean): T | null {
+        return this.#items.find(which) ?? null;
+    }
+
     /** Takes out every question `gone` names; whether there was one. */
     drop(gone: (q: T) => boolean): boolean {
         const before = this.#items.length;
