@@ -296,6 +296,8 @@ export class AimChatPicker extends LitElement {
      * name a chat's shortcut, so it is never gone to without them.
      */
     @property({ type: String }) preselect = '';
+    /** Share: files of the page's own (Settings' log, Send) rather than the shell's share; nothing to drop if no chat is picked. */
+    @property({ attribute: false }) attach: File[] = [];
     #shared = false;
 
     /** The account whose chats are listed. */
@@ -363,7 +365,7 @@ export class AimChatPicker extends LitElement {
         // Dropped once it is gone for good, not when a redraw moves it nor
         // while its sheet is still open behind something drawn over the app
         // (the storage gate as the messages close: it comes back with them).
-        if (this.mode === 'share' && !this.#shared) {
+        if (this.mode === 'share' && !this.#shared && this.share) {
             queueMicrotask(() => {
                 if (this.isConnected || this.#shared) return;
                 if (this.store.ui.state.sheets.some((s) => s.kind === 'share-to' && s.props.id === this.share)) return;
@@ -791,6 +793,12 @@ export class AimChatPicker extends LitElement {
         </aim-sheet>`;
     }
 
+    /** The page's own files (`attach`) into the picked chat's tray, opened on its account; nothing sent. */
+    async #attachTo(acc: string, jid: string) {
+        await this.store.openChat(jid, acc).catch(() => undefined);
+        drafts(this.store).attach(this.store.state.activeAccount || acc, jid, this.attach);
+    }
+
     /** The cross in the search field: empties it and gives the field the caret back. */
     #clear() {
         return html`<button
@@ -1047,7 +1055,8 @@ export class AimChatPicker extends LitElement {
         if (!c || this.starting) return;
         if (c.kind === 'row' && this.mode === 'share') {
             this.#shared = true;
-            void shareIn(this.store)?.pick(this.share, c.acc, c.jid);
+            if (this.attach.length) void this.#attachTo(c.acc, c.jid);
+            else void shareIn(this.store)?.pick(this.share, c.acc, c.jid);
             this.#close();
             return;
         }
@@ -1199,6 +1208,7 @@ registerDialog(
             mode="share"
             .store=${store}
             .share=${String(props.id ?? '')}
+            .attach=${Array.isArray(props.files) ? (props.files as unknown[]).filter((f): f is File => f instanceof File) : []}
             .acc=${String(props.acc ?? '')}
             .preselect=${String(props.jid ?? '')}
         ></aim-chat-picker>`,

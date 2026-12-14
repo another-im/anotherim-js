@@ -294,17 +294,13 @@ describe('the wallpaper picture', () => {
 });
 
 describe('the log, where the backend has a file', () => {
-    it('has WebRTC\'s own log follow the log level, no switch of its own, and the file path, copied with a tap', async () => {
+    it("has WebRTC's own log follow the log level, no switch of its own", async () => {
         const r = await rig();
-        r.answer('log', 'get_file', () => '/home/ann/.local/state/another-im/log.txt');
-        // The answers above are read at the next refresh: a log setting written.
         r.store.settings.set('log_level', 'info');
         const { preferences } = await import('../src/state/preferences.js');
         await preferences(r.store).refresh();
-        const copied: Array<[string, string | undefined]> = [];
-        r.store.ui.copy = async (text: string, what?: string) => void copied.push([text, what]);
         const { root, settle } = await prefs(r, { section: 'expert' });
-        await until(() => !!root.querySelector('.logs .path'));
+        await until(() => !!root.querySelector('.logs [data-group="log-level"]'));
         expect(root.querySelector('.log-native')).toBeNull();
         expect(calls(r, 'log', 'set_native_level').at(-1)!.a).toMatchObject({ level: 'none' });
         preferences(r.store).set('log_level', 'debug');
@@ -313,10 +309,29 @@ describe('the log, where the backend has a file', () => {
         preferences(r.store).set('log_level', 'warning');
         await settle();
         expect(calls(r, 'log', 'set_native_level').at(-1)!.a).toMatchObject({ level: 'none' });
-        const path = root.querySelector<HTMLButtonElement>('.path')!;
-        expect(path.textContent).toContain('/home/ann/.local/state/another-im/log.txt');
-        path.click();
-        expect(copied).toEqual([['/home/ann/.local/state/another-im/log.txt', 'Path copied']]);
+        await r.stop();
+    });
+
+    it("in the apps: today's file named by the date beside the backend's own, with Open and Send; Send puts it in a picked chat's tray", async () => {
+        g.__TAURI_INTERNALS__ = {};
+        const r = await rig();
+        // The mock keeps the file as libtacky does: set_enabled names its own, set_file another.
+        r.answer('log', 'read', () => ({ text: 'one\ntwo', truncated: false, path: '' }));
+        r.store.settings.set('log_to_file', '1');
+        const { preferences } = await import('../src/state/preferences.js');
+        await preferences(r.store).refresh();
+        const { root } = await prefs(r, { section: 'expert' });
+        await until(() => !!root.querySelector('.logs .log-file'));
+        const { dailyLogName } = await import('../src/state/log-days.js');
+        expect(calls(r, 'log', 'set_file').at(-1)!.a).toMatchObject({ path: `/mock/cache/libtacky/${dailyLogName()}` });
+        expect(root.querySelector('.log-path')!.textContent).toBe(`/mock/cache/libtacky/${dailyLogName()}`);
+        expect([...root.querySelectorAll('.log-file .trail button')].map((b) => b.textContent!.trim())).toEqual(['Open', 'Send']);
+        root.querySelector<HTMLButtonElement>('.log-send')!.click();
+        await until(() => r.store.ui.state.sheets.some((x) => x.kind === 'share-to'));
+        const share = r.store.ui.state.sheets.find((x) => x.kind === 'share-to')!;
+        const files = share.props.files as File[];
+        expect(files.map((f) => f.name)).toEqual([dailyLogName()]);
+        expect(await files[0]!.text()).toBe('one\ntwo\n');
         await r.stop();
     });
 });

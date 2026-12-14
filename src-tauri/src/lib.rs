@@ -168,6 +168,9 @@ pub mod main_place;
 // The log file on Windows and the start's message boxes: plain std
 // (`make test-shell`), the pipe, the panic hook and the boxes in log_windows.rs.
 pub mod log_file;
+// A day's log file: the old days removed, today's checked before it is
+// opened; plain std (`make test-shell`), the commands in files.rs.
+pub mod log_days;
 pub mod startup_text;
 #[cfg(all(feature = "desktop", target_os = "windows"))]
 mod log_windows;

@@ -15917,18 +15917,43 @@ SCREENS += [
 # Visual effects (state/depth.ts): its switch on Appearance and chats flips the
 # root attribute and --fx, and the bubbles lose their shadow; on again, back.
 FX_SW = f"{PREFS}.querySelector('.card.appearance .switch.depth')"
+# The settings' sheet (a modal over the app), and a transition on an element of a shadow root while the effects are on.
+PREFS_SHEET = f"{PREFS}.querySelector('aim-sheet')"
+FX_MOVES = f"((b) => {{ const d = document.createElement('i'); d.style.transition = 'opacity 1s'; b.append(d); const v = getComputedStyle(d).transitionDuration; d.remove(); return v; }})({PREFS})"
 FX_SHADOW = "(() => { const r = [...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row')].map((m) => m.shadowRoot.querySelector('.bubble')).filter(Boolean)[0]; return getComputedStyle(r).boxShadow; })()"
 SCREENS += [
     (f'visual effects switch {theme}', 1440, 900, [
         OPEN_PAVEL, '',
         "anotherim.store.ui.open('preferences', { section: 'appearance' })", '', '',
         ('on by default: no attribute, --fx 1, the bubbles shadowed', f"{FX_SW}.getAttribute('aria-checked') === 'true' && !document.documentElement.hasAttribute('data-depth') && getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '1' && {FX_SHADOW} !== 'none'"),
+        # The settings' own sheet: its scrim blurred, its card shadowed, a transition running while on.
+        ('on: the dialog scrim blurred, the card shadowed, things move', f"(() => {{ const s = {PREFS_SHEET}; const bf = getComputedStyle(s).backdropFilter || getComputedStyle(s).webkitBackdropFilter; return /blur\\((?!0px)[\\d.]+px\\)/.test(bf) && /rgba\\(0, 0, 0, 0\\.[1-9]/.test(getComputedStyle(s.shadowRoot.querySelector('.card')).boxShadow) && {FX_MOVES} !== '0s'; }})()"),
         f"{FX_SW}.click()", '',
         ('off: data-depth="off", --fx 0, the bubbles flat', f"{FX_SW}.getAttribute('aria-checked') === 'false' && document.documentElement.dataset.depth === 'off' && getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '0' && (({FX_SHADOW}).match(/rgba?\\([^)]*\\)/g) ?? []).every((c) => {{ const p = c.slice(c.indexOf('(') + 1, -1).split(','); return p.length === 4 && parseFloat(p[3]) === 0; }}) && localStorage.getItem('anotherim.depth') === '0'"),
+        ('off: no blur on the scrim, no shadow under the card, nothing moves', f"(() => {{ const s = {PREFS_SHEET}; const bf = getComputedStyle(s).backdropFilter || getComputedStyle(s).webkitBackdropFilter; return (bf === 'none' || /^blur\\(0px\\)$/.test(bf)) && !/rgba\\(0, 0, 0, 0\\.[1-9]/.test(getComputedStyle(s.shadowRoot.querySelector('.card')).boxShadow) && {FX_MOVES} === '0s'; }})()"),
         f"{FX_SW}.click()", '',
-        ('on again: back as it was', f"!document.documentElement.hasAttribute('data-depth') && getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '1' && {FX_SHADOW} !== 'none'"),
+        ('on again: back as it was, the scrim blurred again', f"!document.documentElement.hasAttribute('data-depth') && getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '1' && {FX_SHADOW} !== 'none' && /blur\\((?!0px)/.test(getComputedStyle({PREFS_SHEET}).backdropFilter || getComputedStyle({PREFS_SHEET}).webkitBackdropFilter) && {FX_MOVES} !== '0s'"),
     ], '', None, theme)
     for theme in ('night', 'day')
+]
+
+# Every accent scheme in Night and Day (the owner, 2026-12-14): picked on
+# Interface's first row, its fill the preset itself with white words on it
+# -- buttons, and our own bubble where it is filled (Night; Day's chat side
+# keeps ocean's tint with dark words) -- the pictures for the contact sheet.
+ACCENT_NAMES = ('blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple', 'graphite')
+ACCENT_HEX = {'blue': '#2c6bed', 'teal': '#0f766e', 'green': '#15803d', 'amber': '#b45309', 'orange': '#c2410c', 'pink': '#be185d', 'purple': '#6d28d9', 'graphite': '#3f3f46'}
+SCREENS += [
+    (f'accent {name} {theme}', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })", '',
+        f"{PREFS}.querySelector('.interface-accent [data-color=\"{name}\"]').click()", '',
+        (f'{name}: the fill is the preset, the words on it white', f"(() => {{ const cs = getComputedStyle(document.documentElement); return cs.getPropertyValue('--accent-fill').trim() === '{ACCENT_HEX[name]}' && cs.getPropertyValue('--text-on-accent').trim() === '#ffffff' && {PREFS}.querySelector('.interface-accent [data-color=\"{name}\"]').getAttribute('aria-pressed') === 'true'; }})()"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        OPEN_PAVEL, '',
+        ('messages drawn', f"{ROWS}.length > 0"),
+        *([('our own bubble filled with it, white words', f"(() => {{ const own = {ROWS}.find((r) => r.shadowRoot.querySelector('.row--own .bubble')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(255, 255, 255)'; }})()")] if theme == 'night' else []),
+    ], '', None, theme)
+    for name in ACCENT_NAMES for theme in ('night', 'day')
 ]
 
 # The UI primitives (docs/ui-primitives.md): every dialog and right-hand

@@ -599,7 +599,7 @@ describe('a look the betas folded into the Default workspace', () => {
         const { backend, store, acc, ap, writes } = await folded({ wallpaper: 'plain', accent: '#80cbc4' });
         await ap.migrate();
         expect(ap.background(acc)).toBe('plain');
-        expect(chosenAccountColor(store, acc)).toBe('#80cbc4');
+        expect(chosenAccountColor(store, acc)).toBe('#0f766e'); // the old teal, drawn as the teal preset is now
         expect(store.settings.get(UNFOLDED)).toBe('1');
         const n = writes('chatstyle').length;
         await ap.migrate();

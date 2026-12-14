@@ -487,17 +487,11 @@ html[data-theme="day"] {
     --font-size-large: 16px;
     --line-height: 1.45;
 
-    --shadow-raised: 0 1px 3px rgb(0 0 0 / 18%);
-    --shadow-sheet: 0 8px 32px rgb(0 0 0 / 28%);
+    /* Gone with Visual effects off (--fx 0). */
+    --shadow-raised: 0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%));
+    --shadow-sheet: 0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%));
 }
 
 :root[data-depth='off'] {
     --fx: 0;
-}
-
-/* The system asks for reduced motion: the effects off, as the switch does. */
-@media (prefers-reduced-motion: reduce) {
-    :root {
-        --fx: 0;
-    }
 }

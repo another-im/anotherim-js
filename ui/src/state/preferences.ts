@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
+import { dailyLogPath, msToMidnight, pruneLogs } from './log-days.js';
 import { REACTION_EXTRAS } from './emoji-recents.js';
 
 /*
@@ -494,16 +495,43 @@ export class Preferences extends Observable {
         this.changed();
     }
 
+    #dayTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /**
+     * The switch pushed, then the file read back (the backend picks the
+     * folder). In the desktop and Android apps a file switched on here is a
+     * day's (state/log-days.ts): today's named beside the backend's own,
+     * the days past the kept ones removed, and the next one taken at midnight.
+     */
     #applyLogToFile(): void {
         const { api } = this.#store;
-        if (!this.#startGave.file) api.logSetEnabled(this.get(LOG_TO_FILE) !== '0');
-        // Read back rather than worked out here: the backend picks the path.
+        const on = this.get(LOG_TO_FILE) !== '0';
+        clearTimeout(this.#dayTimer);
+        this.#dayTimer = undefined;
+        if (!this.#startGave.file) api.logSetEnabled(on);
+        const daily = !this.#startGave.file && on && TauriTransport.available();
+        const read = () =>
+            api.logGetFile().then(
+                (path) => {
+                    const next = typeof path === 'string' ? path : '';
+                    if (next === this.#logPath) return;
+                    this.#logPath = next;
+                    this.changed();
+                },
+                () => undefined,
+            );
+        if (!daily) {
+            void read();
+            return;
+        }
         api.logGetFile().then(
-            (path) => {
-                const next = typeof path === 'string' ? path : '';
-                if (next === this.#logPath) return;
-                this.#logPath = next;
-                this.changed();
+            (base) => {
+                if (typeof base !== 'string' || !base) return read();
+                const today = dailyLogPath(base);
+                if (base !== today) api.logSetFile(today);
+                void pruneLogs(today);
+                this.#dayTimer = setTimeout(() => this.#applyLogToFile(), msToMidnight());
+                return read();
             },
             () => undefined,
         );

@@ -473,7 +473,12 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         await go(el, 'expert');
         await unfoldAll(el);
-        expect(root.querySelector('.log-to-file')).toBeFalsy();
+        // Enable logging forced on in a browser, held, saying why; no file to open or send.
+        const logSw = root.querySelector<HTMLButtonElement>('.switch.log-to-file')!;
+        expect(logSw.getAttribute('aria-checked')).toBe('true');
+        expect(logSw.disabled).toBe(true);
+        expect(logSw.closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe('Always on in a browser: the log is its console.');
+        expect(root.querySelector('.log-file')).toBeFalsy();
         expect(root.querySelector('.logs select[data-group="log-level"]')).toBeTruthy();
         // No switch for WebRTC's own log anywhere: it follows the log level.
         expect(root.querySelector('.log-native')).toBeFalsy();
@@ -525,9 +530,9 @@ describe('the preferences sheet', () => {
         // Advanced settings' three sections, no folds (2026-12-14); no certificates
         // card anywhere in a browser tab, whose requests the browser checks alone.
         await go(el, 'expert');
-        expect(labels()).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
-        // Custom CSS a section of its own after Experimental, its editor closed (the owner, 2026-12-14).
-        expect(root.querySelector('.card.custom-css .custom-css-edit')!.getAttribute('aria-expanded')).toBe('false');
+        expect(labels()).toEqual(['Logs and debug', 'Experimental features']);
+        // Custom CSS the last two rows of Experimental features (the owner, 2026-12-14).
+        expect(root.querySelector('.card.experimental .custom-css-edit')).not.toBeNull();
         expect(root.querySelector('.app-certificates')).toBeNull();
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -1582,25 +1587,28 @@ describe('Data and storage', () => {
         await backend.stop();
     });
 
-    it('in the desktop app: Advanced settings holds the log, its rows under its switch, then the experimental features and Custom CSS', async () => {
+    it('in the desktop app: Advanced settings holds the log, its rows under its switch, then the experimental features, custom CSS last', async () => {
         g.__TAURI_INTERNALS__ = {};
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced settings');
         // The version lines are the categories' foot since 2026-11-22. Every card a fold; no certificates accepted, no card for them.
-        // Three sections under grey headings, Custom CSS the last with its editor's row, no tools (the owner, 2026-12-14).
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
-        expect(root.querySelector('.card.custom-css .custom-css-edit')).not.toBeNull();
+        // Two sections under grey headings, custom CSS the last two rows of Experimental features, no tools (the owner, 2026-12-14).
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debug', 'Experimental features']);
+        expect(root.querySelector('.card.experimental .custom-css-edit')).not.toBeNull();
         expect(root.querySelector('.adv-tools, .tool-disco, .tool-xml')).toBeNull();
         // The log, off: its switch alone. The experimental switches that are
         // no other page's (no foreign E2EE in XMPP any more: removed upstream).
-        expect(rows('logs')).toEqual(['Write a log file']);
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Megolm encryption']);
+        expect(rows('logs')).toEqual(['Enable logging']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Megolm encryption', 'Raw settings editor', 'Use custom CSS', 'Edit custom CSS']);
         expect(root.querySelector('.secret-foreign-mtproto')).toBeNull();
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(store.settings.get('log_to_file')).toBe('1');
-            expect(rows('logs').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log']);
+            // On: today's file (a day's, beside the backend's own), then the level and the viewer.
+            expect(rows('logs').slice(0, 4)).toEqual(['Enable logging', 'Log file', 'Log level', 'View log']);
+            expect(root.querySelector('.logs .log-path')!.textContent).toMatch(/^\/mock\/cache\/libtacky\/anotherim-\d{4}-\d{2}-\d{2}\.log$/);
+            expect([...root.querySelectorAll('.logs .log-file .trail button')].map((b) => b.textContent!.trim())).toEqual(['Open', 'Send']);
             expect(root.querySelector('.logs .log-warning')).toBeTruthy();
             // The log's own rows stand a step in under its switch.
             expect(root.querySelector('.logs [data-group="log-level"]')!.closest('.child')).toBeTruthy();
@@ -1614,7 +1622,7 @@ describe('Data and storage', () => {
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.experimental .switch.${cls}`)!;
         expect(await store.api.settingGet('mtproto_enabled')).toBe('');
         expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('');
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Megolm encryption']);
+        expect(rows('experimental').slice(0, 2)).toEqual(['Telegram secret chats', 'Megolm encryption']);
         expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('true');
         expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('true');
         sw('matrix-e2e-enabled').click();
@@ -1867,7 +1875,7 @@ describe('the settings categories', () => {
         expect(sub('calls')).toBeUndefined();
         expect(sub('storage')).toBe('Auto-download, backup');
         expect(sub('system')).toBeUndefined();
-        expect(sub('expert')).toBe('Logs, experimental features, custom CSS');
+        expect(sub('expert')).toBe('Logs, experimental features');
         await backend.stop();
         // Where the shell has a tray: the System page, which takes the language.
         useTrayShell(() => mockTrayShell(true));
@@ -1918,7 +1926,7 @@ describe('the settings categories', () => {
             ['storage', 'Data and storage', '.backup'],
             // Advanced settings' sections (2026-12-14): the experimental features and Custom CSS.
             ['advanced', 'Advanced settings', '.card.experimental'],
-            ['expert', 'Advanced settings', '.card.custom-css .custom-css-edit'],
+            ['expert', 'Advanced settings', '.card.experimental .custom-css-edit'],
             ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications and calls', 'aim-notification-settings'],
         ];

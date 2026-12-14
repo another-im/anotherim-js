@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { fromBase64 } from '../protocol/bytes.js';
-import { ACCENT_PRESETS, type AccentPreset } from '../state/accent.js';
+import { ACCENT_PRESETS, renewedPreset, type AccentPreset } from '../state/accent.js';
 import type { Store } from '../state/store.js';
 import { encodeStylePicture } from '../state/chat-style.js';
 import { tooLarge } from '../state/style-picture.js';
@@ -120,7 +120,7 @@ export class AimWsAppearance extends LitElement {
                         ${v.accent ? nothing : icon('check', 16)}
                     </button>
                     ${presets.map(
-                        ([p, hex]) => html`<button type="button" data-accent=${p} aria-label=${p} style="--c:${hex}" aria-pressed=${v.accent === hex ? 'true' : 'false'} @click=${() => this.#set({ accent: hex })}>
+                        ([p, hex]) => html`<button type="button" data-accent=${p} aria-label=${p} style="--c:${hex}" aria-pressed=${renewedPreset(v.accent ?? '') === hex ? 'true' : 'false'} @click=${() => this.#set({ accent: hex })}>
                             ${v.accent === hex ? icon('check', 16) : nothing}
                         </button>`,
                     )}

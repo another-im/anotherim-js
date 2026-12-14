@@ -266,19 +266,14 @@
 /*     --font-size-system: 12px; */
 /*     --font-size-large: 16px; */
 /*     --line-height: 1.45; */
-/*     --shadow-raised: 0 1px 3px rgb(0 0 0 / 18%); */
-/*     --shadow-sheet: 0 8px 32px rgb(0 0 0 / 28%); */
+/*     --shadow-raised: 0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%)); */
+/*     --shadow-sheet: 0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%)); */
 /* } */
 
 /* -- Visual effects off (Settings > Appearance): no shadows, highlights or animations. */
 /* :root[data-depth='off'] { */
 /*     --fx: 0; */
 /* } */
-
-/* -- The system asks for reduced motion: the effects off, as the switch does. */
-/* @media (prefers-reduced-motion: reduce) { :root { */
-/*     --fx: 0; */
-/* } } */
 
 /* -- The accent: Settings > Appearance > Accent sets these on the page
    from one colour (presets blue #8ab4f8, teal #80cbc4, green #a5d6a7,

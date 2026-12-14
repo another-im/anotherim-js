@@ -62,7 +62,9 @@ import { workspaceAppearance } from '../state/workspace-appearance.js';
 import { workspaces } from '../state/workspaces.js';
 import { tags, windowsOffered } from '../state/tags.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
-import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, setCustomCss } from '../state/custom-css.js';
+import { CUSTOM_CSS_MAX, customCss, customCssEnabled, customCssRemoved, customCssSafeMode, onCustomCss, setCustomCss, setCustomCssEnabled } from '../state/custom-css.js';
+import { dailyLogName, openLog } from '../state/log-days.js';
+import { androidFiles, openBytes, shareBytes } from '../state/android-files.js';
 import { DEFAULT_THEME, readTheme, themeFile, themeFileName } from '../state/custom-theme.js';
 import {
     WallpaperError,
@@ -109,7 +111,7 @@ import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, TrustedSender } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, chevron, childRow, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, blockRow, card, chevron, childRow, choiceRow, infoRow, noteRow, settingsStyles, text as rowText, toggleRow } from './settings-rows.js';
 import { licenseGroups, loadLicenses, loadLicenseText, type LicenseGroup, type Licenses } from '../state/licenses.js';
 import { icon, type IconName } from './icon.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
@@ -386,7 +388,13 @@ export class AimPreferences extends LitElement {
                 outline: none;
             }
 
-            /* The editor's bar: Reset and Clear to the left, Cancel and Save to the right (the dialog footer). */
+            /* Log file's path under its name, whole, in the code face. */
+            .log-path {
+                font-family: var(--font-mono);
+                overflow-wrap: anywhere;
+            }
+
+            /* The editor's bar: Reset, Import and Export to the left, Cancel and Save to the right (the dialog footer). */
             .css-foot {
                 margin-top: 8px;
                 flex-wrap: wrap;
@@ -398,7 +406,7 @@ export class AimPreferences extends LitElement {
                 margin-right: auto;
             }
 
-            /* A phone: Reset and Clear a row of their own, Cancel and Save under them. */
+            /* A phone: Reset, Import and Export a row of their own, Cancel and Save under them. */
             @media (max-width: 720px) {
                 .css-lead {
                     flex: 1 1 100%;
@@ -1134,17 +1142,25 @@ export class AimPreferences extends LitElement {
             {
                 id: 'expert',
                 title: tc('settings', 'Advanced settings'),
-                subtitle: t('Logs, experimental features, custom CSS'),
+                subtitle: t('Logs, experimental features'),
                 icon: 'terminal',
                 keywords: t('Expert settings'),
-                // Three sections (the owner, 2026-12-14); the tools are the side menu's, the certificates Privacy and security's.
+                // Two sections (the owner's final layout, 2026-12-14); the tools are the side menu's, the certificates Privacy and security's.
                 cards: () => {
+                    if (this.sub === 'css' && !searching) return this.#cssEditor();
+                    // The raw settings editor's page comes with feat/raw-settings; a word until then.
+                    if (this.sub === 'raw' && !searching) return [card({ title: t('Raw settings editor'), cls: 'raw-settings' }, [noteRow(t('Coming in the next build.'), { cls: 'raw-soon' })])];
                     const exp = this.#experimentalRows(p);
                     return [
-                        this.#section(t('Logs and debugging'), 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
-                        // Custom CSS last, a row that opens its editor in place (the owner, 2026-12-14).
-                        this.#section(t('Experimental features'), 'experimental', [exp[0], exp[1]]),
-                        this.#section(t('Custom CSS'), 'custom-css', this.#customCssRows()),
+                        this.#section(t('Logs and debug'), 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
+                        // The gateways' encryption, the raw settings editor, then custom CSS last: its switch, and its editor's row.
+                        this.#section(t('Experimental features'), 'experimental', [
+                            exp[0],
+                            exp[1],
+                            actionRow({ title: t('Raw settings editor'), cls: 'raw-open', onClick: () => void this.#enter('raw') }),
+                            this.#customCssRow(),
+                            actionRow({ title: t('Edit custom CSS'), cls: 'custom-css-edit', onClick: () => this.#openCssEditor() }),
+                        ]),
                     ];
                 },
             },
@@ -2254,119 +2270,117 @@ export class AimPreferences extends LitElement {
         ];
     }
 
-    /** The editor's text while it is open; null, closed. Nothing applies until Save. */
-    @state() private cssDraft: string | null = null;
-    /** The text before the last import, for its one undo; null for none. */
-    @state() private cssBefore: string | null = null;
+    /** The Custom CSS editor's text while it is open; nothing applies until Save. */
+    @state() private cssDraft = '';
 
-    /** Export: the text in force as a theme file, named by the reader. */
-    async #exportTheme() {
-        const name = await this.store.ui.prompt({ title: t('Export CSS'), label: t('Name'), value: 'my', confirm: t('Export') });
-        if (name === null) return;
-        const bytes = new TextEncoder().encode(themeFile(name, __APP_VERSION__, customCss()));
-        await this.store.saveBytes(themeFileName(name), bytes, 'text/css').catch(() => '');
+    /** Use custom CSS: a switch alone; off and held in safe mode, saying why (the owner, 2026-12-14). */
+    #customCssRow() {
+        const safe = customCssSafeMode();
+        return toggleRow({
+            title: t('Use custom CSS'),
+            subtitle: safe ? t('Off for this start (safe mode).') : t('With great power comes great responsibility'),
+            checked: !safe && customCssEnabled(),
+            disabled: safe,
+            cls: 'custom-css-on',
+            keywords: `${t('Custom CSS')} CSS`,
+            onChange: (on) => {
+                setCustomCssEnabled(on);
+                this.requestUpdate();
+            },
+        });
     }
 
-    /** Import: a theme file checked, confirmed, then in force; the text before kept for one undo. */
-    async #importTheme(file: File) {
-        const theme = file.size > CUSTOM_CSS_MAX * 4 ? null : readTheme(await file.text());
-        if (!theme) {
-            this.store.ui.toast(t('Not an another.im theme'));
-            return;
-        }
-        const ok = await this.store.ui.confirm({ title: t('Import CSS?'), text: t('It replaces your custom CSS. You can undo it once.'), confirm: t('Import') });
-        if (!ok) return;
-        this.cssBefore = customCss();
-        setCustomCss(theme.css);
-        this.cssDraft = null;
+    /** Edit custom CSS: the editor's page, whether the switch is on or off. */
+    #openCssEditor() {
+        this.cssDraft = customCss();
+        void this.#enter('css');
     }
 
-    /** The editor's text, typed, reset or cleared; the field keeps it until Save or Cancel. */
+    /** The editor's text, typed, reset or imported; the field keeps it until Save or Cancel. */
     #draft(text: string) {
         this.cssDraft = text;
         const area = this.renderRoot.querySelector<HTMLTextAreaElement>('textarea.custom-css-text');
         if (area) area.value = text;
     }
 
+    /** Export: the editor's text as a theme file, named by the reader. */
+    async #exportTheme() {
+        const name = await this.store.ui.prompt({ title: t('Export CSS'), label: t('Name'), value: 'my', confirm: t('Export') });
+        if (name === null) return;
+        const bytes = new TextEncoder().encode(themeFile(name, __APP_VERSION__, this.cssDraft));
+        await this.store.saveBytes(themeFileName(name), bytes, 'text/css').catch(() => '');
+    }
+
+    /** Import: a theme file checked, then in the editor; Save applies it, Cancel drops it. */
+    async #importTheme(file: File) {
+        const theme = file.size > CUSTOM_CSS_MAX * 4 ? null : readTheme(await file.text());
+        if (!theme) {
+            this.store.ui.toast(t('Not an another.im theme'));
+            return;
+        }
+        this.#draft(theme.css);
+    }
+
     /**
-     * Advanced settings' Custom CSS, a section of its own after
-     * Experimental (the owner, 2026-12-14): the user's own stylesheet over
-     * the whole app, on this device only (state/custom-css.ts); themes in
-     * and out as `<name>.another-theme.css` files (state/custom-theme.ts).
-     * The editor is a form: Reset to defaults fills it with the commented
-     * default theme, Clear empties it, Cancel closes it, Save applies.
-     * docs/customization.md says how.
+     * Use custom CSS's editor, a page under Advanced settings: the user's
+     * own stylesheet over the whole app, on this device only
+     * (state/custom-css.ts), theme files in and out as
+     * `<name>.another-theme.css` (state/custom-theme.ts). Reset fills it
+     * with the commented default theme, Import with a file, Export saves
+     * it; Cancel leaves, Save applies. docs/customization.md says how.
      */
-    #customCssRows(): unknown[] {
+    #cssEditor(): unknown[] {
         const text = customCss();
-        const removed = customCssRemoved();
         const draft = this.cssDraft;
+        const removed = customCssRemoved();
+        const leave = () => void this.#leave(() => (this.sub = ''));
         return [
-            noteRow(t('Unsupported; may break after updates.'), { cls: 'custom-css-warning' }),
-            actionRow({ title: t('Import CSS'), cls: 'custom-css-import', trailing: 'none', onClick: () => this.renderRoot.querySelector<HTMLInputElement>('input.theme-file')?.click() }),
-            html`<input class="theme-file sr-only" type="file" accept=".css,text/css" tabindex="-1" aria-hidden="true" @change=${(e: Event) => {
-                const input = e.target as HTMLInputElement;
-                const file = input.files?.[0];
-                input.value = '';
-                if (file) void this.#importTheme(file);
-            }} />`,
-            actionRow({ title: t('Export CSS'), cls: 'custom-css-export', trailing: 'none', onClick: () => void this.#exportTheme() }),
-            this.cssBefore !== null
-                ? actionRow({
-                      title: t('Undo import'),
-                      cls: 'custom-css-undo',
-                      trailing: 'none',
-                      onClick: () => {
-                          setCustomCss(this.cssBefore ?? '');
-                          this.cssBefore = null;
-                      },
-                  })
-                : nothing,
-            actionRow({
-                title: t('Edit custom CSS'),
-                cls: 'custom-css-edit',
-                expanded: draft !== null,
-                onClick: () => (this.cssDraft = draft === null ? text : null),
-            }),
-            draft === null
-                ? nothing
-                : blockRow(
-                      html`<textarea
-                              class="custom-css-text"
-                              aria-label=${t('Custom CSS')}
-                              spellcheck="false"
-                              autocapitalize="off"
-                              autocomplete="off"
-                              maxlength=${CUSTOM_CSS_MAX}
-                              placeholder=":root { --radius-bubble: 12px; }"
-                              .value=${draft}
-                              @input=${(e: Event) => (this.cssDraft = (e.target as HTMLTextAreaElement).value)}
-                          ></textarea>
-                          <div class="foot css-foot">
-                              <span class="css-lead">
-                                  <button type="button" class="btn btn--quiet css-default" @click=${() => this.#draft(DEFAULT_THEME)}>${t('Reset to defaults')}</button>
-                                  <button type="button" class="btn btn--quiet css-clear" ?disabled=${!draft} @click=${() => this.#draft('')}>${t('Clear')}</button>
-                              </span>
-                              <button type="button" class="btn btn--quiet css-cancel" @click=${() => (this.cssDraft = null)}>${t('Cancel')}</button>
-                              <button
-                                  type="button"
-                                  class="btn css-save"
-                                  ?disabled=${draft === text}
-                                  @click=${() => {
-                                      setCustomCss(draft);
-                                      this.cssBefore = null;
-                                      this.cssDraft = null;
-                                  }}
-                              >
-                                  ${t('Save')}
-                              </button>
-                          </div>`,
-                      'custom-css-field',
-                  ),
-            removed.length
-                ? noteRow(t('Removed (loads from the network): {what}', { what: removed.join(', ') }), { cls: 'custom-css-removed', error: true })
-                : nothing,
-            customCssSafeMode() ? noteRow(t('Off for this start (safe mode).'), { cls: 'custom-css-safe' }) : nothing,
+            card({ title: t('Custom CSS'), cls: 'custom-css' }, [
+                blockRow(
+                    html`<textarea
+                            class="custom-css-text"
+                            aria-label=${t('Custom CSS')}
+                            spellcheck="false"
+                            autocapitalize="off"
+                            autocomplete="off"
+                            maxlength=${CUSTOM_CSS_MAX}
+                            placeholder=":root { --radius-bubble: 12px; }"
+                            .value=${draft}
+                            @input=${(e: Event) => (this.cssDraft = (e.target as HTMLTextAreaElement).value)}
+                        ></textarea>
+                        <input class="theme-file sr-only" type="file" accept=".css,text/css" tabindex="-1" aria-hidden="true" @change=${(e: Event) => {
+                            const input = e.target as HTMLInputElement;
+                            const file = input.files?.[0];
+                            input.value = '';
+                            if (file) void this.#importTheme(file);
+                        }} />
+                        <div class="foot css-foot">
+                            <span class="css-lead">
+                                <button type="button" class="btn btn--quiet css-default" @click=${() => this.#draft(DEFAULT_THEME)}>${t('Reset')}</button>
+                                <button type="button" class="btn btn--quiet css-import" @click=${() => this.renderRoot.querySelector<HTMLInputElement>('input.theme-file')?.click()}>${t('Import')}</button>
+                                <button type="button" class="btn btn--quiet css-export" @click=${() => void this.#exportTheme()}>${t('Export')}</button>
+                            </span>
+                            <button type="button" class="btn btn--quiet css-cancel" @click=${leave}>${t('Cancel')}</button>
+                            <button
+                                type="button"
+                                class="btn css-save"
+                                ?disabled=${draft === text}
+                                @click=${() => {
+                                    setCustomCss(draft);
+                                    if (!customCssRemoved().length) leave();
+                                }}
+                            >
+                                ${t('Save')}
+                            </button>
+                        </div>`,
+                    'custom-css-field',
+                ),
+                removed.length
+                    ? noteRow(t('Removed (loads from the network): {what}', { what: removed.join(', ') }), { cls: 'custom-css-removed', error: true })
+                    : nothing,
+                customCssSafeMode() ? noteRow(t('Off for this start (safe mode).'), { cls: 'custom-css-safe' }) : nothing,
+                !customCssEnabled() ? noteRow(t('Use custom CSS is off: saved, it applies once it is on.'), { cls: 'custom-css-off' }) : nothing,
+            ]),
         ];
     }
 
@@ -2725,6 +2739,8 @@ export class AimPreferences extends LitElement {
         }
         if (open.id === 'storage' && this.sub === 'trusted') return { title: t('Always download from'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'licenses' && this.licenseText) return { title: this.licenseText.name, back: () => void this.#leave(() => (this.licenseText = null)) };
+        if (open.id === 'expert' && this.sub === 'raw') return { title: t('Raw settings editor'), back: () => void this.#leave(() => (this.sub = '')) };
+        if (open.id === 'expert' && this.sub === 'css') return { title: t('Custom CSS'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'licenses' && this.sub === 'components') return { title: t('Open source components'), back: () => void this.#leave(() => (this.sub = '')) };
         return null;
     }
@@ -3228,15 +3244,16 @@ export class AimPreferences extends LitElement {
         const fileLog = TauriTransport.available();
         const writing = !fileLog || p.logToFile;
         return [
-            fileLog
-                ? toggleRow({
-                      title: t('Write a log file'),
-                      subtitle: t('Turn on, reproduce the problem, then send the log with your report.'),
-                      checked: p.logToFile,
-                      cls: 'log-to-file',
-                      onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
-                  })
-                : nothing,
+            // Logs and debug (the owner's final layout, 2026-12-14): the switch, the file, then the rest.
+            toggleRow({
+                title: t('Enable logging'),
+                subtitle: fileLog ? t('A new file each day, kept for a week.') : t('Always on in a browser: the log is its console.'),
+                checked: writing,
+                disabled: !fileLog,
+                cls: 'log-to-file',
+                onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
+            }),
+            fileLog && writing && p.logPath ? this.#logFileRow(p.logPath) : nothing,
             writing
                 ? choiceRow({
                       title: t('Log level'),
@@ -3252,8 +3269,7 @@ export class AimPreferences extends LitElement {
                       onPick: (v) => p.set(LOG_LEVEL, v),
                   })
                 : nothing,
-            // Android keeps the file in the app's private storage, so
-            // reading it here is the only way to it there.
+            // Android keeps the file in the app's private storage: the log read here too.
             fileLog && writing
                 ? actionRow({
                       title: t('View log'),
@@ -3261,21 +3277,57 @@ export class AimPreferences extends LitElement {
                       onClick: () => this.store.ui.open('log-view'),
                   })
                 : nothing,
-            writing && p.logPath
-                ? infoRow({
-                      label: t('Log file'),
-                      subtitle: t('Tap to copy the path.'),
-                      value: p.logPath,
-                      mono: true,
-                      cls: 'path',
-                      title: t('Copy the path'),
-                      onClick: () => void this.store.ui.copy(p.logPath, t('Path copied')),
-                  })
-                : nothing,
             fileLog && writing
                 ? noteRow(t('The log holds who you talk to and may hold what you said.'), { cls: 'log-warning' })
                 : nothing,
         ];
+    }
+
+    /** Log file: today's path, Open and Send. */
+    #logFileRow(path: string) {
+        return html`<div class="row log-file">
+            ${rowText(t('Log file'), html`<span class="log-path">${path}</span>`)}
+            <span class="trail buttons">
+                <button type="button" class="btn btn--quiet log-open" @click=${() => void this.#openLog(path)}>${t('Open')}</button>
+                <button type="button" class="btn btn--quiet log-send" @click=${() => void this.#sendLog(path)}>${t('Send')}</button>
+            </span>
+        </div>`;
+    }
+
+    /** The log as a file to hand on: the end the backend reads back (`log.read`, up to 2 MB), named as today's. */
+    async #logBytes(path: string): Promise<{ name: string; bytes: Uint8Array }> {
+        const tail = await this.store.api.logRead(100000);
+        const name = path.split(/[\\/]/).pop() || dailyLogName();
+        return { name, bytes: new TextEncoder().encode(tail.text ? `${tail.text}\n` : '') };
+    }
+
+    /** Open: the desktop's own handler for the file; on Android a viewer for it, by an intent. */
+    async #openLog(path: string) {
+        try {
+            const shell = androidFiles();
+            if (shell) {
+                const { name, bytes } = await this.#logBytes(path);
+                await openBytes(shell, name, 'text/plain', bytes, t('Log file'));
+            } else await openLog(path);
+        } catch {
+            this.store.ui.toast(t('Could not open the log.'));
+        }
+    }
+
+    /** Send: Android's share sheet; elsewhere a chat picked, the log in its composer's tray, nothing sent yet. */
+    async #sendLog(path: string) {
+        try {
+            const { name, bytes } = await this.#logBytes(path);
+            const shell = androidFiles();
+            if (shell) {
+                await shareBytes(shell, name, 'text/plain', bytes, t('Send'));
+                return;
+            }
+            const file = new File([bytes as BlobPart], name, { type: 'text/plain' });
+            this.store.ui.open('share-to', { files: [file] });
+        } catch {
+            this.store.ui.toast(t('Could not read the log.'));
+        }
     }
 }
 

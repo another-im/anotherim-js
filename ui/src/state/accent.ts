@@ -22,26 +22,44 @@ import { currentTheme, onThemeChange, type Theme } from './theme.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from './wallpaper.js';
 
 /**
- * The presets, in the order the picker draws them: pastels, the theme's
- * own Signal blue staying the default. Each is
- * the colour as asked; `readableAccent` puts it in force per theme -- in
- * Night most stay as they are with near-black words on them, in Day they
- * are deepened until they stand 3:1 off the white ground with words 4.5:1
- * off them -- so a pastel never gives white words on a pale button.
- * accent-contrast.test.ts holds every one to that on every surface.
+ * The presets, in the order the picker draws them: deep, saturated fills
+ * that carry white words 4.5:1 and more in both themes, as the theme's
+ * own Signal blue does (the owner, 2026-12-14: white words on every
+ * scheme, never black). The keys are the ones kept since the pastels, so
+ * a stored pick maps onto its new shade. `readableAccent` deepens any
+ * colour that falls short (Auto's, the reader's own); the accent as words
+ * and icons (`--accent`) is lifted apart from the fill in Night to stand
+ * off the dark grounds. accent-contrast.test.ts holds every one to that.
  */
 export const ACCENT_PRESETS = {
-    blue: '#8ab4f8',
-    teal: '#80cbc4',
-    green: '#a5d6a7',
-    amber: '#f6d58e',
-    orange: '#f9b88a',
-    pink: '#f5a9d0',
-    purple: '#c5aef5',
-    graphite: '#b7bfca',
+    blue: '#2c6bed',
+    teal: '#0f766e',
+    green: '#15803d',
+    amber: '#b45309',
+    orange: '#c2410c',
+    pink: '#be185d',
+    purple: '#6d28d9',
+    graphite: '#3f3f46',
 } as const;
 
 export type AccentPreset = keyof typeof ACCENT_PRESETS;
+
+/** The pastels the presets were until 2026-12-14, each to its preset's shade now, for a colour kept as a hex (an account's). */
+const RENEWED: Readonly<Record<string, string>> = {
+    '#8ab4f8': ACCENT_PRESETS.blue,
+    '#80cbc4': ACCENT_PRESETS.teal,
+    '#a5d6a7': ACCENT_PRESETS.green,
+    '#f6d58e': ACCENT_PRESETS.amber,
+    '#f9b88a': ACCENT_PRESETS.orange,
+    '#f5a9d0': ACCENT_PRESETS.pink,
+    '#c5aef5': ACCENT_PRESETS.purple,
+    '#b7bfca': ACCENT_PRESETS.graphite,
+};
+
+/** A kept colour that was an old pastel preset, as its preset is now; any other as it is. */
+export function renewedPreset(hex: string): string {
+    return RENEWED[hex.toLowerCase()] ?? hex;
+}
 
 /** What can be picked: the theme's own, Auto, a preset, or a colour of the reader's own. */
 export type AccentPick = 'theme' | 'auto' | 'custom' | AccentPreset;
@@ -124,9 +142,8 @@ export function mix(a: string, b: string, share: number): string {
 
 // --- readability -----------------------------------------------------------
 
-/** The two colours words on the accent may take. */
+/** The words on the accent: white, always (the owner, 2026-12-14). */
 export const ON_LIGHT = '#ffffff';
-export const ON_DARK = '#111111';
 
 /** WCAG AA for normal text: the words on a button. */
 export const TEXT_CONTRAST = 4.5;
@@ -139,58 +156,35 @@ export const GROUNDS: Record<Theme, string[]> = {
     day: ['#ffffff', '#f6f6f6'],
 };
 
-/**
- * The accent made readable in a theme, and the colour of the words on it.
- *
- * The rule: the words on the accent (a button's label, our own bubble's
- * text in Night) must stand 4.5:1 off it -- WCAG AA for normal text --
- * and the accent must stand 3:1 off the theme's grounds -- WCAG AA for a
- * control against what is around it -- so it still reads as a button, a
- * link or a ring. The words are white or near-black; for each, the
- * lightness (HSL, hue and saturation kept) nearest the colour asked for
- * that meets both is found, and the one that moves the colour less wins --
- * with white given `WHITE_BIAS` of lightness in hand, since white words on
- * the accent are what both themes were drawn with: a green darkened a
- * little keeps white words, an amber that would have to go brown takes
- * dark ones. A colour that already meets the rule with white words comes
- * back as it is. Both can always be met: near-black words on a light accent satisfy
- * Night (whose grounds are near-black too), and either works on Day
- * between its white ground and a mid-dark accent.
- */
 /** The most of the accent a wash under its own words holds (the preferences' picked segment, 18%). */
 export const WASH = 0.18;
 
-/** How much further white words may move the accent than dark ones and still win. */
-export const WHITE_BIAS = 0.1;
-
-export function readableAccent(hex: string, theme: Theme): { accent: string; onAccent: string } {
-    const grounds = GROUNDS[theme];
+/**
+ * The accent as a fill in a theme, and the words on it: white, which
+ * stands 4.5:1 off the fill -- WCAG AA for normal text -- the colour
+ * deepened (HSL lightness down, hue and saturation kept) as far as that
+ * takes and no further. In Day the fill also stands 3:1 off the grounds,
+ * which a fill that dark always does; in Night the accent as words and
+ * icons is lifted apart from it (`accentTokens`).
+ */
+export function readableAccent(hex: string, _theme: Theme): { accent: string; onAccent: string } {
     const [h, s, l] = toHsl(hex);
-    // The accent also stands on a wash of itself (a picked row or segment,
-    // up to `WASH` of it over the ground), where it is the words.
-    const ok = (c: string, on: string) =>
-        contrast(c, on) >= TEXT_CONTRAST &&
-        grounds.every((g) => contrast(c, g) >= UI_CONTRAST && contrast(c, mix(c, g, WASH)) >= UI_CONTRAST);
-    let best: { accent: string; onAccent: string; moved: number } | null = null;
-    for (const on of [ON_LIGHT, ON_DARK]) {
-        const bias = on === ON_LIGHT ? -WHITE_BIAS : 0;
-        // Outward from the colour's own lightness, a step at a time; step 0 is the colour itself.
-        for (let step = 0; step <= 200; step++) {
-            const found = step === 0
-                ? [hex].find((c) => ok(c, on))
-                : [l - step / 200, l + step / 200]
-                      .filter((x) => x >= 0 && x <= 1)
-                      .map((x) => fromHsl(h, s, x))
-                      .find((c) => ok(c, on));
-            if (found) {
-                const moved = step / 200 + bias;
-                if (!best || moved < best.moved) best = { accent: found, onAccent: on, moved };
-                break;
-            }
-        }
-    }
-    // Unreachable with the two themes' grounds (see above); the colour as asked otherwise.
-    return best ? { accent: best.accent, onAccent: best.onAccent } : { accent: hex, onAccent: ON_LIGHT };
+    let accent = hex;
+    for (let step = 1; step <= 200 && contrast(accent, ON_LIGHT) < TEXT_CONTRAST; step++) accent = fromHsl(h, s, Math.max(0, l - step / 200));
+    return { accent, onAccent: ON_LIGHT };
+}
+
+/**
+ * The accent as words and icons on Night's grounds: the fill, lifted a
+ * shade at a time until it stands 4.5:1 off the incoming bubble (a link
+ * there) and 3:1 off the grounds and a wash of itself on them.
+ */
+function nightInk(fill: string): string {
+    const ok = (c: string) =>
+        contrast(c, NIGHT_BUBBLE_IN) >= TEXT_CONTRAST && GROUNDS.night.every((g) => contrast(c, g) >= UI_CONTRAST && contrast(c, mix(c, g, WASH)) >= UI_CONTRAST);
+    let x = fill;
+    for (let i = 0; i < 100 && !ok(x); i++) x = shade(x, 0.01);
+    return x;
 }
 
 /** The darker of `c` and its shades that stands `ratio` off `ground`. */
@@ -200,11 +194,11 @@ function deepEnough(c: string, ground: string, ratio: number): string {
     return x;
 }
 
-/** The lighter of `c` and its shades that stands `ratio` off `ground`. */
-function lightEnough(c: string, ground: string, ratio: number): string {
-    let x = c;
-    for (let i = 0; i < 100 && contrast(x, ground) < ratio; i++) x = shade(x, 0.01);
-    return x;
+/** Our bubble's meta line: mostly its words' white, whiter until it stands 3:1 off the fill. */
+function outDim(on: string, fill: string): string {
+    let share = 0.75;
+    while (share < 1 && contrast(mix(on, fill, share), fill) < UI_CONTRAST) share += 0.05;
+    return mix(on, fill, Math.min(share, 1));
 }
 
 /** Night's incoming bubble, where the accent is a link or a card's action. */
@@ -255,10 +249,9 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
     const { accent, onAccent } = readableAccent(hex, theme);
     const accent2 = shade(accent, 0.12);
     const deep = shade(accent, -0.12);
-    // The accent as words: in Night a shade lighter where the fill is too
-    // dark to be read as a link on the incoming bubble at 4.5:1 (a
-    // navy or an olive Auto), the fill under the words kept.
-    const ink = theme === 'night' ? lightEnough(accent, NIGHT_BUBBLE_IN, TEXT_CONTRAST) : accent;
+    // The accent as words and icons: in Night lifted off the dark grounds
+    // (nightInk), the fill under the white words kept deep.
+    const ink = theme === 'night' ? nightInk(accent) : accent;
     const family = {
         '--accent': ink,
         '--accent2': accent2,
@@ -270,7 +263,7 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
     const filled = {
         '--bubble-out': accent,
         '--bubble-out-text': onAccent,
-        '--bubble-out-dim': mix(onAccent, accent, 0.75),
+        '--bubble-out-dim': outDim(onAccent, accent),
         '--receipt': onAccent,
         '--receipt-edge': deep,
     };

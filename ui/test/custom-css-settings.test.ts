@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { customCss, customCssSheet, installCustomCss, resetCustomCss } from '../src/state/custom-css.js';
-import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_THEME } from '../src/state/custom-theme.js';
+import { CUSTOM_CSS_OFF_KEY, customCss, customCssSheet, installCustomCss, resetCustomCss } from '../src/state/custom-css.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_THEME, themeFile } from '../src/state/custom-theme.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -9,10 +9,11 @@ import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
 /*
- * Advanced settings' Custom CSS (the user, 2026-11-22), a section of its own
- * after Experimental since 2026-12-14: Import CSS, Export CSS, and Edit
- * custom CSS, which opens a form -- Reset to defaults and Clear change only
- * the field, Cancel closes it, Save applies.
+ * Advanced settings' Use custom CSS (the owner's final layout, 2026-12-14):
+ * the last row of Experimental features, a switch -- off, the text is kept
+ * and nothing applied -- whose words open the editor, a page of its own:
+ * Reset (to the commented default theme), Import and Export on the left,
+ * Cancel and Save on the right; nothing applies until Save.
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -32,10 +33,7 @@ async function opened(edit = true) {
     await overlays.updateComplete;
     const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
     await prefs.updateComplete;
-    if (edit) {
-        prefs.shadowRoot!.querySelector<HTMLButtonElement>('button.custom-css-edit')!.click();
-        await prefs.updateComplete;
-    }
+    if (edit) await click(prefs, prefs.shadowRoot!, 'button.custom-css-edit');
     return { prefs, root: prefs.shadowRoot!, store };
 }
 
@@ -48,60 +46,71 @@ async function type(prefs: Shadowed, area: HTMLTextAreaElement, text: string) {
 async function click(prefs: Shadowed, root: ShadowRoot, sel: string) {
     root.querySelector<HTMLButtonElement>(sel)!.click();
     await prefs.updateComplete;
+    await wait(0);
+    await prefs.updateComplete;
 }
 
 afterEach(() => {
     resetCustomCss();
+    localStorage.removeItem(CUSTOM_CSS_OFF_KEY);
     installCustomCss('');
     document.body.replaceChildren();
 });
 
-describe('Advanced settings, Custom CSS', () => {
-    it('is the last section, after Experimental: a note, Import, Export, Edit', async () => {
+describe('Advanced settings, Use custom CSS', () => {
+    it('ends Experimental features with two rows: Use custom CSS, a switch alone, then Edit custom CSS with its chevron', async () => {
         const { root } = await opened(false);
         const cards = [...root.querySelectorAll('.card')];
-        const c = root.querySelector('.card.custom-css')!;
-        expect(cards.at(-1)).toBe(c);
-        expect(cards.at(-2)!.classList.contains('experimental')).toBe(true);
-        const rows = [...c.querySelectorAll('.custom-css-warning, .custom-css-import, .custom-css-export, .custom-css-edit')].map((r) => r.className.match(/custom-css-\w+/)![0]);
-        expect(rows).toEqual(['custom-css-warning', 'custom-css-import', 'custom-css-export', 'custom-css-edit']);
-        expect(c.querySelector('.custom-css-import .title')!.textContent!.trim()).toBe('Import CSS');
-        expect(c.querySelector('.custom-css-export .title')!.textContent!.trim()).toBe('Export CSS');
-        const edit = c.querySelector('.custom-css-edit')!;
-        expect(edit.querySelector('.title')!.textContent!.trim()).toBe('Edit custom CSS');
-        expect(edit.getAttribute('aria-expanded')).toBe('false');
-        expect(c.querySelector('textarea.custom-css-text')).toBeNull();
+        expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debug', 'Experimental features']);
+        const rows = [...cards[1].querySelectorAll('.rows > .row')];
+        const [use, edit] = rows.slice(-2);
+        expect(use!.querySelector('.title')!.textContent!.trim()).toBe('Use custom CSS');
+        expect(use!.querySelector('.sub')!.textContent!.trim()).toBe('With great power comes great responsibility');
+        expect(use!.querySelector('.switch.custom-css-on')!.getAttribute('aria-checked')).toBe('true');
+        expect(use!.querySelector('button:not(.switch)')).toBeNull();
+        expect(edit!.matches('button.row.action.custom-css-edit')).toBe(true);
+        expect(edit!.querySelector('.title')!.textContent!.trim()).toBe('Edit custom CSS');
+        expect(edit!.querySelector('.trail svg, .trail .chev, .trail')).not.toBeNull();
+        // The raw settings editor after the gateways' encryption, before custom CSS.
+        expect(rows.at(-3)!.classList.contains('raw-open')).toBe(true);
+        expect(root.querySelector('.custom-css-warning, .custom-css-import, .custom-css-export, textarea')).toBeNull();
     });
 
-    it('opens a form: the field, then Reset and Clear, then Cancel and Save', async () => {
+    it('Edit custom CSS opens the editor with the switch off too', async () => {
+        localStorage.setItem(CUSTOM_CSS_OFF_KEY, '1');
         const { root } = await opened();
-        expect(root.querySelector('.custom-css-edit')!.getAttribute('aria-expanded')).toBe('true');
+        expect(root.querySelector('textarea.custom-css-text')).not.toBeNull();
+        expect(root.querySelector('.custom-css-off')).not.toBeNull();
+    });
+
+    it('the editor: the field, then Reset, Import, Export, Cancel and Save', async () => {
+        const { root } = await opened();
+        expect(root.querySelector('.crumb')).not.toBeNull();
         const area = root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!;
         expect(area.value).toBe('');
         expect(area.getAttribute('maxlength')).toBe('65536');
         expect(area.getAttribute('spellcheck')).toBe('false');
         const foot = root.querySelector('.css-foot')!;
-        expect([...foot.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Reset to defaults', 'Clear', 'Cancel', 'Save']);
-        expect(foot.querySelector('.css-lead')!.contains(foot.querySelector('.css-default'))).toBe(true);
+        expect([...foot.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Reset', 'Import', 'Export', 'Cancel', 'Save']);
+        expect([...foot.querySelectorAll('.css-lead button')].map((b) => b.textContent!.trim())).toEqual(['Reset', 'Import', 'Export']);
         expect(foot.querySelector('.css-save')!.classList.contains('btn--quiet')).toBe(false);
-        expect(foot.querySelector('.css-cancel')!.classList.contains('btn--quiet')).toBe(true);
-        // Nothing to save yet.
+        expect(foot.querySelector('.css-clear')).toBeNull();
         expect(root.querySelector<HTMLButtonElement>('.css-save')!.disabled).toBe(true);
     });
 
-    it('applies only on Save, and keeps it', async () => {
+    it('applies only on Save, and goes back', async () => {
         const { prefs, root } = await opened();
         await type(prefs, root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!, '.mine { color: red; }');
-        await wait(450);
         expect(sheetText()).toBe('');
         await click(prefs, root, '.css-save');
         expect(sheetText()).toContain('.mine');
         expect(customCss()).toBe('.mine { color: red; }');
         expect(root.adoptedStyleSheets).toContain(customCssSheet());
         expect(root.querySelector('textarea.custom-css-text')).toBeNull();
+        expect(root.querySelector('.switch.custom-css-on')).not.toBeNull();
     });
 
-    it('Cancel closes without applying', async () => {
+    it('Cancel goes back without applying', async () => {
         const { prefs, root } = await opened();
         await type(prefs, root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!, '.mine { color: red; }');
         await click(prefs, root, '.css-cancel');
@@ -111,31 +120,55 @@ describe('Advanced settings, Custom CSS', () => {
         expect(root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!.value).toBe('');
     });
 
-    it('Reset to defaults and Clear change the field only, without a confirm', async () => {
+    it('Reset fills the field with the commented default theme only, without a confirm; saved, it changes nothing', async () => {
         localStorage.setItem('anotherim.custom-css', '.a { color: red; }');
         installCustomCss('');
-        const { prefs, root } = await opened();
+        const { prefs, root, store } = await opened();
         const area = () => root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!;
         expect(area().value).toBe('.a { color: red; }');
         await click(prefs, root, '.css-default');
         expect(area().value).toBe(DEFAULT_THEME);
         expect(customCss()).toBe('.a { color: red; }');
-        await click(prefs, root, '.css-clear');
-        expect(area().value).toBe('');
-        expect(customCss()).toBe('.a { color: red; }');
-        expect(document.body.innerHTML).not.toContain('aim-confirm');
-        await click(prefs, root, '.css-save');
-        expect(customCss()).toBe('');
-        expect(sheetText()).toBe('');
-    });
-
-    it('the default theme saved changes nothing: every line a comment', async () => {
-        const { prefs, root } = await opened();
-        await click(prefs, root, '.css-default');
+        expect(store.ui.state.dialog).toBeNull();
         await click(prefs, root, '.css-save');
         expect(customCss()).toBe(DEFAULT_THEME);
         expect(sheetText()).toBe('');
-        expect(root.querySelector('.custom-css-removed')).toBeNull();
+    });
+
+    it('Import puts a theme file in the field, Save applies it; a file without the header is refused', async () => {
+        const { prefs, root, store } = await opened();
+        const toasts: string[] = [];
+        store.ui.subscribe((s) => s.toast && toasts.push(s.toast));
+        const pick = async (text: string) => {
+            const input = root.querySelector<HTMLInputElement>('input.theme-file')!;
+            Object.defineProperty(input, 'files', { value: [new File([text], 'x.another-theme.css', { type: 'text/css' })], configurable: true });
+            input.dispatchEvent(new Event('change'));
+            await vi.waitFor(() => expect(true).toBe(true));
+            await wait(10);
+            await prefs.updateComplete;
+        };
+        await pick(':root { --gutter: 20px; }');
+        expect(toasts).toContain('Not an another.im theme');
+        expect(root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!.value).toBe('');
+        const theme = themeFile('Mine', '1', ':root { --gutter: 20px; }');
+        await pick(theme);
+        expect(root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!.value).toBe(theme);
+        expect(customCss()).toBe('');
+        await click(prefs, root, '.css-save');
+        expect(customCss()).toBe(theme);
+    });
+
+    it('the switch off keeps the text and applies nothing; on again, it applies', async () => {
+        localStorage.setItem('anotherim.custom-css', '.a { color: red; }');
+        installCustomCss('');
+        const { prefs, root } = await opened(false);
+        expect(sheetText()).toContain('.a');
+        await click(prefs, root, '.switch.custom-css-on');
+        expect(root.querySelector('.switch.custom-css-on')!.getAttribute('aria-checked')).toBe('false');
+        expect(sheetText()).toBe('');
+        expect(customCss()).toBe('.a { color: red; }');
+        await click(prefs, root, '.switch.custom-css-on');
+        expect(sheetText()).toContain('.a');
     });
 
     it('says what was removed because it loads from the network', async () => {
@@ -151,7 +184,13 @@ describe('Advanced settings, Custom CSS', () => {
     it('says when this start runs without it (safe mode)', async () => {
         localStorage.setItem('anotherim.custom-css', '.a { color: red; }');
         installCustomCss('?nocss');
-        const { root } = await opened();
+        const { prefs, root } = await opened(false);
+        // The switch shows off and held, saying why.
+        const sw = root.querySelector<HTMLButtonElement>('.switch.custom-css-on')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        expect(sw.disabled).toBe(true);
+        expect(sw.closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe('Off for this start (safe mode).');
+        await click(prefs, root, 'button.custom-css-edit');
         expect(root.querySelector('.custom-css-safe')!.textContent!.trim()).toBe('Off for this start (safe mode).');
         expect(root.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!.value).toBe('.a { color: red; }');
         expect(sheetText()).toBe('');

@@ -288,7 +288,7 @@ describe("the account's tools and Disconnect (the account menu's until the drawe
         root.querySelector<HTMLButtonElement>('.category[data-section="expert"]')!.click();
         await prefs.updateComplete;
         expect(root.querySelector('.tool-disco, .tool-xml, .adv-tools')).toBeNull();
-        expect(!!root.querySelector('.settings > .card.experimental') && !!root.querySelector('.settings > .card.custom-css')).toBe(true);
+        expect(!!root.querySelector('.settings > .card.experimental .custom-css-edit')).toBe(true);
         const labels = accountMenuItems(store, ACCOUNT).map((i) => i.label);
         expect(labels).toContain('Service discovery');
         expect(labels).toContain('XML console');

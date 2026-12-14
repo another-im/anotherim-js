@@ -1,0 +1,56 @@
+import { TauriTransport } from '../protocol/tauri-transport.js';
+
+/**
+ * The log file of the desktop and Android apps, a new one every day
+ * (the owner, 2026-12-14): `anotherim-YYYY-MM-DD.log` in the folder the
+ * backend writes its log to (libtacky's `log.set_enabled`, the cache
+ * directory), switched at local midnight (`log.set_file`), the last
+ * LOG_KEEP_DAYS days kept; the shell removes older ones (`log_prune`,
+ * src-tauri/src/log_days.rs). libtacky still moves a file past 4 MB to
+ * `<file>.1` within a day. A log the start named (`--debug-file`) is left
+ * as it is.
+ */
+
+/** How many days of logs are kept, today's among them. */
+export const LOG_KEEP_DAYS = 7;
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** The day's file name, by the local date. */
+export function dailyLogName(d: Date = new Date()): string {
+    return `anotherim-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.log`;
+}
+
+/** The day's file beside `base` (the backend's own log file), with `base`'s separator. */
+export function dailyLogPath(base: string, d: Date = new Date()): string {
+    const cut = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'));
+    return cut < 0 ? dailyLogName(d) : `${base.slice(0, cut + 1)}${dailyLogName(d)}`;
+}
+
+/** Whether `path` names a day's log file. */
+export function isDailyLog(path: string): boolean {
+    return /(^|[/\\])anotherim-\d{4}-\d{2}-\d{2}\.log$/.test(path);
+}
+
+/** Milliseconds to the next local midnight, a second past it. */
+export function msToMidnight(d: Date = new Date()): number {
+    const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 1);
+    return next.getTime() - d.getTime();
+}
+
+/** The shell's command on a day's log: older days removed, or the file opened with the system's handler. */
+async function shell(cmd: 'log_prune' | 'log_open', path: string): Promise<void> {
+    if (!TauriTransport.available() || !isDailyLog(path)) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke(cmd, cmd === 'log_prune' ? { path, keep: LOG_KEEP_DAYS } : { path });
+}
+
+/** The days past LOG_KEEP_DAYS removed beside today's file. */
+export function pruneLogs(path: string): Promise<void> {
+    return shell('log_prune', path).catch(() => undefined);
+}
+
+/** The day's file opened with the desktop's own handler. */
+export function openLog(path: string): Promise<void> {
+    return shell('log_open', path);
+}

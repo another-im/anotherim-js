@@ -127,6 +127,12 @@ export const settingsStyles = css`
         padding: 0 12px;
     }
 
+    /* A row with buttons after its words (Log file's Open and Send). */
+    .row .trail.buttons {
+        display: flex;
+        gap: 4px;
+    }
+
     .row .value {
         font-size: var(--font-size);
         color: var(--text-dim);
@@ -486,7 +492,7 @@ export function chevron(open?: boolean): TemplateResult {
     </svg>`;
 }
 
-function text(title: Text, subtitle?: Text): TemplateResult {
+export function text(title: Text, subtitle?: Text): TemplateResult {
     return html`<span class="text">
         <span class="title">${title}</span>
         ${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}

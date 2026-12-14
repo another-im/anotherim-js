@@ -158,6 +158,12 @@ export const ui = css`
         background: var(--menu-hover);
     }
 
+    /* Pressed: a step past the hover, for a tap that gets no hover. */
+    button.row:active:not(:disabled),
+    .row.can:active {
+        background: var(--hover2);
+    }
+
     .row:focus-visible {
         outline-offset: -2px;
     }
