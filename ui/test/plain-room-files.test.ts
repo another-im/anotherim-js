@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { FILE_NEVER_PLAIN } from '../src/state/preferences.js';
+import { CONFIRM_PLAIN_SEND, FILE_NEVER_PLAIN } from '../src/state/preferences.js';
+import { confirmPlainForward } from '../src/state/forward.js';
 import { askPlainRoomFiles } from '../src/state/plain-room-files.js';
 import type { AimComposer } from '../src/views/composer.js';
 import '../src/views/composer.js';
@@ -103,6 +104,30 @@ describe('askPlainRoomFiles', () => {
         expect(await askPlainRoomFiles(store, ACC, ROOM, 3)).toBe(true);
         expect(confirm).not.toHaveBeenCalled();
         expect(state).not.toHaveBeenCalled();
+    });
+});
+
+describe('confirm_plain_send (raw settings editor only)', () => {
+    const target = { jid: ROOM, name: 'tacky', groupchat: true };
+
+    it('asks by default, for a file and for a forward', async () => {
+        const store = await seeded();
+        omemo(store, false);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 1)).toBe(false);
+        expect(await confirmPlainForward(store, [target], 1)).toBe(false);
+        expect(confirm).toHaveBeenCalledTimes(2);
+        expect(confirm.mock.calls[1]![0].title).toBe('Send this file unencrypted?');
+    });
+
+    it('at false sends as chosen, unasked, for a file and for a forward', async () => {
+        const store = await seeded();
+        store.settings.set(CONFIRM_PLAIN_SEND, '0');
+        omemo(store, false);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 2)).toBe(true);
+        expect(await confirmPlainForward(store, [target], 2)).toBe(true);
+        expect(confirm).not.toHaveBeenCalled();
     });
 });
 

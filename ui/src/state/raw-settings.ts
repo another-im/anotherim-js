@@ -5,6 +5,7 @@ import type { Store } from './store.js';
 import {
     ATTACHMENTS_HELD,
     CHATLIST_SORT,
+    CONFIRM_PLAIN_SEND,
     DEFAULTS,
     DIALOG_MODE,
     ENTER_MODE,
@@ -54,6 +55,8 @@ export interface RawSpec {
     readonly?: boolean;
     /** Shown as set or not set only. */
     secret?: boolean;
+    /** One line on what the key does, for an app key that has no Settings row. */
+    doc?: string;
 }
 
 export interface RawEntry extends RawSpec {
@@ -100,6 +103,7 @@ const APP_TYPES: Readonly<Record<string, Omit<RawSpec, 'key' | 'def'>>> = {
     [LOG_LEVEL]: enumOf('verbose', 'debug', 'info', 'warning', 'error'),
     [STORE_PLAIN]: { type: 'bool', readonly: true },
     [ATTACHMENTS_HELD]: { type: 'bool', readonly: true },
+    [CONFIRM_PLAIN_SEND]: { type: 'bool', doc: 'Ask before a file or forward goes out unencrypted; off sends it unasked.' },
 };
 
 /** An app default's type, where APP_TYPES says nothing: a switch, a count, else words. */

@@ -4,7 +4,7 @@ import { rowIsMegolm } from '../protocol/megolm.js';
 import { sameChat } from '../protocol/model.js';
 import { plainTargets } from './forward.js';
 import { gatewayChats } from './gateway-chat.js';
-import { neverPlainFiles } from './preferences.js';
+import { confirmPlainSend, neverPlainFiles } from './preferences.js';
 import { isSecretChatJid } from './secret-chat.js';
 import type { Store } from './store.js';
 
@@ -24,11 +24,11 @@ import type { Store } from './store.js';
 
 /**
  * Whether `count` files may go into `jid` now: true at once where nothing
- * is to ask (the setting off, a Matrix chat's Megolm, a chat under OMEMO, a
+ * is to ask (the setting off, confirm_plain_send off, a Matrix chat's Megolm, a chat under OMEMO, a
  * secret chat, a gateway's contact), else the question's answer.
  */
 export async function askPlainRoomFiles(store: Store, acc: string, jid: string, count: number): Promise<boolean> {
-    if (count < 1 || !neverPlainFiles(store.settings)) return true;
+    if (count < 1 || !neverPlainFiles(store.settings) || !confirmPlainSend(store.settings)) return true;
     const row = store.state.chats.find((c) => sameChat(c, acc, jid));
     if (!jid || (row && rowIsMegolm(row)) || isSecretChatJid(store.state.chats, acc, jid)) return true;
     const room = !!row?.groupchat;

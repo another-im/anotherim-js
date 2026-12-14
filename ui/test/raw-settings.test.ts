@@ -26,6 +26,8 @@ describe('the raw settings editor', () => {
         expect(keys).toContain('offer_timeout');
         expect(installationSpecs().find((s) => s.key === 'offer_timeout')).toMatchObject({ type: 'int', def: '60', min: 10, max: 600 });
         expect(installationSpecs().find((s) => s.key === 'link_previews')).toMatchObject({ type: 'enum', def: 'sender', options: ['never', 'sender', 'always'] });
+        expect(installationSpecs().find((s) => s.key === 'confirm_plain_send')).toMatchObject({ type: 'bool', def: '1', doc: expect.any(String) });
+        expect(installationSpecs().find((s) => s.key === 'confirm_plain_send')?.readonly).toBeUndefined();
         const ids = rawEntries(store).map((e) => e.id);
         expect(ids.slice(0, 3)).toEqual(['scale', 'theme', 'language']);
         expect(entry(store, 'language')).toMatchObject({ type: 'enum', def: 'system', value: 'system' });

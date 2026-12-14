@@ -134,6 +134,19 @@ export function directFallback(settings: { get(key: string, dflt?: string): stri
     return settings.get(FILE_DIRECT_FALLBACK, '1') !== '0';
 }
 
+/**
+ * Whether a send that goes out unencrypted is asked first ("Send this file
+ * unencrypted?", the forward's "Send unencrypted"); unset is on. Off only
+ * from the raw settings editor: no Settings row. What is encrypted stays
+ * the same either way, only the question is skipped.
+ */
+export const CONFIRM_PLAIN_SEND = 'confirm_plain_send';
+
+/** Whether a plain send is asked first (unset is on). */
+export function confirmPlainSend(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(CONFIRM_PLAIN_SEND, '1') !== '0';
+}
+
 /** Whether every upload is encrypted (unset is on). */
 export function neverPlainFiles(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(FILE_NEVER_PLAIN, '1') !== '0';
@@ -371,6 +384,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_TRANSFER_P2P]: '0',
     [FILE_DIRECT_FALLBACK]: '1',
     [FILE_NEVER_PLAIN]: '1',
+    [CONFIRM_PLAIN_SEND]: '1',
     [PROFILE_STYLES]: '1',
     [GIF_AUTOPLAY]: '0',
     [MESSAGE_STYLING]: '1',

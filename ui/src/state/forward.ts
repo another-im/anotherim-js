@@ -5,7 +5,7 @@ import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
 import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
-import { neverPlainFiles } from './preferences.js';
+import { confirmPlainSend, neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
 import { shownJid } from '../protocol/jid.js';
 import { bareJid } from '../views/jid.js';
@@ -98,6 +98,8 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
  * messages carry an encrypted file.
  */
 export function confirmPlainForward(store: Store, plain: ForwardTarget[], files: number): Promise<boolean> {
+    // confirm_plain_send off (raw settings editor only): sent as chosen, unasked.
+    if (!confirmPlainSend(store.settings)) return Promise.resolve(true);
     const one = plain.length === 1 ? plain[0]! : null;
     // "Never send files unencrypted" (on by default): the
     // file goes up again encrypted, its key in the message.
