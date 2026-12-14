@@ -30,6 +30,6 @@ export const cornerMark = css`
     border-radius: 50%;
     /* A thin ring of the surface round it, outside its box, scaled with the
        picture: 1px at 22, 1.2 at 40, 1.7 at 56, 2.6 at 88 (the owner, 2026-12-14). */
-    --corner-ring: max(1px, calc(var(--size, var(--avatar, 40px)) * 0.03));
+    --corner-ring: clamp(1px, calc(var(--size, var(--avatar, 40px)) * 0.03), 1.5px);
     box-shadow: 0 0 0 var(--corner-ring) var(--ring);
 `;

@@ -255,7 +255,7 @@ export const chatRowStyles = css`
     /* The run a search matched: bold alone is easy to lose in a dimmed line,
        so it takes the accent as well. */
     .preview b {
-        color: var(--accent-deep);
+        color: var(--accent);
     }
 
     /* "Draft:" leads the preview while words wait in the field (NOTIFY.md §3). */

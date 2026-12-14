@@ -307,7 +307,7 @@ export class AimContactInfo extends LitElement {
             }
 
             .fact .value.link {
-                color: var(--accent-deep, var(--accent));
+                color: var(--accent);
             }
 
             .fact .tool[aria-pressed='true'] {

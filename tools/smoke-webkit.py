@@ -2592,6 +2592,19 @@ SCREENS = [
         ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
         ('and never says nothing was kept', f"!{sheet('aim-message-history')}.textContent.includes('No earlier versions')"),
     ]),
+    # The accent as words never the fill's dark shade (the owner, 2026-12-14):
+    # teal in Night, a retracted message's Show history 4.5:1 off its bubble.
+    *[(f'show history teal {theme}', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })", '',
+        f"{PREFS}.querySelector('.interface-accent [data-color=\"teal\"]').click()", '',
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        OPEN_PAVEL,
+        "anotherim.store.api.messageEdit('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').id, 'Starting on the UI now.')",
+        ('the edit lands', "anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting')?.content?.body === 'Starting on the UI now.'"),
+        "anotherim.store.api.messageRetract('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').id)",
+        ('Show history reads 4.5:1 off its bubble', f"""(() => {{ const r = {ROWS}.find((x) => x.message?.own_id === 'oid-starting' && x.shadowRoot.querySelector('.show-history')); if (!r) return false; const link = r.shadowRoot.querySelector('.show-history'); const b = r.shadowRoot.querySelector('.bubble'); const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 3).map(Number); const lum = (c) => {{ const v = rgb(c).map((x) => {{ x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }}); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }}; const a = lum(getComputedStyle(link).color), g = lum(getComputedStyle(b).backgroundColor); return (Math.max(a, g) + 0.05) / (Math.min(a, g) + 0.05) >= 4.5; }})()"""),
+        ('the accent as words is the bright ink, not the fill', "(() => { const cs = getComputedStyle(document.documentElement); return cs.getPropertyValue('--accent-fill').trim() === '#0f766e' && cs.getPropertyValue('--accent').trim() !== '#0f766e'; })()" if theme == 'night' else "true"),
+    ], '', None, theme) for theme in ('night', 'day')],
     # A touch screen selects nothing on a long press but what is typed into
     # (app.css). Broadway has no mouse and answers `(pointer: coarse)` already,
     # but a desktop with one would not, so the sheet's coarse rules are applied
@@ -4806,7 +4819,7 @@ SCREENS = [
         # Phone scenes of their own already: the desktop's card here.
         ('contacts', ["anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })"], '560px', '80%', False),
         ('disco', ["anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })"], '640px', None, False),
-        ('server-info', ["anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })"], '720px', None, False),
+        ('server-info', ["anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })"], '480px', None, False),
         ('sticker-packs', ["anotherim.store.ui.open('sticker-packs', { acc: 'ann@another.im' })"], '520px', '80%', False),
         ('calls', ["anotherim.store.ui.open('calls', { acc: 'ann@another.im' })"], '480px', '80%', False),
         ('profile-edit', ["anotherim.store.ui.open('profile-edit', { acc: 'ann@another.im' })"], '520px', None, False),
@@ -7116,6 +7129,10 @@ def account_screens(theme):
             # One page, no tabs.
             ('one page, no tabs', f"{SI}.querySelectorAll('.tab').length === 0"),
             ('the connection, the server, the XEP checklist, upload, push, contacts, our caps and the features, in that order', f"[...{SI}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'connection,server,xeps,upload,push,contacts,caps,features' && {SI}.querySelectorAll('.xep').length > 10"),
+            # A dialog as New chat is (the owner, 2026-12-14): flat sections under grey headings, label/value rows, the footer's Refresh, Copy and Close.
+            ('flat sections under grey headings, label and value rows, Refresh, Copy and Close at the foot', f"(() => {{ const h = {SI}.querySelector('.flat > .card > header h3'); const dim = getComputedStyle({SI}.querySelector('.row .value')).color; return !!h && getComputedStyle(h).color === dim && {SI}.querySelectorAll('.row.info .value').length > 10 && [...{SI}.querySelectorAll('.foot button')].map((x) => x.textContent.trim()).join() === 'Refresh,Copy,Close'; }})()"),
+            f"{SI}.querySelector('.foot .close').click()", '',
+            ('Close closes it', f"!{OVERLAYS}.querySelector('aim-server-info')"),
         ], '', None, theme),
         (f'connection info xeps {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
@@ -10185,7 +10202,7 @@ SCREENS += contact_info_screens('night') + contact_info_screens('day')
 # is encrypted with OMEMO; on is `modern`, off `auto`. Desktop and phone,
 # Night and Day.
 MODERN_ROOM = f"{sheet('aim-muc-details')}.querySelector('.encryption .switch.modern-only')"
-# The owner, 2026-12-14: in the contact's OMEMO keys window, the toggle row "Trust new devices automatically" is.
+# The owner, 2026-12-14: in the contact's OMEMO keys window, the toggle row "Blind trust new devices automatically" is.
 MODERN_CI = f"{sheet('aim-encryption-info')}.querySelector('.modern-only-card .row.toggle .switch.modern-only')"
 
 

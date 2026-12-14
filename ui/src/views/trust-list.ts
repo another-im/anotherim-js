@@ -231,7 +231,7 @@ export function byActivity(rows: readonly OmemoDevice[]): OmemoDevice[] {
  * The interface other pages use: `.store`, `.acc` and `.jid` name the
  * subject; `own` says the subject is the account itself, and then this
  * device is left out of the list and shown on its own above it, with the
- * account's "Trust new devices automatically" switch, as the account page
+ * account's "Blind trust new devices automatically" switch, as the account page
  * has them.
  */
 @customElement('aim-trust-list')
@@ -340,7 +340,6 @@ export class AimTrustList extends LitElement {
 
             .device aim-fingerprint {
                 grid-area: key;
-                --fingerprint-size: var(--font-size-small);
             }
 
             /* In the fingerprint's place while the key has not arrived. */
@@ -418,7 +417,7 @@ export class AimTrustList extends LitElement {
             .this-device-name .mark {
                 font-size: var(--font-size-small);
                 font-weight: 600;
-                color: var(--accent-deep);
+                color: var(--accent);
             }
 
             .this-device-name .id,
@@ -967,8 +966,8 @@ export class AimTrustList extends LitElement {
             </h3>
             ${this.ownControls
                 ? toggleRow({
-                      title: t('Trust new devices automatically'),
-                      subtitle: t('Applies to this account. New keys are trusted until you decide otherwise.'),
+                      title: t('Blind trust new devices automatically'),
+                      subtitle: t('Otherwise new devices of your contacts may miss your encrypted messages.'),
                       checked: d.blindTrust,
                       cls: 'blind-trust',
                       onChange: (on) => d.setBlindTrust(on),

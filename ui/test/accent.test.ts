@@ -301,7 +301,7 @@ describe('Auto, from the chat background', () => {
         const auto = accent.autoAccent() as string;
         expect(toHsl(auto)[0]).toBeGreaterThan(120);
         expect(toHsl(auto)[0]).toBeLessThan(170);
-        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(auto, 'night').accent);
+        expect(html.style.getPropertyValue('--accent-fill')).toBe(readableAccent(auto, 'night').accent);
         expect(sampler).toHaveBeenCalledTimes(1);
         const kept = localStorage.getItem('anotherim.accent.auto') as string;
         expect(kept.endsWith(` ${auto}`)).toBe(true);
@@ -313,7 +313,7 @@ describe('Auto, from the chat background', () => {
         html.removeAttribute('style');
         again.theme.applyTheme();
         again.accent.startAccent();
-        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(auto, 'night').accent);
+        expect(html.style.getPropertyValue('--accent-fill')).toBe(readableAccent(auto, 'night').accent);
         expect(sampler2).not.toHaveBeenCalled();
 
         // The picture forgotten: the theme default again.

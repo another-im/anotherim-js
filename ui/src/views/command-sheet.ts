@@ -50,7 +50,7 @@ export class AimCommandSheet extends LitElement {
             }
 
             .note--warn {
-                color: var(--accent-deep);
+                color: var(--accent);
             }
 
             .busy {

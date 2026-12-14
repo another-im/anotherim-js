@@ -290,7 +290,7 @@ describe('OMEMO keys on our own account (where My OMEMO keys was)', () => {
 });
 
 // The owner, 2026-12-14: the chat's "Only devices with modern encryption" is in the contact's OMEMO keys
-// window, the same toggle row as "Trust new devices automatically".
+// window, the same toggle row as "Blind trust new devices automatically".
 describe('<aim-encryption-info> modern-only switch', () => {
     it('is the toggle row over their keys while the chat is encrypted, and sets modern then auto', async () => {
         const { transport, store, el, q, done } = await opened();

@@ -26,7 +26,7 @@ const SIZES: Record<string, { width?: string; height?: string }> = {
     calls: { width: '480px', height: '80%' },
     media: { height: '70%' },
     disco: { width: '640px' },
-    'server-info': { width: '720px' },
+    'server-info': { width: '480px', height: '600px' },
     'verify-keys': { width: '440px' },
     'mtproto-key': { width: '380px' },
     'media-browser': { width: '680px' },

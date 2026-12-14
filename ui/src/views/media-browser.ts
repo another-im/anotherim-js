@@ -214,7 +214,7 @@ export class AimMediaBrowser extends LitElement {
             }
 
             .row .l1 a {
-                color: var(--accent-deep);
+                color: var(--accent);
                 text-decoration: none;
             }
 
@@ -247,7 +247,7 @@ export class AimMediaBrowser extends LitElement {
             .link-button {
                 padding: 4px 8px;
                 border-radius: var(--radius-control);
-                color: var(--accent-deep);
+                color: var(--accent);
                 font-size: var(--font-size-small);
             }
 

@@ -174,6 +174,22 @@ export function readableAccent(hex: string, _theme: Theme): { accent: string; on
     return { accent, onAccent: ON_LIGHT };
 }
 
+/** Where the accent is words (links, inline actions, the accent text): each theme's surface, field and incoming bubbles. */
+export const TEXT_GROUNDS: Record<Theme, string[]> = {
+    night: ['#121212', '#1b1b1b', '#272727', '#2c2c2c'],
+    day: ['#ffffff', '#f6f6f6', '#f0f0f0', '#e9e9e9', '#f4f7fb'],
+};
+
+/**
+ * The accent as words in Day: the fill, deepened a shade at a time until
+ * it reads 4.5:1 on every ground words in the accent sit on there.
+ */
+function dayInk(fill: string): string {
+    let x = fill;
+    for (let i = 0; i < 100 && TEXT_GROUNDS.day.some((g) => contrast(x, g) < TEXT_CONTRAST); i++) x = shade(x, -0.01);
+    return x;
+}
+
 /**
  * The accent as words and icons on Night's grounds: the fill, lifted a
  * shade at a time until it stands 4.5:1 off the incoming bubble (a link
@@ -181,7 +197,7 @@ export function readableAccent(hex: string, _theme: Theme): { accent: string; on
  */
 function nightInk(fill: string): string {
     const ok = (c: string) =>
-        contrast(c, NIGHT_BUBBLE_IN) >= TEXT_CONTRAST && GROUNDS.night.every((g) => contrast(c, g) >= UI_CONTRAST && contrast(c, mix(c, g, WASH)) >= UI_CONTRAST);
+        TEXT_GROUNDS.night.every((g) => contrast(c, g) >= TEXT_CONTRAST) && GROUNDS.night.every((g) => contrast(c, mix(c, g, WASH)) >= UI_CONTRAST);
     let x = fill;
     for (let i = 0; i < 100 && !ok(x); i++) x = shade(x, 0.01);
     return x;
@@ -247,11 +263,14 @@ export function strongAccent(theme: Theme, accent: string, start: string, bubble
  */
 export function accentTokens(theme: Theme, hex: string): Record<string, string> {
     const { accent, onAccent } = readableAccent(hex, theme);
-    const accent2 = shade(accent, 0.12);
     const deep = shade(accent, -0.12);
-    // The accent as words and icons: in Night lifted off the dark grounds
-    // (nightInk), the fill under the white words kept deep.
-    const ink = theme === 'night' ? nightInk(accent) : accent;
+    // The accent as words and icons: lifted off Night's dark grounds
+    // (nightInk), deepened for Day's grey ones (dayInk), 4.5:1 wherever words
+    // in it sit; the fill under the white words kept as it is. Text in the
+    // accent is --accent, never the fill or its deep shade (the owner, 2026-12-14).
+    const ink = theme === 'night' ? nightInk(accent) : dayInk(accent);
+    // The lighter shade (the quote bar in Night, a hover): from the words' colour in Night, off its dark grounds.
+    const accent2 = shade(theme === 'night' ? ink : accent, 0.12);
     const family = {
         '--accent': ink,
         '--accent2': accent2,
