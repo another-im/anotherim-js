@@ -38,6 +38,7 @@ import { isEncryptedChannel } from '../protocol/mux.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { isPm } from '../state/muc-pm.js';
 import { selectedText } from './text-selection.js';
+import { touchWords } from './pointer-words.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -316,7 +317,8 @@ export function linkToCopy(m: Message, at?: string): string {
  * text or image, each group shown only when it applies:
  *
  * - Reply, Reply in thread or Open thread (threads.ts, 110), Forward…,
- *   Edit, the copies, Pin… (pinned-bar.ts, 160), Select (170);
+ *   Edit, Select text (a touch screen's) and the copies, Pin… (pinned-bar.ts,
+ *   160), Select (170);
  * - the file's Save…, Share, Download and Copy URL (400);
  * - Edit history, Delete from cache, View XML (900);
  * - Delete… for our own, Delete locally for the rest (local-delete.ts, 950);
@@ -381,6 +383,26 @@ export function menuFiles(m: Message, scope: MenuScope = {}): Array<[Attachment,
 }
 
 /**
+ * "Select text" on a touch screen: the words in a sheet of their own
+ * (sheets/message-text.ts), picked whole for the platform's handles, since
+ * a finger's long press on the bubble opens this menu and picks nothing.
+ * With a mouse the bubble's words are picked in place, and a right click
+ * on them has "Copy selection" (#231), so there it is not offered.
+ */
+function selectTextItem(store: Store, m: Message): MenuItem | false {
+    const body = messageBody(m);
+    return (
+        !m.sticker &&
+        !!body &&
+        touchWords() && {
+            label: t('Select text'),
+            icon: 'contentCopy',
+            run: () => store.ui.open('message-text', { text: body }),
+        }
+    );
+}
+
+/**
  * "Copy text" for the words, "Copy image" for the picture: a picture
  * with no caption has no "Copy text", whose words would be its file name.
  * Any other row without words (a file, a sticker) keeps a plain "Copy" of
@@ -401,6 +423,8 @@ function copyItems(store: Store, m: Message, at: string | undefined, scope: Menu
     return [
         // Words picked out: their one Copy; the whole message is the menu's with nothing picked.
         !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
+        // Part of the words, on a phone: Select text, then the whole of them.
+        !picked && selectTextItem(store, m),
         !picked &&
             (words || !pictured) && {
                 label: words ? t('Copy text') : t('Copy'),
@@ -433,18 +457,8 @@ contribute('message', 120, ({ acc, chat, message: m, link: at, file, text, threa
 contribute('message', 170, ({ message: m, thread }, store) => {
     // Picking is the timeline's: its bar acts on the timeline's rows.
     if (m.retracted || messageCall(m) || thread) return [];
+    // Select text is the copies' (`copyItems`), in the first menu as in this one.
     return [
-        // The words in a block of their own for the selection handles: a
-        // finger cannot pick them in the bubble, whose long press opens
-        // this menu (sheets/message-text.ts). Offered only once the message
-        // is picked with Select, so the two never stand side by side.
-        !m.sticker &&
-            !!messageBody(m) &&
-            selection(store).has(keyOf(m)) && {
-                label: t('Select text'),
-                icon: 'contentCopy',
-                run: () => store.ui.open('message-text', { text: messageBody(m) }),
-            },
         !selection(store).has(keyOf(m)) && {
             label: t('Select'),
             icon: 'check',
@@ -563,7 +577,7 @@ export async function confirmResendPlain(store: Store, acc: string, chat: string
 /*
  * The menu of our own message that did not go out, with no
  * reactions over it: Retry (and Send without encryption… where the
- * encryption refused it); Edit, Copy text; View XML; Delete, at once and on
+ * encryption refused it); Edit, Select text (a touch screen's), Copy text; View XML; Delete, at once and on
  * this device alone, since the message never left it.
  */
 contribute('failed-message', 100, ({ acc, chat, message: m }, store) => [
@@ -578,9 +592,11 @@ contribute('failed-message', 100, ({ acc, chat, message: m }, store) => [
 contribute('failed-message', 200, ({ acc, chat, message: m }, store) => {
     const edit = editItem(store, acc, chat, m);
     const words = !!messageBody(m);
+    const select = selectTextItem(store, m);
     return [
         edit && { ...edit, separator: true },
-        words && { label: t('Copy text'), icon: 'contentCopy', separator: !edit, run: () => void store.ui.copy(copyText(m)) },
+        select && { ...select, separator: !edit },
+        words && { label: t('Copy text'), icon: 'contentCopy', separator: !edit && !select, run: () => void store.ui.copy(copyText(m)) },
     ];
 });
 

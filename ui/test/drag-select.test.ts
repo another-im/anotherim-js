@@ -564,8 +564,8 @@ describe('in the chat page', () => {
         expect(dispatchShortcut(esc, store)).toBe(true);
         expect(selection(store).count).toBe(0);
 
-        // A finger's long press: the message's menu at once, with its reactions and Select; nothing picked, so no
-        // Select text yet (it is offered once the message is picked, the user, 2026-10-31).
+        // A finger's long press: the message's menu at once, with its reactions and Select; nothing picked. (Its
+        // Select text is a touch screen's, message-text.test.ts; this one has a mouse.)
         const press = new CustomEvent('message-press', {
             detail: { key: keyOf(rows[1]!.message), x: 30, y: yOf(1), pointerId: 7 },
             bubbles: true,
