@@ -5,7 +5,8 @@ import { localGet, localSet } from './local.js';
  * by default, the bundled Fira Sans (theme.css `--font`); on, the system's
  * own face everywhere, the list header's name included. One attribute on
  * <html>, `data-font="system"`, which theme.css turns into the old system
- * chain for `--font` and `--font-narrow`. Kept in this browser, as the
+ * chains for `--font`, `--font-narrow` and `--font-mono` (the bundled Fira
+ * Mono otherwise). Kept in this browser, as the
  * theme, the scale and the visual effects are.
  */
 export const SYSTEM_FONT_KEY = 'anotherim.system-font';

@@ -72,13 +72,25 @@ describe('the interface face', () => {
         expect(families('--font-narrow')).toEqual(['Fira Sans Condensed', 'Roboto Condensed', 'Ubuntu Condensed', 'Arial Narrow', 'var(--font)']);
     });
 
-    it('bundles Fira Sans (400-700) and Fira Sans Condensed (400-600), each in Latin, Latin Extended and Cyrillic subsets, then the workspace symbols; nothing preloads a font', () => {
+    it("draws code, the XML console, fingerprints and logs in the bundled Fira Mono (the owner, 2026-12-15), the system's monospace chain behind it", () => {
+        const mono = families('--font-mono');
+        expect(mono).toEqual(['Fira Mono', 'ui-monospace', 'Cascadia Code', 'Source Code Pro', 'Menlo', 'monospace']);
+    });
+
+    it('Prefer system fonts gives the monospace text the system chain alone, as before Fira Mono', () => {
+        const rule = theme.match(/:root\[data-font='system'\]\s*{([^}]*)}/)?.[1] ?? '';
+        const sys = rule.match(/--font-mono:\s*([^;]+);/)?.[1].split(',').map((n) => n.trim().replace(/^"(.*)"$/, '$1')) ?? [];
+        expect(sys).toEqual(families('--font-mono').slice(1));
+    });
+
+    it('bundles Fira Sans (400-700), Fira Sans Condensed (400-600) and Fira Mono (400, 500, 700), each in Latin, Latin Extended and Cyrillic subsets, then the workspace symbols; nothing preloads a font', () => {
         const css = readdirSync(join(src, 'styles')).map((f) => readFileSync(join(src, 'styles', f), 'utf8'));
         const faces = css.flatMap((t) => [...t.matchAll(/@font-face\s*{[^}]*}/g)].map((m) => m[0]));
         const fam = (f: string) => /font-family:\s*'([^']+)'/.exec(f)?.[1];
         const fira = (name: string) => faces.filter((f) => fam(f) === name).map((f) => /font-weight:\s*(\d+)/.exec(f)?.[1]);
         expect(fira('Fira Sans')).toEqual(['400', '400', '400', '500', '500', '500', '600', '600', '600', '700', '700', '700']);
         expect(fira('Fira Sans Condensed')).toEqual(['400', '400', '400', '500', '500', '500', '600', '600', '600']);
+        expect(fira('Fira Mono')).toEqual(['400', '400', '400', '500', '500', '500', '700', '700', '700']);
         expect(faces.filter((f) => fam(f) === 'Workspace Symbols')).toHaveLength(3);
         // Every cut is a subset the engine fetches only for the text that needs it, and is shipped.
         for (const f of faces.filter((x) => fam(x)?.startsWith('Fira'))) {

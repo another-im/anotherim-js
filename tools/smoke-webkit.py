@@ -13809,6 +13809,33 @@ if GTK_FACE:
 else:
     print(' --   system font: no face installed besides the default sans to tell apart; skipped')
 
+def inked_like(family_js, face):
+    """JS: a line set in the family list `family_js` evaluates to leaves the
+    same pixels as the same line in `face`. Widths cannot tell Fira Mono from
+    DejaVu Sans Mono (0.600 em against 0.602 em, the same once rounded), so
+    the glyphs' ink is compared on a canvas."""
+    return ("(() => { const ink = (ff) => { const c = document.createElement('canvas'); c.width = 600; c.height = 40; "
+            "const g = c.getContext('2d'); g.font = `24px ${ff}`; g.fillText('Hamburgefonstiv 0123456789 {}', 2, 30); "
+            "return Array.from(g.getImageData(0, 0, 600, 40).data).join(); }; "
+            f"return ink({family_js}) === ink({json.dumps(json.dumps(face))}); }})()")
+
+
+# Code, the XML console, fingerprints and logs in the bundled Fira Mono (the
+# owner, 2026-12-15), the system's monospace chain behind it; Prefer system
+# fonts (data-font="system" on <html>) gives them that chain alone.
+MONO_SPAN = f"{MARKUP_ROW}.shadowRoot.querySelector('.s-mono:not(.marker)')"
+SCREENS.append(('mono font', 1100, 720, [
+    OPEN_PAVEL,
+    "document.fonts.load('16px \"Fira Mono\"')",
+    ('code in a message: Fira Mono first, then the system monospace chain',
+     f"/^\"?Fira Mono\"?, ui-monospace, \"?Cascadia Code\"?,/.test(getComputedStyle({MONO_SPAN}).fontFamily)"),
+    ('and drawn in Fira Mono', inked_like(f'getComputedStyle({MONO_SPAN}).fontFamily', 'Fira Mono')),
+    "document.documentElement.dataset.font = 'system'",
+    ('Prefer system fonts: the system monospace chain alone, not Fira Mono',
+     f"/^ui-monospace, \"?Cascadia Code\"?,/.test(getComputedStyle({MONO_SPAN}).fontFamily) && !{inked_like(f'getComputedStyle({MONO_SPAN}).fontFamily', 'Fira Mono')}"),
+    "delete document.documentElement.dataset.font",
+]))
+
 
 # A room's people beside the chat, and a window too narrow for them: with no
 # room for 380px of chat beside the column, the column steps out of the way

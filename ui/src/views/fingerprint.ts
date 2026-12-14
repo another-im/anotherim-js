@@ -134,6 +134,11 @@ export class AimFingerprint extends LitElement {
     }
 
     override updated() {
+        // A group is a grid item, so it can be watched too: its width moves
+        // when the face does (Fira Mono loading after the fallback, or
+        // Prefer system fonts switched), and the columns follow it.
+        const span = this.renderRoot.querySelector<HTMLElement>('.groups span');
+        if (span) this.#resize?.observe(span);
         this.#layout();
     }
 
