@@ -178,3 +178,30 @@ describe('<aim-avatar>', () => {
         el.remove();
     });
 });
+
+describe('Avatars with "Show profile styles" off', () => {
+    it("draws no one's picture but our own and asks for none; on again, they are asked for afresh", async () => {
+        const { transport, avatars } = await setup();
+        let redraws = 0;
+        avatars.subscribe(() => redraws++);
+        avatars.src('a@x', 'b@x');
+        transport.event('avatar', 'Update', { acc: 'a@x', jid: 'b@x', hash: 'hb' });
+        transport.answer('avatar', 'data', PNG);
+        await flush();
+        expect(avatars.src('a@x', 'b@x')).not.toBe('');
+        const before = redraws;
+        avatars.setDecor(false);
+        expect(redraws).toBe(before + 1);
+        expect(avatars.src('a@x', 'b@x')).toBe('');
+        expect(avatars.src('a@x', 'c@x')).toBe('');
+        expect(avatars.src('a@x', 'room@conf.x/nick')).toBe('');
+        // Our own is kept.
+        avatars.src('A@x', 'a@x');
+        const marked = transport.calls('avatar', 'visible').map((c) => (c[0] as { jid: string }).jid);
+        expect(marked).toEqual(['b@x', 'a@x']);
+        avatars.setDecor(true);
+        avatars.src('a@x', 'c@x');
+        avatars.src('a@x', 'b@x');
+        expect(transport.calls('avatar', 'visible').map((c) => (c[0] as { jid: string }).jid)).toEqual(['b@x', 'a@x', 'c@x', 'b@x']);
+    });
+});

@@ -240,7 +240,6 @@
   "Automatically open threads on reply": "Автоматически открывать тред при ответах",
   "Available": "В сети",
   "Avatars": "Аватары",
-  "Avatars beside messages": "Аватары рядом с сообщениями",
   "Avatars in forwarded messages": "Аватары в пересланных",
   "The original author's picture before their name": "Картинка автора перед его именем",
   "Away": "Отошёл",
@@ -3788,5 +3787,7 @@
   "Opens an app": "Открывает приложение",
   "Open app": "Открыть приложение",
   "Automatic trust": "Автоматическое доверие",
-  "Verified contacts trust your new devices, and you theirs": "Проверенные контакты доверяют вашим новым устройствам, а вы — их"
+  "Verified contacts trust your new devices, and you theirs": "Проверенные контакты доверяют вашим новым устройствам, а вы — их",
+  "Show profile styles": "Отображать оформление профилей",
+  "Others' pictures, covers and moods; off, none is fetched": "Фото, обложки и настроения других; если выключено, ничего не загружается"
 }

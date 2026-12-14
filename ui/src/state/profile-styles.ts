@@ -4,6 +4,7 @@ import { roomOf } from '../protocol/model.js';
 import { MAX_PIXELS, imageSizeOf } from '../protocol/thumbs.js';
 import { sniff } from './avatars.js';
 import { Observable } from './observable.js';
+import { PROFILE_STYLES, showsDecorOf } from './preferences.js';
 import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
 import type { Store } from './store.js';
 
@@ -163,6 +164,9 @@ export class ProfileStyles extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        store.settings?.subscribe((k) => {
+            if (k === PROFILE_STYLES) this.changed();
+        });
         store.backend.on('shared', 'Update', (args) => {
             const a = args as { acc?: string; jid?: string; key?: string; item?: SharedItem; deleted?: boolean };
             if (!a.acc || !a.jid || a.key !== PROFILE_STYLE_KEY) return;
@@ -188,6 +192,8 @@ export class ProfileStyles extends Observable {
     look(acc: string, jid: string): ProfileLook | null {
         if (!acc || !jid) return null;
         const bare = roomOf(jid);
+        // "Show profile styles" off: no one's style but our own, and none asked for.
+        if (!showsDecorOf(this.#store.settings, acc, bare)) return null;
         const k = key(acc, bare);
         if (!this.#asked.has(k)) {
             this.#asked.add(k);
@@ -198,6 +204,7 @@ export class ProfileStyles extends Observable {
 
     /** The wallpaper of `jid` as a URL, '' while there is none; marks the JID shown. */
     wallpaper(acc: string, jid: string): string {
+        if (!showsDecorOf(this.#store.settings, acc, jid)) return '';
         const look = this.look(acc, jid);
         sharedMarks(this.#store).show(acc, jid, 'profile-style');
         if (!look?.wallpaper || this.#refused.has(look.wallpaper)) return '';

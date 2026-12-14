@@ -22,7 +22,8 @@ import {
     PRESERVE_HISTORY,
     preservesHistory,
     MESSAGES_FROM_STRANGERS,
-    CHAT_AVATARS,
+    PROFILE_STYLES,
+    showsProfileStyles,
     FORWARD_AVATARS,
     CONTACT_TIME_IN_CHAT,
     DIALOG_MODE,
@@ -1062,11 +1063,11 @@ export class AimPreferences extends LitElement {
                     const chat = this.#chatLookRows(p);
                     const beh = this.#behaviourRows(p);
                     return [
-                        searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${p.get(CHAT_AVATARS) !== '0'}></aim-chat-preview>`,
+                        searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
                         this.#part('palette', t('Interface')),
                         card({ title: t('Appearance'), cls: 'appearance', bare: true }, [l[0], l[1], l[3], l[2], l[4], systemPage ? nothing : l[5]]),
                         this.#part('chatBubble', t('Chats')),
-                        card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [chat[0], beh[2], chat[9], chat[2], chat[3]]),
+                        card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [beh[2], chat[9], chat[2], chat[3]]),
                         card({ title: t('Messages'), mark: onDevice(), cls: 'chats behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), chat[5], chat[6], chat[7]]),
                         this.#seeAlso([{ label: t('Sticker auto-download'), section: 'storage', row: '.autofetch-stickers', where: t('Data and storage') }]),
                         this.#fold('look', tc('settings', 'Advanced'), 'tune', 'adv-look', [
@@ -1732,12 +1733,8 @@ export class AimPreferences extends LitElement {
     /** How the chats look on Appearance: the pictures, their marks, the text's formatting, the stickers, and where the dialogs open. */
     #chatLookRows(p: Preferences): unknown[] {
         return [
-            toggleRow({
-                title: t('Avatars beside messages'),
-                checked: p.get(CHAT_AVATARS) !== '0',
-                cls: 'chat-avatars',
-                onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
-            }),
+            // Was "Avatars beside messages": the pictures now go with Privacy's "Show profile styles" (#profileStylesRow).
+            nothing,
             // A switch each for the dots and the network badges: the badge
             // sits at the picture's top left, the dot at its bottom right.
             toggleRow({
@@ -2378,6 +2375,22 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /**
+     * "Show profile styles" (`profile_styles`, on by default): off, other
+     * people's pictures, covers, profile styles, moods and the like are
+     * neither fetched nor shown, initials instead; libtacky stops asking the
+     * server for them. Our own stay as they are.
+     */
+    #profileStylesRow() {
+        return toggleRow({
+            title: t('Show profile styles'),
+            subtitle: t("Others' pictures, covers and moods; off, none is fetched"),
+            checked: showsProfileStyles(this.store.settings),
+            cls: 'profile-styles',
+            onChange: (on) => this.store.settings.set(PROFILE_STYLES, on ? '1' : '0'),
+        });
+    }
+
     #linkPreviewsRow() {
         return toggleRow({
             title: t('Link previews'),
@@ -2835,7 +2848,7 @@ export class AimPreferences extends LitElement {
     }
 
     #sitesCard() {
-        return card({ title: t('What sites and servers see'), mark: onDevice(), cls: 'privacy sites' }, [this.#linkPreviewsRow(), this.#relayOnlyRow()]);
+        return card({ title: t('What sites and servers see'), mark: onDevice(), cls: 'privacy sites' }, [this.#linkPreviewsRow(), this.#relayOnlyRow(), this.#profileStylesRow()]);
     }
 
     /**

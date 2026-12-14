@@ -29,7 +29,7 @@ import { shellStatus } from './android-shell.js';
 import { Avatars, takeKeptAvatars, type KeptAvatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
-import { directFallback, FILE_DIRECT_FALLBACK, FILE_TRANSFER_P2P, preservesHistory, USE_THREADS } from './preferences.js';
+import { directFallback, FILE_DIRECT_FALLBACK, FILE_TRANSFER_P2P, PROFILE_STYLES, preservesHistory, USE_THREADS } from './preferences.js';
 import { modules } from '../build-config.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
@@ -379,6 +379,10 @@ export class Store {
         this.avatars = new Avatars(backend, this.api);
         this.colors = new Colors(this.api);
         this.settings = new Settings(backend, this.api);
+        // "Show profile styles" off: others' pictures are not asked for, initials instead (Avatars.setDecor).
+        this.settings.subscribe((k, v) => {
+            if (k === PROFILE_STYLES) this.avatars.setDecor(v !== '0');
+        });
         this.backend = backend;
         this.#attachments = new Attachments(this.api, (url, t) => {
             this.#patch({ transfers: { ...this.#state.transfers, [url]: t } });

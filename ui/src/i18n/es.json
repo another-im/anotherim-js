@@ -237,7 +237,6 @@
   "Automatically open threads on reply": "Abrir hilos automáticamente al responder",
   "Available": "Disponible",
   "Avatars": "Avatares",
-  "Avatars beside messages": "Avatares junto a los mensajes",
   "Avatars in forwarded messages": "Avatares en reenviados",
   "The original author's picture before their name": "La imagen del autor antes de su nombre",
   "Away": "Ausente",
@@ -3668,5 +3667,7 @@
   "Opens an app": "Abre una aplicación",
   "Open app": "Abrir aplicación",
   "Automatic trust": "Confianza automática",
-  "Verified contacts trust your new devices, and you theirs": "Tus contactos verificados confían en tus nuevos dispositivos, y tú en los suyos"
+  "Verified contacts trust your new devices, and you theirs": "Tus contactos verificados confían en tus nuevos dispositivos, y tú en los suyos",
+  "Show profile styles": "Mostrar el estilo de los perfiles",
+  "Others' pictures, covers and moods; off, none is fetched": "Fotos, portadas y estados de ánimo de otros; desactivado, no se descarga nada"
 }

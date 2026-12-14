@@ -452,7 +452,7 @@ describe('the settings search', () => {
             // Behaviour, once Chats, is part of Appearance and chats: its every row, the folded ones too.
             await search(el, 'chats');
             expect(shown(root).pages).toContain('Appearance and chats');
-            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message', 'Avatars beside messages']));
+            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message', 'Use multi window interface']));
             await search(el, 'behaviour');
             expect(shown(root).pages).toEqual(['Appearance and chats']);
             expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message']));

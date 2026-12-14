@@ -102,7 +102,7 @@ import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { below, menuItems, type MenuScope } from './menus.js';
-import { feedContext, messageRow } from './message-feed.js';
+import { feedContext, messageRow, openPerson } from './message-feed.js';
 import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
@@ -140,7 +140,7 @@ import './voice-request.js';
 import './room-call-bar.js';
 import { voiceRequests } from '../state/voice-requests.js';
 import './message-row.js';
-import { openMessageHistory, type ThreadFooter } from './message-row.js';
+import { openMessageHistory, type OpenWho, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import { threadComposer } from './thread-pane.js';
 import { modules } from '../build-config.js';
@@ -160,7 +160,7 @@ import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, FORWARD_AVATARS, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
+import { ENTER_MODE, FORWARD_AVATARS, LINK_PREVIEWS, PROFILE_STYLES, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
 import { MEDIA_TAB_KEY, type AimMediaSheet, type MediaTab } from './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
@@ -2233,10 +2233,10 @@ export class AimChatView extends LitElement {
             this.#onEnabled(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === FORWARD_AVATARS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
+                if (key === PROFILE_STYLES || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === FORWARD_AVATARS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
             }),
         ];
-        void store.settings.read('chat_avatars').catch(() => '');
+        void store.settings.read(PROFILE_STYLES).catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
         void store.settings.read(FORWARD_AVATARS).catch(() => '');
@@ -3796,7 +3796,8 @@ export class AimChatView extends LitElement {
         const { ownName } = feed;
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
-        const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
+        // The gutter's faces are always drawn: with "Show profile styles" off they are initials (Avatars.setDecor).
+        const avatars = !!store;
         // The stickers in view, for a reply to one to say so.
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
         // What a reply answers, where this page holds it: its quote reads a file from the row.
@@ -4601,12 +4602,12 @@ export class AimChatView extends LitElement {
         passive: true,
     };
 
-    /** A room-mate's picture, tapped: their card, in a room only (a 1:1's pictures do nothing). */
-    #onOpenOccupant = (e: CustomEvent<{ nick: string; occupantId: string }>) => {
+    /** A name or a picture tapped: a room-mate's card, a quoted contact's profile, ours (`openPerson`). */
+    #onOpenOccupant = (e: CustomEvent<OpenWho>) => {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat?.groupchat || !e.detail.nick) return;
-        store.ui.open('contact-info', { acc: this.acc, room: chat.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
+        if (!store || !chat) return;
+        openPerson(store, this.acc, chat, e.detail);
     };
 
     /**
