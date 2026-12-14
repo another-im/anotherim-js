@@ -70,7 +70,7 @@ def native():
          'license': 'MIT OR NCSA', 'url': 'https://emscripten.org/', 'note': 'the web app only'},
         {'name': 'FFmpeg decoders', 'version': '7.1', 'license': 'LGPL-2.1-or-later', 'url': 'https://ffmpeg.org/',
          'note': 'the AppImage only, with WebKitGTK, GTK, GStreamer and the other system libraries it carries, each under its own licence'},
-        {'name': 'Fira Sans Condensed', 'version': '', 'license': 'OFL-1.1', 'url': 'https://github.com/mozilla/Fira'},
+        {'name': 'Fira Sans and Fira Sans Condensed (Latin, Latin Extended and Cyrillic subsets)', 'version': '', 'license': 'OFL-1.1', 'url': 'https://github.com/mozilla/Fira'},
         {'name': 'Noto Sans Symbols, Symbols 2 and Math (subsets)', 'version': '', 'license': 'OFL-1.1', 'url': 'https://github.com/notofonts/symbols'},
         {'name': 'Lucide icons', 'version': re.search(r'lucide-static (\S+)', (ROOT / 'ui/public/licenses/lucide.txt').read_text()).group(1).rstrip(','),
          'license': 'ISC', 'url': 'https://lucide.dev/', 'text': 'lucide.txt', 'note': 'some from Feather, MIT'},

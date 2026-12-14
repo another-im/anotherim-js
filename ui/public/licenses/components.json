@@ -80,7 +80,7 @@
    "kind": "native"
   },
   {
-   "name": "Fira Sans Condensed",
+   "name": "Fira Sans and Fira Sans Condensed (Latin, Latin Extended and Cyrillic subsets)",
    "version": "",
    "license": "OFL-1.1",
    "url": "https://github.com/mozilla/Fira",

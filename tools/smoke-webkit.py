@@ -11582,8 +11582,9 @@ TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h
 # tools (narrow, Search leaves the bar for the details menu and then the
 # picture goes); a voice note and a logged call inside their bubbles; and
 # the composer's field wide enough for its placeholder's first words.
+# "Pavel" is some 36px in Fira Sans (the interface's face since 2026-12-14): 30px at least, not crushed.
 HEADER_NAME_SHOWN = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; const h = {CHAT}.querySelector('header'); const n = h.querySelector('.who .name').getBoundingClientRect(); const w = h.querySelector('.who').getBoundingClientRect(); "
-                     "return n.width / z >= 40 && w.width / z >= 60 && w.right <= h.querySelector('.tools').getBoundingClientRect().left + 0.5; })()")
+                     "return n.width / z >= 30 && w.width / z >= 60 && w.right <= h.querySelector('.tools').getBoundingClientRect().left + 0.5; })()")
 # Search leaves the bar only for a phone at 125 % or more; it is in the
 # details menu then (chat-actions.ts, "Search this chat").
 SEARCH_REACHABLE = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; const s = {CHAT}.querySelector('header .tool.search'); "
@@ -13733,15 +13734,18 @@ def drawn_like(family_js, face):
 
 
 if GTK_FACE:
+    # Since 2026-12-14 the bundled Fira Sans leads the list (the owner); the
+    # system's own chain behind it still reaches GTK's face.
     SCREENS.append(('system font', 1100, 720, [
         _set_gtk_font,
         OPEN_PAVEL,
-        ('a message, a chat list row and the top bar name -webkit-system-font first, then system-ui',
-         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^-webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
-        (f"a message is drawn in GTK's face ({GTK_FACE}), not in the default sans ({DEFAULT_SANS})",
-         f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', DEFAULT_SANS)}"),
-        ("so is a chat list row's name", drawn_like(f"getComputedStyle({LIST_NAME}).fontFamily", GTK_FACE)),
-        ("so is the top bar's name", drawn_like(f"getComputedStyle({TOP_NAME}).fontFamily", GTK_FACE)),
+        "document.fonts.load('16px \"Fira Sans\"')",
+        ('a message, a chat list row and the top bar name: Fira Sans first, then -webkit-system-font, then system-ui',
+         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^\"?Fira Sans\"?, -webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
+        (f"a message, a row's name and the top bar's name are drawn in Fira Sans, not in GTK's face ({GTK_FACE})",
+         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)})"),
+        (f"behind Fira Sans the chain is GTK's face ({GTK_FACE}), not the default sans ({DEFAULT_SANS})",
+         f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', DEFAULT_SANS)}"),
         _restore_gtk_font,
     ]))
 else:

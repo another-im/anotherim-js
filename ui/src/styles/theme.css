@@ -450,8 +450,12 @@ html[data-theme="day"] {
     --z-menu: 30;
     --z-dialog: 40;
 
-    /* The system's own face on every platform. One list, each engine stopping at the
-       first name it has:
+    /* Fira Sans, shipped with the app (styles/app.css, public/fonts/), the
+       interface's face on every platform since the owner's 2026-12-14
+       ruling (the design's face, the header, the tabs and the list one
+       family); before 2026-12-14 the system's own. Behind it, while it
+       loads (and for a script it has no cut for), the system's own face, one
+       list, each engine stopping at the first name it has:
        - WebKitGTK (the Linux desktop app): -webkit-system-font, the GTK
          font (gtk-font-name, from the desktop's XSETTINGS or settings
          portal: Ubuntu on Ubuntu, Cantarell or Adwaita Sans on GNOME, Noto
@@ -469,12 +473,12 @@ html[data-theme="day"] {
        Behind them the Linux faces by name for a browser that maps system-ui
        elsewhere, then the generic family and the colour emoji fonts. */
     --font:
-        -webkit-system-font, "Segoe UI Variable Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Fira Sans", -webkit-system-font, "Segoe UI Variable Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
         Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji",
         "Segoe UI Emoji", "Noto Color Emoji";
     /* The condensed face, shipped with the app (styles/app.css,
        public/fonts/), for a long name in a narrow bar (the account name in
-       the list header); one weight. Kept as Android draws it; behind it,
+       the list header); 400 to 600. Kept as Android draws it; behind it,
        while it loads, a system's own condensed cut, then the body face. */
     --font-narrow:
         "Fira Sans Condensed", "Roboto Condensed", "Ubuntu Condensed", "Arial Narrow", var(--font);

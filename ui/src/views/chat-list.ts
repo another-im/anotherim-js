@@ -436,16 +436,18 @@ export class AimChatList extends LitElement {
                 }
 
                 .heading strong {
-                    font-size: 19px;
+                    font-size: 17.5px;
                 }
             }
 
-            /* A chat's two lines in the design's type (the 2026-12-14
-               mockup): the name 16.5 px, the preview 15 px and the time
-               13 px on a phone, by a 52 px picture; on a desk the same
-               steps a size down, by the 40 px one. */
+            /* One scale for the list, small steps between its levels (the
+               owner, 2026-12-14), all Fira Sans but the condensed account
+               name: on a phone the account name 17.5 px, a chat's name 16,
+               the tabs (group-bar.ts) and the preview 14.5, the time 12.5,
+               by a 52 px picture; on a desk 16, 14.5, 13.5 and 13, 11.5,
+               by the 40 px one. */
             ul.chats > li:not(.compact) button.row .name {
-                font-size: 15px;
+                font-size: 14.5px;
             }
 
             ul.chats > li:not(.compact) button.row .preview {
@@ -453,20 +455,20 @@ export class AimChatList extends LitElement {
             }
 
             ul.chats > li:not(.compact) button.row .when {
-                font-size: 12px;
+                font-size: 11.5px;
             }
 
             @media (max-width: 720px) {
                 ul.chats > li:not(.compact) button.row .name {
-                    font-size: 16.5px;
+                    font-size: 16px;
                 }
 
                 ul.chats > li:not(.compact) button.row .preview {
-                    font-size: 15px;
+                    font-size: 14.5px;
                 }
 
                 ul.chats > li:not(.compact) button.row .when {
-                    font-size: 13px;
+                    font-size: 12.5px;
                 }
 
                 ul.chats > li:not(.compact) button.row .face,
@@ -484,10 +486,10 @@ export class AimChatList extends LitElement {
 
             .heading strong {
                 /* The condensed face: a JID-length name fits beside the buttons;
-                   the design's 19 px on a phone, a step under it on a desk. */
+                   the top step of the list's one scale (below). */
                 font-family: var(--font-narrow);
                 font-weight: 500;
-                font-size: 17px;
+                font-size: 16px;
                 line-height: 1.2;
                 white-space: nowrap;
                 overflow: hidden;

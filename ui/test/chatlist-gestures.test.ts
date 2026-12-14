@@ -973,6 +973,10 @@ describe("with the groups' bar out, the swipe goes through its tabs: All, Groups
         await el.updateComplete;
         await root.querySelector('aim-group-bar')!.updateComplete;
         expect(tabs()).toEqual(['all', 'groups', 'g:Family', 'g:Work']);
+        // A tab's count is a muted chat's counter itself (badge.ts), unmuted chats or not (the owner, 2026-12-14).
+        const pill = root.querySelector('aim-group-bar')!.shadowRoot!.querySelector<HTMLElement>('.tab[data-tab="all"] .pill')!;
+        expect(pill.className).toBe('badge pill badge--muted');
+        expect(pill.textContent).toBe('1');
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
         const step = async (back = false) => {
             if (back) drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
