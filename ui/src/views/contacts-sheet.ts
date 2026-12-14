@@ -170,6 +170,27 @@ export class AimContactsSheet extends LitElement {
                 min-height: calc(var(--list-face) + 12px);
             }
 
+            /* The list edge to edge, as the chat list (#243): not the
+               picker's inset rows inside the body's 12px, three insets
+               (the body's, the list's 8px, the row's 10px) that put a
+               picture 30px in. A picture, a heading's chevron and the
+               field's glass share one left edge, the list's gutter; a
+               "…" ends at the field's right edge (.row-more). */
+            .contact-list {
+                margin-inline: calc(-1 * var(--pad, 0px));
+                padding-inline: 0;
+            }
+
+            .contact-list .entry .picker-row {
+                padding-inline: var(--list-gutter) 8px;
+                border-radius: 0;
+            }
+
+            /* A ticked row's wash is its whole line's (.entry[data-selected]), not a second one on the row. */
+            .contact-list .entry .picker-row[aria-pressed='true'] {
+                background: transparent;
+            }
+
             .entry .picker-row .face,
             .entry .picker-row aim-avatar {
                 --size: var(--list-face);
@@ -240,7 +261,8 @@ export class AimContactsSheet extends LitElement {
                 place-items: center;
                 width: 34px;
                 height: 34px;
-                margin-right: 8px;
+                /* The glyph's own 8px makes up the list's gutter. */
+                margin-right: calc(var(--list-gutter) - 8px);
                 border-radius: 50%;
                 color: var(--text-dim);
             }
@@ -277,9 +299,11 @@ export class AimContactsSheet extends LitElement {
                 display: block;
             }
 
+            /* A heading at the rows' left edge, its "…" level with its words. */
             .group-head {
                 display: flex;
                 align-items: center;
+                padding-top: 4px;
             }
 
             .group-toggle {
@@ -288,7 +312,7 @@ export class AimContactsSheet extends LitElement {
                 align-items: center;
                 gap: 6px;
                 min-width: 0;
-                padding: 10px 14px 6px;
+                padding: 6px 8px 6px var(--list-gutter);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 font-weight: 600;
@@ -329,7 +353,8 @@ export class AimContactsSheet extends LitElement {
 
             .group-empty {
                 margin: 0;
-                padding: 2px 14px 8px 36px;
+                /* Under the heading's words: past the chevron (16px) and its gap. */
+                padding: 2px var(--list-gutter) 8px calc(var(--list-gutter) + 22px);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
