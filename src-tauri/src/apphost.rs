@@ -227,7 +227,7 @@ pub async fn apphost_open(
         let label = match HOSTS.open(&instance) {
             Opened::Existing(label) => {
                 if let Some(w) = app.get_webview_window(&label) {
-                    crate::app::bring_up(&w);
+                    present(&app, &w);
                 }
                 return Ok(label);
             }
@@ -276,6 +276,8 @@ fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: 
         seal_webkit(window.as_ref(), kind);
         crate::app::no_native_menu(&window, false);
     }
+    // In front of the page window whose Open asked for it.
+    present(app, &window);
     Ok(())
 }
 
@@ -777,6 +779,43 @@ pub async fn apphost_send(webview: Webview, label: String, message: String) -> R
         Delivery::Now(channel) => channel.send(message).map_err(|e| e.to_string()),
         Delivery::Queued => Ok(()),
         Delivery::Full => Err("the app window is not listening".to_owned()),
+    }
+}
+
+/// Bring this window's app window to the front (Open pressed again on an
+/// app that runs): shown, unminimised and given the focus, on Wayland with
+/// a token on the press that asked ([`present`]). An attached app is over
+/// its pane already: nothing to do.
+#[tauri::command]
+pub async fn apphost_focus(app: AppHandle, webview: Webview, label: String) -> Result<(), String> {
+    page_only(&webview)?;
+    let entry = HOSTS.entry(&label).ok_or("no such app window")?;
+    if entry.opener != webview.label() {
+        return Err("not this window's app".to_owned());
+    }
+    #[cfg(desktop)]
+    if let Some(w) = app.get_webview_window(&label) {
+        present(&app, &w);
+    }
+    #[cfg(mobile)]
+    let _ = app;
+    Ok(())
+}
+
+/// An app window to the front, as the press on Open that asked for it
+/// would have it: on Wayland a window takes the focus only with an
+/// xdg-activation token, which GTK gives for the last input (that press)
+/// on the main thread; without one GNOME maps a new window under the page
+/// window that has the focus, and Open looks as if it did nothing.
+#[cfg(desktop)]
+fn present(app: &AppHandle, window: &tauri::WebviewWindow) {
+    let w = window.clone();
+    let ran = app.run_on_main_thread(move || {
+        let token = crate::activation::launch_token();
+        crate::app::bring_up_with(&w, token);
+    });
+    if ran.is_err() {
+        crate::app::bring_up(window);
     }
 }
 

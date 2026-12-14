@@ -363,6 +363,33 @@ describe('the links to a chrome', () => {
         expect(calls.find((c) => c[0] === 'apphost_send')![1]).toEqual({ label: 'app-1', message: 'x' });
     });
 
+    it('desktop: Open on an app that runs in its window brings that window to the front', async () => {
+        // Before 0.10.0-rc2 the desktop link had no focus: a window that
+        // opened behind the page stayed there and Open did nothing at all.
+        const { store, m, a } = await onMock();
+        const calls: Array<[string, Record<string, unknown> | undefined]> = [];
+        const link = tauriLink(async () => ({
+            invoke: async (cmd, args) => {
+                calls.push([cmd, args]);
+                if (cmd === 'apphost_open' && args?.attach) throw 'attached unsupported';
+                return cmd === 'apphost_open' ? 'app-1' : null;
+            },
+            listen: async () => () => undefined,
+        }));
+        const host = new WebxdcHost(store, link);
+        const { paneModel } = await import('../src/state/apphost-pane.js');
+        const instance = await instanceId(ACC, PAVEL, m.thread!);
+        const opening = host.open(ACC, PAVEL, m, a);
+        await waitUntil(() => !!paneModel(instance));
+        paneModel(instance)!.rect({ x: 700, y: 60, width: 400, height: 600 });
+        await opening;
+        expect(calls.filter((c) => c[0] === 'apphost_open').map((c) => !!c[1]?.attach)).toEqual([true, false]);
+        await host.open(ACC, PAVEL, m, a);
+        await waitUntil(() => calls.some((c) => c[0] === 'apphost_focus'));
+        expect(calls.find((c) => c[0] === 'apphost_focus')![1]).toEqual({ label: 'app-1' });
+        expect(calls.filter((c) => c[0] === 'apphost_open')).toHaveLength(2);
+    });
+
     it('desktop: a window label that is not an app window is refused', async () => {
         const link = tauriLink(async () => ({ invoke: async () => 'main', listen: async () => () => undefined }));
         await expect(link.open(spec())).rejects.toThrow(/no app window/);

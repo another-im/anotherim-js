@@ -9,7 +9,9 @@
 #   tools/apphost-seal.sh [OUT]     (APPHOST_SEAL_ALL=1: all of app_tests, not the seal alone;
 #                                    APPHOST_FEATURES=attached: the build with attached apps;
 #                                    APPHOST_REAL=1: the UI's real chrome and a real app, then a
-#                                    gateway's web app on https: tools/apphost-web-server.py)
+#                                    gateway's web app on https: tools/apphost-web-server.py;
+#                                    APPHOST_PAGE=1: the UI on its mock (make build-mock) opening an
+#                                    app from its card in a room, APPHOST_PAGE_APP=FILE another app's files)
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 out=${1:-$here/build/apphost-seal}
@@ -28,6 +30,18 @@ if [ -n "${APPHOST_REAL-}" ]; then
     cp "$here/src-tauri/tests/page/index.html" "$page/index.html"
     node "$here/tools/apphost-real-app.mjs" "$out/real-app.json"
     export APPHOST_REAL_APP=$out/real-app.json
+fi
+# APPHOST_PAGE=1: the page in the loop -- the UI on its mock backend
+# (`make build-mock`, build/ui-mock) under ui/ beside the test page, its
+# real chrome at the root, an app's card pressed Open as a reader would
+# (app_tests' apphost_page).
+if [ -n "${APPHOST_PAGE-}" ]; then
+    [ -f "$here/build/ui-mock/index.html" ] || { echo "apphost-seal: APPHOST_PAGE needs make build-mock" >&2; exit 1; }
+    page=$out/page
+    rm -rf "$page" && mkdir -p "$page"
+    cp -a "$here/build/ui-mock/." "$page/"
+    cp -a "$here/build/ui-mock" "$page/ui"
+    cp "$here/src-tauri/tests/page/index.html" "$page/index.html"
 fi
 export TAURI_CONFIG="{\"build\":{\"frontendDist\":\"$page\"}}"
 cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run
@@ -54,6 +68,7 @@ until (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do
 done
 export BROADWAY_DISPLAY=":$n" GDK_BACKEND=broadway ANOTHERIM_TEST_STEPS=apphost_seal,quit
 [ -z "${APPHOST_REAL-}" ] || export ANOTHERIM_TEST_STEPS=apphost_real,quit
+[ -z "${APPHOST_PAGE-}" ] || export ANOTHERIM_TEST_STEPS=apphost_page,quit
 # The web app pages (src-tauri/tests/apphost-web) over https on 127.0.0.1,
 # under a certificate of this run's own, which only the test build trusts
 # (apphost.rs seal_webkit, cfg(test)).
@@ -83,7 +98,7 @@ export PATH="$out/bin:$PATH" ANOTHERIM_TRACE=1
 unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
 
 if dbus-run-session -- "$bin" app_tests::the_app_on_a_real_display --exact --nocapture 2>"$out/stderr.txt"; then
-    grep '^apphost_\(seal\|real\|web\):' "$out/stderr.txt" || true
+    grep '^apphost_\(seal\|real\|web\|page\):' "$out/stderr.txt" || true
     echo "apphost-seal: passed (log: $out/stderr.txt)"
 else
     tail -60 "$out/stderr.txt" >&2

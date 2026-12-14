@@ -470,8 +470,10 @@ const escapeScript = (s: string) => s.replace(/<\/script/gi, '<\\/script');
 /**
  * A browser tab's app: index.html as one document, the API (`api`, the
  * instance's `webxdcScript`) first, the page's scripts, stylesheets and
- * every `src`/`href` that names a file of the app inlined, and `fetch` and
- * `XMLHttpRequest` answering the app's own paths out of the bundle. A tab
+ * every `src`/`href` that names a file of the app inlined, `fetch` and
+ * `XMLHttpRequest` answering the app's own paths out of the bundle, and a
+ * script, picture or style sheet the app adds itself (SystemJS's entry in
+ * a Vite legacy build) loaded from its file as a blob: URL. A tab
  * has no second origin to serve the files from (docs/webxdc.md), so this is
  * what it can run: an ES module importing a sibling, a Worker and IndexedDB
  * do not work there.
@@ -525,8 +527,18 @@ function vfsShim(vfsJson: string): string {
     return String.raw`(function () {
   var VFS = ${vfsJson};
   var MIMES = ${mimes};
+  // The loader page's own address stands for the app's root: an absolute
+  // URL there (what a loader such as SystemJS makes of "/assets/x.js")
+  // is the app's path, the loader page's directory taken off.
+  var here = String(location.href).split(/[?#]/)[0];
+  var origin = here.replace(/^([a-z][a-z0-9+.-]*:\/\/[^\/]*).*$/i, '$1');
+  var dir = here.slice(origin.length).replace(/[^\/]*$/, '');
   function rel(url) {
     var s = String(url);
+    if (origin && s.indexOf(origin + '/') === 0) {
+      s = s.slice(origin.length);
+      if (dir.length > 1 && s.indexOf(dir) === 0) s = s.slice(dir.length);
+    }
     if (/^[a-z][a-z0-9+.-]*:/i.test(s) || s.indexOf('//') === 0) return null;
     s = s.split(/[?#]/)[0].replace(/^\.?\//, '');
     var out = [];
@@ -547,6 +559,40 @@ function vfsShim(vfsJson: string): string {
     if (has(r)) return Promise.resolve(new Response(bytes(VFS[r]), { status: 200, headers: { 'Content-Type': mime(r) } }));
     if (r !== null) return Promise.resolve(new Response('', { status: 404 }));
     return realFetch ? realFetch.call(window, input, init) : Promise.reject(new Error('no network in a webxdc app'));
+  };
+  // A script, picture or style sheet the app adds itself (a module loader's
+  // script element, SystemJS's above all): its own file as a blob: URL,
+  // which the bundle's policy lets load, its crossorigin dropped (a blob
+  // of this document needs none).
+  var blobs = {};
+  function blobOf(r) {
+    if (!blobs[r]) blobs[r] = URL.createObjectURL(new Blob([bytes(VFS[r])], { type: mime(r) }));
+    return blobs[r];
+  }
+  function mapped(el, url) {
+    var r = rel(url);
+    if (!has(r)) return null;
+    if (el.tagName === 'SCRIPT') el.removeAttribute('crossorigin');
+    return blobOf(r);
+  }
+  [[window.HTMLScriptElement, 'src'], [window.HTMLImageElement, 'src'], [window.HTMLLinkElement, 'href']].forEach(function (pair) {
+    var C = pair[0], prop = pair[1];
+    var d = C && Object.getOwnPropertyDescriptor(C.prototype, prop);
+    if (!d || !d.set) return;
+    Object.defineProperty(C.prototype, prop, {
+      configurable: true, enumerable: d.enumerable,
+      get: function () { return d.get.call(this); },
+      set: function (v) { d.set.call(this, mapped(this, v) || v); }
+    });
+  });
+  var setAttr = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function (name, value) {
+    var n = String(name).toLowerCase(), t = this.tagName;
+    if ((n === 'src' && (t === 'SCRIPT' || t === 'IMG')) || (n === 'href' && t === 'LINK')) {
+      var b = mapped(this, value);
+      if (b) return setAttr.call(this, name, b);
+    }
+    return setAttr.apply(this, arguments);
   };
   var X = window.XMLHttpRequest;
   if (X) {

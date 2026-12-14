@@ -86,8 +86,10 @@ the network, framed by the site alone): `tools/serve.py`,
 `docker/web-image.nginx.conf`, `make dev` (vite.config.ts) and the WebKit
 smoke say the same. A server that does not send it leaves the loader
 under the site's policy, which refuses inline code: the app then does
-not run. Apps that import ES modules, start workers or keep IndexedDB do
-not work in a tab. This is best effort; a real fix is an app origin of
+not run. A script, picture or style sheet the app adds itself (SystemJS's
+entry in a Vite legacy build) loads from its file as a blob: URL. Apps
+that import ES modules, start workers or keep IndexedDB do not work in a
+tab. This is best effort; a real fix is an app origin of
 its own (`*.xdc.<domain>`).
 
 What does not work in a tab, then: IndexedDB, Cache and service workers

@@ -250,13 +250,20 @@ export class WebxdcHost {
     async open(acc: string, chat: string, m: Message, a: Attachment): Promise<void> {
         const appId = m.thread ?? '';
         if (!appId) return;
-        const instance = await instanceId(acc, chat, appId);
+        const key = cardKey(acc, chat, appId);
+        let instance: string;
+        try {
+            instance = await instanceId(acc, chat, appId);
+        } catch (err) {
+            this.#store.ui.toast(t('Could not open the app: {why}', { why: errorText(err) }), 5000);
+            return;
+        }
         const running = this.#sessions.get(instance);
         if (running) {
+            // Already open: its window brought to the front (a pane is up beside the chat).
             this.#link.focus?.(running.label);
             return;
         }
-        const key = cardKey(acc, chat, appId);
         if (appCards.get(key)?.opening) return;
         appCards.patch(key, { opening: true, error: '' });
         try {

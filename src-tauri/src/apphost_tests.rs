@@ -690,3 +690,126 @@ fn apphost_web(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, close
     assert_eq!(got["read"], "null");
     close(cx, main, &l, closed);
 }
+
+/// A webxdc app packed as the web toolchains pack one (ArcaneCircle's
+/// chess, a Vite legacy build): its scripts at absolute paths with
+/// `crossorigin`, the entry loaded by a loader the polyfill script defines
+/// (SystemJS: a script element it makes itself, `crossOrigin` set), and the
+/// webxdc API asked only once the entry has run.
+fn packed_app() -> Value {
+    let index = br#"<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <script src="webxdc.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script crossorigin id="vite-legacy-polyfill" src="/assets/polyfills-legacy.js"></script>
+    <script crossorigin id="vite-legacy-entry" data-src="/assets/index-legacy.js">System.import(document.getElementById('vite-legacy-entry').getAttribute('data-src'))</script>
+  </body>
+</html>
+"#;
+    let polyfills = br#"window.System = { import: function (src) { return new Promise(function (ok, fail) {
+  var s = document.createElement('script'); s.crossOrigin = 'anonymous'; s.src = src;
+  s.onload = ok; s.onerror = function () { fail(new Error('could not load ' + src)); };
+  document.head.appendChild(s); }); } };
+"#;
+    let entry = br#"document.getElementById('root').textContent = 'Chess';
+window.webxdc.setUpdateListener(function () {}, 0);
+"#;
+    json!({ "name": "Chess", "icon": "", "files": {
+        "index.html": b64(index),
+        "assets/polyfills-legacy.js": b64(polyfills),
+        "assets/index-legacy.js": b64(entry),
+        "manifest.toml": b64(b"name = \"Chess\"\n"),
+    } })
+}
+
+/// The page in the loop (the UI on its mock backend in the real window,
+/// `make build-mock` beside the test page; tools/apphost-seal.sh with
+/// APPHOST_PAGE=1): an app someone sent into a public semi-anonymous room
+/// as a file, its card's Open pressed as a reader would, and the app must
+/// come up in a window of its own with its index.html run as far as its
+/// webxdc API (the chrome's frame `listening`). APPHOST_PAGE_APP names
+/// another app's {name, icon, files} to try instead (a real .xdc's files).
+pub(super) fn apphost_page(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    if app.asset_resolver().get("ui/index.html".to_owned()).is_none() {
+        eprintln!("apphost_page: skipped, no mock UI beside the test page (make build-mock)");
+        return;
+    }
+    let xdc: Value = match std::env::var_os("APPHOST_PAGE_APP") {
+        Some(p) => serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap(),
+        None => packed_app(),
+    };
+    const ROOM: &str = "tacky@conference.another.im";
+    main.navigate(main.url().unwrap().join("ui/index.html?backend=mock&quiet").unwrap()).unwrap();
+    main.show().unwrap();
+    until("the mock page up with the room", || {
+        page_value(&main, &format!("!!window.anotherim?.store?.state?.chats?.some((c) => c.jid.replace(/\\?join$/, '') === '{ROOM}')")) == json!(true)
+    });
+    let app_id = page_value(
+        &main,
+        &format!("anotherim.backend.request('mock', 'webxdc', {{ jid: '{ROOM}', app_id: 'chess-room', app: {xdc} }})"),
+    );
+    eprintln!("apphost_page: the app's row {app_id}");
+    main.eval(&format!("anotherim.store.openChat('{ROOM}')")).unwrap();
+    const CARD: &str = "(() => { const v = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot; \
+        const r = [...v.querySelectorAll('aim-message-row')].find((x) => x.shadowRoot.querySelector('aim-webxdc-card')); \
+        return r ? r.shadowRoot.querySelector('aim-webxdc-card').shadowRoot : null; })()";
+    until("the card's Open", || page_value(&main, &format!("!!{CARD}?.querySelector('button.open:not([disabled])')")) == json!(true));
+    // A window of its own, or (the build with attached apps) a webview over the pane.
+    #[cfg(feature = "attached")]
+    let labels = || app.webviews().into_keys().collect::<Vec<String>>();
+    #[cfg(not(feature = "attached"))]
+    let labels = || app.webview_windows().into_keys().collect::<Vec<String>>();
+    let before = labels();
+    page_value(&main, &format!("({CARD}.querySelector('button.open').click(), true)"));
+    let end = Instant::now() + Duration::from_secs(20);
+    let label = loop {
+        if let Some(l) = labels().into_iter().find(|l| crate::apphost_logic::is_app_label(l) && !before.contains(l)) {
+            break l;
+        }
+        if Instant::now() > end {
+            let why = page_value(&main, "JSON.stringify({ toast: anotherim.store.ui.state.toast ?? null })");
+            panic!("Open made no app window: {why}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    eprintln!("apphost_page: the app's window {label}");
+    let chrome = crate::apphost::find_webview(app, &label).unwrap();
+    let messages = hear(app, crate::apphost::MESSAGE_EVENT);
+    let mut state = Value::Null;
+    let end = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < end {
+        chrome
+            .eval(r#"(function () { var c = document.querySelector('aim-apphost-chrome'); var f = c && c.shadowRoot && c.shadowRoot.querySelector('iframe');
+  window.__TAURI_INTERNALS__.invoke('apphost_post', { token: new URLSearchParams(location.search).get('token'),
+    message: JSON.stringify({ t: 'probe', out: { frame_state: c ? c.getAttribute('data-frame') : '', frame: f ? f.getAttribute('src') : '' } }) }); })();"#)
+            .unwrap();
+        let mut seen = Vec::new();
+        let probe = until_type(&messages, "probe", &mut seen)["out"].clone();
+        state = probe.clone();
+        if probe["frame_state"] == "listening" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    eprintln!("apphost_page: the chrome {state}");
+    assert_eq!(state["frame_state"], "listening", "the app's index.html ran as far as its webxdc API: {state}");
+    // Open again on the app that runs: its window back to the front, not
+    // a second one (before 0.10.0-rc2 nothing at all: a window that opened
+    // behind the page stayed there).
+    #[cfg(not(feature = "attached"))]
+    {
+        let w = app.get_webview_window(&label).unwrap();
+        w.hide().unwrap();
+        until("the app window hidden", || !w.is_visible().unwrap_or(true));
+        page_value(&main, &format!("({CARD}.querySelector('button.open').click(), true)"));
+        until("the app window back up on Open", || w.is_visible().unwrap_or(false));
+        assert_eq!(labels().iter().filter(|l| crate::apphost_logic::is_app_label(l)).count(), 1, "one window per instance");
+    }
+    let _ = chrome.close();
+}

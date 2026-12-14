@@ -184,6 +184,12 @@ export function tauriLink(
         close(label) {
             void api.then(({ invoke }) => invoke('apphost_close', { label })).catch(report('close'));
         },
+        // Open pressed on an app that runs: its window to the front (an
+        // attached one is over its pane already). Without it a window that
+        // opened behind the page stayed there, and Open did nothing.
+        focus(label) {
+            void api.then(({ invoke }) => invoke('apphost_focus', { label })).catch(report('focus'));
+        },
         // The apps' webview storage (`apphost_forget_all`, main windows only).
         async forgetAll() {
             await (await api).invoke('apphost_forget_all');
