@@ -71,8 +71,8 @@ export class AimGroupBar extends LitElement {
                 color: var(--text-dim);
                 font: inherit;
                 /* The middle step of the list's one scale (chat-list.ts):
-                   under the account name, a touch under a chat's name. */
-                font-size: 13.5px;
+                   under the account name, a chat's name's size. */
+                font-size: 14px;
                 font-weight: 500;
                 white-space: nowrap;
                 cursor: pointer;
@@ -83,7 +83,7 @@ export class AimGroupBar extends LitElement {
 
             @media (max-width: 720px) {
                 .tab {
-                    font-size: 14.5px;
+                    font-size: 15px;
                 }
             }
 

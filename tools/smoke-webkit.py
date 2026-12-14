@@ -1367,6 +1367,18 @@ SCREENS = [
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
+    # The list's type in one clear order (the owner, 2026-12-14, on rc4):
+    # the account name the largest, the tabs about a chat's name, then the
+    # preview, then the time; a phone 21/14 over 15, 15, 14, 12 by a 46px
+    # picture, a desk 18/12.5 over 14, 14, 13, 11.5 by the 40px one.
+    *[(f'chat list type scale{suffix}', width, 760, [
+        ('the account name over the tabs, the tabs about a name, then the preview, then the time; the sizes and the picture as set',
+         f"(() => {{ const L = {LIST}; const G = L.querySelector('aim-group-bar').shadowRoot; const px = (e) => parseFloat(getComputedStyle(e).fontSize); "
+         "const r = L.querySelector('ul.chats > li:not(.compact) button.row'); "
+         "const h = px(L.querySelector('.heading strong')), st = px(L.querySelector('.heading .presence')), tab = px(G.querySelector('.tab')), n = px(r.querySelector('.name')), p = px(r.querySelector('.preview')), t = px(r.querySelector('.when')); "
+         "const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
+         f"return [h, st, tab, n, p, t, Math.round(a)].join() === '{sizes}' && h >= tab + 3 && Math.abs(tab - n) <= 1 && n > p && p > t; }})()"),
+    ]) for suffix, width, sizes in (('', 1100, '18,12.5,14,14,13,11.5,40'), (' phone', 412, '21,14,15,15,14,12,46'))],
     ('room', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
@@ -9467,8 +9479,8 @@ def network_badge_screens(theme, width=1100):
             ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
-            # The phone's rows have the design's 52px picture (2026-12-14), the desk's 40px.
-            ("it is the dot's size (0.3 of the face: 12px on the desk's 40px, 15.6px on the phone's 52px), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - {'15.6' if phone else '12'}) <= 0.5 && Math.abs(a.getBoundingClientRect().width - {'52' if phone else '40'}) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
+            # The phone's rows have a 46px picture (2026-12-14, between 0.9's 40 and rc4's 52), the desk's 40px.
+            ("it is the dot's size (0.3 of the face: 12px on the desk's 40px, 13.8px on the phone's 46px), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - {'13.8' if phone else '12'}) <= 0.5 && Math.abs(a.getBoundingClientRect().width - {'46' if phone else '40'}) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.

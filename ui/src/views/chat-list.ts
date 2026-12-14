@@ -433,20 +433,19 @@ export class AimChatList extends LitElement {
                 .title .compose {
                     display: none;
                 }
-
-                .heading strong {
-                    font-size: 17.5px;
-                }
             }
 
-            /* One scale for the list, small steps between its levels (the
-               owner, 2026-12-14), all Fira Sans but the condensed account
-               name: on a phone the account name 17.5 px, a chat's name 16,
-               the tabs (group-bar.ts) and the preview 14.5, the time 12.5,
-               by a 52 px picture; on a desk 16, 14.5, 13.5 and 13, 11.5,
-               by the 40 px one. */
+            /* One scale for the list, one clear order (the owner, 2026-12-14,
+               on rc4: "the account name and status are too small, the chat
+               name and last message too big"): the account name over the
+               tabs, a chat's name about the tabs', then the preview, then
+               the time. All Fira Sans but the condensed account name. On a
+               phone the account name 21 px (its status 14), the tabs
+               (group-bar.ts) and a chat's name 15, the preview 14, the time
+               12, by a 46 px picture (0.9's 40 and rc4's 52 halfway); on a
+               desk 18 (12.5), 14, 14, 13, 11.5, by the 40 px one. */
             ul.chats > li:not(.compact) button.row .name {
-                font-size: 14.5px;
+                font-size: 14px;
             }
 
             ul.chats > li:not(.compact) button.row .preview {
@@ -459,20 +458,20 @@ export class AimChatList extends LitElement {
 
             @media (max-width: 720px) {
                 ul.chats > li:not(.compact) button.row .name {
-                    font-size: 16px;
+                    font-size: 15px;
                 }
 
                 ul.chats > li:not(.compact) button.row .preview {
-                    font-size: 14.5px;
+                    font-size: 14px;
                 }
 
                 ul.chats > li:not(.compact) button.row .when {
-                    font-size: 12.5px;
+                    font-size: 12px;
                 }
 
                 ul.chats > li:not(.compact) button.row .face,
                 ul.chats > li:not(.compact) button.row aim-avatar {
-                    --size: 52px;
+                    --size: 46px;
                 }
             }
 
@@ -487,12 +486,21 @@ export class AimChatList extends LitElement {
                 /* The condensed face: a JID-length name fits beside the buttons;
                    the top step of the list's one scale (below). */
                 font-family: var(--font-narrow);
-                font-weight: 500;
-                font-size: 16px;
+                font-weight: 600;
+                font-size: 18px;
                 line-height: 1.2;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* After the rule above, so a phone's size wins it (before
+               2026-12-14's rc4 fix a phone got the desk's). */
+            @media (max-width: 720px) {
+                .heading strong {
+                    font-size: 21px;
+                    line-height: 1.15;
+                }
             }
 
             .heading .line {
@@ -525,11 +533,17 @@ export class AimChatList extends LitElement {
             .heading .presence {
                 min-width: 0;
                 color: var(--text-dim);
-                font-size: var(--font-size-tiny);
+                font-size: 12.5px;
                 line-height: 1.3;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            @media (max-width: 720px) {
+                .heading .presence {
+                    font-size: 14px;
+                }
             }
 
             /* The search box: the app's text field (form-styles.ts searchBoxStyles), the glass leading the words, the row's only thing. */
