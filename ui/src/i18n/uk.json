@@ -427,7 +427,6 @@
   "Colour": "Колір",
   "Colour {n}": "Колір {n}",
   "Combine notifications": "Об’єднувати сповіщення",
-  "Coming in the next build.": "З'явиться в наступній збірці.",
   "Commands": "Команди",
   "Community: general, announcements, random, voice": "Спільнота: загальний, оголошення, різне, голос",
   "Compare both with what {name} sees, in a call or in person. Verify only if every group matches.": "Порівняйте обидва з тим, що бачить {name}, у дзвінку або особисто. Підтверджуйте, лише якщо збіглися всі групи.",
@@ -817,6 +816,9 @@
   "Example contact": "Співрозмовник",
   "Exit full screen": "Вийти з повноекранного режиму",
   "Experimental features": "Експериментальні функції",
+  "Modified": "Змінено",
+  "Not allowed: {bounds}": "Неприпустимо: {bounds}",
+  "Nothing found": "Нічого не знайдено",
   "Expert settings": "Експертні налаштування",
   "Expires after": "Спливає через",
   "Expires {when}": "Спливає {when}",
@@ -3815,5 +3817,8 @@
   "Automatic trust": "Автоматична довіра",
   "Verified contacts trust your new devices, and you theirs": "Перевірені контакти довіряють вашим новим пристроям, а ви — їхнім",
   "Show profile styles": "Показувати оформлення профілів",
-  "Others' pictures, covers and moods; off, none is fetched": "Фото, обкладинки й настрої інших; якщо вимкнено, нічого не завантажується"
+  "Others' pictures, covers and moods; off, none is fetched": "Фото, обкладинки й настрої інших; якщо вимкнено, нічого не завантажується",
+  "Set, hidden": "Задано, приховано",
+  "Changing these can break the app.": "Зміни можуть зламати застосунок.",
+  "Default: {value}": "Типово: {value}"
 }

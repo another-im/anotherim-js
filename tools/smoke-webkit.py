@@ -6322,6 +6322,28 @@ for _theme in ('night', 'day'):
             ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&tray', None, _theme))
 
+# Advanced settings, Experimental features: the raw settings editor
+# (state/raw-settings.ts). A warning with Continue first, then every key,
+# searchable, the destructive and plaintext ones read-only; the scale typed as 82 (off Appearance's steps) zooms the page
+# by 0.82 and the row says Modified, with Reset.
+RAW_ROW = lambda key: f"{PREFS}.querySelector('.raw-row[data-key=\"{key}\"]')"
+for _theme in ('night', 'day'):
+    for _w, _h in ((1440, 960), (360, 760)):
+        _phone = ' phone' if _w < 500 else ''
+        SCREENS.append((f'settings raw editor{_phone} {_theme}', _w, _h, [
+            "anotherim.store.ui.open('preferences', { section: 'expert' })",
+            f"{PREFS}.querySelector('button.raw-open').click()",
+            ('the warning first, with Continue', f"{PREFS}.querySelector('.raw-warn .note')?.textContent.trim() === 'Changing these can break the app.' && !!{PREFS}.querySelector('button.raw-continue') && !{PREFS}.querySelector('.raw-row')"),
+            f"{PREFS}.querySelector('button.raw-continue').click()",
+            ('every key listed, from libtacky\'s SETTINGS and the app\'s own', f"{PREFS}.querySelectorAll('.raw-row').length > 40 && !!{RAW_ROW('use_threads')} && !!{RAW_ROW('offer_timeout')} && !!{RAW_ROW('language')}"),
+            ('the destructive and plaintext keys read-only: greyed, a lock, value and default, no control, no Reset', f"['store_plain', 'preserve_history', 'keep_attachments_decrypted'].every((k) => {{ const r = {PREFS}.querySelector(`.raw-row[data-key=\"${{k}}\"]`); return !!r && r.dataset.locked === 'readonly' && !!r.querySelector('.raw-locked svg[data-icon=lock]') && !r.querySelector('input, select, button.switch, button.raw-reset') && getComputedStyle(r.querySelector('.raw-locked')).opacity < 1 && r.textContent.includes('Default:'); }})"),
+            f"(() => {{ const i = {RAW_ROW('scale')}.querySelector('input'); i.value = '82'; i.dispatchEvent(new Event('change')); }})()",
+            ('the scale at 82: the page zoomed by 0.82, the row Modified with Reset', f"getComputedStyle(document.documentElement).zoom == 0.82 && localStorage.getItem('anotherim.scale') === '82' && {RAW_ROW('scale')}.hasAttribute('data-modified') && !!{RAW_ROW('scale')}.querySelector('button.raw-reset')"),
+            f"(() => {{ const i = {PREFS}.querySelector('input.raw-search'); i.value = 'sca'; i.dispatchEvent(new Event('input')); }})()",
+            ('the search keeps the scale alone', f"[...{PREFS}.querySelectorAll('.raw-row')].map((r) => r.dataset.key).join() === 'scale'"),
+            ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
+        ], '&tray', None, _theme))
+
 # The version lines at the foot of the categories: the side's bottom left
 # corner of the desktop dialog, the end of the phone's list, in Night and Day;
 # each line's details above the lines on focus (libtacky's) and on hover (the

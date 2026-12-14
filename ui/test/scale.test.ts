@@ -5,6 +5,7 @@ import {
     DEFAULT_SCALE,
     SCALES,
     SCALE_KEY,
+    SCALE_MIGRATION_KEY,
     applyScale,
     chooseScale,
     cssPerWindowPx,
@@ -57,19 +58,30 @@ describe('the interface scale', () => {
         expect(heard).toHaveBeenCalledTimes(3);
     });
 
-    it('reads only a step back from storage', () => {
+    it('reads any whole per cent from 50 to 200 back from storage, and nothing else', () => {
         expect(scaleNamed('150')).toBe(150);
-        expect(scaleNamed('110')).toBeNull();
+        expect(scaleNamed('110')).toBe(110);
+        expect(scaleNamed('49')).toBeNull();
+        expect(scaleNamed('201')).toBeNull();
+        expect(scaleNamed('82.5')).toBeNull();
         expect(scaleNamed('abc')).toBeNull();
         expect(scaleNamed('')).toBeNull();
         expect(scaleNamed(null)).toBeNull();
-        // A value that is no step is refused at the setter too.
-        chooseScale(90 as never);
+        // A value out of bounds is refused at the setter too.
+        chooseScale(300);
         expect(currentScale()).toBe(100);
     });
 
-    it('reads a stored 75, the old smallest step, as 85 and writes it back so (0.9.0-beta5)', async () => {
-        expect(scaleNamed('75')).toBe(85);
+    it('takes a value off the steps (82) and zooms the page by it (raw settings)', () => {
+        chooseScale(82);
+        expect(currentScale()).toBe(82);
+        expect(zoom()).toBe('0.82');
+        expect(localStorage.getItem(SCALE_KEY)).toBe('82');
+    });
+
+    it('rewrites a stored 75, the old smallest step, as 85 once, by the migration flag (0.9.0-beta5)', async () => {
+        expect(scaleNamed('75')).toBe(75);
+        localStorage.removeItem(SCALE_MIGRATION_KEY);
         localStorage.setItem(SCALE_KEY, '75');
         vi.resetModules();
         const fresh = await import('../src/state/scale.js');
@@ -78,6 +90,22 @@ describe('the interface scale', () => {
             expect(localStorage.getItem(SCALE_KEY)).toBe('85');
             fresh.applyScale();
             expect(zoom()).toBe('0.85');
+        } finally {
+            fresh.chooseScale(fresh.defaultScale());
+        }
+    });
+
+    it('keeps a 75 set after the migration ran: 75 can be chosen again', async () => {
+        localStorage.setItem(SCALE_MIGRATION_KEY, '1');
+        localStorage.setItem(SCALE_KEY, '75');
+        vi.resetModules();
+        const fresh = await import('../src/state/scale.js');
+        try {
+            expect(fresh.currentScale()).toBe(75);
+            expect(localStorage.getItem(SCALE_KEY)).toBe('75');
+            fresh.chooseScale(85);
+            fresh.chooseScale(75);
+            expect(localStorage.getItem(SCALE_KEY)).toBe('75');
         } finally {
             fresh.chooseScale(fresh.defaultScale());
         }

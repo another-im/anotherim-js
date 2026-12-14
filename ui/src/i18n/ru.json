@@ -427,7 +427,6 @@
   "Colour": "Цвет",
   "Colour {n}": "Цвет {n}",
   "Combine notifications": "Объединять уведомления",
-  "Coming in the next build.": "Появится в следующей сборке.",
   "Commands": "Команды",
   "Community: general, announcements, random, voice": "Сообщество: общий, объявления, разное, голос",
   "Compare both with what {name} sees, in a call or in person. Verify only if every group matches.": "Сравните оба с тем, что видит {name}, по звонку или лично. Подтверждайте, только если совпали все группы.",
@@ -817,6 +816,9 @@
   "Example contact": "Собеседник",
   "Exit full screen": "Выйти из полноэкранного режима",
   "Experimental features": "Экспериментальные функции",
+  "Modified": "Изменено",
+  "Not allowed: {bounds}": "Недопустимо: {bounds}",
+  "Nothing found": "Ничего не найдено",
   "Expert settings": "Экспертные настройки",
   "Expires after": "Истекает через",
   "Expires {when}": "Истекает {when}",
@@ -3815,5 +3817,8 @@
   "Automatic trust": "Автоматическое доверие",
   "Verified contacts trust your new devices, and you theirs": "Проверенные контакты доверяют вашим новым устройствам, а вы — их",
   "Show profile styles": "Отображать оформление профилей",
-  "Others' pictures, covers and moods; off, none is fetched": "Фото, обложки и настроения других; если выключено, ничего не загружается"
+  "Others' pictures, covers and moods; off, none is fetched": "Фото, обложки и настроения других; если выключено, ничего не загружается",
+  "Set, hidden": "Задано, скрыто",
+  "Changing these can break the app.": "Изменения могут сломать приложение.",
+  "Default: {value}": "По умолчанию: {value}"
 }

@@ -415,7 +415,6 @@
   "Colour": "Värv",
   "Colour {n}": "Värv {n}",
   "Combine notifications": "Koonda teavitused",
-  "Coming in the next build.": "Tuleb järgmises versioonis.",
   "Commands": "Käsud",
   "Community: general, announcements, random, voice": "Kogukond: üldine, teadaanded, muu, hääl",
   "Compare both with what {name} sees, in a call or in person. Verify only if every group matches.": "Võrdle mõlemat sellega, mida {name} näeb, kõnes või silmast silma. Kinnita ainult siis, kui kõik rühmad klapivad.",
@@ -791,6 +790,9 @@
   "Example contact": "Vestluskaaslane",
   "Exit full screen": "Välju täisekraanist",
   "Experimental features": "Katselised funktsioonid",
+  "Modified": "Muudetud",
+  "Not allowed: {bounds}": "Pole lubatud: {bounds}",
+  "Nothing found": "Midagi ei leitud",
   "Expert settings": "Eksperdiseaded",
   "Expires after": "Aegub pärast",
   "Expires {when}": "Aegub {when}",
@@ -3581,5 +3583,8 @@
   "Automatic trust": "Automaatne usaldus",
   "Verified contacts trust your new devices, and you theirs": "Kinnitatud kontaktid usaldavad sinu uusi seadmeid ja sina nende omi",
   "Show profile styles": "Näita profiilide kujundust",
-  "Others' pictures, covers and moods; off, none is fetched": "Teiste pildid, kaanepildid ja meeleolud; välja lülitatult ei laadita midagi"
+  "Others' pictures, covers and moods; off, none is fetched": "Teiste pildid, kaanepildid ja meeleolud; välja lülitatult ei laadita midagi",
+  "Set, hidden": "Määratud, peidetud",
+  "Changing these can break the app.": "Muudatused võivad rakenduse rikkuda.",
+  "Default: {value}": "Vaikimisi: {value}"
 }

@@ -421,7 +421,6 @@
   "Colour": "Color",
   "Colour {n}": "Color {n}",
   "Combine notifications": "Agrupar notificaciones",
-  "Coming in the next build.": "Llega en la próxima versión.",
   "Commands": "Comandos",
   "Community: general, announcements, random, voice": "Comunidad: general, anuncios, varios, voz",
   "Compare both with what {name} sees, in a call or in person. Verify only if every group matches.": "Compara ambos con lo que ve {name}, en una llamada o en persona. Verifica solo si todos los grupos coinciden.",
@@ -804,6 +803,9 @@
   "Example contact": "Contacto",
   "Exit full screen": "Salir de pantalla completa",
   "Experimental features": "Funciones experimentales",
+  "Modified": "Modificado",
+  "Not allowed: {bounds}": "No permitido: {bounds}",
+  "Nothing found": "Nada encontrado",
   "Expert settings": "Ajustes para expertos",
   "Expires after": "Caduca tras",
   "Expires {when}": "Caduca el {when}",
@@ -3692,5 +3694,8 @@
   "Automatic trust": "Confianza automática",
   "Verified contacts trust your new devices, and you theirs": "Tus contactos verificados confían en tus nuevos dispositivos, y tú en los suyos",
   "Show profile styles": "Mostrar el estilo de los perfiles",
-  "Others' pictures, covers and moods; off, none is fetched": "Fotos, portadas y estados de ánimo de otros; desactivado, no se descarga nada"
+  "Others' pictures, covers and moods; off, none is fetched": "Fotos, portadas y estados de ánimo de otros; desactivado, no se descarga nada",
+  "Set, hidden": "Configurado, oculto",
+  "Changing these can break the app.": "Cambiarlos puede romper la app.",
+  "Default: {value}": "Por defecto: {value}"
 }
