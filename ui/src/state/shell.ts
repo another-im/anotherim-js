@@ -7,6 +7,7 @@ import { details } from './details.js';
 import { threads } from './threads.js';
 import { modules } from '../build-config.js';
 import { androidShell, type AndroidShell } from './android-shell.js';
+import { clearTextSelection } from '../views/text-selection.js';
 
 /**
  * The Android shell's back gesture (and button), answered by the page.
@@ -153,8 +154,9 @@ function installBackHandled(store: Store): void {
  * Close whatever floats on top, one layer, the way Esc and the Android back
  * gesture both do: the popup menu, the confirm or prompt dialog (answered
  * "cancel"), the certificate question (asked again on the next connect),
- * the topmost sheet's page back to its first (`Ui.back`: settings'
- * category to the list), else the topmost sheet, then a layer registered
+ * the words selected (the selection only, `clearTextSelection`), the
+ * topmost sheet's page back to its first (`Ui.back`: settings' category
+ * to the list), else the topmost sheet, then a layer registered
  * with `onDismissLayer` (the add-account sheet's screen back to its menu
  * first, `app-shell.ts`). False when nothing floated. A call's sheet is minimized by its own close, never
  * hung up.
@@ -171,6 +173,9 @@ export function dismissTopLayer(store: Store): boolean {
         certs.dismiss();
         return true;
     }
+    // Words selected (in a bubble, a panel) go before anything closes: the
+    // panel and the chat stay for the next Esc.
+    if (clearTextSelection()) return true;
     if (ui.back()) return true;
     for (const step of [...lowerLayers.keys()].reverse()) if (step()) return true;
     return false;

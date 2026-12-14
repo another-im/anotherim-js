@@ -2377,7 +2377,8 @@ export class AimChatView extends LitElement {
         const was = this.#overlayUp;
         this.#overlayUp = up;
         if (!was || up || this.#media) return;
-        setTimeout(() => this.#takeCaret(), 0);
+        // Not over words picked out in the feed, which stay picked after a menu over them (#231).
+        setTimeout(() => !hasTextSelection() && this.#takeCaret(), 0);
     }
 
     /**

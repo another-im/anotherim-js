@@ -11,7 +11,8 @@ import { flush } from './fake-transport.js';
 import { html } from 'lit';
 import { registerDialog } from '../src/views/sheets/registry.js';
 import { DIALOG_MODE } from '../src/state/preferences.js';
-import '../src/views/sheet.js';
+import { deepActiveElement } from '../src/views/sheet.js';
+import { hasTextSelection } from '../src/views/text-selection.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
 /*
@@ -370,6 +371,40 @@ describe('the attached columns', () => {
         expect(details(store).shown).toBe(false);
         expect(asides(root)).toEqual([]);
         expect(dismissTopLayer(store)).toBe(false);
+    });
+
+    it('Esc with words selected: the menu first, then the words alone, the column and the chat staying, then the column (#231)', async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        void store.openChat(REED);
+        details(store).open(ACC, REED, false);
+        await settle(shell);
+        // Words picked with the mouse: the field let go of the focus.
+        (deepActiveElement() as HTMLElement | null)?.blur();
+        const p = document.body.appendChild(document.createElement('p'));
+        p.textContent = 'some words';
+        const range = document.createRange();
+        range.selectNodeContents(p);
+        document.getSelection()!.addRange(range);
+        store.ui.menu({ x: 0, y: 0, items: [{ label: 'Copy selection', run: () => {} }] });
+
+        expect(dismissTopLayer(store)).toBe(true);
+        await settle(shell);
+        expect(store.ui.state.menu).toBeNull();
+        expect(hasTextSelection()).toBe(true);
+
+        expect(dismissTopLayer(store)).toBe(true);
+        await settle(shell);
+        expect(hasTextSelection()).toBe(false);
+        expect(details(store).shown).toBe(true);
+        expect(asides(root)).toEqual(['details ']);
+        expect(store.state.openChat).toBe(REED);
+
+        expect(dismissTopLayer(store)).toBe(true);
+        await settle(shell);
+        expect(details(store).shown).toBe(false);
+        p.remove();
     });
 
     it('measures the room: the panes less the list, its divider and the narrowest chat', async () => {
