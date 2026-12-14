@@ -11764,6 +11764,8 @@ OPEN_VIEWER = (
     "const f = g.createLinearGradient(0, 0, 1600, 1000); f.addColorStop(0, '#3a7bd5'); f.addColorStop(1, '#f6d365'); g.fillStyle = f; g.fillRect(0, 0, 1600, 1000); "
     "return URL.createObjectURL(await new Promise((r) => c.toBlob(r, 'image/png'))); }; "
     "anotherim.store.closeAttachment = (src) => URL.revokeObjectURL(src); "
+    # The picture is here (#236: a page not here yet is a placeholder).
+    "anotherim.store.state.transfers['https://example.org/upload/pond.jpg'] = { state: 'done', loaded: 1, total: 1, src: '', width: 0, height: 0, error: '' }; "
     "const at = (Date.now() - 3600e3) * 1000; "
     "const src = (ts) => ({ acc: anotherim.store.state.activeAccount, chat: 'mira@example.org', message: { timestamp: ts, is_outgoing: false, from_jid: 'mira@example.org', nick: '', retracted: false, content: { type: 'media', caption: '', attachments: [] } } }); "
     "anotherim.store.ui.open('media-viewer', { index: INDEX, items: ["
@@ -12286,6 +12288,49 @@ def viewer_screens(width, theme):
 
 for _theme in ('night', 'day'):
     SCREENS += viewer_screens(1100, _theme) + viewer_screens(380, _theme)
+
+# #236: a tap on a loaded picture of a two-picture album opens the viewer on
+# it, with no fetch (`openAttachment` is the page's own read, stubbed here as
+# OPEN_VIEWER's), paging the album first from the tapped one: the second
+# picture tapped, the next page is the first; ←/→ step, Escape closes.
+VIEWER_ALBUM = (
+    "(() => { const pic = (c) => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 160, 120); return k.toDataURL('image/png'); }; "
+    "anotherim.store.openAttachment = async (url) => { const c = document.createElement('canvas'); c.width = 800; c.height = 500; const g = c.getContext('2d'); g.fillStyle = url.endsWith('va-1.png') ? '#3a7bd5' : '#d53a7b'; g.fillRect(0, 0, 800, 500); "
+    "window.__vaRead = (window.__vaRead || []).concat(url); return URL.createObjectURL(await new Promise((r) => c.toBlob(r, 'image/png'))); }; "
+    "anotherim.store.closeAttachment = (src) => URL.revokeObjectURL(src); "
+    "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { id: 'va-album', is_outgoing: false, from_jid: 'pavel@another.im', content: { type: 'media', caption: 'Two from the pond', attachments: ["
+    "{ type: 'image', url: 'https://example.org/upload/va-1.png', name: 'pond.png', mime: 'image/png', size: 4, path: '', thumb: pic('#3a7bd5'), thumb_width: 160, thumb_height: 120 }, "
+    "{ type: 'image', url: 'https://example.org/upload/va-2.png', name: 'reeds.png', mime: 'image/png', size: 4, path: '', thumb: pic('#d53a7b'), thumb_width: 160, thumb_height: 120 }] } } }); })()"
+)
+VA_ROW = f"{ROWS}.find((r) => r.message?.id === 'va-album')"
+VA_NAME = f"{VIEWER}.querySelector('.info .name').textContent"
+VA_KEY = lambda k: f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{k}', bubbles: true, composed: true }}))"
+for _w, _sfx in ((1100, ''), (380, ' phone')):
+    SCREENS.append((f'media viewer album paging{_sfx}', _w, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        VIEWER_ALBUM,
+        "",
+        ('the album is in, two pictures in its grid', f"!!{VA_ROW} && {VA_ROW}.shadowRoot.querySelectorAll('.album > .file').length === 2"),
+        # Both pictures here, as a bubble holds them once loaded (the mock's upload host is not on the network).
+        "for (const n of [1, 2]) anotherim.store.state.transfers[`https://example.org/upload/va-${n}.png`] = { state: 'done', loaded: 4, total: 4, src: '', width: 160, height: 120, error: '' }",
+        f"{VA_ROW}.dispatchEvent(new CustomEvent('open-attachment', {{ detail: {{ url: 'https://example.org/upload/va-2.png', mime: 'image/png', kind: 'image' }}, bubbles: true, composed: true }}))",
+        "",
+        ('the viewer opens on the tapped one, decoded', f"!!{VIEWER} && {VA_NAME} === 'reeds.png' && {VIEWER}.querySelector('img.photo')?.naturalWidth === 800"),
+        VA_KEY('ArrowRight'),
+        "",
+        ('the next page is the album\'s other picture', f"{VA_NAME} === 'pond.png'"),
+        ('drawn from the page\'s own read of it, no other file asked for', f"{VIEWER}.querySelector('img.photo')?.naturalWidth === 800 && window.__vaRead.join() === 'https://example.org/upload/va-2.png,https://example.org/upload/va-1.png'"),
+        VA_KEY('ArrowLeft'),
+        "",
+        ('the left arrow steps back to the tapped one', f"{VA_NAME} === 'reeds.png'"),
+        f"{VIEWER}.querySelector('.next').click()",
+        "",
+        ('the arrow button steps on as well', f"{VA_NAME} === 'pond.png'"),
+        VA_KEY('Escape'),
+        "",
+        ('Escape closes it', f"!{OVERLAYS}.querySelector('aim-media-viewer')"),
+    ]))
 
 
 # The window's keys by where the focus is:

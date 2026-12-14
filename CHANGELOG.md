@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A tap on a picture of an album opens the viewer on it and pages through
+  the album first, then the chat's other pictures in order (#236). A page
+  not downloaded yet shows its thumbnail and a Download button; the viewer
+  fetches nothing for it beyond what the auto-download settings allow.
 - A room's header no longer counts its members under the name: it shows
   the room's topic, or "No topic set". The count it showed was those here
   plus whoever this device had seen leave, so it differed from device to
