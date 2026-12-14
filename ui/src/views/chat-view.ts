@@ -165,6 +165,7 @@ import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, PROFILE_STYLES, SEND_OFFLINE, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
 import { MEDIA_TAB_KEY, type AimMediaSheet, type MediaTab } from './media-sheet.js';
+import { viewTray } from './media-viewer.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { isSecret, isVerified, lockLabel, personOf, secretDevice, secretName } from '../state/secret-chat.js';
@@ -5140,6 +5141,7 @@ export class AimChatView extends LitElement {
             @paste-unreadable=${() => store.ui.toast(t('The pasted file could not be read. Copy it again.'), 5000)}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @restage=${(e: CustomEvent<{ id: string }>) => drafts(store).restage(this.acc, chat.jid, e.detail.id)}
+            @view-tray=${(e: CustomEvent<{ id: string }>) => viewTray(store, drafts(store).get(this.acc, chat.jid).tray, e.detail.id)}
             @banner-goto=${() => this.#gotoEdited()}
             @cancel-banner=${() => {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);

@@ -30,6 +30,7 @@ import { label } from '../state/drafts.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
+import { viewTray } from './media-viewer.js';
 import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import { askPlainRoomFiles } from '../state/plain-room-files.js';
@@ -799,6 +800,7 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         @paste-unreadable=${() => store.ui.toast(t('The pasted file could not be read. Copy it again.'), 5000)}
         @unattach=${(e: CustomEvent<{ id: string }>) => th.unattach(e.detail.id)}
         @restage=${(e: CustomEvent<{ id: string }>) => th.restage(e.detail.id)}
+        @view-tray=${(e: CustomEvent<{ id: string }>) => viewTray(store, threads(store).tray, e.detail.id)}
         .lock=${null}
         .hold=${sendHold(store, pane.acc)}
         .sendGate=${() => askOfflineSend(store, pane.acc)}
