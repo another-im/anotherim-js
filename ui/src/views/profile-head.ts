@@ -22,14 +22,14 @@ export const profileHeadStyles = css`
 
     .picture {
         position: relative;
-        width: 104px;
-        height: 104px;
+        width: 88px;
+        height: 88px;
         margin-bottom: 8px;
-        --size: 104px;
+        --size: 88px;
     }
 
     .picture aim-avatar {
-        font-size: 38px;
+        font-size: 34px;
         transition: opacity 140ms;
     }
 
@@ -39,8 +39,8 @@ export const profileHeadStyles = css`
 
     .picture .tap {
         display: block;
-        width: 104px;
-        height: 104px;
+        width: 88px;
+        height: 88px;
         border-radius: 50%;
     }
 
@@ -61,7 +61,7 @@ export const profileHeadStyles = css`
     .name {
         margin: 0;
         max-width: 100%;
-        font-size: 19px;
+        font-size: 18px;
         font-weight: 600;
         line-height: 1.3;
         overflow-wrap: anywhere;
@@ -119,7 +119,7 @@ export const profileHeadStyles = css`
         background: var(--field);
         color: var(--text-primary);
         font: inherit;
-        font-size: 19px;
+        font-size: 18px;
         font-weight: 600;
         line-height: 1.3;
         text-align: center;
@@ -157,47 +157,9 @@ export const profileHeadStyles = css`
         color: var(--negative);
     }
 
-    /* The tiles: equal squares of the card's colour, glyph over word. */
-    .tiles {
-        display: grid;
-        grid-auto-flow: column;
-        grid-auto-columns: minmax(0, 1fr);
-        gap: 8px;
-    }
-
-    .tile {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        min-width: 0;
-        min-height: 64px;
-        padding: 10px 2px 8px;
-        border-radius: var(--radius-card);
-        background: var(--surface);
-        border: var(--hairline-width) solid var(--hairline);
-        color: var(--text-primary);
-        /* "Encryption" whole in a quarter of a phone's width. */
-        font-size: 12px;
-        cursor: pointer;
-    }
-
-    .tile > svg {
-        color: var(--accent);
-    }
-
+    /* The tiles are the primitives' (primitives.ts); here only their states. */
     .tile.off > svg {
         color: var(--warning);
-    }
-
-    .tile:hover:not(:disabled) {
-        background: var(--menu-hover);
-    }
-
-    .tile:disabled {
-        opacity: 0.5;
-        cursor: default;
     }
 
     /* Call to a contact who appears offline: the glyph and word in
@@ -219,6 +181,7 @@ export const profileHeadStyles = css`
     }
 
     .tile .word {
+        display: block;
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;

@@ -22,6 +22,8 @@ import './signin-qr.js';
 import './signin-restore.js';
 import './signin-conversations.js';
 import { conversationsImport } from '../state/conversations-import.js';
+import { certificates, type UntrustedCertificate } from '../state/certificates.js';
+import { leadText, reasonText } from './certificate-prompt.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
@@ -57,6 +59,11 @@ export function jidOf(username: string, server: string): string {
 }
 
 export { validJid, validServer } from '../state/signin-methods.js';
+
+/** A refused certificate as the sign-in's banner says it: what failed, why, and the fingerprint to compare. */
+export function certificateError(c: UntrustedCertificate): string {
+    return `${leadText(c)} ${reasonText(c.reason)} ${t('SHA-256')}: ${c.sha256}`;
+}
 
 /**
  * The one sign-in flow (docs/building.md, the build knobs; by QR code, by
@@ -554,6 +561,7 @@ export class AimSignInCard extends LitElement {
     @state() private rev = 0;
 
     #offAccounts: (() => void) | undefined;
+    #offCerts: (() => void) | undefined;
     #offCeb: (() => void) | undefined;
     #offSso: (() => void) | undefined;
     #offOAuth: (() => void) | undefined;
@@ -584,6 +592,8 @@ export class AimSignInCard extends LitElement {
      * so #watch waits for the state to move first.
      */
     #staleState: string | null = null;
+    /** The watched sign-in refused the server's certificate and waits on the user's answer to it. */
+    #certHeld = false;
 
     /** The server the chooser names: the default, or the one typed. */
     get chosenServer(): string {
@@ -620,6 +630,8 @@ export class AimSignInCard extends LitElement {
             else this.server = host;
         }
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
+        // An answer to the certificate prompt moves a sign-in that waits on it.
+        if (this.store && !this.#offCerts) this.#offCerts = certificates(this.store).subscribe(() => this.#watch());
         // The Conversations import's way in waits for the backend to say it has it.
         if (this.store && !this.#offCeb) this.#offCeb = conversationsImport(this.store).subscribe(() => this.rev++);
         if (this.store && !this.#offSso && buildConfig.auth.sso) this.#offSso = ssoLogin(this.store).subscribe(() => this.rev++);
@@ -645,6 +657,8 @@ export class AimSignInCard extends LitElement {
         super.disconnectedCallback();
         this.#offAccounts?.();
         this.#offAccounts = undefined;
+        this.#offCerts?.();
+        this.#offCerts = undefined;
         this.#offCeb?.();
         this.#offCeb = undefined;
         this.#offSso?.();
@@ -1179,7 +1193,11 @@ export class AimSignInCard extends LitElement {
         if (!acc || !store) return t('Connecting…');
         const accounts = accountsState(store);
         const state = accounts.connState(acc);
-        return state ? stateText(state, true, true, accounts.routeKind(acc)) : t('Connecting…');
+        // Before this attempt's first word (no state, or an earlier
+        // attempt's), and between its retries, it is connecting: never a
+        // bare "offline" on the button (issue #228).
+        if (!state || this.#staleState !== null || state === 'disconnected' || state === 'conn-error' || state === 'auth-error') return t('Connecting…');
+        return stateText(state, true, true, accounts.routeKind(acc));
     }
 
     /** The password sign-in from the menu, with the connection the provider screen set. */
@@ -1225,7 +1243,9 @@ export class AimSignInCard extends LitElement {
             return;
         }
         this.#watchingSignUp = false;
-        this.error = '';
+        // The last attempt's reason stays up while this one runs: this one's
+        // outcome replaces it (an edit of the form clears it earlier).
+        this.#certHeld = false;
         this.pending = acc;
         // A state may already be there from an earlier attempt with the same
         // JID (an account removed after a refusal, its removal not yet heard).
@@ -1243,6 +1263,7 @@ export class AimSignInCard extends LitElement {
         if (!acc || !store) return;
         const accounts = accountsState(store);
         const state = accounts.connState(acc);
+        if (state !== 'connected' && this.#certificateHold(acc, state)) return;
         // An earlier attempt's word, still standing: not this attempt's.
         if (this.#staleState !== null) {
             if (state === this.#staleState) return;
@@ -1250,6 +1271,8 @@ export class AimSignInCard extends LitElement {
         }
         if (state === 'connected') {
             this.pending = '';
+            this.error = '';
+            this.#certHeld = false;
             // `signedUp`: a new account, rather than one signed into.
             this.#emit('signed-in', this.#watchingSignUp ? { acc, signedUp: true } : { acc });
             this.#watchingSignUp = false;
@@ -1261,13 +1284,50 @@ export class AimSignInCard extends LitElement {
                     ? // The sign-in protocol's refusal says where its switch is.
                       accounts.signInProtocolProblem(acc, 'signin') || t('The server did not accept the username or the password.')
                     : t('The server could not be reached. Check the server name and your connection.');
-            this.pending = '';
-            this.error = error;
-            // The attempt is undone, so the same form corrects it; an account
-            // that never connected has nothing worth keeping.
-            accounts.remove(acc);
-            this.#emit('sign-in-failed', { acc, error });
+            this.#fail(acc, error);
         }
+    }
+
+    /** The attempt is undone, so the same form corrects it; an account that never connected has nothing worth keeping. */
+    #fail(acc: string, error: string) {
+        if (!this.store) return;
+        this.pending = '';
+        this.error = error;
+        this.#certHeld = false;
+        accountsState(this.store).remove(acc);
+        this.#emit('sign-in-failed', { acc, error });
+    }
+
+    /**
+     * The certificate prompt's part in a sign-in (issue #227): the
+     * connection refused the server's certificate, and the prompt asks the
+     * user about it. Until it is answered the attempt waits, whatever the
+     * session's own retries report meanwhile, and the account stays -- the
+     * answer is the account's, and its removal would take the question
+     * away. The banner says what was refused. Trust or Ignore reconnects
+     * (the backend's), and the attempt goes on from there; Cancel ends it,
+     * the certificate's reason left up. True while the watch has nothing
+     * more to do.
+     */
+    #certificateHold(acc: string, state: string): boolean {
+        if (!this.store) return false;
+        const certs = certificates(this.store);
+        const asked = certs.questionFor(acc);
+        if (asked) {
+            this.#certHeld = true;
+            this.#staleState = null;
+            this.error = certificateError(asked);
+            return true;
+        }
+        if (!this.#certHeld) return false;
+        this.#certHeld = false;
+        if (certs.settled(acc) === 'dismissed') {
+            this.#fail(acc, this.error);
+            return true;
+        }
+        // Answered: the refusal standing from before the answer is not the reconnect's.
+        this.#staleState = state === 'conn-error' || state === 'auth-error' ? state : null;
+        return this.#staleState !== null;
     }
 
     // ---- Sign in via SSO: the broker ---------------------

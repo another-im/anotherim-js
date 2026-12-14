@@ -8,12 +8,15 @@ import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../sta
 import { CONSOLE_DEFAULT_WIDTH, CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
 import { onDismissLayer } from '../state/shell.js';
 import { DIALOG_MODE } from '../state/preferences.js';
+import { onCustomCss } from '../state/custom-css.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 import { isSecret, personOf } from '../state/secret-chat.js';
 import { dialogRenderer } from './sheets/registry.js';
 import { slotSize } from './overlays.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { t } from '../i18n/index.js';
+import { modules } from '../build-config.js';
+import { roomThreads } from '../state/room-threads.js';
 import './column-divider.js';
 import './mux-lobby.js';
 
@@ -149,6 +152,10 @@ export class AttachedColumns implements ReactiveController {
     #roomWatched: HTMLElement | undefined;
     /** The chat and the account in front when last looked, for `Ui.chatChanged`. */
     #chat = '';
+    /** The chat the room was last measured for: another one may bring a threads list or take one away. */
+    #measuredChat = '';
+    /** The threads list's width the room was last measured with. */
+    #threadsList = 0;
 
     constructor(host: Host, store: () => Store) {
         this.#host = host;
@@ -182,6 +189,15 @@ export class AttachedColumns implements ReactiveController {
             details(store).subscribe(() => this.#host.requestUpdate()),
             // The console's capture made, or stopped.
             xmlConsoleDock(store).subscribe(() => this.#host.requestUpdate()),
+            // A room's threads list beside the feed came or went (room-threads.ts):
+            // measured once the chat view has drawn it.
+            ...(modules.threads ? [roomThreads(store).subscribe(() => setTimeout(() => this.#threadsListMoved(), 0))] : []),
+            store.subscribe(() => {
+                const now = this.#chatKey();
+                if (now === this.#measuredChat) return;
+                this.#measuredChat = now;
+                setTimeout(() => this.#threadsListMoved(), 0);
+            }),
             onDismissLayer(
                 () => this.#dismiss(),
                 () => {
@@ -193,6 +209,8 @@ export class AttachedColumns implements ReactiveController {
             store.settings.subscribe((key) => {
                 if (key === DIALOG_MODE) ui.envChanged();
             }),
+            // Custom CSS may say where the side panel goes (--side-panel).
+            onCustomCss(() => ui.envChanged()),
         ];
     }
 
@@ -443,6 +461,16 @@ export class AttachedColumns implements ReactiveController {
         this.#measureRoom();
     }
 
+    /** The width of a room's threads list beside the feed (room-threads.ts), 0 for none: the chat's too. */
+    #threadsListWidth(): number {
+        return this.#host.renderRoot.querySelector('aim-chat-view')?.shadowRoot?.querySelector<HTMLElement>('aim-room-threads')?.offsetWidth ?? 0;
+    }
+
+    /** A threads list came, went or changed width: the room again. */
+    #threadsListMoved(): void {
+        if (this.#threadsListWidth() !== this.#threadsList) this.#measureRoom();
+    }
+
     /** What a column at the right edge may take with the chat kept at its narrowest. */
     #measureRoom(): void {
         const root = this.#host.renderRoot;
@@ -450,6 +478,7 @@ export class AttachedColumns implements ReactiveController {
         const list = root.querySelector<HTMLElement>('aim-chat-list');
         if (!panes || !list) return;
         const divider = root.querySelector<HTMLElement>('aim-pane-divider')?.offsetWidth ?? 0;
-        this.#store().ui.setRoom(panes.clientWidth - list.offsetWidth - divider - MIN_CHAT_BESIDE_COLUMN);
+        this.#threadsList = this.#threadsListWidth();
+        this.#store().ui.setRoom(panes.clientWidth - list.offsetWidth - divider - this.#threadsList - MIN_CHAT_BESIDE_COLUMN);
     }
 }

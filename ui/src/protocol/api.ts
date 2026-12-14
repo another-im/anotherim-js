@@ -724,6 +724,16 @@ export class TackyApi {
         quietly(this.wire.message.mark_own_read({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_own_read');
     }
 
+    /**
+     * One thread of a chat read up to `key` (`mark_own_read` `thread`), or
+     * its messages in no thread (`general`): libtacky moves that one's read
+     * point, the chat's as far as is safe, and sends the marker itself.
+     * Its failure is only logged, as chatView's.
+     */
+    threadMarkRead(acc: string, jid: string, key: MsgKey, scope: { thread: string } | { general: true }): void {
+        quietly(this.wire.message.mark_own_read({ acc, chat: jid, ...keyArgs(key), ...scope }), 'message.mark_own_read');
+    }
+
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
     async blockingSupported(acc: string): Promise<boolean> {
         const v = await this.wire.blocking.supported<unknown>({ acc });
@@ -805,7 +815,7 @@ export class TackyApi {
     messageHistory(
         acc: string,
         jid: string,
-        opts: { before?: number; after?: number; limit?: number; tag?: string; thread?: string } = {},
+        opts: { before?: number; after?: number; limit?: number; tag?: string; thread?: string; general?: boolean } = {},
     ): Promise<Message[]> {
         return this.wire.message.history<Message[]>({ acc, chat: jid, ...opts });
     }
@@ -818,7 +828,7 @@ export class TackyApi {
         acc: string,
         jid: string,
         date: number,
-        opts: { limit?: number; tag?: string; source?: 'local' | 'remote'; thread?: string } = {},
+        opts: { limit?: number; tag?: string; source?: 'local' | 'remote'; thread?: string; general?: boolean } = {},
     ): Promise<GotoResult> {
         return this.wire.message.goto<GotoResult>({ acc, chat: jid, date, ...opts });
     }
@@ -916,9 +926,13 @@ export class TackyApi {
         });
     }
 
-    /** The chat's XEP-0201 threads, newest activity first, roots included where stored. */
-    messageThreads(acc: string, jid: string): Promise<ThreadRow[]> {
-        return this.wire.message.threads<ThreadRow[]>({ acc, chat: jid });
+    /**
+     * The chat's XEP-0201 threads, newest activity first, roots included
+     * where stored; `general` adds the row of the messages in no thread
+     * (`thread` "", the threads view's General).
+     */
+    messageThreads(acc: string, jid: string, opts: { general?: boolean } = {}): Promise<ThreadRow[]> {
+        return this.wire.message.threads<ThreadRow[]>({ acc, chat: jid, ...(opts.general ? { general: true } : {}) });
     }
 
     /**
@@ -1802,6 +1816,11 @@ export class TackyApi {
     /** Start or stop writing the log to a file in the backend's cache dir. */
     logSetEnabled(enabled: boolean): void {
         this.wire.tell.log.set_enabled({ enabled });
+    }
+
+    /** Write the log to `path` (a day's file, state/log-days.ts), or to stderr for "". */
+    logSetFile(path: string): void {
+        this.wire.tell.log.set_file({ path });
     }
 
     /** The file the log goes to, or "" when it goes to stderr only. */

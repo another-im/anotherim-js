@@ -5,7 +5,7 @@ import type { ServerForm, ServerInfo, XepSupport } from '../../protocol/generate
 import { errorText } from '../../state/observable.js';
 import { toMs } from '../../state/xml-console.js';
 import { sharedStyles } from '../shared-styles.js';
-import { card, infoRow, noteRow, blockRow, actionRow, settingsStyles } from '../settings-rows.js';
+import { card, infoRow, noteRow, actionRow, settingsStyles } from '../settings-rows.js';
 import { sizeText, withHourCycle } from '../format.js';
 import { registerDialog } from './registry.js';
 import { formatLocale, t } from '../../i18n/index.js';
@@ -149,81 +149,13 @@ export function serverInfoText(acc: string, info: ServerInfo): string {
 /** Connection info's pages. */
 @customElement('aim-server-info')
 export class AimServerInfo extends LitElement {
+    // The primitives' alone (the owner, 2026-12-14): a dialog as New chat is, its sections flat.
     static override styles = [
         sharedStyles,
         settingsStyles,
         css`
             :host {
                 display: contents;
-            }
-
-            aim-sheet {
-                --sheet-body: var(--background);
-            }
-
-            .settings {
-                user-select: text;
-                -webkit-user-select: text;
-                -webkit-touch-callout: default;
-            }
-
-            .xep {
-                display: grid;
-                grid-template-columns: 1.5em auto 1fr;
-                align-items: baseline;
-                gap: 8px;
-                min-height: 0;
-                padding: 8px 16px;
-            }
-
-            .xep .mark {
-                font-weight: 700;
-                text-align: center;
-            }
-
-            .xep.yes .mark {
-                color: var(--positive);
-            }
-
-            .xep.no .mark {
-                color: var(--negative);
-            }
-
-            .xep.no .name {
-                color: var(--text-dim);
-            }
-
-            .xep .num {
-                font-family: var(--font-mono, monospace);
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-                white-space: nowrap;
-            }
-
-            .xep .name {
-                overflow-wrap: anywhere;
-            }
-
-            .xep .detail {
-                grid-column: 3;
-                margin-top: -4px;
-                overflow-wrap: anywhere;
-                font-family: var(--font-mono, monospace);
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
-            ul.ns {
-                margin: 0;
-                padding: 0;
-                list-style: none;
-                font-family: var(--font-mono, monospace);
-                font-size: var(--font-size-small);
-                overflow-wrap: anywhere;
-            }
-
-            ul.ns li + li {
-                margin-top: 4px;
             }
         `,
     ];
@@ -293,15 +225,13 @@ export class AimServerInfo extends LitElement {
         const yes = xeps.filter((x) => x.supported).length;
         return card(
             { title: t('Supported XEPs'), desc: t('{n} of {total}', { n: yes, total: xeps.length }), cls: 'xeps' },
-            xeps.map(
-                (x) => html`<div class="row xep ${x.supported ? 'yes' : 'no'}" data-xep=${String(x.xep)}>
-                    <span class="mark" aria-label=${x.supported ? t('Supported') : t('Not supported')}
-                        >${x.supported ? '✓' : '✗'}</span
-                    >
-                    <span class="num">${xepLabel(x.xep)}</span>
-                    <span class="name">${x.name}</span>
-                    ${x.detail ? html`<span class="detail">${x.detail}</span>` : nothing}
-                </div>`,
+            xeps.map((x) =>
+                infoRow({
+                    label: x.name,
+                    subtitle: [xepLabel(x.xep), x.detail].filter(Boolean).join(' · '),
+                    value: x.supported ? t('Supported') : t('Not supported'),
+                    cls: `xep ${x.supported ? 'yes' : 'no'} x-${String(x.xep).replace(/\W+/g, '-')}`,
+                }),
             ),
         );
     }
@@ -351,9 +281,7 @@ export class AimServerInfo extends LitElement {
                 controls: 'caps-features',
                 onClick: () => (this.showCaps = !this.showCaps),
             }),
-            this.showCaps
-                ? blockRow(html`<ul class="ns" id="caps-features">${(caps.features ?? []).map((f) => html`<li>${f}</li>`)}</ul>`)
-                : nothing,
+            ...(this.showCaps ? (caps.features ?? []).map((f) => noteRow(f, { cls: 'ns caps-feature' })) : []),
         ]);
     }
 
@@ -367,9 +295,7 @@ export class AimServerInfo extends LitElement {
                 controls: 'server-features',
                 onClick: () => (this.showFeatures = !this.showFeatures),
             }),
-            this.showFeatures
-                ? blockRow(html`<ul class="ns" id="server-features">${features.map((f) => html`<li>${f}</li>`)}</ul>`)
-                : nothing,
+            ...(this.showFeatures ? features.map((f) => noteRow(f, { cls: 'ns server-feature' })) : []),
         ]);
     }
 
@@ -377,7 +303,7 @@ export class AimServerInfo extends LitElement {
         if (this.failed && !this.info) return html`<p class="dim failed">${this.failed}</p>`;
         const info = this.info;
         if (!info) return html`<p class="dim">${t('Reading…')}</p>`;
-        return html`<div class="settings">
+        return html`<div class="settings flat">
             ${this.#connection(info)} ${this.#server(info)} ${this.#xeps(info)} ${this.#upload(info)} ${this.#push(info)} ${this.#contacts(info)}
             ${this.#caps(info)} ${this.#features(info)}
         </div>`;
@@ -387,19 +313,26 @@ export class AimServerInfo extends LitElement {
         const info = this.info;
         return html`<aim-sheet data-sheet="server-info" ?inline=${this.inline} ?take-focus=${this.inline} heading=${t('Connection info')}>
             ${this.#body()}
-            <button slot="actions" class="btn btn--quiet refresh" @click=${() => void this.refresh()}>${t('Refresh')}</button>
-            ${info
-                ? html`<button slot="actions" class="btn copy" @click=${() => void this.store.ui.copy(serverInfoText(this.acc, info))}>
-                      ${t('Copy')}
-                  </button>`
-                : nothing}
+            <div slot="actions" class="foot">
+                <button type="button" class="btn btn--quiet refresh" @click=${() => void this.refresh()}>${t('Refresh')}</button>
+                ${info
+                    ? html`<button type="button" class="btn btn--quiet copy" @click=${() => void this.store.ui.copy(serverInfoText(this.acc, info))}>${t('Copy')}</button>`
+                    : nothing}
+                <button
+                    type="button"
+                    class="btn close"
+                    @click=${(e: Event) => e.currentTarget?.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true, detail: { back: false } }))}
+                >
+                    ${t('Close')}
+                </button>
+            </div>
         </aim-sheet>`;
     }
 }
 
 registerDialog(
     'server-info',
-    { surfaces: ['modal', 'attached'], width: '720px', columnWidth: 380 },
+    { surfaces: ['modal', 'attached'], width: '480px', height: '600px', columnWidth: 380 },
     (props, { store, mode }) =>
         html`<aim-server-info ?inline=${mode === 'attached'} .store=${store} .acc=${String(props.acc ?? '')}></aim-server-info>`,
 );

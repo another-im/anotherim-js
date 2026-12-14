@@ -26,8 +26,10 @@ describe('the attached pane', () => {
         expect(flat('aim-sheet')).toMatch(/:host\(\[inline\]\) \.body \{ background: transparent; \}/);
     });
 
-    it('keeps the window colour under the cards of a modal contact card', () => {
-        expect(flat('aim-contact-info')).toMatch(/aim-sheet \{[^}]*--sheet-body: var\(--background\);/);
+    // dialogs-1214: the contact card is flat sections on the sheet's own surface, no cards on the window colour.
+    it('draws a modal contact card on the sheet\'s own surface, its page padding itself', () => {
+        expect(flat('aim-contact-info')).not.toMatch(/--sheet-body/);
+        expect(flat('aim-contact-info')).toMatch(/aim-sheet \{[^}]*--pad: 0px;/);
         expect(flat('aim-sheet')).toMatch(/\.body \{[^}]*background: var\(--sheet-body, transparent\);/);
     });
 });

@@ -9,6 +9,7 @@ import { fakeBackend, flush } from './fake-transport.js';
 import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
 import { oauthSignIn, type OAuthHost } from '../src/state/oauth-signin.js';
+import { certificates } from '../src/state/certificates.js';
 import { WAIT } from './timing.js';
 
 // The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
@@ -91,7 +92,12 @@ describe('the helpers', () => {
     it('takes a hostname as a server and nothing else', () => {
         expect(validServer('another.im')).toBe(true);
         expect(validServer('xmpp.example.org')).toBe(true);
-        expect(validServer('localhost')).toBe(false);
+        // A server of one's own or a test one (issue #228).
+        expect(validServer('localhost')).toBe(true);
+        expect(validServer('127.0.0.1')).toBe(true);
+        expect(validServer('[::1]')).toBe(true);
+        expect(validServer('[1.2.3.4]')).toBe(false);
+        expect(validServer('myserver')).toBe(false);
         expect(validServer('https://another.im')).toBe(false);
         expect(validServer('a b.example')).toBe(false);
     });
@@ -291,6 +297,134 @@ describe('<aim-signin-card>: the provider and the password', () => {
         expect(transport.calls('account', 'remove').map(([a]) => a)).toEqual([{ acc: 'owl@another.im' }]);
         expect(root(el).querySelector<HTMLInputElement>('#pw')!.disabled).toBe(false);
         expect(el.pendingAccount).toBe('');
+        await backend.stop();
+    });
+});
+
+describe('<aim-signin-card>: a refused certificate (issues #227, #228)', () => {
+    const SHA = Array(32).fill('AB').join(':');
+    const refusal = (acc: string) => ({
+        acc,
+        source: 'xmpp',
+        host: '127.0.0.1',
+        reason: 'self_signed',
+        sha256: SHA,
+        subject: 'CN=localhost',
+        issuer: 'CN=localhost',
+        not_before: 1_700_000_000,
+        not_after: 1_800_000_000,
+        detail: 'invalid peer certificate: UnknownIssuer',
+        changed: false,
+        previous_sha256: '',
+        exception_ended: false,
+    });
+
+    async function signInAt(address: string) {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = await mount(store, { sources: ['xmpp'] });
+        root(el).querySelector<HTMLButtonElement>('.use-password')?.click();
+        await el.updateComplete;
+        const failed: Array<{ acc: string; error: string }> = [];
+        el.addEventListener('sign-in-failed', (e) => failed.push((e as CustomEvent<{ acc: string; error: string }>).detail));
+        await type(el, '#address', address);
+        await type(el, '#pw', 'pw');
+        root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        await el.updateComplete;
+        return { transport, backend, store, el, failed };
+    }
+
+    it('takes localhost, an IPv4 and a bracketed IPv6 address as the server', async () => {
+        for (const [address, acc] of [
+            ['alice@localhost', 'alice@localhost'],
+            ['alice@127.0.0.1', 'alice@127.0.0.1'],
+            ['alice@[::1]', 'alice@[::1]'],
+        ]) {
+            const { transport, backend } = await signInAt(address);
+            expect(transport.calls('account', 'add').map(([a]) => a.acc)).toEqual([acc]);
+            await backend.stop();
+            document.body.replaceChildren();
+        }
+    });
+
+    it('waits on the certificate prompt: the retries neither close it nor end the sign-in, and the banner says why', async () => {
+        const { transport, backend, store, el, failed } = await signInAt('alice@127.0.0.1');
+        const acc = 'alice@127.0.0.1';
+        transport.event('account', 'CertificateUntrusted', refusal(acc));
+        transport.event('conn', 'ConnError', { acc, message: 'invalid peer certificate: UnknownIssuer' });
+        await flush();
+        await el.updateComplete;
+        expect(certificates(store).pending?.acc).toBe(acc);
+        expect(transport.calls('account', 'remove')).toEqual([]);
+        expect(failed).toEqual([]);
+        expect(el.pendingAccount).toBe(acc);
+        const banner = root(el).querySelector('.banner')!.textContent!;
+        expect(banner).toContain('self-signed');
+        expect(banner).toContain(SHA);
+        expect(banner).not.toContain('could not be reached');
+        // The session's own retries, while the prompt is up.
+        for (const state of ['waiting', 'connecting', 'disconnected']) {
+            transport.event('conn', 'State', { acc, state });
+            transport.event('conn', 'ConnError', { acc, message: 'invalid peer certificate: UnknownIssuer' });
+            await flush();
+            await el.updateComplete;
+        }
+        expect(certificates(store).pending?.acc).toBe(acc);
+        expect(transport.calls('account', 'remove')).toEqual([]);
+        expect(root(el).querySelector('.banner')!.textContent).toContain(SHA);
+        // Trusting it: the backend reconnects, and the sign-in ends well.
+        const signedIn: string[] = [];
+        el.addEventListener('signed-in', () => signedIn.push(acc));
+        const trusted = certificates(store).trust();
+        await flush();
+        expect(transport.calls('account', 'trust_certificate').map(([a]) => a)).toEqual([{ acc, host: '127.0.0.1', sha256: SHA }]);
+        transport.answer('account', 'trust_certificate', { host: '127.0.0.1', sha256: SHA, pin_use: 'xmpp' });
+        await trusted;
+        await flush();
+        expect(certificates(store).pending).toBeNull();
+        expect(el.pendingAccount).toBe(acc);
+        transport.event('conn', 'State', { acc, state: 'connected' });
+        await flush();
+        expect(signedIn).toEqual([acc]);
+        expect(transport.calls('account', 'remove')).toEqual([]);
+        await backend.stop();
+    });
+
+    it("Cancel ends the sign-in with the certificate's reason left up, and the retry keeps it until its own outcome", async () => {
+        const { transport, backend, store, el, failed } = await signInAt('alice@127.0.0.1');
+        const acc = 'alice@127.0.0.1';
+        transport.event('account', 'CertificateUntrusted', refusal(acc));
+        transport.event('conn', 'ConnError', { acc, message: 'x' });
+        await flush();
+        certificates(store).dismiss();
+        await flush();
+        await el.updateComplete;
+        expect(transport.calls('account', 'remove').map(([a]) => a)).toEqual([{ acc }]);
+        expect(failed.map((f) => f.acc)).toEqual([acc]);
+        expect(failed[0].error).toContain(SHA);
+        expect(el.pendingAccount).toBe('');
+        expect(root(el).querySelector('.banner')!.textContent).toContain(SHA);
+        // Sign in again: the banner stays while it runs.
+        root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        await el.updateComplete;
+        expect(el.pendingAccount).toBe(acc);
+        expect(root(el).querySelector('.banner')!.textContent).toContain(SHA);
+        await backend.stop();
+    });
+
+    it('never shows a bare "offline" on the button while signing in', async () => {
+        const { transport, backend, el } = await signInAt('alice@127.0.0.1');
+        const acc = 'alice@127.0.0.1';
+        for (const state of ['', 'disconnected', 'connecting']) {
+            transport.event('conn', 'State', { acc, state });
+            await flush();
+            await el.updateComplete;
+            const label = root(el).querySelector<HTMLButtonElement>('.login')!.textContent!.trim();
+            expect(label).not.toBe('offline');
+            expect(label.toLowerCase()).toContain('connecting');
+        }
         await backend.stop();
     });
 });

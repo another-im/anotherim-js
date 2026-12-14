@@ -143,6 +143,16 @@ export class Threads extends Observable {
         return this.#store.settings.get(USE_THREADS, '0') === '1';
     }
 
+    /**
+     * The open chat is a room read as its threads (state/room-threads.ts):
+     * its threads are its list there, so no footer, pane or "Reply in
+     * thread" of this older way is offered in it.
+     */
+    roomView(): boolean {
+        const { activeAccount: acc, openChat: jid } = this.#store.state;
+        return !!this.#store.peekFeature<{ active(acc: string, jid: string): boolean }>('room-threads')?.active(acc, jid);
+    }
+
     /** The open chat's threads, as last listed. */
     get list(): ThreadRow[] {
         return this.#list;
@@ -267,7 +277,7 @@ export class Threads extends Observable {
     }
 
     #rowOf(m: Message): ThreadRow | undefined {
-        if (!this.#list.length || !this.enabled) return undefined;
+        if (!this.#list.length || !this.enabled || this.roomView()) return undefined;
         for (const id of [m.server_id, m.origin_id, m.own_id]) {
             if (!id) continue;
             const t = this.#list.find((x) => x.thread === id);

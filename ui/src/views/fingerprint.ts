@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Ui } from '../state/ui.js';
 import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
 
 /** A key in the 8-hex-character groups fingerprints are compared in. */
 export function fingerprintGroups(hex: string): string[] {
@@ -12,22 +13,15 @@ export function fingerprintGroups(hex: string): string[] {
     return out;
 }
 
-/**
- * How many columns the groups get: the fewest rows the width allows, then
- * evened out across them, since a stub last row makes two keys harder to
- * compare line by line (`Fingerprint.qml`'s `columnsFor`).
- */
-export function columnsFor(available: number, groupWidth: number, gap: number, count: number): number {
-    if (count <= 0 || groupWidth <= 0) return 1;
-    const fits = Math.max(1, Math.floor((available + gap) / (groupWidth + gap)));
-    const rows = Math.ceil(count / Math.min(fits, count));
-    return Math.ceil(count / rows);
+/** The steps a key is laid out in: one line of eight, two of four, four of two on the narrowest. */
+const STEPS = [8, 4, 2];
+
+/** Columns for `count` groups in `available` px: the widest step that fits (at most two lines of four). */
+export function fingerprintColumns(available: number, groupWidth: number, gap: number, count: number): number {
+    if (count <= 0 || groupWidth <= 0) return Math.min(8, Math.max(1, count));
+    const fits = Math.floor((available + gap) / (groupWidth + gap));
+    return Math.min(count, STEPS.find((n) => n <= fits) ?? 2);
 }
-
-const GAP = 10;
-
-/** The columns' gap in colour (`colored`): a little tighter, so four groups fit beside a row's trust word. */
-const COLORED_GAP = 8;
 
 /**
  * A group's own hue, in degrees: its first byte over the colour wheel, so
@@ -42,95 +36,70 @@ export function groupHue(group: string): number {
 }
 
 /**
- * An OMEMO key, its caption, and click-to-copy: `Fingerprint.qml`. The groups
- * sit in equal columns across the width, so a key reads down as well as
- * across -- which is how two of them get compared. The column count follows
- * the width (`columnsFor`), measured as the element is resized.
+ * An OMEMO key, the one primitive wherever a fingerprint shows (the owner,
+ * 2026-12-14): a small grey caption first ("OMEMO fingerprint (this
+ * device)", left out in a row's `compact` place), the key under it in
+ * the code face, small and condensed, each 8-character group in its own
+ * colour (`groupHue`, as Verify device draws them), one line of eight or
+ * two of four as the width allows, never wide columns; the text
+ * selectable, and a copy button at the end of the line.
  *
- * The copy goes through `ui.copy` when a `ui` is given (it says "Copied"
- * the way `CopiedNotice.qml` does); either way a `copy-fingerprint` event
- * carries the spaced text, for a host that shows its own notice.
+ * The copy goes through `ui.copy` when a `ui` is given; either way a
+ * `copy-fingerprint` event carries the spaced text.
  */
 @customElement('aim-fingerprint')
 export class AimFingerprint extends LitElement {
     static override styles = [
         sharedStyles,
         css`
-            /* As wide as its place, never wider: the columns follow
-               (#layout), so a narrow one wraps the groups instead of
-               widening what holds it. */
+            /* As wide as its place and never wider, whatever the key: the
+               key's own width must not size the place it is measured in
+               (#layout picks the columns from the width it is given). */
             :host {
                 display: block;
+                width: 100%;
                 min-width: 0;
                 max-width: 100%;
-            }
-
-            button {
-                display: block;
-                width: 100%;
-                text-align: left;
-                padding: 4px 0;
-                border-radius: var(--radius-control);
-            }
-
-            button:hover .groups {
-                color: var(--accent-deep);
-            }
-
-            .groups {
-                display: grid;
-                grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
-                column-gap: 10px;
-                row-gap: 2px;
-                font-family: var(--font-mono);
-                font-size: var(--fingerprint-size, var(--font-size));
-                color: var(--text-primary);
-            }
-
-            .groups span {
-                display: block;
-                justify-self: start;
-                white-space: nowrap;
+                contain: inline-size;
             }
 
             .caption {
-                display: flex;
-                gap: 8px;
-                margin-top: 2px;
+                display: block;
+                margin-bottom: 2px;
                 font-size: var(--font-size-tiny);
                 color: var(--text-dim);
             }
 
-            .caption strong {
-                font-weight: 600;
+            .line {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
             }
 
-            /* In a list of devices (trust-list.ts): smaller and muted, the
-               caption left to the tooltip -- the key is one line of a row,
-               not the row's headline. */
-            :host([compact]) .groups {
-                color: var(--text-dim);
-                letter-spacing: 0.02em;
+            .groups {
+                display: grid;
+                grid-template-columns: repeat(var(--columns, 8), max-content);
+                column-gap: 0.55em;
+                font-family: var(--font-mono);
+                font-size: var(--fingerprint-size, var(--font-size-small));
+                font-stretch: condensed;
+                letter-spacing: -0.02em;
+                line-height: 1.35;
+                user-select: text;
+                -webkit-user-select: text;
+                cursor: text;
             }
 
-            :host([compact]) button {
-                padding: 2px 0 0;
-            }
-
-            /* Each group in its own colour (groupHue); a hover
-               underlines rather than recolours, the colours being the key. */
-            :host([colored]) .groups {
-                grid-template-columns: repeat(var(--columns, 4), max-content);
-                column-gap: 8px;
-            }
-
-            :host([colored]) .groups span {
+            .groups span {
+                white-space: nowrap;
                 color: hsl(var(--h, 0) var(--fingerprint-s, 55%) var(--fingerprint-l, 68%));
             }
 
-            :host([colored]) button:hover .groups span {
-                text-decoration: underline;
-                text-underline-offset: 2px;
+            .copy {
+                flex: none;
+                width: 28px;
+                height: 28px;
             }
         `,
     ];
@@ -138,13 +107,13 @@ export class AimFingerprint extends LitElement {
     /** The key, hex, with or without spaces. */
     @property({ type: String }) value = '';
 
-    /** A note beside the caption: "this device", "(inactive)". */
+    /** What the key is, after the caption: "this device". */
     @property({ type: String }) note = '';
 
-    /** One line of a device row: muted, no caption (trust-list.ts). */
+    /** In a row's place (trust-list.ts and the others): no caption, the row says what it is. */
     @property({ type: Boolean, reflect: true }) compact = false;
 
-    /** Each group coloured by its own value (`groupHue`): the OMEMO keys window's rows. */
+    /** Kept for the callers that still say so: every key is coloured now. */
     @property({ type: Boolean, reflect: true }) colored = false;
 
     @property({ attribute: false }) ui: Ui | null = null;
@@ -171,27 +140,27 @@ export class AimFingerprint extends LitElement {
     #layout() {
         const count = fingerprintGroups(this.value).length;
         const span = this.renderRoot.querySelector<HTMLElement>('.groups span');
-        // A group's own width, as the QML measures "00000000" in its font.
+        const groups = this.renderRoot.querySelector<HTMLElement>('.groups');
         const group = span?.getBoundingClientRect().width || 0;
-        const cols = columnsFor(this.clientWidth, group, this.colored ? COLORED_GAP : GAP, count);
-        this.style.setProperty('--columns', String(cols));
+        const gap = groups ? parseFloat(getComputedStyle(groups).columnGap) || 0 : 0;
+        // The room the line leaves the groups: the host's width less the copy button and its gap.
+        const room = this.clientWidth - 34;
+        this.style.setProperty('--columns', String(fingerprintColumns(room, group, gap, count)));
     }
 
     override render() {
         const groups = fingerprintGroups(this.value);
         if (!groups.length) return nothing;
-        return html`<button type="button" title=${t('Copy the fingerprint')} @click=${this.#copy}>
-            <span class="groups"
-                >${groups.map((g) => (this.colored ? html`<span style="--h:${groupHue(g)}deg">${g}</span>` : html`<span>${g}</span>`))}</span
-            >
-            ${this.compact
+        return html`${this.compact
                 ? nothing
-                : html`<span class="caption"
-                      ><strong>${t('OMEMO fingerprint')}</strong>${this.note ? html`<span>${this.note}</span>` : nothing}</span
-                  >`}
-        </button>`;
+                : html`<span class="caption">${this.note ? t('OMEMO fingerprint ({what})', { what: this.note }) : t('OMEMO fingerprint')}</span>`}
+            <span class="line">
+                <span class="groups">${groups.map((g) => html`<span style="--h:${groupHue(g)}deg">${g}</span>`)}</span>
+                <button type="button" class="tool copy" title=${t('Copy the fingerprint')} aria-label=${t('Copy the fingerprint')} @click=${this.#copy}>
+                    ${icon('contentCopy', 16)}
+                </button>
+            </span>`;
     }
-
     #copy() {
         const spaced = fingerprintGroups(this.value).join(' ');
         this.dispatchEvent(

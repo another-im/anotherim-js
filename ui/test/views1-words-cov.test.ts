@@ -4,7 +4,7 @@ import { render } from 'lit';
 import { Store } from '../src/state/store.js';
 import { connectivity } from '../src/state/connectivity.js';
 import { AimConnectionNotice } from '../src/views/connection-notice.js';
-import { columnsFor } from '../src/views/fingerprint.js';
+import { fingerprintColumns } from '../src/views/fingerprint.js';
 import { sizeText } from '../src/views/format.js';
 import { linkify } from '../src/views/linkify.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -41,15 +41,14 @@ describe('sizes and days', () => {
 });
 
 describe('the key groups’ columns', () => {
-    it('takes the fewest rows the width allows, then evens the groups out over them', () => {
-        // Eight groups of 40px with 10px gaps: 300px fits six a row, so two rows of four.
-        expect(columnsFor(300, 40, 10, 8)).toBe(4);
-        // Room for all: one row.
-        expect(columnsFor(1000, 40, 10, 8)).toBe(8);
-        // Not even one fits: one a row.
-        expect(columnsFor(20, 40, 10, 8)).toBe(1);
-        expect(columnsFor(300, 0, 10, 8)).toBe(1);
-        expect(columnsFor(300, 40, 10, 0)).toBe(1);
+    it('lays a key out as one line of eight, two of four, or four of two', () => {
+        // One line of eight, else two of four, else four of two: never wide columns or a stub line.
+        expect(fingerprintColumns(1000, 40, 10, 8)).toBe(8);
+        expect(fingerprintColumns(300, 40, 10, 8)).toBe(4);
+        expect(fingerprintColumns(150, 40, 10, 8)).toBe(2);
+        expect(fingerprintColumns(20, 40, 10, 8)).toBe(2);
+        expect(fingerprintColumns(300, 0, 10, 8)).toBe(8);
+        expect(fingerprintColumns(1000, 40, 10, 4)).toBe(4);
     });
 });
 

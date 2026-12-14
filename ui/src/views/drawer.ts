@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t, tn } from '../i18n/index.js';
+import { t } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { covers } from '../state/covers.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
@@ -10,8 +10,9 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { unreadTotal } from '../state/unread.js';
 import { chatlistView } from '../state/chatlist-view.js';
-import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
-import { accountLine, accountMenuItems, accountRowItems } from './account-menu.js';
+import { ACC_TAB, workspaces, wsHue, type Workspace } from '../state/workspaces.js';
+import { normJid } from '../state/tag-filter.js';
+import { accountLine, accountMenuItems, accountRowItems, onlineLine } from './account-menu.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import { holdLayer, trapTab } from './modal-layer.js';
@@ -23,7 +24,7 @@ import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { dialogLayout } from './sheet.js';
-import { switchStyles } from './settings-rows.js';
+import { switchStyles } from './primitives.js';
 import { currentTheme, onThemeChange, setNightMode } from '../state/theme.js';
 import './avatar.js';
 import './column-divider.js';
@@ -296,6 +297,13 @@ export class AimDrawer extends LitElement {
                 cursor: pointer;
             }
 
+            /* On a desk 40, not the rows' 46: fifteen entries since 2026-12-14 still fit a 720 px window; a phone keeps a finger's 46. */
+            @media (min-width: 721px) {
+                .items .row {
+                    min-height: 40px;
+                }
+            }
+
             .row:hover:not([disabled]),
             .row:focus-visible {
                 background: var(--menu-hover);
@@ -409,6 +417,13 @@ export class AimDrawer extends LitElement {
                 cursor: inherit;
             }
 
+            .acc .glyph {
+                width: 32px;
+                height: 32px;
+                border-radius: 10px;
+                font-size: 16px;
+            }
+
             /* The account's colour (state/account-color.ts), among several. */
             .acc .tone {
                 display: inline-block;
@@ -426,10 +441,18 @@ export class AimDrawer extends LitElement {
             }
 
             /* A workspace of several accounts, none picked: the list asks for one. */
-            .pick-hint {
+            .pick-hint,
+            .group-title {
                 padding: 6px var(--row-inset) 2px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            /* ACCOUNTS over the accounts, under the workspaces. */
+            .group-title {
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+                font-weight: 600;
             }
 
             hr {
@@ -701,13 +724,11 @@ export class AimDrawer extends LitElement {
         </div>`;
     }
 
-    /** A workspace of several accounts: its symbol on its colour, its name, how many of its accounts are online. */
-    #groupHead({ ws, accounts }: { ws: Workspace; accounts: string[] }) {
-        const a = accountsState(this.store);
-        const live = accounts.filter((x) => a.connState(x) === 'connected' && !a.disconnected(x)).length;
+    /** A workspace of several accounts: its symbol on its colour, its name, how many accounts are online (all of them). */
+    #groupHead({ ws }: { ws: Workspace; accounts: string[] }) {
         return html`<div class="head group" data-workspace=${ws.id}>
             <span class="glyph" style="--hue:${wsHue(ws)}" aria-hidden="true">${ws.symbol}\uFE0E</span>
-            ${this.#names(ws.name, ws.description || tn('{n} account online', '{n} accounts online', live))}
+            ${this.#names(ws.name, ws.description || onlineLine(this.store))}
         </div>`;
     }
 
@@ -719,22 +740,39 @@ export class AimDrawer extends LitElement {
      */
     #accounts(front: string, group: { accounts: string[] } | null, pick: boolean) {
         const store = this.store;
-        const all = group ? group.accounts : accountsState(store).listed(store.state.accounts);
+        // With the workspaces above them, every account set up, whichever is in front.
+        const listed = accountsState(store).listed(store.state.accounts);
         const unread = unreadTotal(store);
-        return html`${pick ? html`<div class="pick-hint">${t('Pick an account')}</div>` : nothing}
+        // Use workspaces: All chats and the user's workspaces above the accounts, each account its chats alone.
+        const ws = workspaces(store);
+        const views = !this.acc && chatlistView(store).workspacesShown ? ws.tiles : [];
+        const every = views.length > 0;
+        const all = group && !every ? group.accounts : listed;
+        const allFront = every && !!ws.current;
+        return html`${pick && !every ? html`<div class="pick-hint">${t('Pick an account')}</div>` : nothing}
             <ul class="accounts" aria-label=${t('Accounts')}>
+                ${views.map(
+                    (w) => html`<li class="acc-line">
+                        <button class="row acc ws ${w.isDefault ? 'all' : ''}" data-ws=${w.id} aria-current=${ws.current?.id === w.id ? 'true' : 'false'} @click=${() => this.#run(() => ws.select(w.id))}>
+                            <span class="face"><span class="glyph" style="--hue:${wsHue(w)}">${w.symbol}\uFE0E</span></span>
+                            <span class="label"><span class="name">${w.name}</span></span>
+                            ${ws.current?.id === w.id ? html`<span class="check">${icon('check', 18)}</span>` : nothing}
+                        </button>
+                    </li>`,
+                )}
+                ${every ? html`<li role="separator"><hr /></li><li class="group-title">${t('Accounts')}</li>` : nothing}
                 ${all.map((x) => {
                     const line = accountLine(store, x);
                     const name = ownPresence(store).name(x) || shortJid(x);
                     const waiting = x === front ? 0 : unread.of(x);
                     return html`<li class="acc-line" @contextmenu=${(e: MouseEvent) => this.#accountMenu(e, x)}>
-                        <button class="row acc" data-acc=${x} aria-current=${x === front ? 'true' : 'false'} @click=${() => this.#pick(x, !!group)}>
+                        <button class="row acc" data-acc=${x} aria-current=${x === front && !allFront ? 'true' : 'false'} @click=${() => (every ? this.#run(() => ws.select(ACC_TAB + normJid(x))) : this.#pick(x, !!group))}>
                             <span class="face"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
                             <span class="label two"
                                 ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
                                 ><span class="line">${line.text}</span></span
                             >
-                            ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
+                            ${x === front && !allFront ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
                         </button>
                         <button
                             class="more"

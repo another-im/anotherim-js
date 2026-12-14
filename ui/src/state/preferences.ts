@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
+import { dailyLogPath, msToMidnight, pruneLogs } from './log-days.js';
 import { REACTION_EXTRAS } from './emoji-recents.js';
 
 /*
@@ -164,14 +165,6 @@ export function showsDecorOf(settings: { get(key: string, dflt?: string): string
     const bare = jid.split(/[/?]/)[0]!.toLowerCase();
     return !!bare && bare === acc.toLowerCase();
 }
-/** `1` (the default) puts the author's picture before the name in a forwarded message's header; `0` leaves the name alone. */
-export const FORWARD_AVATARS = 'forward_avatars';
-/**
- * XEP-0449 stickers drawn as stickers: `1` (the default) draws a sticker's
- * picture on its own, without a bubble; `0` draws the row as the plain
- * file share it also is (the XEP asks for a way to turn them off).
- */
-export const SHOW_STICKERS = 'show_stickers';
 /**
  * "GIF autoplay" (off by default, for the battery): `1` plays
  * a GIF in the chat and the Media
@@ -269,14 +262,6 @@ export const SEND_OFFLINE = 'send_offline';
  * link or a code span (libtacky#55, the user's ruling of 2026-11-28).
  */
 export const MUC_LEGACY_MENTIONS = 'muc_legacy_mentions';
-/**
- * Appearance's "Show self contact as Saved messages": `1` (the default)
- * names the chat with ourselves "Saved messages" with a bookmark for a
- * face, which cannot be blocked or muted (state/self-chat.ts selfTitle,
- * selfMark); `0` draws it as a contact's, our name and picture. Kept on
- * this device, like the other Appearance switches.
- */
-export const SAVED_MESSAGES = 'saved_messages';
 /**
  * The chat list's order, `activity` or `name`, from the account menu's
  * "Sort by name" check. Kept like the other preferences. What the list
@@ -387,8 +372,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_DIRECT_FALLBACK]: '1',
     [FILE_NEVER_PLAIN]: '1',
     [PROFILE_STYLES]: '1',
-    [FORWARD_AVATARS]: '1',
-    [SHOW_STICKERS]: '1',
     [GIF_AUTOPLAY]: '0',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
@@ -401,7 +384,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [CONTACT_TIME_IN_CHAT]: '0',
     [SEND_OFFLINE]: '0',
     [MUC_LEGACY_MENTIONS]: '0',
-    [SAVED_MESSAGES]: '1',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',
     [NOTIFY_SOUND_NAME]: 'rising-pair',
@@ -502,6 +484,8 @@ export class Preferences extends Observable {
         // The reaction bar's extras are drawn with a menu, which waits for nothing.
         await settings.load([...KEYS, REACTION_EXTRAS, CHAT_AVATARS]);
         migrateNetworkBadges(this.#store);
+        // The side panel's setting is gone (2026-12-14): a stored pick is dropped, custom CSS decides (--side-panel).
+        if (settings.get(DIALOG_MODE)) settings.set(DIALOG_MODE, '');
         migrateProfileStyles(this.#store);
         await this.#given;
         this.#loaded = true;
@@ -511,16 +495,43 @@ export class Preferences extends Observable {
         this.changed();
     }
 
+    #dayTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /**
+     * The switch pushed, then the file read back (the backend picks the
+     * folder). In the desktop and Android apps a file switched on here is a
+     * day's (state/log-days.ts): today's named beside the backend's own,
+     * the days past the kept ones removed, and the next one taken at midnight.
+     */
     #applyLogToFile(): void {
         const { api } = this.#store;
-        if (!this.#startGave.file) api.logSetEnabled(this.get(LOG_TO_FILE) !== '0');
-        // Read back rather than worked out here: the backend picks the path.
+        const on = this.get(LOG_TO_FILE) !== '0';
+        clearTimeout(this.#dayTimer);
+        this.#dayTimer = undefined;
+        if (!this.#startGave.file) api.logSetEnabled(on);
+        const daily = !this.#startGave.file && on && TauriTransport.available();
+        const read = () =>
+            api.logGetFile().then(
+                (path) => {
+                    const next = typeof path === 'string' ? path : '';
+                    if (next === this.#logPath) return;
+                    this.#logPath = next;
+                    this.changed();
+                },
+                () => undefined,
+            );
+        if (!daily) {
+            void read();
+            return;
+        }
         api.logGetFile().then(
-            (path) => {
-                const next = typeof path === 'string' ? path : '';
-                if (next === this.#logPath) return;
-                this.#logPath = next;
-                this.changed();
+            (base) => {
+                if (typeof base !== 'string' || !base) return read();
+                const today = dailyLogPath(base);
+                if (base !== today) api.logSetFile(today);
+                void pruneLogs(today);
+                this.#dayTimer = setTimeout(() => this.#applyLogToFile(), msToMidnight());
+                return read();
             },
             () => undefined,
         );
@@ -649,11 +660,12 @@ export function showStatusDots(store: Store | undefined | null): boolean {
     return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
 }
 
-/** Whether the pictures of contacts on another network wear its mark, the network badge at the top left (NETWORK_BADGES). */
-export function showNetworkBadges(store: Store | undefined | null): boolean {
-    return !store || store.settings.get(NETWORK_BADGES, DEFAULTS[NETWORK_BADGES]!) !== '0';
-}
 
 export function preferences(store: Store): Preferences {
     return store.feature('preferences', (s) => new Preferences(s));
+}
+
+/** Whether the pictures of contacts on another network wear its mark, the network badge at the top left (NETWORK_BADGES). */
+export function showNetworkBadges(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(NETWORK_BADGES, DEFAULTS[NETWORK_BADGES]!) !== '0';
 }

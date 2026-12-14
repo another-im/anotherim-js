@@ -92,7 +92,7 @@ describe('a fingerprint in colour', () => {
         expect(groupHue('')).toBe(0);
     });
 
-    it('draws each group in its own hue when `colored`, and plain otherwise', async () => {
+    it('draws each group in its own hue, everywhere alike (the owner, 2026-12-14): caption first, the text selectable, a copy button', async () => {
         const el = document.createElement('aim-fingerprint') as AimFingerprint;
         el.value = FP;
         el.colored = true;
@@ -103,7 +103,15 @@ describe('a fingerprint in colour', () => {
         expect(spans.map((s) => s.style.getPropertyValue('--h'))).toEqual(['127deg', '179deg', '318deg', '102deg', '280deg', '86deg', '203deg', '42deg']);
         el.colored = false;
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector<HTMLElement>('.groups span')!.getAttribute('style')).toBeNull();
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.groups span')!.style.getPropertyValue('--h')).toBe('127deg');
+        el.note = 'this device';
+        await el.updateComplete;
+        const first = el.shadowRoot!.firstElementChild!;
+        expect(first.classList.contains('caption')).toBe(true);
+        expect(first.textContent).toBe('OMEMO fingerprint (this device)');
+        expect(el.shadowRoot!.querySelector('.groups')!.closest('button')).toBeNull();
+        expect(el.shadowRoot!.querySelector('button.copy')).not.toBeNull();
+        el.remove();
     });
 
     const css = readFileSync(join(process.cwd(), 'src/styles/theme.css'), 'utf8');

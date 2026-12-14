@@ -34,6 +34,9 @@ import { localGet, localSet } from './local.js';
 export const CUSTOM_CSS_KEY = 'anotherim.custom-css';
 /** The most text kept and applied, in characters (64 KB). */
 export const CUSTOM_CSS_MAX = 64 * 1024;
+
+/** '1' while "Use custom CSS" is off: the text is kept and nothing applied. Unset, on. */
+export const CUSTOM_CSS_OFF_KEY = 'anotherim.custom-css.off';
 /** The page's query parameter for a start without custom CSS. */
 export const SAFE_MODE_PARAM = 'nocss';
 
@@ -235,7 +238,7 @@ function apply(text: string): void {
     lastRemoved = removed;
     if (!SHEET) return;
     try {
-        SHEET.replaceSync(safe ? '' : css);
+        SHEET.replaceSync(safe || !customCssEnabled() ? '' : css);
     } catch {
         // A sheet the engine will not take: nothing applied.
     }
@@ -252,6 +255,18 @@ export function setCustomCss(text: string): readonly string[] {
     apply(v);
     changes.emit();
     return lastRemoved;
+}
+
+/** Whether "Use custom CSS" is on (the default): off, the text is kept and nothing applied. */
+export function customCssEnabled(): boolean {
+    return localGet(CUSTOM_CSS_OFF_KEY) !== '1';
+}
+
+/** "Use custom CSS" on or off, applied at once. */
+export function setCustomCssEnabled(on: boolean): void {
+    localSet(CUSTOM_CSS_OFF_KEY, on ? null : '1');
+    apply(customCss());
+    changes.emit();
 }
 
 /** Back to no custom CSS. */

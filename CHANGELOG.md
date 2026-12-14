@@ -8,6 +8,21 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Signing in to a server with a certificate your system does not trust
+  (a self-signed test server, say): the "Untrusted certificate" window now
+  stays until you answer it, and the sign-in waits for that answer instead
+  of failing under it with "The server could not be reached". The banner
+  says what was refused and shows the fingerprint; Trust this certificate
+  or Ignore for 7 days goes on signing in, Cancel ends it with the reason
+  left up. A new attempt keeps the last reason until its own outcome, and
+  the Sign in button says "Connecting…", never a bare "offline". The
+  server may be localhost, an IPv4 address or a bracketed IPv6 one
+  (alice@[::1]; that one also needs libtacky's fix/227-cert-prompt)
+  (#227, #228).
+- A tap on a picture of an album opens the viewer on it and pages through
+  the album first, then the chat's other pictures in order (#236). A page
+  not downloaded yet shows its thumbnail and a Download button; the viewer
+  fetches nothing for it beyond what the auto-download settings allow.
 - A room's header no longer counts its members under the name: it shows
   the room's topic, or "No topic set". The count it showed was those here
   plus whoever this device had seen leave, so it differed from device to

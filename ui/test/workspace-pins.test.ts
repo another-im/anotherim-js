@@ -37,7 +37,7 @@ async function world() {
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 4000 });
     await backend.start();
-    await backend.request('mock', 'workspaces', { names: ['All chats', 'Work'] });
+    await backend.request('mock', 'workspaces', { names: ['Everything', 'Work'] });
     const store = new Store(backend);
     await store.begin();
     await waitUntil(() => tags(store).loaded && [PAVEL, MIRA, NADIA].every((j) => store.state.chats.some((c) => c.jid === j)));
@@ -45,7 +45,7 @@ async function world() {
     await backend.request('chatlist', 'pin', { acc: ACC, jid: NADIA });
     await waitUntil(() => store.state.chats.find((c) => c.jid === NADIA)?.pinned === 2);
     const ws = workspaces(store);
-    const every = () => ws.list.find((w) => w.name === 'All chats')!;
+    const every = () => ws.list.find((w) => w.name === 'Everything')!;
     const work = () => ws.list.find((w) => w.name === 'Work')!;
     return { backend, store, ws, every, work };
 }

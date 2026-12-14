@@ -91,11 +91,8 @@ export class AimOwnSessions extends LitElement {
             }
 
             .group {
-                padding: 8px 16px 2px;
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                letter-spacing: 0.02em;
-                text-transform: uppercase;
+                padding: 8px var(--row-inset) 2px;
+                font-size: var(--font-size-small);
                 color: var(--text-dim);
             }
 
@@ -352,7 +349,8 @@ export class AimOwnSessions extends LitElement {
             if (s.signedIn.length) rows.push(this.#group(t('Signed in, not connected'), s.signedIn, now, 'signed-in', keys));
             if (!s.managed) rows.push(noteRow(t("Your server doesn't list sessions: these are your devices online now."), { cls: 'unmanaged' }));
         }
-        return card({ title: t('Sessions'), cls: 'sessions' }, rows);
+        // A section of My profile's flat page (primitives.ts .flat).
+        return html`<div class="flat">${card({ title: t('Sessions'), cls: 'sessions' }, rows)}</div>`;
     }
 
     #group(caption: string, list: Session[], now: number, cls: string, keys: ReadonlyMap<Session, OmemoDevice>) {

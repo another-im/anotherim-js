@@ -1,3 +1,4 @@
+import { mutedBadge } from './badge.js';
 import { css, html, nothing, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
 import { keyOf } from '../protocol/message-key.js';
 import { isNotice, type Message } from '../protocol/model.js';
@@ -160,10 +161,7 @@ export const latestArrowStyles = css`
     }
 
     /* A muted chat's count: grey, as its row's badge in the list (badge.ts). */
-    .latest .badge.badge--muted {
-        background: var(--text-dim);
-        opacity: 0.7;
-    }
+    ${mutedBadge}
 `;
 
 /** Within this many pixels of the end, the feed is at the newest row. */

@@ -125,6 +125,31 @@ export function viewerItemsOf(messages: readonly Message[], chat: string, acc = 
     return out;
 }
 
+/** Whether two items came in one message: an album's pictures do. */
+function sameAlbum(a: ViewerItem, b: ViewerItem): boolean {
+    return !!a.source && a.source.message === b.source?.message;
+}
+
+/**
+ * The order the viewer pages in, opened on `items[at]`: the album that one is
+ * of first, from the tapped picture on and round to the album's earlier
+ * ones, then the chat's others in timeline order (`items` is that order).
+ * The album's run is turned in place, so the pictures before it are still a
+ * step back and the ones after it a step on past the album's last.
+ */
+export function pagingOrder<T extends ViewerItem>(items: readonly T[], at: number): { items: T[]; index: number } {
+    const here = items[at];
+    if (!here) return { items: [...items], index: Math.max(0, Math.min(items.length - 1, at)) };
+    let start = at;
+    while (start > 0 && sameAlbum(items[start - 1]!, here)) start--;
+    let end = at;
+    while (end < items.length - 1 && sameAlbum(items[end + 1]!, here)) end++;
+    return {
+        items: [...items.slice(0, start), ...items.slice(at, end + 1), ...items.slice(start, at), ...items.slice(end + 1)],
+        index: start,
+    };
+}
+
 /** Open the viewer on `items[index]`, in place of one already open; `from`: where that video goes on from. */
 export function openMediaViewer(store: Store, items: ViewerItem[], index: number, from?: PlayFrom): void {
     store.ui.closeKind('media-viewer');
@@ -146,7 +171,8 @@ export function viewAttachment(store: Store, url: string, mime = '', kind = '', 
         }
     }
     if (at >= 0) {
-        openMediaViewer(store, items, at, from);
+        const paged = pagingOrder(items, at);
+        openMediaViewer(store, paged.items, paged.index, from);
         return true;
     }
     const k = viewerKind({ type: kind, mime, kind: '' });
@@ -606,6 +632,10 @@ export class AimMediaViewer extends LitElement {
     @state() private chrome = true;
 
     #asked = new Set<string>();
+    /** Pages not here yet that were put to the auto-download rules once. */
+    #previewed = new Set<string>();
+    /** The store's listener: a page not here yet is drawn once its bytes come. */
+    #offStore: (() => void) | null = null;
     #alive = false;
     /** `from` is spent: the video it was for has been put at its moment. */
     #fromDone = false;
@@ -677,6 +707,13 @@ export class AimMediaViewer extends LitElement {
         this.addEventListener('keydown', this.#onKey);
         window.addEventListener('keydown', this.#onWindowKey, true);
         document.addEventListener('fullscreenchange', this.#onFullscreen);
+        this.#offStore =
+            this.store?.subscribe?.(() => {
+                const waiting = this.#window().filter((i) => i.kind === 'image' && i.source && !this.srcs[i.key]);
+                if (!waiting.length) return;
+                this.requestUpdate();
+                for (const i of waiting) if (!this.#waiting(i)) this.#load(i);
+            }) ?? null;
     }
 
     override disconnectedCallback() {
@@ -688,6 +725,8 @@ export class AimMediaViewer extends LitElement {
         this.removeEventListener('keydown', this.#onKey);
         window.removeEventListener('keydown', this.#onWindowKey, true);
         document.removeEventListener('fullscreenchange', this.#onFullscreen);
+        this.#offStore?.();
+        this.#offStore = null;
         if (this.#fromAt !== null) this.from?.back?.(this.#fromAt);
         this.#fromAt = null;
         if (document.fullscreenElement && this.renderRoot.contains(document.fullscreenElement)) void document.exitFullscreen?.().catch(() => {});
@@ -823,10 +862,36 @@ export class AimMediaViewer extends LitElement {
         return this.items.slice(Math.max(0, this.at - 1), this.at + 2);
     }
 
+    /**
+     * Whether a picture is a page not here yet: one of the chat's (it has a
+     * message) whose bytes this device does not hold, and not the one the
+     * viewer was opened on (that tap asked for it). Shown as its thumbnail
+     * until it is here; nothing is fetched for it but what the
+     * auto-download rules would fetch for its bubble (`Store.fetchPreview`),
+     * or a press on its Download.
+     */
+    #waiting(item: ViewerItem): boolean {
+        if (item.kind !== 'image' || !item.source || this.items[this.index] === item) return false;
+        return this.store.state.transfers[item.url]?.state !== 'done';
+    }
+
+    /** Ask, under the auto-download rules, for a page not here yet. */
+    #preview(item: ViewerItem) {
+        if (!item.source || this.#previewed.has(item.key)) return;
+        const a = messageAttachments(item.source.message).find((x) => x.url === item.url);
+        if (!a) return;
+        this.#previewed.add(item.key);
+        this.store.fetchPreview(item.source.message, a);
+    }
+
     #load(item: ViewerItem) {
         if (this.srcs[item.key] || this.#asked.has(item.key) || this.failed[item.key]) return;
         if (!viewable(item)) {
             this.failed = { ...this.failed, [item.key]: 'show' };
+            return;
+        }
+        if (this.#waiting(item)) {
+            this.#preview(item);
             return;
         }
         this.#asked.add(item.key);
@@ -1393,6 +1458,14 @@ export class AimMediaViewer extends LitElement {
             </div>`;
         }
         const src = this.srcs[item.key];
+        if (!src && this.#waiting(item) && this.store.state.transfers[item.url]?.state !== 'active') {
+            return html`${item.poster ? html`<img class="under" src=${item.poster} alt="" />` : nothing}
+                <div class="notice waiting" role="status">
+                    <button class="btn fetch" @click=${() => this.store.loadAttachment(item.url, item.mime, item.size || undefined)}>
+                        ${icon('download', 20)}<span>${item.size ? sizeText(item.size) : t('Download')}</span>
+                    </button>
+                </div>`;
+        }
         if (!src) {
             return html`${item.poster ? html`<img class="under" src=${item.poster} alt="" />` : nothing}
                 <div class="notice loading" role="status">${t('Loading…')}</div>`;

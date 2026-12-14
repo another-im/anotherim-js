@@ -247,7 +247,7 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         await mux(store).create(ACC, { service: 'mux.another.im', name: 'Bike club', slug: 'bikes', public: false, join_model: 'invite', template: 'team' });
         await new Promise((r) => setTimeout(r, 50));
         expect(roomWs(store, MUX_ROOM)).toBeUndefined();
-        expect(workspaces(store).list.map((w) => w.name)).toEqual(['Chats']);
+        expect(workspaces(store).list.map((w) => w.name)).toEqual(['All chats']);
         expect(workspaces(store).enabled).toBe(false);
     });
 
@@ -260,7 +260,7 @@ describe("a room and the workspaces (the user's alone since 2026-11-27)", () => 
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         await waitUntil(() => !workspaces(store).list.some((w) => w.room));
         const names = workspaces(store).list.map((w) => w.name);
-        expect(names).toEqual(['Chats', 'Our club']);
+        expect(names).toEqual(['All chats', 'Our club']);
         const club = workspaces(store).list.find((w) => w.name === 'Our club')!;
         expect(club.auto).toBe('');
         expect(club.filter.chats).toEqual(['bikes@mux.another.im', 'bikes.random@mux.another.im']);

@@ -207,7 +207,7 @@ describe("an account's colour", () => {
     it('normalises #rgb, and is the chosen colour, else blue for everyone: never the profile accent or XEP-0392', async () => {
         expect(hexColour('#ABC')).toBe('#aabbcc');
         expect(hexColour('red')).toBeNull();
-        expect(DEFAULT_ACCOUNT_COLOR).toBe('#8ab4f8');
+        expect(DEFAULT_ACCOUNT_COLOR).toBe('#2c6bed');
         const { backend, store, sent } = await opened();
         expect(accountColor(store, '')).toBe('');
         expect(accountColor(store, ACCOUNT)).toBe(DEFAULT_ACCOUNT_COLOR);
@@ -246,10 +246,10 @@ describe("an account's colour", () => {
         const { backend, store, overlays } = await opened();
         const card = await colourCard(store, overlays);
         const root = card.shadowRoot!;
-        expect([...root.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple']);
+        expect([...root.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple', 'graphite']);
         expect(root.querySelector('[data-color="blue"]')!.getAttribute('aria-pressed')).toBe('true');
         root.querySelector<HTMLButtonElement>('[data-color="purple"]')!.click();
-        await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '#c5aef5');
+        await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '#6d28d9');
         await card.updateComplete;
         expect(root.querySelector('[data-color="purple"]')!.getAttribute('aria-pressed')).toBe('true');
         expect(root.querySelector('[data-color="blue"]')!.getAttribute('aria-pressed')).toBe('false');

@@ -54,7 +54,6 @@ import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import { isGuestAccount } from '../state/guest-link.js';
-import { modernOnlyRow } from './modern-only.js';
 import { profileHeadStyles } from './profile-head.js';
 import './avatar.js';
 import './qr-code.js';
@@ -186,13 +185,9 @@ export class AimContactInfo extends LitElement {
                 min-width: 0;
             }
 
+            /* The page draws its own insets (primitives' 16px). */
             aim-sheet {
                 --sheet-width: 460px;
-                --sheet-body: var(--background);
-            }
-
-            /* Beside the chat the page's own gutter is the column's, as a room's page has it. */
-            aim-sheet[inline] {
                 --pad: 0px;
             }
 
@@ -206,8 +201,12 @@ export class AimContactInfo extends LitElement {
 
             .page {
                 display: grid;
-                gap: 16px;
-                padding: var(--gutter);
+                gap: 12px;
+                padding: 0 0 12px;
+            }
+
+            .head {
+                padding: 0 var(--row-inset);
             }
 
             aim-sheet[bare] .page {
@@ -217,9 +216,8 @@ export class AimContactInfo extends LitElement {
             /* The profile cover, three by one at most, the picture over its foot. */
             .cover {
                 align-self: stretch;
-                height: 0;
-                padding-bottom: min(33.3%, 140px);
-                margin-bottom: -52px;
+                height: 88px;
+                margin-bottom: -44px;
                 border-radius: var(--radius-card);
                 background-color: var(--tint, var(--accent-fill));
                 background-image: var(--cover, none);
@@ -236,7 +234,7 @@ export class AimContactInfo extends LitElement {
             .chip-bar {
                 position: absolute;
                 left: 50%;
-                top: 84px;
+                top: 68px;
                 transform: translateX(-50%);
                 display: flex;
                 gap: 2px;
@@ -286,8 +284,8 @@ export class AimContactInfo extends LitElement {
             }
 
             .chip.bot {
-                color: var(--text-on-accent);
-                background: var(--accent-fill);
+                color: var(--accent);
+                background: var(--pick);
             }
 
             .chips {
@@ -298,33 +296,7 @@ export class AimContactInfo extends LitElement {
                 margin-top: 4px;
             }
 
-            .chip {
-                display: inline-block;
-                padding: 2px 8px;
-                border-radius: var(--radius-control);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                white-space: nowrap;
-                color: var(--text-dim);
-                background: var(--menu-hover);
-            }
-
             /* A fact: its dim caption over the value, a tool at the right. */
-            .fact {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                min-height: 52px;
-                padding: 10px 16px;
-            }
-
-            .fact .text {
-                flex: 1 1 auto;
-                min-width: 0;
-                display: grid;
-                gap: 2px;
-            }
-
             .fact .value {
                 overflow-wrap: anywhere;
                 line-height: 1.35;
@@ -335,16 +307,6 @@ export class AimContactInfo extends LitElement {
             }
 
             .fact .value.link {
-                color: var(--accent-deep, var(--accent));
-            }
-
-            .fact .caption {
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
-            .fact .tool {
-                flex: 0 0 auto;
                 color: var(--accent);
             }
 
@@ -794,7 +756,7 @@ export class AimContactInfo extends LitElement {
             ?bare=${bare}
             ?inline=${this.inline}
         >
-            ${bare ? html`<div class="scroll"><div class="page ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div></div>` : html`<div class="page ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div>`}
+            ${bare ? html`<div class="scroll"><div class="page flat ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div></div>` : html`<div class="page flat ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div>`}
         </aim-sheet>`;
     }
 
@@ -845,7 +807,7 @@ export class AimContactInfo extends LitElement {
         // A gateway's bot (a disco identity client/bot, state/bot-commands.ts): said under its name.
         const chips = botCommands(this.store).isBot(this.acc, this.jid) ? html`<div class="chips"><span class="chip bot">${t('Bot')}</span></div>` : undefined;
         return html`${this.#head(name, this.#peerLine(entry), { rename, address, chips })}
-            ${this.#tiles(tiles)} ${!through && st.known && st.enabled ? this.#modernOnlyCard() : nothing}
+            ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
                     ${this.#addressFact(this.jid)} ${this.#nickFact(name, named)} ${this.#vcardFacts(named)} ${this.#devicesFact()}
@@ -896,10 +858,11 @@ export class AimContactInfo extends LitElement {
         const online = a.connState(acc) === 'connected';
         const line = online ? own.line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc), a.routeKind(acc));
         const tone = online ? presenceTone(own.of(acc).show) : '';
+        // Three, no More (the owner, 2026-12-14): status, invitations and the connection are the side menu's.
         const tiles = [
-            this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
-            this.#tile('encryption', 'lock', t('Encryption'), () => this.#encryption(acc)),
-            this.#moreTile('self', null, acc),
+            this.#tile('message', 'bookmark', t('Saved messages'), () => this.#message()),
+            this.#tile('encryption', 'key', t('My OMEMO keys'), () => this.#encryption(acc)),
+            this.#tile('link-device', 'qrCode', t('Link new device'), () => this.store.ui.open('account', { acc, card: 'link-device' })),
         ];
         return html`${this.#head(name, { text: line, tone })}
             ${this.#tiles(tiles)}
@@ -923,7 +886,7 @@ export class AimContactInfo extends LitElement {
         return html`<section class="card info profile" aria-label=${t('Profile')}>
             <div class="rows">
                 ${loading
-                    ? html`<div class="fact vcard vcard-loading" role="status"><span class="text"><span class="caption">${t('Loading profile…')}</span></span></div>`
+                    ? html`<div class="field fact vcard vcard-loading" role="status"><span class="text tx"><span class="caption lb">${t('Loading profile…')}</span></span></div>`
                     : facts}
                 ${empty ? noteRow(t('Add an email, a phone, your work, where you are and more.'), { cls: 'profile-empty' }) : nothing}
                 ${this.#visibilityRows()}
@@ -1288,9 +1251,9 @@ export class AimContactInfo extends LitElement {
 
     /** A caption over its value. */
     #fact(value: unknown, caption: string, cls: string, tool: unknown = nothing) {
-        return html`<div class="fact ${cls}">
-            <span class="text">
-                <span class="caption">${caption}</span>
+        return html`<div class="field fact ${cls}">
+            <span class="text tx">
+                <span class="caption lb">${caption}</span>
                 <span class="value">${value}</span>
             </span>
             ${tool}
@@ -1392,7 +1355,7 @@ export class AimContactInfo extends LitElement {
         const v = this.vcard;
         if (!v) {
             return vcardProfiles(this.store).loading(this.acc, this.jid)
-                ? html`<div class="fact vcard vcard-loading" role="status"><span class="text"><span class="caption">${t('Loading profile…')}</span></span></div>`
+                ? html`<div class="field fact vcard vcard-loading" role="status"><span class="text tx"><span class="caption lb">${t('Loading profile…')}</span></span></div>`
                 : nothing;
         }
         return this.#profileFacts(v, rosterName);
@@ -1489,15 +1452,7 @@ export class AimContactInfo extends LitElement {
      * Matrix peer is told why there is nothing: the gateway grants no
      * presence either way (matrix.tcl).
      */
-    /**
-     * The chat's OMEMO mode as one switch, "Only devices with modern
-     * encryption" (views/modern-only.ts), under the tiles, the Encryption
-     * tile's, while the chat goes out encrypted with OMEMO; not through a gateway, which
-     * reads what it passes on, nor for a secret chat, whose page is its peer's.
-     */
-    #modernOnlyCard() {
-        return card({ title: t('Encryption'), cls: 'modern-only-card', bare: true }, [modernOnlyRow(this.store, this.acc, this.jid, false)]);
-    }
+
 
     /**
      * "Show who read" (state/read-eyes.ts): the eye under each of our

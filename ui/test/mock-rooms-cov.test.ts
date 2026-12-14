@@ -32,7 +32,7 @@ describe('discovery', () => {
     });
 
     it('says what a room is: its own members-only and non-anonymous, any other unknown', async () => {
-        await expect(rig.call('muc', 'room_info', { acc, jid: ROOM })).resolves.toEqual({ jid: ROOM, fetched: true, members_only: true, non_anonymous: true, features: ['urn:xmpp:hats:0', 'urn:xmpp:mucsub:0'] });
+        await expect(rig.call('muc', 'room_info', { acc, jid: ROOM })).resolves.toEqual({ jid: ROOM, fetched: true, members_only: true, non_anonymous: true, public: true, moderated: false, persistent: true, password_protected: false, features: ['urn:xmpp:hats:0', 'urn:xmpp:mucsub:0'] });
         await expect(rig.call('muc', 'room_info', { acc, jid: 'pond@conference.another.im' })).resolves.toMatchObject({ fetched: false, members_only: false });
     });
 });

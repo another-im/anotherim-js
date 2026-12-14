@@ -548,7 +548,7 @@ export class AimMessageRow extends LitElement {
                 padding: 0;
                 font: inherit;
                 font-size: var(--font-size-small);
-                color: var(--accent-deep);
+                color: var(--accent);
                 background: none;
                 border: 0;
                 cursor: pointer;
@@ -1441,7 +1441,7 @@ export class AimMessageRow extends LitElement {
             }
 
             .attachment a {
-                color: var(--accent-deep);
+                color: var(--accent);
             }
 
             .attachment .grow {
@@ -1915,7 +1915,7 @@ export class AimMessageRow extends LitElement {
                link in the words keeps the words' size (linkify.ts). */
             button.link,
             span.link {
-                color: var(--accent-deep);
+                color: var(--accent);
                 text-decoration: underline;
                 font-size: var(--font-size-small);
             }

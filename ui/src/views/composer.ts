@@ -220,6 +220,7 @@ export class AimComposer extends LitElement {
             :host {
                 display: block;
                 position: relative;
+                min-height: var(--footer-height);
                 padding: 5px var(--gutter);
                 background: var(--surface);
                 border-top: var(--hairline-width) solid var(--hairline);
@@ -711,7 +712,7 @@ export class AimComposer extends LitElement {
             }
 
             .banner strong {
-                color: var(--accent-deep);
+                color: var(--accent);
                 font-size: var(--font-size-small);
             }
 

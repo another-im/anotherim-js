@@ -100,10 +100,9 @@
  *
  * The last two are the chat wallpaper's (`views/chat-view.ts`): the pattern
  * is one drawing tiled in `--wallpaper-ink` at a low opacity over
- * `--wallpaper-fill`. On Day's chat side the fill is the accent and the
- * ink black; on Night the fill is #242424 (a
- * ground a bit darker than the navy so the pattern carries) with white
- * ink.
+ * `--wallpaper-fill` (the owner's redrawn tile of 2026-12-14, design
+ * dialogs-1214 v3): Night white ink at 4.5% on #1f1f1f, Day the accent's
+ * ink at 6% on #e8eefb; `--wallpaper-share` is the ink's share.
  */
 
 :where(:root),
@@ -178,7 +177,7 @@
     --text-selection: #8ab4f8;
     --text-selection-text: #121212;
     --menu-hover: #2a2a2a;
-    --wallpaper-fill: #242424;
+    --wallpaper-fill: #1f1f1f;
     --wallpaper-ink: #ffffff;
     --bubble-danger: #5a1f22;
     --bubble-danger-text: #ffe1e1;
@@ -301,12 +300,15 @@ html[data-theme="day"] {
    dot keeps the mix: 3:1 is a graphic's due). The owner, 2026-12-12:
    "typing and online a bit more contrast". */
 html[data-theme="night"] {
+    --wallpaper-share: 0.045;
     --typing-share: 72%;
     --typing-toward: #ffffff;
     --recent-words-share: 100%;
 }
 
 html[data-theme="day"] {
+    --scrim: rgb(20 24 32 / calc(0.36 - var(--fx) * 0.12));
+    --wallpaper-share: 0.06;
     --typing-share: 90%;
     --typing-toward: var(--text-primary);
     --recent-words-share: 75%;
@@ -357,6 +359,12 @@ html[data-theme="day"] {
        them: online green, free to chat a lighter green, away amber
        (--warning), extended away orange and hollow, do not disturb red. */
     --presence-chat: color-mix(in srgb, var(--positive) 60%, #ffffff);
+    /* The primitives' shades (views/primitives.ts), drawn from the palette
+       rather than tokens of their own: a picked row's wash, a tile's hover,
+       an unset switch's and check's edge. */
+    --pick: color-mix(in srgb, var(--accent) 14%, transparent);
+    --hover2: color-mix(in srgb, var(--text-primary) 7%, var(--field));
+    --hairline2: color-mix(in srgb, var(--text-primary) 14%, var(--field));
     --presence-xa: color-mix(in srgb, var(--warning) 50%, var(--negative));
     --gutter: 16px;
     /* The conversation pane's own gutter: the list and the picker
@@ -364,10 +372,18 @@ html[data-theme="day"] {
     --list-gutter: 12px;
     /* Squarer than a messenger's usual pill (4-5px): every control, card and
        bubble reads one of these; only pictures and avatars stay round. */
-    --radius-bubble: 5px;
-    --radius-control: 4px;
+    /* The kit's corners (design dialogs-1214 v3, kit.css): 4 a small label,
+       6 a control, 8 a surface and a bubble; only avatars, dots and counters are round. */
+    --radius-bubble: 8px;
+    --radius-control: 6px;
+    --radius-label: 4px;
     --list-width: 320px;
     --avatar: 40px;
+    /* The avatars' shape: people's and rooms' (MUC, MUX, channels), both
+       round (the owner, 2026-12-14). A workspace's shape is written over
+       them; docs/customization.md has the rounded-square rooms back. */
+    --avatar-radius: 50%;
+    --avatar-radius-room: 50%;
     --hairline-width: 1px;
     /* The one ring round whatever sits on an avatar's corner (a presence
        dot, a network badge, the other accounts' count): a pixel of the
@@ -375,7 +391,7 @@ html[data-theme="day"] {
        darker than Day's, so the circle stands off a photo without the
        heavy dark edge a surface-coloured ring drew on Night. */
     --ring-width: 1px;
-    --ring: var(--hairline);
+    --ring: var(--surface);
     /* The network badge and the presence dot on a picture's corners: one
        diameter, 0.3 of the picture between 12px and 24px, placed by
        views/corner-mark.ts. */
@@ -392,22 +408,28 @@ html[data-theme="day"] {
        (Signal Desktop's header, which the user pointed at on 2026-09-28):
        `.tool` in shared-styles.ts, an 18px glyph in a 28px box. */
     --tool-button: 28px;
-    --header-height: 52px;
+    --header-height: 53px;
+    /* The docked panes' bars (docs/ui-primitives.md): every pane's header is
+       --header-height and every pane's bottom bar --footer-height, each with
+       its hairline inside, so the chat list's, the chat's and the side
+       panel's read as one line across the window. The composer's is the
+       measure: its 40px strip, 5px over and under, the hairline over it. */
+    --footer-height: 51px;
     /* One rhythm for the rows of the navigation drawer (views/drawer.ts)
        and of the settings pages (views/settings-rows.ts, preferences.ts),
        on a desk as on a phone: a row 46px high, its icon and words
        16px in from the edge (a heading's and a foot's too), 14px from the
-       icon to the words, 12px above and below a row of two lines. */
-    --row-height: 46px;
+       icon to the words, 8px above and below a row of two lines (docs/ui-primitives.md). */
+    --row-height: 48px;
     --row-inset: 16px;
     --row-gap: 14px;
-    --row-pad-block: 12px;
+    --row-pad-block: 8px;
 
     /* One frame for everything that floats: the sheet (the call's too),
        the confirm dialog and the sign-in card share the radius, the scrim
        and the card's own radius, and stack in this order. */
-    --radius-sheet: 6px;
-    --radius-card: 6px;
+    --radius-sheet: 8px;
+    --radius-card: 8px;
     /* The Linux window's own frame while it floats (styles/app.css,
        `data-csd-frame`): libadwaita's window radius, as Nautilus has it in
        GNOME 47 and later, and a hairline just inside the edge -- the words'
@@ -417,7 +439,10 @@ html[data-theme="day"] {
        colour. */
     --window-radius: 12px;
     --window-outline: color-mix(in srgb, var(--text-primary) 7%, transparent);
-    --scrim: rgb(0 0 0 / 36%);
+    /* Depth (state/depth.ts, kit.css's --fx): 1 draws the gradients,
+       highlights, shadows and blur, 0 (data-depth="off") none of them. */
+    --fx: 1;
+    --scrim: rgb(0 0 0 / calc(0.5 - var(--fx) * 0.18));
     --z-account: 10;
     --z-sheet: 20;
     --z-menu: 30;
@@ -462,6 +487,11 @@ html[data-theme="day"] {
     --font-size-large: 16px;
     --line-height: 1.45;
 
-    --shadow-raised: 0 1px 3px rgb(0 0 0 / 18%);
-    --shadow-sheet: 0 8px 32px rgb(0 0 0 / 28%);
+    /* Gone with Visual effects off (--fx 0). */
+    --shadow-raised: 0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%));
+    --shadow-sheet: 0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%));
+}
+
+:root[data-depth='off'] {
+    --fx: 0;
 }

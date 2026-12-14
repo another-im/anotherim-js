@@ -28,7 +28,7 @@ import { saveAttachment } from './file-actions.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import './sheet.js';
 import './voice-note.js';
-import { itemAuthor, openMediaViewer, viewerItem } from './media-viewer.js';
+import { itemAuthor, openMediaViewer, pagingOrder, viewerItem } from './media-viewer.js';
 import { listRow } from './jid.js';
 
 /*
@@ -214,7 +214,7 @@ export class AimMediaBrowser extends LitElement {
             }
 
             .row .l1 a {
-                color: var(--accent-deep);
+                color: var(--accent);
                 text-decoration: none;
             }
 
@@ -247,7 +247,7 @@ export class AimMediaBrowser extends LitElement {
             .link-button {
                 padding: 4px 8px;
                 border-radius: var(--radius-control);
-                color: var(--accent-deep);
+                color: var(--accent);
                 font-size: var(--font-size-small);
             }
 
@@ -552,7 +552,9 @@ export class AimMediaBrowser extends LitElement {
             return v ? [v] : [];
         });
         const at = items.findIndex((v) => v.key === item.key);
-        if (at >= 0) openMediaViewer(this.store, items, at);
+        if (at < 0) return;
+        const paged = pagingOrder(items, at);
+        openMediaViewer(this.store, paged.items, paged.index);
     }
 }
 

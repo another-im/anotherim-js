@@ -11,6 +11,8 @@ import { sharedStyles } from './shared-styles.js';
 import { registerDialog } from './sheets/registry.js';
 import './sheet.js';
 import './thread-pane.js';
+// The threads view of a room (its list beside the feed, the header's switch).
+import './room-threads.js';
 
 /*
  * XEP-0201 threads, the feature module (THREADS.md §4): the message menu's
@@ -24,13 +26,13 @@ import './thread-pane.js';
 
 // Right under Reply.
 contribute('message', 110, ({ message: m, thread }, store) => {
-    if (thread || !threads(store).enabled || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
+    if (thread || !threads(store).enabled || threads(store).roomView() || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
     const n = threads(store).countFor(m);
     return [{ label: n > 0 ? t('Open thread') : t('Reply in thread'), icon: 'forum', run: () => void threads(store).open(m) }];
 });
 
 contribute('chat-header', 60, ({ acc, chat }, store) =>
-    threads(store).enabled ? [{ label: t('Threads'), icon: 'forum', run: () => void store.ui.show('threads', { acc, chat: chat.jid }) }] : [],
+    threads(store).enabled && !threads(store).roomView() ? [{ label: t('Threads'), icon: 'forum', run: () => void store.ui.show('threads', { acc, chat: chat.jid }) }] : [],
 );
 
 /** "Threads": the chat's threads, newest activity first -- `ThreadsSheet.qml`. */

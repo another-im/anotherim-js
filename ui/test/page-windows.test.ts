@@ -170,15 +170,16 @@ describe('the account menu’s windows', () => {
         expect(made).toMatchObject({ name: 'Window 2', docked: false, acc: ACCOUNT, filter: {} });
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 10, clientY: 10 });
-        root.querySelector('.acc')!.dispatchEvent(e);
+        root.querySelector('.acc[data-acc]')!.dispatchEvent(e);
         expect(e.defaultPrevented).toBe(true);
         const menu = store.ui.state.menu!;
         // The account's own menu (its row's ⋯): Disconnect, Edit account, the windows, Add an account….
         expect(menu.items.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Open in this window', 'Open in new window', 'Add an account…']);
         menu.items[3]!.run();
-        // An account's window: that account's chats alone, named as the account is.
+        // An account's window: that account's chats alone, no record made for it.
         await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]));
-        expect(tags(store).record(mock.views[1]!)!.filter).toEqual({ accounts: [ACCOUNT] });
+        expect(mock.views[1]).toBe('');
+        expect(tags(store).list).toHaveLength(2);
         document.body.replaceChildren();
         await backend.stop();
     });

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ACCENT_PRESETS,
     GREY_SATURATION,
-    ON_DARK,
     ON_LIGHT,
     TEXT_CONTRAST,
     UI_CONTRAST,
@@ -138,14 +137,18 @@ describe('the accent readability rule', () => {
     ];
 
     for (const theme of THEMES) {
-        it(`meets 4.5:1 for the words and 3:1 against the ground in ${theme}`, () => {
+        it(`gives white words 4.5:1 on every fill, and a Day fill 3:1 off the ground, in ${theme}`, () => {
             for (const hex of samples) {
                 const { accent, onAccent } = readableAccent(hex, theme);
-                expect([ON_LIGHT, ON_DARK], hex).toContain(onAccent);
+                expect(onAccent, hex).toBe(ON_LIGHT);
                 expect(contrast(accent, onAccent), `${hex} -> ${accent}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-                for (const g of GROUNDS[theme]) {
-                    expect(contrast(accent, g), `${hex} -> ${accent} on ${g}`).toBeGreaterThanOrEqual(UI_CONTRAST);
-                }
+                if (theme === 'day')
+                    for (const g of GROUNDS[theme]) {
+                        expect(contrast(accent, g), `${hex} -> ${accent} on ${g}`).toBeGreaterThanOrEqual(UI_CONTRAST);
+                    }
+                // Night's accent as words and icons stands off the grounds, lifted apart from the fill.
+                if (theme === 'night')
+                    for (const g of GROUNDS[theme]) expect(contrast(accentTokens('night', hex)['--accent']!, g), `${hex} on ${g}`).toBeGreaterThanOrEqual(UI_CONTRAST);
             }
         });
     }
@@ -162,10 +165,16 @@ describe('the accent readability rule', () => {
         expect(Math.abs(toHsl(accent)[0] - h0)).toBeLessThan(3);
     });
 
-    it('gives a light accent dark words rather than a muddy shade, and a mid one white words', () => {
-        expect(readableAccent('#ffff00', 'night').onAccent).toBe(ON_DARK);
-        expect(readableAccent('#e0a325', 'night').onAccent).toBe(ON_DARK);
-        expect(readableAccent('#8e4ec6', 'day').onAccent).toBe(ON_LIGHT);
+    it('never gives black words: a light colour is deepened until white reads on it (the owner, 2026-12-14)', () => {
+        for (const hex of ['#ffff00', '#e0a325', '#8e4ec6', '#fafafa'])
+            for (const theme of THEMES) {
+                const { accent, onAccent } = readableAccent(hex, theme);
+                expect(onAccent, hex).toBe(ON_LIGHT);
+                expect(contrast(accent, ON_LIGHT), hex).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+            }
+        // Every preset takes white words as it is, in both themes.
+        for (const [name, hex] of Object.entries(ACCENT_PRESETS))
+            for (const theme of THEMES) expect(readableAccent(hex, theme), name).toEqual({ accent: hex, onAccent: ON_LIGHT });
     });
 });
 
@@ -173,7 +182,7 @@ describe('the tokens an accent writes', () => {
     it('in Night: the accent fills our bubble, on both sides alike', () => {
         const t = accentTokens('night', ACCENT_PRESETS.green);
         const { accent, onAccent } = readableAccent(ACCENT_PRESETS.green, 'night');
-        expect(t['--accent']).toBe(accent);
+        expect(t['--accent-fill']).toBe(accent);
         expect(t['--text-on-accent']).toBe(onAccent);
         expect(t['--bubble-out']).toBe(accent);
         expect(t['--bubble-out-text']).toBe(onAccent);
@@ -195,9 +204,12 @@ describe('the tokens an accent writes', () => {
             expect(contrast(t['--accent']!, '#2c2c2c'), hex).toBeGreaterThanOrEqual(TEXT_CONTRAST);
             expect(Math.abs(toHsl(t['--accent']!)[0] - toHsl(accent)[0]), hex).toBeLessThan(2);
         }
-        // A preset already reads there: one colour for both.
-        const t = accentTokens('night', ACCENT_PRESETS.blue);
-        expect(t['--accent']).toBe(t['--accent-fill']);
+        // So does every preset: deep fills for white words, the words and icons lifted off Night's grounds.
+        for (const hex of Object.values(ACCENT_PRESETS)) {
+            const t = accentTokens('night', hex);
+            expect(t['--accent-fill']).toBe(hex);
+            expect(contrast(t['--accent']!, '#2c2c2c'), hex).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+        }
     });
 
     it("in Day: day's way on the window, ocean's light tint with dark words on the chat side", () => {
@@ -228,7 +240,8 @@ describe('the accent in force', () => {
         expect(html.style.getPropertyValue('--accent')).toBe('');
         accent.chooseAccent('pink');
         expect(localStorage.getItem('anotherim.accent')).toBe('pink');
-        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(ACCENT_PRESETS.pink, 'night').accent);
+        expect(html.style.getPropertyValue('--accent-fill')).toBe(readableAccent(ACCENT_PRESETS.pink, 'night').accent);
+        expect(html.style.getPropertyValue('--text-on-accent')).toBe('#ffffff');
         // A theme change writes the accent again for the new theme.
         theme.chooseTheme('day');
         expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(ACCENT_PRESETS.pink, 'day').accent);
@@ -288,7 +301,7 @@ describe('Auto, from the chat background', () => {
         const auto = accent.autoAccent() as string;
         expect(toHsl(auto)[0]).toBeGreaterThan(120);
         expect(toHsl(auto)[0]).toBeLessThan(170);
-        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(auto, 'night').accent);
+        expect(html.style.getPropertyValue('--accent-fill')).toBe(readableAccent(auto, 'night').accent);
         expect(sampler).toHaveBeenCalledTimes(1);
         const kept = localStorage.getItem('anotherim.accent.auto') as string;
         expect(kept.endsWith(` ${auto}`)).toBe(true);
@@ -300,7 +313,7 @@ describe('Auto, from the chat background', () => {
         html.removeAttribute('style');
         again.theme.applyTheme();
         again.accent.startAccent();
-        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(auto, 'night').accent);
+        expect(html.style.getPropertyValue('--accent-fill')).toBe(readableAccent(auto, 'night').accent);
         expect(sampler2).not.toHaveBeenCalled();
 
         // The picture forgotten: the theme default again.

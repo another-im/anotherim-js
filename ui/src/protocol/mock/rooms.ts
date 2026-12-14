@@ -467,7 +467,18 @@ mockHandler('muc.room_info', (_args, ctx) => {
     const non_anonymous = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_whois') === 'anyone' : true);
     const tacky = bareRoom(ctx.jid) === 'tacky@conference.another.im';
     const features = tacky ? [...(ctx.state.get('noHats') ? [] : ['urn:xmpp:hats:0']), 'urn:xmpp:mucsub:0'] : [];
-    return { jid: ctx.jid, fetched: !!r, members_only, non_anonymous, features } as unknown as JsonValue;
+    const on = (v: string, dflt: boolean) => (cfg ? configValue(cfg, v) === '1' : dflt);
+    return {
+        jid: ctx.jid,
+        fetched: !!r,
+        members_only,
+        non_anonymous,
+        public: !!r && on('muc#roomconfig_publicroom', true),
+        moderated: !!r && on('muc#roomconfig_moderatedroom', false),
+        persistent: !!r && on('muc#roomconfig_persistentroom', true),
+        password_protected: !!r && on('muc#roomconfig_passwordprotectedroom', false),
+        features,
+    } as unknown as JsonValue;
 });
 
 /** The smoke test's room without hats: the tacky room's disco#info names no urn:xmpp:hats:0 from now on (an older server, enable_hats off). */

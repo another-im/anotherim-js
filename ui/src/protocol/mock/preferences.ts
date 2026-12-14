@@ -15,11 +15,22 @@ mockHandler('log.get_level', (_args, ctx) => (ctx.state.get('log-level') as stri
 
 mockHandler('log.write', () => undefined);
 
-mockHandler('log.set_enabled', () => undefined);
+// A log file as libtacky keeps one: set_enabled names its own in the cache
+// directory, set_file another (a day's, state/log-days.ts), get_file says which.
+mockHandler('log.set_enabled', (args, ctx) => {
+    ctx.state.set('log-file', args.enabled === true || args.enabled === '1' || args.enabled === 1 ? '/mock/cache/libtacky/tacky.log' : '');
+});
 
-mockHandler('log.get_file', () => '');
+mockHandler('log.set_file', (args, ctx) => {
+    ctx.state.set('log-file', String(args.path ?? ''));
+});
 
-mockHandler('log.read', () => ({ text: '', truncated: false, path: '' }));
+mockHandler('log.get_file', (_args, ctx) => (ctx.state.get('log-file') as string | undefined) ?? '');
+
+mockHandler('log.read', (_args, ctx) => {
+    const path = (ctx.state.get('log-file') as string | undefined) ?? '';
+    return { text: path ? '12:00:00 info mock: a line of the log' : '', truncated: false, path };
+});
 
 mockHandler('log.set_native_level', () => undefined);
 

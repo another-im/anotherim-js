@@ -1,7 +1,5 @@
 import type { Store } from './store.js';
 import { tags } from './tags.js';
-import { accountLabel } from './account-color.js';
-import { normJid } from './tag-filter.js';
 import { canOpenWindows, closeThisWindow, isMainWindow, onWindowGone, openView, thisView } from './windows.js';
 import { t } from '../i18n/index.js';
 
@@ -97,17 +95,14 @@ export function dockThisWindow(store: Store): void {
 }
 
 /**
- * New window (the drawer's view menu, Ctrl+N, macOS's Dock menu), and an
- * account's Open in new window: a record of its own out of the dock, every
- * chat in it or the account's alone. Using a second window is using the
- * multi window interface: the switch turns on with it.
+ * New window (the drawer's view menu, Ctrl+N, macOS's Dock menu): a record
+ * of its own out of the dock with every chat. Using a second window is
+ * using workspaces: the switch turns on with it.
  */
-export async function newWindow(store: Store, acc = ''): Promise<void> {
+export async function newWindow(store: Store): Promise<void> {
     if (!canOpenWindows()) return;
     const records = tags(store);
     if (!records.loaded) await records.refresh();
     if (!records.enabled) await records.setEnabled(true);
-    const front = acc || store.state.activeAccount;
-    const name = acc ? accountLabel(store, acc, acc) : t('Window {n}', { n: records.list.length + 1 });
-    await records.save({ name, filter: acc ? { accounts: [normJid(acc)] } : {}, docked: false, acc: front });
+    await records.save({ name: t('Window {n}', { n: records.list.length + 1 }), filter: {}, docked: false, acc: store.state.activeAccount });
 }

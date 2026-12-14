@@ -1503,6 +1503,8 @@ export class MockTransport implements Transport {
                 return { timestamp: 0, unread: chat?.unread ?? 0, ...(again ? { unread_again_id: rowId(again), unread_again_ts: again.timestamp } : {}) };
             }
             case 'message.mark_own_read': {
+                // One thread read (a room's threads view): mock/room-threads.ts.
+                if (args.thread !== undefined || args.general) return UNIMPLEMENTED;
                 const chat = this.#chats.find((c) => c.jid === jid);
                 // A row unread again is read by being named: its mark goes
                 // and the row is told again; the others stay.
@@ -1896,6 +1898,8 @@ export class MockTransport implements Transport {
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, row, 0);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
+        // A row stored in a thread moves the chat's list of threads (`message threads`).
+        if (row.thread) this.#emit('message', 'Threads', { acc: ACCOUNT, jid });
         // A row whose file is still going up is sent on by its upload.
         if (!confirm) return;
         this.#confirmLater(jid, row);

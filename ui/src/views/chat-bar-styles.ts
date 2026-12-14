@@ -32,6 +32,7 @@ export const chatBarStyles = css`
     }
 
     .buttons .btn {
+        min-height: 0;
         padding-block: 3px;
     }
 `;

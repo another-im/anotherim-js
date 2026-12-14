@@ -58,9 +58,16 @@ export function validJid(jid: string): boolean {
     return /^[^@/\s]+@[^@/\s]+$/.test(jid.trim());
 }
 
-/** A server name: a hostname, no scheme, no path. */
+/**
+ * A server name: a dotted hostname, no scheme, no path; or, for a server of
+ * one's own or a test one (issue #228), `localhost`, an IPv4 address or a
+ * bracketed IPv6 one (`[::1]`), as a JID's domain may be an IP literal.
+ */
 export function validServer(server: string): boolean {
-    return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(server.trim());
+    const s = server.trim();
+    if (/^localhost$/i.test(s)) return true;
+    if (/^\[[0-9a-f:.]+\]$/i.test(s)) return s.includes(':');
+    return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(s);
 }
 
 /** What the address field names: an account, or nothing usable yet. */

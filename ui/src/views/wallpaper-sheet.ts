@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
-import { ACCENT_PRESETS, accentTokens, pictureAccent, readableAccent, type AccentPreset } from '../state/accent.js';
+import { ACCENT_PRESETS, accentTokens, pictureAccent, readableAccent, renewedPreset, type AccentPreset } from '../state/accent.js';
 import { chatStyles, isRoomChat, styleJid, type ChatLook, type ResolvedStyle, type StyleAccent } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import { isMtproto } from '../state/mtproto.js';
@@ -394,7 +394,8 @@ export class AimWallpaperSheet extends LitElement {
         const swatch = (p: 'auto' | 'theme' | AccentPreset, value: StyleAccent, colour: string | null) => {
             const readable = colour ? readableAccent(colour, theme) : null;
             const style = readable ? styleMap({ '--swatch': readable.accent, '--on-swatch': readable.onAccent }) : nothing;
-            const on = value === this.accent;
+            // A kept old pastel preset shows as its preset now (state/accent.ts renewedPreset).
+            const on = value === renewedPreset(this.accent);
             return html`<button
                 type="button"
                 role="radio"

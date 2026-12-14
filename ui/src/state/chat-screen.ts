@@ -47,11 +47,18 @@ export function mediaOver(ui: Pick<Ui, 'state'>): boolean {
     return ui.state.sheets.some((s) => s.kind === 'media-viewer' || s.kind === 'media-browser');
 }
 
+/** What reading asks of a room's threads view (state/room-threads.ts), without importing it. */
+interface ReadScopeHook {
+    readScope(acc: string, jid: string): { thread: string } | { general: true } | null;
+}
+
 export class ChatScreen extends Observable {
     #store: Store;
     #shown: { acc: string; jid: string } | null = null;
     /** The newest stamp viewed in the chat shown, since it was shown. */
     #viewed = 0;
+    /** The thread (or General) `#viewed` counts in, '' for the whole chat. */
+    #viewedScope = '';
     #views = 0;
     #touched = false;
     #win: Window;
@@ -165,10 +172,21 @@ export class ChatScreen extends Observable {
      */
     view(acc: string, jid: string, m: { id?: string; timestamp: number }): void {
         const timestamp = Number(m.timestamp) || 0;
+        // A room read as its threads (state/room-threads.ts) reads the thread
+        // open there alone (`mark_own_read` `thread`, or `general`): a chat-wide
+        // view would read the other threads too. Each thread's stamps are
+        // its own, so another thread starts its count again.
+        const scope = this.#store.peekFeature<ReadScopeHook>('room-threads')?.readScope(acc, jid) ?? null;
+        const tag = scope ? ('thread' in scope ? `t:${scope.thread}` : 'general') : '';
+        if (tag !== this.#viewedScope) {
+            this.#viewedScope = tag;
+            this.#viewed = 0;
+        }
         if (timestamp <= 0 || !this.showing(acc, jid) || timestamp <= this.#viewed) return;
         this.#viewed = timestamp;
         const k = keyOf(m);
-        this.#tell(() => this.#store.api.chatView(acc, jid, k));
+        if (scope) this.#tell(() => this.#store.api.threadMarkRead(acc, jid, k, scope));
+        else this.#tell(() => this.#store.api.chatView(acc, jid, k));
     }
 
     /** The page is in front: visible, the window focused or pressed in, and not minimised or left as the shell says. */

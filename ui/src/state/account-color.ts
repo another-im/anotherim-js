@@ -1,4 +1,4 @@
-import { ACCENT_PRESETS, customColour } from './accent.js';
+import { ACCENT_PRESETS, customColour, renewedPreset } from './accent.js';
 import { chatStyles } from './chat-style.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
@@ -150,7 +150,9 @@ export function hexColour(v: unknown): string | null {
 
 /** The colour the user chose for `acc`, '' when none. */
 export function chosenAccountColor(store: Store, acc: string): string {
-    return hexColour(chatStyles(store).own(acc, null)?.color) ?? '';
+    const hex = hexColour(chatStyles(store).own(acc, null)?.color);
+    // An old pastel preset is drawn as its preset is now (2026-12-14).
+    return hex ? renewedPreset(hex) : '';
 }
 
 /** The accent `acc` is drawn in among the user's accounts: the one chosen, else its default here; '' for no account. */

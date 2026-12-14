@@ -13,7 +13,7 @@ import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { badge } from './badge.js';
+import { badge, mutedBadge, unreadBadge } from './badge.js';
 import { shortcut } from './shortcuts.js';
 import './avatar.js';
 
@@ -171,7 +171,7 @@ export class AimWorkspaceRail extends LitElement {
             }
 
             .tile.pic.room {
-                border-radius: var(--avatar-radius-room, 28%);
+                border-radius: var(--avatar-radius-room, 50%);
             }
 
             .ws[aria-selected='true'] .tile.pic,
@@ -256,13 +256,24 @@ export class AimWorkspaceRail extends LitElement {
                 box-shadow: 0 0 0 2px var(--ws-rail, var(--background));
             }
 
-            .badge.dim {
-                background: var(--text-dim);
+            /* Two pills (a muted chat's "@" and its count): the pair in the corner, each in its place there. */
+            .badges {
+                position: absolute;
+                top: -5px;
+                right: -7px;
+                display: flex;
+                gap: 2px;
             }
 
-            .badge.at {
+            .badges .badge {
+                position: static;
+            }
+
+            .badge.badge--mention {
                 background: var(--negative, #e5484d);
             }
+
+            ${mutedBadge}
 
             .add .tile {
                 --hue: var(--text-dim);
@@ -347,8 +358,8 @@ export class AimWorkspaceRail extends LitElement {
 
     override render() {
         const ws = workspaces(this.store);
-        const list = ws.tiles;
-        const front = ws.current?.id ?? '';
+        const list = ws.tabs;
+        const front = ws.front;
         const bar = this.layout === 'bar';
         return html`<div
                 role="tablist"
@@ -360,9 +371,9 @@ export class AimWorkspaceRail extends LitElement {
                 @pointercancel=${this.#pointerCancel}
             >
                 ${repeat(list, (w) => w.id, (w, i) => this.#tile(w, w.id === front, i))}
-                <button class="ws add" title=${t('New docked window')} aria-label=${t('New docked window')} @click=${() => this.store.ui.open('workspace-editor', {})}>
+                ${ws.enabled ? html`<button class="ws add" title=${t('New docked window')} aria-label=${t('New docked window')} @click=${() => this.store.ui.open('workspace-editor', {})}>
                     <span class="tile">${icon('add', 20)}</span>${bar ? html`<span class="label">${t('New')}</span>` : nothing}
-                </button>
+                </button>` : nothing}
             </div>`;
     }
 
@@ -395,7 +406,9 @@ export class AimWorkspaceRail extends LitElement {
                         : html`<aim-avatar .acc=${acc} .jid=${acc} .name=${w.name}></aim-avatar>`
                     : html`${w.symbol}\uFE0E`}
                 ${n
-                    ? badge(n, { cls: u.mentions ? 'at' : u.count ? '' : 'dim', label: t('{n} unread', { n }), ...(u.mentions ? { text: '@' } : {}) })
+                    ? u.loudMentions
+                        ? badge(n, { cls: 'badge--mention', label: t('{n} unread', { n }), text: '@' })
+                        : unreadBadge(n, { cls: 'rail-badge', mentions: !u.count && u.mentions > 0, muted: !u.count, label: t('{n} unread', { n }) })
                     : nothing}
             </span>
             <span class="label">${w.name}</span>
@@ -423,6 +436,8 @@ export class AimWorkspaceRail extends LitElement {
     /** A tile's menu: Edit window…, Notifications ›, Mark all read, Open as a window, Delete window…. */
     #menu(e: Event, w: Workspace) {
         e.preventDefault();
+        // An account's tab has no record to edit.
+        if (w.id.startsWith('acc:')) return;
         const at = this.#at(e);
         const ws = workspaces(this.store);
         const notifyItems = (): MenuItem[] =>
@@ -543,7 +558,7 @@ export class AimWorkspaceRail extends LitElement {
         else if (e.key === 'Home') to = 0;
         else if (e.key === 'End') to = tiles.length - 1;
         else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-            const w = workspaces(this.store).tiles[at];
+            const w = workspaces(this.store).tabs[at];
             if (w) this.#menu(e, w);
             return;
         }
@@ -572,14 +587,8 @@ async function confirmDelete(store: Store, w: Workspace): Promise<void> {
 
 // Ctrl+1…9: the workspace in that place (Slack's); Ctrl+Alt+↑/↓: the one above or below.
 for (let n = 1; n <= 9; n++) shortcut(`Ctrl+${n}`, (_e, store) => workspaces(store).nth(n - 1) || false);
-shortcut('Ctrl+Alt+ArrowUp', (_e, store) => {
-    if (!workspaces(store).railShown) return false;
-    workspaces(store).step(-1);
-});
-shortcut('Ctrl+Alt+ArrowDown', (_e, store) => {
-    if (!workspaces(store).railShown) return false;
-    workspaces(store).step(1);
-});
+shortcut('Ctrl+Alt+ArrowUp', (_e, store) => workspaces(store).railShown && workspaces(store).step(-1));
+shortcut('Ctrl+Alt+ArrowDown', (_e, store) => workspaces(store).railShown && workspaces(store).step(1));
 
 declare global {
     interface HTMLElementTagNameMap {

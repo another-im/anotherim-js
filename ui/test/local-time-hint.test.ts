@@ -127,11 +127,9 @@ describe("Appearance and chats' switch", () => {
         el.section = 'appearance';
         document.body.appendChild(el);
         await el.updateComplete;
-        // Among the rarely changed rows: drawn once the fold is opened.
-        expect(el.shadowRoot!.querySelector('.contact-time-in-chat')).toBeNull();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="look"]')!.click();
+        // On the Interface card since 2026-12-14, no fold to open.
         await el.updateComplete;
-        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.fold.adv-look .contact-time-in-chat')!;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .contact-time-in-chat')!;
         expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe("Contact's time");
         expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe("The contact's local time over the message box");
         expect(sw.getAttribute('aria-checked')).toBe('false');

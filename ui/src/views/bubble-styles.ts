@@ -51,9 +51,13 @@ export const bubbleStyles = css`
         touch-action: pan-y;
         padding: 7px 10px 5px;
         border-radius: var(--radius-bubble);
-        background: var(--bubble-in);
-        /* A one-pixel drop, no blur: the raised look at a fill's cost. */
-        box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+        background-color: var(--bubble-in);
+        /* Depth (kit.css .b.in, scaled by --fx): a highlight on top, a soft drop under it. */
+        background-image: linear-gradient(180deg, rgb(255 255 255 / calc(var(--fx) * 2%)), transparent 60%);
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 7%)),
+            0 calc(var(--fx) * 1px) calc(var(--fx) * 2px) rgb(0 0 0 / calc(var(--fx) * 25%)),
+            0 calc(var(--fx) * 3px) calc(var(--fx) * 10px) rgb(0 0 0 / calc(var(--fx) * 12%));
         overflow-wrap: anywhere;
     }
 
@@ -62,7 +66,12 @@ export const bubbleStyles = css`
        line, the ticks and a link read on an accent-filled bubble as
        well as on a tinted one. */
     .row--own .bubble {
-        background: var(--bubble-out);
+        background-color: var(--bubble-out);
+        background-image: linear-gradient(180deg, rgb(255 255 255 / calc(var(--fx) * 6%)), transparent 50%, rgb(0 0 40 / calc(var(--fx) * 5%)));
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 14%)),
+            0 calc(var(--fx) * 1px) calc(var(--fx) * 2px) rgb(0 0 0 / calc(var(--fx) * 25%)),
+            0 calc(var(--fx) * 4px) calc(var(--fx) * 12px) color-mix(in srgb, var(--bubble-out) calc(var(--fx) * 16%), transparent);
         color: var(--bubble-out-text);
         --text-primary: var(--bubble-out-text);
         --text-dim: var(--bubble-out-dim);
