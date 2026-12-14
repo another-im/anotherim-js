@@ -2213,7 +2213,7 @@ SCREENS = [
     ('chat day ocean', 1100, 720, [
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        ("the chat view's colours are Ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); const want = '--background=#ffffff --bubble-out=#d7e6fb --bubble-in=#ffffff --accent=#387ab9 --text-primary=#29323d --text-dim=#5f6d7e --quote=#2c8a66 --selection=#a9cdf2 --wallpaper-fill=#e8eefb --wallpaper-ink=#2c6bed --receipt=#2c6aa6 --surface=#ffffff --field=#f4f7fb --hairline=#d7e0ec --positive=#238069 --negative=#c73a36 --warning=#dda01f --presence-recent=color-mix(in srgb, #238069 50%, #dda01f) --menu-hover=#e8f0f9 --background2=#f6f6f6 --accent2=#6aa6dd --accent-deep=#2c6aa6 --text-on-accent=#ffffff --bubble-out-text=#29323d --bubble-out-dim=#56636f'; return want.split(' --').map((p, i) => (i ? '--' : '') + p).every((p) => {{ const at = p.indexOf('='); return cs.getPropertyValue(p.slice(0, at)).trim() === p.slice(at + 1); }}); }})()"),
+        ("the chat view's colours are Ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); const want = '--background=#ffffff --bubble-out=#d7e6fb --bubble-in=#ffffff --accent=#387ab9 --text-primary=#29323d --text-dim=#5f6d7e --quote=#2c8a66 --selection=#a9cdf2 --wallpaper-fill=#e8eefb --wallpaper-ink=#2c6bed --receipt=#2c6aa6 --surface=#ffffff --field=#f4f7fb --hairline=#d7e0ec --positive=#2fae8f --negative=#c73a36 --warning=#dda01f --presence-recent=color-mix(in srgb, #2fae8f 50%, #dda01f) --menu-hover=#e8f0f9 --background2=#f6f6f6 --accent2=#6aa6dd --accent-deep=#2c6aa6 --text-on-accent=#ffffff --bubble-out-text=#29323d --bubble-out-dim=#56636f'; return want.split(' --').map((p, i) => (i ? '--' : '') + p).every((p) => {{ const at = p.indexOf('='); return cs.getPropertyValue(p.slice(0, at)).trim() === p.slice(at + 1); }}); }})()"),
     ], '', None, 'day'),
     ('chat wallpaper', 1100, 720, [
         OPEN_PAVEL,
@@ -7134,8 +7134,8 @@ def media_screens(theme):
         setup = [f"localStorage.setItem('anotherim.media-tab', '{tab}')"] + ([MEDIA_GIFS] if tab == 'gifs' else [])
         tabs_ok = (f"((r) => [...r.querySelectorAll('.bar [role=tab]')].map((b) => b.textContent.trim()).join() === 'Emoji,Stickers,GIFs,Apps' "
                    f"&& r.querySelector('.bar [aria-selected=true]').dataset.tab === '{tab}')")
-        button_ok = ("the pill's Media button wears the smiley",
-                     f"(() => {{ const b = {COMPOSER}.querySelector('button.media'); return !!b && b.title === 'Media' && b.querySelector('.sr-only').textContent === 'Media' && b.querySelector('svg[data-icon]').dataset.icon === 'smile'; }})()")
+        button_ok = ("the strip's Media button keeps the sticker glyph",
+                     f"(() => {{ const b = {COMPOSER}.querySelector('button.media'); return !!b && b.title === 'Media' && b.querySelector('.sr-only').textContent === 'Media' && b.querySelector('svg[data-icon]').dataset.icon === 'sticker'; }})()")
         out.append((f'media {tab} {theme}', 1100, 720, [
             OPEN_PAVEL,
             "",
@@ -7874,16 +7874,13 @@ def shield_screens(theme):
             # drawn in the red bubble's words, the negative being its ground.
             ('verified in the accent, trusted and unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && meta(s[6]) && meta(s[7]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ('ours to a device no one decided about names it; ours to keys the user trusted is no warning', f"{SHIELDS}[6].closest('button').getAttribute('aria-label') === 'another.im (Qt) (you) · Undecided (OMEMO 2)' && {SHIELDS}[7].closest('button').getAttribute('aria-label') === 'Their devices · Trusted, not verified (OMEMO 2)'"),
-            # Day's own verified shield in the chat side's accent, calmer than the ticks' deep shade (the owner, 2026-12-12).
-            (("ours, verified, in the read ticks' colour that reads on our bubble" if theme == 'night' else "ours, verified, in the chat side's accent, as theirs"),
-             f"{TINT_OF}({SHIELDS}[3], '{'--receipt' if theme == 'night' else '--chat-accent'}')"),
+            ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused|changed/.test({LOCK}.title)"),
             # One line, device first; these rows name no device.
             ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted, not verified (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
             # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble.
-            # Day's darker outline is gone (the owner, 2026-12-12: OMEMO 2 "like the night theme").
-            ('the outline: the colour itself, in Day as in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); return cs.stroke === cs.fill; }})()"),
+            ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
         ], '', None, theme))
     return out
 
@@ -10364,11 +10361,9 @@ SCREENS += [
 CHAT_STATE = "anotherim.backend.notify('mock', 'chatState', {jid})"
 ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'var(--accent)'; el.parentElement.append(d); "
              "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
-# The typing line's own colour: a tint of the accent, as Telegram's sky blue,
-# toward white in Night and a step toward the words' colour in Day (styles/
-# theme.css: 4.5:1 on a light header) -- the same mix the page asks for,
-# worked out by the engine.
-TYPING_TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) var(--typing-share), var(--typing-toward))'; el.parentElement.append(d); "
+# The typing line's own colour: a light tint of the accent, as Telegram's sky
+# blue -- the same mix the page asks for, worked out by the engine.
+TYPING_TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) 72%, white)'; el.parentElement.append(d); "
            "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
@@ -12723,50 +12718,45 @@ SCREENS += [
 ]
 # The device-wide custom accent's screens went with its picker.
 
-# The input bar as OpenBubbles' (the owner, 2026-12-12): a round "+" at the
-# far left in the field's fill, then the pill -- the words in the field's
-# fill, rounded by --radius-pill, the media button and the mic or Send inside
-# it at its end -- 8px apart, all on the words' bottom line. No border on the
-# words' box, focused or not (the old accent border blinked with the caret);
-# the glyphs dim, Send the accent's disc with its words' colour on it. Empty,
-# and with three lines typed, at desktop and phone width, in Night and Day.
+# The input bar as Telegram Desktop's: one flat strip in the bar's --surface,
+# the paperclip at its far left, the words filling the middle, the stickers and
+# the mic or Send at its right, no gaps between them, all 40px on the strip's
+# bottom line. No border and no rounding on the words' box, focused or not (the
+# old accent border blinked with the caret); the glyphs dim, Send the accent's
+# plane on no fill. Empty, and with three lines typed, at desktop and phone
+# width, in Night and Day.
 BAR_ROOT = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 BAR_PARTS = (f"(() => {{ const r = {BAR_ROOT}; const g = (s) => r.querySelector(s).getBoundingClientRect(); "
              "const go = r.querySelector('.send') || r.querySelector('.mic'); "
-             "return { a: g('.attach'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), p: g('.pill'), f: g('form'), h: r.host.getBoundingClientRect(), go, "
-             "slot: (x) => x.bottom + (40 - x.height) / 2 }; })()")
-BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; const inset = (40 - p.b.height) / 2; "
-             "return [...p.go.parentElement.children].filter((e) => e.matches('button, .words')).map((e) => e.matches('.words') ? 't' : e.classList[0]).join() === ['t', 'media', p.go.classList[0]].join() "
-             "&& p.go.parentElement.matches('form > .pill') && p.go.parentElement.previousElementSibling.matches('.attach') "
-             "&& near(p.a.left, p.h.left + 8) && near(p.p.right, p.h.right - 8) && near(p.p.left, p.a.right + 8) "
-             "&& near(p.t.left, p.p.left) && near(p.s.left, p.t.right) && near(p.b.left, p.s.right + inset) && near(p.b.right, p.p.right - inset) "
-             "&& near(p.p.bottom, p.t.bottom) && near(p.p.top, p.t.top) "
-             "&& [p.a, p.s, p.b].every((x) => near(p.slot(x), p.t.bottom)) "
-             "&& [p.a, p.s].every((x) => near(x.height, 40) && near(x.width, 40)) && (p.go.matches('.send') ? near(p.b.width, 32) && near(p.b.height, 32) : near(p.b.width, 40) && near(p.b.height, 40)); })()")
-BAR_FLAT = (f"(() => {{ const r = {BAR_ROOT}; const t = r.querySelector('textarea'); const f = r.querySelector('form'); const pill = r.querySelector('.pill'); "
-            "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--surface); color: var(--field); border-radius: var(--radius-pill)'; r.append(probe); "
-            "const surface = getComputedStyle(probe).backgroundColor; const field = getComputedStyle(probe).color; const round = getComputedStyle(probe).borderTopLeftRadius; probe.remove(); "
-            "const noBorder = (e) => { const cs = getComputedStyle(e); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs[`border${k}Width`]) === 0) && (cs.outlineStyle === 'none' || cs.outlineWidth === '0px'); }; "
-            "const square = (e) => { const cs = getComputedStyle(e); return ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every((k) => parseFloat(cs[`border${k}Radius`]) === 0); }; "
-            "const rounded = (e) => { const cs = getComputedStyle(e); return parseFloat(round) > 0 && ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every((k) => cs[`border${k}Radius`] === round); }; "
+             "return { a: g('.attach'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), f: g('form'), h: r.host.getBoundingClientRect(), go }; })()")
+BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; "
+             "return [...p.go.parentElement.children].filter((e) => e.matches('button, .words')).map((e) => e.matches('.words') ? 't' : e.classList[0]).join() === ['attach', 't', 'media', p.go.classList[0]].join() "
+             "&& (() => { const m = p.go.matches('.send') ? 4 : 0; const g = { left: p.b.left - m, right: p.b.right + m, bottom: p.b.bottom + m }; "
+             "return near(p.a.left, p.h.left + 8) && near(g.right, p.h.right - 8) "
+             "&& near(p.t.left, p.a.right) && near(p.s.left, p.t.right) && near(g.left, p.s.right) "
+             "&& [p.a, p.s, g].every((x) => near(x.bottom, p.t.bottom)) "
+             "&& [p.a, p.s].every((x) => near(x.height, 40) && near(x.width, 40)) && near(p.b.width, 40 - 2 * m) && near(p.b.height, 40 - 2 * m); })(); })()")
+BAR_FLAT = (f"(() => {{ const r = {BAR_ROOT}; const t = r.querySelector('textarea'); const f = r.querySelector('form'); "
+            "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--surface)'; r.append(probe); "
+            "const surface = getComputedStyle(probe).backgroundColor; probe.remove(); "
+            "const flat = (e) => { const cs = getComputedStyle(e); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs[`border${k}Width`]) === 0) "
+            "&& ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every((k) => parseFloat(cs[`border${k}Radius`]) === 0) && (cs.outlineStyle === 'none' || cs.outlineWidth === '0px'); }; "
             "const clear = (e) => ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(e).backgroundColor); "
-            "return !r.querySelector('.field') && noBorder(t) && square(t) && noBorder(f) && square(f) && clear(t) && clear(f) "
-            "&& noBorder(pill) && rounded(pill) && getComputedStyle(pill).backgroundColor === field && getComputedStyle(r.host).backgroundColor === surface; })()")
+            "return !r.querySelector('.field') && flat(t) && flat(f) && clear(t) && clear(f) && getComputedStyle(r.host).backgroundColor === surface; })()")
 BAR_DIM = (f"(() => {{ const r = {BAR_ROOT}; const go = r.querySelector('.send') || r.querySelector('.mic'); "
-           "const probe = document.createElement('i'); probe.style.cssText = 'color: var(--text-dim); background: var(--accent-fill); border-color: var(--text-on-accent); outline-color: var(--field)'; r.append(probe); "
-           "const ps = getComputedStyle(probe); const dim = ps.color; const fill = ps.backgroundColor; const onFill = ps.borderTopColor; const field = ps.outlineColor; probe.remove(); "
+           "const probe = document.createElement('i'); probe.style.cssText = 'color: var(--text-dim); background: var(--accent-fill); border-color: var(--text-on-accent)'; r.append(probe); "
+           "const ps = getComputedStyle(probe); const dim = ps.color; const fill = ps.backgroundColor; const onFill = ps.borderTopColor; probe.remove(); "
            "const clear = (e) => ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(e).backgroundColor); "
-           "const goOk = go.matches('.send') ? getComputedStyle(go).color === onFill && getComputedStyle(go).backgroundColor === fill : getComputedStyle(go).color === dim && clear(go); "
+           "const goOk = go.matches('.send') ? getComputedStyle(go).color === onFill && getComputedStyle(go).backgroundColor === fill && go.querySelector('svg').dataset.icon === 'arrowUp' : getComputedStyle(go).color === dim && clear(go); "
            "return getComputedStyle(r.querySelector('.attach')).color === dim && getComputedStyle(r.querySelector('.stickers')).color === dim "
-           "&& goOk && getComputedStyle(r.querySelector('.attach')).backgroundColor === field && clear(r.querySelector('.stickers')) "
-           "&& r.querySelector('.attach svg').dataset.icon === 'add' && r.querySelector('.stickers svg').dataset.icon === 'smile' "
-           "&& (!go.matches('.send') || go.querySelector('svg').dataset.icon === 'arrowUp'); })()")
+           "&& goOk && clear(r.querySelector('.attach')) && clear(r.querySelector('.stickers')) "
+           "&& r.querySelector('.attach svg').dataset.icon === 'paperclip'; })()")
 BAR_TYPE = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = 'one line\\ntwo lines\\nand a third that runs on a little'; a.dispatchEvent(new Event('input')); }})()"
 BAR_FOCUS = f"{BAR_ROOT}.querySelector('textarea').focus()"
 # Nothing paints for the focus: the border, outline, box-shadow and fill of the
-# words' box, the pill, the strip and the bar are taken blurred, then again
-# focused, and must be the same.
-BAR_LOOK = (f"(() => {{ const r = {BAR_ROOT}; return JSON.stringify([r.querySelector('textarea'), r.querySelector('.pill'), r.querySelector('form'), r.host].map((e) => {{ "
+# words' box, the strip and the bar are taken blurred, then again focused, and
+# must be the same.
+BAR_LOOK = (f"(() => {{ const r = {BAR_ROOT}; return JSON.stringify([r.querySelector('textarea'), r.querySelector('form'), r.host].map((e) => {{ "
             "const cs = getComputedStyle(e); return ['borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderRadius', 'outlineStyle', 'outlineWidth', 'outlineColor', 'boxShadow', 'backgroundColor'].map((k) => cs[k]).join('|'); })); })()")
 BAR_BLUR = f"(() => {{ {BAR_ROOT}.querySelector('textarea').blur(); window.__barBlurred = {BAR_LOOK}; }})()"
 BAR_SAME = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return {BAR_ROOT}.activeElement === a && !!window.__barBlurred && {BAR_LOOK} === window.__barBlurred; }})()"
@@ -13185,10 +13175,10 @@ def composer_screens(theme):
             BAR_BLUR,
             BAR_FOCUS,
             "",
-            ('focused, the box, the pill, the strip and the bar paint exactly as blurred', BAR_SAME),
-            ('"+", then the pill: words, Media, mic, 8px from the edges, 40px on one line', BAR_ORDER),
-            ('the focused field has no border and no fill, the pill is --field rounded by --radius-pill, the bar --surface', BAR_FLAT),
-            ('the glyphs dim, the "+" on the field\'s fill, the mic on none', BAR_DIM),
+            ('focused, the box, the strip and the bar paint exactly as blurred', BAR_SAME),
+            ('paperclip, words, Media, mic: one strip, 8px from the edges, no gaps, 40px on one line', BAR_ORDER),
+            ('the focused field has no border, no rounding and no fill, the strip is the bar\'s --surface', BAR_FLAT),
+            ('the glyphs dim on no fill, the mic too', BAR_DIM),
         ], '', None, theme))
         out.append((f'composer typed{label}{suffix}', width, 720, [
             OPEN_PAVEL,
@@ -13211,7 +13201,7 @@ def composer_screens(theme):
             "",
             ('forty lines stop the field at the cap, eight lines or 40 % of the page, and it scrolls', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); const h = a.getBoundingClientRect().height; "
              "return Math.abs(h - Math.min(8 * 20 + 20, Math.floor(innerHeight * 0.4))) <= 1 && a.classList.contains('scrolls') && a.scrollHeight > a.clientHeight + 400 && getComputedStyle(a).overflowY === 'auto'; })()"),
-            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; return [p.a, p.s, p.b].every((x) => Math.abs(p.slot(x) - p.t.bottom) <= 1); }})()"),
+            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; return [p.a, p.s, p.b].every((x) => Math.abs(x.bottom - p.t.bottom) <= 1); }})()"),
             f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
             "",
             ('emptied, it is the 40px line again, no scroller', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return a.getBoundingClientRect().height === 40 && !a.classList.contains('scrolls') && a.scrollHeight === 40; }})()"),
