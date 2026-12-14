@@ -39,7 +39,7 @@ import { cornerMark } from './corner-mark.js';
 import { RowWindow } from './row-window.js';
 import { sharedStyles } from './shared-styles.js';
 import { emptyStyles, listEmpty } from './list-row.js';
-import { badge, countText } from './badge.js';
+import { countText, unreadBadge } from './badge.js';
 import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
@@ -2332,7 +2332,7 @@ export class AimChatList extends LitElement {
                         </span>
                         <span class="marks">
                             ${notifyMark(c)}
-                            ${c.unread ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` }) : nothing}
+                            ${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}
                         </span>
                     </span>
                 </span>
@@ -2958,7 +2958,7 @@ export class AimChatList extends LitElement {
     /** A voice channel's chat's unread, as a channel's under its room: the count, quiet on mentions, an @ colour for a mention. */
     #voiceChatBadge(chat: ChatEntry) {
         if (!chat.unread) return nothing;
-        return badge(chat.unread, { cls: `${chat.unread_mentions ? 'badge--mention' : ''} ${isMuted(chat) ? 'badge--muted' : ''}` });
+        return unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) });
     }
 
     /** Whether a voice channel's chat is the open chat. */
@@ -3230,7 +3230,7 @@ export class AimChatList extends LitElement {
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
                         ${notifyMark(c)}
                         ${c.unread
-                            ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
+                            ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
                             : nothing}
                     </span>
                 </span>
@@ -3500,7 +3500,7 @@ export class AimChatList extends LitElement {
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
                             ${notifyMark(c)}
                             ${c.unread
-                                ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
+                                ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
                                 : nothing}
                         </span>
                     </span>

@@ -4189,7 +4189,7 @@ export class AimChatView extends LitElement {
             @click=${this.#onMentions}
             @contextmenu=${this.#onMentionsMenu}
         >
-            ${icon('atSign', 22)}<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>
+            ${icon('atSign', 22)}<span class="badge ${isMuted(chat) ? 'badge--muted' : ''}" aria-hidden="true">${n > 99 ? '99+' : n}</span>
         </button>`;
     }
 

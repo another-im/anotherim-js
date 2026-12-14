@@ -13,7 +13,7 @@ import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { badge } from './badge.js';
+import { badge, mutedBadge, unreadBadge } from './badge.js';
 import { shortcut } from './shortcuts.js';
 import './avatar.js';
 
@@ -256,13 +256,24 @@ export class AimWorkspaceRail extends LitElement {
                 box-shadow: 0 0 0 2px var(--ws-rail, var(--background));
             }
 
-            .badge.dim {
-                background: var(--text-dim);
+            /* Two pills (a muted chat's "@" and its count): the pair in the corner, each in its place there. */
+            .badges {
+                position: absolute;
+                top: -5px;
+                right: -7px;
+                display: flex;
+                gap: 2px;
             }
 
-            .badge.at {
+            .badges .badge {
+                position: static;
+            }
+
+            .badge.badge--mention {
                 background: var(--negative, #e5484d);
             }
+
+            ${mutedBadge}
 
             .add .tile {
                 --hue: var(--text-dim);
@@ -395,7 +406,9 @@ export class AimWorkspaceRail extends LitElement {
                         : html`<aim-avatar .acc=${acc} .jid=${acc} .name=${w.name}></aim-avatar>`
                     : html`${w.symbol}\uFE0E`}
                 ${n
-                    ? badge(n, { cls: u.mentions ? 'at' : u.count ? '' : 'dim', label: t('{n} unread', { n }), ...(u.mentions ? { text: '@' } : {}) })
+                    ? u.loudMentions
+                        ? badge(n, { cls: 'badge--mention', label: t('{n} unread', { n }), text: '@' })
+                        : unreadBadge(n, { cls: 'rail-badge', mentions: !u.count && u.mentions > 0, muted: !u.count, label: t('{n} unread', { n }) })
                     : nothing}
             </span>
             <span class="label">${w.name}</span>

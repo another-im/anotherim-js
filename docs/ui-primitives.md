@@ -69,6 +69,7 @@ someone.
 | `.chip`, `.chip.acc` | a small label; `.acc` the accent's wash |
 | `.search` | the search field: 38 px, the field colour, the accent's edge while typing |
 | `.empty` | what a list says with nothing in it, centred, dim |
+| `unreadBadge()` (`badge.ts`) | an unread count: the accent's; red with a mention of us; grey when muted, the same grey with or without a mention, the mention then a small grey "@" before the count. The chat list, the workspace rail and the feed's arrows use it |
 
 Buttons (`shared-styles.ts`): `.btn` primary, `.btn--quiet` secondary,
 `.btn--danger`, all 36 px; `.tool` a 28 px square glyph button, `.icon-btn`

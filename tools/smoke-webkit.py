@@ -4041,8 +4041,8 @@ SCREENS = [
         "",
         "anotherim.store.feature('mux').openPage('ann@another.im', 'another@mux.another.im')",
         "",
-        ('Voice on the room\'s page: one item, its chat\'s 3 and a chat button inside the row; the Stage without them', f"(() => {{ const L = {LIST}; const v = [...L.querySelectorAll('ul.chats > li[data-jid=\"another.voice@mux.another.im\"]')]; const st = L.querySelector('li.mux-ghost[data-jid=\"another.stage@mux.another.im\"]'); if (v.length !== 1 || !st) return false; const li = v[0]; const b = li.querySelector('.voice-chat-open')?.getBoundingClientRect(); const r = li.getBoundingClientRect(); const sc = L.querySelector('.scroll'); return li.classList.contains('mux-ghost') && li.querySelector('.marks .badge')?.textContent === '3' && !!b && b.width > 0 && b.right <= r.right + 0.5 && b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5 && !st.querySelector('.voice-chat-open') && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
-        ('its count quiet (the room is on mentions), its words 4.5:1 on the fill', f"(() => {{ const p = __pal; const b = {LIST}.querySelector('li[data-jid=\"another.voice@mux.another.im\"] .marks .badge'); return b.classList.contains('badge--muted') && b.classList.contains('badge--mention') && p.cr(p.css(b, 'color'), p.css(b, 'background-color')) >= 4.5; }})()"),
+        ('Voice on the room\'s page: one item, its chat\'s 3 and a chat button inside the row; the Stage without them', f"(() => {{ const L = {LIST}; const v = [...L.querySelectorAll('ul.chats > li[data-jid=\"another.voice@mux.another.im\"]')]; const st = L.querySelector('li.mux-ghost[data-jid=\"another.stage@mux.another.im\"]'); if (v.length !== 1 || !st) return false; const li = v[0]; const b = li.querySelector('.voice-chat-open')?.getBoundingClientRect(); const r = li.getBoundingClientRect(); const sc = L.querySelector('.scroll'); return li.classList.contains('mux-ghost') && [...li.querySelectorAll('.marks .badge')].at(-1)?.textContent === '3' && !!b && b.width > 0 && b.right <= r.right + 0.5 && b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5 && !st.querySelector('.voice-chat-open') && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        ('its count quiet (the room is on mentions), the mention a quiet "@" before it, its words 4.5:1 on the fill', f"(() => {{ const p = __pal; const bs = [...{LIST}.querySelectorAll('li[data-jid=\"another.voice@mux.another.im\"] .marks .badges .badge')]; const b = bs.at(-1); return bs.length === 2 && bs[0].textContent === '@' && bs.every((x) => x.classList.contains('badge--muted') && !x.classList.contains('badge--mention')) && p.cr(p.css(b, 'color'), p.css(b, 'background-color')) >= 4.5; }})()"),
         f"{LIST}.querySelector('li[data-jid=\"another.voice@mux.another.im\"] .voice-chat-open').click()",
         "",
         ('its chat open, no call: Voice current in the list, Join voice in the header', f"(() => {{ const h = {CHAT}.querySelector('header .tool.voice-join'); return anotherim.store.state.openChat.toLowerCase().startsWith('another.voice@mux.another.im') && !anotherim.store.feature('group-call-grid').keys().length && {LIST}.querySelector('li[data-jid=\"another.voice@mux.another.im\"]').getAttribute('aria-current') === 'true' && h?.title === 'Join voice' && h.getBoundingClientRect().right <= innerWidth; }})()"),
@@ -15842,6 +15842,27 @@ SCREENS += [
         ('Join room opens the room and the notice goes', f"anotherim.store.state.openChat?.startsWith('lovesyou@mux.another.im') && !{LIST}.querySelector('aim-blocked-strangers-card').shadowRoot.querySelector('.row')"),
     ], '', None, theme)
     for theme, sfx, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))
+]
+
+# The unread badge (badge.ts unreadBadge, the owner 2026-12-14): two muted
+# chats look the same whether one has a mention of us or not ("19" and "99+"
+# differed); the mention is a quiet "@" pill before the count; a loud chat's
+# mention keeps the red badge.
+def BADGE_ITEM(jid, unread, mentions, muted):
+    return ("anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { jid: '" + jid + "', groupchat: false, autojoin: false, "
+            f"last_activity: Date.now() * 1000, unread: {unread}, unread_mentions: {mentions}, muted: {1 if muted else 0}, approved: true, groups: [], pinned: 0, "
+            "last_message: { timestamp: Date.now() * 1000, is_outgoing: false, from_jid: '" + jid + "', content: { type: 'text', body: 'badge' } } } } })")
+BADGE_LOOK = "((b) => { const c = getComputedStyle(b); return [c.backgroundColor, c.color, c.opacity, c.fontSize, c.fontWeight, c.height, c.borderRadius].join('|'); })"
+SCREENS += [
+    (f'unread badges muted {theme}', 1100, 720, [
+        BADGE_ITEM('quiet1@example.org', 19, 2, True), BADGE_ITEM('quiet2@example.org', 120, 0, True), BADGE_ITEM('loud@example.org', 3, 1, False),
+        '',
+        "window.__b = (jid) => document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot.querySelector(`li[data-jid=\"${jid}\"] .marks`)",
+        ('a muted chat with a mention looks as one without: the same computed style', f"(() => {{ const a = [...window.__b('quiet1@example.org').querySelectorAll('.badge')].at(-1), b = window.__b('quiet2@example.org').querySelector('.badge'); return a.textContent === '19' && b.textContent === '99+' && {BADGE_LOOK}(a) === {BADGE_LOOK}(b); }})()"),
+        ('its mention a quiet "@" pill before the count, in the muted style', f"(() => {{ const p = [...window.__b('quiet1@example.org').querySelectorAll('.badges .badge')]; const b = window.__b('quiet2@example.org').querySelector('.badge'); return p.length === 2 && p[0].textContent === '@' && getComputedStyle(p[0]).backgroundColor === getComputedStyle(b).backgroundColor && getComputedStyle(p[0]).color === getComputedStyle(b).color; }})()"),
+        ('a loud chat\'s mention keeps the red badge', f"(() => {{ const b = window.__b('loud@example.org').querySelector('.badge'); const d = document.createElement('span'); d.style.color = 'var(--negative)'; document.body.append(d); const red = getComputedStyle(d).color; d.remove(); return b.classList.contains('badge--mention') && getComputedStyle(b).backgroundColor === red && !window.__b('loud@example.org').querySelector('.badges'); }})()"),
+    ], '', None, theme)
+    for theme in ('night', 'day')
 ]
 
 # The UI primitives (docs/ui-primitives.md): every dialog and right-hand
