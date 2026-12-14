@@ -126,7 +126,8 @@ export const chatRowStyles = css`
         display: flex;
         gap: var(--list-gutter);
         width: 100%;
-        padding: 7px var(--list-gutter);
+        /* 6 px: a pixel under and over each row less than it was (the owner, 2026-12-14). */
+        padding: 6px var(--list-gutter);
         text-align: left;
         align-items: center;
     }

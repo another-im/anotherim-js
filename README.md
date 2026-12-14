@@ -207,7 +207,7 @@ as a whole is distributed under the GPL-3.0-or-later. Settings, Licenses lists e
 third-party component the app and libtacky ship, with its licence's text
 (`ui/public/licenses`, written by `make licenses`). Among them:
 
-- Fira Sans Condensed, SIL Open Font License 1.1 (`ui/public/fonts/OFL.txt`)
+- Fira Sans and Fira Sans Condensed, SIL Open Font License 1.1 (`ui/public/fonts/OFL.txt`)
 - Lucide icons, ISC, some from Feather, MIT (`ui/public/licenses/lucide.txt`)
 - FFmpeg decoders for H.264, HEVC and AAC in the AppImage, LGPL-2.1+
   (patent-encumbered in some countries)

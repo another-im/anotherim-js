@@ -6,7 +6,7 @@ import { t, tn } from '../i18n/index.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
-import { countText } from './badge.js';
+import { badgeStyles, unreadBadge } from './badge.js';
 
 /**
  * The groups' tab bar over the chat list: "All", "Groups" (the group chats and rooms),
@@ -23,6 +23,7 @@ import { countText } from './badge.js';
 export class AimGroupBar extends LitElement {
     static override styles = [
         sharedStyles,
+        badgeStyles,
         css`
             :host {
                 display: block;
@@ -69,13 +70,21 @@ export class AimGroupBar extends LitElement {
                 background: none;
                 color: var(--text-dim);
                 font: inherit;
-                font-size: var(--font-size-small);
+                /* The middle step of the list's one scale (chat-list.ts):
+                   under the account name, a touch under a chat's name. */
+                font-size: 13.5px;
                 font-weight: 500;
                 white-space: nowrap;
                 cursor: pointer;
                 border-radius: var(--radius-control) var(--radius-control) 0 0;
                 -webkit-touch-callout: none;
                 user-select: none;
+            }
+
+            @media (max-width: 720px) {
+                .tab {
+                    font-size: 14.5px;
+                }
             }
 
             .tab .name {
@@ -104,25 +113,6 @@ export class AimGroupBar extends LitElement {
                 background: var(--accent);
             }
 
-            .pill {
-                min-width: 18px;
-                height: 18px;
-                padding: 0 5px;
-                box-sizing: border-box;
-                border-radius: 9px;
-                background: var(--accent);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                line-height: 1;
-                display: grid;
-                place-items: center;
-            }
-
-            .pill--muted {
-                background: var(--text-dim);
-                opacity: 0.7;
-            }
         `,
     ];
 
@@ -230,9 +220,8 @@ export class AimGroupBar extends LitElement {
                     >
                         <span class="name">${tab.label}</span>
                         ${n
-                            ? html`<span class="pill ${count ? '' : 'pill--muted'}" aria-label=${tn('{n} unread chat', '{n} unread chats', n)}
-                                  >${countText(n)}</span
-                              >`
+                            ? // The muted chat's counter itself (badge.ts), whatever the tab counts (the owner, 2026-12-14).
+                              unreadBadge(n, { muted: true, cls: 'pill', label: tn('{n} unread chat', '{n} unread chats', n) })
                             : nothing}
                     </button>`;
                 },

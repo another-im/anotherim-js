@@ -29,9 +29,16 @@ type Text = string | TemplateResult;
 export const settingsStyles = css`
     ${ui}
 
+    /*
+     * One look at every width (the owner, 2026-12-14: no cards on a phone):
+     * a card is a section under a small grey upper-case heading, its rows
+     * in a box of the window's colour; the description is the help line
+     * under the heading, and a picked segment wears the accent. The desktop
+     * dialog's pane (\`.settings.paned\`) only spaces it wider.
+     */
     .settings {
         display: grid;
-        gap: 16px;
+        gap: 24px;
         width: 100%;
         max-width: 640px;
         margin: 0 auto;
@@ -39,26 +46,30 @@ export const settingsStyles = css`
 
     .card {
         display: grid;
+        gap: 8px;
         margin: 0;
         padding: 0;
-        border-radius: var(--radius-card);
-        background: var(--surface);
-        border: var(--hairline-width) solid var(--hairline);
-        overflow: hidden;
+        background: none;
+        border: 0;
+        border-radius: 0;
+        overflow: visible;
     }
 
     /* The rows' rhythm is theme.css's --row-*, the drawer's (drawer.ts):
-       words and headings --row-inset in from the card's edge. */
+       words and headings --row-inset in from the box's edge. */
     .card > header {
         display: grid;
         gap: 2px;
-        padding: 16px var(--row-inset) 6px;
+        padding: 0 var(--row-inset);
     }
 
     .card > header h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: var(--font-size-small);
         font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-dim);
         line-height: 1.3;
     }
 
@@ -94,6 +105,10 @@ export const settingsStyles = css`
     .rows {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
+        border-radius: var(--radius-card);
+        background: var(--background);
+        border: var(--hairline-width) solid var(--hairline);
+        overflow: hidden;
     }
 
     .rows > * + * {
@@ -154,8 +169,9 @@ export const settingsStyles = css`
 
 
     /* Under a card: where a setting that belongs to its subject is found. */
+    /* A section's gap above it, as between any two (the owner, 2026-12-14). */
     .see-also {
-        margin: -16px var(--row-inset) 0;
+        margin: 0 var(--row-inset);
         font-size: var(--font-size-small);
         line-height: 1.5;
         color: var(--text-dim);
@@ -297,16 +313,16 @@ export const settingsStyles = css`
         display: flex;
         flex-wrap: wrap;
         width: 100%;
-        padding: 3px;
-        border-radius: var(--radius-control);
-        background: var(--field);
+        padding: 4px;
+        border-radius: var(--radius-card);
+        background: var(--surface);
         border: var(--hairline-width) solid var(--hairline);
     }
 
     .seg button {
         flex: 1 1 0;
         min-width: min-content;
-        padding: 6px 8px;
+        padding: 8px;
         border-radius: var(--radius-control);
         font-size: var(--font-size-small);
         line-height: 1.25;
@@ -328,70 +344,16 @@ export const settingsStyles = css`
     }
 
     .seg button[aria-checked='true'] {
-        background: var(--surface);
-        color: var(--text-primary);
+        background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+        color: var(--accent);
         font-weight: 600;
-        box-shadow: var(--shadow-raised);
     }
 
-    /*
-     * The desktop preferences dialog's pane (\`.settings.paned\`): a card is a
-     * section under a small upper-case heading, its rows in a box of the
-     * window's colour; the description is the help line under the heading,
-     * and a picked segment wears the accent.
-     */
+    /* The desktop preferences dialog's pane: the same sections, wider apart. */
     .settings.paned {
         gap: 28px;
         max-width: 760px;
         margin: 0;
-    }
-
-    .paned .card {
-        gap: 8px;
-        background: none;
-        border: 0;
-        border-radius: 0;
-        overflow: visible;
-    }
-
-    .paned .card > header {
-        padding: 0 var(--row-inset);
-    }
-
-    .paned .card > header h3 {
-        font-size: var(--font-size-small);
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--text-dim);
-    }
-
-    .paned .card.danger > header h3 {
-        color: var(--negative);
-    }
-
-    .paned .rows {
-        border-radius: var(--radius-card);
-        background: var(--background);
-        border: var(--hairline-width) solid var(--hairline);
-        overflow: hidden;
-    }
-
-    .paned .seg {
-        padding: 4px;
-        border-radius: var(--radius-card);
-        background: var(--surface);
-    }
-
-    .paned .seg button {
-        padding: 8px;
-        border-radius: var(--radius-control);
-    }
-
-    .paned .seg button[aria-checked='true'] {
-        background: color-mix(in srgb, var(--accent) 18%, var(--surface));
-        color: var(--accent);
-        box-shadow: none;
     }
 
     /* Inputs and selects, one look. */

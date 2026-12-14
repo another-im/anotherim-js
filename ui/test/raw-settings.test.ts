@@ -29,10 +29,23 @@ describe('the raw settings editor', () => {
         expect(installationSpecs().find((s) => s.key === 'confirm_plain_send')).toMatchObject({ type: 'bool', def: '1', doc: expect.any(String) });
         expect(installationSpecs().find((s) => s.key === 'confirm_plain_send')?.readonly).toBeUndefined();
         const ids = rawEntries(store).map((e) => e.id);
-        expect(ids.slice(0, 3)).toEqual(['scale', 'theme', 'language']);
+        expect(ids.slice(0, 4)).toEqual(['scale', 'theme', 'language', 'system_font']);
         expect(entry(store, 'language')).toMatchObject({ type: 'enum', def: 'system', value: 'system' });
         expect(entry(store, 'scale')).toMatchObject({ type: 'int', min: 50, max: 200, value: '100', def: '100', modified: false });
         expect(filterRaw(rawEntries(store), 'THREAD').map((e) => e.id)).toEqual(['thread_auto_open', 'use_threads']);
+    });
+
+    it('writes Prefer system fonts on this device: data-font="system" on <html>, the default putting Fira Sans back', async () => {
+        const { store, transport } = await setup();
+        expect(entry(store, 'system_font')).toMatchObject({ scope: 'device', type: 'bool', def: '0', value: '0', modified: false });
+        expect(setRaw(store, entry(store, 'system_font'), '2')).toBe(false);
+        expect(setRaw(store, entry(store, 'system_font'), '1')).toBe(true);
+        expect(document.documentElement.dataset.font).toBe('system');
+        expect(entry(store, 'system_font')).toMatchObject({ value: '1', modified: true });
+        expect(setRaw(store, entry(store, 'system_font'), null)).toBe(true);
+        expect(document.documentElement.dataset.font).toBeUndefined();
+        expect(localStorage.getItem('anotherim.system-font')).toBeNull();
+        expect(sets(transport)).toEqual([]);
     });
 
     it('shows the read-only keys with value and default and never writes one', async () => {

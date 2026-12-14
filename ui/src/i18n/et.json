@@ -1705,6 +1705,7 @@
   "Port": "Port",
   "Portable document (.xml), for other XMPP software": "Kaasaskantav dokument (.xml) muu XMPP-tarkvara jaoks",
   "Postcode": "Postiindeks",
+  "Prefer system fonts": "Eelista süsteemi fonte",
   "Preferences": "Seaded",
   "Presence": "Kohalolek",
   "Pressed: {list}": "Vajutatud: {list}",

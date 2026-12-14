@@ -20,6 +20,7 @@ import { NOTICE_SOUNDS } from './notifications.js';
 import { RETRACT_HINT, retractHint } from './retract-hint.js';
 import { SCALE_MAX, SCALE_MIN, chooseScale, currentScale, defaultScale, scaleNamed } from './scale.js';
 import { chooseTheme, followSystem, followsSystem, pickedTheme } from './theme.js';
+import { setSystemFont, systemFontOn } from './system-font.js';
 
 /**
  * Settings' "Raw settings editor" (Advanced settings, Experimental
@@ -186,6 +187,7 @@ export function accountSettings(store: Store): AccountSettings {
 export const SCALE_ID = 'scale';
 export const THEME_ID = 'theme';
 export const LANGUAGE_ID = 'language';
+export const SYSTEM_FONT_ID = 'system_font';
 
 /** This device's prefs, kept in this browser's storage: the only keys the app describes for itself. */
 function deviceEntries(): RawEntry[] {
@@ -202,6 +204,7 @@ function deviceEntries(): RawEntry[] {
         row(SCALE_ID, { type: 'int', min: SCALE_MIN, max: SCALE_MAX }, String(defaultScale()), String(currentScale())),
         row(THEME_ID, enumOf('system', 'night', 'day'), 'system', followsSystem() ? 'system' : pickedTheme()),
         row(LANGUAGE_ID, enumOf('system', ...SUPPORTED), 'system', storedLanguage() ?? 'system'),
+        row(SYSTEM_FONT_ID, { type: 'bool', doc: 'The system\'s own face for the bundled Fira Sans (Interface, Prefer system fonts).' }, '0', systemFontOn() ? '1' : '0'),
     ];
 }
 
@@ -272,6 +275,7 @@ export function setRaw(store: Store, e: RawEntry, raw: string | null): boolean {
     if (e.scope === 'device') {
         if (e.key === SCALE_ID) chooseScale(Number(v));
         else if (e.key === LANGUAGE_ID) chooseLanguage(v === 'system' ? null : (v as Language));
+        else if (e.key === SYSTEM_FONT_ID) setSystemFont(v === '1');
         else if (v === 'system') followSystem();
         else chooseTheme(v as 'night' | 'day');
         return true;

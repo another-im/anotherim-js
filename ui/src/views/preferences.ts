@@ -1,4 +1,5 @@
 import { depthOn, setDepth } from '../state/depth.js';
+import { setSystemFont, systemFontOn } from '../state/system-font.js';
 import { accountAccentSwatches, swatchStyles } from './account-color-card.js';
 import { accountAppearance } from '../state/account-appearance.js';
 import { accountLabel } from '../state/account-color.js';
@@ -1113,7 +1114,7 @@ export class AimPreferences extends LitElement {
                     return [
                         searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
                         // Interface and Behaviour (the owner, 2026-12-14), each a card under its grey heading; Interface opens with the accent and ends with the language.
-                        card({ title: t('Interface'), cls: 'appearance' }, [this.#accentRow(), l[0], l[1], l[3], l[2], l[4], this.#depthRow(), beh[2], chat[1], chat[2], chat[4], chat[5], systemPage ? nothing : l[5]]),
+                        card({ title: t('Interface'), cls: 'appearance' }, [this.#accentRow(), l[0], l[1], l[3], l[2], l[4], this.#depthRow(), this.#systemFontRow(), beh[2], chat[1], chat[2], chat[4], chat[5], systemPage ? nothing : l[5]]),
                         card({ title: t('Behaviour'), mark: onDevice(), cls: 'behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), beh[3], beh[6], beh[4], this.#preserveHistory(), beh[0], chat[7]]),
                     ];
                 },
@@ -2638,6 +2639,19 @@ export class AimPreferences extends LitElement {
             cls: 'depth',
             onChange: (on) => {
                 setDepth(on);
+                this.requestUpdate();
+            },
+        });
+    }
+
+    /** Prefer system fonts (state/system-font.ts): the system's own face for the bundled Fira Sans. */
+    #systemFontRow() {
+        return toggleRow({
+            title: t('Prefer system fonts'),
+            checked: systemFontOn(),
+            cls: 'system-font',
+            onChange: (on) => {
+                setSystemFont(on);
                 this.requestUpdate();
             },
         });

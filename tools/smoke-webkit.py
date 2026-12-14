@@ -1693,21 +1693,22 @@ SCREENS = [
         "",
         ('Ctrl+F away from the chat brings the row out, caret in the field, for this search only', f"!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && anotherim.store.settings.get('chatlist_search', '0') !== '1'"),
     ]),
-    # The chat list's sideways swipes by touch: a swipe to the left from a row's end zone
-    # (its right fifth) slides it over Close, Mute and Pin (Pin at the
-    # corner) and it stays so, the tab untouched; any other sideways swipe
-    # switches the tab, Telegram's way, leftward the next and rightward the
-    # one before ("chat list swipe tab"); a tap on Close closes the chat
-    # ("chat list swipe close").
+    # The chat list's sideways swipes by touch: a swipe to the right from a
+    # row's start zone (its avatar, the owner's 2026-12-14 ruling) slides it
+    # off Pin, Mute and Close, the design's rounded tiles on its left, and
+    # it stays so, the tab untouched; any other sideways swipe switches the
+    # tab, Telegram's way, leftward the next and rightward the one before
+    # ("chat list swipe tab"); a tap on Close closes the chat, a full swipe
+    # pins ("chat list swipe close").
     *[(f'chat list swipe reveal{suffix}', 380, 760, [
         LIST_DRAG,
         *WS_SWIPE,
         ('Default in front', f"{LIST_TAB} === 'All chats'"),
-        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 350, 100)",
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
         "",
-        ('a swipe to the left from the right end of a row reveals its buttons and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'All chats'; }})()"),
-        ('Close, Mute and Pin from the row outward, Pin at the corner, each its glyph and word, the row drawn off them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); return bs.map((x) => x.textContent.trim()).join('|') === 'Close|Mute|Pin' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Close chat|Mute…|Pin chat' && ['close', 'notificationsOff', 'pushPin'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && Math.abs(r[2].right - lr.right) <= 1 && Math.abs(br.right - r[0].left) <= 2 && Math.abs(r[0].right - r[1].left) <= 1 && Math.abs(r[1].right - r[2].left) <= 1 && r.every((x) => x.width >= 70 && x.height >= br.height - 1) && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
-        ('three colours, none the row\'s, each word legible on its own and inside its button', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const bs = [...li.querySelectorAll('button.row-action')]; const bg = bs.map((x) => getComputedStyle(x).backgroundColor); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; return new Set(bg).size === 3 && !bg.includes(row) && bs.every((x) => getComputedStyle(x).color !== getComputedStyle(x).backgroundColor && x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
+        ('a swipe to the right from the start of a row reveals its tiles and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'All chats'; }})()"),
+        ('Pin, Mute and Close from the start inward, each its glyph and word: 72 px tiles 6 px apart, 8 px in from the start and 7 px from top and bottom, the row 10 px past them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); const near = (a, x) => Math.abs(a - x) <= 1; return bs.map((x) => x.textContent.trim()).join('|') === 'Pin|Mute|Close' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Pin chat|Mute…|Close chat' && ['pushPin', 'notificationsOff', 'close'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && near(r[0].left - lr.left, 8) && near(r[1].left - r[0].right, 6) && near(r[2].left - r[1].right, 6) && near(br.left - r[2].right, 10) && r.every((x) => near(x.width, 72) && near(x.top - lr.top, 7) && near(lr.bottom - x.bottom, 7)) && bs.every((x) => getComputedStyle(x).opacity === '1') && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
+        ('Pin in the accent with white words, Mute on the field, Close tinted red with red words; each word inside its tile', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const [p, m, c] = [...li.querySelectorAll('button.row-action')].map((x) => getComputedStyle(x)); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; const probe = (v) => {{ const d = document.createElement('div'); d.style.color = v; li.appendChild(d); const out = getComputedStyle(d).color; d.remove(); return out; }}; const bg = [p, m, c].map((x) => x.backgroundColor); return new Set(bg).size === 3 && !bg.includes(row) && p.color === 'rgb(255, 255, 255)' && p.backgroundColor === probe('var(--accent-fill)') && m.backgroundColor === probe('var(--field)') && c.color === probe('var(--negative)') && [...li.querySelectorAll('button.row-action')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     *[(f'chat list swipe tab{suffix}', 380, 760, [
         LIST_DRAG,
@@ -1745,13 +1746,16 @@ SCREENS = [
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     ('chat list swipe close', 380, 760, [
         LIST_DRAG,
-        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 340, 40)",
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
         "",
-        ('a long swipe only reveals: the chat is still on the list', f"!!{LIST}.querySelector('li.revealed[data-jid=\"pavel@another.im\"]')"),
+        ('a swipe reveals: the chat is still on the list', f"!!{LIST}.querySelector('li.revealed[data-jid=\"pavel@another.im\"]')"),
         f"(() => {{ const b = {LIST}.querySelector('ul.chats li:not([data-jid=\"pavel@another.im\"]) button.row'); for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, {{ pointerType: 'touch', pointerId: 8, isPrimary: true, clientX: 190, clientY: 0, bubbles: true, composed: true }})); }})()",
         "",
         ('a press elsewhere puts it away', f"!{LIST}.querySelector('li.revealed') && !!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
-        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 340, 100)",
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 30, 375)",
+        "",
+        ('a full swipe, on past the tiles, pins the chat and puts the tiles away; nothing is closed', f"!!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"][data-pinned]') && !{LIST}.querySelector('li.revealed, li[data-full]')"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
         "",
         f"{LIST}.querySelector('li.revealed button.row-close').click()",
         "",
@@ -5888,7 +5892,7 @@ SCREENS = [
         ('Appearance\'s first card headed Interface, not the page title again, and no picture rows on the pattern', f"{PREFS}.querySelector('.appearance > header h3')?.textContent.trim().startsWith('Interface') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, text formatting and stickers shown among it, on Appearance (Appearance is how things look, Behaviour what they do).
         # Two cards under grey headings (the owner, 2026-12-14): Interface, the accent first, then Behaviour, sending first; no folds.
-        ('Appearance and chats: Interface, then Behaviour, no folds; their switches in the owner\'s order', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Interface,Behaviour' && !{PREFS}.querySelector('.pane .fold-head') && sw('.pane .card.appearance') === 'depth,workspaces-on,status-dots,network-badges,contact-time-in-chat,message-styling' && sw('.pane .card.behaviour') === 'use-threads,send-offline,muc-legacy-mentions,preserve-history,autofetch-stickers,gif-autoplay'; }})()"),
+        ('Appearance and chats: Interface, then Behaviour, no folds; their switches in the owner\'s order', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Interface,Behaviour' && !{PREFS}.querySelector('.pane .fold-head') && sw('.pane .card.appearance') === 'depth,system-font,workspaces-on,status-dots,network-badges,contact-time-in-chat,message-styling' && sw('.pane .card.behaviour') === 'use-threads,send-offline,muc-legacy-mentions,preserve-history,autofetch-stickers,gif-autoplay'; }})()"),
         ('Interface opens with Accent colour; Behaviour with Sending a message, then Threads; GIF autoplay right after Sticker auto-download', f"(() => {{ const t = (sel) => [...{PREFS}.querySelectorAll(sel + ' .rows > .row .title')].map((x) => x.textContent.trim()); const i = t('.pane .card.appearance'); const b = t('.pane .card.behaviour'); return i[0] === 'Accent colour' && b[0] === 'Sending a message' && b[1] === 'Threads' && b.indexOf('GIF autoplay') === b.indexOf('Sticker auto-download') + 1; }})()"),
         ('no forward avatars, Saved messages or side panel switch, no Show stickers as pictures', f"!{PREFS}.querySelector('.pane .forward-avatars, .pane .saved-messages, .pane [data-group=\"dialog-mode\"], .pane .show-stickers')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
@@ -6338,6 +6342,9 @@ def settings_shots(pages):
                 ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
                 # Interop batch 1: Data and storage's "Largest image fetched" read "Unlimite d" at 360 px.
                 ('no segment of a choice breaks a word', f"{NO_WORD_BROKEN}([...{PREFS}.querySelectorAll('.seg button')])"),
+                # The desktop's sections on a phone too (the owner, 2026-12-14): no card box, a small grey upper-case heading, the rows boxed.
+                ('the sections as on a desk: no card box, small grey upper-case headings, the rows in a box', f"(() => {{ const cards = [...{PREFS}.querySelectorAll('.settings > .card')]; const dim = (() => {{ const p = document.createElement('span'); p.style.color = 'var(--text-dim)'; {PREFS}.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; }})(); return cards.every((c) => {{ const cs = getComputedStyle(c); const h = c.querySelector(':scope > header h3'); const r = getComputedStyle(c.querySelector(':scope > .rows')); return cs.borderTopWidth === '0px' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && (!h || (getComputedStyle(h).textTransform === 'uppercase' && getComputedStyle(h).color === dim)) && r.borderTopWidth !== '0px'; }}); }})()"),
+                ('See also stands a section\'s gap under the last section', f"(() => {{ const s = {PREFS}.querySelector('.see-also'); if (!s) return true; const prev = s.previousElementSibling.getBoundingClientRect(); return s.getBoundingClientRect().top - prev.bottom >= 20; }})()"),
                 ('nothing on it runs past the window or scrolls sideways', f"(() => {{ const body = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const cards = [...{PREFS}.querySelectorAll('.card')]; return body.scrollWidth <= body.clientWidth + 1 && cards.every((c) => c.getBoundingClientRect().right <= innerWidth + 0.5); }})()"),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
     return out
@@ -7225,7 +7232,7 @@ def account_screens(theme):
             "anotherim.store.ui.closeMenu()",
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            ('Appearance and chats, Interface: Use workspaces, off, right after Visual effects (no Tabbed interface where there is one window); no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use workspaces') && k[k.indexOf('depth') + 1] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
+            ('Appearance and chats, Interface: Use workspaces, off, right after Visual effects and Prefer system fonts (no Tabbed interface where there is one window); no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use workspaces') && k[k.indexOf('depth') + 1] === 'system-font' && k[k.indexOf('depth') + 2] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
             f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
             ('on: the switch shows on, still Chats alone (nothing made by itself)', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).enabled && anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'All chats'"),
@@ -9445,7 +9452,8 @@ def network_badge_screens(theme, width=1100):
             ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
-            ("it is the dot's size (12px on the 40px face), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - 12) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
+            # The phone's rows have the design's 52px picture (2026-12-14), the desk's 40px.
+            ("it is the dot's size (0.3 of the face: 12px on the desk's 40px, 15.6px on the phone's 52px), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - {'15.6' if phone else '12'}) <= 0.5 && Math.abs(a.getBoundingClientRect().width - {'52' if phone else '40'}) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.
@@ -11612,8 +11620,9 @@ TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h
 # tools (narrow, Search leaves the bar for the details menu and then the
 # picture goes); a voice note and a logged call inside their bubbles; and
 # the composer's field wide enough for its placeholder's first words.
+# "Pavel" is some 36px in Fira Sans (the interface's face since 2026-12-14): 30px at least, not crushed.
 HEADER_NAME_SHOWN = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; const h = {CHAT}.querySelector('header'); const n = h.querySelector('.who .name').getBoundingClientRect(); const w = h.querySelector('.who').getBoundingClientRect(); "
-                     "return n.width / z >= 40 && w.width / z >= 60 && w.right <= h.querySelector('.tools').getBoundingClientRect().left + 0.5; })()")
+                     "return n.width / z >= 30 && w.width / z >= 60 && w.right <= h.querySelector('.tools').getBoundingClientRect().left + 0.5; })()")
 # Search leaves the bar only for a phone at 125 % or more; it is in the
 # details menu then (chat-actions.ts, "Search this chat").
 SEARCH_REACHABLE = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; const s = {CHAT}.querySelector('header .tool.search'); "
@@ -13768,15 +13777,18 @@ def drawn_like(family_js, face):
 
 
 if GTK_FACE:
+    # Since 2026-12-14 the bundled Fira Sans leads the list (the owner); the
+    # system's own chain behind it still reaches GTK's face.
     SCREENS.append(('system font', 1100, 720, [
         _set_gtk_font,
         OPEN_PAVEL,
-        ('a message, a chat list row and the top bar name -webkit-system-font first, then system-ui',
-         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^-webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
-        (f"a message is drawn in GTK's face ({GTK_FACE}), not in the default sans ({DEFAULT_SANS})",
-         f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily', DEFAULT_SANS)}"),
-        ("so is a chat list row's name", drawn_like(f"getComputedStyle({LIST_NAME}).fontFamily", GTK_FACE)),
-        ("so is the top bar's name", drawn_like(f"getComputedStyle({TOP_NAME}).fontFamily", GTK_FACE)),
+        "document.fonts.load('16px \"Fira Sans\"')",
+        ('a message, a chat list row and the top bar name: Fira Sans first, then -webkit-system-font, then system-ui',
+         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^\"?Fira Sans\"?, -webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
+        (f"a message, a row's name and the top bar's name are drawn in Fira Sans, not in GTK's face ({GTK_FACE})",
+         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)})"),
+        (f"behind Fira Sans the chain is GTK's face ({GTK_FACE}), not the default sans ({DEFAULT_SANS})",
+         f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', DEFAULT_SANS)}"),
         _restore_gtk_font,
     ]))
 else:

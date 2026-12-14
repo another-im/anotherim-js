@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TackyApi } from '../src/protocol/api.js';
 import { Colors } from '../src/state/colors.js';
 import { AimAvatar } from '../src/views/avatar.js';
-import { nickOf, useTints } from '../src/views/tint.js';
+import { discHue, nickOf, useTints } from '../src/views/tint.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 async function setup() {
@@ -106,6 +106,9 @@ describe('<aim-avatar> tint', () => {
             await flush();
             await el.updateComplete;
             expect(shape().style.getPropertyValue('--tint')).toBe('#b11c00');
+            // Drawn in its hue at the design's muted saturation and lightness (the 2026-12-14 mockup).
+            expect(shape().style.getPropertyValue('--tint-hue')).toBe('9');
+            expect(shape().classList.contains('shape--hued')).toBe(true);
 
             el.nick = 'Romeo';
             await el.updateComplete;
@@ -119,5 +122,17 @@ describe('<aim-avatar> tint', () => {
         } finally {
             useTints(null);
         }
+    });
+});
+
+describe('discHue', () => {
+    it("is a colour's HSL hue in whole degrees, none for a grey or anything but #rrggbb", () => {
+        expect(discHue('#ff0000')).toBe('0');
+        expect(discHue('#00ff00')).toBe('120');
+        expect(discHue('#0000ff')).toBe('240');
+        expect(discHue('#dd00af')).toBe('312');
+        expect(discHue('#808080')).toBe('');
+        expect(discHue('red')).toBe('');
+        expect(discHue('')).toBe('');
     });
 });

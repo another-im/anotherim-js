@@ -4,20 +4,23 @@ import { REST_MS } from './swipe-close.js';
  * The chat list's sideways touch gestures: the tabs switched, and a row's
  * actions revealed.
  *
- * - A sideways swipe that starts anywhere but a row's end zone (its last
- *   `EDGE_SHARE` toward its end, the right in a left-to-right language) is
- *   a tab switch, both ways as in Telegram: toward the row's end (leftward)
+ * - A sideways swipe that starts anywhere but a row's start zone (its
+ *   first `EDGE_SHARE` from its start, the left in a left-to-right
+ *   language: the avatar) is a tab switch, both ways as in Telegram: toward the row's end (leftward)
  *   the next tab, toward its start (rightward) the one before; none past
  *   the first or the last. The list follows the finger with that tab's page
  *   beside it, sliding in from the side the finger left (tab-pager.ts), and
  *   let go past `TAB_FRACTION` of the list's width or flung that way it goes
  *   on to that page, else back (`tabStep`). With no tab that way it is
  *   nothing.
- * - A swipe toward the row's end that starts in its end zone, on a row with
- *   actions, follows the finger over the row's actions, Close, Mute and Pin
- *   from its content outward (the self chat's Mute alone), and let go past
- *   half of them (or flung that way) stays so, Telegram's and iOS Mail's
- *   way; a tap on one runs it as the row's menu does. A tap anywhere else,
+ * - A swipe toward the row's start (rightward, the
+ *   owner's ruling of 2026-12-14) that starts in its start zone, on a row
+ *   with actions, slides the row off its tiles, Pin, Mute and Close from
+ *   the start inward (the design's "swipe open"), each fading and growing
+ *   in as the row uncovers it; let go past `SNAP_PX` (or flung that way)
+ *   it stays open, a tap on a tile runs it as the row's menu does. Dragged
+ *   on past the open strip by `FULL_EXTRA_PX` the Pin tile takes the whole
+ *   strip, and let go there it pins (or unpins) at once. A tap anywhere else,
  *   the list scrolled, the header or the tag bar pressed, the row dragged
  *   back, or another row revealed puts them away; one row at a time.
  * - A drag on a revealed row moves that row, back or on, from anywhere.
@@ -29,8 +32,10 @@ import { REST_MS } from './swipe-close.js';
  * first is the list's scroll and stays so, and so is any press within
  * `SCROLL_REST_MS` of the list's last scroll (a flick's tail, or the
  * finger that stopped it). Both gestures count from where the drag was
- * claimed, so neither jumps by the slop. Touch only (a mouse or a pen
- * keeps the menus and Ctrl+drag), never with a second finger down, and on
+ * claimed, so neither jumps by the slop. A mouse or a pen drags a row
+ * open as a finger does (its main button, Ctrl+drag being the pins'), but
+ * switches no tab (a touchpad's two fingers do, wheel-swipe.ts); never with
+ * a second finger down, and on
  * Android never from the bands along either edge, which are the system's
  * back gesture (`SYSTEM_EDGE_PX`).
  *
@@ -40,8 +45,24 @@ import { REST_MS } from './swipe-close.js';
 
 /** On Android, the bands along the edges where a drag is the system's back gesture. */
 export const SYSTEM_EDGE_PX = 24;
-/** How wide each of a row's revealed buttons is. */
-export const ACTION_PX = 80;
+/** A row's revealed tile: this wide, ... */
+export const TILE_PX = 72;
+/** ... this far from the next, ... */
+export const TILE_GAP_PX = 6;
+/** ... the strip inset this far from the row's start, ... */
+export const STRIP_PAD_PX = 8;
+/** ... and the row's content this far past the last tile when open. */
+export const OPEN_PAST_PX = 10;
+/** How far a row with `n` tiles slides open. */
+export function revealWidth(n: number): number {
+    return n > 0 ? STRIP_PAD_PX + n * TILE_PX + (n - 1) * TILE_GAP_PX + OPEN_PAST_PX : 0;
+}
+/** Dragged this far past open, the first tile (Pin) takes the strip, and let go there it runs. */
+export const FULL_EXTRA_PX = 34;
+/** A full swipe stops this short of the row's far side. */
+export const FULL_STOP_PX = 60;
+/** Let go past this, the row stays open (the design's 70 px). */
+export const SNAP_PX = 70;
 /** How far the finger must travel before a drag is judged sideways or not. */
 export const LIST_SLOP_PX = 24;
 /** Sideways means |dx| at least this many times |dy| (under about 18 degrees). */
@@ -50,7 +71,7 @@ export const LIST_AXIS_RATIO = 3;
 export const VERTICAL_LOCK_PX = 10;
 /** A press this soon after the list last scrolled starts no sideways drag. */
 export const SCROLL_REST_MS = 150;
-/** A row's end zone, where a swipe toward the end reveals its actions: this share of its width ... */
+/** A row's start zone, where a swipe toward the start reveals its actions: this share of its width ... */
 export const EDGE_SHARE = 0.2;
 /** ... and never narrower than this. */
 export const EDGE_MIN_PX = 64;
@@ -62,13 +83,19 @@ export const TAB_FLING_PX_PER_MS = 0.6;
 export const TAB_FLING_MIN_PX = 48;
 /** A reveal flung this fast (px per ms) settles the way it was flung ... */
 export const REVEAL_FLING_PX_PER_MS = 0.6;
-/** ... once out by this share of its buttons at least. */
+/** ... once out by this share of its tiles at least. */
 const REVEAL_FLING_MIN_SHARE = 0.25;
+/** Past the open strip with no full swipe to make, the row follows the finger this much slower ... */
+const RUBBER = 0.3;
+/** ... and no further than this past it. */
+const RUBBER_MAX_PX = 40;
 
 /** What stands against a sideways swipe starting at all. */
 export interface RowSwipeStart {
     pointerType: string;
     primary: boolean;
+    /** The button pressed (a mouse's main one is 0). */
+    button?: number;
     /** The Android app, whose system back gesture owns both edges. */
     android: boolean;
     /** Where the finger went down, and the window's width. */
@@ -77,16 +104,17 @@ export interface RowSwipeStart {
 }
 
 export function rowSwipeMayStart(s: RowSwipeStart): boolean {
-    if (s.pointerType !== 'touch' || !s.primary) return false;
+    if (!s.primary) return false;
+    if (s.pointerType !== 'touch') return (s.pointerType === 'mouse' || s.pointerType === 'pen') && !s.button;
     if (!s.android || !(s.width > 0)) return true;
     return s.x > SYSTEM_EDGE_PX && s.x < s.width - SYSTEM_EDGE_PX;
 }
 
-/** Whether a press at `x` on a row from `left` to `left + width` is in its end zone (the right, or the left right to left). */
-export function inEndZone(x: number, left: number, width: number, rtl: boolean): boolean {
+/** Whether a press at `x` on a row from `left` to `left + width` is in its start zone (the left, or the right right to left). */
+export function inStartZone(x: number, left: number, width: number, rtl: boolean): boolean {
     if (!(width > 0)) return false;
     const zone = Math.max(EDGE_MIN_PX, EDGE_SHARE * width);
-    return rtl ? x - left <= zone : left + width - x <= zone;
+    return rtl ? left + width - x <= zone : x - left <= zone;
 }
 
 export type ListAxis = 'pending' | 'side' | 'none';
@@ -104,9 +132,9 @@ export interface ListSwipeChoice {
     actions: boolean;
     /** That row's actions are out already. */
     revealed: boolean;
-    /** The drag goes toward the row's end (leftward, or rightward right to left). */
-    towardEnd: boolean;
-    /** It started in the row's end zone (`inEndZone`). */
+    /** The drag goes toward the row's start (rightward, or leftward right to left). */
+    towardStart: boolean;
+    /** It started in the row's start zone (`inStartZone`). */
     edge: boolean;
     /** There is a tab that way to switch to. */
     tabs: boolean;
@@ -117,22 +145,34 @@ export type ListSwipeKind = 'reveal' | 'tabs' | 'none';
 /** Which gesture a sideways drag is (see the module's comment). */
 export function listSwipeKind(c: ListSwipeChoice): ListSwipeKind {
     if (c.actions && c.revealed) return 'reveal';
-    if (c.towardEnd && c.edge && c.actions) return 'reveal';
+    if (c.towardStart && c.edge && c.actions) return 'reveal';
     return c.tabs ? 'tabs' : 'none';
 }
 
-/** How far a row is drawn toward its end for a drag at `dist` (toward the end, from its rest) over buttons `full` wide: with the finger up to them, slower past. */
-export function revealOffset(dist: number, full: number): number {
+/**
+ * How far a row is drawn toward its start for a drag at `dist` (toward the
+ * start, from its rest) over tiles `full` wide: with the finger up to them;
+ * past them with the finger still where a full swipe can be made (`stop`,
+ * the furthest it may go, past `full`), else a rubber band, slower and
+ * held short.
+ */
+export function revealOffset(dist: number, full: number, stop = 0): number {
     if (dist <= 0) return 0;
     if (dist <= full) return dist;
-    return Math.min(full + ACTION_PX / 2, full + (dist - full) * 0.3);
+    if (stop > full) return Math.min(dist, stop);
+    return Math.min(full + RUBBER_MAX_PX, full + (dist - full) * RUBBER);
 }
 
-/** Whether a reveal of buttons `full` wide let go at `dist`, moving at `velocity` px/ms toward the end (negative is back), stays out. */
+/** Whether a row drawn `offset` open over tiles `full` wide is a full swipe (its first tile takes the strip). */
+export function revealFull(offset: number, full: number): boolean {
+    return full > 0 && offset > full + FULL_EXTRA_PX;
+}
+
+/** Whether a reveal of tiles `full` wide let go at `dist`, moving at `velocity` px/ms toward the start (negative is back), stays open. */
 export function revealStays(dist: number, velocity: number, full: number): boolean {
     if (velocity >= REVEAL_FLING_PX_PER_MS && dist >= full * REVEAL_FLING_MIN_SHARE) return true;
     if (velocity <= -REVEAL_FLING_PX_PER_MS) return false;
-    return dist >= full / 2;
+    return dist > Math.min(SNAP_PX, full / 2);
 }
 
 /**
@@ -164,8 +204,10 @@ export function neighbourTab(ids: readonly string[], active: string, step: 1 | -
 export interface RowTarget {
     /** The row's key in the list (its account and JID). */
     key: string;
-    /** How wide its revealed buttons are together. */
+    /** How far it slides open over its tiles (`revealWidth`). */
     width: number;
+    /** What a full swipe runs (the first tile's action), if it can be made. */
+    full?: () => void;
 }
 
 export interface ListSwipeHost {
@@ -197,8 +239,8 @@ export interface ListSwipeHost {
 
 /** A tap that put the buttons away opens nothing: its click, within this long of the press, is swallowed. */
 const DISMISS_TAP_MS = 1500;
-/** How long the snap back, or the slide out to the button, takes. */
-const SETTLE_MS = 200;
+/** How long the snap back, or the slide out to the tiles, takes. */
+const SETTLE_MS = 220;
 
 interface Drag {
     id: number;
@@ -210,10 +252,12 @@ interface Drag {
     y0: number;
     /** A tab swipe's page follows the finger. */
     follows: boolean;
+    /** A finger's (a mouse's or a pen's switches no tab). */
+    touch: boolean;
     /** The way a tab swipe goes (1 rightward, -1 leftward), and to which tab (1 the next, -1 the one before). */
     way: 1 | -1;
     step: 1 | -1;
-    /** The press was in its row's end zone. */
+    /** The press was in its row's start zone. */
     edge: boolean;
     width: number;
     axis: ListAxis;
@@ -226,8 +270,10 @@ interface Drag {
     scroller: HTMLElement | null;
     /** The row's buttons were out when the finger went down (their width), else 0. */
     base: number;
-    /** How wide the row's buttons are. */
+    /** How wide the row's tiles are. */
     full: number;
+    /** How far the row is drawn now, for a full swipe. */
+    offset: number;
     samples: Array<{ t: number; x: number }>;
 }
 
@@ -274,6 +320,7 @@ export class ListSwipe {
         const ok = rowSwipeMayStart({
             pointerType: e.pointerType,
             primary: e.isPrimary !== false,
+            button: e.button,
             android: this.host.android(),
             x: e.clientX,
             width: typeof window === 'undefined' ? 0 : window.innerWidth,
@@ -288,9 +335,10 @@ export class ListSwipe {
             x0: e.clientX,
             y0: e.clientY,
             follows: false,
+            touch: e.pointerType === 'touch',
             way: 1,
             step: 1,
-            edge: endZone(row ?? ((e.currentTarget as HTMLElement | null) ?? null), e.clientX, this.host.rtl()),
+            edge: startZone(row ?? ((e.currentTarget as HTMLElement | null) ?? null), e.clientX, this.host.rtl()),
             width: 0,
             axis: 'pending',
             kind: 'none',
@@ -300,6 +348,7 @@ export class ListSwipe {
             scroller: row ? null : ((e.currentTarget as HTMLElement | null) ?? null),
             base: onOpen ? (target?.width ?? 0) : 0,
             full: row ? (target?.width ?? 0) : 0,
+            offset: 0,
             samples: [{ t: e.timeStamp, x: e.clientX }],
         };
         // Not the press that stops a flick, nor one just after it.
@@ -326,8 +375,11 @@ export class ListSwipe {
         while (d.samples.length > 2 && e.timeStamp - d.samples[0]!.t > 100) d.samples.shift();
         const moved = e.clientX - d.x0;
         if (d.kind === 'reveal' && d.row) {
-            const off = revealOffset(d.base + toEnd(moved, d.rtl), d.full);
-            d.row.style.transform = off ? `translateX(${d.rtl ? off : -off}px)` : '';
+            const stop = d.target?.full ? width(d.row) - FULL_STOP_PX : 0;
+            const off = revealOffset(d.base + toStart(moved, d.rtl), d.full, stop);
+            d.offset = off;
+            d.row.style.transform = off ? `translateX(${d.rtl ? -off : off}px)` : '';
+            drawTiles(d.row, off, revealFull(off, d.full) && !!d.target?.full);
         } else if (d.kind === 'tabs' && d.follows) {
             this.host.tabDragMove(Math.min(d.width, Math.max(0, d.way * moved)));
         }
@@ -359,11 +411,18 @@ export class ListSwipe {
         }
         if (!d.row || !d.target) return;
         const key = d.target.key;
-        const stays = e.type === 'pointercancel' ? d.base > 0 : revealStays(d.base + toEnd(dx, d.rtl), toEnd(velocity, d.rtl), d.full);
+        const cancelled = e.type === 'pointercancel';
+        const full = !cancelled && !!d.target.full && revealFull(d.offset, d.full);
+        const stays = !full && (cancelled ? d.base > 0 : revealStays(d.base + toStart(dx, d.rtl), toStart(velocity, d.rtl), d.full));
         // The row goes from where the finger left it to its place by the list's own transition.
         d.row.style.transition = '';
         d.row.style.transform = '';
-        if (stays) {
+        drawTiles(d.row, null, false);
+        if (full) {
+            if (this.host.revealed() === key) this.host.reveal('');
+            this.#settle(key);
+            d.target.full!();
+        } else if (stays) {
             this.host.reveal(key);
             this.host.sliding(key, false);
         } else {
@@ -403,6 +462,7 @@ export class ListSwipe {
         if (d?.row) {
             d.row.style.transition = '';
             d.row.style.transform = '';
+            drawTiles(d.row, null, false);
         }
         if (d?.target) this.host.sliding(d.target.key, false);
         if (d?.kind === 'tabs' && d.follows) this.host.tabDragEnd(false, 0);
@@ -413,16 +473,16 @@ export class ListSwipe {
     #begin(d: Drag, dx: number) {
         const actions = !!d.target && d.full > 0;
         const open = this.host.revealed();
-        const towardEnd = toEnd(dx, d.rtl) > 0;
+        const towardStart = toStart(dx, d.rtl) > 0;
         // Telegram's way: toward the end (leftward) the next tab, toward the start the one before.
         d.way = dx < 0 ? -1 : 1;
-        d.step = towardEnd ? 1 : -1;
+        d.step = towardStart ? -1 : 1;
         d.kind = listSwipeKind({
             actions,
             revealed: actions && open === d.target!.key,
-            towardEnd,
+            towardStart,
             edge: d.edge,
-            tabs: this.host.tabs(d.step),
+            tabs: d.touch && this.host.tabs(d.step),
         });
         if (d.kind === 'none') {
             d.axis = 'none';
@@ -450,6 +510,7 @@ export class ListSwipe {
         if (!d || d.kind !== 'reveal' || !d.row || !d.target) return;
         d.row.style.transition = '';
         d.row.style.transform = '';
+        drawTiles(d.row, null, false);
         if (d.base) this.host.sliding(d.target.key, false);
         else this.#settle(d.target.key);
     }
@@ -474,9 +535,23 @@ export class ListSwipe {
     }
 }
 
-/** `v` (a distance or a speed along x) toward the row's end: leftward, or rightward right to left. */
-function toEnd(v: number, rtl: boolean): number {
-    return rtl ? v : -v;
+/** `v` (a distance or a speed along x) toward the row's start: rightward, or leftward right to left. */
+function toStart(v: number, rtl: boolean): number {
+    return rtl ? -v : v;
+}
+
+/**
+ * The tiles under a dragged row (its list item's `--dx`, which the
+ * stylesheet fades and grows each tile in by, and `full`, the first tile
+ * across the strip), or (`offset` null) back to the stylesheet's.
+ */
+function drawTiles(row: HTMLElement, offset: number | null, full: boolean) {
+    const li = row.parentElement;
+    if (!li) return;
+    if (offset === null) li.style.removeProperty('--dx');
+    else li.style.setProperty('--dx', String(Math.round(offset)));
+    // An attribute of its own: the list's re-render rewrites its class.
+    li.toggleAttribute('data-full', full);
 }
 
 function isActionButton(e: Event): boolean {
@@ -492,11 +567,11 @@ function capture(el: HTMLElement | null, id: number) {
     }
 }
 
-/** Whether a press at `x` is in the end zone of `el` (the row, or the list between rows). */
-function endZone(el: HTMLElement | null, x: number, rtl: boolean): boolean {
+/** Whether a press at `x` is in the start zone of `el` (the row, or the list between rows). */
+function startZone(el: HTMLElement | null, x: number, rtl: boolean): boolean {
     const box = el?.getBoundingClientRect();
     const w = box?.width || (typeof window === 'undefined' ? 0 : window.innerWidth);
-    return inEndZone(x, box?.width ? box.left : 0, w, rtl);
+    return inStartZone(x, box?.width ? box.left : 0, w, rtl);
 }
 
 export function width(el: HTMLElement | null): number {

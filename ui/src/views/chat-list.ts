@@ -72,10 +72,11 @@ import { kindLock, secretLockStyles } from './secret-lock.js';
 import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
-import { ACTION_PX, ListSwipe, neighbourTab, SCROLL_REST_MS, type RowTarget } from './row-swipe.js';
+import { ListSwipe, revealWidth, neighbourTab, SCROLL_REST_MS, type RowTarget } from './row-swipe.js';
 import { pageShift, TabPager } from './tab-pager.js';
 import { WheelSwipe } from './wheel-swipe.js';
 import { pinEntry } from './contacts.js';
+import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
@@ -432,6 +433,47 @@ export class AimChatList extends LitElement {
                 .title .compose {
                     display: none;
                 }
+
+                .heading strong {
+                    font-size: 17.5px;
+                }
+            }
+
+            /* One scale for the list, small steps between its levels (the
+               owner, 2026-12-14), all Fira Sans but the condensed account
+               name: on a phone the account name 17.5 px, a chat's name 16,
+               the tabs (group-bar.ts) and the preview 14.5, the time 12.5,
+               by a 52 px picture; on a desk 16, 14.5, 13.5 and 13, 11.5,
+               by the 40 px one. */
+            ul.chats > li:not(.compact) button.row .name {
+                font-size: 14.5px;
+            }
+
+            ul.chats > li:not(.compact) button.row .preview {
+                font-size: 13px;
+            }
+
+            ul.chats > li:not(.compact) button.row .when {
+                font-size: 11.5px;
+            }
+
+            @media (max-width: 720px) {
+                ul.chats > li:not(.compact) button.row .name {
+                    font-size: 16px;
+                }
+
+                ul.chats > li:not(.compact) button.row .preview {
+                    font-size: 14.5px;
+                }
+
+                ul.chats > li:not(.compact) button.row .when {
+                    font-size: 12.5px;
+                }
+
+                ul.chats > li:not(.compact) button.row .face,
+                ul.chats > li:not(.compact) button.row aim-avatar {
+                    --size: 52px;
+                }
             }
 
             .heading {
@@ -442,10 +484,11 @@ export class AimChatList extends LitElement {
             }
 
             .heading strong {
-                /* The condensed face: a JID-length name fits beside the buttons. */
+                /* The condensed face: a JID-length name fits beside the buttons;
+                   the top step of the list's one scale (below). */
                 font-family: var(--font-narrow);
-                font-weight: 400;
-                font-size: var(--font-size-large);
+                font-weight: 500;
+                font-size: 16px;
                 line-height: 1.2;
                 white-space: nowrap;
                 overflow: hidden;
@@ -649,16 +692,16 @@ export class AimChatList extends LitElement {
             }
 
             /* The list's sideways touch drags are the page's (row-swipe.ts):
-               toward a row's start they switch to the next tag's tab, a row
-               dragged toward its end slides over its Close, Mute and Pin
-               and stays so. The list scrolls up and down as ever. */
+               they switch the tag's tab, and a row dragged toward its start
+               from its avatar slides off its Pin, Mute and Close tiles and
+               stays so. The list scrolls up and down as ever. */
             .scroll,
             ul.chats button.row {
                 touch-action: pan-y;
             }
 
             ul.chats button.row {
-                transition: transform 200ms cubic-bezier(0.33, 1, 0.68, 1);
+                transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
             }
 
             @media (prefers-reduced-motion: reduce) {
@@ -1262,59 +1305,124 @@ export class AimChatList extends LitElement {
                 background: linear-gradient(var(--selection), var(--selection)), var(--surface);
             }
 
+            /* Open, the row's content sits past its tiles, lifted off them. */
             ul.chats li.revealed button.row {
-                transform: translateX(calc(-1 * var(--reveal-w)));
-            }
-
-            :host(:dir(rtl)) ul.chats li.revealed button.row {
                 transform: translateX(var(--reveal-w));
             }
 
-            /* The row's buttons, under its end, out once the row is dragged
-               off them: Close, Mute, Pin from its content outward, Pin at
-               the corner (the flex row mirrors right to left). */
+            :host(:dir(rtl)) ul.chats li.revealed button.row {
+                transform: translateX(calc(-1 * var(--reveal-w)));
+            }
+
+            li.swiping button.row,
+            li.revealed button.row {
+                box-shadow:
+                    -1px 0 0 var(--hairline),
+                    -10px 0 18px rgb(0 0 0 / calc(var(--fx) * 35%));
+            }
+
+            :host(:dir(rtl)) li.swiping button.row,
+            :host(:dir(rtl)) li.revealed button.row {
+                box-shadow:
+                    1px 0 0 var(--hairline),
+                    10px 0 18px rgb(0 0 0 / calc(var(--fx) * 35%));
+            }
+
+            /* The row's tiles, under its start, uncovered as the row is
+               dragged off them: Pin, Mute, Close from the start inward
+               (the flex row mirrors right to left). Each fades and grows
+               in as the row passes it (--dx, how far it is open: the
+               finger's while dragged, row-swipe.ts, else the open width
+               or none); a full swipe gives Pin the whole strip. */
+            ul.chats li {
+                --dx: 0;
+            }
+
+            ul.chats li.revealed {
+                --dx: var(--reveal-dx, 0);
+            }
+
             .row-actions {
                 position: absolute;
-                inset-block: 0;
-                inset-inline-end: 0;
-                width: var(--reveal-w);
+                inset: 0;
+                box-sizing: border-box;
                 display: flex;
+                align-items: stretch;
+                gap: 6px;
+                padding: 7px 8px;
             }
 
             .row-action {
-                flex: 1 1 0;
+                --k: clamp(0, (var(--dx) - var(--i) * 78 - 8) / 60, 1);
+                flex: none;
+                box-sizing: border-box;
+                width: 72px;
                 min-width: 0;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                gap: 4px;
-                padding: 0 2px;
+                gap: 5px;
+                padding: 0 4px;
                 border: 0;
-                border-radius: 0;
+                border-radius: var(--radius-control);
                 font: inherit;
-                font-size: 12px;
+                font-size: 11.5px;
                 font-weight: 600;
                 line-height: 1.15;
                 text-align: center;
+                overflow: hidden;
                 overflow-wrap: anywhere;
-                hyphens: auto;
                 cursor: pointer;
+                box-shadow: inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 10%));
+                opacity: var(--k);
+                transform: scale(calc(0.86 + 0.14 * var(--k)));
+                transition:
+                    width 0.18s ease,
+                    opacity 0.18s ease,
+                    transform 0.18s ease,
+                    margin 0.18s ease;
             }
 
-            .row-close {
-                background: var(--negative);
-                color: var(--text-on-negative);
-            }
-
-            .row-mute {
-                background: var(--text-dim);
-                color: var(--surface);
+            .row-action svg {
+                flex: none;
             }
 
             .row-pin {
                 background: var(--accent-fill);
                 color: var(--text-on-accent);
+            }
+
+            .row-mute {
+                background: var(--field);
+                color: var(--text-primary);
+            }
+
+            .row-close {
+                background: color-mix(in srgb, var(--negative) 18%, var(--surface));
+                color: var(--negative);
+            }
+
+            li[data-full] .row-pin {
+                width: calc(var(--dx) * 1px - 16px);
+                align-items: flex-end;
+                padding-inline-end: 18px;
+                white-space: nowrap;
+                opacity: 1;
+                transform: none;
+            }
+
+            li[data-full] .row-action:not(.row-pin) {
+                width: 0;
+                padding: 0;
+                margin-inline-start: -6px;
+                opacity: 0;
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .row-action {
+                    transition: none;
+                }
             }
 
             .empty {
@@ -1412,9 +1520,21 @@ export class AimChatList extends LitElement {
                 padding-block: 3px;
             }
 
-            /* Ahead of the words: "Me:" or the nick, then the media kind's glyph. */
+            /* Ahead of the words: "Me:" in the words' own colour, a
+               room-mate's nick in its XEP-0392 hue at the theme's nick
+               lightness (as over a message), then the media kind's glyph. */
             .preview .lead {
-                color: var(--text-dim);
+                color: var(--text-primary);
+            }
+
+            .preview .lead.nick {
+                color: var(--tint, var(--text-dim));
+            }
+
+            @supports (color: oklch(50% 0.1 0)) {
+                .preview .lead.nick.hued {
+                    color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
+                }
             }
 
             /* A contact request's row (state/requests.ts): what it is
@@ -1841,6 +1961,8 @@ export class AimChatList extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        // A room-mate's nick ahead of a room's preview is in its XEP-0392 hue.
+        watchTints(this);
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
         this.#offListSearch ??= addListSearch(this);
         this.#offPageLayer ??= onRootLayer(this.#pageBack, () => !!this.#page);
@@ -2036,6 +2158,7 @@ export class AimChatList extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        unwatchTints(this);
         this.#watchVoice(new Set());
         this.#holdBar('');
         this.#offListSearch?.();
@@ -3298,6 +3421,9 @@ export class AimChatList extends LitElement {
         // keeps it out of last_message; an older backend did not).
         const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc)) : { lead: '', forwarded: false, kind: '' as PreviewKind, words: '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
+        // A room-mate's lead, by their nick's colour; ours ("Me:") is plain.
+        const leadNick = parts.lead && c.groupchat && !c.last_message?.is_outgoing ? c.last_message?.nick || (c.last_message?.from_jid ?? '').split('/')[1] || '' : '';
+        const leadStyle = leadNick ? nickStyle(tintOfNick(leadNick)) : '';
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
         const local = this.store ? drafts(this.store).get(acc, c.jid) : null;
@@ -3356,7 +3482,7 @@ export class AimChatList extends LitElement {
         const picked = !!sel?.has(key);
         return html`<li
             class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${chan ? 'mux-channel' : ''} ${compact ? `compact ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'}` : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
-            style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
+            style=${swipe ? `--reveal-w:${swipe.width}px;--reveal-dx:${swipe.width}` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
             aria-current=${open ? 'true' : 'false'}
@@ -3370,10 +3496,11 @@ export class AimChatList extends LitElement {
             data-unread=${c.unread ?? 0}
         >
             ${swipe && (this.swipeKey === key || this.revealKey === key)
-                ? html`<div class="row-actions" style=${`--reveal-w:${swipe.width}px`}>
+                ? html`<div class="row-actions">
                       ${swipe.actions.map(
-                          (act) => html`<button
+                          (act, i) => html`<button
                               class="row-action row-${act.kind}"
+                              style=${`--i:${i}`}
                               aria-label=${act.label}
                               tabindex=${this.revealKey === key ? '0' : '-1'}
                               @click=${() => {
@@ -3381,7 +3508,7 @@ export class AimChatList extends LitElement {
                                   act.run();
                               }}
                           >
-                              ${icon(act.icon, 20)}<span aria-hidden="true">${act.word}</span>
+                              ${icon(act.icon, 22)}<span aria-hidden="true">${act.word}</span>
                           </button>`,
                       )}
                   </div>`
@@ -3478,7 +3605,9 @@ export class AimChatList extends LitElement {
                                 : draft
                                   ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
                                   : hasPreview
-                                    ? html`${from ? html`<span class="from">${from}</span> · ` : ''}${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.forwarded
+                                    ? html`${from ? html`<span class="from">${from}</span> · ` : ''}${parts.lead
+                                          ? html`<span class="lead ${leadNick ? 'nick' : ''} ${leadStyle.includes('--tint-h') ? 'hued' : ''}" style=${leadStyle || nothing}>${parts.lead}</span> `
+                                          : ''}${parts.forwarded
                                           ? html`<span class="media forwarded" title=${t('Forwarded')}>${icon('forward', 14)}</span>`
                                           : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
                                     : asking
@@ -3659,11 +3788,11 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * A row's revealed buttons, from its content outward: Close (a room we
-     * are in asking first, "Leave and close…"), Mute or Unmute (Mute… asking
-     * how long, as the menu's does), and Pin or Unpin at the corner; each
-     * the row menu's own entry, its short word on the button and the
-     * menu's words for a reader. The self chat has no close, no pin,
+     * A row's revealed tiles, from its start inward: Pin or Unpin (also
+     * what a full swipe runs), Mute or Unmute (Mute… asking how long, as
+     * the menu's does) and Close (a room we are in asking first, "Leave and
+     * close…") next to its content; each the row menu's own entry, its
+     * short word on the tile and the menu's words for a reader. The self chat has no close, no pin,
      * being first whatever is pinned, and no mute: no swipe at all.
      */
     #swipeTarget(acc: string, c: ChatEntry, key: string): (RowTarget & { actions: RowAction[] }) | null {
@@ -3676,18 +3805,24 @@ export class AimChatList extends LitElement {
         const pin = self ? null : pinEntry(acc, c, store);
         const pinned = (c.pinned ?? 0) > 0;
         const actions: RowAction[] = [];
-        if (close) actions.push({ kind: 'close', label: close.label, word: t('Close'), icon: 'close', run: () => close.run() });
-        if (mute) actions.push({
-            kind: 'mute',
-            label: mute.label,
-            // Words short enough for the button (the menu's, "Отключить уведомления…", are not).
-            word: isMutedByUser(c) ? tc('chat row swipe', 'Unmute') : tc('chat row swipe', 'Mute'),
-            icon: mute.icon ?? 'notificationsOff',
-            run: () => mute.run(),
-        });
         if (pin) actions.push({ kind: 'pin', label: pin.label, word: pinned ? t('Unpin') : t('Pin'), icon: pin.icon ?? 'pushPin', run: () => pin.run() });
+        if (mute) {
+            const muted = isMutedByUser(c);
+            actions.push({
+                kind: 'mute',
+                label: mute.label,
+                // Words short enough for the tile (the menu's, "Отключить уведомления…", are not).
+                word: muted ? tc('chat row swipe', 'Unmute') : tc('chat row swipe', 'Mute'),
+                // What it will do: the bell to unmute, the crossed bell to mute.
+                icon: muted ? 'notifications' : 'notificationsOff',
+                run: () => mute.run(),
+            });
+        }
+        if (close) actions.push({ kind: 'close', label: close.label, word: t('Close'), icon: 'close', run: () => close.run() });
         if (!actions.length) return null;
-        return { key, width: actions.length * ACTION_PX, actions };
+        // A full swipe is the first tile's, when it is Pin.
+        const full = pin ? () => pin.run() : undefined;
+        return { key, width: revealWidth(actions.length), actions, full };
     }
 
     /**

@@ -181,31 +181,38 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-172 properties.
+238 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
-| `--accent` | `#6091ef` | `#2c6bed` | audio-level-row, call-log-row, call-window-view, calls-sheet +59 |
-| `--accent-deep` | `#3a76f0` | `#1d4fc4` | chat-list, chat-row-styles, chat-search-bar, chat-view +12 |
-| `--accent-fill` | `#3270eb` | `#2c6bed` | avatar, call-view, chat-list, chat-picker +10 |
-| `--accent-strong` | `#7fa6f5` | `#1d4fc4` | linkify, message-row |
-| `--accent2` | `#7fa6f5` | `#5b8def` | signin-card, welcome |
+| `--accent` | `#6091ef` | `#2c6bed` | chrome, audio-level-row, call-log-row, call-tile +77 |
+| `--accent-deep` | `#3a76f0` | `#1d4fc4` | chat-list, chat-search-bar, composer, message-row +4 |
+| `--accent-fill` | `#3270eb` | `#2c6bed` | avatar, badge, call-view, chat-list +16 |
+| `--accent-strong` | `#7fa6f5` | `#1d4fc4` | composer, linkify, message-row |
+| `--accent2` | `#7fa6f5` | `#5b8def` | guest, signin-card, welcome |
+| `--acct` | — | — | composer, drawer |
 | `--addr-min` | — | — | address-tag, chat-view |
 | `--at` | — | — | voice-note |
-| `--avatar` | `40px` | `40px` | avatar, corner-mark |
-| `--background` | `#121212` | `#ffffff` | app, account-page, app-shell, call-view +19 |
-| `--background2` | `#1b1b1b` | `#f6f6f6` | chat-view, signin-card, thread-pane, video-note |
+| `--avatar` | `40px` | `40px` | avatar, chat-list, corner-mark |
+| `--avatar-radius` | `50%` | `50%` | avatar, workspace-rail |
+| `--avatar-radius-room` | `50%` | `50%` | avatar, workspace-rail |
+| `--background` | `#121212` | `#ffffff` | app, account-color-card, account-page, app-shell +24 |
+| `--background2` | `#1b1b1b` | `#f6f6f6` | chat-list, chat-preview, chat-view, signin-card +2 |
+| `--bare-bar` | — | — | welcome, window-controls |
+| `--bg` | — | — | chrome, megolm-glyph |
 | `--bubble-danger` | `#5a1f22` | `#fbe0de` | message-row |
 | `--bubble-danger-text` | `#ffe1e1` | `#6e1410` | message-row |
 | `--bubble-in` | `#2c2c2c` | `#e9e9e9` | bubble-styles, message-row |
 | `--bubble-out` | `#2c6bed` | `#2c6bed` | bubble-styles, message-row |
-| `--bubble-out-dim` | `#c9d8f8` | `#c9d8f8` | bubble-styles |
-| `--bubble-out-text` | `#ffffff` | `#ffffff` | bubble-styles, call-log-row |
-| `--call-disc` | — | — | call-view |
-| `--call-disc-hover` | — | — | call-view |
-| `--call-ground` | — | — | call-view |
-| `--call-ink` | — | — | call-view |
+| `--bubble-out-dim` | `#c9d8f8` | `#c9d8f8` | bubble-styles, message-row |
+| `--bubble-out-text` | `#ffffff` | `#ffffff` | bubble-styles, call-log-row, message-row |
+| `--c` | — | — | account-color-card, workspace-appearance-card, workspace-editor-sheet |
+| `--call-disc` | — | — | call-buttons, call-view |
+| `--call-disc-hover` | — | — | call-buttons, call-view |
+| `--call-ground` | — | — | call-buttons, call-view |
+| `--call-ink` | — | — | call-buttons, call-view |
 | `--call-ink-dim` | — | — | call-view |
+| `--card` | — | — | chrome |
 | `--chat-` | — | — | chat-side |
 | `--chat-accent` | `var(--accent)` | `#387ab9` | — |
 | `--chat-accent-deep` | `var(--accent-deep)` | `#2c6aa6` | — |
@@ -213,148 +220,207 @@ the sources.
 | `--chat-accent-strong` | `var(--accent-strong)` | `#2c6aa6` | — |
 | `--chat-accent2` | `var(--accent2)` | `#6aa6dd` | — |
 | `--chat-background` | `var(--background)` | `#ffffff` | wallpaper-sheet |
-| `--chat-background2` | `var(--background2)` | `#f6f6f6` | — |
+| `--chat-background2` | `var(--background2)` | `#f6f6f6` | wallpaper-sheet |
 | `--chat-bubble-danger` | `var(--bubble-danger)` | `#fde2e0` | — |
 | `--chat-bubble-danger-text` | `var(--bubble-danger-text)` | `#6b1813` | — |
-| `--chat-bubble-in` | `var(--bubble-in)` | `#ffffff` | — |
-| `--chat-bubble-out` | `var(--bubble-out)` | `#d7e6fb` | — |
+| `--chat-bubble-in` | `var(--bubble-in)` | `#ffffff` | wallpaper-sheet |
+| `--chat-bubble-out` | `var(--bubble-out)` | `#d7e6fb` | wallpaper-sheet |
 | `--chat-bubble-out-dim` | `var(--bubble-out-dim)` | `#56636f` | — |
 | `--chat-bubble-out-text` | `var(--bubble-out-text)` | `#29323d` | — |
 | `--chat-field` | `var(--field)` | `#f4f7fb` | — |
 | `--chat-fingerprint-l` | `var(--fingerprint-l)` | `35%` | — |
 | `--chat-fingerprint-s` | `var(--fingerprint-s)` | `60%` | — |
-| `--chat-hairline` | `var(--hairline)` | `#d7e0ec` | chat-side |
+| `--chat-hairline` | `var(--hairline)` | `#d7e0ec` | — |
 | `--chat-menu-hover` | `var(--menu-hover)` | `#e8f0f9` | — |
 | `--chat-negative` | `var(--negative)` | `#c73a36` | — |
 | `--chat-nick-c` | `var(--nick-c)` | `0.1` | — |
 | `--chat-nick-l` | `var(--nick-l)` | `50%` | — |
-| `--chat-positive` | `var(--positive)` | `#2fae8f` | chat-side |
+| `--chat-positive` | `var(--positive)` | `#238069` | chat-side |
 | `--chat-quote` | `var(--quote)` | `#2c8a66` | — |
 | `--chat-receipt` | `var(--receipt)` | `#2c6aa6` | — |
 | `--chat-receipt-edge` | `var(--receipt-edge)` | `transparent` | — |
 | `--chat-selection` | `var(--selection)` | `#a9cdf2` | — |
-| `--chat-surface` | `var(--surface)` | `#ffffff` | — |
+| `--chat-surface` | `var(--surface)` | `#ffffff` | chat-side |
 | `--chat-text-dim` | `var(--text-dim)` | `#5f6d7e` | — |
 | `--chat-text-on-accent` | `var(--text-on-accent)` | `#ffffff` | — |
 | `--chat-text-on-negative` | `var(--text-on-negative)` | `#ffffff` | — |
 | `--chat-text-primary` | `var(--text-primary)` | `#29323d` | — |
 | `--chat-text-selection` | `var(--text-selection)` | `#2c6aa6` | — |
 | `--chat-text-selection-text` | `var(--text-selection-text)` | `#ffffff` | — |
-| `--chat-wallpaper-fill` | `var(--wallpaper-fill)` | `#e8eefb` | — |
+| `--chat-wallpaper-fill` | `var(--wallpaper-fill)` | `#e8eefb` | wallpaper-sheet |
 | `--chat-wallpaper-ink` | `var(--wallpaper-ink)` | `#2c6bed` | — |
 | `--chat-warning` | `var(--warning)` | `#dda01f` | chat-side |
-| `--column-width` | — | — | chat-view |
+| `--column-width` | — | — | — |
 | `--columns` | — | — | fingerprint |
 | `--console-width` | — | — | attached-columns |
 | `--corner` | — | — | window-controls |
 | `--corner-mark-max` | `24px` | `24px` | corner-mark |
 | `--corner-mark-min` | `12px` | `12px` | corner-mark |
-| `--corner-mark-offset` | — | — | avatar, chat-row-styles |
+| `--corner-mark-offset` | — | — | avatar, chat-list, chat-row-styles |
 | `--corner-mark-ratio` | `0.3` | `0.3` | corner-mark |
 | `--corner-mark-size` | — | — | corner-mark |
+| `--corner-ring` | — | — | chat-row-styles, corner-mark |
+| `--cover` | — | — | contact-info, drawer, profile-editor |
 | `--csd-bar` | — | — | chat-view |
 | `--csd-grip` | — | — | window-controls |
 | `--csd-inset` | — | — | app, window-controls |
 | `--csd-k` | — | — | app |
+| `--danger` | — | — | chrome |
 | `--details-width` | — | — | dialogs, attached-columns |
+| `--dim` | — | — | chrome |
+| `--divider` | — | — | workspace-rail |
 | `--dot-hole` | — | — | chat-row-styles |
+| `--drawer-width` | — | — | drawer |
+| `--dx` | — | — | chat-list |
 | `--edge` | — | — | window-controls |
 | `--edge-at` | — | — | window-controls |
-| `--field` | `#272727` | `#f0f0f0` | audio-level-row, backup-sheet, captcha-sheet, chat-list +37 |
+| `--empty-align` | — | — | primitives |
+| `--empty-margin` | — | — | primitives |
+| `--empty-pad` | — | — | primitives |
+| `--fade-left` | — | — | group-bar |
+| `--fade-right` | — | — | group-bar |
+| `--feed-bar` | — | — | feed-follow |
+| `--fg` | — | — | chrome |
+| `--field` | `#272727` | `#f0f0f0` | audio-level-row, backup-sheet, captcha-sheet, chat-list +43 |
 | `--fingerprint-l` | `68%` | `35%` | fingerprint, own-sessions |
 | `--fingerprint-s` | `55%` | `60%` | fingerprint, own-sessions |
 | `--fingerprint-size` | — | — | fingerprint |
-| `--font` | `-webkit-system-font, "Segoe UI Variable Text"…` | `-webkit-system-font, "Segoe UI Variable Text"…` | app, shared-styles |
+| `--font` | `-webkit-system-font, "Segoe UI Variable Text"…` | `-webkit-system-font, "Segoe UI Variable Text"…` | chrome, app, shared-styles |
 | `--font-emoji` | — | — | emoji-picker |
-| `--font-mono` | `ui-monospace, "Cascadia Code", "Source Code P…` | `ui-monospace, "Cascadia Code", "Source Code P…` | call-view, certificate-prompt, command-sheet, e2e-key-sheet +13 |
-| `--font-narrow` | `"Fira Sans Condensed", "Roboto Condensed", "U…` | `"Fira Sans Condensed", "Roboto Condensed", "U…` | chat-list |
-| `--font-size` | `14px` | `14px` | app, call-view, chat-picker, device-test +4 |
-| `--font-size-large` | `16px` | `16px` | call-view, chat-list, data-form, form-styles +6 |
-| `--font-size-small` | `12px` | `12px` | account-fields, account-page, account-select, address-tag +91 |
-| `--font-size-system` | `12px` | `12px` | chat-view, omemo-session-row, service-row, unreadable-row |
-| `--font-size-tiny` | `11px` | `11px` | bubble-styles, call-log-row, call-view, chat-list +17 |
-| `--gutter` | `16px` | `16px` | account-page, add-account, app-shell, bubble-styles +24 |
+| `--font-mono` | `ui-monospace, "Cascadia Code", "Source Code P…` | `ui-monospace, "Cascadia Code", "Source Code P…` | call-view, certificate-prompt, command-sheet, device-verify +15 |
+| `--font-narrow` | `var(--font)` | `var(--font)` | chat-list |
+| `--font-size` | `14px` | `14px` | app, call-view, device-test, own-sessions +4 |
+| `--font-size-large` | `16px` | `16px` | call-view, data-form, form-styles, overlays +3 |
+| `--font-size-small` | `12px` | `12px` | account-fields, account-page, account-select, address-tag +99 |
+| `--font-size-system` | `12px` | `12px` | chat-view, omemo-session-row, service-row, thread-pane +1 |
+| `--font-size-tiny` | `11px` | `11px` | badge, bubble-styles, call-log-row, call-view +21 |
+| `--font-symbols` | — | — | chat-list, drawer, workspace-editor-sheet, workspace-rail |
+| `--footer-height` | `51px` | `51px` | composer, sheet |
+| `--fx` | `0` | `0` | badge, bubble-styles, chat-list, primitives +2 |
+| `--gap` | — | — | account-color-card, account-page |
+| `--gutter` | `16px` | `16px` | account-page, add-account, app-shell, bubble-styles +30 |
 | `--h` | — | — | fingerprint, own-sessions |
-| `--hairline` | `#2a2a2a` | `#e2e2e2` | attached-columns, audio-level-row, avatar, call-dock +56 |
-| `--hairline-width` | `1px` | `1px` | attached-columns, audio-level-row, avatar, call-dock +54 |
+| `--hairline` | `#2a2a2a` | `#e2e2e2` | attached-columns, audio-level-row, avatar, call-strip-styles +65 |
+| `--hairline-width` | `1px` | `1px` | attached-columns, audio-level-row, avatar, call-strip-styles +64 |
+| `--hairline2` | `color-mix(in srgb, var(--text-primary) 14%, v…` | `color-mix(in srgb, var(--text-primary) 14%, v…` | badge, primitives |
 | `--hat-h` | — | — | hats, room-hats |
-| `--header-height` | `52px` | `52px` | call-window-view, chat-list, chat-view, xml-console |
-| `--hover` | — | — | tag-editor-sheet |
-| `--icon-button` | `32px` | `32px` | shared-styles |
+| `--header-height` | `53px` | `53px` | chat-list, chat-view, shared-styles, sheet +1 |
+| `--hover` | — | — | chrome, workspace-editor-sheet |
+| `--hover2` | `color-mix(in srgb, var(--text-primary) 7%, va…` | `color-mix(in srgb, var(--text-primary) 7%, va…` | primitives |
+| `--hue` | — | — | chat-list, drawer, workspace-editor-sheet, workspace-rail |
+| `--i` | — | — | chat-list |
+| `--icon-button` | `32px` | `32px` | connection-notice, shared-styles |
+| `--initial-lift` | — | — | avatar |
+| `--k` | — | — | chat-list |
 | `--level` | — | — | composer |
 | `--lift` | — | — | composer |
+| `--line` | — | — | chrome |
 | `--line-height` | `1.45` | `1.45` | chat-view, shared-styles |
-| `--list-gutter` | `12px` | `12px` | blocked-strangers-card, calls-sheet, chat-list, chat-row-styles +4 |
-| `--list-width` | `320px` | `320px` | chat-list |
+| `--list-gutter` | `12px` | `12px` | blocked-strangers-card, calls-sheet, chat-list, chat-row-styles +8 |
+| `--list-width` | `320px` | `320px` | chat-list, drawer |
 | `--lock-manual` | `#22c365` | `#15793f` | secret-lock |
 | `--lock-matrix` | `#0dbd8b` | `#0dbd8b` | secret-lock |
 | `--lock-otr` | `#4ec27b` | `#28874e` | secret-lock |
 | `--lock-smp` | `#4290f0` | `#1167d0` | secret-lock |
 | `--lock-telegram` | `#6091ef` | `#2c6bed` | secret-lock |
 | `--lock-unverified` | `#f9b806` | `#8b6704` | chat-view, secret-lock |
+| `--mark-inset` | — | — | corner-mark |
 | `--members-width` | — | — | attached-columns |
 | `--mention-dim` | — | — | message-row |
-| `--menu-hover` | `#2a2a2a` | `#f0f0f0` | account-select, audio-level-row, call-log-row, call-window-view +34 |
-| `--negative` | `#f26d6d` | `#d93025` | account-fields, app-shell, audio-level-row, backend-notice +45 |
+| `--menu-hover` | `#2a2a2a` | `#f0f0f0` | account-select, audio-level-row, call-log-row, call-window-view +44 |
+| `--more-pad` | — | — | list-row |
+| `--negative` | `#f26d6d` | `#d93025` | account-fields, audio-level-row, backend-notice, badge +53 |
 | `--net` | — | — | address-tag, avatar, network-marks |
-| `--nick-c` | `0.12` | `0.1` | hats, message-row, muc-details, room-hats |
-| `--nick-l` | `73%` | `50%` | hats, message-row, muc-details, room-hats |
+| `--nick-c` | `0.12` | `0.1` | chat-list, hats, list-row, message-row +1 |
+| `--nick-l` | `73%` | `50%` | chat-list, hats, list-row, message-row +1 |
 | `--note-size` | — | — | video-note |
-| `--on-swatch` | — | — | theme-picker |
+| `--on-accent` | — | — | settings-rows |
+| `--on-c` | — | — | account-color-card |
+| `--on-swatch` | — | — | wallpaper-sheet |
+| `--own-shield` | — | `var(--chat-accent)` | message-row |
 | `--pad` | — | — | sheet |
-| `--positive` | `#4ec27b` | `#28874e` | account-fields, call-dock, call-log-row, call-view +18 |
-| `--presence-chat` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | chat-row-styles, contact-info, muc-details, overlays +1 |
-| `--presence-recent` | `color-mix(in srgb, var(--positive) 50%, var(-…` | `color-mix(in srgb, var(--positive) 50%, var(-…` | chat-row-styles, contact-info, overlays, preferences |
-| `--presence-xa` | `color-mix(in srgb, var(--warning) 50%, var(--…` | `color-mix(in srgb, var(--warning) 50%, var(--…` | chat-row-styles, contact-info, muc-details, overlays +1 |
-| `--pull` | — | — | message-row |
+| `--page-wall` | — | — | contact-info |
+| `--pick` | `color-mix(in srgb, var(--accent) 14%, transpa…` | `color-mix(in srgb, var(--accent) 14%, transpa…` | chat-list, contact-info, primitives |
+| `--pick-fill` | — | — | message-row |
+| `--pick-ink` | — | — | message-row |
+| `--positive` | `#4ec27b` | `#28874e` | account-fields, call-buttons, call-log-row, call-strip-styles +25 |
+| `--presence-chat` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | chat-row-styles, contact-info, muc-details, overlays +2 |
+| `--presence-recent` | `color-mix(in srgb, var(--positive) 50%, var(-…` | `color-mix(in srgb, var(--positive) 50%, var(-…` | chat-row-styles, contact-info, overlays, preferences +1 |
+| `--presence-xa` | `color-mix(in srgb, var(--warning) 50%, var(--…` | `color-mix(in srgb, var(--warning) 50%, var(--…` | chat-row-styles, contact-info, muc-details, overlays +2 |
+| `--preview-ground` | — | — | chat-preview |
+| `--preview-top` | — | — | chat-preview |
+| `--pull` | — | — | chat-list, message-row |
+| `--pull-h` | — | — | chat-list |
+| `--quick-size` | — | — | overlays |
 | `--quote` | `#7fa6f5` | `#1d4fc4` | styled |
-| `--radius-bubble` | `5px` | `5px` | bubble-styles, message-row, call-invite-row, room-invite-row |
-| `--radius-card` | `6px` | `6px` | call-view, chat-list, chat-search-bar, chat-view +17 |
-| `--radius-control` | `4px` | `4px` | account-fields, account-select, audio-level-row, backend-notice +64 |
-| `--radius-sheet` | `6px` | `6px` | add-account, call-view, call-window-view, overlays +1 |
-| `--radius-small` | — | — | trust-list |
+| `--radius-bubble` | `8px` | `8px` | bubble-styles, message-row, call-invite-row, room-invite-row |
+| `--radius-card` | `8px` | `8px` | call-view, chat-list, chat-preview, chat-search-bar +22 |
+| `--radius-control` | `6px` | `6px` | account-fields, account-select, audio-level-row, backend-notice +74 |
+| `--radius-label` | `4px` | `4px` | primitives |
+| `--radius-sheet` | `8px` | `8px` | add-account, call-view, call-window-view, overlays +1 |
 | `--reaction-ring` | — | — | message-row |
 | `--read-eye-opacity` | — | — | message-row |
-| `--receipt` | `#ffffff` | `#ffffff` | message-row |
+| `--receipt` | `#ffffff` | `#ffffff` | chat-preview, message-row |
 | `--receipt-edge` | `#1d4fc4` | `#1d4fc4` | — |
+| `--recent-words-share` | `100%` | `75%` | chat-row-styles, profile-head |
+| `--reveal-dx` | — | — | chat-list |
 | `--reveal-w` | — | — | chat-list |
-| `--ring` | `var(--hairline)` | `var(--hairline)` | chat-list, corner-mark |
-| `--ring-width` | `1px` | `1px` | chat-list, corner-mark |
-| `--scrim` | `rgb(0 0 0 / 36%)` | `rgb(0 0 0 / 36%)` | add-account, overlays, sheet |
-| `--selection` | `#2e2e2e` | `#e9e9e9` | chat-list, column-divider, emoji-picker, hats +7 |
+| `--ring` | `var(--surface)` | `var(--surface)` | chat-list, chat-row-styles, corner-mark, overlays |
+| `--ring-width` | `1px` | `1px` | chat-list |
+| `--row-gap` | `14px` | `14px` | drawer, preferences, primitives |
+| `--row-height` | `48px` | `48px` | drawer, form-styles, preferences, primitives |
+| `--row-height-compact` | `40px` | `40px` | drawer, primitives |
+| `--row-inset` | `16px` | `16px` | contact-info, drawer, list-row, muc-details +4 |
+| `--row-pad-block` | `8px` | `8px` | primitives |
+| `--scrim` | `rgb(0 0 0 / calc(0.5 - var(--fx) * 0.18))` | `rgb(20 24 32 / calc(0.36 - var(--fx) * 0.12))` | add-account, drawer, overlays, sheet |
+| `--selection` | `#2e2e2e` | `#e9e9e9` | chat-list, column-divider, emoji-picker, hats +9 |
 | `--self-aspect` | — | — | call-view |
-| `--shadow-raised` | `0 1px 3px rgb(0 0 0 / 18%)` | `0 1px 3px rgb(0 0 0 / 18%)` | backend-notice, call-notice, captcha-notice, chat-view +8 |
-| `--shadow-sheet` | `0 8px 32px rgb(0 0 0 / 28%)` | `0 8px 32px rgb(0 0 0 / 28%)` | add-account, call-view, call-window-view, chat-list +5 |
+| `--set-in` | — | — | mux-voice |
+| `--shadow-raised` | `0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%))` | `0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%))` | backend-notice, call-notice, captcha-notice, chat-view +8 |
+| `--shadow-sheet` | `0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%))` | `0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%))` | add-account, call-view, call-window-view, chat-list +7 |
 | `--sheet-body` | — | — | sheet |
 | `--sheet-height` | — | — | sheet |
 | `--sheet-width` | — | — | sheet |
+| `--sheet-x-end` | — | — | sheet |
+| `--sheet-x-top` | — | — | sheet |
 | `--shield-cut` | — | — | shield |
-| `--shield-edge` | — | `color-mix(in srgb, currentColor 58%, #000)` | shield |
+| `--shield-edge` | — | — | shield |
+| `--shot-blur` | — | — | message-row |
+| `--side-panel` | — | — | — |
+| `--sidebar-bg` | — | — | chat-list |
+| `--sidebar-read` | — | — | chat-list |
 | `--size` | — | — | avatar, corner-mark |
-| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +49 |
-| `--surface-2` | — | — | own-sessions |
-| `--swatch` | — | — | theme-picker |
-| `--text-dim` | `#a3a3a3` | `#696969` | app, account-fields, account-page, account-select +104 |
-| `--text-on-accent` | `#ffffff` | `#ffffff` | call-view, chat-list, chat-picker, chat-row-styles +11 |
-| `--text-on-negative` | `#121212` | `#ffffff` | app-shell, call-dock, call-view, call-window-view +5 |
-| `--text-primary` | `#e9e9e9` | `#1b1b1b` | app, account-select, audio-level-row, bookmark-pages +59 |
+| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +54 |
+| `--surface-raised` | — | — | chat-list |
+| `--swatch` | — | — | wallpaper-sheet |
+| `--tabs` | — | — | device-verify |
+| `--text-dim` | `#a3a3a3` | `#696969` | app, account-color-card, account-fields, account-page +125 |
+| `--text-on-accent` | `#ffffff` | `#ffffff` | badge, call-view, chat-list, chat-preview +14 |
+| `--text-on-negative` | `#121212` | `#ffffff` | badge, call-buttons, call-strip-styles, call-window-view +5 |
+| `--text-primary` | `#e9e9e9` | `#1b1b1b` | app, account-select, audio-level-row, badge +79 |
 | `--text-selection` | `#8ab4f8` | `#1d4fc4` | app, shared-styles |
 | `--text-selection-text` | `#121212` | `#ffffff` | app, shared-styles |
-| `--thread-width` | — | — | chat-view, thread-pane |
-| `--tint` | — | — | avatar, message-row, muc-details |
-| `--tint-h` | — | — | message-row, muc-details |
+| `--text-xs` | — | — | transfer-ring |
+| `--thread-width` | — | — | thread-pane |
+| `--tint` | — | — | avatar, chat-list, contact-info, list-row +2 |
+| `--tint-h` | — | — | chat-list, list-row, message-row |
+| `--tint-hue` | — | — | avatar |
 | `--tone` | — | — | contact-info |
 | `--tool-button` | `28px` | `28px` | shared-styles |
-| `--traffic-lights` | — | — | call-dock, call-view, chat-list, chat-view +3 |
+| `--traffic-lights` | — | — | call-strip-styles, call-view, chat-list, chat-view +3 |
 | `--typing-ink` | — | — | typing-dots |
-| `--wallpaper-fill` | `#242424` | `#e8eefb` | chat-view |
+| `--typing-share` | `72%` | `90%` | typing-dots |
+| `--typing-toward` | `#ffffff` | `var(--text-primary)` | typing-dots |
+| `--wallpaper-fill` | `#1f1f1f` | `#e8eefb` | chat-preview, chat-view |
 | `--wallpaper-ink` | `#ffffff` | `#2c6bed` | — |
-| `--warning` | `#f0b04b` | `#d98c00` | call-dock, call-view, chat-row-styles, chat-view +15 |
+| `--wallpaper-share` | `0.045` | `0.06` | — |
+| `--warning` | `#f0b04b` | `#d98c00` | bookmark-pages, call-strip-styles, call-view, chat-row-styles +19 |
 | `--window-outline` | `color-mix(in srgb, var(--text-primary) 7%, tr…` | `color-mix(in srgb, var(--text-primary) 7%, tr…` | app |
 | `--window-radius` | `12px` | `12px` | app |
+| `--ws-rail` | — | — | workspace-rail |
 | `--z-account` | `10` | `10` | add-account |
 | `--z-chip` | — | — | xml-console-chip |
 | `--z-dialog` | `40` | `40` | overlays |
 | `--z-menu` | `30` | `30` | overlays |
-| `--z-sheet` | `20` | `20` | chat-view, sheet |
+| `--z-sheet` | `20` | `20` | chat-view, drawer, sheet |
 <!-- css-vars:end -->

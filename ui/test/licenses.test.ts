@@ -66,7 +66,7 @@ describe('the licences list', () => {
         expect(has('SQLCipher', sqlcipher)).toBe(true);
         expect(has('libwebrtc', webrtc)).toBe(true);
         expect(has('Lucide icons')).toBe(true);
-        expect(has('Fira Sans Condensed')).toBe(true);
+        expect(has('Fira Sans and Fira Sans Condensed (Latin, Latin Extended and Cyrillic subsets)')).toBe(true);
     });
 
     it('bundles every text it names: each licence, the native terms, the notices', () => {
