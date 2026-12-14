@@ -26,6 +26,7 @@ import {
     type RoomState,
 } from '../state/muc-room.js';
 import { blocking } from '../state/blocking.js';
+import { hereCount } from '../state/room-headcount.js';
 import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
@@ -817,9 +818,8 @@ export class AimMucDetails extends LitElement {
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
         // The absent are found by the name they are shown under too (the roster's, `memberName`).
         const away = r.absent.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
-        // How many members the room has, beside the heading, as the
-        // header's People button counts them (`memberTotals`): those here and
-        // the absent who belong; the ignored are not counted.
+        // How many the pane lists, beside the heading (`memberTotals`): those
+        // here and the absent who belong, each once; the ignored are not counted.
         const blocked = blocking(this.store).list(this.acc);
         const count = r.occupants.length || r.absent.length ? memberTotals(r.occupants, r.absent, (o) => occupantIgnored(o, muc.room, blocked)).total : null;
         return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
@@ -879,9 +879,19 @@ export class AimMucDetails extends LitElement {
         return chat?.name || muc.room;
     }
 
+    /**
+     * Who is in the room now, each person once and the ignored not
+     * counted: the same number as the header's People button (`hereCount`,
+     * the owner 2026-12-14), never every member.
+     */
+    #here(muc: MucRoom, r: RoomState): number | null {
+        const blocked = blocking(this.store).list(this.acc);
+        return hereCount(r.occupants, r.absent, (o) => occupantIgnored(o, muc.room, blocked));
+    }
+
     #roomCard(muc: MucRoom, r: RoomState) {
         const title = this.#title(muc);
-        const n = r.occupants.length;
+        const n = this.#here(muc, r);
         return html`<section class="card room-card">
             <div class="room">
                 ${this.#picture(muc, title)}
@@ -894,7 +904,7 @@ export class AimMucDetails extends LitElement {
                         </button>
                     </div>
                     <div class="chips">
-                        <span class="chip chip--count">${tn('{n} person', '{n} people', n)}</span>
+                        ${n !== null ? html`<span class="chip chip--count">${tn('{n} here', '{n} here', n)}</span>` : nothing}
                         ${r.joined ? nothing : html`<span class="chip chip--warn not-joined">${t('Not joined')}</span>`}
                     </div>
                 </div>
@@ -903,7 +913,7 @@ export class AimMucDetails extends LitElement {
             ${r.subject
                 ? html`<p class="subject">${r.subject}</p>`
                 : html`<p class="caption no-subject">
-                      ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
+                      ${r.joined ? t('No topic set') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
             ${this.#pictureStatus(muc)} ${this.#joinFailed()} ${this.#autojoinRow()} ${this.#eyesRow()}
         </section>

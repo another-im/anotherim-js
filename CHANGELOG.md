@@ -6,6 +6,15 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- A room's header no longer counts its members under the name: it shows
+  the room's topic, or "No topic set". The count it showed was those here
+  plus whoever this device had seen leave, so it differed from device to
+  device. The People button, its tooltip ("12 here") and Room details'
+  pill (was "12 people", now "12 here") all show who is in the room now.
+  Room details' "No subject set." is now "No topic set".
+
 ## 0.10.0-rc2 — 2026-12-14
 
 Built on libtacky 1.4.0-rc2 (d503bcd8). The second release candidate of the

@@ -151,7 +151,7 @@ import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import './column-divider.js';
 import type { AimColumnDivider } from './column-divider.js';
-import { membersTip, roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
+import { hereTip, membersTip, roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
@@ -3450,9 +3450,9 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Under a room's name: its subject, else its description, else how many
-     * are in it, else its bare address (`roomSubtitle`). One line, cut short
-     * with an ellipsis.
+     * Under a room's name: its subject, else "No topic set"
+     * (`roomSubtitle`), never a member count (the owner, 2026-12-14). One
+     * line, cut short with an ellipsis.
      */
     #roomLine(chat: ChatEntry) {
         // A destroyed room says so in place of what it was about.
@@ -3460,9 +3460,7 @@ export class AimChatView extends LitElement {
             return html`<span class="subject room-line room-line--destroyed">${t('This room was destroyed')}</span>`;
         }
         const about = this.store ? roomHeadcount(this.store).about(this.acc, chat.jid) : null;
-        // A MUX room's channel counts its room's members, as its Members button and panel do.
-        const counted = about && chat.mux_room && this.store ? { ...about, count: this.#muxHeadcount(chat).total } : about;
-        return html`<span class="subject room-line">${roomSubtitle(counted, chat.jid)}</span>`;
+        return html`<span class="subject room-line ${about?.subject.trim() ? '' : 'room-line--none'}">${roomSubtitle(about)}</span>`;
     }
 
     /**
@@ -6401,19 +6399,14 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
-        // How many can be reached and mentioned now, beside the icon in its
-        // colour, with the members pane up as well as away; up, the button
-        // and its count are the accent. The header's own watcher
-        // (state/room-headcount.ts, the owner 2026-12-06): those here, any
-        // role, and the MUC/Sub subscribers away, the ignored not counted;
-        // the members not reachable now (away, no subscription) only in the
-        // total, which the line under the name and the members pane show.
-        // Both in the tooltip, and a long press's toast on a touch screen.
-        const about = roomHeadcount(store).about(this.acc, chat.jid);
-        const total = about?.count ?? null;
-        const active = about?.active ?? null;
-        const n = active ?? total;
-        const label = membersTip(total, active) || t('People');
+        // Who is here now, beside the icon in its colour, with the members
+        // pane up as well as away; up, the button and its count are the
+        // accent (the owner, 2026-12-14): the occupants, each person once,
+        // the ignored not counted (state/room-headcount.ts `here`), the same
+        // number as Room details' pill. In the tooltip too, and a long
+        // press's toast on a touch screen.
+        const n = roomHeadcount(store).here(this.acc, chat.jid);
+        const label = hereTip(n) || t('People');
         return html`<button
             class="tool people ${n ? 'people--count' : ''}"
             title=${label}

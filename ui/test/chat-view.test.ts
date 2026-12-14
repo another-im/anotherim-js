@@ -2280,21 +2280,18 @@ describe('<aim-chat-view> opening a chat', () => {
         await settle();
         // With the members up the count stays beside the icon in the header
         // (the user, 2026-11-23: "move the counter back into the chat header").
-        // Every member, online or not: those here and the absent who belong (the mock room's).
-        await vi.waitFor(() => expect(roomHeadcount(store).about(ACC, ROOM)).toMatchObject({ count: 10, online: 6, active: 8 }), WAIT);
+        // Who is here now, each once (the owner, 2026-12-14): the mock room's six, not its absent members or subscribers.
+        await vi.waitFor(() => expect(roomHeadcount(store).here(ACC, ROOM)).toBe(6), WAIT);
         await view.updateComplete;
         const button = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(button.getAttribute('aria-pressed')).toBe('true');
-        // The button counts who can be reached now: the six here and the two
-        // subscribers away, not the two members away without a subscription
-        // (the owner, 2026-12-06); every member in the tooltip and under the name.
-        expect(button.querySelector('.people-count')!.textContent).toBe('8');
-        expect(button.title).toBe('8 active · 10 total');
-        expect(button.querySelector('.sr-only')!.textContent).toBe('8 active · 10 total');
+        expect(button.querySelector('.people-count')!.textContent).toBe('6');
+        expect(button.title).toBe('6 here');
+        expect(button.querySelector('.sr-only')!.textContent).toBe('6 here');
         // A long press (a touch WebView's contextmenu) says the same as a toast.
         const toast = vi.spyOn(store.ui, 'toast');
         button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
-        expect(toast).toHaveBeenCalledWith('8 active · 10 total', 3000);
+        expect(toast).toHaveBeenCalledWith('6 here', 3000);
         toast.mockRestore();
         // Put away, the button still says how many beside the icon, in its
         // colour (the user, 2026-11-10), and keeps it when they come back.
@@ -2302,18 +2299,25 @@ describe('<aim-chat-view> opening a chat', () => {
         await view.updateComplete;
         const away = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(away.getAttribute('aria-pressed')).toBe('false');
-        expect(away.querySelector('.people-count')!.textContent).toBe('8');
-        expect(away.title).toBe('8 active · 10 total');
+        expect(away.querySelector('.people-count')!.textContent).toBe('6');
+        expect(away.title).toBe('6 here');
         away.click();
         await view.updateComplete;
         expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
-        expect(view.shadowRoot!.querySelector('.tool.people .people-count')!.textContent).toBe('8');
-        // With no subject, the line under the name counts every member, and so does the members pane's heading.
+        expect(view.shadowRoot!.querySelector('.tool.people .people-count')!.textContent).toBe('6');
+        // With no subject, the line under the name says so, never a count.
         store.backend.notify('muc', 'subject', { acc: ACC, jid: ROOM, body: '' });
         await vi.waitFor(() => expect(roomHeadcount(store).about(ACC, ROOM)!.subject).toBe(''), WAIT);
         await view.updateComplete;
-        expect(view.shadowRoot!.querySelector('.room-line')!.textContent).toBe('10 members');
-        expect(view.shadowRoot!.querySelector('.tool.people .people-count')!.textContent).toBe('8');
+        expect(view.shadowRoot!.querySelector('.room-line')!.textContent).toBe('No topic set');
+        expect(view.shadowRoot!.querySelector('.tool.people .people-count')!.textContent).toBe('6');
+        // Room details' pill gives the same number as the button.
+        await import('../src/views/muc-details.js');
+        const sheet = document.createElement('aim-muc-details') as HTMLElement & { store: Store; acc: string; jid: string; people: boolean; updateComplete: Promise<boolean> };
+        Object.assign(sheet, { store, acc: ACC, jid: ROOM, people: false });
+        document.body.appendChild(sheet);
+        await vi.waitFor(() => expect(sheet.shadowRoot!.querySelector('.room-card .chip--count')?.textContent).toBe('6 here'), WAIT);
+        sheet.remove();
         await done();
         vi.unstubAllGlobals();
     });

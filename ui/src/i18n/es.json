@@ -1435,7 +1435,7 @@
   "No statistics yet: they come once the media is connected.": "Aún no hay estadísticas: llegan cuando el audio y el vídeo están conectados.",
   "No sticker matches that.": "Ningún sticker coincide.",
   "No stickers yet: find packs with +.": "Aún no hay stickers: busca paquetes con +.",
-  "No subject set.": "No hay ningún asunto.",
+  "No topic set": "No hay ningún tema",
   "No text channel here is open to guests.": "Aquí no hay ningún canal de texto abierto a invitados.",
   "No threads in this chat yet.": "Aún no hay hilos en este chat.",
   "No videos here yet.": "Aún no hay vídeos aquí.",
@@ -3335,6 +3335,11 @@
   "{n} file saved to your downloads": {
     "one": "{n} archivo guardado en descargas",
     "other": "{n} archivos guardados en descargas"
+  },
+  "{n} here": {
+    "one": "{n} aquí",
+    "many": "{n} aquí",
+    "other": "{n} aquí"
   },
   "{n} hour": {
     "one": "{n} hora",

@@ -270,19 +270,19 @@ describe("a room's header", () => {
     // The user, 2026-10-25: "header within MUC shows address
     // 'muc@server.com?join' - for what it is? what is ?join?": the chat
     // list's own key for a room, never shown.
-    it('names a room that has said nothing of itself by its bare address, without the chat list\'s ?join', async () => {
+    it('says "No topic set" under a room that has said nothing of itself, never its ?join key', async () => {
         const p = await page();
         const quiet = 'quiet@conference.another.im';
         p.view.chat = room({ jid: `${quiet}?join` });
         await p.view.updateComplete;
-        expect(p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe(quiet);
+        expect(p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe('No topic set');
         await p.done();
     });
 
-    // The user, 2026-10-25: "In room we may show the description or what
-    // do we have in room metadata; if no description/etc we can show here
-    // count of members".
-    it('says the subject, else the description, else how many members, else the address', async () => {
+    // The owner, 2026-12-14 (0.10.0-rc2 said "25 members" with 12 in the
+    // room): the line under the name is the room's subject, else "No topic
+    // set" -- never its description, never a member count.
+    it('says the subject, else "No topic set", and never a count', async () => {
         const p = await page();
         const line = () => p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim();
         // The mock's room has a subject once it is in.
@@ -293,11 +293,12 @@ describe("a room's header", () => {
         expect(line()).toBe('Tacky in the browser -- stage 5 is the crux');
         p.event('muc', 'Subject', { acc: p.acc, jid: ROOM, nick: 'ann', subject: '' });
         await p.redraw();
-        expect(line()).toBe('Where the tacky folk talk');
+        expect(line()).toBe('No topic set');
         p.event('muc', 'RoomInfo', { acc: p.acc, jid: ROOM, info: { jid: ROOM, fetched: true } });
         await p.redraw();
-        // Every member, online or not (the mock room: six in, four absent who belong).
-        expect(line()).toBe('10 members');
+        // The mock room: six in, four absent who belong -- no number under the name.
+        expect(line()).toBe('No topic set');
+        expect(line()).not.toMatch(/\d/);
         await p.done();
     });
 });

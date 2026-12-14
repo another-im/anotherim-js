@@ -1460,7 +1460,7 @@
   "No statistics yet: they come once the media is connected.": "Статистики ще немає: вона з’явиться, коли медіа з’єднаються.",
   "No sticker matches that.": "Немає відповідного стікера.",
   "No stickers yet: find packs with +.": "Стікерів ще немає: знайдіть набори кнопкою +.",
-  "No subject set.": "Тему не задано.",
+  "No topic set": "Тему не задано",
   "No text channel here is open to guests.": "Тут немає текстового каналу для гостей.",
   "No threads in this chat yet.": "У цьому чаті ще немає гілок.",
   "No videos here yet.": "Відео тут ще немає.",
@@ -3405,6 +3405,12 @@
     "few": "{n} файли збережено в завантаження",
     "many": "{n} файлів збережено в завантаження",
     "other": "{n} файлу збережено в завантаження"
+  },
+  "{n} here": {
+    "one": "{n} тут",
+    "few": "{n} тут",
+    "many": "{n} тут",
+    "other": "{n} тут"
   },
   "{n} hour": {
     "one": "{n} година",

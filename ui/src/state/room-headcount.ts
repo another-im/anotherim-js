@@ -3,20 +3,19 @@ import type { JsonValue } from '../protocol/frames.js';
 import { Observable } from './observable.js';
 import { blocking } from './blocking.js';
 import { MucRoom, memberTotals, occupantIgnored } from './muc-room.js';
-import { roomOf } from '../protocol/model.js';
-import { tn } from '../i18n/index.js';
+import { roomOf, type Occupant } from '../protocol/model.js';
+import { t, tn } from '../i18n/index.js';
 
 /*
- * What the open room's header says of it: its subject, else
- * its description (disco#info muc#roominfo_description, `muc room_info`),
- * else how many members it has. One room is watched at a time -- the open one;
- * asking for another drops the last -- through its own `MucRoom`, so
- * presence and the room's <Subject/> keep it current while the chat is on
- * screen, and `muc <RoomInfo>` its description. The count is every member
- * (`memberTotals`: those here and the absent who belong), so it does not
- * move with presence; how many can be reached now (`active`: those here
- * and the subscribers away) is the People button's. The ignored
- * (blocked) are not counted, as the members pane sets them apart.
+ * What the open room's header shows of it: its subject (`roomSubtitle`),
+ * and on its People button who is in it now (`here`). One room is watched
+ * at a time -- the open one; asking for another drops the last -- through
+ * its own `MucRoom`, so presence and the room's <Subject/> keep it
+ * current while the chat is on screen, and `muc <RoomInfo>` its
+ * description. `count` (every member: those here and the absent who
+ * belong, `memberTotals`) is a MUX channel's fallback only; a plain room
+ * shows no member count (the owner, 2026-12-14). The ignored (blocked)
+ * are not counted, as the members pane sets them apart.
  */
 
 /** What a room says of itself, for its header. */
@@ -37,19 +36,31 @@ export interface RoomAbout {
 }
 
 /**
- * The line under a room's name: its subject, else its description, else
- * "{n} members", else its bare address. Whitespace runs are one space, so
- * a subject of several lines reads as one.
+ * The line under a room's name (the owner, 2026-12-14): its subject, one
+ * line (whitespace runs are one space), else "No topic set". Never a
+ * member count: who is here is the People button's, and the members
+ * pane's; a count of every member is not ours to know in every room (the
+ * affiliation lists are an admin's), and a count of those here read as
+ * one in 0.10.0-rc2.
  */
-export function roomSubtitle(about: RoomAbout | null, jid: string): string {
-    const one = (s: string) => s.replace(/\s+/g, ' ').trim();
-    const subject = one(about?.subject ?? '');
-    if (subject) return subject;
-    const description = one(about?.description ?? '');
-    if (description) return description;
-    const n = about?.count;
-    if (typeof n === 'number' && n > 0) return tn('{n} member', '{n} members', n);
-    return roomOf(jid);
+export function roomSubtitle(about: RoomAbout | null, _jid?: string): string {
+    const subject = (about?.subject ?? '').replace(/\s+/g, ' ').trim();
+    return subject || t('No topic set');
+}
+
+/**
+ * Who is in a room now, each person once and the ignored not counted
+ * (`memberTotals`' online), from a room's `MucRoom` state: the People
+ * button's number, Room details' pill and the members pane's heading
+ * alike; null with nobody listed.
+ */
+export function hereCount(occupants: readonly Occupant[], absent: readonly Occupant[], ignored: (o: Occupant) => boolean): number | null {
+    return occupants.length ? memberTotals(occupants, absent, ignored).online : null;
+}
+
+/** The People button's tooltip: "12 here"; '' with nobody known. */
+export function hereTip(here: number | null): string {
+    return here ? tn('{n} here', '{n} here', here) : '';
 }
 
 /**
@@ -106,6 +117,21 @@ export class RoomHeadcount extends Observable {
             active = n.active;
         }
         return { subject: st.subject, description: this.#info.description, count, online, active };
+    }
+
+    /**
+     * Who is in `jid`'s room on `acc` now (`hereCount`), for the People
+     * button; before the room lists anyone, the room's own
+     * muc#roominfo_occupants where it gave one. Watches the room as
+     * `about` does.
+     */
+    here(acc: string, jid: string): number | null {
+        const room = roomOf(jid);
+        if (!acc || !room) return null;
+        if (`${acc} ${room}` !== this.#key) this.about(acc, jid);
+        const st = this.#muc!.state;
+        const list = blocking(this.#store).list(acc);
+        return hereCount(st.occupants, st.absent, (o) => occupantIgnored(o, room, list)) ?? this.#info.occupants;
     }
 
     /** Stop watching (the store going, a test). */
