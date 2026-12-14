@@ -3,6 +3,7 @@ import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
 import { findMockHandler, mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 import { MOCK_OTHER_DOMAIN, MOCK_OTHER_SERVICE, mockRoomExists } from './rooms.js';
+import { plausibleDomain } from '../../views/jid.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
@@ -366,6 +367,8 @@ mockHandler('gateway.resolve', (args) => {
     const number = e164(address);
     if (number) return { kind: 'sip', jid: `${number}@${SIP}`, gateway: SIP, label: `${address} by telephone`, ok: true, error: '' };
     const bare = address.toLowerCase().replace(/[/?].*$/, '');
+    // A domain alone is a component, a bot or a gateway (search.tcl PlausibleDomain).
+    if (plausibleDomain(bare)) return { kind: 'xmpp', jid: bare, gateway: '', label: bare, ok: true, error: '' };
     if (!/^[^@\s]+@[^@\s]+$/.test(bare)) return no('unknown', 'not-an-address');
     const user = bare.slice(0, bare.indexOf('@'));
     const domain = bare.slice(bare.indexOf('@') + 1);

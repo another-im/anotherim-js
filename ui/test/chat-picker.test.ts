@@ -5,12 +5,13 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { gateways } from '../src/state/gateways.js';
+import { gateways, localResolution } from '../src/state/gateways.js';
 import { drafts } from '../src/state/drafts.js';
 import { bookmarks } from '../src/state/bookmarks.js';
 import { gatewayContacts } from '../src/state/gateway-contacts.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
 import { SAVED_MESSAGES } from '../src/state/preferences.js';
+import { plausibleDomain, plausiblePeer } from '../src/views/jid.js';
 import { flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
 
@@ -438,7 +439,8 @@ describe('the new chat picker', () => {
         expect(sections(root)).toEqual(['Rooms']);
         expect(jids()).toEqual([TACKY]);
         await type('EXAMPLE.org');
-        expect(jids()).toEqual([MIRA, NADIA]);
+        // A domain is an address too (issue #230): its Start chat row first, then the matches.
+        expect(jids()).toEqual(['EXAMPLE.org', MIRA, NADIA]);
         await type('xyz');
         expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
         el.remove();
@@ -642,6 +644,56 @@ describe('the new chat picker', () => {
         expect(addressShaped('42')).toBe(false);
         // A Telegram username: asked of the resolver, whose answer is the gateway's.
         expect(addressShaped('@durov')).toBe(true);
+    });
+});
+
+describe('a domain-only JID (issue #230: "Start chat" stayed off for bot.localhost)', () => {
+    it('takes a component, bot or gateway address, and no arbitrary text', () => {
+        for (const d of ['bot.localhost', 'tlgrm2.rxtx.cx', 'localhost', 'conference.another.im', 'xn--80ak6aa92e.com', 'пример.рф', '192.168.1.10', '[::1]']) {
+            expect(plausibleDomain(d), d).toBe(true);
+            expect(plausiblePeer(d), d).toBe(true);
+            expect(addressShaped(d), d).toBe(true);
+            expect(localResolution(d)?.jid, d).toBe(d);
+        }
+        for (const w of ['mira', 'hello world', 'a..b', '-a.b', 'a.-b', '1.2', '300.1.1.1', 'bob.', '.org', 'a b.c', '[nothex]']) {
+            expect(plausibleDomain(w), w).toBe(false);
+            expect(localResolution(w), w).toBeNull();
+        }
+        expect(plausiblePeer('bob@example.org')).toBe(true);
+        expect(localResolution('Bot.Localhost/res')?.jid).toBe('bot.localhost');
+    });
+
+    it('offers "Start chat" with the typed domain and enables the button', async () => {
+        const { el, root, action, type } = await mounted('new-chat');
+        await type('bot.localhost');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.picker-address')).not.toBeNull();
+        expect(root.querySelector('.picker-list .empty')).toBeNull();
+        expect(action().disabled).toBe(false);
+        // tacky's own answer (the mock's gateway resolve, as search.tcl's) keeps it on.
+        await new Promise((r) => setTimeout(r, 400));
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.picker-address .bad')).toBeNull();
+        expect(action().disabled).toBe(false);
+        await type('no such thing');
+        expect(action().disabled).toBe(true);
+        el.remove();
+    });
+
+    it('shows a miss as one quiet line, not inside the filled list box', async () => {
+        const { el, root, type } = await mounted('new-chat');
+        await type('zzzqqq');
+        const empty = root.querySelector('.picker-list .empty')!;
+        expect(empty.textContent!.trim()).toBe('Nothing matches.');
+        const list = root.querySelector('.picker-list')!;
+        expect(list.children).toHaveLength(1);
+        expect(list.matches('.picker-list:has(> li:only-child > .empty)')).toBe(true);
+        // The rule that takes the box away (happy-dom computes it): no fill, the line at the rows' inset.
+        expect(getComputedStyle(list).backgroundColor).toBe('none');
+        expect(getComputedStyle(empty).textAlign).toBe('start');
+        el.remove();
     });
 });
 
