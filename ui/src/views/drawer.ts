@@ -285,8 +285,7 @@ export class AimDrawer extends LitElement {
                 align-items: center;
                 gap: var(--row-gap);
                 width: 100%;
-                /* 40, not the rows' 46: fifteen entries since 2026-12-14 still fit a 720 px window. */
-                min-height: 40px;
+                min-height: var(--row-height);
                 padding: 2px var(--row-inset);
                 box-sizing: border-box;
                 border: 0;
@@ -295,6 +294,13 @@ export class AimDrawer extends LitElement {
                 font: inherit;
                 text-align: start;
                 cursor: pointer;
+            }
+
+            /* On a desk 40, not the rows' 46: fifteen entries since 2026-12-14 still fit a 720 px window; a phone keeps a finger's 46. */
+            @media (min-width: 721px) {
+                .items .row {
+                    min-height: 40px;
+                }
             }
 
             .row:hover:not([disabled]),
