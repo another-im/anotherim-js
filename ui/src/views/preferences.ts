@@ -468,8 +468,7 @@ export class AimPreferences extends LitElement {
             }
 
             .account-row .dot--xa {
-                background: var(--background);
-                box-shadow: inset 0 0 0 2px var(--presence-xa);
+                background: var(--presence-xa);
             }
 
             .delivery--warn .sub {

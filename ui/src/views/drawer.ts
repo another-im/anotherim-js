@@ -180,7 +180,6 @@ export class AimDrawer extends LitElement {
                 background-position: center;
                 color: #fff;
                 --text-dim: rgb(255 255 255 / 0.8);
-                --dot-hole: transparent;
             }
 
             .face {

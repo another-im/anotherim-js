@@ -407,7 +407,6 @@ export class AimChatList extends LitElement {
                 right: var(--corner-mark-offset);
                 bottom: var(--corner-mark-offset);
                 background: var(--text-dim);
-                --dot-hole: var(--surface);
             }
 
             .menu .others {
@@ -999,7 +998,6 @@ export class AimChatList extends LitElement {
             :host([room-view]) {
                 --sidebar-bg: color-mix(in srgb, var(--background2) 93%, var(--text-primary) 7%);
                 --sidebar-read: color-mix(in srgb, var(--text-primary) 76%, var(--sidebar-bg));
-                --dot-hole: var(--sidebar-bg);
                 background: var(--sidebar-bg);
                 border-right-color: color-mix(in srgb, var(--hairline) 50%, var(--text-dim) 50%);
             }

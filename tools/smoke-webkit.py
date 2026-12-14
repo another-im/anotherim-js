@@ -7115,7 +7115,7 @@ def account_screens(theme):
         ], '', None, theme) for _w in (1100, 360)],
         # Our own status on the one-account header itself (issue #91): the
         # corner dot and the line under the name in the Set status sheet's
-        # colours -- Extended away the orange ring, Free to chat the lighter
+        # colours -- Extended away solid orange, Free to chat the lighter
         # green; never the dim grey nor red.
         *[(f'header one account status colours {_w} {theme}', _w, 720, [
             ('one account: the header with its dot and line', f"!!{LIST}.querySelector('.title .me .pic aim-avatar') && !!{LIST}.querySelector('.title .me .pic .state') && !!{LIST}.querySelector('.title .me .presence')"),
@@ -7123,7 +7123,7 @@ def account_screens(theme):
             "",
             "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
             "",
-            ('Extended away: the header\'s dot the sheet\'s orange ring, its line in that orange, not red', f"(() => {{ const t = {LIST}.querySelector('.title .me'); const d = t.querySelector('.pic .state'); const w = t.querySelector('.presence'); const sd = {sheet('aim-presence-sheet')}.querySelector('.show[data-show=\"xa\"] .dot'); if (!d.classList.contains('dot--xa') || !w.classList.contains('presence--xa') || !sd) return false; const p = document.createElement('span'); t.appendChild(p); p.style.color = 'var(--presence-xa)'; const xa = getComputedStyle(p).color; p.style.color = 'var(--negative)'; const red = getComputedStyle(p).color; p.style.color = 'var(--text-dim)'; const dim = getComputedStyle(p).color; p.remove(); return xa !== red && xa !== dim && getComputedStyle(d).boxShadow.includes(xa) && getComputedStyle(sd).boxShadow.includes(xa) && getComputedStyle(w).color === xa; }})()"),
+            ('Extended away: the header\'s dot the sheet\'s solid orange, its line in that orange, not red', f"(() => {{ const t = {LIST}.querySelector('.title .me'); const d = t.querySelector('.pic .state'); const w = t.querySelector('.presence'); const sd = {sheet('aim-presence-sheet')}.querySelector('.show[data-show=\"xa\"] .dot'); if (!d.classList.contains('dot--xa') || !w.classList.contains('presence--xa') || !sd) return false; const p = document.createElement('span'); t.appendChild(p); p.style.color = 'var(--presence-xa)'; const xa = getComputedStyle(p).color; p.style.color = 'var(--negative)'; const red = getComputedStyle(p).color; p.style.color = 'var(--text-dim)'; const dim = getComputedStyle(p).color; p.remove(); return xa !== red && xa !== dim && getComputedStyle(d).backgroundColor === xa && getComputedStyle(sd).backgroundColor === xa && getComputedStyle(w).color === xa; }})()"),
             "anotherim.store.ui.close()",
             "void anotherim.store.api.presenceSet('ann@another.im', 'chat')",
             "",
@@ -9424,8 +9424,8 @@ def network_badge_screens(theme, width=1100):
         (f'own status colours {theme}{phone}', width, 720, [
             OPEN_DRAWER,
             "void anotherim.store.api.presenceSet('ann@another.im', 'xa')",
-            ('Extended away: our dot the orange ring, not red',
-             f"(() => {{ const r = {DRAWER}; const d = r.querySelector('.head .face .dot'); if (!d || !d.classList.contains('dot--xa')) return false; const p = document.createElement('span'); p.style.color = 'var(--negative)'; r.appendChild(p); const red = getComputedStyle(p).color; p.style.color = 'var(--presence-xa)'; const xa = getComputedStyle(p).color; p.remove(); return getComputedStyle(d).boxShadow.includes(xa) && xa !== red; }})()"),
+            ('Extended away: our dot solid orange, not red',
+             f"(() => {{ const r = {DRAWER}; const d = r.querySelector('.head .face .dot'); if (!d || !d.classList.contains('dot--xa')) return false; const p = document.createElement('span'); p.style.color = 'var(--negative)'; r.appendChild(p); const red = getComputedStyle(p).color; p.style.color = 'var(--presence-xa)'; const xa = getComputedStyle(p).color; p.remove(); return getComputedStyle(d).backgroundColor === xa && xa !== red; }})()"),
             "void anotherim.store.api.presenceSet('ann@another.im', 'chat')",
             ('Free to chat: our dot in its lighter green, not grey',
              f"(() => {{ const r = {DRAWER}; const d = r.querySelector('.head .face .dot'); if (!d || !d.classList.contains('dot--free')) return false; const p = document.createElement('span'); p.style.color = 'var(--text-dim)'; r.appendChild(p); const dim = getComputedStyle(p).color; p.remove(); return getComputedStyle(d).backgroundColor !== dim; }})()"),
@@ -10462,10 +10462,10 @@ def status_screens(theme):
         ('the emoji cells inside the sheet, nothing sideways', f"(() => {{ const f = {STATUS_SHEET}.querySelector('form').getBoundingClientRect(); return [...{STATUS_SHEET}.querySelectorAll('.emoji')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width >= 30 && r.left >= f.left - 1 && r.right <= f.right + 1; }}); }})()"),
         ('the field beside the emoji on one row', f"(() => {{ const a = {STATUS_SHEET}.querySelector('.picked').getBoundingClientRect(); const b = {STATUS_SHEET}.querySelector('#presence-status').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right; }})()"),
         # Five shows, five dots: online green, free to chat a lighter
-        # green, away amber, extended away an orange ring, busy red; then
+        # green, away amber, extended away orange, busy red; then
         # Offline, the dim dot of no presence.
         ('each of the five shows has a dot of its own, Offline last', f"(() => {{ const d = [...{STATUS_SHEET}.querySelectorAll('.show .dot')].map((x) => {{ const c = getComputedStyle(x); return c.backgroundColor + '|' + c.boxShadow; }}); return d.length === 6 && new Set(d.slice(0, 5)).size === 5 && !d.slice(0, 5).includes(d[5]) && {STATUS_SHEET}.querySelector('.show:last-child').dataset.show === 'offline' && {STATUS_SHEET}.querySelector('.show:last-child').textContent.trim().startsWith('Offline'); }})()"),
-        ('extended away is a ring', f"getComputedStyle({STATUS_SHEET}.querySelector('.show[data-show=\"xa\"] .dot')).boxShadow.includes('inset')"),
+        ('extended away is a solid dot, no ring (the owner, 2026-12-14)', f"!getComputedStyle({STATUS_SHEET}.querySelector('.show[data-show=\"xa\"] .dot')).boxShadow.includes('inset')"),
     ]
     out = []
     for name, w in (('', 1100), ('phone ', 360)):
@@ -10571,7 +10571,7 @@ def status_line_screens(theme):
         out.append((f'{name}status line header status{sfx}', w, 720, [
             OPEN_PAVEL,
             ('1. the status: the presence dot on the name line, his words plain under it, no quotes', f"{PAVEL_LINE}.textContent.trim() === 'On the bus' && !!{PAVEL_DOT} && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.dataset.line === 'status'"),
-            ('the dot in the colour of the words', f"getComputedStyle({PAVEL_DOT}).backgroundColor === getComputedStyle({PAVEL_LINE}).color || {PAVEL_LINE}.classList.contains('presence--off')"),
+            ('the dot in the colour of the words, online one green (chat-actions.ts dotTone)', f"getComputedStyle({PAVEL_DOT}).backgroundColor === getComputedStyle({PAVEL_LINE}).color || {PAVEL_LINE}.classList.contains('presence--off') || ({PAVEL_LINE}.classList.contains('presence--recent') && {PAVEL_DOT}.classList.contains('dot--good'))"),
             ('no quote marks around it anywhere in the header (the user, 2026-10-29)', f"!/[“”«»„\"]/.test({CHAT}.querySelector('header').textContent)"),
             ('the dot right after the name, centred on its line, above the presence line', f"(() => {{ const d = {PAVEL_DOT}.getBoundingClientRect(); const n = {PAVEL_NAME}.getBoundingClientRect(); const l = {PAVEL_LINE}.getBoundingClientRect(); return d.width === 8 && d.left >= n.right && d.left - n.right < 10 && Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) < 3 && d.bottom <= l.top + 1; }})()"),
         ], '', None, theme))
@@ -10579,7 +10579,7 @@ def status_line_screens(theme):
             OPEN_PAVEL,
             NO_STATUS,
             '',
-            ('2. no status: the last seen, the dot on the name line in its colour, none in the line', f"{PAVEL_LINE}.textContent.trim() === 'Last seen recently' && {PAVEL_DOT}?.classList.contains('dot--recent') && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--recent')"),
+            ('2. no status: the last seen, the dot on the name line in its colour, none in the line', f"{PAVEL_LINE}.textContent.trim() === 'Last seen recently' && {PAVEL_DOT}?.classList.contains('dot--good') && !{PAVEL_LINE}.querySelector('.dot') && {PAVEL_LINE}.classList.contains('presence--recent')"),
         ], '', None, theme))
         out.append((f'{name}status line header state{sfx}', w, 720, [
             OPEN_PAVEL,

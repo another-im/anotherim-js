@@ -47,14 +47,8 @@ export const presenceTones = css`
         background: var(--negative) !important;
     }
 
-    /* Extended away: a ring, its hole what is behind the dot (or the
-       colour a dot on a picture sets as --dot-hole). */
     .dot--xa {
-        --mark-inset: inset 0 0 0 2px var(--presence-xa);
-        background: var(--dot-hole, transparent) !important;
-        box-shadow:
-            inset 0 0 0 2px var(--presence-xa),
-            0 0 0 var(--corner-ring, 0px) var(--ring, transparent);
+        background: var(--presence-xa) !important;
     }
 `;
 
@@ -103,7 +97,6 @@ export const presenceDotStyles = css`
         right: var(--corner-mark-offset);
         bottom: var(--corner-mark-offset);
         background: var(--text-dim);
-        --dot-hole: var(--surface);
     }
 
     ${presenceTones}

@@ -1,6 +1,6 @@
 import { chatAcc } from '../protocol/model.js';
 import type { Store } from './store.js';
-import { presenceTone, type PresenceTone } from './chat-actions.js';
+import { dotTone, presenceTone, type PresenceTone } from './chat-actions.js';
 import { seenShow } from './idle.js';
 import { gatewayShow } from './last-activity.js';
 import { STATUS_DOTS, showStatusDots } from './preferences.js';
@@ -50,9 +50,8 @@ export function presenceDot(
     const presence = src.presence ?? '';
     const show = (store && !engaged ? gatewayShow(store, acc, jid, presence, src.idle_since ?? 0) : undefined) ?? seenShow(presence, src.idle_since, now, engaged);
     // Online is one green wherever it comes from (a Telegram contact's and
-    // an XMPP contact's with no idle time alike): the "recent" tone stays
-    // the status line's, not the dot's.
-    const tone = show === 'recent' ? 'good' : presenceTone(show);
+    // an XMPP contact's with no idle time alike): dotTone.
+    const tone = dotTone(presenceTone(show));
     return tone ? { show, tone, presence, stale: !!src.presence_stale } : null;
 }
 
