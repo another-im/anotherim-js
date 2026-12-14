@@ -285,7 +285,8 @@ export class AimDrawer extends LitElement {
                 align-items: center;
                 gap: var(--row-gap);
                 width: 100%;
-                min-height: var(--row-height);
+                /* 40, not the rows' 46: fifteen entries since 2026-12-14 still fit a 720 px window. */
+                min-height: 40px;
                 padding: 2px var(--row-inset);
                 box-sizing: border-box;
                 border: 0;

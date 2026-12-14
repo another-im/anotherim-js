@@ -172,15 +172,9 @@ export function listEmpty(text: unknown, cls = '', busy = false): TemplateResult
     return html`<p class="empty ${cls}" aria-busy=${busy ? 'true' : nothing}>${text}</p>`;
 }
 
-/** listEmpty's look; a list sets --empty-pad, --empty-margin, and --empty-align: start for a line at the start. */
-export const emptyStyles = css`
-    .empty {
-        margin: var(--empty-margin, 0);
-        padding: var(--empty-pad, 18px var(--list-gutter));
-        color: var(--text-dim);
-        text-align: var(--empty-align, center);
-    }
-`;
+/** listEmpty's look: the primitives' (primitives.ts). */
+export { emptyStyles } from './primitives.js';
+import { emptyStyles } from './primitives.js';
 
 /**
  * chatRowStyles plus the list's own pieces. A list sets its insets with

@@ -75,6 +75,16 @@ export const switchStyles = css`
     }
 `;
 
+/** What a list says with nothing in it (list-row.ts listEmpty); a list sets --empty-pad, --empty-margin, --empty-align. */
+export const emptyStyles = css`
+    .empty {
+        margin: var(--empty-margin, 0);
+        padding: var(--empty-pad, 18px var(--list-gutter));
+        color: var(--text-dim);
+        text-align: var(--empty-align, center);
+    }
+`;
+
 /** The small label, for views on form-styles.ts as well. */
 export const chipStyles = css`
     .chip {
@@ -109,7 +119,8 @@ export const ui = css`
         list-style: none;
     }
 
-    .sec .n {
+    .sec .n,
+    .sec .aside {
         font-weight: 400;
     }
 
@@ -400,12 +411,7 @@ export const ui = css`
         color: var(--text-dim);
     }
 
-    .empty {
-        margin: 0;
-        padding: var(--empty-pad, 48px 24px);
-        color: var(--text-dim);
-        text-align: var(--empty-align, center);
-    }
+    ${emptyStyles}
 
     .foot {
         display: flex;

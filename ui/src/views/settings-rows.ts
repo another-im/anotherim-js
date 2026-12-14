@@ -139,16 +139,6 @@ export const settingsStyles = css`
         color: var(--text-dim);
     }
 
-    .row.sublabel {
-        min-height: 0;
-        padding-top: 14px;
-        padding-bottom: 2px;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--text-dim);
-    }
 
     /* Under a card: where a setting that belongs to its subject is found. */
     .see-also {
@@ -730,7 +720,7 @@ export function childRow(row: unknown): unknown {
 
 /** A quiet label over the rows below it, inside one card. */
 export function labelRow(body: Text): TemplateResult {
-    return html`<div class="row sublabel">${body}</div>`;
+    return html`<div class="sec sublabel">${body}</div>`;
 }
 
 /** Anything else, padded like a row. */

@@ -152,7 +152,7 @@ export class AimOverlays extends LitElement {
                 overflow-wrap: anywhere;
                 padding: 6px 0;
                 background: var(--surface);
-                border-radius: var(--radius-control);
+                border-radius: var(--radius-sheet);
                 box-shadow: var(--shadow-sheet);
                 border: var(--hairline-width) solid var(--hairline);
             }

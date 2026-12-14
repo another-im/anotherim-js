@@ -19,6 +19,8 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './sheet.js';
 import { ownKeyCount } from './trust-list.js';
+import { modernOnlyRow } from './modern-only.js';
+import { ui } from './primitives.js';
 import './verify-keys.js';
 import './own-review.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
@@ -170,6 +172,7 @@ export class AimEncryptionInfo extends LitElement {
         sharedStyles,
         formStyles,
         shieldStyles,
+        ui,
         css`
             :host {
                 display: contents;
@@ -326,6 +329,11 @@ export class AimEncryptionInfo extends LitElement {
                 background: none;
             }
 
+            /* The modern-only toggle: the primitives' toggle row at the window's own inset. */
+            .modern-only-card .row.toggle {
+                padding-inline: 0;
+            }
+
             .card + .card {
                 padding-top: 16px;
                 border-top: var(--hairline-width) solid var(--hairline);
@@ -338,13 +346,8 @@ export class AimEncryptionInfo extends LitElement {
                 font-weight: 600;
             }
 
-            .card-head h3 .n,
-            .card-head h3 .inactive-n {
-                font-weight: 400;
-            }
-
-            .card-head h3 .n::before {
-                content: '· ';
+            .card-head .sec {
+                padding: 0;
             }
 
             .card-head {
@@ -581,6 +584,9 @@ export class AimEncryptionInfo extends LitElement {
                   </section>`
                 : nothing}
 
+            ${st.known && st.enabled
+                ? html`<section class="card modern-only-card">${modernOnlyRow(this.store, this.acc, this.jid, false)}</section>`
+                : nothing}
             <section class="card keys">
                 <div class="card-head">
                     <h3>${t('Their keys')}</h3>
@@ -600,9 +606,9 @@ export class AimEncryptionInfo extends LitElement {
         const open = this.myKeysOpen;
         return html`<section class="card keys my-keys">
             <div class="card-head">
-                <h3>
+                <h3 class="sec">
                     ${t('My keys')} <span class="n">${ownKeyCount(d)}</span>${inactive
-                        ? html` <span class="inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
+                        ? html` <span class="aside inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
                         : nothing}
                 </h3>
                 <button type="button" class="btn btn--quiet show-mine" aria-expanded=${open ? 'true' : 'false'} @click=${() => (this.myKeysOpen = !open)}>

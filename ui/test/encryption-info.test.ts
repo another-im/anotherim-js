@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { canEnable, encryptionReason, encryptionTitle } from '../src/views/encryption-info.js';
@@ -126,7 +126,9 @@ describe('<aim-encryption-info>', () => {
         expect(el.shadowRoot!.querySelector('aim-sheet')!.getAttribute('heading')).toBe('OMEMO keys');
         expect(q('.status')).toBeNull();
         expect(q('[data-group=omemo-mode], .versions, .seg')).toBeNull();
-        expect(transport.calls('omemo', 'mode')).toEqual([]);
+        // The mode is read for the modern-only switch alone (2026-12-14), never set from here unasked.
+        expect(transport.calls('omemo', 'mode').every(([a]) => a.jid === PEER)).toBe(true);
+        expect(transport.calls('omemo', 'set_mode')).toEqual([]);
         // Their keys, then ours folded with the one line.
         expect(q('.card.keys h3')!.textContent).toBe('Their keys');
         expect(q('.my-keys .caption')!.textContent).toBe('Your messages to reed are encrypted for your own devices too.');
@@ -153,7 +155,9 @@ describe('<aim-encryption-info>', () => {
         // padlock's menu (the user, 2026-10-05).
         expect(el.shadowRoot!.querySelectorAll('aim-trust-list')).toHaveLength(1);
         expect(q('aim-trust-list.ours')).toBeNull();
-        expect(q('.switch, .disable, .enable, .cannot')).toBeNull();
+        // The one switch is the chat's modern-only one (moved here from contact info, 2026-12-14).
+        expect([...el.shadowRoot!.querySelectorAll('.switch')].every((x) => x.classList.contains('modern-only'))).toBe(true);
+        expect(q('.disable, .enable, .cannot')).toBeNull();
         done();
     });
 
@@ -282,5 +286,44 @@ describe('OMEMO keys on our own account (where My OMEMO keys was)', () => {
         expect(transport.calls('omemo', 'wipe_own_device').at(-1)![0]).toEqual({ acc: ACC, device: 77 });
         el.remove();
         overlays.remove();
+    });
+});
+
+// The owner, 2026-12-14: the chat's "Only devices with modern encryption" is in the contact's OMEMO keys
+// window, the same toggle row as "Trust new devices automatically".
+describe('<aim-encryption-info> modern-only switch', () => {
+    it('is the toggle row over their keys while the chat is encrypted, and sets modern then auto', async () => {
+        const { transport, store, el, q, done } = await opened();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        await el.updateComplete;
+        // Connected, the chat's state is read again.
+        transport.answer('omemo', 'chat_state', state({}));
+        transport.answer('omemo', 'mode', 'auto');
+        await flush();
+        await el.updateComplete;
+        const sw = () => q('.modern-only-card .row.toggle .switch.modern-only') as HTMLButtonElement | null;
+        await vi.waitFor(async () => {
+            transport.answer('omemo', 'mode', 'auto');
+            await flush();
+            await el.updateComplete;
+            expect(sw()?.disabled).toBe(false);
+        });
+        expect(q('.modern-only-card .title')!.textContent).toBe('Only devices with modern encryption');
+        expect(q('.modern-only-card .sub')!.textContent).toBe("Older apps of theirs won't be able to read your messages.");
+        expect(sw()!.getAttribute('aria-checked')).toBe('false');
+        sw()!.click();
+        await flush();
+        await el.updateComplete;
+        expect(transport.calls('omemo', 'set_mode').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, mode: 'modern' });
+        expect(sw()!.getAttribute('aria-checked')).toBe('true');
+        void store;
+        done();
+    });
+
+    it('is not there while the chat is not encrypted', async () => {
+        const { q, done } = await opened(state({ enabled: false, explicit: true, reason: 'off_by_user' }));
+        expect(q('.modern-only-card')).toBeNull();
+        done();
     });
 });

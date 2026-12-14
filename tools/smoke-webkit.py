@@ -681,6 +681,9 @@ TILE_WORDS_WHOLE = f"[...{CI}.querySelectorAll('.tiles .tile .word')].every((w) 
 TRUST = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('aim-trust-list.ours').shadowRoot"
 # A contact's keys: the OMEMO keys window's list of theirs.
 KEYS = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('aim-trust-list.theirs').shadowRoot"
+# Every key starts closed (the owner, 2026-12-14): its fingerprint hidden until opened; this opens them all.
+OPEN_KEYS = ["(() => { const all = (r, out = []) => { r.querySelectorAll('.key-toggle[aria-expanded=false]').forEach((e) => out.push(e)); r.querySelectorAll('*').forEach((e) => e.shadowRoot && all(e.shadowRoot, out)); return out; }; all(document).forEach((b) => b.click()); })()", ""]
+KEYS_CLOSED = "((root) => { const d = [...root.querySelectorAll('.device')]; return d.length > 0 && d.every((x) => x.querySelector('.key-toggle').getAttribute('aria-expanded') === 'false' && [...x.querySelectorAll('aim-fingerprint, .no-key')].every((f) => f.getBoundingClientRect().height === 0)); })"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
 # An account's page (account-page.ts), opened from its row in Settings, Accounts.
 ACCT = PREFS  # an account's page is Settings' pane now (PR #178): aim-account-head, aim-account-color, aim-account-fields
@@ -4673,19 +4676,22 @@ SCREENS = [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
         ('the window is OMEMO keys', f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys'"),
-        ('the state card is its heading and one sentence, with no versions', f"(() => {{ const r = {sheet('aim-encryption-info')}; return r.querySelectorAll('.status .why').length === 1 && !r.querySelector('[data-group=omemo-mode], .versions, .why.version'); }})()"),
-        ("the list is headed by whose keys they are", f"{sheet('aim-encryption-info')}.querySelector('.card.keys h3').textContent.trim() === \"Pavel's keys\""),
+        # The owner, 2026-12-14: an encrypted chat's keys say no more than the one line under ours.
+        ('no state card while encrypted, no versions, the one line under our keys', f"(() => {{ const r = {sheet('aim-encryption-info')}; return !r.querySelector('.status') && !r.querySelector('[data-group=omemo-mode], .versions, .why.version') && r.querySelector('.my-keys .caption').textContent === 'Your messages to Pavel are encrypted for your own devices too.'; }})()"),
+        ('every key starts closed, no fingerprint shown', f"{KEYS_CLOSED}({KEYS})"),
+        *OPEN_KEYS,
+        ("the list is headed Their keys", f"{sheet('aim-encryption-info')}.querySelector('.card.keys h3').textContent.trim() === 'Their keys'"),
         ('a shield and a trust word per key, the word a button opening a menu', f"(() => {{ const r = {KEYS}; const d = [...r.querySelectorAll('.devices:not(.inactive-devices) .device')]; return d.length === 3 && d.every((x) => x.querySelector('.shield svg') && x.querySelector('.trust')) && r.querySelectorAll('button.trust[aria-haspopup=menu]').length === 2; }})()"),
         ('line one says the versions: OMEMO 0.9, OMEMO 0.3 (axolotl), none for a key that says none', f"(() => {{ const m = [...{KEYS}.querySelectorAll('.device .name')].map((x) => x.querySelector('.mode')?.textContent.trim() ?? ''); return m.join('|') === '|· OMEMO 0.9|· OMEMO 0.3 (axolotl)'; }})()"),
-        ('line two says when it was last seen', f"[...{KEYS}.querySelectorAll('.device > .seen')].every((x) => /^(Last seen|Not seen yet)/.test(x.textContent.trim()))"),
+        ('line two says when it was last seen', f"[...{KEYS}.querySelectorAll('.device .seen')].length > 0 && [...{KEYS}.querySelectorAll('.device .seen')].every((x) => /^(Last seen|Not seen yet)/.test(x.textContent.trim()))"),
         ('every fingerprint group in its own colour, two rows of four', f"(() => {{ const f = {KEYS}.querySelector('.device.trust--undecided aim-fingerprint'); const g = [...f.shadowRoot.querySelectorAll('.groups span')]; const colours = new Set(g.map((x) => getComputedStyle(x).color)); const tops = new Set(g.map((x) => Math.round(x.getBoundingClientRect().top))); return f.hasAttribute('colored') && g.length === 8 && colours.size >= 4 && tops.size === 2; }})()"),
-        ('the trust word sits at the end, centred over the three lines; a changed key\'s under its key', f"[...{KEYS}.querySelectorAll('.devices:not(.inactive-devices) .device:not(.trust--compromised)')].every((d) => {{ const c = d.querySelector('.controls').getBoundingClientRect(), r = d.getBoundingClientRect(), n = d.querySelector('.name').getBoundingClientRect(); return Math.abs((c.top + c.bottom) / 2 - (r.top + r.bottom) / 2) <= 6 && c.left >= n.left + 100 && c.right <= r.right + 1; }}) && (() => {{ const d = {KEYS}.querySelector('.device.trust--compromised'); return d.querySelector('.controls').getBoundingClientRect().top >= d.querySelector('aim-fingerprint').getBoundingClientRect().bottom - 1; }})()"),
+        ('the trust word at the end of the name\'s line (dialogs-1214); a changed key\'s under its key', f"[...{KEYS}.querySelectorAll('.devices:not(.inactive-devices) .device:not(.trust--compromised)')].every((d) => {{ const c = d.querySelector('.controls').getBoundingClientRect(), r = d.getBoundingClientRect(), n = d.querySelector('.name').getBoundingClientRect(); return c.top <= n.top + 6 && c.left >= n.left + 100 && c.right <= r.right + 1; }}) && (() => {{ const d = {KEYS}.querySelector('.device.trust--compromised'); return d.querySelector('.controls').getBoundingClientRect().top >= d.querySelector('aim-fingerprint').getBoundingClientRect().bottom - 1; }})()"),
         ('Verified in the positive colour, Undecided in the warning one, a changed key in red', f"(() => {{ const r = {KEYS}; const tone = (v) => {{ const p = document.createElement('span'); p.style.color = `var(${{v}})`; r.host.parentNode.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }}; const w = (n) => getComputedStyle(r.querySelector(n)).color; return w('.trust.verified') === tone('--positive') && w('.trust.undecided') === tone('--warning') && w('.trust.compromised') === tone('--negative'); }})()"),
         ('the inactive key is under a folded "Inactive keys"', f"(() => {{ const r = {KEYS}; const f = r.querySelector('.fold'); return f.textContent.trim() === 'Inactive keys' && f.getAttribute('aria-expanded') === 'false' && !r.querySelector('.device.inactive'); }})()"),
         ('Remove unused keys… quiet, and Set all keys…, at the foot', f"(() => {{ const b = [...{KEYS}.querySelectorAll('.foot button')]; return b.map((x) => x.textContent.trim()).join('|') === 'Remove unused keys…|Set all keys…' && b[0].classList.contains('btn--quiet'); }})()"),
         ('no three-glyph picker and no Set all row', f"!{KEYS}.querySelector('aim-trust-picker, .set-all-picker')"),
         ('the verify tool over their keys', f"!!{sheet('aim-encryption-info')}.querySelector('.keys .verify')"),
-        ('neither our devices nor the switch', f"!{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours, .switch, .toggle')"),
+        ('neither our device list nor the blind-trust switch; the one switch is the modern-only one', f"!{sheet('aim-encryption-info')}.querySelector('aim-trust-list.ours, .blind-trust') && [...{sheet('aim-encryption-info')}.querySelectorAll('.switch')].every((x) => x.classList.contains('modern-only'))"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # The trust menu, open on the verified key: Verified, Accepted and Not
     # trusted, each with what it means, the one in force ticked; no Undecided.
@@ -4709,7 +4715,7 @@ SCREENS = [
         "",
         f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999",
         ('the fold is open on the inactive key', f"{KEYS}.querySelector('.fold').getAttribute('aria-expanded') === 'true' && {KEYS}.querySelectorAll('.device.inactive').length === 1"),
-        ('dimmed, "Unused" with the clock, no menu', f"(() => {{ const d = {KEYS}.querySelector('.device.inactive'); const t = d.querySelector('.trust'); return getComputedStyle(d.querySelector('.name')).opacity === '0.55' && t.tagName === 'SPAN' && t.textContent.trim() === 'Unused' && !!t.querySelector('svg[data-icon=schedule]'); }})()"),
+        ('dimmed, "Unused" with the clock, no menu', f"(() => {{ const d = {KEYS}.querySelector('.device.inactive'); const t = d.querySelector('.trust'); return getComputedStyle(d.querySelector('.key-toggle')).opacity === '0.55' && t.tagName === 'SPAN' && t.textContent.trim() === 'Unused' && !!t.querySelector('svg[data-icon=schedule]'); }})()"),
     ]),
     # The rows at phone width: the trust word at the end of the name's line
     # (a changed key's long word under its key), the key under both, the
@@ -4717,6 +4723,7 @@ SCREENS = [
     *[(f'phone encryption info{suffix}', 360, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
+        *OPEN_KEYS,
         ('each row has its trust word on its name\'s line and the key under it, a changed key\'s word under its key, inside the row', f"(() => {{ const rows = [...{KEYS}.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls').getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); const place = r.classList.contains('trust--compromised') ? c.top >= k.bottom - 1 : c.top <= n.top + 6 && c.bottom <= k.top + 1 && c.left >= n.right - 1; return place && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
@@ -4729,8 +4736,11 @@ SCREENS = [
         ('the window is OMEMO keys', f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys'"),
         ('this device apart, with its name', f"!!{TRUST}.querySelector('.own .own-label')"),
         ('this device apart, the other two active ones listed, the inactive one folded', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 2 && {TRUST}.querySelector('.fold').getAttribute('aria-expanded') === 'false'"),
-        ('our other devices have a bin beside the trust word', f"{TRUST}.querySelectorAll('.device .controls .remove').length > 0 && !!{TRUST}.querySelector('.device .controls button.trust')"),
-        ('Remove unused keys…, quiet, at the foot', f"(() => {{ const b = {TRUST}.querySelector('.foot .clear-inactive'); return !!b && b.textContent.trim() === 'Remove unused keys…' && b.classList.contains('btn--quiet'); }})()"),
+        ('every key starts closed', f"{KEYS_CLOSED}({TRUST})"),
+        *OPEN_KEYS,
+        ('an open key of ours has Remove under it, the trust word on its name\'s line', f"(() => {{ const d = [...{TRUST}.querySelectorAll('.device.open')]; return d.length > 0 && d.every((x) => {{ const rm = x.querySelector('.key-tools .remove').getBoundingClientRect(); const k = x.querySelector('aim-fingerprint').getBoundingClientRect(); return rm.top >= k.bottom - 1 && !!x.querySelector('.controls button.trust'); }}); }})()"),
+        # The owner, 2026-12-14: "My keys · n (m inactive)" and Clean up for the inactive ones.
+        ('My keys · 2 (1 inactive), Clean up beside it', f"(() => {{ const h = {TRUST}.querySelector('.sec.mine'); const b = h.querySelector('.clear-inactive'); return h.textContent.replace(/\\s+/g, ' ').trim().startsWith('My keys 2 (1 inactive)') && !!b && b.textContent.trim() === 'Clean up'; }})()"),
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the rows draw their keys in colour', f"[...{TRUST}.querySelectorAll('.device aim-fingerprint')].every((f) => f.hasAttribute('colored'))"),
     ]),
@@ -5528,7 +5538,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         ('the address is shown', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'ann@another.im'"),
         ('the picture chip hangs over the avatar', f"(() => {{ const a = {CI}.querySelector('.tap').getBoundingClientRect(); const c = {CI}.querySelector('.chip-bar').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
-        ('Open chat, Encryption and More; no Call', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,more'"),
+        ('Saved messages, My OMEMO keys and Link new device; no Call, no More (the owner, 2026-12-14)', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,link-device'"),
         ('our name in the head is not a rename button', f"!{CI}.querySelector('.head .rename')"),
         ('our name with its pencil', f"!!{CI}.querySelector('.fact.own-name .pencil')"),
         ('no people directory: no Phone number, no Personal code, no listing switch', f"!{CI}.querySelector('.listing-phone, .listing-code, button.switch.listed')"),
@@ -6789,11 +6799,12 @@ def account_screens(theme):
             # pencil under them, ▾ at the end; everything in 720px, no scroll.
             ('as wide as the list column (300-340px), the head one compact row: picture, the name with ▾ over the status', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const lw = {LIST}.host.getBoundingClientRect().width; const h = {DRAWER}.querySelector('.head'); const f = h.querySelector('.face').getBoundingClientRect(); const nm = h.querySelector('.names').getBoundingClientRect(); const st = h.querySelector('.names strong').getBoundingClientRect(); const ln = h.querySelector('.names .line').getBoundingClientRect(); return n.width >= 300 && n.width <= Math.max(340, lw + 1) && f.right <= nm.left + 1 && ln.top >= st.bottom - 1 && !!h.querySelector('.names .chev svg'); }})()"),
             ('everything fits a 720px window: no scroll, Settings and the foot in view', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const s = [...n.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Settings').getBoundingClientRect(); const f = n.querySelector('footer').getBoundingClientRect(); return n.scrollHeight <= n.clientHeight + 1 && s.bottom <= innerHeight && f.bottom <= innerHeight + 1; }})()"),
-            ('rows the settings pages\' (--row-height, 46px, on a desk as on a phone), the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 46) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
+            # 40, not 46, since the side menu took three more entries (the owner, 2026-12-14) and still fits 720 px.
+            ('rows 40px on a desk as on a phone, the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 40) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
             ('the foot: another.im and libtacky with their versions, a press opening Settings', f"(() => {{ const f = {DRAWER}.querySelector('footer'); const b = f.querySelector('button.about'); return !!b && b.getAttribute('title') === 'About' && b.textContent.includes('another.im') && b.textContent.includes('libtacky'); }})()"),
             # 0.8's account menus in one list again.
             # Account ›: Disconnect, Log out and Add an account under it; Settings stays last.
-            ('Set status… first, My profile to Service discovery, a line, XML console and Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Settings|Night mode'; }})()"),
+            ('Set status… first, My profile to Service discovery, a line, XML console and Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
             # No key hints anywhere in the UI (the owner, 2026-12-12): no Ctrl+L beside Lock the app.
             ('no entry shows a key hint', f"![...{DRAWER}.querySelectorAll('.items li')].some((l) => /Ctrl\\+|⌘/.test(l.textContent))"),
@@ -6858,7 +6869,7 @@ def account_screens(theme):
             ('one account: no ☰, its picture with the dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0 && t.querySelector('.me').getAttribute('aria-haspopup') === 'dialog'; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('a click on the title: the drawer, no menu; its head ann, Set status… to Settings', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Settings|Night mode'; }})()"),
+            ('a click on the title: the drawer, no menu; its head ann, Set status… to Settings', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
             ('the drawer from the window\'s left edge, inside it', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); return n.left === 0 && n.right <= innerWidth; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header two accounts {_w} {theme}', _w, 720, [
@@ -7371,7 +7382,7 @@ SESS = f"{CI}.querySelector('aim-own-sessions').shadowRoot"
 def self_contact_screens(theme):
     no_saved = ('no "Saved messages" in the list or the chat', f"!{LIST}.textContent.includes('Saved messages') && !{CHAT}.textContent.includes('Saved messages')")
     profile_checks = [
-        ('My profile: Open chat, Encryption, More', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1] + ':' + x.textContent.trim()).join() === 'message:Open chat,encryption:Encryption,more:More'"),
+        ('My profile: Saved messages, My OMEMO keys, Link new device', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1] + ':' + x.textContent.trim()).join() === 'message:Saved messages,encryption:My OMEMO keys,link-device:Link new device'"),
         ('Sessions lists our devices, this one first and marked "This device", the only one so marked', f"(() => {{ const d = [...{SESS}.querySelectorAll('li.session')]; return d.length >= 2 && d[0].classList.contains('here') && d[0].querySelector('.here-chip')?.textContent.trim() === 'This device' && d.filter((x) => x.querySelector('.here-chip')).length === 1; }})()"),
         ('every session line fits', f"[...{SESS}.querySelectorAll('li.session')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
         ('the tiles fit the width', f"{CI}.querySelector('.tiles').getBoundingClientRect().right <= innerWidth + 0.5"),
@@ -7975,6 +7986,8 @@ def keys_column_screens(theme):
         "anotherim.store.ui.show('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         '',
         ('the keys are the column beside the chat', f"!!{KEYS_COL_THEIRS} && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('every key starts closed', f"{KEYS_CLOSED}({KEYS_COL_THEIRS})"),
+        *OPEN_KEYS,
         ('every row has its trust word on its name\'s line, the key under both', f"{TRUST_ON_NAME_LINE}({KEYS_COL_THEIRS})"),
         f"(() => {{ const b = {KEYS_COL_BODY}; const r = {last}.getBoundingClientRect(); b.scrollTop += r.bottom - (innerHeight - 30); }})()",
         '',
@@ -7986,7 +7999,8 @@ def keys_column_screens(theme):
         MANY_DEVICES,
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         '',
-        ('every row has its trust word and bin on its name\'s line, the key under them', f"{TRUST_ON_NAME_LINE}({TRUST})"),
+        *OPEN_KEYS,
+        ('every row has its trust word on its name\'s line, the key and its Remove under them', f"{TRUST_ON_NAME_LINE}({TRUST})"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme)]
 
@@ -10122,7 +10136,8 @@ SCREENS += contact_info_screens('night') + contact_info_screens('day')
 # is encrypted with OMEMO; on is `modern`, off `auto`. Desktop and phone,
 # Night and Day.
 MODERN_ROOM = f"{sheet('aim-muc-details')}.querySelector('.encryption .switch.modern-only')"
-MODERN_CI = f"{CI}.querySelector('.modern-only-card .switch.modern-only')"
+# The owner, 2026-12-14: in the contact's OMEMO keys window, the toggle row "Trust new devices automatically" is.
+MODERN_CI = f"{sheet('aim-encryption-info')}.querySelector('.modern-only-card .row.toggle .switch.modern-only')"
 
 
 def modern_only_screens(theme):
@@ -10139,9 +10154,10 @@ def modern_only_screens(theme):
             ('off again, auto', f"{MODERN_ROOM}.getAttribute('aria-checked') === 'false' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'tacky@conference.another.im') === 'auto'"),
         ], '', None, theme))
         out.append((f'{name}contact modern-only switch{sfx}', w, 800, [
-            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-            ('the switch on its own card between the tiles and the info, off, with its words', f"(() => {{ const s = {MODERN_CI}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Older apps of theirs') && (() => {{ const c = s.closest('.card').getBoundingClientRect(); return c.top >= {CI}.querySelector('.tiles').getBoundingClientRect().bottom - 1 && c.bottom <= {CI}.querySelector('.card.info').getBoundingClientRect().top + 1; }})(); }})()"),
-            ('the switch inside the card', f"(() => {{ const c = {MODERN_CI}.closest('.card').getBoundingClientRect(); const q = {MODERN_CI}.getBoundingClientRect(); return q.width === 36 && q.right <= c.right && q.left >= c.left; }})()"),
+            "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            "void 0",
+            ('the toggle row over their keys, off, with its words, not on contact info', f"(() => {{ const s = {MODERN_CI}; if (!s) return false; const r = s.closest('.row.toggle'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Older apps of theirs') && r.getBoundingClientRect().bottom <= {sheet('aim-encryption-info')}.querySelector('.card.keys').getBoundingClientRect().top + 1 && !document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-overlays').shadowRoot.querySelector('aim-contact-info'); }})()"),
+            ('the switch inside the window, 36 wide', f"(() => {{ const c = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body').getBoundingClientRect(); const q = {MODERN_CI}.getBoundingClientRect(); return q.width === 36 && q.right <= c.right && q.left >= c.left; }})()"),
             f"{MODERN_CI}.click()",
             ('on, and the chat is modern', f"{MODERN_CI}.getAttribute('aria-checked') === 'true' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'pavel@another.im') === 'modern'"),
             f"{MODERN_CI}.click()",

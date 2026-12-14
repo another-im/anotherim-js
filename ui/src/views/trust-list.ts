@@ -12,7 +12,7 @@ import { below } from './menus.js';
 import { deviceId, deviceName as readableName, deviceNames } from '../state/device-names.js';
 import { ownVerify } from '../state/own-verify.js';
 import './fingerprint.js';
-import { switchStyles } from './primitives.js';
+import { settingsStyles, toggleRow } from './settings-rows.js';
 
 /**
  * The shield a device wears for its trust: the ticked one for a key the user
@@ -238,7 +238,7 @@ export function byActivity(rows: readonly OmemoDevice[]): OmemoDevice[] {
 export class AimTrustList extends LitElement {
     static override styles = [
         sharedStyles,
-        switchStyles,
+        settingsStyles,
         trustControlStyles,
         css`
             :host {
@@ -332,8 +332,10 @@ export class AimTrustList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* The trust word and the chevron on the name's line. */
             .chev {
                 grid-area: chev;
+                align-self: start;
             }
 
             .device aim-fingerprint {
@@ -351,6 +353,7 @@ export class AimTrustList extends LitElement {
 
             .controls {
                 grid-area: controls;
+                align-self: start;
                 display: flex;
                 align-items: center;
                 justify-self: end;
@@ -395,8 +398,8 @@ export class AimTrustList extends LitElement {
             .device.trust--compromised {
                 grid-template-areas:
                     'shield toggle toggle chev'
-                    '. controls controls controls'
                     '. key key key'
+                    '. controls controls controls'
                     '. tools tools tools'
                     '. extra extra extra';
             }
@@ -488,25 +491,11 @@ export class AimTrustList extends LitElement {
                 gap: 8px;
             }
 
-            /* A section's heading, the primitives' .sec (primitives.ts). */
+            /* The primitives' section heading, at the list's own inset. */
             .sec {
-                display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: 8px;
-                margin: 8px 0 0;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-            }
-
-            .sec .n,
-            .sec .inactive-n {
-                font-weight: 400;
-            }
-
-            .sec .n::before {
-                content: '· ';
+                padding: 8px 0 0;
             }
 
             .sec .btn {
@@ -516,17 +505,9 @@ export class AimTrustList extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            label.trust-new {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                cursor: pointer;
-            }
-
-            label.trust-new .text {
-                flex: 1;
-                display: grid;
-                gap: 2px;
+            /* The toggle row (settings-rows.ts toggleRow) at the list's own inset. */
+            .row.toggle {
+                padding-inline: 0;
             }
 
             /* Under the keys: "Remove unused keys…" quiet, "Set all keys…". */
@@ -977,7 +958,7 @@ export class AimTrustList extends LitElement {
                 : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
             <h3 class="sec mine">
                 <span>${t('My keys')} <span class="n">${ownKeyCount(d)}</span>${inactive
-                        ? html` <span class="inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
+                        ? html` <span class="aside inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
                         : nothing}</span
                 >
                 ${inactive
@@ -985,19 +966,13 @@ export class AimTrustList extends LitElement {
                     : nothing}
             </h3>
             ${this.ownControls
-                ? html`<label class="trust-new">
-                      <span class="text">
-                          <span>${t('Trust new devices automatically')}</span>
-                          <span class="note">${t('Applies to this account. New keys are trusted until you decide otherwise.')}</span>
-                      </span>
-                      <input
-                          type="checkbox"
-                          role="switch"
-                          class="switch blind-trust"
-                          .checked=${d.blindTrust}
-                          @change=${(e: Event) => d.setBlindTrust((e.target as HTMLInputElement).checked)}
-                      />
-                  </label>`
+                ? toggleRow({
+                      title: t('Trust new devices automatically'),
+                      subtitle: t('Applies to this account. New keys are trusted until you decide otherwise.'),
+                      checked: d.blindTrust,
+                      cls: 'blind-trust',
+                      onChange: (on) => d.setBlindTrust(on),
+                  })
                 : nothing}
             ${unsynced
                 ? html`<p class="note sync-hint">${t('Verify your devices to share history and settings between them.')}</p>`

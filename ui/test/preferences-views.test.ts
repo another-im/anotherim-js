@@ -1724,7 +1724,7 @@ describe('Data and storage', () => {
         // The received files' switch depends on the database's: a step in.
         expect(root.querySelector('.database .attachments-encryption')!.closest('.child')).toBeTruthy();
         expect(rows('database').slice(-2)).toEqual(['Encrypt files before sending', 'Send file metadata in the clear']);
-        expect([...root.querySelectorAll('.database .row.sublabel')].map((l) => l.textContent?.trim())).toEqual(['On this device', 'When sending']);
+        expect([...root.querySelectorAll('.database .sec.sublabel')].map((l) => l.textContent?.trim())).toEqual(['On this device', 'When sending']);
         await backend.stop();
     });
 

@@ -160,6 +160,7 @@ export class AimChatPicker extends LitElement {
         css`
             :host {
                 display: contents;
+                --empty-pad: 48px 24px;
             }
 
             .top {
