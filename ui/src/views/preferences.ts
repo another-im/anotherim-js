@@ -691,14 +691,27 @@ export class AimPreferences extends LitElement {
                 gap: 6px;
             }
 
-            /* About: this build, as copied for a bug report. */
-            .build-info {
+            /* About's version rows: the words open the details, the icon copies. */
+            .version-open {
+                flex: 1;
+                min-width: 0;
+                text-align: start;
+            }
+
+            /* One line each, cut short with an ellipsis. */
+            .version-row .sub {
+                overflow: hidden;
+                white-space: nowrap;
+                text-overflow: ellipsis;
+            }
+
+            .version-details {
                 margin: 0;
-                white-space: pre-wrap;
-                overflow-wrap: anywhere;
-                font-family: var(--font-mono);
-                font-size: var(--font-size-small);
+                padding: 0;
+                list-style: none;
                 color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
             }
 
             .license-text {
@@ -1263,24 +1276,27 @@ export class AimPreferences extends LitElement {
         }
         const open = (name: string, file: string) => () => void this.#openLicense(name, file);
         const list = this.licenses;
-        const about = this.#aboutText();
+        // The open source components: a page under About (the owner, 2026-12-14).
+        if (this.sub === 'components') {
+            return [
+                card({ title: t('Open source components'), cls: 'licenses-components', bare: true }, list === 'error'
+                    ? [noteRow(t('Could not load the list.'), { error: true })]
+                    : list === null
+                      ? [noteRow(t('Loading…'))]
+                      : [
+                            ...licenseGroups(list.components, list.texts).flatMap((g) => this.#licenseGroup(g, open)),
+                            actionRow({ title: t('All notices'), subtitle: t('The license and notice files of every component.'), cls: 'license-notices', onClick: open(t('All notices'), 'NOTICES.txt') }),
+                        ]),
+            ];
+        }
         return [
-            card({ title: t('About'), cls: 'about-build', bare: true }, [
-                blockRow(html`<pre class="build-info">${about}</pre>`),
-                actionRow({ title: t('Copy'), subtitle: t('For a bug report'), cls: 'copy-build', glyph: 'contentCopy', trailing: 'none', onClick: () => void this.store.ui.copy(about, t('Copied')) }),
-            ]),
+            // Version (the owner, 2026-12-14): the front, the back, everything; a tap opens the details, the icon copies.
+            card({ title: t('Version'), cls: 'about-build' }, [...this.#versionRow('app'), ...this.#versionRow('tacky'), ...this.#versionRow('all')]),
             card({ title: t('Licenses'), cls: 'licenses-own', desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.')} ${t('As a whole the app is under the GPL 3.0 or later. The components below each have their own license.')}` }, [
                 actionRow({ title: 'anotherim-js', subtitle: 'MPL-2.0', cls: 'license-app', onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
                 actionRow({ title: 'libtacky', subtitle: 'GPL-3.0-or-later', cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
+                actionRow({ title: t('Open source components'), cls: 'license-components', onClick: () => void this.#enter('components') }),
             ]),
-            card({ title: t('Included components'), cls: 'licenses-components' }, list === 'error'
-                ? [noteRow(t('Could not load the list.'), { error: true })]
-                : list === null
-                  ? [noteRow(t('Loading…'))]
-                  : [
-                        ...licenseGroups(list.components, list.texts).flatMap((g) => this.#licenseGroup(g, open)),
-                        actionRow({ title: t('All notices'), subtitle: t('The license and notice files of every component.'), cls: 'license-notices', onClick: open(t('All notices'), 'NOTICES.txt') }),
-                    ]),
         ];
     }
 
@@ -1331,6 +1347,50 @@ export class AimPreferences extends LitElement {
      * parts the build carries), one per line, and a click or Enter copies
      * the line with them.
      */
+    /** About's row for the app or libtacky: what it is and what it runs on; open, its details; its icon copies it. */
+    #versionRow(which: 'app' | 'tacky' | 'all'): unknown[] {
+        const foot = this.#build();
+        if (which === 'all') return this.#detailRow('all', t('Copy everything'), t('For a bug report'), this.#aboutText().split('\n'), this.#aboutText());
+        const details = which === 'app' ? foot.appDetails : foot.tackyDetails;
+        const commit = (details[0] ?? '').replace(/^commit /, '');
+        const rest = details.slice(1);
+        const title =
+            which === 'app'
+                ? `anotherim-js ${foot.appVersion} ${commit} (${foot.pkg})`
+                : `libtacky ${foot.tackyVersion} ${commit} (${foot.target.split(' ').at(-1)})`;
+        const media = rest.find((x) => x.startsWith('tacky-media'))?.replace(/^tacky-media \((.*)\)$/, '$1');
+        const runtime = rest.filter((x) => !__UI_LIBRARIES__.includes(x));
+        const subtitle =
+            which === 'app'
+                ? runtime.length
+                    ? t('running on {engine}', { engine: runtime.join(', ') })
+                    : ''
+                : media
+                  ? // tacky-media is libtacky's own part, of its version; the backend the one loaded (the owner, 2026-12-14).
+                    t('with media engine (tacky-media {version}) using {backend}', { version: foot.tackyVersion, backend: media })
+                  : '';
+        const more = which === 'app' ? [...rest, `built ${__BUILD_DATE__}`] : rest;
+        return this.#detailRow(which, title, subtitle, more, versionFootCopy(foot, which));
+    }
+
+    /** One version row: a tap opens its lines in place, its icon copies `copy`. */
+    #detailRow(which: string, title: string, subtitle: string, lines: readonly string[], copy: string): unknown[] {
+        const key = `version-${which}`;
+        const open = this.folds.has(key);
+        return [
+            html`<div class="row version-row ${which}-version-row">
+                <button type="button" class="text version-open" aria-expanded=${open ? 'true' : 'false'} @click=${() => this.#flip(key)}>
+                    <span class="title"><strong>${title}</strong></span>
+                    ${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}
+                </button>
+                <button type="button" class="tool version-copy ${which === 'all' ? 'copy-build' : ''}" title=${t('Copy')} @click=${() => void this.store.ui.copy(copy, t('Copied'))}>
+                    ${icon('contentCopy', 18)}<span class="sr-only">${t('Copy')}</span>
+                </button>
+            </div>`,
+            open ? blockRow(html`<ul class="version-details">${lines.map((x) => html`<li>${x}</li>`)}</ul>`, 'version-more') : nothing,
+        ];
+    }
+
     /** This build, as About shows and copies it: both version lines and their details, the build date. */
     #aboutText(): string {
         const foot = this.#build();
@@ -2584,6 +2644,7 @@ export class AimPreferences extends LitElement {
         }
         if (open.id === 'storage' && this.sub === 'trusted') return { title: t('Always download from'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'licenses' && this.licenseText) return { title: this.licenseText.name, back: () => void this.#leave(() => (this.licenseText = null)) };
+        if (open.id === 'licenses' && this.sub === 'components') return { title: t('Open source components'), back: () => void this.#leave(() => (this.sub = '')) };
         return null;
     }
 
@@ -2595,7 +2656,9 @@ export class AimPreferences extends LitElement {
     #crumb(open: Section) {
         const under = this.#under(open);
         if (!under) return nothing;
-        return html`<button type="button" class="crumb" @click=${under.back}>${icon('arrowBack', 18)}<span>${open.title}</span></button>`;
+        // A licence's text opened from the components' page leads back there, by its name.
+        const above = open.id === 'licenses' && this.licenseText && this.sub === 'components' ? t('Open source components') : open.title;
+        return html`<button type="button" class="crumb" @click=${under.back}>${icon('arrowBack', 18)}<span>${above}</span></button>`;
     }
 
     /** A card that folds: its heading is the row that opens it. Open while a search runs, so its rows are found. */

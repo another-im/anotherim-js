@@ -15864,6 +15864,23 @@ SCREENS += [
     for theme in ('night', 'day')
 ]
 
+# Visual effects (state/depth.ts): its switch on Appearance and chats flips the
+# root attribute and --fx, and the bubbles lose their shadow; on again, back.
+FX_SW = f"{PREFS}.querySelector('.card.appearance .switch.depth')"
+FX_SHADOW = "(() => { const r = [...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row')].map((m) => m.shadowRoot.querySelector('.bubble')).filter(Boolean)[0]; return getComputedStyle(r).boxShadow; })()"
+SCREENS += [
+    (f'visual effects switch {theme}', 1440, 900, [
+        OPEN_PAVEL, '',
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })", '', '',
+        ('on by default: no attribute, --fx 1, the bubbles shadowed', f"{FX_SW}.getAttribute('aria-checked') === 'true' && !document.documentElement.hasAttribute('data-depth') && getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '1' && {FX_SHADOW} !== 'none'"),
+        f"{FX_SW}.click()", '',
+        ('off: data-depth="off", --fx 0, the bubbles flat', f"{FX_SW}.getAttribute('aria-checked') === 'false' && document.documentElement.dataset.depth === 'off' && getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '0' && (({FX_SHADOW}).match(/rgba?\\([^)]*\\)/g) ?? []).every((c) => {{ const p = c.slice(c.indexOf('(') + 1, -1).split(','); return p.length === 4 && parseFloat(p[3]) === 0; }}) && localStorage.getItem('anotherim.depth') === '0'"),
+        f"{FX_SW}.click()", '',
+        ('on again: back as it was', f"!document.documentElement.hasAttribute('data-depth') && getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '1' && {FX_SHADOW} !== 'none'"),
+    ], '', None, theme)
+    for theme in ('night', 'day')
+]
+
 # The UI primitives (docs/ui-primitives.md): every dialog and right-hand
 # panel built on them, in Night and Day, on a desk and on a phone -- the
 # pictures the owner compares with the design (round notes dialogs-1214).
