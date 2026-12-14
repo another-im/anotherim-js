@@ -488,7 +488,7 @@ export type ChatEntry = {
     marked_unread?: boolean;
     /** Since 1.2.0. On a Megolm chat (a 1:1 or a room on a Matrix gateway, or since 1.3.0 a chat between XMPP accounts in Megolm, https://ns.another.im/megolm/0): whether it is encrypted and its trust in a word; absent on any other row. */
     matrix?: MatrixChatEntry;
-    /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`). */
+    /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`) and, for a bot, its web apps (`mtproto webapp_list`). Since 1.4.0-rc2 what the gateway carries alone: the installation setting `mtproto_enabled` at 0 refuses secret chats but no longer clears this word, so the web apps stay. */
     mtproto_capable?: boolean;
     /** Since 1.1.3. A kind `mtproto` row: the resource of the device that owns the chat (this one). */
     mtproto_owner?: string;
@@ -15626,7 +15626,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'apply_trust_uri', args);
     }
 
-    /** Whether automatic trust management is on for the account: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages, where a device the user authenticates by hand has the decision sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to the trust store. Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0 (0 unless set_auto_trust turned it on). Keys are OMEMO 2's: a device known under OMEMO 0.3 alone takes no part, by design (a 0.3 message carries no SCE envelope). A trust message from a device the user has not authenticated is kept and acted on once it is; one from a contact's device counts for that contact's own keys alone; one naming a key no device holds yet is applied when that device first comes. Since 1.3.0 a trust message the archive kept is read by the catch-up with the same rules, each stanza once. Since 1.3.0 urn:xmpp:tm:1 and urn:xmpp:atm:1 are advertised in the account's disco#info (its caps ver) while it is on. Until 2026-10-07 the module `autotrust`'s `enabled`. */
+    /** Whether automatic trust management is on for the account: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages, where a device the user authenticates by hand has the decision sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to the trust store. Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0; on by default since 1.4.0-rc2: 1 unless set_auto_trust turned it off (an account that never set it, a new one or one from before, is on; one the user turned off stays off; until 1.4.0-rc2 it was 0 unless set_auto_trust turned it on). Keys are OMEMO 2's: a device known under OMEMO 0.3 alone takes no part, by design (a 0.3 message carries no SCE envelope). A trust message from a device the user has not authenticated is kept and acted on once it is; one from a contact's device counts for that contact's own keys alone; one naming a key no device holds yet is applied when that device first comes. Since 1.3.0 a trust message the archive kept is read by the catch-up with the same rules, each stanza once. Since 1.3.0 urn:xmpp:tm:1 and urn:xmpp:atm:1 are advertised in the account's disco#info (its caps ver) while it is on. Since 1.4.0-rc2 a refusal of one of the account's own devices also goes to each contact with a device the user authenticated (XEP-0450 §4.3.1), as the authentication of one does. Until 2026-10-07 the module `autotrust`'s `enabled`. */
     auto_trust<T = boolean>(args: OmemoAutoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'auto_trust', args);
     }
@@ -15706,7 +15706,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'room_status', args);
     }
 
-    /** Turn automatic trust management (see auto_trust) on or off for the account (kept in its store). Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0; turning it on acts on the trust messages kept from devices authenticated meanwhile. Until 2026-10-07 the module `autotrust`'s `set_enabled`. */
+    /** Turn automatic trust management (see auto_trust) on or off for the account (kept in its store). Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0; turning it on acts on the trust messages kept from devices authenticated meanwhile. Since 1.4.0-rc2 the account is on until this turns it off, and an off is kept. Until 2026-10-07 the module `autotrust`'s `set_enabled`. */
     set_auto_trust<T = string>(args: OmemoSetAutoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_auto_trust', args);
     }
