@@ -19,9 +19,32 @@ export function bareJid(text: string): string {
     return normJid(cut < 0 ? raw : raw.slice(0, cut));
 }
 
-/** Enough to enable an OK button on: a localpart, an @ and a domain. */
+/** Enough to enable an OK button on: a localpart, an @ and a domain. A room's address, which always has a localpart. */
 export function plausibleJid(jid: string): boolean {
     return /^[^@\s]+@[^@\s]+$/.test(jid);
+}
+
+/** One DNS label: letters (any script), digits and inner hyphens. */
+const LABEL = /^(?!-)[\p{L}\p{N}-]{1,63}(?<!-)$/u;
+
+/**
+ * A domain-only JID (RFC 7622 allows the domainpart alone): a component,
+ * a bot or a gateway such as `bot.example.org`. A name with at least one
+ * dot whose last label is not all digits, `localhost`, or an IP literal;
+ * a word without a dot is a name to search for, not an address.
+ */
+export function plausibleDomain(jid: string): boolean {
+    if (jid === 'localhost') return true;
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(jid)) return jid.split('.').every((n) => Number(n) <= 255);
+    if (/^\[[0-9a-f:.]+\]$/i.test(jid)) return jid.includes(':');
+    if (jid.length > 253 || !jid.includes('.')) return false;
+    const labels = jid.split('.');
+    return labels.every((l) => LABEL.test(l)) && !/^\d+$/.test(labels[labels.length - 1]!);
+}
+
+/** A person, bot or service to chat with: `name@domain` or a bare domain (plausibleDomain). */
+export function plausiblePeer(jid: string): boolean {
+    return plausibleJid(jid) || plausibleDomain(jid);
 }
 
 /**

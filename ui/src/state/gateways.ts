@@ -2,7 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { roomOf, type DiscoIdentity, type GatewayResolution } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
-import { bareJid, plausibleJid } from '../views/jid.js';
+import { bareJid, plausibleDomain, plausiblePeer } from '../views/jid.js';
 import { reason } from './reason.js';
 import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
@@ -623,7 +623,7 @@ function xmppPath(text: string): string {
 /** A bare JID needs nobody's help: resolved here, as tacky would resolve it. */
 export function localResolution(address: string): GatewayResolution | null {
     const jid = bareJid(xmppPath(address));
-    if (!jid || !plausibleJid(jid) || /^[@#!+]/.test(jid) || /^[\d\s().-]+$/.test(address)) return null;
+    if (!jid || !plausiblePeer(jid) || /^[@#!+]/.test(jid) || (/^[\d\s().-]+$/.test(address) && !plausibleDomain(jid))) return null;
     return { kind: 'xmpp', jid, gateway: '', label: jid, ok: true, error: '' };
 }
 
