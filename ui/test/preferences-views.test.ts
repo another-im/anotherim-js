@@ -540,8 +540,8 @@ describe('the preferences sheet', () => {
         // Every card of Advanced settings is folded. No certificates card in
         // a browser tab, whose requests the browser checks alone.
         await go(el, 'expert');
-        expect(labels()).toEqual(['Tools', 'Encryption in other networks', 'Log', 'Custom CSS']);
-        expect([...root.querySelectorAll<HTMLElement>('.card.fold .fold-head')].map((h) => h.dataset.fold)).toEqual(['tools', 'e2e', 'log', 'css']);
+        expect(labels()).toEqual(['Tools', 'Encryption in other networks', 'Experimental features', 'Log', 'Custom CSS']);
+        expect([...root.querySelectorAll<HTMLElement>('.card.fold .fold-head')].map((h) => h.dataset.fold)).toEqual(['tools', 'e2e', 'exp', 'log', 'css']);
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
         await backend.stop();
@@ -1649,7 +1649,7 @@ describe('Data and storage', () => {
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced settings');
         // The version lines are the categories' foot since 2026-11-22. Every card a fold; no certificates accepted, no card for them.
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Tools', 'Encryption in other networks', 'Log', 'Custom CSS']);
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Tools', 'Encryption in other networks', 'Experimental features', 'Log', 'Custom CSS']);
         expect([...root.querySelectorAll('.settings > .card')].every((c) => c.matches('.fold'))).toBe(true);
         expect(rows('logs')).toEqual([]);
         expect(rows('experimental')).toEqual([]);

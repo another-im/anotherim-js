@@ -58,6 +58,7 @@ import { dialogModeSetting } from '../state/dialogs.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
+import { type RawEntry, filterRaw, loadRaw, rawEntries, setRaw } from '../state/raw-settings.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, type Theme } from '../state/theme.js';
 import { workspaceAppearance } from '../state/workspace-appearance.js';
@@ -112,7 +113,7 @@ import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, TrustedSender } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, chevron, childRow, choiceRow, groupKeys, infoRow, labelRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, blockRow, card, chevron, childRow, choiceRow, fieldRow, groupKeys, infoRow, labelRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { licenseGroups, loadLicenses, loadLicenseText, type LicenseGroup, type Licenses } from '../state/licenses.js';
 import { icon, type IconName } from './icon.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
@@ -774,6 +775,10 @@ export class AimPreferences extends LitElement {
     @state() private query = '';
     /** The search field is out: a press on the glass beside the title (the user, 2026-11-30: not drawn by default). */
     @state() private searching = false;
+    /** The raw settings editor's warning was passed (until Settings closes), its own search, and the row whose last value was refused. */
+    @state() private rawOk = false;
+    @state() private rawQuery = '';
+    @state() private rawBad = '';
 
     /**
      * On a phone the list of pages pulled down at its top brings the search
@@ -1126,10 +1131,14 @@ export class AimPreferences extends LitElement {
                 icon: 'terminal',
                 keywords: t('Expert settings'),
                 cards: () => {
+                    if (this.sub === 'raw' && !searching) return this.#rawPage();
                     const exp = this.#experimentalRows(p);
                     return [
                         this.#fold('tools', t('Tools'), 'wrench', 'adv-tools', this.#toolRows(), ''),
                         this.#fold('e2e', t('Encryption in other networks'), 'lock', 'experimental', [exp[0], exp[1]]),
+                        this.#fold('exp', t('Experimental features'), 'tune', 'exp-features', [
+                            actionRow({ title: t('Raw settings editor'), cls: 'raw-open', onClick: () => void this.#enter('raw') }),
+                        ]),
                         this.#fold('log', t('Log'), 'list', 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
                         this.#fold('certs', t('Certificates'), 'shieldCheck', 'app-certificates', this.#certRows()),
                         this.#fold('css', t('Custom CSS'), 'code', 'custom-css', this.#customCssRows()),
@@ -1624,7 +1633,8 @@ export class AimPreferences extends LitElement {
                 choiceRow({
                     title: t('Interface scale'),
                     name: 'scale',
-                    options: SCALE_OPTIONS,
+                    // A scale off the steps (the raw editor's 82) is shown as one more choice.
+                    options: SCALES.includes(currentScale() as (typeof SCALES)[number]) ? SCALE_OPTIONS : [...SCALE_OPTIONS, { label: `${currentScale()}%`, value: currentScale() }],
                     value: currentScale(),
                     onPick: (v) => chooseScale(v),
                 }),
@@ -2087,6 +2097,101 @@ export class AimPreferences extends LitElement {
             cls: 'trusted-open',
             onClick: () => void this.#enter('trusted'),
         });
+    }
+
+    /**
+     * Advanced settings' raw settings editor (state/raw-settings.ts): a
+     * warning with Continue first, then every key the app knows, searchable,
+     * each edited by its type through its regular setter, with its default,
+     * a Modified mark and Reset.
+     */
+    #rawPage(): unknown[] {
+        if (!this.rawOk) {
+            return [
+                card({ title: t('Raw settings editor'), cls: 'raw-warn', bare: true }, [
+                    noteRow(t('Changing these can break the app.'), { error: true }),
+                    actionRow({
+                        title: t('Continue'),
+                        cls: 'raw-continue',
+                        trailing: 'none',
+                        onClick: () => {
+                            this.rawOk = true;
+                            void loadRaw(this.store).then(() => this.requestUpdate());
+                        },
+                    }),
+                ]),
+            ];
+        }
+        const rows = filterRaw(rawEntries(this.store), this.rawQuery);
+        return [
+            card({ title: t('Raw settings editor'), cls: 'raw-settings', bare: true }, [
+                blockRow(
+                    html`<input
+                        type="search"
+                        class="raw-search"
+                        aria-label=${t('Search')}
+                        placeholder=${t('Search')}
+                        autocapitalize="off"
+                        spellcheck="false"
+                        .value=${this.rawQuery}
+                        @input=${(e: Event) => (this.rawQuery = (e.target as HTMLInputElement).value)}
+                    />`,
+                ),
+                ...rows.map((e) => this.#rawRow(e)),
+                rows.length ? nothing : noteRow(t('Nothing found'), { cls: 'raw-none' }),
+            ]),
+        ];
+    }
+
+    #rawSet(e: RawEntry, value: string | null): void {
+        this.rawBad = setRaw(this.store, e, value) ? '' : e.id;
+        this.requestUpdate();
+    }
+
+    #rawRow(e: RawEntry) {
+        const title = e.acc ? `${e.key} · ${shortJid(e.acc)}` : e.key;
+        const meta = html`${t('Default: {value}', { value: e.def || '""' })}${e.modified
+            ? html` · ${t('Modified')}
+                  <button
+                      type="button"
+                      class="btn btn--quiet raw-reset"
+                      @click=${(ev: Event) => {
+                          ev.preventDefault();
+                          this.#rawSet(e, null);
+                      }}
+                  >
+                      ${t('Reset')}
+                  </button>`
+            : nothing}`;
+        const bad = this.rawBad === e.id;
+        const bounds = e.min !== undefined && e.max !== undefined ? `${e.min}–${e.max}` : '';
+        const row =
+            e.type === 'bool'
+                ? toggleRow({ title, subtitle: meta, checked: e.value === '1', onChange: (on) => this.#rawSet(e, on ? '1' : '0') })
+                : e.type === 'enum'
+                  ? choiceRow({
+                        title,
+                        subtitle: meta,
+                        name: e.id,
+                        control: 'select',
+                        options: (e.options ?? []).map((v) => ({ label: v, value: v })),
+                        value: e.value,
+                        onPick: (v) => this.#rawSet(e, v),
+                    })
+                  : fieldRow({
+                        label: title,
+                        hint: bad ? t('Not allowed: {bounds}', { bounds: bounds || e.type }) : meta,
+                        control: html`<input
+                            type=${e.type === 'number' ? 'number' : 'text'}
+                            min=${e.min ?? nothing}
+                            max=${e.max ?? nothing}
+                            aria-label=${title}
+                            aria-invalid=${bad ? 'true' : 'false'}
+                            .value=${e.value}
+                            @change=${(ev: Event) => this.#rawSet(e, (ev.target as HTMLInputElement).value)}
+                        />`,
+                    });
+        return html`<div class="raw-row" data-key=${e.id} ?data-modified=${e.modified}>${row}</div>`;
     }
 
     /** The page of the people on the list: what it does in one line, then a row each. */
@@ -2601,6 +2706,7 @@ export class AimPreferences extends LitElement {
             return { title: ownPresence(this.store).name(acc) || shortJid(acc), back: () => void this.#leave(() => (this.sub = '')) };
         }
         if (open.id === 'storage' && this.sub === 'trusted') return { title: t('Always download from'), back: () => void this.#leave(() => (this.sub = '')) };
+        if (open.id === 'expert' && this.sub === 'raw') return { title: t('Raw settings editor'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'privacy' && this.sub === 'peracc') return { title: t('Per-account settings'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'licenses' && this.licenseText) return { title: this.licenseText.name, back: () => void this.#leave(() => (this.licenseText = null)) };
         return null;

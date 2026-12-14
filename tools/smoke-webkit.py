@@ -6178,9 +6178,31 @@ for _theme in ('night', 'day'):
         _phone = ' phone' if _w < 500 else ''
         SCREENS.append((f'settings expert page{_phone} {_theme}', _w, _h, [
             "anotherim.store.ui.open('preferences', { section: 'expert' })",
-            ('the page is Advanced settings: Tools, Encryption in other networks, Log, Custom CSS, each a fold, no version card', f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading')) === 'Advanced settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Tools,Encryption in other networks,Log,Custom CSS' && [...{PREFS}.querySelectorAll('.card')].every((c) => c.classList.contains('fold')) && !{PREFS}.querySelector('.version-info, .copy-version')"),
+            ('the page is Advanced settings: Tools, Encryption in other networks, Experimental features, Log, Custom CSS, each a fold, no version card', f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading')) === 'Advanced settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Tools,Encryption in other networks,Experimental features,Log,Custom CSS' && [...{PREFS}.querySelectorAll('.card')].every((c) => c.classList.contains('fold')) && !{PREFS}.querySelector('.version-info, .copy-version')"),
             f"{PREFS}.querySelector('button.fold-head[data-fold=\"log\"]').click()",
             ('the log level, with no log file in a browser', f"!!{PREFS}.querySelector('.card.logs select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),
+            ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
+        ], '&tray', None, _theme))
+
+# Advanced settings, Experimental features: the raw settings editor
+# (state/raw-settings.ts). A warning with Continue first, then every key,
+# searchable; the scale typed as 82 (off Appearance's steps) zooms the page
+# by 0.82 and the row says Modified, with Reset.
+RAW_ROW = lambda key: f"{PREFS}.querySelector('.raw-row[data-key=\"{key}\"]')"
+for _theme in ('night', 'day'):
+    for _w, _h in ((1440, 960), (360, 760)):
+        _phone = ' phone' if _w < 500 else ''
+        SCREENS.append((f'settings raw editor{_phone} {_theme}', _w, _h, [
+            "anotherim.store.ui.open('preferences', { section: 'expert' })",
+            f"{PREFS}.querySelector('button.fold-head[data-fold=\"exp\"]').click()",
+            f"{PREFS}.querySelector('button.raw-open').click()",
+            ('the warning first, with Continue', f"{PREFS}.querySelector('.raw-warn .note')?.textContent.trim() === 'Changing these can break the app.' && !!{PREFS}.querySelector('button.raw-continue') && !{PREFS}.querySelector('.raw-row')"),
+            f"{PREFS}.querySelector('button.raw-continue').click()",
+            ('every key listed, none of the denylist', f"{PREFS}.querySelectorAll('.raw-row').length > 40 && !!{RAW_ROW('use_threads')} && !{RAW_ROW('store_plain')} && !{RAW_ROW('preserve_history')}"),
+            f"(() => {{ const i = {RAW_ROW('scale')}.querySelector('input'); i.value = '82'; i.dispatchEvent(new Event('change')); }})()",
+            ('the scale at 82: the page zoomed by 0.82, the row Modified with Reset', f"getComputedStyle(document.documentElement).zoom == 0.82 && localStorage.getItem('anotherim.scale') === '82' && {RAW_ROW('scale')}.hasAttribute('data-modified') && !!{RAW_ROW('scale')}.querySelector('button.raw-reset')"),
+            f"(() => {{ const i = {PREFS}.querySelector('input.raw-search'); i.value = 'sca'; i.dispatchEvent(new Event('input')); }})()",
+            ('the search keeps the scale alone', f"[...{PREFS}.querySelectorAll('.raw-row')].map((r) => r.dataset.key).join() === 'scale'"),
             ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&tray', None, _theme))
 

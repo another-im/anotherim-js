@@ -21,6 +21,10 @@
  *
  * The smallest step used to be 75; a 75 still in storage reads as 85 and
  * is written back so.
+ *
+ * Settings' raw editor (state/raw-settings.ts) may write any whole per cent
+ * from SCALE_MIN to SCALE_MAX (82, say) besides the steps, 75 excepted,
+ * and every place the scale is applied takes it as it is: a zoom of 0.82.
  */
 
 import { androidShell } from './android-shell.js';
@@ -29,7 +33,11 @@ import { localGet, localSet } from './local.js';
 
 /** The steps, in per cent. */
 export const SCALES = [85, 100, 125, 150] as const;
-export type Scale = (typeof SCALES)[number];
+/** A whole per cent from SCALE_MIN to SCALE_MAX; the steps are what Appearance offers. */
+export type Scale = number;
+/** The hard bounds of any scale, in per cent. */
+export const SCALE_MIN = 50;
+export const SCALE_MAX = 200;
 
 /** The default on the Android app; everywhere else it is `DEFAULT_SCALE`. */
 export const ANDROID_DEFAULT_SCALE: Scale = 125;
@@ -51,12 +59,12 @@ let loaded = false;
 /** The step a stored 75 (an older smallest step) now means. */
 const RETIRED: Readonly<Record<number, Scale>> = { 75: 85 };
 
-/** The scale a stored value means, or nothing for one that is not a step. */
+/** The scale a stored value means, or nothing for one that is no whole per cent within the bounds. */
 export function scaleNamed(v: string | null): Scale | null {
-    if (!v) return null;
+    if (!v || !/^\d+$/.test(v)) return null;
     const n = Number(v);
     if (RETIRED[n]) return RETIRED[n];
-    return (SCALES as readonly number[]).includes(n) ? (n as Scale) : null;
+    return n >= SCALE_MIN && n <= SCALE_MAX ? n : null;
 }
 
 function load(): void {
@@ -86,10 +94,10 @@ export function applyScale(): void {
     changes.emit();
 }
 
-/** A step out of `SCALES`; this platform's default clears the key rather than writing it, any other step is written. */
+/** A scale `scaleNamed` takes; this platform's default clears the key rather than writing it, any other is written. */
 export function chooseScale(s: Scale): void {
     load();
-    if (!SCALES.includes(s)) return;
+    if (scaleNamed(String(s)) !== s) return;
     const def = defaultScale();
     if (s === chosen || (chosen === null && s === def)) return;
     chosen = s === def ? null : s;
