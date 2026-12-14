@@ -662,7 +662,7 @@ export type PresenceTone = '' | 'good' | 'free' | 'recent' | 'busy' | 'xa' | 'ba
 /**
  * The presence dot's tone for a show (CHATLIST.md §4), each of the five its
  * own: green online, lighter green free to chat, amber away, orange
- * and hollow extended away -- also a contact not seen for over a day
+ * extended away -- also a contact not seen for over a day
  * (state/idle.ts seenShow) -- red do not disturb, none offline.
  */
 export function presenceTone(show: string | undefined): PresenceTone {
@@ -682,6 +682,34 @@ export function presenceTone(show: string | undefined): PresenceTone {
             return 'bad';
         default:
             return '';
+    }
+}
+
+/**
+ * A dot's tone for a words' tone (presenceTone's): the same, but online
+ * is one green wherever it comes from -- the "recent" tone stays the
+ * status line's words', never a dot's. Every dot -- the chat list's, the
+ * chat header's, the contact page's, a member's -- reads its colour here.
+ */
+export function dotTone(tone: PresenceTone): PresenceTone {
+    return tone === 'recent' ? 'good' : tone;
+}
+
+/** A presence dot's colour for a tone, as the `.dot--<tone>` classes draw it (views/chat-row-styles.ts), for a dot drawn by a style of its own. */
+export function toneColour(tone: string): string {
+    switch (dotTone(tone as PresenceTone)) {
+        case 'good':
+            return 'var(--positive)';
+        case 'free':
+            return 'var(--presence-chat)';
+        case 'busy':
+            return 'var(--warning)';
+        case 'xa':
+            return 'var(--presence-xa)';
+        case 'bad':
+            return 'var(--negative)';
+        default:
+            return 'var(--text-dim)';
     }
 }
 

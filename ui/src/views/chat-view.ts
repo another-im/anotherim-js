@@ -63,7 +63,7 @@ import { accentTokens } from '../state/accent.js';
 import { currentTheme } from '../state/theme.js';
 import { TILE, patternTile, tileNow, tileScale } from '../state/wallpaper-tile.js';
 import { peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
-import { chatActions, joinFailure, roomGate, roomOf } from '../state/chat-actions.js';
+import { chatActions, dotTone, joinFailure, roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
@@ -6727,7 +6727,7 @@ export class AimChatView extends LitElement {
 
 /** The presence dot for a person's line, where the line has one (personLine's `dot`). */
 function presenceDot(line: PersonLine) {
-    return line.dot ? html`<span class="dot dot--${line.tone || 'off'} ${line.stale ? 'dot--stale' : ''}" aria-hidden="true"></span>` : nothing;
+    return line.dot ? html`<span class="dot dot--${dotTone(line.tone) || 'off'} ${line.stale ? 'dot--stale' : ''}" aria-hidden="true"></span>` : nothing;
 }
 
 /**

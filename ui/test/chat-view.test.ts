@@ -2675,9 +2675,9 @@ describe('<aim-chat-view> presence dot on the name line', () => {
         expect(dot).not.toBeNull();
         expect(dot!.previousElementSibling?.classList.contains('name')).toBe(true);
         const line = header.querySelector('.subject.presence')!;
-        // The dot keeps the tone the line is coloured by.
+        // The dot keeps the tone the line is coloured by, online one green (chat-actions.ts dotTone).
         const tone = [...line.classList].find((c) => c.startsWith('presence--'))!.slice('presence--'.length);
-        expect(dot!.classList.contains(`dot--${tone}`)).toBe(true);
+        expect(dot!.classList.contains(`dot--${tone === 'recent' ? 'good' : tone}`)).toBe(true);
         expect(line.querySelector('.dot')).toBeNull();
         expect(line.textContent!.trim()).toBe('On the bus');
         expect(store.state.openChat).toBe(PAVEL);

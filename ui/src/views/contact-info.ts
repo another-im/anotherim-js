@@ -10,7 +10,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Occupant, roomOf } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
-import { presenceTone } from '../state/chat-actions.js';
+import { presenceTone, toneColour } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayCardText, gatewayChats, gatewayLine, matrixExplanation, matrixLine } from '../state/gateway-chat.js';
 import { matrixChats } from '../state/matrix.js';
@@ -51,7 +51,7 @@ import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
 import { birthday, shortJid } from './format.js';
 import { link, linkify, linkStyles } from './linkify.js';
-import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
+import { affiliationLabel, roleLabel, showLabel } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { profileHeadStyles } from './profile-head.js';
@@ -69,17 +69,6 @@ import { shownJid } from '../protocol/jid.js';
 
 /** One resource of theirs, as the "Devices" list draws it (views/device-rows.ts). */
 export type OnlineDevice = DeviceRow;
-
-/** The presence dot's colour for a tone (presenceTone's), as the chat list's dots have them. */
-const TONE_COLOUR: Record<string, string> = {
-    good: 'var(--positive)',
-    free: 'var(--presence-chat)',
-    xa: 'var(--presence-xa)',
-    recent: 'var(--presence-recent, var(--positive))',
-    busy: 'var(--warning)',
-    bad: 'var(--negative)',
-    '': 'var(--text-dim)',
-};
 
 /** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
 export function sharingNote(subscription = '', ask = ''): string {
@@ -941,7 +930,7 @@ export class AimContactInfo extends LitElement {
         // A contact's show as their dot in the members reads it (state/presence-dot.ts).
         const show = o ? occupantShow(this.store, this.acc, self ? '' : bareJid(real), o.show) : '';
         const line = o
-            ? { text: o.status ? `${showLabel(show)} · ${statusText(o.status)}` : showLabel(show), dot: showTone(show) }
+            ? { text: o.status ? `${showLabel(show)} · ${statusText(o.status)}` : showLabel(show), dot: toneColour(presenceTone(show || 'available')) }
             : { text: t('Not in the room now.') };
         const chips = o
             ? html`<div class="chips">
@@ -1035,7 +1024,7 @@ export class AimContactInfo extends LitElement {
         // contact (the chat header's rule); none on a gateway's last
         // seen, and none with Settings' "Status dots" off.
         const dot = showStatusDots(this.store) && (line.dot || (entry?.source === 'roster' && !gone));
-        return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
+        return { text: line.text, tone: line.tone, ...(dot ? { dot: toneColour(line.tone) } : {}) };
     }
 
     /** The page's style from a person's profile style: '' for none. */

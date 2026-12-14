@@ -194,7 +194,7 @@ describe('the chat header', () => {
         expect(h.dot).toBe('dot--busy');
         expect(h.tone).toBe('presence--busy');
         const r = await header(REED, { show: 'available', resources: [resource({ resource: 'phone' })] });
-        expect([r.text, r.dot, r.tone]).toEqual(['Last seen recently', 'dot--recent', 'presence--recent']);
+        expect([r.text, r.dot, r.tone]).toEqual(['Last seen recently', 'dot--good', 'presence--recent']);
     });
 
     it('3. neither: Online, Busy or Not available, the dot on the name line in its tone, grey offline', async () => {
@@ -370,14 +370,14 @@ describe('the contact page', () => {
         const p = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both', presence: 'available', status: BLOCKED }));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();
-        expect(p.line()).toEqual({ text: `${BLOCKED}`, dot: 'var(--presence-recent, var(--positive))', tone: 'tone-recent' });
+        expect(p.line()).toEqual({ text: `${BLOCKED}`, dot: 'var(--positive)', tone: 'tone-recent' });
     });
 
     it('2. no status: the last seen, the dot after the name in its tone', async () => {
         const p = await contactPage(chatRow({ jid: REED, source: 'roster', subscription: 'both', presence: 'available' }));
         p.transport.answer('presence', 'resources', {});
         await p.redraw();
-        expect(p.line()).toEqual({ text: 'Last seen recently', dot: 'var(--presence-recent, var(--positive))', tone: 'tone-recent' });
+        expect(p.line()).toEqual({ text: 'Last seen recently', dot: 'var(--positive)', tone: 'tone-recent' });
     });
 
     it('3. neither: the state alone, the dot after the name, grey offline', async () => {

@@ -357,7 +357,7 @@ html[data-theme="day"] {
     --presence-recent: color-mix(in srgb, var(--positive) 50%, var(--warning));
     /* The five shows, each its own dot, as Conversations draws
        them: online green, free to chat a lighter green, away amber
-       (--warning), extended away orange and hollow, do not disturb red. */
+       (--warning), extended away orange, do not disturb red. */
     --presence-chat: color-mix(in srgb, var(--positive) 60%, #ffffff);
     /* The primitives' shades (views/primitives.ts), drawn from the palette
        rather than tokens of their own: a picked row's wash, a tile's hover,

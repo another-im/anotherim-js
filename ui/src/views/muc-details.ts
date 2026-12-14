@@ -179,22 +179,6 @@ export function showLabel(show = ''): string {
     }
 }
 
-/** The presence dot's colour for a show, as presenceTone's dots: amber away, orange extended away, red busy, lighter green free to chat, green otherwise. */
-export function showTone(show = ''): string {
-    switch (show) {
-        case 'away':
-            return 'var(--warning)';
-        case 'xa':
-            return 'var(--presence-xa)';
-        case 'dnd':
-            return 'var(--negative)';
-        case 'chat':
-            return 'var(--presence-chat)';
-        default:
-            return 'var(--positive)';
-    }
-}
-
 /**
  * One room, in two pages: `MucDetailsPage.qml` split as Telegram splits it,
  * the members behind the header's People button.
