@@ -4,7 +4,7 @@ import type { ChatEntry, RosterItem } from '../src/protocol/model.js';
 import { normJid, sameJid, shownJid, unescapeNode } from '../src/protocol/jid.js';
 import { parseXmppUri } from '../src/protocol/xmpp-uri.js';
 import { bareJid, plausibleJid } from '../src/views/jid.js';
-import { initial } from '../src/views/format.js';
+import { initial, initials } from '../src/views/format.js';
 import { matchesFilter } from '../src/state/chat-actions.js';
 import { applyPick, filterCandidates, mentionQuery, mentionTarget, uriJid } from '../src/state/mentions.js';
 import { notice, noticeKey } from '../src/push/notice.js';
@@ -133,18 +133,56 @@ describe('mentions (state/mentions.ts)', () => {
 });
 
 describe('the avatar initial (views/format.ts)', () => {
-    it('is the first letter of a Cyrillic, CJK or emoji name and of markup', () => {
-        expect(['иван', '李小龍', '😀 smile', '<b>x</b>', ''].map(initial)).toEqual(['И', '李', '😀', '<', '?']);
+    it('is the first letter of a Cyrillic or CJK name, past emoji and markup', () => {
+        expect(['иван', '李小龍', '😀 smile', '<b>x</b>', ''].map(initial)).toEqual(['И', '李', 'S', 'B', '?']);
     });
 
     // A name that begins with a zero-width space, a BOM or a bidi control
-    // draws an invisible "letter" on the avatar disc.
-    it.fails('skips leading zero-width and bidi control characters (BUG: the avatar shows an invisible initial)', () => {
+    // drew an invisible "letter" on the avatar disc; words skip them now.
+    it('skips leading zero-width and bidi control characters', () => {
         expect(['​Alice', '﻿Bob', '‫زید', '‎Carol'].map(initial)).toEqual(['A', 'B', 'ز', 'C']);
     });
+});
 
-    it('today takes the leading invisible character as the initial (the it.fails case above is what should hold)', () => {
-        expect(['​Alice', '﻿Bob', '‫زید'].map(initial)).toEqual(['​', '﻿', '‫']);
+describe("a letter avatar's initials (views/format.ts initials, the owner 2026-12-14)", () => {
+    const full = (name: string, room = false) => initials(name, { room }).full;
+
+    it("draws a person's two-word name as a person's initials, the first letter beside them for a small face", () => {
+        expect(initials('Ann Kask')).toEqual({ full: 'A.K.', one: 'A' });
+        expect(full('jonas berg')).toBe('J.B.');
+    });
+
+    it("draws a room's two-word name as both letters apart", () => {
+        expect(initials('Book club', { room: true })).toEqual({ full: 'B C', one: 'B' });
+        expect(full('another.im team', true)).toBe('A T');
+    });
+
+    it('draws one word, or three and more, as its first letter', () => {
+        expect(full('tlasol')).toBe('T');
+        expect(full('Climbing', true)).toBe('C');
+        expect(full('Ann Maria Kask')).toBe('A');
+        expect(full('RuChat: Чат русскоязычного XMPP', true)).toBe('R');
+    });
+
+    it('skips leading emoji and punctuation to the first real letter', () => {
+        expect(full('🔥 Ann Kask')).toBe('A.K.');
+        expect(full('<toxic>грибопиление ломает конфиги', true)).toBe('T');
+        expect(full('«Book» (club)', true)).toBe('B C');
+        expect(full("iPjerdol'naya", true)).toBe('I');
+        expect(full('😀🎉')).toBe('😀');
+    });
+
+    it('upper-cases Cyrillic as Unicode has it', () => {
+        expect(full('анна каск')).toBe('А.К.');
+        expect(full('книжный клуб', true)).toBe('К К');
+        expect(full('ёлка')).toBe('Ё');
+    });
+
+    it('keeps a Han, kana or Hangul name to its first character, as it is', () => {
+        expect(full('山田 太郎')).toBe('山');
+        expect(full('ルーナ')).toBe('ル');
+        expect(full('김 민준')).toBe('김');
+        expect(full('ß straße')).toBe('ß.S.');
     });
 });
 

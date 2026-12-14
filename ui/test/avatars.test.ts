@@ -121,6 +121,24 @@ describe('<aim-avatar>', () => {
         el.remove();
     });
 
+    it("draws a person's two words as \"A.K.\" and a room's as \"B C\", the first letter kept for a small face (the owner, 2026-12-14)", async () => {
+        const draw = async (name: string, room: boolean) => {
+            const el = document.createElement('aim-avatar') as AimAvatar;
+            el.jid = `${name.replace(/\s+/g, '').toLowerCase()}@x`;
+            el.name = name;
+            el.room = room;
+            document.body.appendChild(el);
+            await el.updateComplete;
+            const shape = el.shadowRoot!.querySelector<HTMLElement>('.shape')!;
+            const out = { cls: shape.className.split(/\s+/).filter(Boolean).sort().join(' '), full: shape.querySelector('.ini--full')?.textContent ?? '', one: shape.querySelector('.ini--one')?.textContent ?? shape.textContent!.trim() };
+            el.remove();
+            return out;
+        };
+        expect(await draw('Ann Kask', false)).toEqual({ cls: 'shape shape--letters shape--two', full: 'A.K.', one: 'A' });
+        expect(await draw('Book club', true)).toEqual({ cls: 'shape shape--letters shape--two', full: 'B C', one: 'B' });
+        expect(await draw('tlasol', false)).toEqual({ cls: 'shape shape--letters', full: '', one: 'T' });
+    });
+
     it('repaints only the avatars of the JIDs a change names, and all of them for a change that names none', async () => {
         const listeners = new Set<(changed?: (acc: string, jid: string) => boolean) => void>();
         useAvatars({ src: () => '', subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)) });

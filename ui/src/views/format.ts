@@ -200,7 +200,47 @@ export function shortJid(jid: string): string {
 
 /** The first letter an avatar falls back to. */
 export function initial(name: string): string {
-    return [...(name || '?')][0]?.toUpperCase() ?? '?';
+    return initials(name).one;
+}
+
+/*
+ * A word of a name: a run of letters and digits (their combining marks
+ * with them), an apostrophe, hyphen, dot or underscore inside it keeping
+ * it one ("O'Brien", "Jean-Luc", "another.im"). Emoji, markup and
+ * punctuation around the words are not words.
+ */
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’ʼ.\-_][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
+/* A script whose one character is a name's mark by itself: Han, kana, Hangul. */
+const IDEOGRAPHIC = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** The upper case of a word's first character, one character (ß stays one). */
+const lead = (word: string): string => {
+    const c = [...word][0] ?? '';
+    const up = c.toLocaleUpperCase();
+    return [...up].length === 1 ? up : c;
+};
+
+/**
+ * What a letter avatar draws (the owner, 2026-12-14): a person's name of
+ * exactly two words as a person's initials, "Ann Kask" -> "A.K."; a
+ * room's of two words both letters apart, "Book club" -> "B C"; anything
+ * else its first letter. Leading emoji and punctuation are skipped, the
+ * case is Unicode's, and a name in Han, kana or Hangul is its first
+ * character as it is. `one` is the single letter, for a face too small
+ * for two (24 px and under, avatar.ts).
+ */
+export function initials(name: string, opts: { room?: boolean } = {}): { full: string; one: string } {
+    const words = (name || '').match(WORD) ?? [];
+    if (!words.length) {
+        // No letter or digit at all: the first visible character, as before.
+        const c = [...(name || '').replace(/[\p{Cf}\p{Cc}\s]/gu, '')][0];
+        const one = c ? c.toLocaleUpperCase() : '?';
+        return { full: one, one };
+    }
+    const one = lead(words[0]!);
+    if (words.length !== 2 || words.some((w) => IDEOGRAPHIC.test(w))) return { full: one, one };
+    const two = lead(words[1]!);
+    return { full: opts.room ? `${one} ${two}` : `${one}.${two}.`, one };
 }
 
 /** `YYYYMMDD-HHMMSS` in local time, for a saved file's name. */

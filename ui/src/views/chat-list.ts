@@ -336,12 +336,13 @@ export class AimChatList extends LitElement {
             .me {
                 flex: 1;
                 min-width: 0;
-                /* The height the account row's 36px picture gave it: the list's header stays the chat header's. */
-                min-height: 40px;
+                /* The account's picture's height (listScale's header picture), no
+                   more: the desk's 40 px in the 53 px of the chat header's bar. */
+                min-height: var(--list-head-face);
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                padding: 2px 6px 2px 2px;
+                padding: 0 6px 0 2px;
                 border: 0;
                 border-radius: var(--radius-card);
                 background: transparent;
@@ -379,24 +380,25 @@ export class AimChatList extends LitElement {
 
             /* One account: our
                picture with its dot leads the title button; the dot the
-               one corner mark (corner-mark.ts) on a 36px picture. */
+               one corner mark (corner-mark.ts) on the list's header
+               picture (chat-row-styles.ts listScale: a step over a row's). */
             .me .pic {
-                --size: 36px;
+                --size: var(--list-head-face);
                 position: relative;
                 flex: 0 0 auto;
                 display: flex;
                 line-height: 0;
             }
 
-            /* A workspace's symbol on its colour, the rail's tile at 36px. */
+            /* A workspace's symbol on its colour, the rail's tile at the header picture's size. */
             .me .pic.glyph {
-                width: 36px;
-                height: 36px;
+                width: var(--list-head-face);
+                height: var(--list-head-face);
                 border-radius: 11px;
                 place-items: center;
                 display: grid;
                 line-height: 1;
-                font-size: 19px;
+                font-size: calc(var(--list-head-face) * 0.53);
                 font-family: var(--font-symbols);
                 font-variant-emoji: text;
                 color: var(--hue);
@@ -433,47 +435,26 @@ export class AimChatList extends LitElement {
                 .title .compose {
                     display: none;
                 }
-
-                .heading strong {
-                    font-size: 17.5px;
-                }
             }
 
-            /* One scale for the list, small steps between its levels (the
-               owner, 2026-12-14), all Fira Sans but the condensed account
-               name: on a phone the account name 17.5 px, a chat's name 16,
-               the tabs (group-bar.ts) and the preview 14.5, the time 12.5,
-               by a 52 px picture; on a desk 16, 14.5, 13.5 and 13, 11.5,
-               by the 40 px one. */
+            /* The list's one scale (chat-row-styles.ts listScale): a
+               chat's name, its preview and its time by the row's picture;
+               header > tabs = name > preview > time. */
             ul.chats > li:not(.compact) button.row .name {
-                font-size: 14.5px;
+                font-size: var(--list-name);
             }
 
             ul.chats > li:not(.compact) button.row .preview {
-                font-size: 13px;
+                font-size: var(--list-sub);
             }
 
             ul.chats > li:not(.compact) button.row .when {
-                font-size: 11.5px;
+                font-size: var(--list-time);
             }
 
-            @media (max-width: 720px) {
-                ul.chats > li:not(.compact) button.row .name {
-                    font-size: 16px;
-                }
-
-                ul.chats > li:not(.compact) button.row .preview {
-                    font-size: 14.5px;
-                }
-
-                ul.chats > li:not(.compact) button.row .when {
-                    font-size: 12.5px;
-                }
-
-                ul.chats > li:not(.compact) button.row .face,
-                ul.chats > li:not(.compact) button.row aim-avatar {
-                    --size: 52px;
-                }
+            ul.chats > li:not(.compact) button.row .face,
+            ul.chats > li:not(.compact) button.row aim-avatar {
+                --size: var(--list-face);
             }
 
             .heading {
@@ -487,9 +468,9 @@ export class AimChatList extends LitElement {
                 /* The condensed face: a JID-length name fits beside the buttons;
                    the top step of the list's one scale (below). */
                 font-family: var(--font-narrow);
-                font-weight: 500;
-                font-size: 16px;
-                line-height: 1.2;
+                font-weight: 600;
+                font-size: var(--list-head-name);
+                line-height: 1.15;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -525,7 +506,7 @@ export class AimChatList extends LitElement {
             .heading .presence {
                 min-width: 0;
                 color: var(--text-dim);
-                font-size: var(--font-size-tiny);
+                font-size: var(--list-head-status);
                 line-height: 1.3;
                 white-space: nowrap;
                 overflow: hidden;
