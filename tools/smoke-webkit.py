@@ -4924,7 +4924,7 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
         f"{PREFS}.querySelector('button.fold-head[data-fold=\"css\"]').click()",
         CSS_TYPE(CSS_SAMPLE),
-        ('kept, said, and not applied', f"!!{PREFS}.querySelector('.custom-css-safe') && localStorage.getItem('anotherim.custom-css').includes('--radius-bubble') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '5px'"),
+        ('kept, said, and not applied', f"!!{PREFS}.querySelector('.custom-css-safe') && localStorage.getItem('anotherim.custom-css').includes('--radius-bubble') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
     ], '&nocss', None, 'night'),
     # The composer's placeholder "Write a message…" in a dimmed colour, as
     # Telegram's, the bar 3px less from top and bottom, and the system
