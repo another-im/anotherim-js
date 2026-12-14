@@ -287,6 +287,7 @@ export class AimChatList extends LitElement {
             /* 6px over and under the title line, as the chat's header has
                it, so the two are one height while the search is put away. */
             header {
+                min-height: var(--header-height);
                 padding: 6px var(--list-gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }

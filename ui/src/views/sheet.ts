@@ -89,9 +89,17 @@ export class AimSheet extends LitElement {
                 padding-left: 10px;
             }
 
-            /* Docked beside the chat, the bar lines up with the chat's header. */
+            /* Docked beside the chat, the bars line up with the chat's and the
+               list's: the header's height and hairline, the bottom bar the
+               composer's (--footer-height), its buttons on the same middle. */
             :host([inline]) header {
                 min-height: var(--header-height);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            :host([inline]) .actions {
+                min-height: var(--footer-height);
+                padding-block: 0;
             }
 
             h2 {

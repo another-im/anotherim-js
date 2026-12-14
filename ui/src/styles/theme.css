@@ -403,7 +403,13 @@ html[data-theme="day"] {
        (Signal Desktop's header, which the user pointed at on 2026-09-28):
        `.tool` in shared-styles.ts, an 18px glyph in a 28px box. */
     --tool-button: 28px;
-    --header-height: 52px;
+    --header-height: 53px;
+    /* The docked panes' bars (docs/ui-primitives.md): every pane's header is
+       --header-height and every pane's bottom bar --footer-height, each with
+       its hairline inside, so the chat list's, the chat's and the side
+       panel's read as one line across the window. The composer's is the
+       measure: its 40px strip, 5px over and under, the hairline over it. */
+    --footer-height: 51px;
     /* One rhythm for the rows of the navigation drawer (views/drawer.ts)
        and of the settings pages (views/settings-rows.ts, preferences.ts),
        on a desk as on a phone: a row 46px high, its icon and words
