@@ -300,6 +300,14 @@ export interface ThreadRow {
     last_ts: number;
     root_ts: number;
     root?: Message;
+    /** Since 1.4.0: the thread's name ('' none, and for General). */
+    title?: string;
+    /** Since 1.4.0: its newest message. */
+    last?: Message;
+    /** Since 1.4.0: its unread messages, past its own read point too. */
+    unread?: number;
+    /** Since 1.4.0: its messages of the last 30 days. */
+    recent?: number;
 }
 
 /** The spans a styled run can carry: `*bold*`, `_italic_`, `~strike~`, `` `mono` ``. */
@@ -1560,6 +1568,12 @@ export interface ChatEntry {
     last_activity: number;
     unread: number;
     unread_mentions: number;
+    /**
+     * Since libtacky 1.4.0: a room that says it is threaded (libtacky reads
+     * it from the room's own disco#info), which opens on its threads
+     * (state/room-threads.ts); absent or false for every other row.
+     */
+    threaded?: boolean;
     /** The user marked the chat unread (`chatlist mark_unread`); `unread` stays the real count. */
     marked_unread?: boolean;
     approved: boolean;

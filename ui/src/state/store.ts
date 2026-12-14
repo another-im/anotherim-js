@@ -765,7 +765,7 @@ export class Store {
         // Opened again -- from the contacts, the picker, a search hit or a
         // link -- a closed chat is a conversation again.
         if (acc && entry?.closed) this.#backend.notify('chatlist', 'reopen', { acc, jid });
-        const scope = this.timelineScope();
+        const scope = this.timelineScope(acc, jid);
         if (this.#holds(acc, jid, scope)) {
             const opening = this.#opening;
             for (const fn of [...this.#reopened]) fn(acc, jid);
@@ -803,10 +803,29 @@ export class Store {
      * the timeline without its threads' rows (`""`), those having a pane of
      * their own (`state/threads.ts`); off -- the default, and always in an
      * build without the threads module -- every row (null), a reply made in
-     * a thread among the rest in time order.
+     * a thread among the rest in time order. A room read as its threads
+     * (state/room-threads.ts) pages the thread open there, or its General
+     * (history.ts `GENERAL_SCOPE`).
      */
-    timelineScope(): string | null {
+    timelineScope(acc = this.#state.activeAccount, jid = this.#state.openChat): string | null {
+        const room = this.#roomThreads()?.scope(acc, jid);
+        if (room !== undefined) return room;
         return modules.threads && this.settings.get(USE_THREADS, '0') === '1' ? '' : null;
+    }
+
+    /** The threads view's controller, when something made it (state/room-threads.ts). */
+    #roomThreads(): RoomThreadsHook | undefined {
+        return this.peekFeature<RoomThreadsHook>('room-threads');
+    }
+
+    /** What a send into `chat` carries by itself: the thread open in a room read as threads. */
+    #roomThread(acc: string, chat: string): ThreadSend {
+        return this.#roomThreads()?.sendThread(acc, chat) ?? {};
+    }
+
+    /** The open chat's scope changed (a room's threads view, the thread open there): its timeline again, in that scope. */
+    rescope(): void {
+        this.#rescope();
     }
 
     /** "Threads" turned (here, or read in late): the open chat's timeline again, in the scope it now has. */
@@ -814,7 +833,7 @@ export class Store {
         const { activeAccount: acc, openChat: jid } = this.#state;
         const h = this.history.state;
         if (!acc || !jid || h.chat !== jid || h.acc !== acc) return;
-        const scope = this.timelineScope();
+        const scope = this.timelineScope(acc, jid);
         if (h.thread === scope) return;
         void this.history.open(acc, jid, h.groupchat, this.#state.connState[acc] === 'connected', scope);
     }
@@ -867,8 +886,8 @@ export class Store {
      * which calls this.
      */
     send(body: string, replyTo: MsgKey = '', mentions: Mention[] = [], options: SendOptions & ThreadSend = {}): void {
-        const { thread, threadParent, ...opts } = options;
         const { activeAccount, openChat } = this.#state;
+        const { thread, threadParent, ...opts } = options.thread ? options : { ...options, ...this.#roomThread(activeAccount, openChat) };
         if (!activeAccount || !openChat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
         // only logged, as a `<MethodError>` was while this was a notify.
@@ -962,6 +981,8 @@ export class Store {
         };
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || this.#refuseFiles(activeAccount, openChat)) return;
+        // Into the thread a room's threads view has open, unless the send names its own.
+        if (!extra.thread) extra = { ...extra, ...this.#roomThread(activeAccount, openChat) };
         // Into a thread (a thread pane's send): every file, each send of it.
         const thread: ThreadSend = extra.thread ? { thread: extra.thread, ...(extra.threadParent ? { threadParent: extra.threadParent } : {}) } : {};
         let any = false;
@@ -1133,6 +1154,7 @@ export class Store {
     sendAlbum(files: readonly File[], caption = '', replyTo: MsgKey = '', mentions: Mention[] = [], opts: SendOptions & ThreadSend = {}): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length || this.#refuseFiles(acc, chat)) return;
+        if (!opts.thread) opts = { ...opts, ...this.#roomThread(acc, chat) };
         // The caption under the album, shown under the page's last row while
         // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
         for (const f of files) this.#sends.delete(f);
@@ -3259,6 +3281,12 @@ function message(err: unknown): string {
 }
 
 /** A `chatlist <Item>`'s row stamped with its account, or a `<Remove>`'s. */
+/** What the store asks of a room's threads view (state/room-threads.ts), without importing it. */
+interface RoomThreadsHook {
+    scope(acc: string, jid: string): string | undefined;
+    sendThread(acc: string, jid: string): ThreadSend;
+}
+
 type IncomingRow = (ChatEntry & { acc: string }) | { acc: string; jid: string; gone: true };
 
 /** A chat's identity across accounts, as `sameChat` has it. */

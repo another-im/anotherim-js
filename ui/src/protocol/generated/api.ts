@@ -115,7 +115,7 @@ export type AddressIdentity = {
     mux_room: string;
     /** The deciding identity's name, empty when it has none. */
     name: string;
-    /** A room, or a service that holds rooms: muc, mux or mix; otherwise empty. `mix` names a XEP-0369 channel or service only so a host does not try a MUC join there: 1.3 has no MIX client (parked for 1.4). */
+    /** A room, or a service that holds rooms: muc, mux or mix; otherwise empty. `mix` names a XEP-0369 channel or service only so a host does not try a MUC join there: 1.3 and 1.4 have no MIX client (parked for 1.5). */
     protocol: string;
     /** Why, in a word: syntax or jid-malformed (invalid), the stanza condition (unreachable: remote-server-not-found or remote-server-timeout; a room that does not exist: its condition), offline (unknown); otherwise empty. */
     reason: string;
@@ -488,7 +488,7 @@ export type ChatEntry = {
     marked_unread?: boolean;
     /** Since 1.2.0. On a Megolm chat (a 1:1 or a room on a Matrix gateway, or since 1.3.0 a chat between XMPP accounts in Megolm, https://ns.another.im/megolm/0): whether it is encrypted and its trust in a word; absent on any other row. */
     matrix?: MatrixChatEntry;
-    /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`). */
+    /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry https://ns.another.im/mtproto/1 (/0 before 1.3.0): a front end offers "Start secret chat" (`mtproto start`) and, for a bot, its web apps (`mtproto webapp_list`). Since 1.4.0-rc2 what the gateway carries alone: the installation setting `mtproto_enabled` at 0 refuses secret chats but no longer clears this word, so the web apps stay. */
     mtproto_capable?: boolean;
     /** Since 1.1.3. A kind `mtproto` row: the resource of the device that owns the chat (this one). */
     mtproto_owner?: string;
@@ -556,6 +556,8 @@ export type ChatEntry = {
     status?: string;
     /** The roster item's, carried whole: `none`, `to`, `from`, `both`. */
     subscription?: string;
+    /** Since 1.4.0. A room that says it is threaded: its disco#info carries the `https://ns.another.im/room/1` form with `kind` `forum` (kept in the store, as `channel` is). A host may open such a room on its threads (`message threads`); any other room opens on its timeline, whatever <thread/> its messages carry (Cheogram puts one on every reply). False for every other row. */
+    threaded?: boolean;
     unread: number;
     unread_mentions: number;
 };
@@ -1621,7 +1623,7 @@ export type Message = {
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted; `error` says why. Since 1.4.0 a contact none of whose devices a send may write to for their trust says so: "no usable recipients for JID: 2 of its devices' keys await a trust decision (blind trust is off)" while a key awaits the user's decision, "no usable recipients for JID: none of its devices is trusted" when every one was distrusted, where before both read "no usable recipients for JID" alone, as a contact with no usable key still does; the trust picker is the way out, and `resend` once a key is trusted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor; since 1.4.0 also a message an earlier version held for its scheduler, https://ns.another.im/schedule/0, which 1.4.0 removed: moved into the history unsent, `upload` instead when a file of it was not up, its `error` saying so; Retry sends it now), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.4: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted; `error` says why. Since 1.4.0 a contact none of whose devices a send may write to for their trust says so: "no usable recipients for JID: 2 of its devices' keys await a trust decision (blind trust is off)" while a key awaits the user's decision, "no usable recipients for JID: none of its devices is trusted" when every one was distrusted, where before both read "no usable recipients for JID" alone, as a contact with no usable key still does; the trust picker is the way out, and `resend` once a key is trusted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor; since 1.4.0 also a message an earlier version held for its scheduler, https://ns.another.im/schedule/0, which 1.4.0 removed: moved into the history unsent, `upload` instead when a file of it was not up, its `error` saying so; Retry sends it now), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 1.5: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), a direct transfer's own reasons (`cancelled`, `expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
     fail_reason?: string;
     /** Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise. */
     fault?: string;
@@ -3702,15 +3704,23 @@ export type TextRange = {
     offset: number;
 };
 
-/** One XEP-0201 thread of a chat. Other fields may arrive, as strings. */
+/** One XEP-0201 thread of a chat; since 1.4.0 with `thread` "" the chat's messages in no thread (`message threads` `general`). Other fields may arrive, as strings. */
 export type ThreadRow = {
     count: number;
     first_ts: TimestampUs;
+    /** Since 1.4.0. The thread's newest message. */
+    last?: Message;
     last_ts: TimestampUs;
     parent: string;
+    /** Since 1.4.0. Its messages of the last 30 days: a host may fold the quiet threads away. */
+    recent?: number;
     root?: Message;
     root_ts: TimestampUs;
     thread: string;
+    /** Since 1.4.0. The thread's name, one line of at most 80 characters: the newest <subject/> a message of the thread carried (XEP-0045 §8.1's element with the <thread/>; a subject-only groupchat message in a thread names the thread and leaves the room's subject alone), else the text of its root, else of its oldest stored message; "" when none has text, and for the row of the messages in no thread. */
+    title?: string;
+    /** Since 1.4.0. Its unread messages: those the chat's unread count counts, past the thread's own read point too (`mark_own_read` `thread`). */
+    unread?: number;
 };
 
 /** A sender trusted for auto-download (`file trust_sender`): a bare JID, or a room's occupant by the occupant id that room vouches for. */
@@ -6303,6 +6313,8 @@ export type MessageGotoArgs = {
     chat: Jid;
     /** The stamp to centre the window on. */
     date: TimestampUs;
+    /** Since 1.4.0. The chat's messages in no XEP-0201 thread alone (`thread` left out): the General entry of a threaded view, where `thread ""` also takes the rows whose thread has no root here. */
+    general?: boolean | 0 | 1;
     /** The window's size. */
     limit?: number;
     /** `local` or `remote` (the archive). */
@@ -6339,6 +6351,8 @@ export type MessageHistoryArgs = {
     before?: TimestampUs;
     /** The chat's JID. */
     chat: Jid;
+    /** Since 1.4.0. The chat's messages in no XEP-0201 thread alone (`thread` left out): the General entry of a threaded view, where `thread ""` also takes the rows whose thread has no root here. */
+    general?: boolean | 0 | 1;
     /** The most rows to answer. */
     limit?: number;
     /** A tag `message cancel` can stop the query by. */
@@ -6361,8 +6375,12 @@ export type MessageMarkOwnReadArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.4.0. The chat's messages in no thread were read (the General entry), as `thread` for a thread. */
+    general?: boolean | 0 | 1;
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
+    /** Since 1.4.0. The XEP-0201 thread read: `id` is its newest message read. */
+    thread?: string;
 };
 
 export type MessageMediaArgs = {
@@ -6715,6 +6733,8 @@ export type MessageThreadsArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.4.0. Also the row of the chat's messages in no thread, `thread` "" (its `title` ""), placed by its activity among the others; none when the chat has no such message. */
+    general?: boolean | 0 | 1;
 };
 
 export type MessageUploadEncryptArgs = {
@@ -11532,6 +11552,14 @@ export type MessageTailEvent = {
     timestamp?: number;
 };
 
+/** Since 1.4.0. What `message threads` answers for a chat changed: a message stored in one of its threads, a thread's title learnt, a thread read. Coalesced, once per chat for a burst. A message on the timeline is told by <New> alone. */
+export type MessageThreadsEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat. */
+    jid: Jid;
+};
+
 /** The host should upload a file itself (browser). */
 export type MessageUploadNeededEvent = {
     /** The account the event is about. */
@@ -11688,7 +11716,7 @@ export type MtprotoStateEvent = {
     layer: number;
     /** The resource of the device that owns the chat. */
     owner: string;
-    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `parked` (a direct chat between two XMPP devices of 1.2.0 to 1.3.0-rc7, the mode parked to 1.4; since 1.3.0-rc8), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
+    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), `parked` (a direct chat between two XMPP devices of 1.2.0 to 1.3.0-rc7, the mode parked to 1.5; since 1.3.0-rc8), or an abort's `seq`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
     reason: string;
     /** Where the chat stands. */
     state: MtprotoChatState;
@@ -12906,6 +12934,7 @@ export interface TackyEvents {
     'message.Retracted': MessageRetractedEvent;
     'message.Status': MessageStatusEvent;
     'message.Tail': MessageTailEvent;
+    'message.Threads': MessageThreadsEvent;
     'message.UploadNeeded': MessageUploadNeededEvent;
     'microblog.Attachments': MicroblogAttachmentsEvent;
     'microblog.Comment': MicroblogCommentEvent;
@@ -14676,7 +14705,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'mark_displayed', args);
     }
 
-    /** Move our read watermark in a chat, synced to our other devices. */
+    /** Move our read watermark in a chat, synced to our other devices. Since 1.4.0 with `thread` (or `general`) the read is of that one thread: its own read point moves (local, kept in the store), so ThreadRow `unread` and the chat's unread count leave out what it covers; the chat's watermark then moves only as far as nothing unread is left behind it in any thread, and where that passes messages of others they are marked read as `mark_displayed` marks them. */
     mark_own_read<T = string>(args: MessageMarkOwnReadArgs): Promise<T> {
         return this.#backend.request<T>('message', 'mark_own_read', args);
     }
@@ -14806,7 +14835,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'thread_id', args);
     }
 
-    /** A chat's XEP-0201 threads, newest activity first. */
+    /** A chat's XEP-0201 threads, newest activity first. Since 1.4.0 each row also has its `title`, newest message (`last`), unread count and recent count, for a host that draws a room's threads as a list (any room or chat whose messages carry <thread/>); whether to draw a room so is the host's choice, with ChatEntry `threaded` the room's own word for it. message <Threads> tells a change. */
     threads<T = ThreadRow[]>(args: MessageThreadsArgs): Promise<T> {
         return this.#backend.request<T>('message', 'threads', args);
     }
@@ -14940,7 +14969,7 @@ export class MoodWire {
     }
 }
 
-/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0-rc8; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.4 since 1.3.0-rc8: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module. Since 1.4.0 also a gateway contact's web apps (docs/protocol/mtproto-1.md, "Web apps"): `webapp_list`, `webapp_open`, `webapp_keep`, `webapp_send_data`, and `app`/`app_ref` on a received message's QuickAction and QuickResponse; these four work in every full-tier client, the browser build's and a build without MTProto included. */
+/** MTProto secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over https://ns.another.im/mtproto/1 (docs/protocol/mtproto-1.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>+e2e-<chat id>@<gateway>, a bare JID of its own at the gateway (since 1.3.0-rc8; before, <peer>@<gateway>/e2e-<chat id>, renamed when the store opens), `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. `verify` records the user's comparison of the key. The direct mode between two XMPP devices with no gateway (since 1.2.0, experimental, https://ns.another.im/mtproto-direct/0) is parked to 1.5 since 1.3.0-rc8: a chat of it in a store is `ended`, reason `parked`, its history kept. The browser build has no module. Since 1.4.0 also a gateway contact's web apps (docs/protocol/mtproto-1.md, "Web apps"): `webapp_list`, `webapp_open`, `webapp_keep`, `webapp_send_data`, and `app`/`app_ref` on a received message's QuickAction and QuickResponse; these four work in every full-tier client, the browser build's and a build without MTProto included. */
 export class MtprotoWire {
     readonly #backend: WireBackend;
 
@@ -15626,7 +15655,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'apply_trust_uri', args);
     }
 
-    /** Whether automatic trust management is on for the account: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages, where a device the user authenticates by hand has the decision sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to the trust store. Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0 (0 unless set_auto_trust turned it on). Keys are OMEMO 2's: a device known under OMEMO 0.3 alone takes no part, by design (a 0.3 message carries no SCE envelope). A trust message from a device the user has not authenticated is kept and acted on once it is; one from a contact's device counts for that contact's own keys alone; one naming a key no device holds yet is applied when that device first comes. Since 1.3.0 a trust message the archive kept is read by the catch-up with the same rules, each stanza once. Since 1.3.0 urn:xmpp:tm:1 and urn:xmpp:atm:1 are advertised in the account's disco#info (its caps ver) while it is on. Until 2026-10-07 the module `autotrust`'s `enabled`. */
+    /** Whether automatic trust management is on for the account: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages, where a device the user authenticates by hand has the decision sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to the trust store. Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0; on by default since 1.4.0-rc2: 1 unless set_auto_trust turned it off (an account that never set it, a new one or one from before, is on; one the user turned off stays off; until 1.4.0-rc2 it was 0 unless set_auto_trust turned it on). Keys are OMEMO 2's: a device known under OMEMO 0.3 alone takes no part, by design (a 0.3 message carries no SCE envelope). A trust message from a device the user has not authenticated is kept and acted on once it is; one from a contact's device counts for that contact's own keys alone; one naming a key no device holds yet is applied when that device first comes. Since 1.3.0 a trust message the archive kept is read by the catch-up with the same rules, each stanza once. Since 1.3.0 urn:xmpp:tm:1 and urn:xmpp:atm:1 are advertised in the account's disco#info (its caps ver) while it is on. Since 1.4.0-rc2 a refusal of one of the account's own devices also goes to each contact with a device the user authenticated (XEP-0450 §4.3.1), as the authentication of one does. Until 2026-10-07 the module `autotrust`'s `enabled`. */
     auto_trust<T = boolean>(args: OmemoAutoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'auto_trust', args);
     }
@@ -15706,7 +15735,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'room_status', args);
     }
 
-    /** Turn automatic trust management (see auto_trust) on or off for the account (kept in its store). Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0; turning it on acts on the trust messages kept from devices authenticated meanwhile. Until 2026-10-07 the module `autotrust`'s `set_enabled`. */
+    /** Turn automatic trust management (see auto_trust) on or off for the account (kept in its store). Reserved in the API at 0.9.9-alpha6, implemented since 1.2.0; turning it on acts on the trust messages kept from devices authenticated meanwhile. Since 1.4.0-rc2 the account is on until this turns it off, and an off is kept. Until 2026-10-07 the module `autotrust`'s `set_enabled`. */
     set_auto_trust<T = string>(args: OmemoSetAutoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_auto_trust', args);
     }
