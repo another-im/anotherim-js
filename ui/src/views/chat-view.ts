@@ -211,7 +211,7 @@ const THREAD_COLUMN = 'thread';
 /** The narrowest a dragged thread goes. */
 const THREAD_MIN = 320;
 
-/** What an older build stored as sealed and this one no longer reads: MLS, and Delta Chat's OpenPGP (parked for 1.4). */
+/** What an older build stored as sealed and this one no longer reads: MLS, and Delta Chat's OpenPGP (parked for 1.5). */
 const OLDER_SEALS: ReadonlySet<string> = new Set(['mls', 'openpgp', 'ox', 'pgp']);
 
 /**

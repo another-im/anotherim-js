@@ -211,7 +211,7 @@ describe('the bar and the timer', () => {
     }
 
     // R8 review C-L5: a chat of libtacky's direct mode (secret chats between
-    // two XMPP devices, parked to its 1.4) loads ended, reason `parked`: no
+    // two XMPP devices, parked to its 1.5) loads ended, reason `parked`: no
     // Telegram chat, and not ended by anyone.
     it('names a parked direct-mode chat a secret chat that needs a newer app, not an ended Telegram one', async () => {
         const w = await world();

@@ -261,7 +261,7 @@ BACKEND_PROFILE ?= release
 # The end-to-end encryption protocols the app's backend carries, on every
 # lane (native, Android, Windows, the browser's): libtacky's protocols.mk
 # knobs, on the command line of each backend make. None asked for: every lane
-# builds libtacky's defaults (MLS left libtacky 1.3, parked for 1.4).
+# builds libtacky's defaults (MLS left libtacky 1.3, parked for 1.5).
 BACKEND_PROTOCOLS ?=
 
 # What the backend's make is told. On the command line, because tcl.mk
