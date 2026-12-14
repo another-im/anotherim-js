@@ -13,26 +13,20 @@ import { icon } from './icon.js';
  * button sits left of the field (state/webapps.ts). The bot's offers are
  * asked once a session (`mtproto webapp_list`) when its chat opens, behind
  * the chat's drawing; until they come, and when the bot offers none,
- * nothing is drawn. The button bears the menu button's label ("Open app"
- * when it has none, or for a main app alone). A tap opens the one app;
- * with both a menu app and a main app it opens a small chooser of the two.
- * The open itself is WebAppsHost's: the one-time question, then the side
+ * nothing is drawn. A tap opens one app, no chooser: the menu app when
+ * the bot has one, under its label ("Open app" when it has none), else the
+ * main app, "Open app" (the owner, 2026-12-14: for real bots both open the
+ * same page, a chooser of the two was a duplicate). The main app stays in
+ * the chat header's menu (views/webapp-actions.ts). The open itself is WebAppsHost's: the one-time question, then the side
  * pane (wide) or the full-height sheet (narrow).
  */
 
-/** What the button is for a bot's offers: its label and the apps behind it; null for none. */
-export function appButton(list: readonly MtprotoWebAppOffer[] | null): { label: string; offers: MtprotoWebAppOffer[] } | null {
+/** What the button is for a bot's offers: its label and the one app it opens (menu before main); null for none. */
+export function appButton(list: readonly MtprotoWebAppOffer[] | null): { label: string; kind: 'menu' | 'main' } | null {
     if (!list) return null;
     const menu = list.find((o) => o.kind === 'menu');
-    const main = list.find((o) => o.kind === 'main');
-    const offers = [menu, main].filter((o): o is MtprotoWebAppOffer => !!o);
-    if (!offers.length) return null;
-    return { label: menu?.label || t('Open app'), offers };
-}
-
-/** An offer's line in the chooser: the menu app by its label, the main app "Open app". */
-export function offerLabel(o: MtprotoWebAppOffer): string {
-    return o.kind === 'main' ? t('Open app') : o.label || t('Open app');
+    if (menu) return { label: menu.label || t('Open app'), kind: 'menu' };
+    return list.some((o) => o.kind === 'main') ? { label: t('Open app'), kind: 'main' } : null;
 }
 
 @customElement('aim-webapp-button')
@@ -106,40 +100,21 @@ export class AimWebappButton extends LitElement {
         return appButton(webapps(store).knownList(acc, chat.jid));
     }
 
-    #open(kind: string): void {
-        const { store, chat, acc } = this;
-        if (!store || !chat) return;
-        void webapps(store).open({ acc, chat: chat.jid, title: chat.name || chat.jid, kind: kind as 'menu' | 'main' });
-    }
-
-    #onClick = (e: MouseEvent) => {
+    #onClick = () => {
         const b = this.#offers();
-        const store = this.store;
-        if (!b || !store) return;
-        if (b.offers.length === 1) {
-            this.#open(b.offers[0]!.kind);
-            return;
-        }
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        store.ui.menu({
-            x: r.left,
-            y: r.top,
-            up: true,
-            keepAbove: true,
-            items: b.offers.map((o) => ({ label: offerLabel(o), icon: 'apps' as const, run: () => this.#open(o.kind) })),
-        });
+        const { store, chat, acc } = this;
+        if (!b || !store || !chat) return;
+        void webapps(store).open({ acc, chat: chat.jid, title: chat.name || chat.jid, kind: b.kind });
     };
 
     override render() {
         const b = this.#offers();
         if (!b) return nothing;
-        const many = b.offers.length > 1;
         return html`<button
             type="button"
             class="webapp-open"
             title=${b.label}
             aria-label=${b.label}
-            aria-haspopup=${many ? 'menu' : nothing}
             @mousedown=${(e: Event) => e.preventDefault()}
             @click=${this.#onClick}
         >
