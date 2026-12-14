@@ -203,14 +203,18 @@ describe('Settings, Licenses', () => {
         const groups = licenseGroups(doc.components, doc.texts);
         const first = root.querySelector<HTMLButtonElement>('.license-group')!;
         expect(first.querySelector('.title')!.textContent!.trim()).toBe(groups[0]!.license);
-        // One row per licence expression, naming its components.
-        expect(first.querySelector('.sub')!.textContent!.trim()).toBe(groups[0]!.components.map((c) => c.name).join(', '));
+        // One row per licence expression, closed: how many components, each counted once (2026-12-14).
+        const { componentNames } = await import('../src/views/preferences.js');
+        expect(first.querySelector('.sub')!.textContent!.trim()).toBe(`${componentNames(groups[0]!.components).length} components`);
         expect(root.querySelector('.license-group-body')).toBeNull();
         // Opened: its components and its texts.
         first.click();
         await el.updateComplete;
         const body = root.querySelector('.license-group-body')!;
-        expect(body.querySelector('.license-names')!.textContent).toContain(`${groups[0]!.components[0]!.name} ${groups[0]!.components[0]!.version}`);
+        // Each name once; name@version only where its versions differ.
+        const names = body.querySelector('.license-names')!.textContent!.split(', ');
+        expect(new Set(names).size).toBe(names.length);
+        expect(names).toContain(componentNames(groups[0]!.components)[0]!);
         expect([...body.querySelectorAll<HTMLElement>('.license-view')].map((b) => b.dataset.file)).toEqual(groups[0]!.texts.map((x) => x.file));
         // A text as a page under Licenses, in place of the cards: the licence's name the title, the card
         // bare, no Back row among them; the way back is the page above by name, over the title.

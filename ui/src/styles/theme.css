@@ -494,3 +494,10 @@ html[data-theme="day"] {
 :root[data-depth='off'] {
     --fx: 0;
 }
+
+/* The system asks for reduced motion: the effects off, as the switch does. */
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --fx: 0;
+    }
+}

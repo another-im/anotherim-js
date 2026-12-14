@@ -119,7 +119,7 @@ describe('the settings search', () => {
         const { backend, root, el } = await prefsOf(true);
         await search(el, 'self contact');
         expect(shown(root).rows).not.toContain('Show self contact as Saved messages');
-        expect(root.querySelector('.switch.saved-messages, .switch.network-badges, .switch.forward-avatars')).toBeNull();
+        expect(root.querySelector('.switch.saved-messages, .switch.forward-avatars')).toBeNull();
         await backend.stop();
     });
 

@@ -1,7 +1,8 @@
 /**
- * Depth (design dialogs-1214 v3, kit.css's `--fx`): the interface's
- * gradients, highlights and shadows, on by default; off, everything is
- * flat. One variable on <html>: `data-depth="off"` sets `--fx` to 0
+ * Visual effects (design dialogs-1214 v3, kit.css's `--fx`): the interface's
+ * gradients, highlights, shadows and animations, on by default; off,
+ * everything is flat and still (shared-styles.ts, by the system's reduced
+ * motion too). One variable on <html>: `data-depth="off"` sets `--fx` to 0
  * (styles/theme.css), and every rule that draws depth multiplies by it.
  * Kept in this browser, as the theme and the scale are.
  */

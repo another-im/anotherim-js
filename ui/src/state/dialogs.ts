@@ -301,13 +301,24 @@ function phoneNow(): boolean {
     return typeof mm === 'function' && mm.call(window, PHONE_QUERY).matches;
 }
 
+/**
+ * Where the side panel opens, as custom CSS says it (docs/customization.md;
+ * the setting is gone since 2026-12-14): `:root { --side-panel: overlay }`
+ * over the window, `beside` always beside the chat; unset, Auto.
+ */
+export function cssSidePanel(): DialogModeSetting | null {
+    if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return null;
+    const v = getComputedStyle(document.documentElement).getPropertyValue('--side-panel').trim();
+    return v === 'overlay' ? 'modal' : v === 'beside' ? 'attached' : null;
+}
+
 /** The environment as the page is now: the platform, the window, the room the shell measured, `dialog_mode`. */
 export function readEnv(store?: EnvSource | null): DialogEnv {
     const platform = currentPlatform();
     const phone = phoneNow();
     const room = store?.ui?.room ?? Infinity;
     const width = typeof innerWidth === 'number' ? innerWidth : Infinity;
-    const settings = { dialogMode: dialogModeSetting(store?.settings.get(DIALOG_MODE, 'auto')) };
+    const settings = { dialogMode: cssSidePanel() ?? dialogModeSetting(store?.settings.get(DIALOG_MODE, 'auto')) };
     return {
         platform,
         width,

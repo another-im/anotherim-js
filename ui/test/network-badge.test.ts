@@ -4,7 +4,7 @@ import { Store } from '../src/state/store.js';
 import { gatewayFor } from '../src/state/gateway-chat.js';
 import { gateways } from '../src/state/gateways.js';
 import { networkBadge, networkBadges, networkOfKind } from '../src/state/network-badge.js';
-import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
+import { NETWORK_BADGES, STATUS_DOTS, migrateNetworkBadges, showNetworkBadges, showStatusDots } from '../src/state/preferences.js';
 import { AimAvatar, useNetworkBadges } from '../src/views/avatar.js';
 import '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -254,15 +254,49 @@ describe('the badge on <aim-avatar>', () => {
 });
 
 describe('Network badges', () => {
-    it('are always drawn, whatever an old switch stored (the owner, 2026-12-14; custom CSS hides them)', async () => {
+    it('is on by default and takes the badges away at once when turned off, the dots kept', async () => {
         const { store } = await withGateways();
-        store.settings.set('network_badges', '0');
+        expect(showNetworkBadges(store)).toBe(true);
         const el = await avatar({ jid: TG });
         expect(badgeOf(el)).not.toBeNull();
-        store.settings.set(STATUS_DOTS, '0');
+        store.settings.set(NETWORK_BADGES, '0');
+        await el.updateComplete;
+        expect(showNetworkBadges(store)).toBe(false);
+        expect(showStatusDots(store)).toBe(true);
+        expect(badgeOf(el)).toBeNull();
+        store.settings.set(NETWORK_BADGES, '1');
         await el.updateComplete;
         expect(badgeOf(el)).not.toBeNull();
         el.remove();
+    });
+
+    it('on the upgrade, the dots switched off before the split switch the badges off too (the user, 2026-11-12)', async () => {
+        const { store } = await withGateways();
+        const el = await avatar({ jid: TG });
+        // Before the split one switch, status_dots, went for both.
+        store.settings.set(STATUS_DOTS, '0');
+        migrateNetworkBadges(store);
+        await el.updateComplete;
+        expect(store.settings.get(NETWORK_BADGES)).toBe('0');
+        expect(showNetworkBadges(store)).toBe(false);
+        expect(badgeOf(el)).toBeNull();
+        // From then on a switch each: the dots back on leave the badges off.
+        store.settings.set(STATUS_DOTS, '1');
+        await el.updateComplete;
+        expect(badgeOf(el)).toBeNull();
+        // A value already written is kept.
+        store.settings.set(NETWORK_BADGES, '1');
+        store.settings.set(STATUS_DOTS, '0');
+        migrateNetworkBadges(store);
+        expect(store.settings.get(NETWORK_BADGES)).toBe('1');
+        el.remove();
+    });
+
+    it('with the dots on, the upgrade writes nothing and the badges stay on', async () => {
+        const { store } = await withGateways();
+        migrateNetworkBadges(store);
+        expect(store.settings.has(NETWORK_BADGES)).toBe(false);
+        expect(showNetworkBadges(store)).toBe(true);
     });
 
     it("badges a Telegram contact's row in the chat list and keeps its presence dot", async () => {
@@ -294,7 +328,9 @@ describe('Network badges', () => {
         expect(faces[0]!.querySelector('.dot.dot--good')).not.toBeNull();
         expect(faces[1]!.querySelector('.dot')).not.toBeNull();
         expect(badgeOf(bob!)).toBeNull();
-        // The dots off keep the badge.
+        // A switch each (the user, 2026-11-12): the dots off keep the badge,
+        // the badges off keep the dots.
+        store.settings.set(NETWORK_BADGES, '1');
         store.settings.set(STATUS_DOTS, '0');
         await list.updateComplete;
         await tom!.updateComplete;
@@ -302,6 +338,12 @@ describe('Network badges', () => {
         expect(faces[1]!.querySelector('.dot')).toBeNull();
         expect(badgeOf(tom!)).not.toBeNull();
         store.settings.set(STATUS_DOTS, '1');
+        store.settings.set(NETWORK_BADGES, '0');
+        await list.updateComplete;
+        await tom!.updateComplete;
+        expect(badgeOf(tom!)).toBeNull();
+        expect(faces[0]!.querySelector('.dot.dot--good')).not.toBeNull();
+        store.settings.set(NETWORK_BADGES, '1');
         await list.updateComplete;
         await tom!.updateComplete;
         expect(badgeOf(tom!)).not.toBeNull();
@@ -310,7 +352,7 @@ describe('Network badges', () => {
         list.remove();
     });
 
-    it("has no switch of its own; the status dots' is on Appearance and chats' Interface card, on by default, a line under it", async () => {
+    it("is a switch of its own on Appearance and chats' Interface card right after the status dots', both on by default, a line under each", async () => {
         const { store } = await seededStore({ [ACC]: [] });
         await import('../src/views/preferences.js');
         const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
@@ -318,14 +360,28 @@ describe('Network badges', () => {
         el.section = 'appearance';
         document.body.appendChild(el);
         await el.updateComplete;
+        await el.updateComplete;
         const dots = el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .status-dots')!;
-        expect(el.shadowRoot!.querySelector('.network-badges')).toBeNull();
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .network-badges')!;
         expect(dots.closest('.row')!.querySelector('.title')!.textContent).toBe('Status dots');
+        expect(dots.closest('.row')!.nextElementSibling).toBe(sw.closest('.row'));
+        expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe('Network badges');
         expect(dots.closest('.row')!.querySelector('.sub')!.textContent).toBe('A green dot while the person is online');
+        expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe('A badge on the picture when the person writes from another network, Telegram for one');
         expect(dots.getAttribute('aria-checked')).toBe('true');
+        expect(sw.getAttribute('aria-checked')).toBe('true');
+        sw.click();
+        await el.updateComplete;
+        expect(store.settings.get(NETWORK_BADGES)).toBe('0');
+        expect(showNetworkBadges(store)).toBe(false);
+        expect(showStatusDots(store)).toBe(true);
+        // The dots off leave the badges as they are, here on: the dots'
+        // switch writes the badges' value first while it is unwritten.
+        store.settings.set(NETWORK_BADGES, '');
         dots.click();
         expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');
-        expect(showStatusDots(store)).toBe(false);
+        expect(store.settings.get(NETWORK_BADGES)).toBe('1');
+        expect(showNetworkBadges(store)).toBe(true);
         el.remove();
     });
 });

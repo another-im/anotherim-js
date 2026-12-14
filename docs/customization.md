@@ -117,8 +117,8 @@ rooms, MUX rooms and channels were 28%):
 :root { --avatar-radius-room: 28%; }
 ```
 
-No network badge on the pictures (the badges are always drawn since
-2026-12-14; there is no switch):
+No network badge on the pictures (as Settings › Appearance and chats ›
+Network badges off does):
 
 ```css
 :host(aim-avatar) .net { display: none; }
@@ -134,6 +134,14 @@ No author's picture in a forwarded message's header (always drawn since
 The chat with yourself is "Saved messages" while the view in front holds one
 account and an ordinary chat under your name while it holds several; that
 rule has no switch and no CSS of its own.
+
+Profile, members and lists over the window rather than beside the chat (the
+side panel's setting is gone since 2026-12-14; `beside` keeps them beside it
+at any width, unset is Auto: beside the chat where the window has room):
+
+```css
+:root { --side-panel: overlay; }
+```
 
 Night and Day separately:
 

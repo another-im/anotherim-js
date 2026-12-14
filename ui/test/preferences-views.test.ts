@@ -323,35 +323,24 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers the side panel (where dialogs open), Auto by default, on Appearance and chats\' Interface card, and no room members row', async () => {
+    it('has no side panel row (custom CSS decides, --side-panel; 2026-12-14) and no room members row', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'appearance');
-
-        const group = () => root.querySelector<HTMLElement>('.card.appearance [data-group="dialog-mode"]')!;
-        const pick = (v: string) => group().querySelector<HTMLButtonElement>(`[data-value="${v}"]`)!;
-        expect(group().getAttribute('aria-label')).toBe('Side panel');
-        // Always is beside the chat (`attached`), Never the popups (`modal`).
-        expect([...group().querySelectorAll('button')].map((b) => [b.dataset.value, b.textContent!.trim()])).toEqual([
-            ['auto', 'Auto'],
-            ['attached', 'Always'],
-            ['modal', 'Never'],
-        ]);
-        expect(pick('auto').getAttribute('aria-checked')).toBe('true');
-        // 0.7's switch is gone; the members' panel is its own button's to remember (the review of 2026-10-27).
+        expect(root.querySelector('[data-group="dialog-mode"]')).toBeNull();
         expect(root.querySelector('.switch.details-pane')).toBeNull();
         expect(root.querySelector('.switch.room-members')).toBeNull();
-        for (const v of ['modal', 'attached', 'auto']) {
-            pick(v).click();
-            await vi.waitFor(async () => {
-                await el.updateComplete;
-                expect(pick(v).getAttribute('aria-checked')).toBe('true');
-                expect(await store.api.settingGet('dialog_mode')).toBe(v);
-            }, WAIT);
-        }
+        // The custom property says it: overlay is the popups, beside the column, unset Auto.
+        const { cssSidePanel } = await import('../src/state/dialogs.js');
+        expect(cssSidePanel()).toBeNull();
+        document.documentElement.style.setProperty('--side-panel', 'overlay');
+        expect(cssSidePanel()).toBe('modal');
+        document.documentElement.style.setProperty('--side-panel', 'beside');
+        expect(cssSidePanel()).toBe('attached');
+        document.documentElement.style.removeProperty('--side-panel');
     });
 
     it('offers Sending a message as one choice, Enter or Double Enter, Enter by default, on the Behaviour card', async () => {
@@ -372,9 +361,9 @@ describe('the preferences sheet', () => {
         ]);
         expect(pick('0').getAttribute('aria-checked')).toBe('true');
         expect(pick('1').getAttribute('aria-checked')).toBe('false');
-        // On the Behaviour card after History of edits and deletions (2026-12-14).
+        // First on the Behaviour card: the sending items lead it (2026-12-14).
         const row = group().closest('.row')!;
-        expect(row.previousElementSibling!.querySelector('.preserve-history')).not.toBeNull();
+        expect(row.previousElementSibling).toBeNull();
         expect(row.textContent).toContain('Sending a message');
         // A desktop's words: Enter sends and Shift+Enter adds a line.
         expect(row.textContent).toContain('Enter sends, Shift+Enter adds a line. Double Enter: the first adds a line, the second sends.');
@@ -539,7 +528,8 @@ describe('the preferences sheet', () => {
         // card anywhere in a browser tab, whose requests the browser checks alone.
         await go(el, 'expert');
         expect(labels()).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
-        expect(root.querySelector('.card.fold')).toBeNull();
+        // Custom CSS alone folded: a row that opens its editor in place.
+        expect([...root.querySelectorAll<HTMLElement>('.card.fold .fold-head')].map((h) => h.dataset.fold)).toEqual(['css']);
         expect(root.querySelector('.app-certificates')).toBeNull();
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -1574,9 +1564,9 @@ describe('Data and storage', () => {
         return { backend, store, el, root, rows };
     }
 
-    it('in the desktop app: the Media rows, the cache on Disk space, the backup on Transfer and backup, the direct sends folded', async () => {
+    it('in the desktop app: the Attachments rows with the direct sends, the cache on Disk space, the backup on Transfer and backup', async () => {
         g.__TAURI_INTERNALS__ = {};
-        const { backend, el, root, rows } = await page({ hostUploads: true });
+        const { backend, root, rows } = await page({ hostUploads: true });
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Data and storage');
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Attachments', 'Disk space', 'Transfer and backup']);
         // No mobile data on a desktop, and no compression row. The Media card keeps the class `network`.
@@ -1596,9 +1586,9 @@ describe('Data and storage', () => {
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced settings');
         // The version lines are the categories' foot since 2026-11-22. Every card a fold; no certificates accepted, no card for them.
-        // Three sections under grey headings, no folds, no tools (the owner, 2026-12-14).
+        // Three sections under grey headings, Custom CSS a folded row, no tools (the owner, 2026-12-14).
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
-        expect([...root.querySelectorAll('.settings > .card')].some((c) => c.matches('.fold'))).toBe(false);
+        expect([...root.querySelectorAll('.settings > .card')].filter((c) => c.matches('.fold')).map((c) => c.getAttribute('aria-label'))).toEqual(['Custom CSS']);
         expect(root.querySelector('.adv-tools, .tool-disco, .tool-xml')).toBeNull();
         // The log, off: its switch alone. The experimental switches that are
         // no other page's (no foreign E2EE in XMPP any more: removed upstream).
@@ -1781,9 +1771,9 @@ describe('the settings categories', () => {
             'workspaces-on': 'appearance',
             'profile-styles': 'privacy',
             'status-dots': 'appearance',
+            'network-badges': 'appearance',
             'contact-time-in-chat': 'appearance',
             'use-threads': 'appearance',
-            '[data-group="dialog-mode"]': 'appearance',
             // The double Enter, a choice of two since 2026-11-29.
             '[data-group="enter-mode"]': 'appearance',
             'send-offline': 'appearance',
@@ -1927,7 +1917,7 @@ describe('the settings categories', () => {
             ['storage', 'Data and storage', '.backup'],
             // Advanced settings' sections (2026-12-14): the experimental features and Custom CSS.
             ['advanced', 'Advanced settings', '.card.experimental'],
-            ['expert', 'Advanced settings', '.card.custom-css .custom-css-text'],
+            ['expert', 'Advanced settings', '.card.custom-css .fold-head[data-fold="css"]'],
             ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications and calls', 'aim-notification-settings'],
         ];

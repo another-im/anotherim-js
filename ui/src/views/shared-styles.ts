@@ -206,6 +206,20 @@ export const sharedStyles = css`
         font-size: var(--font-size-small);
     }
 
+    /* Visual effects off (state/depth.ts, or the system's reduced motion):
+       --fx is 0, and nothing moves -- no slide, fade, pop or bounce -- but a
+       spinner, which says something is under way. One rule in every shadow
+       root, by a style query on the inherited --fx. */
+    @container style(--fx: 0) {
+        *:not(.spinner, .spin, progress),
+        *::before,
+        *::after {
+            transition: none !important;
+            animation: none !important;
+            scroll-behavior: auto !important;
+        }
+    }
+
     /* Keyboard focus must stay visible: the whole app is reachable by tab. */
     :focus-visible {
         outline: 2px solid var(--accent);

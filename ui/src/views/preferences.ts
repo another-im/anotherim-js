@@ -26,7 +26,6 @@ import {
     PROFILE_STYLES,
     showsProfileStyles,
     CONTACT_TIME_IN_CHAT,
-    DIALOG_MODE,
     LOG_LEVEL,
     LOG_TO_FILE,
     MTPROTO_ENABLED,
@@ -46,12 +45,12 @@ import {
     ENTER_MODE,
     SEND_OFFLINE,
     MUC_LEGACY_MENTIONS,
+    NETWORK_BADGES,
     mobileEnter,
     STATUS_DOTS,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
-import { dialogModeSetting } from '../state/dialogs.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
@@ -72,7 +71,7 @@ import {
     wallpaperKind,
     type Wallpaper,
 } from '../state/wallpaper.js';
-import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, t, tc, type Language } from '../i18n/index.js';
+import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, t, tc, tn, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { historySync } from '../state/history-sync.js';
 import { deliveryOf } from '../state/delivery.js';
@@ -1064,8 +1063,8 @@ export class AimPreferences extends LitElement {
                     return [
                         searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
                         // Interface and Behaviour (the owner, 2026-12-14), each a card under its grey heading.
-                        card({ title: t('Interface'), cls: 'appearance' }, [l[0], l[1], l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5], beh[2], chat[1], chat[4], this.#sidePanelRow(p), beh[1], this.#threadAutoRow(p), chat[5]]),
-                        card({ title: t('Behaviour'), mark: onDevice(), cls: 'behaviour' }, [beh[3], beh[4], this.#preserveHistory(), this.#enterRow(p), beh[0], chat[7], beh[6]]),
+                        card({ title: t('Interface'), cls: 'appearance' }, [l[0], l[1], l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5], beh[2], chat[1], chat[2], chat[4], chat[5]]),
+                        card({ title: t('Behaviour'), mark: onDevice(), cls: 'behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), beh[3], beh[6], beh[4], this.#preserveHistory(), beh[0], chat[7]]),
                     ];
                 },
             },
@@ -1115,7 +1114,8 @@ export class AimPreferences extends LitElement {
                     return [
                         this.#section(t('Logs and debugging'), 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
                         this.#section(t('Experimental features'), 'experimental', [exp[0], exp[1]]),
-                        this.#section(t('Custom CSS'), 'custom-css', this.#customCssRows()),
+                        // Folded, a row that opens the editor in place (the owner, 2026-12-14).
+                        this.#fold('css', t('Custom CSS'), 'code', 'custom-css', this.#customCssRows(), onDevice(), t('Your own styles for the interface')),
                     ];
                 },
             },
@@ -1265,13 +1265,13 @@ export class AimPreferences extends LitElement {
         const list = this.licenses;
         const about = this.#aboutText();
         return [
-            card({ title: t('About'), cls: 'about-build' }, [
+            card({ title: t('About'), cls: 'about-build', bare: true }, [
                 blockRow(html`<pre class="build-info">${about}</pre>`),
                 actionRow({ title: t('Copy'), subtitle: t('For a bug report'), cls: 'copy-build', glyph: 'contentCopy', trailing: 'none', onClick: () => void this.store.ui.copy(about, t('Copied')) }),
             ]),
             card({ title: t('Licenses'), cls: 'licenses-own', desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.')} ${t('As a whole the app is under the GPL 3.0 or later. The components below each have their own license.')}` }, [
-                actionRow({ title: 'anotherim-js', subtitle: 'MPL-2.0', cls: 'license-app', trailing: { button: t('View license') }, onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
-                actionRow({ title: 'libtacky', subtitle: 'GPL-3.0-or-later', cls: 'license-libtacky', trailing: { button: t('View license') }, onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
+                actionRow({ title: 'anotherim-js', subtitle: 'MPL-2.0', cls: 'license-app', onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
+                actionRow({ title: 'libtacky', subtitle: 'GPL-3.0-or-later', cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
             ]),
             card({ title: t('Included components'), cls: 'licenses-components' }, list === 'error'
                 ? [noteRow(t('Could not load the list.'), { error: true })]
@@ -1279,7 +1279,7 @@ export class AimPreferences extends LitElement {
                   ? [noteRow(t('Loading…'))]
                   : [
                         ...licenseGroups(list.components, list.texts).flatMap((g) => this.#licenseGroup(g, open)),
-                        actionRow({ title: t('All notices'), subtitle: t('The license and notice files of every component.'), cls: 'license-notices', trailing: { button: t('View') }, onClick: open(t('All notices'), 'NOTICES.txt') }),
+                        actionRow({ title: t('All notices'), subtitle: t('The license and notice files of every component.'), cls: 'license-notices', onClick: open(t('All notices'), 'NOTICES.txt') }),
                     ]),
         ];
     }
@@ -1293,11 +1293,11 @@ export class AimPreferences extends LitElement {
             this.licenseOpen = next;
         };
         return [
-            // One row per licence expression, its components named under it (the owner, 2026-12-14).
-            actionRow({ title: g.license, subtitle: g.components.map((c) => c.name).join(', '), cls: 'license-group', expanded, onClick: toggle }),
+            // One row per licence expression, closed: its count; open, its components once each.
+            actionRow({ title: g.license, subtitle: tn('{n} component', '{n} components', componentNames(g.components).length), cls: 'license-group', expanded, onClick: toggle }),
             expanded
                 ? blockRow(
-                      html`<p class="license-names">${g.components.map((c) => (c.version ? `${c.name} ${c.version}` : c.name)).join(', ')}</p>
+                      html`<p class="license-names">${componentNames(g.components).join(', ')}</p>
                           ${g.notes.map((n) => html`<p class="license-note">${n}</p>`)}
                           <div class="license-texts">
                               ${g.texts.map((x) => html`<button type="button" class="btn btn--quiet license-view" data-file=${x.file} @click=${open(x.name, x.file)}>${x.name}</button>`)}
@@ -1741,10 +1741,19 @@ export class AimPreferences extends LitElement {
                 subtitle: t("A green dot while the person is online"),
                 checked: p.get(STATUS_DOTS) !== '0',
                 cls: 'status-dots',
-                onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),
+                onChange: (on) => {
+                    // Pin the badges' own value first (migrateNetworkBadges).
+                    if (!this.store.settings.get(NETWORK_BADGES)) p.set(NETWORK_BADGES, p.get(NETWORK_BADGES));
+                    p.set(STATUS_DOTS, on ? '1' : '0');
+                },
             }),
-            // "Network badges": no setting since 2026-12-14 (docs/customization.md).
-            nothing,
+            toggleRow({
+                title: t('Network badges'),
+                subtitle: t("A badge on the picture when the person writes from another network, Telegram for one"),
+                checked: p.get(NETWORK_BADGES) !== '0',
+                cls: 'network-badges',
+                onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
+            }),
             // "Show self contact as Saved messages": no setting since 2026-12-14 (docs/customization.md).
             nothing,
             // Off by default: their time lives in Contact info.
@@ -1779,22 +1788,8 @@ export class AimPreferences extends LitElement {
             // tablets keeping the columns. A room's members follow it too,
             // but keep no row of their own (ROOM_MEMBERS, the pane's close
             // and the People button).
-            androidShell()
-                ? nothing
-                : choiceRow({
-                      title: t('Where dialogs open'),
-                      subtitle: t(
-                          'Auto: beside the chat when the window is wide.',
-                      ),
-                      name: 'dialog-mode',
-                      options: [
-                          { label: t('Auto'), value: 'auto' },
-                          { label: t('Popups'), value: 'modal' },
-                          { label: t('Beside the chat'), value: 'attached' },
-                      ],
-                      value: dialogModeSetting(p.get(DIALOG_MODE)),
-                      onPick: (v) => p.set(DIALOG_MODE, v),
-                  }),
+            // "Where dialogs open": custom CSS's since 2026-12-14 (--side-panel, docs/customization.md).
+            nothing,
             // "Avatars in forwarded messages": no setting since 2026-12-14 (docs/customization.md).
             nothing,
         ];
@@ -2353,11 +2348,11 @@ export class AimPreferences extends LitElement {
      * neither fetched nor shown, initials instead; libtacky stops asking the
      * server for them. Our own stay as they are.
      */
-    /** Depth (state/depth.ts): the interface's shadows and highlights, on as the design draws it. */
+    /** Visual effects (state/depth.ts): the shadows, highlights and animations, on as the design draws them. */
     #depthRow() {
         return toggleRow({
-            title: t('Depth'),
-            subtitle: t('Shadows and highlights'),
+            title: t('Visual effects'),
+            subtitle: t('Shadows, highlights and animations'),
             checked: depthOn(),
             cls: 'depth',
             onChange: (on) => {
@@ -2604,13 +2599,13 @@ export class AimPreferences extends LitElement {
     }
 
     /** A card that folds: its heading is the row that opens it. Open while a search runs, so its rows are found. */
-    #fold(key: string, title: string, glyph: IconName, cls: string, rows: unknown[], mark: string = onDevice()) {
+    #fold(key: string, title: string, glyph: IconName, cls: string, rows: unknown[], mark: string = onDevice(), subtitle = '') {
         if (!rows.flat().some((r) => r !== nothing)) return nothing;
         const open = this.folds.has(key) || !!this.query.trim();
         return card({ title, cls: `fold ${cls}`, bare: true }, [
             html`<button type="button" class="row action fold-head" data-fold=${key} aria-expanded=${open ? 'true' : 'false'} @click=${() => this.#flip(key)}>
                 <span class="glyph">${icon(glyph, 20)}</span>
-                <span class="text"><span class="title">${title}</span></span>
+                <span class="text"><span class="title">${title}</span>${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}</span>
                 <span class="trail">${mark ? html`<span class="where">${mark}</span>` : nothing}${chevron(open)}</span>
             </button>`,
             ...(open ? rows : []),
@@ -2635,22 +2630,6 @@ export class AimPreferences extends LitElement {
             ],
             value: p.get(ENTER_MODE) === '1' ? '1' : '0',
             onPick: (v) => p.set(ENTER_MODE, v),
-        });
-    }
-
-    #sidePanelRow(p: Preferences) {
-        if (androidShell()) return nothing;
-        return choiceRow({
-            title: t('Side panel'),
-            subtitle: t('Profile, members and lists open beside the chat, not in a window over it'),
-            name: 'dialog-mode',
-            options: [
-                { label: t('Auto'), value: 'auto' },
-                { label: t('Always'), value: 'attached' },
-                { label: t('Never'), value: 'modal' },
-            ],
-            value: dialogModeSetting(p.get(DIALOG_MODE)) as string,
-            onPick: (v) => p.set(DIALOG_MODE, v),
         });
     }
 
@@ -3539,3 +3518,18 @@ export function androidKeyStatus(strongBox: boolean, presence: boolean): string 
 
 // `lockLine` is the device lock's own (state/device-lock.ts); named here too for those who read it from this page.
 export { lockLine };
+
+/**
+ * A licence group's components, each once (the Rust crates come in twice,
+ * the shell's and libtacky's): the name alone, or name@version for each
+ * version where the versions differ.
+ */
+export function componentNames(components: readonly { name: string; version?: string }[]): string[] {
+    const by = new Map<string, Set<string>>();
+    for (const c of components) {
+        const v = by.get(c.name) ?? new Set<string>();
+        if (c.version) v.add(c.version);
+        by.set(c.name, v);
+    }
+    return [...by].flatMap(([name, vs]) => (vs.size > 1 ? [...vs].map((v) => `${name}@${v}`) : [name]));
+}

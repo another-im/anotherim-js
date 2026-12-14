@@ -233,6 +233,13 @@ export const THREAD_AUTO_OPEN = 'thread_auto_open';
  */
 export const STATUS_DOTS = 'status_dots';
 /**
+ * The mark of a gateway contact's network on their picture's top left
+ * (state/network-badge.ts): `1` (the default) draws it, `0` leaves it out.
+ * Its own switch beside the dots'; a store from when STATUS_DOTS went for
+ * both, with the dots off, gets the badges off too (`migrateNetworkBadges`).
+ */
+export const NETWORK_BADGES = 'network_badges';
+/**
  * A contact's local time in their 1:1 chat while it is night there
  * (views/local-time-hint.ts): `0` (the default) keeps it in Contact info
  * only, `1` shows the quiet line above the composer too.
@@ -372,6 +379,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [USE_THREADS]: '0',
     [THREAD_AUTO_OPEN]: '0',
     [STATUS_DOTS]: '1',
+    [NETWORK_BADGES]: '1',
     [CONTACT_TIME_IN_CHAT]: '0',
     [SEND_OFFLINE]: '0',
     [MUC_LEGACY_MENTIONS]: '0',
@@ -474,6 +482,9 @@ export class Preferences extends Observable {
         const { settings } = this.#store;
         // The reaction bar's extras are drawn with a menu, which waits for nothing.
         await settings.load([...KEYS, REACTION_EXTRAS, CHAT_AVATARS]);
+        migrateNetworkBadges(this.#store);
+        // The side panel's setting is gone (2026-12-14): a stored pick is dropped, custom CSS decides (--side-panel).
+        if (settings.get(DIALOG_MODE)) settings.set(DIALOG_MODE, '');
         migrateProfileStyles(this.#store);
         await this.#given;
         this.#loaded = true;
@@ -554,13 +565,26 @@ export async function debugGiven(): Promise<DebugGiven> {
  * "Avatars beside messages" (`chat_avatars`) gave way to "Show profile
  * styles" (`profile_styles`, 2026-12-14): a store that had the pictures
  * off gets the profile styles off, the old key emptied so it runs once.
- * Runs once the settings are loaded.
+ * Runs once the settings are loaded, as `migrateNetworkBadges` does.
  */
 export function migrateProfileStyles(store: Store): void {
     const { settings } = store;
     if (settings.get(CHAT_AVATARS) !== '0') return;
     if (!settings.get(PROFILE_STYLES)) settings.set(PROFILE_STYLES, '0');
     settings.set(CHAT_AVATARS, '');
+}
+
+/**
+ * The badges' own switch, split off the dots': STATUS_DOTS used to go for
+ * both, so a store with the dots off and no
+ * NETWORK_BADGES written gets the badges off as well. Runs once the settings are loaded. The dots' switch in
+ * Settings writes NETWORK_BADGES first while it is unwritten, so turning
+ * the dots off after the split never reads as a store from before it.
+ */
+export function migrateNetworkBadges(store: Store): void {
+    const { settings } = store;
+    if (settings.get(NETWORK_BADGES) || showStatusDots(store)) return;
+    settings.set(NETWORK_BADGES, '0');
 }
 
 /** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`, "Send with a double Enter"). */
@@ -611,4 +635,9 @@ export function showStatusDots(store: Store | undefined | null): boolean {
 
 export function preferences(store: Store): Preferences {
     return store.feature('preferences', (s) => new Preferences(s));
+}
+
+/** Whether the pictures of contacts on another network wear its mark, the network badge at the top left (NETWORK_BADGES). */
+export function showNetworkBadges(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(NETWORK_BADGES, DEFAULTS[NETWORK_BADGES]!) !== '0';
 }

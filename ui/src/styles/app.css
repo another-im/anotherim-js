@@ -174,3 +174,16 @@ body:empty::after {
     gap: 12px;
     align-items: flex-start;
 }
+
+/* Visual effects off (state/depth.ts) or the system's reduced motion: nothing
+   moves in the light tree either, spinners aside (shared-styles.ts has the
+   same for every shadow root). */
+@container style(--fx: 0) {
+    *:not(.spinner, .spin, progress),
+    *::before,
+    *::after {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+}

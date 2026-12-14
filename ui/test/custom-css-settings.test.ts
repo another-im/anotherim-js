@@ -31,6 +31,9 @@ async function opened() {
     await overlays.updateComplete;
     const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
     await prefs.updateComplete;
+    // The card is folded: its head opens it.
+    prefs.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="css"]')!.click();
+    await prefs.updateComplete;
     return { prefs, root: prefs.shadowRoot! };
 }
 
@@ -53,13 +56,16 @@ describe('Advanced settings, Custom CSS', () => {
         const cards = [...root.querySelectorAll('.card')];
         const c = root.querySelector('.card.custom-css')!;
         expect(cards.at(-1)).toBe(c);
-        // One of Advanced settings' three sections (the owner, 2026-12-14): its grey heading, no fold, no description.
-        expect(c.classList.contains('fold')).toBe(false);
-        expect(c.querySelector('header h3')!.textContent!.trim()).toMatch(/^Custom CSS/);
-        expect(c.querySelector('.desc')).toBeNull();
+        expect(c.classList.contains('fold')).toBe(true);
+        // The fold's head carries the title; the card has no heading and no description of its own.
+        const head = c.querySelector<HTMLButtonElement>('button.fold-head[data-fold="css"]')!;
+        expect(head.querySelector('.title')!.textContent!.trim()).toBe('Custom CSS');
+        expect(head.getAttribute('aria-expanded')).toBe('true');
+        expect(c.querySelector('h3, .desc')).toBeNull();
         const rows = c.querySelector('.rows')!;
+        expect(rows.firstElementChild).toBe(head);
         const note = c.querySelector('.custom-css-warning')!;
-        expect(rows.firstElementChild === note || rows.firstElementChild!.contains(note)).toBe(true);
+        expect(head.nextElementSibling === note || head.nextElementSibling!.contains(note)).toBe(true);
         expect(note.textContent!.trim()).toBe('Unsupported; may break after updates.');
         const area = c.querySelector<HTMLTextAreaElement>('textarea.custom-css-text')!;
         expect(area.value).toBe('');
