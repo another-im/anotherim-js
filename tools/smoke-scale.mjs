@@ -106,7 +106,7 @@ try {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     console.log(`# ${(await send('Browser.getVersion')).product}`);
-    for (const scale of [75, 100, 125, 150]) {
+    for (const scale of [85, 100, 125, 150]) {
         for (const [layout, width] of [['wide', 1100], ['phone', 380]]) {
             const name = `scale ${scale} ${layout}`;
             const { targetId } = await send('Target.createTarget', { url: 'about:blank' });

@@ -58,7 +58,7 @@ import { dialogModeSetting } from '../state/dialogs.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
-import { type RawEntry, filterRaw, loadRaw, rawEntries, setRaw } from '../state/raw-settings.js';
+import { LANGUAGE_ID, type RawEntry, filterRaw, loadRaw, rawEntries, setRaw } from '../state/raw-settings.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, type Theme } from '../state/theme.js';
 import { workspaceAppearance } from '../state/workspace-appearance.js';
@@ -311,6 +311,15 @@ export class AimPreferences extends LitElement {
         pushErrorStyles,
         searchBoxStyles,
         css`
+            /* The raw editor's read-only rows: greyed, a lock before the key. */
+            .raw-locked {
+                opacity: 0.6;
+            }
+            .raw-locked .title .icon {
+                vertical-align: -3px;
+                margin-inline-end: 6px;
+            }
+
             /* A page that wants something fixed: the triangle after its name. */
             .warn-mark {
                 display: inline-flex;
@@ -2144,12 +2153,24 @@ export class AimPreferences extends LitElement {
     }
 
     #rawSet(e: RawEntry, value: string | null): void {
-        this.rawBad = setRaw(this.store, e, value) ? '' : e.id;
+        const ok = setRaw(this.store, e, value);
+        this.rawBad = ok ? '' : e.id;
+        // The strings on screen are the old language's: reloaded, as Appearance's picker does.
+        if (ok && e.key === LANGUAGE_ID && e.scope === 'device') location.reload();
         this.requestUpdate();
     }
 
     #rawRow(e: RawEntry) {
         const title = e.acc ? `${e.key} · ${shortJid(e.acc)}` : e.key;
+        if (e.readonly || e.secret) {
+            // Shown, never written: no control and no Reset. A secret's value is
+            // never put on the page, only whether there is one.
+            const value = e.secret ? (e.isSet ? t('Set, hidden') : t('Not set')) : e.value || '""';
+            const sub = e.secret ? t('Read only') : html`${t('Default: {value}', { value: e.def || '""' })} · ${t('Read only')}`;
+            return html`<div class="raw-row" data-key=${e.id} data-locked=${e.secret ? 'secret' : 'readonly'} ?data-modified=${e.modified}>
+                ${infoRow({ label: html`${icon('lock', 16)}${title}`, value, subtitle: sub, cls: 'raw-locked', mono: !e.secret })}
+            </div>`;
+        }
         const meta = html`${t('Default: {value}', { value: e.def || '""' })}${e.modified
             ? html` · ${t('Modified')}
                   <button
@@ -2182,7 +2203,7 @@ export class AimPreferences extends LitElement {
                         label: title,
                         hint: bad ? t('Not allowed: {bounds}', { bounds: bounds || e.type }) : meta,
                         control: html`<input
-                            type=${e.type === 'number' ? 'number' : 'text'}
+                            type=${e.type === 'int' ? 'number' : 'text'}
                             min=${e.min ?? nothing}
                             max=${e.max ?? nothing}
                             aria-label=${title}

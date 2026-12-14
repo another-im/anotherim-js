@@ -19,12 +19,13 @@
  * before the page loads (MainActivity's onWebViewCreate), so it is there
  * when main.ts applies the scale before the first paint.
  *
- * The smallest step used to be 75; a 75 still in storage reads as 85 and
- * is written back so.
+ * The smallest step used to be 75; a 75 left in storage from then is
+ * rewritten as 85 once, by the migration SCALE_MIGRATION_KEY records, not
+ * by the value, so a 75 written since (the raw editor's) stays 75.
  *
  * Settings' raw editor (state/raw-settings.ts) may write any whole per cent
- * from SCALE_MIN to SCALE_MAX (82, say) besides the steps, 75 excepted,
- * and every place the scale is applied takes it as it is: a zoom of 0.82.
+ * from SCALE_MIN to SCALE_MAX (82, say) besides the steps, and every place
+ * the scale is applied takes it as it is: a zoom of 0.82.
  */
 
 import { androidShell } from './android-shell.js';
@@ -56,24 +57,29 @@ const changes = signal();
 let chosen: Scale | null = null;
 let loaded = false;
 
-/** The step a stored 75 (an older smallest step) now means. */
-const RETIRED: Readonly<Record<number, Scale>> = { 75: 85 };
+/** The storage migrations done, a count: 1 rewrote the retired 75 as 85. */
+export const SCALE_MIGRATION_KEY = 'anotherim.scale.migrated';
+const SCALE_MIGRATION = 1;
 
 /** The scale a stored value means, or nothing for one that is no whole per cent within the bounds. */
 export function scaleNamed(v: string | null): Scale | null {
     if (!v || !/^\d+$/.test(v)) return null;
     const n = Number(v);
-    if (RETIRED[n]) return RETIRED[n];
     return n >= SCALE_MIN && n <= SCALE_MAX ? n : null;
+}
+
+/** Once per browser: a 75 from when it was the smallest step becomes 85, the step that replaced it. */
+function migrate(): void {
+    if (Number(localGet(SCALE_MIGRATION_KEY) ?? '0') >= SCALE_MIGRATION) return;
+    if (localGet(SCALE_KEY) === '75') localSet(SCALE_KEY, '85');
+    localSet(SCALE_MIGRATION_KEY, String(SCALE_MIGRATION));
 }
 
 function load(): void {
     if (loaded) return;
     loaded = true;
-    const raw = localGet(SCALE_KEY);
-    chosen = scaleNamed(raw);
-    // A retired step (75) written back as the one it now means.
-    if (chosen !== null && raw !== String(chosen)) localSet(SCALE_KEY, String(chosen));
+    migrate();
+    chosen = scaleNamed(localGet(SCALE_KEY));
 }
 
 function store(v: Scale | null): void {

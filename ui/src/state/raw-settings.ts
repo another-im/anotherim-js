@@ -1,19 +1,17 @@
+import { SETTINGS, type SettingMeta } from '../protocol/generated/api.js';
+import { SUPPORTED, chooseLanguage, storedLanguage, type Language } from '../i18n/index.js';
+import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import {
     ATTACHMENTS_HELD,
-    AUTOFETCH,
-    AUTOFETCH_STICKERS,
     CHATLIST_SORT,
     DEFAULTS,
     DIALOG_MODE,
     ENTER_MODE,
-    KEEP_DECRYPTED,
-    LINK_PREVIEWS,
     LOG_LEVEL,
     NOTIFY_SOUND_NAME,
     NOTIFY_THROTTLE,
     NOTIFY_THROTTLE_CHOICES,
-    PRESERVE_HISTORY,
     STORE_PLAIN,
     preferences,
 } from './preferences.js';
@@ -23,17 +21,25 @@ import { SCALE_MAX, SCALE_MIN, chooseScale, currentScale, defaultScale, scaleNam
 import { chooseTheme, followSystem, followsSystem, pickedTheme } from './theme.js';
 
 /**
- * Settings' "All settings (advanced)" (Advanced settings, Experimental
- * features): every setting key the app knows, with its type, default and
- * hard bounds, read and written through the setters the regular rows use
- * -- `Preferences.set` for the installation's `setting` table (an empty
- * value clears a key, libtacky's `setting set`), `RetractHint` for the one
- * account setting, the scale's and the theme's own setters for this
- * device's -- so a change applies at once, as from Settings. No storage
- * and no protocol of its own.
+ * Settings' "Raw settings editor" (Advanced settings, Experimental
+ * features): every setting key, with its type, default and hard bounds,
+ * read and written through the setters the regular rows use --
+ * `Preferences.set` for the installation's `setting` table (an empty value
+ * clears a key, libtacky's `setting set`), `setting set -acc` for an
+ * account's, the scale's, the theme's and the language's own setters for
+ * this device's -- so a change applies at once, as from Settings.
+ *
+ * What a key is comes from libtacky: the generated `SETTINGS`
+ * (schema/tacky.schema.json's `setting` module), so a setting libtacky adds
+ * is listed here with no change to the app. The app describes only what is
+ * its own: this device's prefs (scale, theme, language) and the app's keys
+ * of the installation table libtacky does not read (preferences.ts
+ * DEFAULTS). A key marked read-only (a destructive or plaintext switch, a
+ * path) is shown and never written; a secret is shown only as set or not
+ * set, its value never put in a row.
  */
 
-export type RawType = 'bool' | 'number' | 'string' | 'enum';
+export type RawType = SettingMeta['type'];
 export type RawScope = 'installation' | 'account' | 'device';
 
 export interface RawSpec {
@@ -44,6 +50,10 @@ export interface RawSpec {
     min?: number;
     max?: number;
     options?: readonly string[];
+    /** Shown, never written here. */
+    readonly?: boolean;
+    /** Shown as set or not set only. */
+    secret?: boolean;
 }
 
 export interface RawEntry extends RawSpec {
@@ -52,108 +62,172 @@ export interface RawEntry extends RawSpec {
     acc?: string;
     /** Unique among the rows: the key, with the account after an account setting's. */
     id: string;
+    /** The value in force; always '' for a secret, whose `isSet` is all that is shown. */
     value: string;
     modified: boolean;
+    isSet?: boolean;
 }
 
-/**
- * Never listed and never written here: secrets, keys, tokens, store paths,
- * and the switches whose regular row guards a security or a destructive
- * step this page would skip.
- */
-export const DENYLIST: readonly string[] = [
-    STORE_PLAIN, // internal: the store's plaintext state, written by state/storage.ts only
-    ATTACHMENTS_HELD, // internal: attachment encryption held off while the store is plain
-    KEEP_DECRYPTED, // attachment encryption; its row is disabled while the store is plain
-    PRESERVE_HISTORY, // writing 0 purges kept history at once; its row asks first
-    'offline', // libtacky's own record, not a preference
-];
-/** Anything named like a credential or a location in the store, whatever the key. */
-export const DENY_PATTERN = /key|token|secret|passw|cred|cert|auth|cookie|session|path|_dir$|seed|pin$/i;
+const fromMeta = (m: SettingMeta): RawSpec => ({
+    key: m.key,
+    type: m.type,
+    def: m.default,
+    ...(m.min !== undefined ? { min: m.min, max: m.max } : {}),
+    ...(m.values ? { options: m.values } : {}),
+    ...(m.readonlyRaw ? { readonly: true } : {}),
+    ...(m.secret ? { secret: true } : {}),
+});
 
-export function denied(key: string): boolean {
-    return DENYLIST.includes(key) || DENY_PATTERN.test(key);
+/** libtacky's settings of a scope, as the schema types them; `table` is for a test. */
+export function librarySpecs(scope: SettingMeta['scope'], table: readonly SettingMeta[] = SETTINGS): RawSpec[] {
+    return table.filter((m) => m.scope === scope).map(fromMeta);
 }
 
-const BOOL: Omit<RawSpec, 'key' | 'def'> = { type: 'bool' };
 const enumOf = (...options: string[]) => ({ type: 'enum' as const, options });
 
 /**
- * libtacky's installation keys, as schema/tacky.schema.json's `setting`
- * module documents them (type, unset value, bounds). `attachment_autofetch`
- * leaves out `anyone`: libtacky says a host should not offer it.
+ * The app's own keys of the installation table (DEFAULTS) whose type is no
+ * plain switch or count, and the two the app writes itself that nobody
+ * edits by hand: the store's plaintext state and the attachments held off
+ * while it is plain.
  */
-const LIBTACKY: readonly RawSpec[] = [
-    { key: 'happy_eyeballs', ...BOOL, def: '1' },
-    { key: 'iap', ...BOOL, def: '0' },
-    { key: 'xml_console_backlog', type: 'number', def: '0', min: 0, max: 100000 },
-    { key: 'otr_enabled', ...BOOL, def: '1' },
-    { key: 'software_info_public', ...BOOL, def: '0' },
-    { key: 'matrix_encrypt_dms', ...BOOL, def: '1' },
-    { key: 'matrix_rtc_private_focus', ...BOOL, def: '0' },
-    { key: 'calls_from_strangers', ...BOOL, def: '0' },
-    { key: 'offer_timeout', type: 'number', def: '60', min: 10, max: 600 },
-    { key: 'room_presence_status', ...BOOL, def: '1' },
-    { key: 'ice_relay_only', ...BOOL, def: '0' },
-    { key: 'room_markers_public', ...BOOL, def: '0' },
-];
-
-/** The app's keys of the same table whose type is no plain switch or count. */
 const APP_TYPES: Readonly<Record<string, Omit<RawSpec, 'key' | 'def'>>> = {
-    [AUTOFETCH]: enumOf('contacts', 'never'),
-    [AUTOFETCH_STICKERS]: enumOf('contacts', 'never'),
-    [LINK_PREVIEWS]: enumOf('never', 'sender', 'always'),
     [DIALOG_MODE]: enumOf('auto', 'modal', 'attached'),
     [CHATLIST_SORT]: enumOf('activity', 'name'),
     [NOTIFY_SOUND_NAME]: enumOf(...NOTICE_SOUNDS.map((s) => s.name)),
     [NOTIFY_THROTTLE]: enumOf(...NOTIFY_THROTTLE_CHOICES.map(String)),
     [ENTER_MODE]: enumOf('0', '1'),
     [LOG_LEVEL]: enumOf('verbose', 'debug', 'info', 'warning', 'error'),
+    [STORE_PLAIN]: { type: 'bool', readonly: true },
+    [ATTACHMENTS_HELD]: { type: 'bool', readonly: true },
 };
 
 /** An app default's type, where APP_TYPES says nothing: a switch, a count, else words. */
 function typeOf(def: string): Omit<RawSpec, 'key' | 'def'> {
-    if (def === '0' || def === '1') return BOOL;
-    if (/^\d+$/.test(def)) return { type: 'number', min: 0, max: Number.MAX_SAFE_INTEGER };
+    if (def === '0' || def === '1') return { type: 'bool' };
+    if (/^\d+$/.test(def)) return { type: 'int', min: 0, max: Number.MAX_SAFE_INTEGER };
     return { type: 'string' };
 }
 
-/** Every installation key: the app's (preferences.ts DEFAULTS) and libtacky's, the denylist left out. */
-export function installationSpecs(): RawSpec[] {
-    const app = Object.entries(DEFAULTS).map(([key, def]) => ({ key, def, ...(APP_TYPES[key] ?? typeOf(def)) }));
-    const known = new Set(app.map((s) => s.key));
-    return [...app, ...LIBTACKY.filter((s) => !known.has(s.key))].filter((s) => !denied(s.key)).sort((a, b) => a.key.localeCompare(b.key));
+/** Every installation key: libtacky's (SETTINGS) and the app's own (preferences.ts DEFAULTS). */
+export function installationSpecs(table: readonly SettingMeta[] = SETTINGS): RawSpec[] {
+    const lib = librarySpecs('installation', table);
+    const known = new Set(lib.map((s) => s.key));
+    const app = Object.entries(DEFAULTS)
+        .filter(([key]) => !known.has(key))
+        .map(([key, def]) => ({ key, def, ...(APP_TYPES[key] ?? typeOf(def)) }));
+    return [...lib, ...app].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/**
+ * Each account's settings as stored (`setting get_many -acc`), read once
+ * per account and kept by `setting <Changed>`; written with `setting set
+ * -acc`, retract_hint through RetractHint so its regular row follows.
+ */
+export class AccountSettings extends Observable {
+    #store: Store;
+    #values = new Map<string, Map<string, string>>();
+    #asking = new Set<string>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        for (const name of ['Changed', '<Changed>'])
+            store.backend.on('setting', name, (args) => {
+                const acc = typeof args.acc === 'string' ? args.acc : '';
+                const held = acc ? this.#values.get(acc) : undefined;
+                if (!held || typeof args.key !== 'string') return;
+                held.set(args.key, String(args.value ?? ''));
+                this.changed();
+            });
+    }
+
+    load(keys: readonly string[]): Promise<void> {
+        if (!keys.length) return Promise.resolve();
+        const asks = this.#store.state.accounts
+            .filter((acc) => !this.#values.has(acc) && !this.#asking.has(acc))
+            .map((acc) => {
+                this.#asking.add(acc);
+                return this.#store.api.wire.setting
+                    .get_many<Record<string, string>>({ acc, keys: [...keys] })
+                    .then((got) => {
+                        this.#values.set(acc, new Map(Object.entries(got ?? {}).map(([k, v]) => [k, String(v ?? '')])));
+                        this.changed();
+                    })
+                    .catch(() => undefined)
+                    .finally(() => this.#asking.delete(acc));
+            });
+        return Promise.all(asks).then(() => undefined);
+    }
+
+    get(acc: string, key: string, def: string): string {
+        const v = this.#values.get(acc)?.get(key) ?? '';
+        return v === '' ? def : v;
+    }
+
+    set(acc: string, key: string, value: string): void {
+        if (key === RETRACT_HINT && value !== '') retractHint(this.#store).set(acc, value === '1');
+        else this.#store.api.wire.setting.set({ acc, key, value });
+        let held = this.#values.get(acc);
+        if (!held) this.#values.set(acc, (held = new Map()));
+        held.set(key, value);
+        this.changed();
+    }
+}
+
+export function accountSettings(store: Store): AccountSettings {
+    return store.feature('account-settings', (s) => new AccountSettings(s));
 }
 
 export const SCALE_ID = 'scale';
 export const THEME_ID = 'theme';
+export const LANGUAGE_ID = 'language';
 
-/** Every row, as it stands now: the installation's, each account's, this device's. */
-export function rawEntries(store: Store): RawEntry[] {
-    const { settings } = store;
-    const inst = installationSpecs().map((s): RawEntry => {
-        const value = settings.get(s.key, s.def);
-        return { ...s, scope: 'installation', id: s.key, value, modified: value !== s.def };
+/** This device's prefs, kept in this browser's storage: the only keys the app describes for itself. */
+function deviceEntries(): RawEntry[] {
+    const row = (key: string, spec: Omit<RawSpec, 'key' | 'def'>, def: string, value: string): RawEntry => ({
+        key,
+        ...spec,
+        def,
+        scope: 'device',
+        id: key,
+        value,
+        modified: value !== def,
     });
-    const hint = retractHint(store);
-    hint.ensure();
-    const acc = store.state.accounts.map((a): RawEntry => {
-        const value = hint.on(a) ? '1' : '0';
-        return { key: RETRACT_HINT, ...BOOL, def: '1', scope: 'account', acc: a, id: `${RETRACT_HINT} ${a}`, value, modified: value !== '1' };
-    });
-    const scale = String(currentScale());
-    const sdef = String(defaultScale());
-    const theme = followsSystem() ? 'system' : pickedTheme();
-    const device: RawEntry[] = [
-        { key: SCALE_ID, type: 'number', def: sdef, min: SCALE_MIN, max: SCALE_MAX, scope: 'device', id: SCALE_ID, value: scale, modified: scale !== sdef },
-        { key: THEME_ID, ...enumOf('system', 'night', 'day'), def: 'system', scope: 'device', id: THEME_ID, value: theme, modified: theme !== 'system' },
+    return [
+        row(SCALE_ID, { type: 'int', min: SCALE_MIN, max: SCALE_MAX }, String(defaultScale()), String(currentScale())),
+        row(THEME_ID, enumOf('system', 'night', 'day'), 'system', followsSystem() ? 'system' : pickedTheme()),
+        row(LANGUAGE_ID, enumOf('system', ...SUPPORTED), 'system', storedLanguage() ?? 'system'),
     ];
-    return [...device, ...inst, ...acc];
 }
 
-/** Read every installation key once, for the page to show what is stored. */
-export function loadRaw(store: Store): Promise<void> {
-    return store.settings.load(installationSpecs().map((s) => s.key));
+/** A stored setting's row: a secret's value is never put in it, only whether there is one. */
+function storedEntry(s: RawSpec, scope: 'installation' | 'account', stored: string, acc?: string): RawEntry {
+    const id = acc ? `${s.key} ${acc}` : s.key;
+    const at = acc ? { acc } : {};
+    if (s.secret) {
+        const isSet = stored !== '' && stored !== s.def;
+        return { ...s, scope, ...at, id, value: '', isSet, modified: isSet };
+    }
+    return { ...s, scope, ...at, id, value: stored, modified: stored !== s.def };
+}
+
+/** Every row, as it stands now: this device's, the installation's, each account's. `table` is for a test. */
+export function rawEntries(store: Store, table: readonly SettingMeta[] = SETTINGS): RawEntry[] {
+    const { settings } = store;
+    const inst = installationSpecs(table).map((s) => storedEntry(s, 'installation', settings.get(s.key, s.def)));
+    const accSpecs = librarySpecs('account', table);
+    const held = accountSettings(store);
+    const acc = store.state.accounts.flatMap((a) => accSpecs.map((s) => storedEntry(s, 'account', held.get(a, s.key, s.def), a)));
+    return [...deviceEntries(), ...inst, ...acc];
+}
+
+/** Read every installation and account key once, for the page to show what is stored. */
+export function loadRaw(store: Store, table: readonly SettingMeta[] = SETTINGS): Promise<void> {
+    return Promise.all([
+        store.settings.load(installationSpecs(table).map((s) => s.key)),
+        accountSettings(store).load(librarySpecs('account', table).map((s) => s.key)),
+    ]).then(() => undefined);
 }
 
 /** The rows whose key (or account) holds `query`, every row for none. */
@@ -170,7 +244,7 @@ export function validRaw(spec: RawSpec, raw: string): string | null {
             return v === '0' || v === '1' ? v : null;
         case 'enum':
             return spec.options?.includes(v) ? v : null;
-        case 'number': {
+        case 'int': {
             if (!/^-?\d+$/.test(v)) return null;
             const n = Number(v);
             if (!Number.isSafeInteger(n) || (spec.min !== undefined && n < spec.min) || (spec.max !== undefined && n > spec.max)) return null;
@@ -184,24 +258,23 @@ export function validRaw(spec: RawSpec, raw: string): string | null {
 
 /**
  * Write a row through its own setter; `null` puts the default back. A
- * value the type or the bounds refuse, or a denied key, writes nothing and
- * answers false.
+ * value the type or the bounds refuse, or a read-only or secret key,
+ * writes nothing and answers false.
  */
 export function setRaw(store: Store, e: RawEntry, raw: string | null): boolean {
-    if (denied(e.key)) return false;
+    if (e.readonly || e.secret) return false;
     const v = raw === null ? e.def : validRaw(e, raw);
     if (v === null) return false;
     if (e.scope === 'device') {
         if (e.key === SCALE_ID) chooseScale(Number(v));
+        else if (e.key === LANGUAGE_ID) chooseLanguage(v === 'system' ? null : (v as Language));
         else if (v === 'system') followSystem();
         else chooseTheme(v as 'night' | 'day');
         return true;
     }
-    if (e.scope === 'account') {
-        retractHint(store).set(e.acc!, v === '1');
-        return true;
-    }
     // An empty value clears the key: unset again, so a later default applies.
-    preferences(store).set(e.key, raw === null ? '' : v);
+    const value = raw === null ? '' : v;
+    if (e.scope === 'account') accountSettings(store).set(e.acc!, e.key, value);
+    else preferences(store).set(e.key, value);
     return true;
 }
