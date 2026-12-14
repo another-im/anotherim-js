@@ -53,7 +53,7 @@ describe('the popup menu', () => {
         expect(plain!.querySelector('.icon-slot svg')).not.toBeNull();
     });
 
-    it('ends an item with its count, none at 0, and 999+ past a thousand', async () => {
+    it('ends an item with its count, none at 0, and 1K past a thousand, the exact count in its title', async () => {
         const { open, buttons } = await mounted();
         await open([
             { label: 'Ann', avatar: { acc: ANN, jid: ANN, name: 'Ann' }, badge: 0, run: () => undefined },
@@ -61,7 +61,8 @@ describe('the popup menu', () => {
             { label: 'Busy', icon: 'personAdd', badge: 1000, run: () => undefined },
             { label: 'Edge', icon: 'personAdd', badge: 999, run: () => undefined },
         ]);
-        expect(buttons().map((b) => b.querySelector('.badge')?.textContent?.trim() ?? null)).toEqual([null, '3', '999+', '999']);
+        expect(buttons().map((b) => b.querySelector('.badge')?.textContent?.trim() ?? null)).toEqual([null, '3', '1K', '999']);
+        expect(buttons()[2]!.querySelector('.badge')?.getAttribute('title')).toBe('1000');
         // The count sits after the label, before any tick.
         const work = buttons()[1]!;
         const order = [...work.children].map((c) => c.className);

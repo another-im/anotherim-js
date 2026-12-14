@@ -123,6 +123,7 @@ import { WebAppsHost } from '../state/webapps.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
+import { countText } from './badge.js';
 import { arrivalStamps, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
 import { opensApp, pressAction, quickPending, quickPressed, respondingRow } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
@@ -4287,7 +4288,7 @@ export class AimChatView extends LitElement {
     /**
      * Scrolling up and a jump both leave the newest message a long way back
      * by hand. What arrived meanwhile sits on the button as a badge, and in
-     * its accessible name; "99+" past ninety-nine, as the chat list has it.
+     * its accessible name; shortened past 999 (countText), as the chat list has it.
      */
     #latestButton() {
         const h = this.hist;
@@ -4325,7 +4326,7 @@ export class AimChatView extends LitElement {
             @click=${this.#onMentions}
             @contextmenu=${this.#onMentionsMenu}
         >
-            ${icon('atSign', 22)}<span class="badge ${isMuted(chat) ? 'badge--muted' : ''}" aria-hidden="true">${n > 99 ? '99+' : n}</span>
+            ${icon('atSign', 22)}<span class="badge ${isMuted(chat) ? 'badge--muted' : ''}" aria-hidden="true">${countText(n)}</span>
         </button>`;
     }
 

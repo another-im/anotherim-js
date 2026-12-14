@@ -1,12 +1,52 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
-import { t } from '../i18n/index.js';
+import { formatLocale, t } from '../i18n/index.js';
 
-/** An unread count in words: the number, 99+ above 99. */
-export const countText = (n: number): string => (n > 99 ? '99+' : String(n));
+/** The locale's decimal mark, one lookup per locale. */
+const decimalMarks = new Map<string, string>();
+function decimalMark(locale: string): string {
+    let mark = decimalMarks.get(locale);
+    if (mark === undefined) {
+        try {
+            mark = new Intl.NumberFormat(locale).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
+        } catch {
+            mark = '.';
+        }
+        decimalMarks.set(locale, mark);
+    }
+    return mark;
+}
 
-/** The unread pill: n as countText says it, or `text` in its place (an @). */
+/** `n / unit` cut (never rounded up) to one decimal below ten, whole from ten on, ".0" dropped. */
+function scaled(n: number, unit: number, suffix: string, mark: string): string {
+    const tenths = Math.floor((n * 10) / unit);
+    if (tenths >= 100 || tenths % 10 === 0) return `${Math.floor(tenths / 10)}${suffix}`;
+    return `${Math.floor(tenths / 10)}${mark}${tenths % 10}${suffix}`;
+}
+
+/**
+ * A count as every badge says it (issue #237, the owner's call of
+ * 2026-12-14, as Telegram has it): exact to 999, then 1K, 1.2K .. 9.9K,
+ * 10K .. 999K, 1M, 1.2M .. -- cut, never rounded up past the true count,
+ * with the locale's decimal mark and a K/M in every language (ru's
+ * "1,2 тыс." is too wide for a pill). The exact number goes in the
+ * badge's title or accessible name.
+ */
+export function countText(n: number, locale: string = formatLocale()): string {
+    const v = Math.max(0, Math.floor(Number(n) || 0));
+    if (v < 1000) return String(v);
+    if (v < 1_000_000) return scaled(v, 1000, 'K', decimalMark(locale));
+    return scaled(v, 1_000_000, 'M', decimalMark(locale));
+}
+
+/** Whether countText shortens n, so the exact number belongs in a title. */
+export const countShortened = (n: number): boolean => n >= 1000;
+
+/** The unread pill: n as countText says it, or `text` in its place (an @); a shortened count keeps its exact number in the title. */
 export function badge(n: number, o: { cls?: string; label?: string; title?: string; text?: string } = {}): TemplateResult {
-    return html`<span class="badge${o.cls ? ` ${o.cls}` : ''}" aria-label=${o.label || nothing} title=${o.title || nothing}>${o.text ?? countText(n)}</span>`;
+    const exact = o.text === undefined && countShortened(n) ? String(n) : undefined;
+    return html`<span class="badge${o.cls ? ` ${o.cls}` : ''}" aria-label=${o.label || exact || nothing} title=${o.title || exact || nothing}
+        >${o.text ?? countText(n)}</span
+    >`;
 }
 
 /**

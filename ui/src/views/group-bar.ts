@@ -6,6 +6,7 @@ import { t, tn } from '../i18n/index.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
+import { countText } from './badge.js';
 
 /**
  * The groups' tab bar over the chat list: "All", "Groups" (the group chats and rooms),
@@ -230,7 +231,7 @@ export class AimGroupBar extends LitElement {
                         <span class="name">${tab.label}</span>
                         ${n
                             ? html`<span class="pill ${count ? '' : 'pill--muted'}" aria-label=${tn('{n} unread chat', '{n} unread chats', n)}
-                                  >${n > 99 ? '99+' : n}</span
+                                  >${countText(n)}</span
                               >`
                             : nothing}
                     </button>`;

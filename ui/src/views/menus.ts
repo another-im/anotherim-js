@@ -3,6 +3,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem, MenuSpec } from '../state/ui.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { icon } from './icon.js';
+import { countText } from './badge.js';
 
 /**
  * The popup menus, assembled from what each feature contributes.
@@ -150,7 +151,7 @@ export function menuItemBody(i: MenuItem, size = 18): TemplateResult {
             ? html`<span class="label two"><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span>`
             : html`<span class="label">${i.label}</span>`}
         ${i.trail ? html`<span class="trail">${i.trail}</span>` : nothing}
-        ${i.badge ? html`<span class="badge">${i.badge > 999 ? '999+' : i.badge}</span>` : nothing}
+        ${i.badge ? html`<span class="badge" title=${i.badge >= 1000 ? String(i.badge) : nothing}>${countText(i.badge)}</span>` : nothing}
         ${i.checked ? html`<span class="checked">${icon('check', size)}</span>` : nothing}
         ${i.more ? html`<span class="more-mark">${icon('chevronRight', size)}</span>` : nothing}`;
 }

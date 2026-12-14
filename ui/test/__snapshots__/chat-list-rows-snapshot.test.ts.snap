@@ -598,7 +598,7 @@ exports[`the chat list's rows, as markup > a long list of crafted rows without a
               <path d="m2 2 20 20">
               <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
           <span class="badge badge--muted">
-            "99+"
+            "132"
 
 <li aria-current="false" aria-posinset="6" aria-setsize="300" data-acc="ann@another.im" data-jid="room165@conference.example.org" data-pinned="" data-place="1" data-unread="165">
   <button class="row" part="chat-row">
@@ -626,7 +626,7 @@ exports[`the chat list's rows, as markup > a long list of crafted rows without a
               <path d="M12 17v5">
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
           <span class="badge">
-            "99+"
+            "165"
 
 <li aria-current="false" aria-posinset="7" aria-setsize="300" data-acc="ann@another.im" data-jid="u198@example.org" data-pinned="" data-place="1" data-unread="198">
   <button class="row" part="chat-row">
@@ -648,7 +648,7 @@ exports[`the chat list's rows, as markup > a long list of crafted rows without a
               <path d="M12 17v5">
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
           <span class="badge badge--mention">
-            "99+"
+            "198"
 
 <li aria-current="false" aria-posinset="8" aria-setsize="300" data-acc="ann@another.im" data-jid="u231@example.org" data-pinned="" data-place="1" data-unread="231">
   <button class="row" part="chat-row">
@@ -670,7 +670,7 @@ exports[`the chat list's rows, as markup > a long list of crafted rows without a
               <path d="M12 17v5">
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
           <span class="badge">
-            "99+"
+            "231"
 
 <li aria-current="false" aria-posinset="9" aria-setsize="300" data-acc="ann@another.im" data-jid="u264@example.org" data-muted="" data-pinned="" data-place="1" data-unread="264">
   <button class="row" part="chat-row">
@@ -698,7 +698,7 @@ exports[`the chat list's rows, as markup > a long list of crafted rows without a
               <path d="m2 2 20 20">
               <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
           <span class="badge badge--muted">
-            "99+"
+            "264"
 
 <li aria-current="false" aria-posinset="10" aria-setsize="300" data-acc="ann@another.im" data-jid="u297@example.org" data-pinned="" data-place="1" data-unread="297">
   <button class="row" part="chat-row">
@@ -725,7 +725,7 @@ exports[`the chat list's rows, as markup > a long list of crafted rows without a
               <path d="M12 17v5">
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
           <span class="badge badge--mention">
-            "99+"
+            "297"
 
 <li aria-current="false" aria-posinset="11" aria-setsize="300" data-acc="ann@another.im" data-jid="u22@example.org" data-pinned="" data-place="2" data-unread="0">
   <button class="row" part="chat-row">
