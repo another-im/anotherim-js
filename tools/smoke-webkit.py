@@ -608,7 +608,10 @@ class GtkSlip(GtkClick):
 # The screens: (name, width, height, steps[, query]). A step is JS run in the
 # page (then whatever the old 600ms sleep let happen, see "waiting for the
 # page" below; "" only that), or (label, js) for a check that must evaluate
-# to true (read until it does, for up to 3s). `query` is added to the mock's URL, to start it
+# to true (read until it does, for up to 3s), or (label, js, busy) for one
+# whose 3s start only once `busy` -- work the page is known to be doing,
+# a download on the wire -- no longer holds (for up to SMOKE_BUSY_MS, 30s,
+# of it). `query` is added to the mock's URL, to start it
 # somewhere else -- behind the storage gate, say.
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 # A photo-like picture made in the page (a gradient under soft circles,
@@ -12101,6 +12104,11 @@ SCREENS += chat_gif_screens()
 # the same host over http.
 CLIP_ROW = lambda name: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === '{name}'))"
 CLIP_VIDEO = lambda name: f"{CLIP_ROW(name)}?.shadowRoot.querySelector('.player > video.clip')"
+# Its download still on the wire: the player is waited for from its end, not
+# from the tap -- three seconds of bytes against a check's three seconds was a
+# coin toss on a loaded machine (2026-12-14), the player there a moment later.
+CLIP_FETCHING = lambda name: (f"(() => {{ const a = ({CLIP_ROW(name)}?.message?.content?.attachments || []).find((x) => x.name === '{name}'); "
+                              "return !!a && anotherim.store.state.transfers[a.url]?.state === 'active'; })()")
 
 
 def SAY_CLIP(name, mime, encrypted):
@@ -12141,7 +12149,7 @@ def chat_clip_screens():
                 SAY_CLIP(name, mime, enc),
                 ('the clip is in the chat, a poster to tap', f"!!window.__clipSaid && !!{CLIP_ROW(name)}?.shadowRoot.querySelector('button.clip--idle')"),
                 f"{CLIP_ROW(name)}.shadowRoot.querySelector('button.clip--idle').click()",
-                ('the tap fetched it (three seconds of download): a player in the bubble', f"!!{CLIP_VIDEO(name)}"),
+                ('the tap fetched it (three seconds of download): a player in the bubble', f"!!{CLIP_VIDEO(name)}", CLIP_FETCHING(name)),
                 ('it plays in the bubble with its sound, its time moving, with no second tap', CLIP_PLAYS(name, False)),
             ]))
     # An engine that wants a gesture for sound (WebKit's default, a phone's
@@ -12152,7 +12160,7 @@ def chat_clip_screens():
         SAY_CLIP('h264-aac.mp4', 'video/mp4', False),
         ('the clip is in the chat, a poster to tap', f"!!window.__clipSaid && !!{CLIP_ROW('h264-aac.mp4')}?.shadowRoot.querySelector('button.clip--idle')"),
         f"{CLIP_ROW('h264-aac.mp4')}.shadowRoot.querySelector('button.clip--idle').click()",
-        ('the tap fetched it: a player in the bubble', f"!!{CLIP_VIDEO('h264-aac.mp4')}"),
+        ('the tap fetched it: a player in the bubble', f"!!{CLIP_VIDEO('h264-aac.mp4')}", CLIP_FETCHING('h264-aac.mp4')),
         ('refused sound, it plays muted, its time moving', CLIP_PLAYS('h264-aac.mp4', True) + f" && {CLIP_VIDEO('h264-aac.mp4')}.muted"),
     ]))
     return out
@@ -14220,12 +14228,14 @@ def check(name, ok, detail=''):
 # with the timers they make that are due by then, not those a frame loop or
 # a media event keeps making -- at most SMOKE_LATE_MS (5s) a step; a quiet
 # machine never waits for them.
-# A check is then read until it holds, for at most SMOKE_CHECK_MS (3s), and
+# A check is then read until it holds, for at most SMOKE_CHECK_MS (3s) -- a
+# check with a `busy` condition from when that stops holding -- and
 # fails with what it last said; the closing probe likewise until it finds
 # nothing wrong. GTK's own settings (a callable step) still get a fixed
 # 600ms: the page hears of them through WebKit, nothing it could wait on.
 CHECK_MS = int(os.environ.get('SMOKE_CHECK_MS') or 3000)
 LATE_MS = int(os.environ.get('SMOKE_LATE_MS') or 5000)
+BUSY_MS = int(os.environ.get('SMOKE_BUSY_MS') or 30000)
 DEBUG = bool(os.environ.get('SMOKE_DEBUG'))
 IDLE_JS = r"""
 (() => {
@@ -16167,22 +16177,31 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
             later(0, next_step)
             return
         if isinstance(step, tuple):
-            label, js = step
+            label, js, busy = step if len(step) == 3 else (*step, None)
             if lang and ('.includes(' in js or 'textContent' in js):
                 print(f' --   {name}: {label} (reads English; skipped under --lang {lang})')
                 later(0, next_step)
                 return
 
             def run_check():
-                t0 = time.monotonic()
+                t0 = [time.monotonic()]
+                began = t0[0]
 
                 def read(v):
-                    if v == 'true' or (time.monotonic() - t0) * 1000 >= CHECK_MS:
+                    if v == 'true' or (time.monotonic() - t0[0]) * 1000 >= CHECK_MS:
                         check(f'{name}: {label}', v == 'true', '' if v in ('true', 'false') else v)
                         clock['v'] += 50
                         next_step()
+                    elif busy is not None:
+                        evaluate(f'String(!!({busy}))', lambda b: waiting(b, v))
                     else:
                         later(25, evaluate, f'String(!!({js}))', read)
+
+                def waiting(b, v):
+                    # Still busy: the check's own 3s have not begun.
+                    if b == 'true' and (time.monotonic() - began) * 1000 < BUSY_MS:
+                        t0[0] = time.monotonic()
+                    later(25, evaluate, f'String(!!({js}))', read)
                 evaluate(f'String(!!({js}))', read)
             settle(clock['v'], False, run_check)
         else:
