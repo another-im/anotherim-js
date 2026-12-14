@@ -146,6 +146,10 @@ export class AimOverlays extends LitElement {
                 max-width: min(320px, calc(100% - 16px));
                 max-height: calc(100% - 16px);
                 overflow-y: auto;
+                /* A word longer than the menu (a 200-letter nick) breaks
+                   where it must rather than widening or scrolling it. */
+                overflow-x: hidden;
+                overflow-wrap: anywhere;
                 padding: 6px 0;
                 background: var(--surface);
                 border-radius: var(--radius-control);
@@ -182,6 +186,9 @@ export class AimOverlays extends LitElement {
                 display: block;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
             /* The address under the title, copied on a click; its copy button at the head's end. */
@@ -1260,8 +1267,8 @@ export class AimOverlays extends LitElement {
             >
                 ${m.title
                     ? html`<div class="menu-title ${m.items.length || m.quick ? '' : 'alone'} ${m.address ? 'with-address' : ''} ${m.search ? 'with-find' : ''} ${m.caps ? 'caps' : ''}">
-                          ${m.search ? this.#findButton(m.search) : nothing}<strong>${m.title}</strong>${m.address ? this.#menuAddress(m.address) : nothing}${m.subtitle
-                              ? html`<span>${m.subtitle}</span>`
+                          ${m.search ? this.#findButton(m.search) : nothing}<strong title=${m.title}>${m.title}</strong>${m.address ? this.#menuAddress(m.address) : nothing}${m.subtitle
+                              ? html`<span title=${m.subtitle}>${m.subtitle}</span>`
                               : nothing}
                       </div>`
                     : nothing}

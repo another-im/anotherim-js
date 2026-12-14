@@ -13201,7 +13201,7 @@ def composer_screens(theme):
             "",
             ('forty lines stop the field at the cap, eight lines or 40 % of the page, and it scrolls', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); const h = a.getBoundingClientRect().height; "
              "return Math.abs(h - Math.min(8 * 20 + 20, Math.floor(innerHeight * 0.4))) <= 1 && a.classList.contains('scrolls') && a.scrollHeight > a.clientHeight + 400 && getComputedStyle(a).overflowY === 'auto'; })()"),
-            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; return [p.a, p.s, p.b].every((x) => Math.abs(x.bottom - p.t.bottom) <= 1); }})()"),
+            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; const m = parseFloat(getComputedStyle(p.go).marginBottom) || 0; return [p.a.bottom, p.s.bottom, p.b.bottom + m].every((y) => Math.abs(y - p.t.bottom) <= 1); }})()"),
             f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
             "",
             ('emptied, it is the 40px line again, no scroller', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return a.getBoundingClientRect().height === 40 && !a.classList.contains('scrolls') && a.scrollHeight === 40; }})()"),
@@ -15448,6 +15448,63 @@ def webapp_button_screens(theme):
 
 
 SCREENS += webapp_button_screens('night') + webapp_button_screens('day')
+
+
+# A very long nick (200 letters, no space) never widens a popup menu: the
+# menu keeps its 320px cap, its title is one line cut with an ellipsis and
+# the whole nick in its tooltip, and nothing in it runs past its edge or
+# scrolls sideways. The occupant list's menu, a room message's menu and the
+# chat list's menu, Day and Night.
+LONG_NICK = 'Q' + 'w' * 198 + 'Z'
+LONG_NICK_MENU = (f"(() => {{ const m = anotherim.store.ui.state.menu; anotherim.store.ui.menu({{ ...m, title: '{LONG_NICK}', subtitle: '{LONG_NICK.lower()}@example.org', "
+                  f"items: [...m.items, {{ label: 'Hide messages from {LONG_NICK}', icon: 'block', run: () => undefined }}, {{ label: 'Give hat', subtitle: '{LONG_NICK}', icon: 'person', disabled: true, run: () => undefined }}] }}); }})()")
+LONG_NICK_MESSAGE = ("anotherim.backend.request('mock', 'emit', { module: 'message', name: 'New', args: { acc: 'ann@another.im', jid: 'tacky@conference.another.im', "
+                     f"message: {{ timestamp: Date.now() * 1000, is_outgoing: false, nick: '{LONG_NICK}', from_jid: 'tacky@conference.another.im/{LONG_NICK}', occupant_id: 'occ-long', "
+                     "content: { type: 'text', body: 'a word from the long nick' }, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {} } } })")
+LONG_NICK_ROW = ("anotherim.backend.request('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', "
+                 f"item: {{ jid: 'longnick@example.org', name: '{LONG_NICK}', last_activity: Date.now() * 1000 + 5e6, unread: 0, "
+                 "last_message: { body: 'hello', timestamp: Date.now() * 1000, is_outgoing: false } } } })")
+MENU_CAPPED = (f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); if (!m) return false; const b = m.getBoundingClientRect(); "
+               "const inside = [...m.querySelectorAll('*')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || r.right <= b.right + 1; }); "
+               "return b.width <= 321 && m.scrollWidth <= m.clientWidth + 1 && inside; })()")
+MENU_TITLE_CUT = (f"(() => {{ const s = {OVERLAYS}.querySelector('.menu .menu-title strong'); if (!s) return false; const c = getComputedStyle(s); "
+                  f"return c.whiteSpace === 'nowrap' && c.textOverflow === 'ellipsis' && s.scrollWidth > s.clientWidth && s.getBoundingClientRect().height <= 24 && s.title === '{LONG_NICK}'; }})()")
+
+
+def long_nick_screens(theme):
+    return [
+        (f'long nick menus {theme}', 1100, 720, [
+            "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+            "",
+            f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+            "",
+            # The occupant menu's shape (muc-details' #occupantMenu) for the long nick: its nick, its address under it, a verb naming it.
+            LONG_NICK_MENU,
+            "",
+            ("the occupant's menu stays 320px at most, nothing past its edge", MENU_CAPPED),
+            ('its title one line cut with an ellipsis, the whole nick in its tooltip', MENU_TITLE_CUT),
+            ('its address one line cut with an ellipsis', f"(() => {{ const s = {OVERLAYS}.querySelector('.menu .menu-title span'); return !!s && s.scrollWidth > s.clientWidth && s.getBoundingClientRect().height <= 20; }})()"),
+            "anotherim.store.ui.closeMenu()",
+            "anotherim.store.ui.closeAll()",
+            OPEN_ROOM,
+            "",
+            LONG_NICK_MESSAGE,
+            "",
+            f"{ROWS}.find((r) => r.message?.nick === '{LONG_NICK}').shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 500, clientY: 400}}))",
+            "",
+            ("the message's menu stays 320px at most, nothing past its edge", MENU_CAPPED),
+            "anotherim.store.ui.closeMenu()",
+            LONG_NICK_ROW,
+            "",
+            f"[...{LIST}.querySelectorAll('li button')].find((b) => b.textContent.includes('{LONG_NICK[:20]}')).dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 150, clientY: 120}}))",
+            "",
+            ("the chat list's menu stays 320px at most, nothing past its edge", MENU_CAPPED),
+            ('its title one line cut with an ellipsis, the whole name in its tooltip', MENU_TITLE_CUT),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += long_nick_screens('night') + long_nick_screens('day')
 
 # Marks that come late: libtacky asks a gateway's disco as its domain enters
 # the roster and re-sends the rows as message <Edited> when marks appear or
