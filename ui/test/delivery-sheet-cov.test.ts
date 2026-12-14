@@ -225,7 +225,7 @@ describe('the delivery step, desktop', () => {
         await vi.waitFor(() => expect(root.querySelector('.stay-connected')).not.toBeNull(), WAIT);
         expect(textOf(root.querySelector('.background-note'))).toContain('Or keep another.im running in the background when its window is closed.');
         const row = textOf(root.querySelector('.stay-connected')!.closest('.row'));
-        expect(row).toContain('running in the background');
+        expect(row).toContain('Runs in the background');
         expect(row).not.toContain('tray');
         await backend.stop();
     });

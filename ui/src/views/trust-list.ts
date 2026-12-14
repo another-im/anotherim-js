@@ -967,7 +967,7 @@ export class AimTrustList extends LitElement {
             ${this.ownControls
                 ? toggleRow({
                       title: t('Blind trust new devices automatically'),
-                      subtitle: t('Otherwise new devices of your contacts may miss your encrypted messages.'),
+                      subtitle: t('Off: new devices may miss messages'),
                       checked: d.blindTrust,
                       cls: 'blind-trust',
                       onChange: (on) => d.setBlindTrust(on),

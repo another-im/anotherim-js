@@ -106,7 +106,7 @@ describe('the settings search', () => {
         expect(shown(root).pages).toContain('Appearance and chats');
         expect(shown(root).rows).toEqual(['Theme']);
         // A subtitle's words find its row too.
-        await search(el, '  ENTER   sends shift ');
+        await search(el, '  ENTER   sends second ');
         expect(shown(root).rows).toContain('Sending a message');
         // Every word has to be somewhere about the row: its page's title counts.
         await search(el, 'calls camera');

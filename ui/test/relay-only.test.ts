@@ -95,7 +95,7 @@ describe('the row in Privacy', () => {
         const { store, el, sw } = await privacy();
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(sw()!.closest('.row')!.textContent).toContain('Calls and direct files go through your server; the other side does not see your IP address');
+            expect(sw()!.closest('.row')!.textContent).toContain('Calls and files go via your server');
         }, WAIT);
         expect(sw()!.closest('.row')!.textContent).toContain('Hide my IP address from contacts');
         expect(sw()!.getAttribute('aria-checked')).toBe('false');

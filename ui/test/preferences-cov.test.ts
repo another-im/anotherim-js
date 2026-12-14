@@ -110,7 +110,7 @@ describe("an account's page from the search", () => {
 
 describe('a build without some modules', () => {
     // One test until 2026-11-29, with the Threads row below. The redesign gave every page one fixed subtitle
-    // ("Auto-download, cache, backup"; "Sound, room notifications, microphone, camera"), so a build without
+    // ("Auto-download, cache, backup"; "Sound, rooms, microphone, camera"), so a build without
     // the backup or the calls still names them in the list: this fails on the source as it is. It asks what
     // the test always asked, without the old words.
     it('names in the subtitles only what the build has', async () => {

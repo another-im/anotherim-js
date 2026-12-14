@@ -336,7 +336,7 @@ export class AimAccountFields extends LitElement {
                     // next card's to change.
                     label: t('Password on this device'),
                     htmlFor: 'password',
-                    hint: t('Changing it here does not change it on the server.'),
+                    hint: t('Does not change it on the server'),
                     control: html`<input
                         id="password"
                         type="password"
@@ -370,7 +370,7 @@ export class AimAccountFields extends LitElement {
                 actionRow({
                     id: 'change-password',
                     title: t('Change password…'),
-                    subtitle: t('Changes the password on the server; this app keeps the new one.'),
+                    subtitle: t('On the server; saved here too'),
                     onClick: () => {
                         s.clearPasswordStatus();
                         this.pwOpen = true;
@@ -532,7 +532,7 @@ export class AimAccountFields extends LitElement {
             actionRow({
                 id: 'advanced',
                 title: t('WebSocket'),
-                subtitle: t('A WebSocket endpoint, used instead of the host above.'),
+                subtitle: t('Used instead of the host above'),
                 expanded: advanced,
                 controls: 'advanced-fields',
                 onClick: () => (this.advanced = !advanced),
@@ -670,7 +670,7 @@ export class AimAccountFields extends LitElement {
             {
                 title: t('Certificates'),
                 cls: 'certificates',
-                desc: t('Certificates you accepted although they could not be verified.'),
+                desc: t('Accepted without verification'),
             },
             list.map((c) =>
                 actionRow({
@@ -713,7 +713,7 @@ export class AimAccountFields extends LitElement {
             {
                 title: t('Link a device'),
                 cls: 'link-device',
-                desc: t('Sign this account in on another device without typing the password there.'),
+                desc: t('Sign in on another device with a code'),
             },
             [
                 link
@@ -798,7 +798,7 @@ export class AimAccountFields extends LitElement {
             enabled
                 ? actionRow({
                       title: off ? t('Reconnect') : t('Disconnect'),
-                      subtitle: off ? t('Disconnected') : t('The account is off the network for now: until you reconnect, set a status or restart the app'),
+                      subtitle: off ? t('Disconnected') : t('Until you reconnect or restart the app'),
                       cls: 'disconnect',
                       trailing: { button: off ? t('Reconnect') : t('Disconnect') },
                       onClick: () => (off ? void accounts.reconnect(this.acc) : accounts.disconnect(this.acc)),
@@ -807,15 +807,15 @@ export class AimAccountFields extends LitElement {
             actionRow({
                 title: enabled ? t('Disable account') : t('Enable account'),
                 subtitle: enabled
-                    ? t('The account does not connect, even after the app restarts, until you enable it')
-                    : t('Connects again the next time another.im starts, and now.'),
+                    ? t('Stays offline until you enable it')
+                    : t('Connects now and at every start'),
                 cls: 'toggle-enabled',
                 trailing: { button: enabled ? t('Disable') : t('Enable') },
                 onClick: () => (enabled ? accounts.disable(this.acc) : accounts.enable(this.acc)),
             }),
             actionRow({
                 title: t('Log out…'),
-                subtitle: t('Removes the account and its messages from this device. It stays on the server; sign in again.'),
+                subtitle: t('Erased here, kept on the server'),
                 cls: 'remove-account',
                 danger: true,
                 trailing: { button: t('Log out') },
@@ -823,7 +823,7 @@ export class AimAccountFields extends LitElement {
             }),
             actionRow({
                 title: t('Delete account…'),
-                subtitle: t('Deletes the account on the server, its contacts and messages with it, then here.'),
+                subtitle: t('On the server too, with all messages'),
                 cls: 'delete-account',
                 danger: true,
                 trailing: { button: t('Delete') },

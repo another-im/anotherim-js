@@ -6051,14 +6051,14 @@ SCREENS = [
         # Linux or with no keyring.
         ('no app lock anywhere', f"!{PREFS}.querySelector('.app-lock, .lock-status, [data-group=\"lock-timeout\"]') && !{PREFS}.textContent.includes('Lock application')"),
         ('the messages lock with the device, said in one line where they do' if lock else 'no line about locking with the device',
-         f"(() => {{ const t = {DB_SWITCH}.closest('.row').textContent; return {json.dumps(lock)} ? t.includes({json.dumps(lock)}) : !/Locks /.test(t); }})()"),
+         f"(() => {{ const t = {DB_SWITCH}.closest('.row').textContent; return {json.dumps(lock)} ? t.includes({json.dumps(lock)}) : !/[Ll]ocks /.test(t); }})()"),
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
     for kind, param, words, lock in (
         # A desktop's line is one sentence (PR #178): where the key is, and that the messages lock where they do.
-        ('linux', 'linux', 'Messages on disk are encrypted; the key is kept in the system keyring.', ''),
-        ('macos', 'macos', 'Messages on disk are encrypted; the key is kept in the system keyring.', 'Locks when the device sleeps.'),
-        ('windows', 'windows', 'Messages on disk are encrypted; the key is kept in the system keyring.', 'Locks when the device sleeps.'),
+        ('linux', 'linux', 'Key in the system keyring', ''),
+        ('macos', 'macos', 'Key in the system keyring', 'locks on sleep'),
+        ('windows', 'windows', 'Key in the system keyring', 'locks on sleep'),
         ('no keyring', 'none', 'No keyring was found on this system.', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
@@ -6111,7 +6111,7 @@ SCREENS = [
     ('settings legacy file names', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.database .legacy-file-metadata').scrollIntoView()",
-        ('off while unset, with its words', f"{PREFS}.querySelector('.database .legacy-file-metadata').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .legacy-file-metadata').closest('.row').textContent.includes('Send file metadata in the clear') && {PREFS}.querySelector('.database .legacy-file-metadata').closest('.row').textContent.includes('The server sees the file name, size and type, not its content.')"),
+        ('off while unset, with its words', f"{PREFS}.querySelector('.database .legacy-file-metadata').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .legacy-file-metadata').closest('.row').textContent.includes('Send file metadata in the clear') && {PREFS}.querySelector('.database .legacy-file-metadata').closest('.row').textContent.includes('the server sees file names')"),
         f"{PREFS}.querySelector('.database .legacy-file-metadata').click()",
         "",
         ('on writes 1', f"{PREFS}.querySelector('.database .legacy-file-metadata').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('legacy_file_metadata') === '1'"),
@@ -6131,7 +6131,7 @@ SCREENS = [
     ('settings hide my ip', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.privacy.sites .ice-relay-only').scrollIntoView()",
-        ('off while unset, with its words', f"{PREFS}.querySelector('.privacy.sites .ice-relay-only').getAttribute('aria-checked') === 'false' && !{PREFS}.querySelector('.privacy.sites .ice-relay-only').disabled && {PREFS}.querySelector('.privacy.sites .ice-relay-only').closest('.row').textContent.includes('Hide my IP address from contacts') && {PREFS}.querySelector('.privacy.sites .ice-relay-only').closest('.row').textContent.includes('Calls and direct files go through your server; the other side does not see your IP address')"),
+        ('off while unset, with its words', f"{PREFS}.querySelector('.privacy.sites .ice-relay-only').getAttribute('aria-checked') === 'false' && !{PREFS}.querySelector('.privacy.sites .ice-relay-only').disabled && {PREFS}.querySelector('.privacy.sites .ice-relay-only').closest('.row').textContent.includes('Hide my IP address from contacts') && {PREFS}.querySelector('.privacy.sites .ice-relay-only').closest('.row').textContent.includes('Calls and files go via your server')"),
         f"{PREFS}.querySelector('.privacy.sites .ice-relay-only').click()",
         "",
         ('on writes 1', f"{PREFS}.querySelector('.privacy.sites .ice-relay-only').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('ice_relay_only') === '1'"),
@@ -6150,7 +6150,7 @@ SCREENS = [
     ('settings profile styles', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.privacy.sites .profile-styles').scrollIntoView()",
-        ('on while unset, with its one line', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes('Show profile styles') && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes(\"Others' pictures, covers and moods; off, none is fetched\")"),
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes('Show profile styles') && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes('Off: no pictures or covers are fetched')"),
         f"{PREFS}.querySelector('.privacy.sites .profile-styles').click()",
         "",
         ('off writes 0', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('profile_styles') === '0'"),
@@ -6169,7 +6169,7 @@ SCREENS = [
     ('settings never plain', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.database .file-never-plain').scrollIntoView()",
-        ('on while unset, with its one line', f"{PREFS}.querySelector('.database .file-never-plain').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('Encrypt files before sending') && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('A file leaves for the server already encrypted')"),
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.database .file-never-plain').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('Encrypt files before sending') && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('The server keeps none in the clear')"),
         f"{PREFS}.querySelector('.database .file-never-plain').click()",
         "",
         ('off writes 0', f"{PREFS}.querySelector('.database .file-never-plain').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('file_never_plain') === '0'"),
@@ -6190,7 +6190,7 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.file-direct-fallback').scrollIntoView()",
         ('last on Privacy and security\'s "What sites and servers see", not on Data and storage', f"(() => {{ const c = {PREFS}.querySelector('.card.privacy.sites'); const rows = [...c.querySelectorAll('.rows > .row')]; return rows.at(-1).contains(c.querySelector('.file-direct-fallback')) && rows.at(-1).querySelector('.title').textContent.trim() === 'If the upload fails, send directly'; }})()"),
-        ('on while unset, with its one line', f"{PREFS}.querySelector('.file-direct-fallback').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').querySelector('.title').textContent.trim() === 'If the upload fails, send directly' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').textContent.includes('they may see your IP address')"),
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.file-direct-fallback').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').querySelector('.title').textContent.trim() === 'If the upload fails, send directly' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').textContent.includes('The other side may see your IP')"),
         f"{PREFS}.querySelector('.file-direct-fallback').click()",
         "",
         ('off writes 0', f"{PREFS}.querySelector('.file-direct-fallback').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('file_direct_fallback') === '0'"),
@@ -6211,7 +6211,7 @@ SCREENS = [
     ('settings expert direct files', 1100, 760, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
-        ('last on Data and storage\'s Attachments card, off, with its warning', f"(() => {{ const c = {PREFS}.querySelector('.card.attachments'); const rows = [...c.querySelectorAll('.rows > .row')]; const r = c.querySelector('.file-transfer-p2p').closest('.row'); return rows.at(-1) === r && r.querySelector('.title').textContent.trim() === 'Send files directly' && r.textContent.includes('May break normal file sending.') && c.querySelector('.file-transfer-p2p').getAttribute('aria-checked') === 'false'; }})()"),
+        ('last on Data and storage\'s Attachments card, off, with its warning', f"(() => {{ const c = {PREFS}.querySelector('.card.attachments'); const rows = [...c.querySelectorAll('.rows > .row')]; const r = c.querySelector('.file-transfer-p2p').closest('.row'); return rows.at(-1) === r && r.querySelector('.title').textContent.trim() === 'Send files directly' && r.textContent.includes('may expose your IP') && c.querySelector('.file-transfer-p2p').getAttribute('aria-checked') === 'false'; }})()"),
         f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').click()",
         "",
         ('on writes 1', f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('file_transfer_p2p') === '1'"),
@@ -6258,7 +6258,7 @@ SCREENS = [
         f"{ACCT_ROW('ann@another.im')}.click()", '',
         "",
         f"{PREFS}.querySelector('.card.history .retract-hint').scrollIntoView({{ block: 'center' }})",
-        ('on while unset, with its words', f"{PREFS}.querySelector('.card.history .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.card.history .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.card.history .retract-hint').closest('.row').textContent.includes('deletes it from its archive')"),
+        ('on while unset, with its words', f"{PREFS}.querySelector('.card.history .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.card.history .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.card.history .retract-hint').closest('.row').textContent.includes('the server learns which')"),
         f"{PREFS}.querySelector('.card.history .retract-hint').click()",
         "",
         ('off is the account\'s, not the installation\'s', f"{PREFS}.querySelector('.card.history .retract-hint').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('retract_hint', '') === ''"),
@@ -6375,7 +6375,7 @@ for _theme in ('night', 'day'):
         SCREENS.append((f'settings expert page{_phone} {_theme}', _w, _h, [
             "anotherim.store.ui.open('preferences', { section: 'expert' })",
             ('the page is Advanced settings: Logs and debug, then Experimental features, no folds, no version card', f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading')) === 'Advanced settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Logs and debug,Experimental features' && !{PREFS}.querySelector('.fold-head') && !{PREFS}.querySelector('.version-info, .copy-version')"),
-            ('the log level, Enable logging held on in a browser with its reason, no log file to open or send', f"(() => {{ const sw = {PREFS}.querySelector('.card.logs .switch.log-to-file'); return !!{PREFS}.querySelector('.card.logs select[data-group=\"log-level\"]') && !!sw && sw.disabled && sw.getAttribute('aria-checked') === 'true' && sw.closest('.row').querySelector('.sub').textContent.trim() === 'Always on in a browser: the log is its console.' && !{PREFS}.querySelector('.log-file'); }})()"),
+            ('the log level, Enable logging held on in a browser with its reason, no log file to open or send', f"(() => {{ const sw = {PREFS}.querySelector('.card.logs .switch.log-to-file'); return !!{PREFS}.querySelector('.card.logs select[data-group=\"log-level\"]') && !!sw && sw.disabled && sw.getAttribute('aria-checked') === 'true' && sw.closest('.row').querySelector('.sub').textContent.trim() === 'In a browser the log is its console' && !{PREFS}.querySelector('.log-file'); }})()"),
             ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&tray', None, _theme))
 
@@ -6597,12 +6597,12 @@ SCREENS += [
         ('Sound says the rising pair', f"{NOTICES}.querySelector('.notify-sound').textContent.includes('Rising pair')"),
         ('no This device, no While the window is closed, no distributor card; the delivery warning a row of its own', f"!{PREFS}.querySelector('.card.desktop, .card.closed, .card.alerts, .delivery-card') && !!{PREFS}.querySelector('.card.notices .row.delivery') && !{NOTICES}.textContent.includes('New messages are announced')"),
         # The rarer rows in the Notifications card itself since 2026-12-14 (no Advanced fold).
-        ('in the card: Filter notifications on the server, then Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {PREFS}.querySelector('.card.notices select[data-group=notify-throttle]'); return !!{PREFS}.querySelector('.card.notices .server-mute-lists') && !{PREFS}.querySelector('button.fold-head[data-fold=\"notify\"]') && s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('No more than one notification in the chosen time.'); }})()"),
+        ('in the card: Filter notifications on the server, then Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {PREFS}.querySelector('.card.notices select[data-group=notify-throttle]'); return !!{PREFS}.querySelector('.card.notices .server-mute-lists') && !{PREFS}.querySelector('button.fold-head[data-fold=\"notify\"]') && s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('At most one in the chosen time'); }})()"),
         f"(() => {{ const s = {PREFS}.querySelector('select[data-group=notify-throttle]'); s.value = '30'; s.dispatchEvent(new Event('change')); }})()",
         ('a pick is kept', "anotherim.store.settings.get('notify_throttle') === '30'"),
         ('the select sits on the row, inside the card', f"(() => {{ const s = {PREFS}.querySelector('select[data-group=notify-throttle]').getBoundingClientRect(); const c = {PREFS}.querySelector('.card.notices').getBoundingClientRect(); return s.width > 0 && s.right <= c.right && s.left >= c.left; }})()"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'system' })",
-        ('System: off, with no distributor, Stay connected says why in one line', f"{STAY}.closest('.row').textContent.includes('messages arrive only while the window is open')"),
+        ('System: off, with no distributor, Stay connected says why in one line', f"{STAY}.closest('.row').textContent.includes('Without push, messages only while open')"),
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ] + [
@@ -6644,7 +6644,7 @@ SCREENS += [
         "anotherim.store.ui.open('preferences', { section: 'system' })",
         ('System: Start with the system follows Stay connected when closed', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.system .row')].map((r) => r.querySelector('.title')?.textContent.trim()).filter(Boolean); const i = rows.indexOf('Stay connected when closed'); return i >= 0 && rows[i + 1] === 'Start with the system'; }})()"),
         f"{AUTOSTART}.scrollIntoView({{ block: 'center' }})",
-        ('off, its line under it, inside the card', f"(() => {{ const a = {AUTOSTART}; const r = a.closest('.row').getBoundingClientRect(); const c = {PREFS}.querySelector('.card.system').getBoundingClientRect(); return a.getAttribute('aria-checked') === 'false' && a.closest('.row').textContent.includes('The app starts by itself when you log in to the system') && r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.right <= innerWidth + 0.5; }})()"),
+        ('off, its line under it, inside the card', f"(() => {{ const a = {AUTOSTART}; const r = a.closest('.row').getBoundingClientRect(); const c = {PREFS}.querySelector('.card.system').getBoundingClientRect(); return a.getAttribute('aria-checked') === 'false' && a.closest('.row').textContent.includes('Opens when you log in') && r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.right <= innerWidth + 0.5; }})()"),
         f"{AUTOSTART}.click()",
         ('a click turns it on', f"{AUTOSTART}.getAttribute('aria-checked') === 'true'"),
     ], '&tray&autostart', None, theme)
@@ -6664,7 +6664,7 @@ for _theme in ('night', 'day'):
     for _w, _phone in ((1100, ''), (380, ' phone')):
         SCREENS.append((f'delivery gms choice{_phone} {_theme}', _w, 760, [
             "anotherim.store.ui.open('delivery', {})",
-            ('three ways, Google named with what it sees, none picked', f"(() => {{ const r = {DLV}; return r.querySelector('.use-google')?.textContent.replace(/\\s+/g, ' ').includes('Google sees when messages arrive, not what they say.') && r.querySelector('.stay-connected-choice')?.textContent.includes('Uses more battery.') && r.querySelector('a.get-distributor')?.textContent.trim() === 'Install a push app' && !r.querySelector('.card.background') && !r.querySelector('.vendor-push'); }})()"),
+            ('three ways, Google named with what it sees, none picked', f"(() => {{ const r = {DLV}; return r.querySelector('.use-google')?.textContent.replace(/\\s+/g, ' ').includes('Google sees timing, not content') && r.querySelector('.stay-connected-choice')?.textContent.includes('Uses more battery.') && r.querySelector('a.get-distributor')?.textContent.trim() === 'Install a push app' && !r.querySelector('.card.background') && !r.querySelector('.vendor-push'); }})()"),
             ('nothing wider than the window', f"[...{DLV}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&gms', None, _theme))
     SCREENS.append((f'delivery gms chosen {_theme}', 1100, 760, [
@@ -6675,7 +6675,7 @@ for _theme in ('night', 'day'):
     ], '&gms=chosen', None, _theme))
     SCREENS.append((f'settings notifications gms {_theme}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('Push through Google, on, changed here later, in the delivery section (2026-12-05), not the Notifications card', f"(() => {{ const b = {PREFS}.querySelector('.delivery-section .vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Google sees when messages arrive') && ![...{PREFS}.querySelectorAll('.notices .vendor-push')].some((v) => v.closest('.row').textContent.includes('Google')); }})()"),
+        ('Push through Google, on, changed here later, in the delivery section (2026-12-05), not the Notifications card', f"(() => {{ const b = {PREFS}.querySelector('.delivery-section .vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Google sees timing, not content') && ![...{PREFS}.querySelectorAll('.notices .vendor-push')].some((v) => v.closest('.row').textContent.includes('Google')); }})()"),
     ], '&gms=chosen', None, _theme))
     # Android's "While another.im is closed" in Settings, Notifications (the
     # user, 2026-12-05): always drawn, its first line the state in words (a
@@ -6756,7 +6756,7 @@ for _theme in ('night', 'day'):
     SCREENS.append((f'delivery browser push switch {_theme}', 1100, 760, [
         PUSH_STANDIN,
         "anotherim.store.ui.open('delivery', {})",
-        ('the vendor named, the switch off with notifications allowed', f"(() => {{ const b = {DLV}.querySelector('.vendor-push'); return b?.getAttribute('aria-checked') === 'false' && b.closest('.row').textContent.includes('Push through Google') && b.closest('.row').textContent.includes('Google sees when messages arrive'); }})()"),
+        ('the vendor named, the switch off with notifications allowed', f"(() => {{ const b = {DLV}.querySelector('.vendor-push'); return b?.getAttribute('aria-checked') === 'false' && b.closest('.row').textContent.includes('Push through Google') && b.closest('.row').textContent.includes('Google sees timing, not content'); }})()"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('Settings: notifications allowed and greyed, push its own switch, off', f"(() => {{ const r = {PREFS}; const a = r.querySelector('.notices .notify-permission'); const v = r.querySelector('.notices .vendor-push'); return a?.getAttribute('aria-checked') === 'true' && v?.getAttribute('aria-checked') === 'false'; }})()"),
     ], '', None, _theme))
@@ -6821,7 +6821,7 @@ SCREENS += [
     ('settings no tray', 1440, 960, [
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'system' })",
         ('no "Tray icon" where the system has no tray', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'system' && !{PREFS}.querySelector('.tray-icon')"),
-        ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {STAY}.closest('.row').textContent.includes('This desktop has no tray')"),
+        ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {STAY}.closest('.row').textContent.includes('No tray here')"),
     ], '&tray=none', None, 'day'),
 ]
 

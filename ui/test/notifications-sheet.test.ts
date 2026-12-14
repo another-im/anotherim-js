@@ -230,7 +230,7 @@ describe('the Notifications sheet in a shell', () => {
         const { root, text } = await sheet({ supported: () => false }, {}, (store) =>
             store.feature('native-calls', () => ({ fullScreenAllowed: () => false, requestFullScreen }) as unknown as NativeCalls),
         );
-        expect(text('.full-screen-calls')).toMatch(/^Allow calls over the lock screen Otherwise a call rings as a plain notification/);
+        expect(text('.full-screen-calls')).toMatch(/^Allow calls over the lock screen Otherwise a call is a notification/);
         expect(root.querySelector('.note')).toBeNull();
         root.querySelector<HTMLButtonElement>('.full-screen-calls')!.click();
         expect(requestFullScreen).toHaveBeenCalledOnce();
@@ -429,7 +429,7 @@ describe('the Notifications sheet: Sound and Combine notifications', () => {
         const select = root.querySelector<HTMLSelectElement>('select[data-group=notify-throttle]')!;
         const row = select.closest('.row')!;
         expect(row.textContent).toContain('Combine notifications');
-        expect(row.textContent).toContain('No more than one notification in the chosen time.');
+        expect(row.textContent).toContain('At most one in the chosen time');
         expect(root.textContent).not.toContain('Notification throttling');
         expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Off', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
         expect(select.value).toBe('0');

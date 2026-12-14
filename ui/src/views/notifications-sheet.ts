@@ -434,7 +434,7 @@ export class AimNotificationSettings extends LitElement {
         return [
             toggleRow({
                 title: t('Push'),
-                subtitle: t('New messages, also while another.im is closed.'),
+                subtitle: t('Also while another.im is closed'),
                 checked: p.enabled,
                 cls: 'notify-push',
                 onChange: (on) => void deliveryOf(this.store).setPush(on),
@@ -504,7 +504,7 @@ export class AimNotificationSettings extends LitElement {
             s === 0 ? t('Off') : s < 60 ? tn('{n} second', '{n} seconds', s) : tn('{n} minute', '{n} minutes', s / 60);
         return choiceRow({
             title: t('Combine notifications'),
-            subtitle: t('No more than one notification in the chosen time.'),
+            subtitle: t('At most one in the chosen time'),
             name: 'notify-throttle',
             control: 'select',
             options: NOTIFY_THROTTLE_CHOICES.map((s) => ({ label: label(s), value: s })),
@@ -524,7 +524,7 @@ export class AimNotificationSettings extends LitElement {
         return toggleRow({
             title: t('Filter notifications on the server'),
             subtitle: t(
-                'Saves battery, but the server learns which chats you turned off.',
+                'Saves battery; the server sees muted chats',
             ),
             checked: serverMuteLists(this.store),
             cls: 'server-mute-lists',
@@ -615,7 +615,7 @@ export class AimNotificationSettings extends LitElement {
         return [
             actionRow({
                 title: t('Allow calls over the lock screen'),
-                subtitle: t('Otherwise a call rings as a plain notification.'),
+                subtitle: t('Otherwise a call is a notification'),
                 cls: 'full-screen-calls',
                 trailing: 'none',
                 onClick: () => void native.requestFullScreen(),

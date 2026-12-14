@@ -368,7 +368,7 @@ describe('Network badges', () => {
         expect(dots.closest('.row')!.nextElementSibling).toBe(sw.closest('.row'));
         expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe('Network badges');
         expect(dots.closest('.row')!.querySelector('.sub')!.textContent).toBe('A green dot while the person is online');
-        expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe('A badge on the picture when the person writes from another network, Telegram for one');
+        expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe('Marks contacts from other networks');
         expect(dots.getAttribute('aria-checked')).toBe('true');
         expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();

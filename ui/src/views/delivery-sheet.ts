@@ -42,16 +42,16 @@ export function stayConnectedRow(
         title: t('Stay connected when closed'),
         subtitle: available
             ? hint && !checked
-                ? t('Off, messages arrive only while the window is open, unless push is set up.')
+                ? t('Without push, messages only while open')
                 : where === 'background'
                   ? // No tray here (GNOME without the AppIndicator extension):
                     // the Flatpak asks the desktop's Background portal, and
                     // the desktop lists the app among its background apps.
-                    t('Closing the window keeps it running in the background. Quit with Ctrl+Q.')
-                  : t('Closing the window hides it in the tray. Quit from there or with Ctrl+Q.')
+                    t('Runs in the background; Ctrl+Q quits')
+                  : t('Hides in the tray; Ctrl+Q quits')
             : supported
               ? t('Turn on “Tray icon” first.')
-              : t('This desktop has no tray, so closing the window quits.'),
+              : t('No tray here: closing quits'),
         checked: available && checked,
         disabled: !available,
         cls: 'stay-connected',
@@ -70,7 +70,7 @@ export function autostartRows(bg: DesktopBackground | null | undefined, onChange
         bg?.autostartAvailable
             ? toggleRow({
                   title: t('Start with the system'),
-                  subtitle: t('The app starts by itself when you log in to the system'),
+                  subtitle: t('Opens when you log in'),
                   checked: bg.autostart,
                   cls: 'autostart',
                   onChange,
@@ -93,8 +93,8 @@ export function vendorPushRow(vendor: string, checked: boolean, onChange: (on: b
     return toggleRow({
         title: vendor ? t('Push through {service}', { service: vendor }) : t("Push through the browser's service"),
         subtitle: vendor
-            ? t('{vendor} sees when messages arrive, not what they say.', { vendor })
-            : t('It sees when messages arrive, not what they say.'),
+            ? t('{vendor} sees timing, not content', { vendor })
+            : t('It sees timing, not content'),
         checked,
         disabled,
         cls: 'vendor-push',
@@ -278,7 +278,7 @@ export function androidPushRows(a: Assessment, x: DeliveryCtx, stayChoice = true
         rows.push(
             actionRow({
                 title: t('Use Google push'),
-                subtitle: t('{vendor} sees when messages arrive, not what they say.', { vendor: 'Google' }),
+                subtitle: t('{vendor} sees timing, not content', { vendor: 'Google' }),
                 cls: 'use-google',
                 trailing: 'none',
                 disabled: x.busy,
@@ -310,7 +310,7 @@ export function androidPushRows(a: Assessment, x: DeliveryCtx, stayChoice = true
             a.google && !a.google.chosen
                 ? actionRow({
                       title: t('Use Google push'),
-                      subtitle: t('{vendor} sees when messages arrive, not what they say.', { vendor: 'Google' }),
+                      subtitle: t('{vendor} sees timing, not content', { vendor: 'Google' }),
                       cls: 'use-google',
                       trailing: 'none',
                       disabled: x.busy,
@@ -385,7 +385,7 @@ export function androidBackgroundRows(a: Assessment, x: DeliveryCtx, note = true
                   title: t('Stay connected in the background'),
                   subtitle: bg.exempt
                       ? t('On. Exempt from battery optimisation.')
-                      : t('On, but the system may still stop it to save battery.'),
+                      : t('On; the system may still stop it'),
                   checked: true,
                   cls: 'background-switch',
                   onChange: () => d.stopBackground(),
@@ -440,7 +440,7 @@ export function androidStaySwitchRows(a: Assessment, x: DeliveryCtx): unknown[] 
                 ? t('Uses more battery.')
                 : bg.exempt
                   ? t('On. Exempt from battery optimisation.')
-                  : t('On, but the system may still stop it to save battery.'),
+                  : t('On; the system may still stop it'),
             checked: bg.service,
             disabled: x.busy,
             cls: 'background-switch',
