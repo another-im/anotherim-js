@@ -23,8 +23,8 @@ same app host as webxdc apps (docs/webxdc.md, docs/webxdc-host.md).
   drawing (a failed ask is asked again at the next opening). With a menu or
   a main app, a button at the composer's start, as Telegram's menu button,
   bears the menu button's own words ("Open app" without them) and opens the
-  app; with both it opens a chooser of the two. The chat's header menu has
-  them too: "Open app" opens the main app, the menu button's own words the
+  app; with both it opens the menu app, no chooser (for real bots both are
+  usually the same page). The chat's header menu has both: "Open app" opens the main app, the menu button's own words the
   menu app.
 
 ## The first open
