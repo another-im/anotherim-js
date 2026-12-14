@@ -13,6 +13,7 @@ import {
     mentionsIn,
     mentionTarget,
     chipsAfterEdit,
+    chipRuns,
     plainNickBody,
     type MentionChip,
     type MentionCandidate,
@@ -83,6 +84,28 @@ describe('the @ being typed', () => {
         expect(chipsAfterEdit([chip], 'hi Ann x', 'hi Annie x', 6)).toEqual([]);
         // Gone whole (Backspace selects it first).
         expect(chipsAfterEdit([chip], 'hi Ann x', 'hi  x', 3)).toEqual([]);
+    });
+
+    it('the chips\' layer draws the field\'s words and nothing more, but a line\'s worth after a trailing line break (#242)', () => {
+        const a: MentionChip = { ...ann, start: 0, end: 3 };
+        const b: MentionChip = { ...annLee, start: 8, end: 15 };
+        const text = (r: ReturnType<typeof chipRuns>) => r.map((x) => x.text).join('');
+        // Plain words and chips in order, the whole text.
+        expect(chipRuns('Ann: hi Ann Lee, look', [a, b])).toEqual([
+            { text: 'Ann', chip: a },
+            { text: ': hi ' },
+            { text: 'Ann Lee', chip: b },
+            { text: ', look' },
+        ]);
+        // A trailing space stays the field's: a zero-width space after it was
+        // a break the field does not have, a line more at a line's end.
+        expect(text(chipRuns('Ann: words ', [a]))).toBe('Ann: words ');
+        expect(chipRuns('Ann', [a])).toEqual([{ text: 'Ann', chip: a }]);
+        // A line break at the very end takes its line only with a character after it.
+        expect(text(chipRuns('Ann: words\n', [a]))).toBe('Ann: words\n\u200b');
+        // A chip past the words or over the one before it is not drawn.
+        expect(text(chipRuns('Ann', [a, { ...ann, start: 2, end: 5 }]))).toBe('Ann');
+        expect(chipRuns('Ann: hi', [a, { ...ann, start: 1, end: 3 }]).filter((x) => x.chip)).toEqual([{ text: 'Ann', chip: a }]);
     });
 
     it('filters caseless, the nicks that start with the query first', () => {

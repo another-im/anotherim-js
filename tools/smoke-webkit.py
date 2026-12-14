@@ -1356,6 +1356,65 @@ RM_SIDEWAYS_NOT = (f"(() => {{ const b = {RM}.querySelector('aim-sheet').shadowR
 QUICK_WINDOW = ('a window of five emoji, the rest a sideways scroll, the "+" outside it', f"(() => {{ const q = {OVERLAYS}.querySelector('.quick-emoji'); const b = q.querySelector('button').getBoundingClientRect().width; const more = {OVERLAYS}.querySelector('.quick > button.more'); return Math.abs(q.clientWidth - (5 * b + 8)) <= 1 && q.scrollWidth > q.clientWidth && !!more && !q.contains(more) && more.getBoundingClientRect().left >= q.getBoundingClientRect().right; }})()")
 
 
+# The composer's field and the chips' layer drawn under it (composer.ts
+# `#marks`) break their lines alike (#242, 0.10.0-rc4: with Fira Sans the
+# caret dropped to a second line while the words drawn stood on one). Lines
+# are read as each lays its words out: the field's own (its height let go),
+# the box it stands in, the layer's own and the line of the layer's last
+# drawn word. The caret is at the end of the words, so it stands on the
+# field's last line: that line is the last drawn word's, and the box is
+# that many lines. Each figure is in 20px lines past 10px of padding.
+WRAP_AGREE = ("(() => { const a = window.__smokeArea; const m = " + COMPOSER + ".querySelector('.marks'); if (!m || !a.classList.contains('chipped')) return false; "
+              "const own = (el) => { const h = el.style.height, b = el.style.bottom; el.style.bottom = 'auto'; el.style.height = '0px'; const n = Math.round((el.scrollHeight - 20) / 20); el.style.height = h; el.style.bottom = b; return n; }; "
+              "const field = own(a), layer = own(m), box = Math.round((a.clientHeight - 20) / 20); "
+              "const r = document.createRange(); r.selectNodeContents(m); const words = [...r.getClientRects()].filter((x) => x.width > 0); const top = m.getBoundingClientRect().top + 10; "
+              "const last = Math.round((words.at(-1).top - top) / 20) + 1; "
+              "return field > 1 && layer === field && box === field && last === field; })()")
+# Words up to and with the last space that ends a line of the field (the
+# word after it starts the next): the field lets that space hang at the
+# line's end, and so must the layer.
+WRAP_TO_LINE_END = ("(() => { const a = window.__smokeArea; const t = a.cloneNode(); t.style.cssText = 'height:0;bottom:auto;visibility:hidden'; a.parentElement.append(t); "
+                    "const lines = (s) => { t.value = s; return t.scrollHeight; }; const v = a.value; let cut = -1; "
+                    "for (let i = v.indexOf(' ', 8); i > 0; i = v.indexOf(' ', i + 1)) { const next = v.indexOf(' ', i + 1); if (next > 0 && lines(v.slice(0, next)) > lines(v.slice(0, i + 1))) cut = i + 1; } "
+                    "t.remove(); a.value = v.slice(0, cut); a.setSelectionRange(cut, cut); a.dispatchEvent(new Event('input')); })()")
+WRAP_WORDS = 'какого вероятность что мы тебя тестируем в сэндбоксе перед тем как выпустим это всё наружу к людям'
+
+
+def wrap_screens():
+    """The field and its chips' layer wrap alike: a mention at the start, in
+    the middle and across a line's end, in Fira Sans (the Cyrillic subset
+    still loading when the words go in) and with Prefer system fonts, at a
+    desk's width and a phone's."""
+    # '@re' at the start, after a few words, or where its pick no longer
+    # fits the field's first line and goes down to the next.
+    lead = {
+        'start': "''",
+        'middle': "'ну и вот '",
+        'across a wrap': ("(() => { const t = a.cloneNode(); t.style.cssText = 'height:0;bottom:auto;visibility:hidden'; a.parentElement.append(t); const w = "
+                          + json.dumps(WRAP_WORDS) + ".split(' '); let s = ''; for (const x of [...w, ...w]) { t.value = s + 'reed'; if (t.scrollHeight > 40) break; s += x + ' '; } t.remove(); return s; })()"),
+    }
+    out = []
+    for where, prefix in lead.items():
+        for font in ('', ' system font'):
+            for kind, w in (('', 1100), (' phone', 380)):
+                out.append((f'composer wrap after a mention {where}{font}{kind}', w, 720, [
+                    *(["document.documentElement.dataset.font = 'system'"] if font else []),
+                    OPEN_ROOM,
+                    f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); const p = {prefix}; a.value = p + '@re'; a.setSelectionRange(a.value.length, a.value.length); a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+                    "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+                    ('the pick is a chip', f"{COMPOSER}.querySelector('.marks .chip')?.textContent === 'reed'"),
+                    # Cyrillic words in a page that has drawn none yet: their
+                    # subset of Fira Sans arrives after the field measured them.
+                    f"(() => {{ const a = window.__smokeArea; a.value += {json.dumps(WRAP_WORDS)}; a.setSelectionRange(a.value.length, a.value.length); a.dispatchEvent(new Event('input')); }})()",
+                    ('the words, the box and the caret\'s line agree with the chips\' layer', WRAP_AGREE),
+                    GtkKeys('space', 'o', 'k', 'space', 'o', 'k'),
+                    ('real keys typed after them, still the same lines', f"window.__smokeArea.value.endsWith(' ok ok') && {COMPOSER}.querySelector('.marks .chip')?.textContent === 'reed' && {WRAP_AGREE}"),
+                    WRAP_TO_LINE_END,
+                    ('the words end in the space that ends a line: no line more in the layer than in the field', f"window.__smokeArea.value.endsWith(' ') && {WRAP_AGREE}"),
+                ]))
+    return out
+
+
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -1890,6 +1949,7 @@ SCREENS = [
         ('sent: the body names both by the plain nick, the typed @mira too', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'reed: and mira, look' && r.message.mentions?.length === 2)"),
         ('the row draws the two chips, no @', f"(() => {{ const r = {ROWS}.find((x) => x.message?.content?.body === 'reed: and mira, look'); return [...r.shadowRoot.querySelectorAll('.body .mention')].map((c) => c.textContent).join() === 'reed,mira'; }})()"),
     ]) for kind, w in (('', 1100), (' phone', 380))],
+    *wrap_screens(),
     # A long message in a room's composer (composer.ts `composerCap`): the
     # field grows to eight lines or 40 % of the visible page, whichever is
     # less, then scrolls within itself with the caret's line in view; the field

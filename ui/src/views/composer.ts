@@ -17,6 +17,7 @@ import { utf8Length } from '../state/long-message.js';
 import { droppedFiles } from '../state/file-drop.js';
 import {
     applyPick,
+    chipRuns,
     chipsAfterEdit,
     everyoneMatches,
     filterCandidates,
@@ -312,20 +313,22 @@ export class AimComposer extends LitElement {
                is empty or not: the box once grew 2px on the first keystroke,
                because the empty box was its min-height while a typed line
                was scrollHeight (padding, no border) plus the border. */
-            /* The words in the strip: no border, no rounding and no fill of
-               their own. 10px above and below a 20px line make the empty
-               field the buttons' 40px. */
-            textarea {
+            /* The field and the chips' layer under it (#marks) lay the same
+               words out alike, line for line, or the caret and the words
+               drawn apart: the caret dropped to a second line while the
+               words stood on one (#242, rc4, Fira Sans). So every metric
+               that places a glyph or a line break is set here, once, for
+               both: the box, the padding, the font (the textarea's own
+               defaults reset letter- and word-spacing, which a div would
+               inherit), the wrapping. A chip changes only its colours. */
+            textarea,
+            .marks {
                 position: absolute;
                 inset: 0;
-                width: 100%;
-                height: 100%;
                 box-sizing: border-box;
-                padding: 10px 8px;
+                margin: 0;
                 border: 0;
-                border-radius: 0;
-                background: transparent;
-                color: var(--text-primary);
+                padding: 10px 8px;
                 /* The line-height after the font: the shorthand resets it,
                    and declared before it the 20px was lost to the page's
                    1.45 (20.3px), so the field was 42.297px tall and its
@@ -337,6 +340,32 @@ export class AimComposer extends LitElement {
                    blinked. */
                 font: inherit;
                 line-height: 20px;
+                letter-spacing: normal;
+                word-spacing: normal;
+                text-transform: none;
+                text-indent: 0;
+                text-align: start;
+                text-rendering: auto;
+                font-kerning: auto;
+                font-variant-ligatures: normal;
+                font-feature-settings: normal;
+                white-space: pre-wrap;
+                overflow-wrap: break-word;
+                word-break: normal;
+                line-break: auto;
+                hyphens: manual;
+                tab-size: 8;
+                color: var(--text-primary);
+            }
+
+            /* The words in the strip: no border, no rounding and no fill of
+               their own. 10px above and below a 20px line make the empty
+               field the buttons' 40px. */
+            textarea {
+                width: 100%;
+                height: 100%;
+                border-radius: 0;
+                background: transparent;
                 resize: none;
                 /* Not a scroller while the words fit, which #fit() sees to:
                    only past the cap (composerCap) does the field scroll (.scrolls). The
@@ -357,19 +386,9 @@ export class AimComposer extends LitElement {
                 overflow-y: auto;
             }
 
-            /* The chips under the words (#marks): laid out as the field
-               lays its words out, the field's own words transparent over
-               them (its caret not). */
+            /* The chips under the words (#marks), the field's own words
+               transparent over them (its caret not). */
             .marks {
-                position: absolute;
-                inset: 0;
-                box-sizing: border-box;
-                padding: 10px 8px;
-                font: inherit;
-                line-height: 20px;
-                color: var(--text-primary);
-                white-space: pre-wrap;
-                overflow-wrap: break-word;
                 overflow: hidden;
                 pointer-events: none;
             }
@@ -383,10 +402,18 @@ export class AimComposer extends LitElement {
                 overflow-y: scroll;
             }
 
+            /* Colours only: a weight, a spacing or a padding here would move
+               the words after the chip off the field's. */
             .marks .chip {
                 color: var(--accent-strong);
                 background: color-mix(in srgb, var(--accent) 14%, transparent);
                 border-radius: 4px;
+                font: inherit;
+                letter-spacing: inherit;
+                word-spacing: inherit;
+                margin: 0;
+                padding: 0;
+                border: 0;
             }
 
             textarea[hidden] {
@@ -1504,7 +1531,17 @@ export class AimComposer extends LitElement {
             });
             this.#widthWatch.observe(this);
         }
+        // Prefer system fonts swaps the face: the words re-flow without an
+        // edit or a resize, so measure again (a face that arrives late is
+        // #fit's own to wait for).
+        if (typeof MutationObserver !== 'undefined') {
+            this.#faceWatch ??= new MutationObserver(this.#refit);
+            this.#faceWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-font'] });
+        }
     }
+
+    #faceWatch: MutationObserver | undefined;
+    #fontWait = false;
 
     /**
      * One step back out of the composer's own layers, innermost first, the
@@ -1551,6 +1588,8 @@ export class AimComposer extends LitElement {
         globalThis.visualViewport?.removeEventListener('resize', this.#refit);
         this.#widthWatch?.disconnect();
         this.#widthWatch = undefined;
+        this.#faceWatch?.disconnect();
+        this.#faceWatch = undefined;
         this.#width = -1;
         if (this.#refitFrame) cancelAnimationFrame(this.#refitFrame);
         this.#refitFrame = 0;
@@ -2191,17 +2230,9 @@ export class AimComposer extends LitElement {
      */
     #marks() {
         if (!this.chips.length) return nothing;
-        const text = this.draft;
-        const parts: Array<ReturnType<typeof html> | string> = [];
-        let at = 0;
-        for (const c of this.chips) {
-            if (c.start < at || c.end > text.length) continue;
-            parts.push(text.slice(at, c.start));
-            parts.push(html`<span class="chip ${c.everyone ? 'chip--all' : ''}">${text.slice(c.start, c.end)}</span>`);
-            at = c.end;
-        }
-        // A trailing line break needs a character after it to take its line.
-        parts.push(`${text.slice(at)}\u200b`);
+        const parts = chipRuns(this.draft, this.chips).map((r) =>
+            r.chip ? html`<span class="chip ${r.chip.everyone ? 'chip--all' : ''}">${r.text}</span>` : r.text,
+        );
         // Past the cap the field has a scrollbar, and so must these to wrap alike (#fit toggles it too).
         return html`<div class="marks ${this.area?.classList.contains('scrolls') ? 'scrolls' : ''}" aria-hidden="true">${parts}</div>`;
     }
@@ -2427,6 +2458,19 @@ export class AimComposer extends LitElement {
             // The strip first: the place is no taller than it (max-height: 100%).
             strip.style.height = `${height}px`;
             place.style.height = `${height}px`;
+            // The words were just laid out: a face they need may only now
+            // have begun to load (Fira Sans comes in subsets, the Cyrillic
+            // one fetched once a text needs it, drawn in the system's face
+            // until then). Measured in that face the box stood a line taller
+            // than its words once Fira came in (#242), so measure again then.
+            const fonts = globalThis.document?.fonts;
+            if (fonts?.status === 'loading' && !this.#fontWait) {
+                this.#fontWait = true;
+                void fonts.ready.then(() => {
+                    this.#fontWait = false;
+                    this.#refit();
+                });
+            }
             const scrolls = content > height;
             el.classList.toggle('scrolls', scrolls);
             this.renderRoot.querySelector('.marks')?.classList.toggle('scrolls', scrolls);
@@ -2460,8 +2504,8 @@ export class AimComposer extends LitElement {
     /**
      * The cap follows the visible page (the keyboard up or down, a window
      * resized) and the words' wrapping follows the strip's width (a phone
-     * turned, a pane resized), so either change measures again; one fit
-     * per frame.
+     * turned, a pane resized) and the face (a font come in, Prefer system
+     * fonts), so any of them measures again; one fit per frame.
      */
     #refitFrame = 0;
     #width = -1;
