@@ -13201,7 +13201,7 @@ def composer_screens(theme):
             "",
             ('forty lines stop the field at the cap, eight lines or 40 % of the page, and it scrolls', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); const h = a.getBoundingClientRect().height; "
              "return Math.abs(h - Math.min(8 * 20 + 20, Math.floor(innerHeight * 0.4))) <= 1 && a.classList.contains('scrolls') && a.scrollHeight > a.clientHeight + 400 && getComputedStyle(a).overflowY === 'auto'; })()"),
-            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; return [p.a, p.s, p.b].every((x) => Math.abs(x.bottom - p.t.bottom) <= 1); }})()"),
+            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; const m = parseFloat(getComputedStyle(p.go).marginBottom) || 0; return [p.a.bottom, p.s.bottom, p.b.bottom + m].every((y) => Math.abs(y - p.t.bottom) <= 1); }})()"),
             f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
             "",
             ('emptied, it is the 40px line again, no scroller', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return a.getBoundingClientRect().height === 40 && !a.classList.contains('scrolls') && a.scrollHeight === 40; }})()"),
