@@ -394,7 +394,8 @@ describe('the preferences sheet', () => {
             expect(root.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts')).toBeNull();
         }, WAIT);
         const order = [...root.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]);
-        expect(order[order.indexOf('depth') + 1]).toBe('workspaces-on');
+        // Visual effects, Prefer system fonts (2026-12-14), then Workspaces.
+        expect(order.slice(order.indexOf('depth'), order.indexOf('depth') + 3)).toEqual(['depth', 'system-font', 'workspaces-on']);
         // Interface opens with the accent and ends with the language (the owner, 2026-12-14).
         const rows = [...root.querySelector('.card.appearance')!.querySelectorAll(':scope .row, :scope .block')].filter((r) => !r.parentElement!.closest('.row, .block'));
         expect(rows[0].classList.contains('interface-accent')).toBe(true);

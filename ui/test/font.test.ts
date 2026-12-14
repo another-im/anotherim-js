@@ -61,6 +61,13 @@ describe('the interface face', () => {
         expect(font.slice(at('sans-serif') + 1)).toEqual(['Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji']);
     });
 
+    it('Prefer system fonts swaps in the system chain as it was before Fira Sans, the narrow face too: one rule on <html>', () => {
+        const rule = theme.match(/:root\[data-font='system'\]\s*{([^}]*)}/)?.[1] ?? '';
+        const sys = rule.match(/--font:\s*([^;]+);/)?.[1].split(',').map((n) => n.trim().replace(/^"(.*)"$/, '$1')) ?? [];
+        expect(sys).toEqual(font.slice(1));
+        expect(rule).toMatch(/--font-narrow:\s*var\(--font\);/);
+    });
+
     it('keeps the bundled condensed face for the narrow bar, then a system condensed cut, then the body face', () => {
         expect(families('--font-narrow')).toEqual(['Fira Sans Condensed', 'Roboto Condensed', 'Ubuntu Condensed', 'Arial Narrow', 'var(--font)']);
     });

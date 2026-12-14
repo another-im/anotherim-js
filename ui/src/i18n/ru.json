@@ -1756,6 +1756,7 @@
   "Port": "Порт",
   "Portable document (.xml), for other XMPP software": "Переносимый документ (.xml) для других XMPP-программ",
   "Postcode": "Почтовый индекс",
+  "Prefer system fonts": "Системные шрифты",
   "Preferences": "Настройки",
   "Presence": "Статус",
   "Pressed: {list}": "Нажали: {list}",

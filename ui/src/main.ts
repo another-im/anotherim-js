@@ -7,6 +7,7 @@ import { applyTheme, watchSystemTheme } from './state/theme.js';
 import { startAccent } from './state/accent.js';
 import { applyScale } from './state/scale.js';
 import { applyDepth } from './state/depth.js';
+import { applySystemFont } from './state/system-font.js';
 import { setLanguage } from './i18n/index.js';
 import { showBootFailure } from './state/boot-failure.js';
 import { captureInstallPrompt } from './state/install.js';
@@ -42,6 +43,8 @@ async function start(): Promise<void> {
     applyScale();
     // Depth on or off (`state/depth.ts`).
     applyDepth();
+    // Fira Sans, or the system's own face (`state/system-font.ts`).
+    applySystemFont();
     // In a browser, the backend's worker is started now, so its start (the
     // wasm, the interpreter, the store) runs beside the language pack and
     // the views rather than after them; boot.ts's transport takes it over

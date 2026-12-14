@@ -285,15 +285,15 @@ the sources.
 | `--fingerprint-l` | `68%` | `35%` | fingerprint, own-sessions |
 | `--fingerprint-s` | `55%` | `60%` | fingerprint, own-sessions |
 | `--fingerprint-size` | — | — | fingerprint |
-| `--font` | `"Fira Sans", -webkit-system-font, "Segoe UI V…` | `"Fira Sans", -webkit-system-font, "Segoe UI V…` | chrome, app, shared-styles |
+| `--font` | `-webkit-system-font, "Segoe UI Variable Text"…` | `-webkit-system-font, "Segoe UI Variable Text"…` | chrome, app, shared-styles |
 | `--font-emoji` | — | — | emoji-picker |
 | `--font-mono` | `ui-monospace, "Cascadia Code", "Source Code P…` | `ui-monospace, "Cascadia Code", "Source Code P…` | call-view, certificate-prompt, command-sheet, device-verify +15 |
-| `--font-narrow` | `"Fira Sans Condensed", "Roboto Condensed", "U…` | `"Fira Sans Condensed", "Roboto Condensed", "U…` | chat-list |
+| `--font-narrow` | `var(--font)` | `var(--font)` | chat-list |
 | `--font-size` | `14px` | `14px` | app, call-view, device-test, own-sessions +4 |
 | `--font-size-large` | `16px` | `16px` | call-view, data-form, form-styles, overlays +3 |
 | `--font-size-small` | `12px` | `12px` | account-fields, account-page, account-select, address-tag +99 |
 | `--font-size-system` | `12px` | `12px` | chat-view, omemo-session-row, service-row, thread-pane +1 |
-| `--font-size-tiny` | `11px` | `11px` | badge, bubble-styles, call-log-row, call-view +22 |
+| `--font-size-tiny` | `11px` | `11px` | badge, bubble-styles, call-log-row, call-view +21 |
 | `--font-symbols` | — | — | chat-list, drawer, workspace-editor-sheet, workspace-rail |
 | `--footer-height` | `51px` | `51px` | composer, sheet |
 | `--fx` | `0` | `0` | badge, bubble-styles, chat-list, primitives +2 |
@@ -395,7 +395,7 @@ the sources.
 | `--swatch` | — | — | wallpaper-sheet |
 | `--tabs` | — | — | device-verify |
 | `--text-dim` | `#a3a3a3` | `#696969` | app, account-color-card, account-fields, account-page +125 |
-| `--text-on-accent` | `#ffffff` | `#ffffff` | badge, call-view, chat-list, chat-preview +15 |
+| `--text-on-accent` | `#ffffff` | `#ffffff` | badge, call-view, chat-list, chat-preview +14 |
 | `--text-on-negative` | `#121212` | `#ffffff` | badge, call-buttons, call-strip-styles, call-window-view +5 |
 | `--text-primary` | `#e9e9e9` | `#1b1b1b` | app, account-select, audio-level-row, badge +79 |
 | `--text-selection` | `#8ab4f8` | `#1d4fc4` | app, shared-styles |
