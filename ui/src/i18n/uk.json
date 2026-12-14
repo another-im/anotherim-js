@@ -240,7 +240,6 @@
   "Automatically open threads on reply": "Автоматично відкривати тред при відповідях",
   "Available": "Доступний",
   "Avatars": "Аватари",
-  "Avatars beside messages": "Аватари поруч із повідомленнями",
   "Avatars in forwarded messages": "Аватари в пересланих",
   "The original author's picture before their name": "Зображення автора перед його ім’ям",
   "Away": "Відійшов",
@@ -3788,5 +3787,7 @@
   "Opens an app": "Відкриває застосунок",
   "Open app": "Відкрити застосунок",
   "Automatic trust": "Автоматична довіра",
-  "Verified contacts trust your new devices, and you theirs": "Перевірені контакти довіряють вашим новим пристроям, а ви — їхнім"
+  "Verified contacts trust your new devices, and you theirs": "Перевірені контакти довіряють вашим новим пристроям, а ви — їхнім",
+  "Show profile styles": "Показувати оформлення профілів",
+  "Others' pictures, covers and moods; off, none is fetched": "Фото, обкладинки й настрої інших; якщо вимкнено, нічого не завантажується"
 }

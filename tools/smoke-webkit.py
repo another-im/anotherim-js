@@ -3405,18 +3405,21 @@ SCREENS = [
         "",
         ('a step back is the members again', f"!{OVERLAYS}.querySelector('aim-contact-info') && !!{OVERLAYS}.querySelector('aim-muc-details')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
-    # A semi-anonymous room with no pictures (discuss@conference.another.im):
-    # no real JID, no avatar, yet a sender's name over their message and a
+    # A semi-anonymous room (discuss@conference.another.im) with "Show
+    # profile styles" off: no real JID, no picture -- initials in the gutter
+    # and the chat list --, yet a sender's name over their message and a
     # quote's author are buttons to the room-mate's card -- one no longer in
-    # the room too -- and the quoted name does not jump to the message.
+    # the room too -- and the quoted name does not jump to the message. On
+    # again, the list's pictures come back.
     *[(f'semi-anonymous room names{suffix}', width, 720, [
-        "anotherim.store.settings.set('chat_avatars', '0')",
+        "anotherim.store.settings.set('profile_styles', '0')",
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),
         ("(() => { const room = 'tacky@conference.another.im'; const say = (message) => anotherim.backend.notify('mock', 'message', { jid: room, message: { encryption: 'omemo', ...message } }); "
          "say({ nick: 'drifter', from_jid: `${room}/drifter`, occupant_id: 'occ-drifter', content: { type: 'text', body: 'anyone here from the old list?' } }); "
          "say({ nick: 'mira', from_jid: `${room}/mira`, occupant_id: 'occ-mira', reply_to_ts: 1, reply_body: 'anyone here from the old list?', reply_author_jid: `${room}/drifter`, reply_to: `${room}/drifter`, content: { type: 'text', body: 'me, since 2019' } }); })()"),
-        ('both rows are in, with no picture', f"!!{PAL_ROW}('from the old list') && !!{PAL_ROW}('since 2019') && !{PAL_ROW}('from the old list').shadowRoot.querySelector('button.face')"),
+        ('both rows are in, the sender an initial in the gutter', f"!!{PAL_ROW}('from the old list') && !!{PAL_ROW}('since 2019') && !!{PAL_ROW}('from the old list').shadowRoot.querySelector('button.face aim-avatar') && !{PAL_ROW}('from the old list').shadowRoot.querySelector('button.face aim-avatar').shadowRoot.querySelector('.shape--picture')"),
+        ('no picture in the chat list, initials', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; return a.length >= 4 && a.every((x) => !x.shadowRoot.querySelector('.shape--picture, img')); }})()"),
         f"{PAL_ROW}('since 2019').scrollIntoView({{ block: 'end' }})",
         ("the sender's name is a labelled button", f"(() => {{ const b = {PAL_ROW}('from the old list').shadowRoot.querySelector('.nick button.who'); return !!b && b.textContent === 'drifter' && b.getAttribute('aria-label').includes('drifter'); }})()"),
         ("the quote's author is a button, not inside another", f"(() => {{ const b = {PAL_ROW}('since 2019').shadowRoot.querySelector('.quote button.who'); return !!b && !b.parentElement.closest('button') && b.textContent === 'drifter'; }})()"),
@@ -3430,8 +3433,10 @@ SCREENS = [
         "",
         ("the quoted name opens drifter's card and lights no row", f"!!{OVERLAYS}.querySelector('aim-contact-info') && {CI}.textContent.includes('drifter') && !{QJ_LIT}"),
         "anotherim.store.ui.back()",
-        "anotherim.store.settings.set('chat_avatars', '1')",
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
+        "anotherim.store.settings.set('profile_styles', '1')",
+        "",
+        ('on again, the chat list has its pictures back', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((x) => !!x.shadowRoot.querySelector('.shape--picture'))"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100),)],
     # The same from the members column beside a room: the card over it, the column kept.
     ('occupant menu profile column', 1100, 720, [
         OPEN_ROOM,
@@ -5650,7 +5655,7 @@ SCREENS = [
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, text formatting and stickers shown among it, on Appearance (Appearance is how things look, Behaviour what they do).
-        ('Appearance and chats: the Appearance card, then Display (avatars, the multi window interface, avatars in forwards, network badges, Saved messages), Messages (sending, threads, formatting, stickers, GIF autoplay), Advanced folded', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Appearance,Display,Messages,Advanced' && sw('.pane .card.chat-look') === 'chat-avatars,workspaces-on,forward-avatars,network-badges,saved-messages' && sw('.pane .card.chats.behaviour') === 'use-threads,message-styling,show-stickers,gif-autoplay' && {PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').getAttribute('aria-expanded') === 'false'; }})()"),
+        ('Appearance and chats: the Appearance card, then Display (the multi window interface, avatars in forwards, network badges, Saved messages), Messages (sending, threads, formatting, stickers, GIF autoplay), Advanced folded', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Appearance,Display,Messages,Advanced' && sw('.pane .card.chat-look') === 'workspaces-on,forward-avatars,network-badges,saved-messages' && sw('.pane .card.chats.behaviour') === 'use-threads,message-styling,show-stickers,gif-autoplay' && {PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').getAttribute('aria-expanded') === 'false'; }})()"),
         ('nothing of the Advanced fold drawn while it is folded', f"!{PREFS}.querySelector('.pane .send-offline, .pane .status-dots, .pane .preserve-history')"),
         f"{PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').click()",
         ('unfolded: status dots, the contact\'s time, the side panel, send while offline, Legacy mentions in MUC, the history of edits', f"[...{PREFS}.querySelectorAll('.pane .card.adv-look .switch')].map((x) => x.classList[1]).join() === 'status-dots,contact-time-in-chat,send-offline,muc-legacy-mentions,preserve-history'"),
@@ -5891,6 +5896,25 @@ SCREENS = [
         f"{PREFS}.querySelector('.privacy.sites .ice-relay-only').scrollIntoView()",
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy.sites .ice-relay-only').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
+    # Privacy's "Show profile styles" (profile_styles, unset is on; it took
+    # Appearance's "Avatars beside messages"): one short line under it.
+    ('settings profile styles', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').scrollIntoView()",
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes('Show profile styles') && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes(\"Others' pictures, covers and moods; off, none is fetched\")"),
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').click()",
+        "",
+        ('off writes 0', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('profile_styles') === '0'"),
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').click()",
+        "",
+        ('on again writes 1', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('profile_styles') === '1'"),
+    ]),
+    ('settings profile styles phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
     # Privacy and security's Encryption card, "Encrypt files before sending" (libtacky's
     # file_never_plain, unset is on): one short line under it.
@@ -6955,7 +6979,7 @@ def account_screens(theme):
             "anotherim.store.ui.closeMenu()",
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            ('Appearance and chats, Display: Use multi window interface, off, right after the avatars; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.chat-look .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use multi window interface') && k[k.indexOf('chat-avatars') + 1] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
+            ('Appearance and chats, Display: Use multi window interface, off, first; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.chat-look .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use multi window interface') && k[0] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
             f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
             ('on: the switch shows on, still Chats alone (nothing made by itself)', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).enabled && anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats'"),

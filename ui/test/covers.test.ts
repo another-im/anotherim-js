@@ -7,6 +7,7 @@ import { MOCK_COVERS } from '../src/protocol/mock/sync.js';
 import { Store } from '../src/state/store.js';
 import { coverAudience, covers } from '../src/state/covers.js';
 import { profileVisibility } from '../src/state/profile-visibility.js';
+import { profileStyles } from '../src/state/profile-styles.js';
 import '../src/views/features.js';
 import '../src/views/drawer.js';
 import '../src/views/contact-info.js';
@@ -80,6 +81,31 @@ describe('the covers', () => {
         await new Promise((r) => setTimeout(r, 80));
         expect(c.url(ACCOUNT, MIRA)).toBe('');
         expect(c.has(ACCOUNT, MIRA)).toBe(false);
+        document.body.replaceChildren();
+        await backend.stop();
+    });
+
+    it('with "Show profile styles" off draws and asks no one\'s cover, style or picture but our own, and on again does', async () => {
+        const { backend, store, sent } = await opened();
+        const c = covers(store);
+        store.settings.set('profile_styles', '0');
+        expect(store.avatars.decor).toBe(false);
+        let redrawn = 0;
+        c.subscribe(() => redrawn++);
+        expect(c.url(ACCOUNT, PAVEL)).toBe('');
+        expect(c.has(ACCOUNT, PAVEL)).toBe(false);
+        expect(profileStyles(store).look(ACCOUNT, PAVEL)).toBeNull();
+        expect(profileStyles(store).wallpaper(ACCOUNT, PAVEL)).toBe('');
+        expect(store.avatars.src(ACCOUNT, PAVEL)).toBe('');
+        await new Promise((r) => setTimeout(r, 40));
+        expect(sent.filter(([, , a]) => a.jid === PAVEL)).toEqual([]);
+        // Our own still.
+        c.url(ACCOUNT, ACCOUNT);
+        await waitUntil(() => sent.some(([, f, a]) => f === 'get' && a.jid === ACCOUNT));
+        store.settings.set('profile_styles', '1');
+        expect(redrawn).toBeGreaterThan(0);
+        expect(store.avatars.decor).toBe(true);
+        await waitUntil(() => c.url(ACCOUNT, PAVEL) !== '');
         document.body.replaceChildren();
         await backend.stop();
     });

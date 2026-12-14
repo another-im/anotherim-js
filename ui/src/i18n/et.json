@@ -234,7 +234,6 @@
   "Automatically open threads on reply": "Ava lõim vastuse korral automaatselt",
   "Available": "Saadaval",
   "Avatars": "Avatarid",
-  "Avatars beside messages": "Avatarid sõnumite kõrval",
   "Avatars in forwarded messages": "Avatarid edastatud sõnumites",
   "The original author's picture before their name": "Autori pilt tema nime ees",
   "Away": "Eemal",
@@ -3560,5 +3559,7 @@
   "Opens an app": "Avab rakenduse",
   "Open app": "Ava rakendus",
   "Automatic trust": "Automaatne usaldus",
-  "Verified contacts trust your new devices, and you theirs": "Kinnitatud kontaktid usaldavad sinu uusi seadmeid ja sina nende omi"
+  "Verified contacts trust your new devices, and you theirs": "Kinnitatud kontaktid usaldavad sinu uusi seadmeid ja sina nende omi",
+  "Show profile styles": "Näita profiilide kujundust",
+  "Others' pictures, covers and moods; off, none is fetched": "Teiste pildid, kaanepildid ja meeleolud; välja lülitatult ei laadita midagi"
 }

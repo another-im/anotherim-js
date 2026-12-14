@@ -51,6 +51,7 @@ export class Avatars {
      */
     #evicted = new Set<string>();
     #visible = new Set<string>();
+    #decor = true;
     #listeners = new Set<Listener>();
     /**
      * "acc\njid" -> hash of the pictures `src` handed out, the latest last
@@ -84,6 +85,8 @@ export class Avatars {
     src(acc: string, jid: string): string {
         if (!acc || !jid) return '';
         const bare = roomOf(jid);
+        // "Show profile styles" off: nobody's picture but our own, initials instead, and no mark that would fetch one.
+        if (!this.#decor && bare.toLowerCase() !== acc.toLowerCase()) return '';
         const k = key(acc, bare);
         if (!this.#visible.has(k)) {
             this.#visible.add(k);
@@ -211,6 +214,24 @@ export class Avatars {
     subscribe(fn: Listener): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
+    }
+
+    /**
+     * "Show profile styles" (`profile_styles`): off, `src` answers '' for
+     * everyone but the account itself and places no `visible` mark, so the
+     * page draws initials and asks libtacky for no one's picture (which
+     * then keeps none, nor subscribes to any). Turned on again, the marks
+     * are placed afresh at the next draw. Either way every picture redraws.
+     */
+    setDecor(on: boolean): void {
+        if (on === this.#decor) return;
+        this.#decor = on;
+        if (on) this.#visible.clear();
+        this.#changed(() => true);
+    }
+
+    get decor(): boolean {
+        return this.#decor;
     }
 
     /**

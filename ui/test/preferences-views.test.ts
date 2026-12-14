@@ -195,15 +195,24 @@ describe('the preferences sheet', () => {
             expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
         }, WAIT);
 
+        // "Avatars beside messages" gave way to Privacy's "Show profile styles" (2026-12-14).
         await go(el, 'appearance');
-        const avatars = () => root.querySelector<HTMLButtonElement>('.chat-avatars')!;
-        expect(avatars().getAttribute('role')).toBe('switch');
-        expect(avatars().getAttribute('aria-checked')).toBe('true');
-        avatars().click();
+        expect(root.querySelector('.chat-avatars')).toBeNull();
+        await go(el, 'privacy');
+        const styles = () => root.querySelector<HTMLButtonElement>('.privacy.sites .profile-styles')!;
+        expect(styles().getAttribute('role')).toBe('switch');
+        expect(styles().getAttribute('aria-checked')).toBe('true');
+        expect(styles().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Show profile styles');
+        styles().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(await store.api.settingGet('chat_avatars')).toBe('0');
-            expect(avatars().getAttribute('aria-checked')).toBe('false');
+            expect(await store.api.settingGet('profile_styles')).toBe('0');
+            expect(styles().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        styles().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('profile_styles')).toBe('1');
         }, WAIT);
 
         // MEDIA.md §0.2 and §5.4: files sent directly in Data and storage's
@@ -404,7 +413,7 @@ describe('the preferences sheet', () => {
             expect(root.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts')).toBeNull();
         }, WAIT);
         const order = [...root.querySelectorAll('.chat-look .switch')].map((x) => x.classList[1]);
-        expect(order[order.indexOf('chat-avatars') + 1]).toBe('workspaces-on');
+        expect(order[0]).toBe('workspaces-on');
         // Off: nothing of workspaces in the list title's menu, and nothing there turns them on.
         expect(viewMenuItems(store).some((i) => /docked window/i.test(i.label))).toBe(false);
         sw().click();
@@ -1826,7 +1835,7 @@ describe('the settings categories', () => {
             'autofetch-stickers': 'storage',
             // The developer's one switch (2026-11-28), in the Display card.
             'workspaces-on': 'appearance',
-            'chat-avatars': 'appearance',
+            'profile-styles': 'privacy',
             'status-dots': 'appearance',
             'network-badges': 'appearance',
             'contact-time-in-chat': 'appearance',
