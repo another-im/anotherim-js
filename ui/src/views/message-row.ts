@@ -244,6 +244,17 @@ export function spoilerVeiled(m: Message): boolean {
     return isSpoiler(m) && !shownSpoilers.has(keyOf(m));
 }
 
+/**
+ * Whom an `open-occupant` names: a room's occupant by nick and occupant-id,
+ * else a JID (a 1:1 peer, a quote's author), or ourselves (`own`).
+ */
+export interface OpenWho {
+    nick: string;
+    occupantId: string;
+    jid?: string;
+    own?: boolean;
+}
+
 @customElement('aim-message-row')
 export class AimMessageRow extends LitElement {
     static override styles = [
@@ -611,8 +622,35 @@ export class AimMessageRow extends LitElement {
                its words (bubble-styles.ts). */
             .quote .who {
                 display: block;
+                width: fit-content;
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                text-align: left;
                 color: var(--accent-strong);
                 font-weight: 600;
+            }
+
+            /* The quote is a box of two buttons: the whole of it jumps, the name opens its author. */
+            .quote {
+                cursor: pointer;
+            }
+
+            .quote .who:hover {
+                text-decoration: underline;
+            }
+
+            .quote .who:focus-visible,
+            .quote .what:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+                border-radius: 2px;
+            }
+
+            .quote .what {
+                width: 100%;
+                text-align: left;
             }
 
             .forwarded {
@@ -2470,13 +2508,35 @@ export class AimMessageRow extends LitElement {
         if (tr?.state !== 'active') this.#load(a);
     }
 
-    /** A room-mate's picture, tapped: `open-occupant` with whom, for the chat to open their card. */
+    /**
+     * A room-mate's picture or name, tapped: `open-occupant` with whom, for the
+     * chat to open their card (`openPerson`) -- by the nick and occupant-id the
+     * row has, with or without a real JID or a picture; ours, our own profile.
+     */
     #openOccupant = (e: Event) => {
         e.stopPropagation();
         const m = this.message;
         if (!m) return;
-        const nick = nickOf(this.avatarJid) || m.nick || '';
-        this.#fire('open-occupant', { nick, occupantId: m.occupant_id ?? '' });
+        const nick = nickOf(this.avatarJid) || nickOf(m.from_jid ?? '') || m.nick || '';
+        this.#fire('open-occupant', { nick, occupantId: m.occupant_id ?? '', jid: m.from_jid ?? '', own: m.is_outgoing } satisfies OpenWho);
+    };
+
+    /**
+     * A quote's author, tapped: their card as their own row's name opens it,
+     * not the jump to the quoted message. The quoted row when the chat holds
+     * it says who (its occupant-id, nick and JID); else the JID tacky
+     * resolved, a room's `room/nick`; no JID, or ours, is ourselves.
+     */
+    #openQuoted = (e: Event) => {
+        const m = this.message;
+        if (this.selecting || !m) return;
+        e.stopPropagation();
+        const q = this.replyTarget;
+        const said = m.reply_author_jid ?? '';
+        const jid = q?.from_jid || said;
+        const own = q ? q.is_outgoing : !said || said.split('/')[0]!.toLowerCase() === this.avatarAcc.toLowerCase();
+        const nick = (q ? nickOf(q.from_jid ?? '') || q.nick : nickOf(said)) || '';
+        this.#fire('open-occupant', { nick, occupantId: q?.occupant_id ?? '', jid, own } satisfies OpenWho);
     };
 
     /**
@@ -2486,13 +2546,12 @@ export class AimMessageRow extends LitElement {
      */
     #nickLine(m: Message, author: string) {
         const style = nickStyle(tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author));
-        // The name opens the room-mate's card as their picture does (the user, 2026-12-08: as a quote's author does).
-        const who = this.avatarJid
-            ? html`<button class="who who--open" title=${author} @click=${this.#openOccupant}>${author}</button>`
-            : author;
+        // The name opens the room-mate's card as their picture does (the user, 2026-12-08: as a quote's author does),
+        // a picture or a real JID or not: a semi-anonymous room's sender is found by occupant-id and nick.
+        const who = html`<button class="who who--open" title=${author} aria-label=${`${t('Profile')}: ${author}`} @click=${this.#openOccupant}>${author}</button>`;
         if (!this.hats.length) return html`<div class="nick ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>${who}</div>`;
         return html`<div class="nick nick--hats ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>
-            ${this.avatarJid ? who : html`<span class="who">${author}</span>`}${hatPills(this.hats)}
+            ${who}${hatPills(this.hats)}
         </div>`;
     }
 
@@ -2858,10 +2917,15 @@ export class AimMessageRow extends LitElement {
     #quote(m: Message) {
         // A sticker's quote is its emoji and "Sticker" (quoteParts), the target known to be one or not.
         const q = quoteParts(m.reply_body ?? '', this.replyTarget, this.replySticker ? 'sticker' : m.reply_kind, this.replyAuthor || m.reply_author_jid || '');
-        return html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
-            <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
-            <span class="what">${q.kind ? html`<span class="glyph">${icon(KIND_ICON[q.kind], 14)}</span>` : nothing}${q.words}</span>
-        </button>`;
+        const name = this.replyAuthor || m.reply_author_jid || '';
+        // Two buttons in a box, not one in another: the name opens its author's card (`#openQuoted`), the
+        // words jump to the message, and so does a tap anywhere else on the quote.
+        return html`<div class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
+            ${name
+                ? html`<button class="who" title=${name} aria-label=${`${t('Profile')}: ${name}`} @click=${this.#openQuoted}>${name}</button>`
+                : nothing}
+            <button class="what" title=${t('Go to the message')} @click=${this.#gotoReply}>${q.kind ? html`<span class="glyph">${icon(KIND_ICON[q.kind], 14)}</span>` : nothing}${q.words}</button>
+        </div>`;
     }
 
     /**

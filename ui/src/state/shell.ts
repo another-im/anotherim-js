@@ -4,6 +4,8 @@ import { selection } from './selection.js';
 import { certificates } from './certificates.js';
 import { xmlConsoleDock } from './xml-console-dock.js';
 import { details } from './details.js';
+import { threads } from './threads.js';
+import { modules } from '../build-config.js';
 import { androidShell, type AndroidShell } from './android-shell.js';
 
 /**
@@ -17,7 +19,8 @@ import { androidShell, type AndroidShell } from './android-shell.js';
  * had nothing to go back from. What counts as a step back, outermost
  * first, is the order Esc would take: whatever floats on top
  * (`dismissTopLayer`: the menu, the dialog, the certificate question, the
- * topmost sheet, the add-account sheet), the chat's selection, then its search bar, and at phone width the
+ * topmost sheet, the add-account sheet), the chat's selection, then its search bar, its open thread
+ * (at any width: chat list -> chat -> thread are three levels, issue #233), and at phone width the
  * open chat itself (`app-shell.ts` shows one pane below 720px; wider, both
  * panes stand and a chat is not "gone into"), and last the chat list's
  * search (`onRootLayer`), before the app itself. A boolean comes back so the shell can decide
@@ -34,6 +37,10 @@ export function installShellBack(store: Store): void {
             }
             if (chatSearch(store).state.open) {
                 chatSearch(store).close();
+                return true;
+            }
+            if (modules.threads && threads(store).pane) {
+                threads(store).close();
                 return true;
             }
             if (typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches) {

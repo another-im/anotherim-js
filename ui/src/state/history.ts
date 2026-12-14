@@ -32,11 +32,11 @@ import { isGuestAccount } from './guest-link.js';
  * moves keeps its place in every map and only moves in the order.
  */
 
-export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust';
+export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust' | 'fill';
 
 export const PAGE = 50;
 
-const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust'];
+const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust', 'fill'];
 
 /**
  * The window's bound (`trim`): past TRIM_AT rows, those more than
@@ -182,6 +182,14 @@ export class ChatHistory {
      * lacks before the rows it holds below the page may stay (`#swapIn`).
      */
     #freshStored = 0;
+    /**
+     * Unreadable rows (`Message.unreadable`) that landed live while the
+     * newest page was read again: the only ones `#swapIn` keeps above that
+     * page. Any other one there is a placeholder or a run the store let go
+     * -- its message handed over by our other device under its own stamp
+     * (history/0), a little older than the placeholder's.
+     */
+    #liveUnreadable = new Set<MsgKey>();
     /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
     #trustSoon: ReturnType<typeof setTimeout> | undefined;
     #fade: ReturnType<typeof setTimeout> | undefined;
@@ -242,6 +250,7 @@ export class ChatHistory {
         this.#heldTicks.clear();
         this.#chatDone = false;
         this.#freshStored = 0;
+        this.#liveUnreadable.clear();
         this.#afterCatchup = false;
         const catchupBusy = !!acc && !!chat && (this.#brackets.has(`${acc}\n${chat}`) || (!groupchat && this.#brackets.has(`${acc}\n`)));
         this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread, catchupBusy }, true);
@@ -291,7 +300,10 @@ export class ChatHistory {
      * chat until the page came back -- under a catch-up, as late as its end.
      */
     #refresh(stored = 0): void {
-        this.#freshStored = Math.max(this.#freshStored, stored);
+        // Added up: a read cancelled here never landed, so what the
+        // catch-up before this one stored is still to be found.
+        this.#freshStored += stored;
+        this.#liveUnreadable.clear();
         for (const dir of ['init', 'old', 'new', 'catchup', 'fresh'] as const) this.#cancel(dir);
         this.#syncLoading();
         void this.#issue('fresh');
@@ -377,7 +389,7 @@ export class ChatHistory {
     trim(first: MsgKey, last: MsgKey): void {
         const rows = this.#state.messages;
         if (rows.length <= TRIM_AT) return;
-        if ((['init', 'goto', 'fresh', 'catchup'] as const).some((d) => this.#inflight.has(d))) return;
+        if ((['init', 'goto', 'fresh', 'catchup', 'fill'] as const).some((d) => this.#inflight.has(d))) return;
         const at = (key: MsgKey) => (key ? rows.findIndex((m) => keyOf(m) === key) : -1);
         const i = at(first);
         const j = at(last);
@@ -603,7 +615,7 @@ export class ChatHistory {
 
     /** A read of the window again after a catch-up (`#reconcile`) is out. */
     #rereading(): boolean {
-        return this.#inflight.has('fresh') || this.#inflight.has('catchup') || this.#inflight.has('init');
+        return this.#inflight.has('fresh') || this.#inflight.has('catchup') || this.#inflight.has('init') || this.#inflight.has('fill');
     }
 
     // -- events ----------------------------------------------------------
@@ -717,6 +729,7 @@ export class ChatHistory {
                 // during a bracket does not move `#synced`.
                 if (!this.#state.atTail) return;
                 if (m && !this.#runFits(m)) return;
+                if (m?.unreadable && this.#inflight.has('fresh')) this.#liveUnreadable.add(keyOf(m));
                 if (m) this.#apply([m], !this.#state.catchupBusy);
                 return;
             }
@@ -978,10 +991,14 @@ export class ChatHistory {
      * against the pushed tail from the newest row the store vouched for
      * (`#synced`): a row that landed live mid-sync sits above whatever the
      * sync brought in, and is not where the gap ends. A window off the tail
-     * needs nothing: its forward paging reads the freshly synced store anyway.
+     * pages forward into the freshly synced store; only the rows it holds
+     * that this device could not read are read again (`#rereadSpan`).
      */
     #reconcile(stored = 0): void {
-        if (!this.#state.atTail) return;
+        if (!this.#state.atTail) {
+            if (stored > 0) void this.#rereadSpan(stored);
+            return;
+        }
         // What the sync stored carries the archive's stamps, which may be
         // older than a row already on screen -- our own send while the link
         // was silently dead, stamped by this device's clock, above the
@@ -1000,6 +1017,58 @@ export class ChatHistory {
         }
         if (this.#tailTs && this.#synced === this.#tailTs) return;
         void this.#issue('catchup');
+    }
+
+    /**
+     * A window off the tail that holds rows this device could not read,
+     * after a catch-up stored rows in its chat -- our other device's
+     * messages in their place (history/0): its own span is read again, from
+     * its oldest row, and takes the window's place there. A placeholder
+     * gives way to a row under a new id and stamp, a run is counted down or
+     * gone, and no row event says so; forward paging starts past the
+     * window and would never reach them.
+     */
+    async #rereadSpan(stored: number): Promise<void> {
+        const { acc, chat, messages } = this.#state;
+        if (!acc || !chat || !messages.length || !messages.some((m) => m.unreadable && m.unreadable !== 'matrix_key')) return;
+        const lo = messages[0]!.timestamp;
+        const hi = this.#newest();
+        const limit = messages.length + stored;
+        this.#cancel('fill');
+        const gen = this.#start('fill');
+        let page: Message[];
+        try {
+            page = await this.#api.messageHistory(acc, chat, { after: lo - 1, limit, tag: this.#tag('fill'), ...this.#scope() });
+        } catch {
+            if (this.#inflight.get('fill') !== gen) return;
+            this.#inflight.delete('fill');
+            this.#syncLoading();
+            return;
+        }
+        if (this.#inflight.get('fill') !== gen) return;
+        this.#finish('fill');
+        const rows = (Array.isArray(page) ? page : []).filter((m) => m && m.timestamp).sort((a, b) => a.timestamp - b.timestamp);
+        if (!rows.length) return;
+        // A full page may stop short of the window's newest row: what lies past it stays.
+        const end = rows.length >= limit ? Math.min(hi, rows[rows.length - 1]!.timestamp) : hi;
+        const was = this.#state.messages;
+        const shown = new Map(was.map((m) => [keyOf(m), m]));
+        const fresh: Message[] = [];
+        const span = rows
+            .filter((m) => m.timestamp <= end)
+            .map((m) => {
+                const old = shown.get(keyOf(m));
+                if (!old) {
+                    fresh.push(m);
+                    return m;
+                }
+                return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
+            });
+        const next = [...was.filter((m) => m.timestamp < lo), ...span, ...was.filter((m) => m.timestamp > end)];
+        // An oldest row that gave way may have its message just below the
+        // window, under the holder's stamp: an older page asks again.
+        this.#patch({ messages: next, ...(was[0]?.unreadable ? { olderExhausted: false } : {}) }, true);
+        if (fresh.length) this.#hooks.onInserted?.(fresh);
     }
 
     /**
@@ -1085,7 +1154,8 @@ export class ChatHistory {
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
             return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
         });
-        for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m))) messages.push(m);
+        for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m)) && (!m.unreadable || this.#liveUnreadable.has(keyOf(m)))) messages.push(m);
+        this.#liveUnreadable.clear();
         const joint = was.findIndex((m) => keyOf(m) === keyOf(rows[0]!));
         const keep = joint > 0 && fresh.length >= this.#freshStored;
         this.#freshStored = 0;
@@ -1180,7 +1250,7 @@ function merged(was: Message, next: Message): Message {
     const m = { ...was, ...next };
     if (!next.content) return m;
     for (const k of WORDS_KEYS) if (!(k in next)) delete m[k];
-    // Unread again (libtacky 1.5) is said on the whole row while it holds:
+    // Unread again (libtacky 1.4) is said on the whole row while it holds:
     // the row served without it has been read.
     if (!('unread_again' in next)) delete m.unread_again;
     return m;

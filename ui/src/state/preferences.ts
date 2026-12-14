@@ -137,7 +137,33 @@ export function directFallback(settings: { get(key: string, dflt?: string): stri
 export function neverPlainFiles(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(FILE_NEVER_PLAIN, '1') !== '0';
 }
+/**
+ * The retired "Avatars beside messages" switch: read once, so a store that
+ * had it off gets "Show profile styles" off (`migrateProfileStyles`).
+ */
 export const CHAT_AVATARS = 'chat_avatars';
+/**
+ * "Show profile styles" (on by default): `0` ignores other people's
+ * decorative PEP -- their pictures (XEP-0084, vCard XEP-0153/0398), covers,
+ * profile styles, moods, activities and tunes. libtacky, which reads the
+ * same installation setting, stops subscribing to them (+notify) and
+ * fetching them; the page draws initials and colour circles. Our own are
+ * kept and published as before; nothing functional (keys, bookmarks, MDS,
+ * sync, push, nick) is touched.
+ */
+export const PROFILE_STYLES = 'profile_styles';
+
+/** Whether others' profile styles are shown (unset is on). */
+export function showsProfileStyles(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(PROFILE_STYLES, '1') !== '0';
+}
+
+/** Whether `jid`'s decorative profile is shown to `acc`: anyone's while the switch is on (or with no settings to read), else our own alone. */
+export function showsDecorOf(settings: { get(key: string, dflt?: string): string } | null | undefined, acc: string, jid: string): boolean {
+    if (!settings || showsProfileStyles(settings)) return true;
+    const bare = jid.split(/[/?]/)[0]!.toLowerCase();
+    return !!bare && bare === acc.toLowerCase();
+}
 /** `1` (the default) puts the author's picture before the name in a forwarded message's header; `0` leaves the name alone. */
 export const FORWARD_AVATARS = 'forward_avatars';
 /**
@@ -360,7 +386,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_TRANSFER_P2P]: '0',
     [FILE_DIRECT_FALLBACK]: '1',
     [FILE_NEVER_PLAIN]: '1',
-    [CHAT_AVATARS]: '1',
+    [PROFILE_STYLES]: '1',
     [FORWARD_AVATARS]: '1',
     [SHOW_STICKERS]: '1',
     [GIF_AUTOPLAY]: '0',
@@ -474,8 +500,9 @@ export class Preferences extends Observable {
     async refresh(): Promise<void> {
         const { settings } = this.#store;
         // The reaction bar's extras are drawn with a menu, which waits for nothing.
-        await settings.load([...KEYS, REACTION_EXTRAS]);
+        await settings.load([...KEYS, REACTION_EXTRAS, CHAT_AVATARS]);
         migrateNetworkBadges(this.#store);
+        migrateProfileStyles(this.#store);
         await this.#given;
         this.#loaded = true;
         this.#applyLogToFile();
@@ -549,6 +576,19 @@ export async function debugGiven(): Promise<DebugGiven> {
     } catch {
         return none;
     }
+}
+
+/**
+ * "Avatars beside messages" (`chat_avatars`) gave way to "Show profile
+ * styles" (`profile_styles`, 2026-12-14): a store that had the pictures
+ * off gets the profile styles off, the old key emptied so it runs once.
+ * Runs once the settings are loaded, as `migrateNetworkBadges` does.
+ */
+export function migrateProfileStyles(store: Store): void {
+    const { settings } = store;
+    if (settings.get(CHAT_AVATARS) !== '0') return;
+    if (!settings.get(PROFILE_STYLES)) settings.set(PROFILE_STYLES, '0');
+    settings.set(CHAT_AVATARS, '');
 }
 
 /**

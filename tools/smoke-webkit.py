@@ -1046,6 +1046,30 @@ def history_sync_screens():
                 ('one line on where it stands', f"{PREFS}.querySelector('.card.peracc-devices .history-line')?.textContent.trim() === 'Up to date'"),
                 ('no device has a may-fetch row', f"{PREFS}.querySelector('.card.peracc-devices .history-allow') === null"),
             ], '', None, theme))
+    # The open chat filled by our other device (history.tcl Keep, the mock's
+    # mock.historyFill): a day's run and two "cannot be decrypted" rows give
+    # way to the messages they stood for, live, in order, the newest of
+    # them the list row's preview, the rows above them the elements they were.
+    pv = 'pavel@another.im'
+    say = ("(() => { const now = Date.now() * 1000; const say = (m) => anotherim.backend.notify('mock', 'message', { jid: '%s', message: { encryption: 'omemo', ...m } }); "
+           "const no = { unreadable: 'crypto', content: { type: 'text', body: 'This message cannot be decrypted' } }; "
+           "say({ timestamp: now - 3000000, unreadable: 'run', content: { type: 'unreadable', count: 2, crypto: 2, not_for_us: 0 } }); "
+           "say({ timestamp: now - 2000000, ...no }); say({ timestamp: now - 1000000, ...no }); })()") % pv
+    kept = f"{ROWS}.filter((r) => (r.message?.content?.body ?? '').startsWith('Handed over ')).map((r) => r.message.content.body).join()"
+    out.append(('history fill open chat', 1100, 720, [
+        f"anotherim.store.openChat('{pv}')",
+        say,
+        '',
+        ('the run pill and the two undecryptable rows show', f"{CHAT}.querySelectorAll('aim-unreadable-row').length === 1 && {ROWS}.filter((r) => r.message?.unreadable === 'crypto').length === 2"),
+        f"window.__fillKept = {ROWS}.filter((r) => !r.message?.unreadable).slice(-3)",
+        f"anotherim.backend.notify('mock', 'historyFill', {{ jid: '{pv}' }})",
+        '',
+        ('no pill and no undecryptable row is left', f"{CHAT}.querySelectorAll('aim-unreadable-row').length === 0 && !{ROWS}.some((r) => r.message?.unreadable)"),
+        ('the four messages in their place, in order, at the bottom', f"{kept} === 'Handed over 1,Handed over 2,Handed over 3,Handed over 4' && {ROWS}.at(-1).message.content.body === 'Handed over 4'"),
+        ('the rows above them are the elements they were', f"window.__fillKept.length === 3 && window.__fillKept.every((r) => r.isConnected && {ROWS}.includes(r))"),
+        ('the list row shows the newest as its preview', f"{LIST}.querySelector('li[data-jid=\"{pv}\"]')?.textContent.includes('Handed over 4')"),
+        ('nothing waits on a re-read', "anotherim.store.history.state.settling === false && anotherim.store.history.state.atTail === true"),
+    ]))
     return out
 
 
@@ -2586,7 +2610,7 @@ SCREENS = [
         ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
         ('the retraction last, as Message retracted', f"{sheet('aim-message-history')}.querySelector('li.retract .text').textContent.trim() === 'Message retracted'"),
     ]),
-    # Corrections as libtacky 1.5 serves them (its docs/corrections.md): the
+    # Corrections as libtacky 1.4 serves them (its docs/corrections.md): the
     # edit's own time after the message's, "(edited 01:26)" on the same day
     # and a date on another; a message read already that a correction made
     # unread again counted in the list's badge, in the mention's colour, the
@@ -2939,6 +2963,36 @@ SCREENS = [
     for w in (1100, 1400, 2000)
     # At 1100 a room's members (and a page) have no room beside the chat: a sheet, as before.
     if not (('members' in what or what == 'contact') and w == 1100)
+] + [
+    # Issue #233: on a phone the thread is a level of its own, chat list ->
+    # chat -> thread. The back gesture (window.__anotherBack, MainActivity.kt),
+    # Esc and the thread's own back arrow each close the thread alone and
+    # leave the chat open where it was scrolled; one more back goes to the list.
+    ('thread back phone', 380, 800, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('tacky@conference.another.im')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '', '',
+        f"window.__tb = () => {CHAT}.querySelector('.scroll')",
+        "(() => { const s = window.__tb(); s.scrollTop = Math.floor((s.scrollHeight - s.clientHeight) / 2); })()",
+        '',
+        "window.__tbTop = window.__tb().scrollTop",
+        "window.__tbOpen = () => anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))",
+        "window.__tbOpen()",
+        ('the thread is open over the chat', f"!!{CHAT}.querySelector('aim-thread-pane')"),
+        "window.__smokeBack = window.__anotherBack()",
+        ('the back gesture closed the thread alone, the chat where it was', f"window.__smokeBack === true && !{CHAT}.querySelector('aim-thread-pane') && anotherim.store.state.openChat === 'tacky@conference.another.im' && Math.abs(window.__tb().scrollTop - window.__tbTop) <= 1"),
+        "window.__tbOpen()",
+        ('open again', f"!!{CHAT}.querySelector('aim-thread-pane')"),
+        "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }))",
+        ('Esc closed the thread alone', f"!{CHAT}.querySelector('aim-thread-pane') && anotherim.store.state.openChat === 'tacky@conference.another.im'"),
+        "window.__tbOpen()",
+        ('open once more', f"!!{CHAT}.querySelector('aim-thread-pane')"),
+        f"{CHAT}.querySelector('aim-thread-pane').shadowRoot.querySelector('header .back').click()",
+        ("the thread's back arrow closed the thread alone", f"!{CHAT}.querySelector('aim-thread-pane') && anotherim.store.state.openChat === 'tacky@conference.another.im' && Math.abs(window.__tb().scrollTop - window.__tbTop) <= 1"),
+        "window.__smokeBack = window.__anotherBack()",
+        ('one more back goes to the chat list', "window.__smokeBack === true && anotherim.store.state.openChat === ''"),
+    ]),
 ] + [
     # The right column's bar (2026-12-07, the owner's picture of a contact's
     # page scrolled): every page beside the chat has a bar at the column's
@@ -3306,19 +3360,19 @@ SCREENS = [
         ("the chat's header ends where the column begins, the column from the window's top to its bottom", f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.members').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); return Math.abs(h.right - a.left) <= 1 && Math.abs(a.top - c.top) <= 1 && Math.abs(a.right - c.right) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && Math.abs(m.right - a.left) <= 1; }})()"),
         ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant:not(.absent)').length === 6"),
         ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
-        ('the button is pressed, who can be reached now counted beside the icon in its accent (the six here and the two subscribers away), active and total in its tooltip (the owner, 2026-12-06)', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return b.getAttribute('aria-pressed') === 'true' && !!c && c.textContent === '8' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right && b.title === '8 active · 10 total'; }})()"),
+        ('the button is pressed, who is here counted beside the icon in its accent, the same in its tooltip (the owner, 2026-12-14)', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return b.getAttribute('aria-pressed') === 'true' && !!c && c.textContent === '6' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right && b.title === '6 here'; }})()"),
         ('the count beside the column\'s heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); const c = h.querySelector('.heading-count'); const w = h.querySelector('.heading-text').getBoundingClientRect(); const r = c && c.getBoundingClientRect(); return h.querySelector('.heading-text').textContent === 'Members' && c.textContent === '10' && r.left >= w.right && r.left - w.right <= 12 && Math.abs((r.top + r.bottom) / 2 - (w.top + w.bottom) / 2) <= 3; }})()"),
         ('the room\'s subject under its name, on one line', f"(() => {{ const l = {CHAT}.querySelector('header .subject.room-line'); return l.textContent.trim() === 'Tacky in the browser -- stage 5 is the crux' && l.getBoundingClientRect().height <= 20; }})()"),
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
         ('a second tap puts them away', f"!{SHELL}.querySelector('aside.details') && {CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'false'"),
-        ('put away, the button says how many beside the icon, in its colour (the user, 2026-11-10)', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '8' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && b.getAttribute('aria-pressed') === 'false' && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right; }})()"),
+        ('put away, the button says how many beside the icon, in its colour (the user, 2026-11-10)', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '6' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && b.getAttribute('aria-pressed') === 'false' && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right; }})()"),
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
-        ('back up, the count stays beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '8'"),
+        ('back up, the count stays beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         "anotherim.backend.notify('muc', 'subject', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', body: '' })",
         "",
-        ('with no subject the line under the name counts every member, the members away without a subscription too, the button still who can be reached (the owner, 2026-12-06)', f"{CHAT}.querySelector('header .subject.room-line')?.textContent.trim() === '10 members' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '8'"),
+        ('with no subject the line under the name says No topic set, never a count; the button still who is here (the owner, 2026-12-14)', f"{CHAT}.querySelector('header .subject.room-line')?.textContent.trim() === 'No topic set' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         "anotherim.backend.notify('muc', 'subject', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', body: 'Tacky in the browser -- stage 5 is the crux' })",
         "",
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
@@ -3464,6 +3518,38 @@ SCREENS = [
         "",
         ('a step back is the members again', f"!{OVERLAYS}.querySelector('aim-contact-info') && !!{OVERLAYS}.querySelector('aim-muc-details')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
+    # A semi-anonymous room (discuss@conference.another.im) with "Show
+    # profile styles" off: no real JID, no picture -- initials in the gutter
+    # and the chat list --, yet a sender's name over their message and a
+    # quote's author are buttons to the room-mate's card -- one no longer in
+    # the room too -- and the quoted name does not jump to the message. On
+    # again, the list's pictures come back.
+    *[(f'semi-anonymous room names{suffix}', width, 720, [
+        "anotherim.store.settings.set('profile_styles', '0')",
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        ("(() => { const room = 'tacky@conference.another.im'; const say = (message) => anotherim.backend.notify('mock', 'message', { jid: room, message: { encryption: 'omemo', ...message } }); "
+         "say({ nick: 'drifter', from_jid: `${room}/drifter`, occupant_id: 'occ-drifter', content: { type: 'text', body: 'anyone here from the old list?' } }); "
+         "say({ nick: 'mira', from_jid: `${room}/mira`, occupant_id: 'occ-mira', reply_to_ts: 1, reply_body: 'anyone here from the old list?', reply_author_jid: `${room}/drifter`, reply_to: `${room}/drifter`, content: { type: 'text', body: 'me, since 2019' } }); })()"),
+        ('both rows are in, the sender an initial in the gutter', f"!!{PAL_ROW}('from the old list') && !!{PAL_ROW}('since 2019') && !!{PAL_ROW}('from the old list').shadowRoot.querySelector('button.face aim-avatar') && !{PAL_ROW}('from the old list').shadowRoot.querySelector('button.face aim-avatar').shadowRoot.querySelector('.shape--picture')"),
+        ('no picture in the chat list, initials', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; return a.length >= 4 && a.every((x) => !x.shadowRoot.querySelector('.shape--picture, img')); }})()"),
+        f"{PAL_ROW}('since 2019').scrollIntoView({{ block: 'end' }})",
+        ("the sender's name is a labelled button", f"(() => {{ const b = {PAL_ROW}('from the old list').shadowRoot.querySelector('.nick button.who'); return !!b && b.textContent === 'drifter' && b.getAttribute('aria-label').includes('drifter'); }})()"),
+        ("the quote's author is a button, not inside another", f"(() => {{ const b = {PAL_ROW}('since 2019').shadowRoot.querySelector('.quote button.who'); return !!b && !b.parentElement.closest('button') && b.textContent === 'drifter'; }})()"),
+        f"{PAL_ROW}('from the old list').shadowRoot.querySelector('.nick button.who').click()",
+        "",
+        ("the name opens drifter's card", f"!!{OVERLAYS}.querySelector('aim-contact-info') && {CI}.textContent.includes('drifter')"),
+        "anotherim.store.ui.back()",
+        "",
+        ('the card is gone', f"!{OVERLAYS}.querySelector('aim-contact-info')"),
+        f"{PAL_ROW}('since 2019').shadowRoot.querySelector('.quote button.who').click()",
+        "",
+        ("the quoted name opens drifter's card and lights no row", f"!!{OVERLAYS}.querySelector('aim-contact-info') && {CI}.textContent.includes('drifter') && !{QJ_LIT}"),
+        "anotherim.store.ui.back()",
+        "anotherim.store.settings.set('profile_styles', '1')",
+        "",
+        ('on again, the chat list has its pictures back', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((x) => !!x.shadowRoot.querySelector('.shape--picture'))"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100),)],
     # The same from the members column beside a room: the card over it, the column kept.
     ('occupant menu profile column', 1100, 720, [
         OPEN_ROOM,
@@ -5115,10 +5201,10 @@ SCREENS = [
         OPEN_ROOM,
         "",
         ('the subject under the name, cut to one line inside the header', f"(() => {{ const l = {CHAT}.querySelector('header .subject.room-line'); const r = l.getBoundingClientRect(); return l.textContent.trim().startsWith('Tacky in the browser') && r.height <= 20 && r.right <= innerWidth && l.scrollWidth > l.clientWidth; }})()"),
-        ('the People button says how many can be reached now, inside the header', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '8' && b.getBoundingClientRect().right <= innerWidth; }})()"),
+        ('the People button says who is here, inside the header', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '6' && b.getBoundingClientRect().right <= innerWidth; }})()"),
         "anotherim.backend.notify('muc', 'subject', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', body: '' })",
         "",
-        ('with no subject the line under the name says every member, the button who can be reached (the owner, 2026-12-06)', f"{CHAT}.querySelector('header .subject.room-line')?.textContent.trim() === '10 members' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '8'"),
+        ('with no subject the line under the name says No topic set, the button who is here (the owner, 2026-12-14)', f"{CHAT}.querySelector('header .subject.room-line')?.textContent.trim() === 'No topic set' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         "anotherim.backend.notify('muc', 'subject', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', body: 'Tacky in the browser -- stage 5 is the crux' })",
         "",
     ]),
@@ -5128,7 +5214,7 @@ SCREENS = [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '10'; }})()"),
         # The count stays in the chat header with the members up.
-        ('the header\'s People button keeps its count', f"{CHAT}.querySelector('header .tool.people .people-count')?.textContent === '8'"),
+        ('the header\'s People button keeps its count', f"{CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         ('the search button and the close in the header, inside the screen, no field yet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('.find-toggle').getBoundingClientRect(); return !r.querySelector('#occupant-filter') && b.left >= 0 && b.right <= innerWidth && b.width >= 28; }})()"),
         ('Offline members, each mark and line inside the screen', f"(() => {{ const r = {sheet('aim-muc-details')}; const s = r.querySelector('[data-section=offline]'); return s.querySelector('.label').textContent === 'Offline members' && [...s.querySelectorAll('.l2, .rank')].every((l) => l.getBoundingClientRect().right <= innerWidth); }})()"),
         ('the rows here and away alike: one line under the name, the same height', f"(() => {{ const r = {sheet('aim-muc-details')}; const o = [...r.querySelectorAll('.occupant')]; const h = o.map((x) => Math.round(x.getBoundingClientRect().height)); return o.length > 6 && o.every((x) => x.querySelectorAll('.l2').length === 1) && h.every((x) => Math.abs(x - h[0]) <= 1); }})()"),
@@ -5682,7 +5768,7 @@ SCREENS = [
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, text formatting and stickers shown among it, on Appearance (Appearance is how things look, Behaviour what they do).
-        ('Appearance and chats: the Appearance card, then Display (avatars, the multi window interface, avatars in forwards, network badges, Saved messages), Messages (sending, threads, formatting, stickers, GIF autoplay), Advanced folded', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Appearance,Display,Messages,Advanced' && sw('.pane .card.chat-look') === 'chat-avatars,workspaces-on,forward-avatars,network-badges,saved-messages' && sw('.pane .card.chats.behaviour') === 'use-threads,message-styling,show-stickers,gif-autoplay' && {PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').getAttribute('aria-expanded') === 'false'; }})()"),
+        ('Appearance and chats: the Appearance card, then Display (the multi window interface, avatars in forwards, network badges, Saved messages), Messages (sending, threads, formatting, stickers, GIF autoplay), Advanced folded', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Appearance,Display,Messages,Advanced' && sw('.pane .card.chat-look') === 'workspaces-on,forward-avatars,network-badges,saved-messages' && sw('.pane .card.chats.behaviour') === 'use-threads,message-styling,show-stickers,gif-autoplay' && {PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').getAttribute('aria-expanded') === 'false'; }})()"),
         ('nothing of the Advanced fold drawn while it is folded', f"!{PREFS}.querySelector('.pane .send-offline, .pane .status-dots, .pane .preserve-history')"),
         f"{PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').click()",
         ('unfolded: status dots, the contact\'s time, the side panel, send while offline, Legacy mentions in MUC, the history of edits', f"[...{PREFS}.querySelectorAll('.pane .card.adv-look .switch')].map((x) => x.classList[1]).join() === 'status-dots,contact-time-in-chat,send-offline,muc-legacy-mentions,preserve-history'"),
@@ -5923,6 +6009,25 @@ SCREENS = [
         f"{PREFS}.querySelector('.privacy.sites .ice-relay-only').scrollIntoView()",
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy.sites .ice-relay-only').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
+    # Privacy's "Show profile styles" (profile_styles, unset is on; it took
+    # Appearance's "Avatars beside messages"): one short line under it.
+    ('settings profile styles', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').scrollIntoView()",
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes('Show profile styles') && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes(\"Others' pictures, covers and moods; off, none is fetched\")"),
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').click()",
+        "",
+        ('off writes 0', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('profile_styles') === '0'"),
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').click()",
+        "",
+        ('on again writes 1', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('profile_styles') === '1'"),
+    ]),
+    ('settings profile styles phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy.sites .profile-styles').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
     # Privacy and security's Encryption card, "Encrypt files before sending" (libtacky's
     # file_never_plain, unset is on): one short line under it.
@@ -6987,7 +7092,7 @@ def account_screens(theme):
             "anotherim.store.ui.closeMenu()",
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            ('Appearance and chats, Display: Use multi window interface, off, right after the avatars; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.chat-look .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use multi window interface') && k[k.indexOf('chat-avatars') + 1] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
+            ('Appearance and chats, Display: Use multi window interface, off, first; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.chat-look .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use multi window interface') && k[0] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
             f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
             ('on: the switch shows on, still Chats alone (nothing made by itself)', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).enabled && anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats'"),
@@ -7142,8 +7247,8 @@ def media_screens(theme):
         setup = [f"localStorage.setItem('anotherim.media-tab', '{tab}')"] + ([MEDIA_GIFS] if tab == 'gifs' else [])
         tabs_ok = (f"((r) => [...r.querySelectorAll('.bar [role=tab]')].map((b) => b.textContent.trim()).join() === 'Emoji,Stickers,GIFs,Apps' "
                    f"&& r.querySelector('.bar [aria-selected=true]').dataset.tab === '{tab}')")
-        button_ok = ("the pill's Media button wears the smiley",
-                     f"(() => {{ const b = {COMPOSER}.querySelector('button.media'); return !!b && b.title === 'Media' && b.querySelector('.sr-only').textContent === 'Media' && b.querySelector('svg[data-icon]').dataset.icon === 'smile'; }})()")
+        button_ok = ("the strip's Media button keeps the sticker glyph",
+                     f"(() => {{ const b = {COMPOSER}.querySelector('button.media'); return !!b && b.title === 'Media' && b.querySelector('.sr-only').textContent === 'Media' && b.querySelector('svg[data-icon]').dataset.icon === 'sticker'; }})()")
         out.append((f'media {tab} {theme}', 1100, 720, [
             OPEN_PAVEL,
             "",
@@ -12731,50 +12836,45 @@ SCREENS += [
 ]
 # The device-wide custom accent's screens went with its picker.
 
-# The input bar as OpenBubbles' (the owner, 2026-12-12): a round "+" at the
-# far left in the field's fill, then the pill -- the words in the field's
-# fill, rounded by --radius-pill, the media button and the mic or Send inside
-# it at its end -- 8px apart, all on the words' bottom line. No border on the
-# words' box, focused or not (the old accent border blinked with the caret);
-# the glyphs dim, Send the accent's disc with its words' colour on it. Empty,
-# and with three lines typed, at desktop and phone width, in Night and Day.
+# The input bar as Telegram Desktop's: one flat strip in the bar's --surface,
+# the paperclip at its far left, the words filling the middle, the stickers and
+# the mic or Send at its right, no gaps between them, all 40px on the strip's
+# bottom line. No border and no rounding on the words' box, focused or not (the
+# old accent border blinked with the caret); the glyphs dim, Send the accent's
+# plane on no fill. Empty, and with three lines typed, at desktop and phone
+# width, in Night and Day.
 BAR_ROOT = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 BAR_PARTS = (f"(() => {{ const r = {BAR_ROOT}; const g = (s) => r.querySelector(s).getBoundingClientRect(); "
              "const go = r.querySelector('.send') || r.querySelector('.mic'); "
-             "return { a: g('.attach'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), p: g('.pill'), f: g('form'), h: r.host.getBoundingClientRect(), go, "
-             "slot: (x) => x.bottom + (40 - x.height) / 2 }; })()")
-BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; const inset = (40 - p.b.height) / 2; "
-             "return [...p.go.parentElement.children].filter((e) => e.matches('button, .words')).map((e) => e.matches('.words') ? 't' : e.classList[0]).join() === ['t', 'media', p.go.classList[0]].join() "
-             "&& p.go.parentElement.matches('form > .pill') && p.go.parentElement.previousElementSibling.matches('.attach') "
-             "&& near(p.a.left, p.h.left + 8) && near(p.p.right, p.h.right - 8) && near(p.p.left, p.a.right + 8) "
-             "&& near(p.t.left, p.p.left) && near(p.s.left, p.t.right) && near(p.b.left, p.s.right + inset) && near(p.b.right, p.p.right - inset) "
-             "&& near(p.p.bottom, p.t.bottom) && near(p.p.top, p.t.top) "
-             "&& [p.a, p.s, p.b].every((x) => near(p.slot(x), p.t.bottom)) "
-             "&& [p.a, p.s].every((x) => near(x.height, 40) && near(x.width, 40)) && (p.go.matches('.send') ? near(p.b.width, 32) && near(p.b.height, 32) : near(p.b.width, 40) && near(p.b.height, 40)); })()")
-BAR_FLAT = (f"(() => {{ const r = {BAR_ROOT}; const t = r.querySelector('textarea'); const f = r.querySelector('form'); const pill = r.querySelector('.pill'); "
-            "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--surface); color: var(--field); border-radius: var(--radius-pill)'; r.append(probe); "
-            "const surface = getComputedStyle(probe).backgroundColor; const field = getComputedStyle(probe).color; const round = getComputedStyle(probe).borderTopLeftRadius; probe.remove(); "
-            "const noBorder = (e) => { const cs = getComputedStyle(e); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs[`border${k}Width`]) === 0) && (cs.outlineStyle === 'none' || cs.outlineWidth === '0px'); }; "
-            "const square = (e) => { const cs = getComputedStyle(e); return ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every((k) => parseFloat(cs[`border${k}Radius`]) === 0); }; "
-            "const rounded = (e) => { const cs = getComputedStyle(e); return parseFloat(round) > 0 && ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every((k) => cs[`border${k}Radius`] === round); }; "
+             "return { a: g('.attach'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), f: g('form'), h: r.host.getBoundingClientRect(), go }; })()")
+BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; "
+             "return [...p.go.parentElement.children].filter((e) => e.matches('button, .words')).map((e) => e.matches('.words') ? 't' : e.classList[0]).join() === ['attach', 't', 'media', p.go.classList[0]].join() "
+             "&& (() => { const m = p.go.matches('.send') ? 4 : 0; const g = { left: p.b.left - m, right: p.b.right + m, bottom: p.b.bottom + m }; "
+             "return near(p.a.left, p.h.left + 8) && near(g.right, p.h.right - 8) "
+             "&& near(p.t.left, p.a.right) && near(p.s.left, p.t.right) && near(g.left, p.s.right) "
+             "&& [p.a, p.s, g].every((x) => near(x.bottom, p.t.bottom)) "
+             "&& [p.a, p.s].every((x) => near(x.height, 40) && near(x.width, 40)) && near(p.b.width, 40 - 2 * m) && near(p.b.height, 40 - 2 * m); })(); })()")
+BAR_FLAT = (f"(() => {{ const r = {BAR_ROOT}; const t = r.querySelector('textarea'); const f = r.querySelector('form'); "
+            "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--surface)'; r.append(probe); "
+            "const surface = getComputedStyle(probe).backgroundColor; probe.remove(); "
+            "const flat = (e) => { const cs = getComputedStyle(e); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs[`border${k}Width`]) === 0) "
+            "&& ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every((k) => parseFloat(cs[`border${k}Radius`]) === 0) && (cs.outlineStyle === 'none' || cs.outlineWidth === '0px'); }; "
             "const clear = (e) => ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(e).backgroundColor); "
-            "return !r.querySelector('.field') && noBorder(t) && square(t) && noBorder(f) && square(f) && clear(t) && clear(f) "
-            "&& noBorder(pill) && rounded(pill) && getComputedStyle(pill).backgroundColor === field && getComputedStyle(r.host).backgroundColor === surface; })()")
+            "return !r.querySelector('.field') && flat(t) && flat(f) && clear(t) && clear(f) && getComputedStyle(r.host).backgroundColor === surface; })()")
 BAR_DIM = (f"(() => {{ const r = {BAR_ROOT}; const go = r.querySelector('.send') || r.querySelector('.mic'); "
-           "const probe = document.createElement('i'); probe.style.cssText = 'color: var(--text-dim); background: var(--accent-fill); border-color: var(--text-on-accent); outline-color: var(--field)'; r.append(probe); "
-           "const ps = getComputedStyle(probe); const dim = ps.color; const fill = ps.backgroundColor; const onFill = ps.borderTopColor; const field = ps.outlineColor; probe.remove(); "
+           "const probe = document.createElement('i'); probe.style.cssText = 'color: var(--text-dim); background: var(--accent-fill); border-color: var(--text-on-accent)'; r.append(probe); "
+           "const ps = getComputedStyle(probe); const dim = ps.color; const fill = ps.backgroundColor; const onFill = ps.borderTopColor; probe.remove(); "
            "const clear = (e) => ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(e).backgroundColor); "
-           "const goOk = go.matches('.send') ? getComputedStyle(go).color === onFill && getComputedStyle(go).backgroundColor === fill : getComputedStyle(go).color === dim && clear(go); "
+           "const goOk = go.matches('.send') ? getComputedStyle(go).color === onFill && getComputedStyle(go).backgroundColor === fill && go.querySelector('svg').dataset.icon === 'arrowUp' : getComputedStyle(go).color === dim && clear(go); "
            "return getComputedStyle(r.querySelector('.attach')).color === dim && getComputedStyle(r.querySelector('.stickers')).color === dim "
-           "&& goOk && getComputedStyle(r.querySelector('.attach')).backgroundColor === field && clear(r.querySelector('.stickers')) "
-           "&& r.querySelector('.attach svg').dataset.icon === 'add' && r.querySelector('.stickers svg').dataset.icon === 'smile' "
-           "&& (!go.matches('.send') || go.querySelector('svg').dataset.icon === 'arrowUp'); })()")
+           "&& goOk && clear(r.querySelector('.attach')) && clear(r.querySelector('.stickers')) "
+           "&& r.querySelector('.attach svg').dataset.icon === 'paperclip'; })()")
 BAR_TYPE = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = 'one line\\ntwo lines\\nand a third that runs on a little'; a.dispatchEvent(new Event('input')); }})()"
 BAR_FOCUS = f"{BAR_ROOT}.querySelector('textarea').focus()"
 # Nothing paints for the focus: the border, outline, box-shadow and fill of the
-# words' box, the pill, the strip and the bar are taken blurred, then again
-# focused, and must be the same.
-BAR_LOOK = (f"(() => {{ const r = {BAR_ROOT}; return JSON.stringify([r.querySelector('textarea'), r.querySelector('.pill'), r.querySelector('form'), r.host].map((e) => {{ "
+# words' box, the strip and the bar are taken blurred, then again focused, and
+# must be the same.
+BAR_LOOK = (f"(() => {{ const r = {BAR_ROOT}; return JSON.stringify([r.querySelector('textarea'), r.querySelector('form'), r.host].map((e) => {{ "
             "const cs = getComputedStyle(e); return ['borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderRadius', 'outlineStyle', 'outlineWidth', 'outlineColor', 'boxShadow', 'backgroundColor'].map((k) => cs[k]).join('|'); })); })()")
 BAR_BLUR = f"(() => {{ {BAR_ROOT}.querySelector('textarea').blur(); window.__barBlurred = {BAR_LOOK}; }})()"
 BAR_SAME = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return {BAR_ROOT}.activeElement === a && !!window.__barBlurred && {BAR_LOOK} === window.__barBlurred; }})()"
@@ -13193,10 +13293,10 @@ def composer_screens(theme):
             BAR_BLUR,
             BAR_FOCUS,
             "",
-            ('focused, the box, the pill, the strip and the bar paint exactly as blurred', BAR_SAME),
-            ('"+", then the pill: words, Media, mic, 8px from the edges, 40px on one line', BAR_ORDER),
-            ('the focused field has no border and no fill, the pill is --field rounded by --radius-pill, the bar --surface', BAR_FLAT),
-            ('the glyphs dim, the "+" on the field\'s fill, the mic on none', BAR_DIM),
+            ('focused, the box, the strip and the bar paint exactly as blurred', BAR_SAME),
+            ('paperclip, words, Media, mic: one strip, 8px from the edges, no gaps, 40px on one line', BAR_ORDER),
+            ('the focused field has no border, no rounding and no fill, the strip is the bar\'s --surface', BAR_FLAT),
+            ('the glyphs dim on no fill, the mic too', BAR_DIM),
         ], '', None, theme))
         out.append((f'composer typed{label}{suffix}', width, 720, [
             OPEN_PAVEL,
@@ -13219,7 +13319,7 @@ def composer_screens(theme):
             "",
             ('forty lines stop the field at the cap, eight lines or 40 % of the page, and it scrolls', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); const h = a.getBoundingClientRect().height; "
              "return Math.abs(h - Math.min(8 * 20 + 20, Math.floor(innerHeight * 0.4))) <= 1 && a.classList.contains('scrolls') && a.scrollHeight > a.clientHeight + 400 && getComputedStyle(a).overflowY === 'auto'; })()"),
-            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; return [p.a, p.s, p.b].every((x) => Math.abs(p.slot(x) - p.t.bottom) <= 1); }})()"),
+            ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; const m = parseFloat(getComputedStyle(p.go).marginBottom) || 0; return [p.a.bottom, p.s.bottom, p.b.bottom + m].every((y) => Math.abs(y - p.t.bottom) <= 1); }})()"),
             f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
             "",
             ('emptied, it is the 40px line again, no scroller', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return a.getBoundingClientRect().height === 40 && !a.classList.contains('scrolls') && a.scrollHeight === 40; }})()"),
@@ -15420,28 +15520,25 @@ SCREENS += webapp_screens('night') + webapp_screens('day')
 
 # The bot's app button at the composer's start, as Telegram's menu button:
 # the bot's offers asked as its chat opens, the button bearing the menu
-# button's label; with both a menu and a main app a tap opens a chooser; the
-# first open asks once; the app opens in the side pane beside the chat (wide)
-# or in a full-height sheet (a phone).
+# button's label; with both a menu and a main app a tap opens the menu app,
+# no chooser (the main app is in the header menu); the first open asks
+# once; the app opens in the side pane beside the chat (wide) or in a
+# full-height sheet (a phone).
 WA_BTN = f"{CHAT}.querySelector('aim-composer > aim-webapp-button')?.shadowRoot.querySelector('button.webapp-open')"
-WA_ITEM = "[...{o}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === '{label}')"
 
 
 def webapp_button_screens(theme):
-    pick = lambda label: f"{WA_ITEM.format(o=OVERLAYS, label=label)}.click()"
     return [
         (f'webapps composer button {theme}', 1100, 720, [
             *WA_SETUP,
-            ("the button at the composer's start bears the menu button's label", f"(() => {{ const b = {WA_BTN}; const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('button.attach'); return !!b && b.textContent.trim() === 'Catalogue' && b.getAttribute('aria-label') === 'Catalogue' && b.getAttribute('aria-haspopup') === 'menu' && b.getBoundingClientRect().right <= a.getBoundingClientRect().left && b.getBoundingClientRect().height > 30; }})()"),
+            ("the button at the composer's start bears the menu button's label", f"(() => {{ const b = {WA_BTN}; const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('button.attach'); return !!b && b.textContent.trim() === 'Catalogue' && b.getAttribute('aria-label') === 'Catalogue' && !b.hasAttribute('aria-haspopup') && b.getBoundingClientRect().right <= a.getBoundingClientRect().left && b.getBoundingClientRect().height > 30; }})()"),
             f"{WA_BTN}.click()",
-            ('a tap opens the chooser of the two apps', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((i) => i.textContent.trim()); return items.join('|') === 'Catalogue|Open app'; }})()"),
+            ('a tap opens no chooser', f"!{OVERLAYS}.querySelector('.menu button.item')"),
         ], '', None, theme),
         (f'webapps button consent {theme}', 1100, 720, [
             *WA_SETUP,
             ('the button is up', f"!!{WA_BTN}"),
             f"{WA_BTN}.click()",
-            ('the chooser is up', f"!!{WA_ITEM.format(o=OVERLAYS, label='Catalogue')}"),
-            pick('Catalogue'),
             ('the first open asks, naming the bot', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.textContent.includes('Demo Shop opens its own web page. It will see your IP address and your name.'); }})()"),
             ('and nothing opened before the answer', f"!{WA_PANE}"),
         ], '', None, theme),
@@ -15450,8 +15547,6 @@ def webapp_button_screens(theme):
             *WA_SETUP,
             ('the button is up', f"!!{WA_BTN}"),
             f"{WA_BTN}.click()",
-            ('the chooser is up', f"!!{WA_ITEM.format(o=OVERLAYS, label='Catalogue')}"),
-            pick('Catalogue'),
             "",
             ("the menu app opens in the pane docked on the right, the bot's name over it", f"(() => {{ const p = {SHELL}.querySelector('aim-chat-view > aside[data-kind=apphost]'); const r = {XDC_SHEET}?.shadowRoot; if (!p || !r) return false; const b = p.getBoundingClientRect(); return r.querySelector('h2').textContent.trim() === 'Demo Shop' && Math.abs(b.right - innerWidth) < 4 && b.left > innerWidth / 2; }})()"),
             ('the page said it is ready', f"{WA_CHROME}?.getAttribute('data-frame') === 'ready'"),
@@ -15463,16 +15558,71 @@ def webapp_button_screens(theme):
             *WA_SETUP,
             ('the button is up, the field still wide', f"(() => {{ const b = {WA_BTN}; const f = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea'); return !!b && b.getBoundingClientRect().width <= 130 && f.getBoundingClientRect().width >= 120; }})()"),
             f"{WA_BTN}.click()",
-            ('the chooser is up', f"!!{WA_ITEM.format(o=OVERLAYS, label='Open app')}"),
-            pick('Open app'),
             "",
-            ('the main app opens in a full-height sheet', f"(() => {{ const p = {OVERLAYS}.querySelector('aim-apphost-pane'); const sh = p?.shadowRoot.querySelector('aim-sheet'); if (!sh) return false; const r = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); return r.height >= innerHeight * 0.9 && sh.shadowRoot.textContent.includes('Demo Shop'); }})()"),
+            ('the menu app opens in a full-height sheet', f"(() => {{ const p = {OVERLAYS}.querySelector('aim-apphost-pane'); const sh = p?.shadowRoot.querySelector('aim-sheet'); if (!sh) return false; const r = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); return r.height >= innerHeight * 0.9 && sh.shadowRoot.textContent.includes('Demo Shop'); }})()"),
             ('the page said it is ready', f"{WA_CHROME}?.getAttribute('data-frame') === 'ready'"),
         ], '', None, theme),
     ]
 
 
 SCREENS += webapp_button_screens('night') + webapp_button_screens('day')
+
+
+# A very long nick (200 letters, no space) never widens a popup menu: the
+# menu keeps its 320px cap, its title is one line cut with an ellipsis and
+# the whole nick in its tooltip, and nothing in it runs past its edge or
+# scrolls sideways. The occupant list's menu, a room message's menu and the
+# chat list's menu, Day and Night.
+LONG_NICK = 'Q' + 'w' * 198 + 'Z'
+LONG_NICK_MENU = (f"(() => {{ const m = anotherim.store.ui.state.menu; anotherim.store.ui.menu({{ ...m, title: '{LONG_NICK}', subtitle: '{LONG_NICK.lower()}@example.org', "
+                  f"items: [...m.items, {{ label: 'Hide messages from {LONG_NICK}', icon: 'block', run: () => undefined }}, {{ label: 'Give hat', subtitle: '{LONG_NICK}', icon: 'person', disabled: true, run: () => undefined }}] }}); }})()")
+LONG_NICK_MESSAGE = ("anotherim.backend.request('mock', 'emit', { module: 'message', name: 'New', args: { acc: 'ann@another.im', jid: 'tacky@conference.another.im', "
+                     f"message: {{ timestamp: Date.now() * 1000, is_outgoing: false, nick: '{LONG_NICK}', from_jid: 'tacky@conference.another.im/{LONG_NICK}', occupant_id: 'occ-long', "
+                     "content: { type: 'text', body: 'a word from the long nick' }, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {} } } })")
+LONG_NICK_ROW = ("anotherim.backend.request('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', "
+                 f"item: {{ jid: 'longnick@example.org', name: '{LONG_NICK}', last_activity: Date.now() * 1000 + 5e6, unread: 0, "
+                 "last_message: { body: 'hello', timestamp: Date.now() * 1000, is_outgoing: false } } } })")
+MENU_CAPPED = (f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); if (!m) return false; const b = m.getBoundingClientRect(); "
+               "const inside = [...m.querySelectorAll('*')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || r.right <= b.right + 1; }); "
+               "return b.width <= 321 && m.scrollWidth <= m.clientWidth + 1 && inside; })()")
+MENU_TITLE_CUT = (f"(() => {{ const s = {OVERLAYS}.querySelector('.menu .menu-title strong'); if (!s) return false; const c = getComputedStyle(s); "
+                  f"return c.whiteSpace === 'nowrap' && c.textOverflow === 'ellipsis' && s.scrollWidth > s.clientWidth && s.getBoundingClientRect().height <= 24 && s.title === '{LONG_NICK}'; }})()")
+
+
+def long_nick_screens(theme):
+    return [
+        (f'long nick menus {theme}', 1100, 720, [
+            "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+            "",
+            f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+            "",
+            # The occupant menu's shape (muc-details' #occupantMenu) for the long nick: its nick, its address under it, a verb naming it.
+            LONG_NICK_MENU,
+            "",
+            ("the occupant's menu stays 320px at most, nothing past its edge", MENU_CAPPED),
+            ('its title one line cut with an ellipsis, the whole nick in its tooltip', MENU_TITLE_CUT),
+            ('its address one line cut with an ellipsis', f"(() => {{ const s = {OVERLAYS}.querySelector('.menu .menu-title span'); return !!s && s.scrollWidth > s.clientWidth && s.getBoundingClientRect().height <= 20; }})()"),
+            "anotherim.store.ui.closeMenu()",
+            "anotherim.store.ui.closeAll()",
+            OPEN_ROOM,
+            "",
+            LONG_NICK_MESSAGE,
+            "",
+            f"{ROWS}.find((r) => r.message?.nick === '{LONG_NICK}').shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 500, clientY: 400}}))",
+            "",
+            ("the message's menu stays 320px at most, nothing past its edge", MENU_CAPPED),
+            "anotherim.store.ui.closeMenu()",
+            LONG_NICK_ROW,
+            "",
+            f"[...{LIST}.querySelectorAll('li button')].find((b) => b.textContent.includes('{LONG_NICK[:20]}')).dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 150, clientY: 120}}))",
+            "",
+            ("the chat list's menu stays 320px at most, nothing past its edge", MENU_CAPPED),
+            ('its title one line cut with an ellipsis, the whole name in its tooltip', MENU_TITLE_CUT),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += long_nick_screens('night') + long_nick_screens('day')
 
 # Marks that come late: libtacky asks a gateway's disco as its domain enters
 # the roster and re-sends the rows as message <Edited> when marks appear or

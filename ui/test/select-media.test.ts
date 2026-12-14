@@ -97,7 +97,7 @@ describe('a tap in selection mode', () => {
     it('on a reply quote picks the row and does not jump', async () => {
         const m = withFile({ url: URL_A }, { content: { type: 'text', body: 'yes' }, reply_body: 'question?', reply_author_jid: CHAT } as Partial<Message>);
         const { heard, $ } = await row(m, {}, true);
-        $('button.quote').click();
+        $('.quote .what').click();
         expect(heard).toEqual(['toggle-select']);
     });
 

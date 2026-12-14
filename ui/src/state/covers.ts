@@ -8,6 +8,7 @@ import { dropAccount, onAccountRemoved } from './per-account.js';
 import { isBlobHash, itemJson, sharedMarks } from './shared-items.js';
 import { AVATAR_MAX_BYTES, base64Bytes, encodeCover } from './account-settings.js';
 import { fromBase64 } from '../protocol/bytes.js';
+import { PROFILE_STYLES, showsDecorOf } from './preferences.js';
 
 /**
  * Profile covers: the wide picture behind a person's avatar and name,
@@ -56,6 +57,9 @@ export class Covers extends Observable {
         onAccountRemoved(store.backend, (acc) => {
             if (dropAccount(acc, this.#hash, this.#bytes, this.#visible)) this.changed();
         });
+        store.settings?.subscribe((k) => {
+            if (k === PROFILE_STYLES) this.changed();
+        });
         store.backend.on('shared', 'Update', (args) => {
             const a = args as { acc?: string; jid?: string; key?: string; item?: SharedItem; deleted?: boolean };
             if (!a.acc || !a.jid || a.key !== COVER_KEY) return;
@@ -86,6 +90,8 @@ export class Covers extends Observable {
     url(acc: string, jid: string): string {
         if (!acc || !jid) return '';
         const bare = roomOf(jid);
+        // "Show profile styles" off: no one's cover but our own, and none asked for.
+        if (!showsDecorOf(this.#store.settings, acc, bare)) return '';
         const k = key(acc, bare);
         if (!this.#visible.has(k)) {
             this.#visible.add(k);
@@ -101,6 +107,7 @@ export class Covers extends Observable {
 
     /** Whether `jid` has a cover on record (its bytes may still be on their way). */
     has(acc: string, jid: string): boolean {
+        if (!showsDecorOf(this.#store.settings, acc, jid)) return false;
         return !!this.#hash.get(key(acc, roomOf(jid)));
     }
 

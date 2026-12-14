@@ -13,7 +13,7 @@ import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js'
 import { readers } from '../state/readers.js';
 import { selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
-import type { AimMessageRow } from './message-row.js';
+import type { AimMessageRow, OpenWho } from './message-row.js';
 import { roomReadersOf } from './room-views.js';
 import { nickOf } from './tint.js';
 import { veiled } from './hide-sender.js';
@@ -191,3 +191,30 @@ const NO_NAMES: readonly string[] = [];
 const NO_MARK_SET: { key: MsgKey; ranges: TextRange[] } = { key: '', ranges: [] };
 const NO_READER_ROWS: readonly MessageReader[] = [];
 const NO_NAME_MAP: Readonly<Record<string, string>> = {};
+
+/**
+ * A name or a picture tapped in a feed (`open-occupant`): ourselves, our
+ * own profile; in a room, the occupant's card by nick and occupant-id, which
+ * opens for one who has left too with what the room knows; in a private chat
+ * with a room's occupant, theirs; else the JID's profile (a 1:1 peer, a
+ * quote's author known by JID only). False when there is no one to open.
+ */
+export function openPerson(store: Store, acc: string, chat: { jid: string; groupchat: boolean }, who: OpenWho): boolean {
+    if (who.own) {
+        store.ui.open('contact-info', { acc, jid: acc });
+        return true;
+    }
+    if (chat.groupchat && who.nick) {
+        store.ui.open('contact-info', { acc, room: chat.jid, nick: who.nick, occupantId: who.occupantId });
+        return true;
+    }
+    const pm = !chat.groupchat ? nickOf(chat.jid) : '';
+    if (pm && who.jid) {
+        store.ui.open('contact-info', { acc, room: chat.jid.slice(0, chat.jid.indexOf('/')), nick: pm, occupantId: who.occupantId });
+        return true;
+    }
+    const jid = (who.jid ?? '').split('/')[0]!.toLowerCase();
+    if (!jid) return false;
+    store.ui.open('contact-info', { acc, jid });
+    return true;
+}

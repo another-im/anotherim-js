@@ -491,7 +491,7 @@ export class Notifications {
                 ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
                 : noticeWords(said, shown);
             // No new message but one read already that a correction made
-            // unread again (libtacky 1.5, `edited`): its words as they are
+            // unread again (libtacky 1.4, `edited`): its words as they are
             // now, said to be edited; quiet, as libtacky's `quiet` has it.
             const told = room ? words : meLocalName(words, nick || jid);
             const body = flag(args.edited) ? t('Edited: {text}', { text: told }) : told;

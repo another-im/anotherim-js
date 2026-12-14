@@ -366,11 +366,6 @@ html[data-theme="day"] {
        bubble reads one of these; only pictures and avatars stay round. */
     --radius-bubble: 5px;
     --radius-control: 4px;
-    /* The one pill: the composer's field and its round attach button beside
-       it (views/composer.ts; the owner, 2026-12-12, after OpenBubbles):
-       half the 40px line, so a field grown to several lines keeps the same
-       rounded corners rather than half-circle ends. */
-    --radius-pill: 20px;
     --list-width: 320px;
     --avatar: 40px;
     --hairline-width: 1px;

@@ -235,24 +235,22 @@ async function page(jid = PAVEL) {
     return { store, view, composer, settle, done };
 }
 
-describe('the bar, in OpenBubbles\' arrangement', () => {
-    // The owner, 2026-12-12: a round "+" left of a rounded pill, the media
-    // button and Send (or the mic) inside the pill at its end.
+describe('the bar, in Telegram Desktop\'s arrangement', () => {
+    // The user, 2026-10-25: "first of all remove rounding; second - put
+    // attachments button inside inputbar, as the stickers button; same for
+    // send message/voice button". One flat strip: everything a child of it.
     const order = (c: AimComposer) =>
-        [...c.shadowRoot!.querySelectorAll('form > button, .pill > button, .pill > .words')].map((e) =>
+        [...c.shadowRoot!.querySelectorAll('form > button, form > .words')].map((e) =>
             e.matches('.words') ? 'textarea' : e.classList[0],
         );
-    const inPill = (c: AimComposer) => [...c.shadowRoot!.querySelectorAll('.pill > button, .pill > .words')].map((e) => (e.matches('.words') ? 'textarea' : e.classList[0]));
 
-    it('puts the "+", then the words, Media and the mic in the pill, in that order', async () => {
+    it('puts the paperclip, the words, Media and the mic in one strip, in that order', async () => {
         const c = await composer({ voice: true, media: true });
         expect(order(c)).toEqual(['attach', 'textarea', 'media', 'mic']);
-        expect(inPill(c)).toEqual(['textarea', 'media', 'mic']);
-        expect(c.shadowRoot!.querySelector('form > .attach')).not.toBeNull();
         expect(c.shadowRoot!.querySelector('.field')).toBeNull();
-        expect(c.shadowRoot!.querySelector('.attach svg')!.getAttribute('data-icon')).toBe('add');
-        // The sticker button became Media (emoji, stickers, GIFs), a smiley now.
-        expect(c.shadowRoot!.querySelector('.media svg')!.getAttribute('data-icon')).toBe('smile');
+        expect(c.shadowRoot!.querySelector('.attach svg')!.getAttribute('data-icon')).toBe('paperclip');
+        // The sticker button became Media (emoji, stickers, GIFs), its glyph kept.
+        expect(c.shadowRoot!.querySelector('.media svg')!.getAttribute('data-icon')).toBe('sticker');
         expect(c.shadowRoot!.querySelector('.media')!.getAttribute('title')).toBe('Media');
         expect(c.shadowRoot!.querySelector('.media .sr-only')!.textContent).toBe('Media');
     });
@@ -262,7 +260,6 @@ describe('the bar, in OpenBubbles\' arrangement', () => {
         type(c, 'hi');
         await c.updateComplete;
         expect(order(c)).toEqual(['attach', 'textarea', 'media', 'send']);
-        expect(inPill(c)).toEqual(['textarea', 'media', 'send']);
         expect(c.shadowRoot!.querySelector('.send svg')!.getAttribute('data-icon')).toBe('arrowUp');
     });
 
@@ -666,13 +663,12 @@ describe('the field is out of the strip\'s flow', () => {
             .replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (sel: string) => new RegExp(`(?:^|\\})\\s*${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css())![1];
 
-    it('is absolutely positioned, filling a relatively positioned flex item of the pill', async () => {
+    it('is absolutely positioned, filling a relatively positioned flex item of the form', async () => {
         const c = await composer();
         const a = area(c);
         const box = a.parentElement!;
         expect(box.classList.contains('words')).toBe(true);
-        expect(box.parentElement!.classList.contains('pill')).toBe(true);
-        expect(box.parentElement!.parentElement!.localName).toBe('form');
+        expect(box.parentElement!.localName).toBe('form');
         const field = rule('textarea');
         expect(field).toMatch(/position:\s*absolute/);
         expect(field).toMatch(/inset:\s*0/);
@@ -685,10 +681,10 @@ describe('the field is out of the strip\'s flow', () => {
         expect(words).toMatch(/min-width:\s*0/);
         expect(words).toMatch(/min-height:\s*40px/);
         expect(words).toMatch(/max-height:\s*100%/);
-        // The strip (the pill) a layout boundary: size and layout contained, a 40px line at the least.
+        // The strip a layout boundary: size and layout contained, a 40px line at the least.
         const strip = css()
             .split('}')
-            .filter((x) => /^\s*\.pill\s*\{/.test(x))
+            .filter((x) => /^\s*form\s*\{/.test(x))
             .join('\n');
         expect(strip).toMatch(/contain:\s*size layout/);
         expect(strip).toMatch(/min-height:\s*40px/);

@@ -28,9 +28,8 @@ import { Store } from '../src/state/store.js';
 import '../src/apphost/chrome.js';
 import type { AimApphostChrome } from '../src/apphost/chrome.js';
 import { waitUntil } from './timing.js';
-import { appButton, offerLabel } from '../src/views/webapp-button.js';
+import { appButton } from '../src/views/webapp-button.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import type { MenuItem } from '../src/state/ui.js';
 
 /*
  * A gateway contact's web apps on the page's side (docs/webapps.md): the
@@ -764,14 +763,11 @@ describe("the bot's app button at the composer", () => {
     it('is labelled by the menu button, "Open app" without one, and none without offers', () => {
         expect(appButton(null)).toBeNull();
         expect(appButton([])).toBeNull();
-        expect(appButton([{ kind: 'menu', label: 'CinazesCard' }])).toEqual({ label: 'CinazesCard', offers: [{ kind: 'menu', label: 'CinazesCard' }] });
-        expect(appButton([{ kind: 'menu', label: '' }])!.label).toBe('Open app');
-        expect(appButton([{ kind: 'main', label: 'Shop' }])!.label).toBe('Open app');
-        const both = appButton([{ kind: 'main', label: '' }, { kind: 'menu', label: 'Catalogue' }])!;
-        expect(both.label).toBe('Catalogue');
-        expect(both.offers.map((o) => o.kind)).toEqual(['menu', 'main']);
-        expect(offerLabel({ kind: 'main', label: 'x' })).toBe('Open app');
-        expect(offerLabel({ kind: 'menu', label: 'Catalogue' })).toBe('Catalogue');
+        expect(appButton([{ kind: 'menu', label: 'CinazesCard' }])).toEqual({ label: 'CinazesCard', kind: 'menu' });
+        expect(appButton([{ kind: 'menu', label: '' }])).toEqual({ label: 'Open app', kind: 'menu' });
+        expect(appButton([{ kind: 'main', label: 'Shop' }])).toEqual({ label: 'Open app', kind: 'main' });
+        // Both: the menu app alone, no chooser (the main app is in the header menu).
+        expect(appButton([{ kind: 'main', label: '' }, { kind: 'menu', label: 'CinazesCard' }])).toEqual({ label: 'CinazesCard', kind: 'menu' });
     });
 
     async function mount(chat: ChatEntry, offers?: Array<{ kind: string; label: string }>) {
@@ -799,7 +795,7 @@ describe("the bot's app button at the composer", () => {
         await waitUntil(() => !!button(el));
         expect(calls.filter((c) => c[1] === 'webapp_list')).toHaveLength(1);
         expect(button(el)!.getAttribute('aria-label')).toBe('Catalogue');
-        expect(button(el)!.getAttribute('aria-haspopup')).toBe('menu');
+        expect(button(el)!.hasAttribute('aria-haspopup')).toBe(false);
         el.chat = { ...bot };
         await el.updateComplete;
         expect(calls.filter((c) => c[1] === 'webapp_list')).toHaveLength(1);
@@ -844,18 +840,25 @@ describe("the bot's app button at the composer", () => {
         expect(hasConsent(ACC, DEMO_BOT)).toBe(true);
     });
 
-    it('both apps: a tap opens a chooser, and its main app opens with no second question', async () => {
+    it('both apps: a tap opens the menu app, no chooser and no second question', async () => {
         const { el, f, confirm, store, calls } = await mount(bot);
         grantConsent(ACC, DEMO_BOT);
         await waitUntil(() => !!button(el));
         const menu = vi.spyOn(store.ui, 'menu');
         button(el)!.click();
-        expect(menu).toHaveBeenCalledTimes(1);
-        const items = menu.mock.calls[0]![0].items.filter((i): i is MenuItem => !!i);
-        expect(items.map((i) => i.label)).toEqual(['Catalogue', 'Open app']);
-        items[1]!.run();
         await waitUntil(() => f.opened.length === 1);
+        expect(menu).not.toHaveBeenCalled();
         expect(confirm).not.toHaveBeenCalled();
+        expect(calls.find((c) => c[1] === 'webapp_open')![2]).toMatchObject({ kind: 'menu' });
+    });
+
+    it('a main app alone: the button says "Open app" and opens it', async () => {
+        const { el, f, calls } = await mount(bot, [{ kind: 'main', label: 'Shop' }]);
+        grantConsent(ACC, DEMO_BOT);
+        await waitUntil(() => !!button(el));
+        expect(button(el)!.textContent!.trim()).toBe('Open app');
+        button(el)!.click();
+        await waitUntil(() => f.opened.length === 1);
         expect(calls.find((c) => c[1] === 'webapp_open')![2]).toMatchObject({ kind: 'main' });
     });
 });

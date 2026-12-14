@@ -241,7 +241,6 @@
   "Automatically open threads on reply": "Автоматически открывать тред при ответах",
   "Available": "В сети",
   "Avatars": "Аватары",
-  "Avatars beside messages": "Аватары рядом с сообщениями",
   "Avatars in forwarded messages": "Аватары в пересланных",
   "The original author's picture before their name": "Картинка автора перед его именем",
   "Away": "Отошёл",
@@ -1463,7 +1462,7 @@
   "No statistics yet: they come once the media is connected.": "Статистики пока нет: она появится, когда медиа подключится.",
   "No sticker matches that.": "Подходящих стикеров нет.",
   "No stickers yet: find packs with +.": "Стикеров пока нет: найдите наборы через +.",
-  "No subject set.": "Тема не задана.",
+  "No topic set": "Тема не задана",
   "No text channel here is open to guests.": "Здесь нет текстового канала для гостей.",
   "No threads in this chat yet.": "В этом чате пока нет веток.",
   "No videos here yet.": "Видео пока нет.",
@@ -3409,6 +3408,12 @@
     "many": "{n} файлов сохранено в загрузки",
     "other": "{n} файла сохранено в загрузки"
   },
+  "{n} here": {
+    "one": "{n} здесь",
+    "few": "{n} здесь",
+    "many": "{n} здесь",
+    "other": "{n} здесь"
+  },
   "{n} hour": {
     "one": "{n} час",
     "few": "{n} часа",
@@ -3790,5 +3795,7 @@
   "Opens an app": "Открывает приложение",
   "Open app": "Открыть приложение",
   "Automatic trust": "Автоматическое доверие",
-  "Verified contacts trust your new devices, and you theirs": "Проверенные контакты доверяют вашим новым устройствам, а вы — их"
+  "Verified contacts trust your new devices, and you theirs": "Проверенные контакты доверяют вашим новым устройствам, а вы — их",
+  "Show profile styles": "Отображать оформление профилей",
+  "Others' pictures, covers and moods; off, none is fetched": "Фото, обложки и настроения других; если выключено, ничего не загружается"
 }

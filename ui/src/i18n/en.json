@@ -237,7 +237,6 @@
   "Automatically open threads on reply": "",
   "Available": "",
   "Avatars": "",
-  "Avatars beside messages": "",
   "Avatars in forwarded messages": "",
   "Away": "",
   "Away for a while": "",
@@ -1425,10 +1424,10 @@
   "No statistics yet: they come once the media is connected.": "",
   "No sticker matches that.": "",
   "No stickers yet: find packs with +.": "",
-  "No subject set.": "",
   "No text channel here is open to guests.": "",
   "No text to copy": "",
   "No threads in this chat yet.": "",
+  "No topic set": "",
   "No videos here yet.": "",
   "No voice messages here yet.": "",
   "No votes yet": "",
@@ -1636,6 +1635,7 @@
   "Other device": "",
   "Other devices": "",
   "Others": "",
+  "Others' pictures, covers and moods; off, none is fetched": "",
   "Otherwise a call rings as a plain notification.": "",
   "Our DTLS fingerprint": "",
   "Our capabilities": "",
@@ -2084,6 +2084,7 @@
   "Show more": "",
   "Show passphrase": "",
   "Show preview": "",
+  "Show profile styles": "",
   "Show search bar": "",
   "Show self contact as Saved messages": "",
   "Show stickers as pictures": "",
@@ -3335,6 +3336,10 @@
   "{n} file saved to your downloads": {
     "one": "{n} file saved to your downloads",
     "other": "{n} files saved to your downloads"
+  },
+  "{n} here": {
+    "one": "{n} here",
+    "other": "{n} here"
   },
   "{n} hour": {
     "one": "{n} hour",

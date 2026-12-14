@@ -225,41 +225,32 @@ export class AimComposer extends LitElement {
                 border-top: var(--hairline-width) solid var(--hairline);
             }
 
-            /* OpenBubbles' bar (the owner, 2026-12-12): a round "+" at the
-               far left, then the pill -- the words in the field's colour,
-               rounded, with the media button and the mic or Send inside
-               it at its right end. Dim glyphs but Send's accent disc. The
-               bar reaches 8px from its edges (the gutter is for the
-               banners above), and every button is 40px on the bottom line,
-               so words grown to several lines keep them by the last one.
-               Nothing lights up on focus: an accent border blinks with the
-               caret in WebKitGTK; the pill's hairline is a shadow that
-               never changes. */
+            /* Telegram Desktop's bar: one flat strip in the bar's own
+               --surface, no field box, no border and no rounding. The
+               paperclip at the far left, the words filling the middle,
+               then the stickers and the mic or Send at the right, all dim
+               glyphs but Send's accent plane. The strip reaches 8px from
+               the bar's edges (the gutter is for the banners above), and
+               every button is 40px on the strip's bottom line, so words
+               grown to several lines keep them by the last one. No border
+               lights up on focus: an accent border blinks with the caret
+               in WebKitGTK; with no border there is nothing to blink. */
             form {
                 display: flex;
                 align-items: flex-end;
-                gap: 8px;
                 margin: 0 calc(8px - var(--gutter));
-                min-height: 40px;
             }
 
-            /* The pill is the strip, and a layout boundary: sized by #fit()
-               rather than by its content (the buttons' 40px line at the
-               least), with its layout contained. Without GL, WebKitGTK
-               repainted the whole window for every key typed into the field
-               otherwise, the chat's wallpaper and the chat list most of it
-               (4K: about 140 ms and 58 % of a core in the web process per
-               key; 13 ms and 18 % now). */
-            .pill {
+            /* The strip is a layout boundary: sized by #fit() rather than by
+               its content (the buttons' 40px line at the least), with its
+               layout contained. Without GL, WebKitGTK repainted the whole
+               window for every key typed into the field otherwise, the
+               chat's wallpaper and the chat list most of it (4K: about
+               140 ms and 58 % of a core in the web process per key; 13 ms
+               and 18 % now). */
+            form {
                 contain: size layout;
                 min-height: 40px;
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                align-items: flex-end;
-                border-radius: var(--radius-pill);
-                background: var(--field);
-                box-shadow: inset 0 0 0 var(--hairline-width) var(--hairline);
             }
 
             /* The words' place in the strip: the flex item, and the box
@@ -320,17 +311,16 @@ export class AimComposer extends LitElement {
                is empty or not: the box once grew 2px on the first keystroke,
                because the empty box was its min-height while a typed line
                was scrollHeight (padding, no border) plus the border. */
-            /* The words in the pill: no border, no rounding and no fill of
+            /* The words in the strip: no border, no rounding and no fill of
                their own. 10px above and below a 20px line make the empty
-               field the buttons' 40px; the pill's rounding before them. */
+               field the buttons' 40px. */
             textarea {
                 position: absolute;
                 inset: 0;
                 width: 100%;
                 height: 100%;
                 box-sizing: border-box;
-                padding-block: 10px;
-                padding-inline: 14px 4px;
+                padding: 10px 8px;
                 border: 0;
                 border-radius: 0;
                 background: transparent;
@@ -373,8 +363,7 @@ export class AimComposer extends LitElement {
                 position: absolute;
                 inset: 0;
                 box-sizing: border-box;
-                padding-block: 10px;
-                padding-inline: 14px 4px;
+                padding: 10px 8px;
                 font: inherit;
                 line-height: 20px;
                 color: var(--text-primary);
@@ -427,26 +416,22 @@ export class AimComposer extends LitElement {
 
             @container composer (max-width: 300px) {
                 form > .attach,
-                .pill > .stickers,
-                .pill > .mic {
+                form > .stickers,
+                form > .mic {
                     width: 34px;
                     height: 34px;
                     margin: 3px 0;
                 }
 
-                .pill > .send {
+                form > .send {
                     width: 28px;
                     height: 28px;
                     margin: 6px 3px;
                 }
 
-                form {
-                    gap: 4px;
-                }
-
                 textarea,
                 .marks {
-                    padding-inline: 10px 2px;
+                    padding-inline: 4px;
                 }
             }
 
@@ -457,7 +442,7 @@ export class AimComposer extends LitElement {
                 box-shadow: none;
             }
 
-            /* The bar's buttons, round on hover as the app's other icon
+            /* The strip's buttons, round on hover as the app's other icon
                buttons (.icon-btn): dim glyphs, the primary text colour and
                --menu-hover under them on hover. */
             .attach,
@@ -481,15 +466,8 @@ export class AimComposer extends LitElement {
                 color: var(--text-primary);
             }
 
-            /* The "+" is a round button of the pill's own: its fill and
-               hairline, a circle where the pill is rounded. */
-            .attach {
-                background: var(--field);
-                box-shadow: inset 0 0 0 var(--hairline-width) var(--hairline);
-            }
-
-            /* Send is the accent's disc with an arrow up, inside the pill's
-               end, 4px in from it all round. */
+            /* Send is the accent's disc with an arrow up (kept from 0.10,
+               the owner, 2026-12-14), 4px in from its 40px place. */
             .send {
                 width: 32px;
                 height: 32px;
@@ -517,10 +495,6 @@ export class AimComposer extends LitElement {
             .attach:disabled:hover,
             .stickers:disabled:hover {
                 color: var(--text-dim);
-            }
-
-            .attach:disabled {
-                background: var(--field);
             }
 
             /* Held while the account is not connected (hold): looks
@@ -1431,11 +1405,10 @@ export class AimComposer extends LitElement {
                       @click=${this.#onAttach}
                       @contextmenu=${this.#onAttachContext}
                   >
-                      ${icon('add', 22)}<span class="sr-only">${t('Attach a file')}</span>
+                      ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
                   </button>`}
-            ${this.sender && !this.rec ? this.#senderFace(this.sender) : nothing}
-            <div class="pill">
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
+            ${this.sender && !this.rec ? this.#senderFace(this.sender) : nothing}
             <div class="words" ?hidden=${!!this.rec}>${this.#marks()}<textarea
                 part="composer-field"
                 class=${this.chips.length ? 'chipped' : nothing}
@@ -1484,7 +1457,7 @@ export class AimComposer extends LitElement {
                       @mousedown=${this.#keepCaret}
                       @click=${() => this.#fire('media', {})}
                   >
-                      ${icon('smile', 22)}<span class="sr-only">${t('Media')}</span>
+                      ${icon('sticker', 22)}<span class="sr-only">${t('Media')}</span>
                   </button>`
                 : nothing}
             ${mic || this.rec
@@ -1506,7 +1479,6 @@ export class AimComposer extends LitElement {
                   >
                       ${icon('arrowUp', 20)}<span class="sr-only">${t('Send')}</span>
                   </button>`}
-            </div>
         </form>`;
     }
 

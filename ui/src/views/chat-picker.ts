@@ -21,7 +21,7 @@ import { sharedStyles } from './shared-styles.js';
 import { listEmpty, listRow, listStyles, searchField } from './list-row.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
-import { bareJid, plausibleJid } from './jid.js';
+import { bareJid, plausibleDomain, plausiblePeer } from './jid.js';
 import { sameJid, shownJid } from '../protocol/jid.js';
 import { MucRoom } from '../state/muc-room.js';
 import type { Mux } from '../state/mux.js';
@@ -63,13 +63,14 @@ type Choice = { kind: 'row'; acc: string; jid: string } | { kind: 'address' } | 
 /**
  * Text that could be an address rather than a name to search for: a JID, an
  * `@name` or `#name` some gateway might know, a phone number -- whatever
- * `gateway resolve` might make something of. The verdict
+ * `gateway resolve` might make something of, or a bare domain (a bot, a
+ * component, a gateway: `bot.example.org`). The verdict
  * is the resolver's; this only decides whether to ask.
  */
 export function addressShaped(text: string): boolean {
     const s = text.trim();
     if (!s) return false;
-    return /^[@#!+]/.test(s) || s.includes('@') || /^[\d\s().-]{3,}$/.test(s);
+    return /^[@#!+]/.test(s) || s.includes('@') || /^[\d\s().-]{3,}$/.test(s) || plausibleDomain(bareJid(s));
 }
 
 /** The `data-sheet` hook of each mode's sheet: the dialog kind it is opened as (registerDialog below). */
@@ -202,6 +203,18 @@ export class AimChatPicker extends LitElement {
                 padding: 4px 0;
                 border-radius: var(--radius-control);
                 background: var(--surface);
+            }
+
+            /* Nothing to list: one quiet line on the sheet at the rows' inset, no filled box. */
+            .picker-list:has(> li:only-child > .empty) {
+                background: none;
+                padding: 0;
+            }
+
+            .picker-list:has(> li:only-child > .empty) .empty {
+                padding: 2px 14px;
+                text-align: start;
+                font-size: var(--font-size-small);
             }
 
             /* The strips are chat-row-styles.ts' section, on the picker's own inset. */
@@ -660,7 +673,7 @@ export class AimChatPicker extends LitElement {
         if (this.mode !== 'invite') return '';
         const a = bareJid(this.query);
         // Not the room's own account, whichever account's contacts are listed.
-        if (!plausibleJid(a) || sameJid(a, this.acc) || this.#inside().has(a)) return '';
+        if (!plausiblePeer(a) || sameJid(a, this.acc) || this.#inside().has(a)) return '';
         return this.rows().some((r) => r.jid === a) ? '' : a;
     }
 
@@ -968,7 +981,7 @@ export class AimChatPicker extends LitElement {
         });
         if (v === null) return;
         const a = bareJid(v);
-        if (!plausibleJid(a)) {
+        if (!plausiblePeer(a)) {
             this.store.ui.toast(t('“{text}” is not an address', { text: v.trim() }));
             return;
         }

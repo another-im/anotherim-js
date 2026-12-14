@@ -235,7 +235,6 @@
   "Automatically open threads on reply": "Ava lõim vastuse korral automaatselt",
   "Available": "Saadaval",
   "Avatars": "Avatarid",
-  "Avatars beside messages": "Avatarid sõnumite kõrval",
   "Avatars in forwarded messages": "Avatarid edastatud sõnumites",
   "The original author's picture before their name": "Autori pilt tema nime ees",
   "Away": "Eemal",
@@ -1415,7 +1414,7 @@
   "No statistics yet: they come once the media is connected.": "Statistikat veel pole: see tuleb, kui meedia on ühendatud.",
   "No sticker matches that.": "Sellele ei vasta ükski kleeps.",
   "No stickers yet: find packs with +.": "Kleepse veel pole: leia pakke nupuga +.",
-  "No subject set.": "Teemat pole määratud.",
+  "No topic set": "Teemat pole määratud",
   "No text channel here is open to guests.": "Siin pole külalistele avatud tekstikanalit.",
   "No threads in this chat yet.": "Selles vestluses pole veel lõimi.",
   "No videos here yet.": "Siin pole veel videoid.",
@@ -3277,6 +3276,10 @@
     "one": "{n} fail salvestati allalaadimistesse",
     "other": "{n} faili salvestati allalaadimistesse"
   },
+  "{n} here": {
+    "one": "{n} siin",
+    "other": "{n} siin"
+  },
   "{n} hour": {
     "one": "{n} tund",
     "other": "{n} tundi"
@@ -3562,5 +3565,7 @@
   "Opens an app": "Avab rakenduse",
   "Open app": "Ava rakendus",
   "Automatic trust": "Automaatne usaldus",
-  "Verified contacts trust your new devices, and you theirs": "Kinnitatud kontaktid usaldavad sinu uusi seadmeid ja sina nende omi"
+  "Verified contacts trust your new devices, and you theirs": "Kinnitatud kontaktid usaldavad sinu uusi seadmeid ja sina nende omi",
+  "Show profile styles": "Näita profiilide kujundust",
+  "Others' pictures, covers and moods; off, none is fetched": "Teiste pildid, kaanepildid ja meeleolud; välja lülitatult ei laadita midagi"
 }

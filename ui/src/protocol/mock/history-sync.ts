@@ -1,5 +1,7 @@
 import type { JsonValue } from '../frames.js';
+import type { Message } from '../model.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { mockId } from './ids.js';
 
 /*
  * libtacky's `history` as the account page sees it: one other device of
@@ -66,4 +68,49 @@ mockHandler('history.pull', (_args, ctx) => {
         ctx.emit('history', 'Pulled', { acc: ctx.acc, device: LAPTOP, kept: 240 });
     }, 300 + (total + 1) * 400);
     return '';
+});
+
+/*
+ * `mock.historyFill -jid`: what libtacky's history/0 does once the user's
+ * other device, verified, hands over what this one could not read
+ * (history.tcl `Keep`): each placeholder of the chat gives way to its
+ * message under a new id, at the holder's stamp (a microsecond earlier
+ * here, as it may be), a day's run to the messages it counted; no row
+ * event says so. The chat is told as a catch-up tells it (its
+ * `<CatchupDone>` with the count kept), its list row comes again with its
+ * newest message as the preview (a kept message is read), then
+ * `history <Received>`.
+ */
+mockHandler('mock.historyFill', (_args, ctx) => {
+    const jid = ctx.jid;
+    const all = ctx.history[jid] ?? [];
+    const out: Message[] = [];
+    let count = 0;
+    for (const m of all) {
+        const u = m.unreadable ?? '';
+        if (u !== 'run' && u !== 'crypto' && u !== 'not_for_us') {
+            out.push(m);
+            continue;
+        }
+        const n = u === 'run' ? Math.max(1, Number((m.content as { count?: number } | undefined)?.count ?? 1)) : 1;
+        for (let k = n; k >= 1; k--) {
+            const ts = m.timestamp - k;
+            count++;
+            const { unreadable: _u, ...rest } = m;
+            out.push({ ...rest, id: mockId(ts), timestamp: ts, transferred_from: LAPTOP, content: { type: 'text', body: `Handed over ${count}` } } as Message);
+        }
+    }
+    if (!count) return 0;
+    out.sort((a, b) => a.timestamp - b.timestamp);
+    ctx.history[jid] = out;
+    ctx.emit('message', 'CatchupDone', { acc: ctx.acc, jid, count });
+    const chat = ctx.chats.find((c) => c.jid === jid);
+    const last = [...out].reverse().find((m) => !m.unreadable);
+    if (chat && last) {
+        chat.last_message = last;
+        chat.last_activity = Math.max(chat.last_activity ?? 0, last.timestamp);
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    }
+    ctx.emit('history', 'Received', { acc: ctx.acc, chats: [jid], count, device: LAPTOP, jid: ctx.acc });
+    return count;
 });

@@ -22,7 +22,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
- * Corrections as libtacky 1.5 serves them (its docs/corrections.md): the
+ * Corrections as libtacky 1.4 serves them (its docs/corrections.md): the
  * edit's own time beside the message's, "(edited 01:26)", a day or a year
  * where it is another; and a message read already that a peer's correction
  * made unread again (`Message.unread_again`): lit as a mention, counted in

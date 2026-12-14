@@ -241,7 +241,6 @@
   "Automatically open threads on reply": "Автоматично відкривати тред при відповідях",
   "Available": "Доступний",
   "Avatars": "Аватари",
-  "Avatars beside messages": "Аватари поруч із повідомленнями",
   "Avatars in forwarded messages": "Аватари в пересланих",
   "The original author's picture before their name": "Зображення автора перед його ім’ям",
   "Away": "Відійшов",
@@ -1463,7 +1462,7 @@
   "No statistics yet: they come once the media is connected.": "Статистики ще немає: вона з’явиться, коли медіа з’єднаються.",
   "No sticker matches that.": "Немає відповідного стікера.",
   "No stickers yet: find packs with +.": "Стікерів ще немає: знайдіть набори кнопкою +.",
-  "No subject set.": "Тему не задано.",
+  "No topic set": "Тему не задано",
   "No text channel here is open to guests.": "Тут немає текстового каналу для гостей.",
   "No threads in this chat yet.": "У цьому чаті ще немає гілок.",
   "No videos here yet.": "Відео тут ще немає.",
@@ -3409,6 +3408,12 @@
     "many": "{n} файлів збережено в завантаження",
     "other": "{n} файлу збережено в завантаження"
   },
+  "{n} here": {
+    "one": "{n} тут",
+    "few": "{n} тут",
+    "many": "{n} тут",
+    "other": "{n} тут"
+  },
   "{n} hour": {
     "one": "{n} година",
     "few": "{n} години",
@@ -3790,5 +3795,7 @@
   "Opens an app": "Відкриває застосунок",
   "Open app": "Відкрити застосунок",
   "Automatic trust": "Автоматична довіра",
-  "Verified contacts trust your new devices, and you theirs": "Перевірені контакти довіряють вашим новим пристроям, а ви — їхнім"
+  "Verified contacts trust your new devices, and you theirs": "Перевірені контакти довіряють вашим новим пристроям, а ви — їхнім",
+  "Show profile styles": "Показувати оформлення профілів",
+  "Others' pictures, covers and moods; off, none is fetched": "Фото, обкладинки й настрої інших; якщо вимкнено, нічого не завантажується"
 }

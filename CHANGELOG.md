@@ -6,6 +6,39 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- A room's header no longer counts its members under the name: it shows
+  the room's topic, or "No topic set". The count it showed was those here
+  plus whoever this device had seen leave, so it differed from device to
+  device. The People button, its tooltip ("12 here") and Room details'
+  pill (was "12 people", now "12 here") all show who is in the room now.
+  Room details' "No subject set." is now "No topic set".
+
+## 0.10.0-rc2 — 2026-12-14
+
+Built on libtacky 1.4.0-rc2 (d503bcd8). The second release candidate of the
+0.10 line.
+
+- Automatic trust (XEP-0450) is on by default: contacts who verified you
+  trust your new devices, and you theirs. Each account has an "Automatic
+  trust" switch in Settings (Privacy and security, the account's page).
+- A Telegram bot's web apps: an "Open" button at the start of the message
+  field opens the bot's own apps; they no longer depend on the Telegram
+  secret chats setting.
+- A forwarded message's header shows the original author's picture before
+  the name.
+- A file over the server's upload limit is sent directly when "Send files
+  directly" or "If the upload fails, send directly" says so, instead of
+  being refused.
+- A room open to anyone, or anonymous, no longer offers an encryption
+  switch it cannot honour.
+- A webxdc app (e.g. chess) opens on Open: on the desktop its window
+  comes to the front, and in the browser apps that load their own scripts
+  run.
+- The jump-to-bottom button's unread count goes down as you scroll through
+  new messages.
+
 ## 0.10.0-rc1 — 2026-12-13
 
 Built on libtacky 1.4.0-rc1 (5001538a). The first release candidate of the
