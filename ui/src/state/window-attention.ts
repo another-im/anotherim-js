@@ -15,11 +15,17 @@ import { Observable } from './observable.js';
  * still answering) it is false, and the page's own word stands.
  *
  * The focus gone to the app's own Save or file dialog, or to another of its
- * windows (a call's, the XML console's, a window beside this one), is not
+ * windows that is no page of its own (a call's, the XML console's), is not
  * away: the user is still with us, and a notice for the chat open behind
  * the dialog was noise (review r12 L5). `withOwn()` says the focus is there,
- * which counts as this window's own. Minimised, or the focus in another
- * app, is away whatever else.
+ * which counts as this window's own. Another page window (the main window,
+ * a window beside it, an undocked workspace: `main`, `main-N`) is a window
+ * with a chat list and a chat of its own, and its focus is never this one's:
+ * a window behind it whose chat counted as looked at read that chat as its
+ * messages came, unseen, and the read went to every device of the account,
+ * withdrawing the phone's notice (the owner's laptop, 2026-12-14).
+ * Minimised, or the focus in another app or another page window, is away
+ * whatever else.
  */
 export interface WindowAttentionShell {
     isMinimized(): Promise<boolean>;
@@ -144,6 +150,16 @@ export class WindowAttention extends Observable {
     }
 }
 
+/**
+ * Whether a window's label is a page window's (src-tauri/src/page_windows.rs
+ * `number_of`): the main window, `main`, or one beside it, `main-N` from 2.
+ */
+export function isPageLabel(label: string): boolean {
+    if (label === 'main') return true;
+    const m = /^main-([1-9][0-9]*)$/.exec(label);
+    return !!m && Number(m[1]) >= 2;
+}
+
 /** The one window's attention, shared by the chat screen and the notices. */
 export const windowAttention = new WindowAttention();
 
@@ -167,7 +183,8 @@ export function tauriAttentionShell(): WindowAttentionShell {
         othersFocused: async (fn) => {
             const { getAllWindows, getCurrentWindow } = await import('@tauri-apps/api/window');
             const me = getCurrentWindow().label;
-            const others = (await getAllWindows()).filter((w) => w.label !== me);
+            // A page window's focus is its own chat's, never this one's (isPageLabel).
+            const others = (await getAllWindows()).filter((w) => w.label !== me && !isPageLabel(w.label));
             for (const w of others) {
                 if (heard.has(w.label)) continue;
                 heard.add(w.label);
