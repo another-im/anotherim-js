@@ -105,6 +105,30 @@ export interface MentionChip extends PendingMention {
 }
 
 /**
+ * The field's words as the composer's chips layer draws them under it
+ * (composer.ts `#marks`): plain runs and chip runs, in order, the whole
+ * text. A chip that overlaps one before it or runs past the text is left
+ * out. The layer must break its lines where the field does, so nothing is
+ * added but what a line break at the very end needs to take its line (a
+ * zero-width space): after a trailing space that space was a break
+ * opportunity the field does not have, so at the edge of a line the layer
+ * took one line more than the field.
+ */
+export function chipRuns(text: string, chips: readonly MentionChip[]): Array<{ text: string; chip?: MentionChip }> {
+    const runs: Array<{ text: string; chip?: MentionChip }> = [];
+    let at = 0;
+    for (const c of chips) {
+        if (c.start < at || c.end > text.length) continue;
+        if (c.start > at) runs.push({ text: text.slice(at, c.start) });
+        runs.push({ text: text.slice(c.start, c.end), chip: c });
+        at = c.end;
+    }
+    const rest = text.slice(at) + (text.endsWith('\n') ? '\u200b' : '');
+    if (rest) runs.push({ text: rest });
+    return runs;
+}
+
+/**
  * The chips of `before` as they stand in `after`, one edit later: the
  * edited stretch is what lies between the two texts' common start and
  * common end (the start held to `hint`, where the edit began as far as the

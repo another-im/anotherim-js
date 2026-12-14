@@ -669,9 +669,11 @@ describe('the field is out of the strip\'s flow', () => {
         const box = a.parentElement!;
         expect(box.classList.contains('words')).toBe(true);
         expect(box.parentElement!.localName).toBe('form');
+        // The box the field shares with the chips' layer under it (#242), then its own size.
+        const shared = rule('textarea,\\s*.marks');
+        expect(shared).toMatch(/position:\s*absolute/);
+        expect(shared).toMatch(/inset:\s*0/);
         const field = rule('textarea');
-        expect(field).toMatch(/position:\s*absolute/);
-        expect(field).toMatch(/inset:\s*0/);
         expect(field).toMatch(/width:\s*100%/);
         expect(field).toMatch(/height:\s*100%/);
         expect(field).not.toMatch(/flex:/);
@@ -735,7 +737,8 @@ describe('the field keeps its 20px line', () => {
     it('declares line-height after the font shorthand in the field\'s rule', () => {
         const styles = (customElements.get('aim-composer') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles;
         const css = styles.map((x) => x.cssText).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
-        const rule = /(?:^|\})\s*textarea\s*\{([^}]*)\}/.exec(css)![1];
+        // The rule the field shares with the chips' layer under it (#242).
+        const rule = /(?:^|\})\s*textarea,\s*\.marks\s*\{([^}]*)\}/.exec(css)![1];
         const font = rule.lastIndexOf('font:');
         const line = rule.lastIndexOf('line-height:');
         expect(font).toBeGreaterThan(-1);

@@ -128,3 +128,55 @@ describe('a long message in the composer', () => {
         expect(a.parentElement!.style.height).not.toBe('152px');
     });
 });
+
+/*
+ * The box stood a line taller than its words (#242, 0.10.0-rc4): the words
+ * went in while Fira Sans' Cyrillic subset was still loading, were measured
+ * in the system's wider face, and nothing measured again once Fira came in.
+ * Nor when Prefer system fonts swapped the face under the words.
+ */
+describe('the composer measures again when the face changes', () => {
+    afterEach(() => {
+        delete (document as { fonts?: unknown }).fonts;
+        delete document.documentElement.dataset.font;
+    });
+
+    it('once a face still loading when it measured has come in', async () => {
+        viewport(900);
+        let arrive = () => {};
+        const ready = new Promise<void>((r) => (arrive = r));
+        const fonts = { status: 'loading', ready };
+        Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+        const c = await composer();
+        const a = area(c);
+        let wide = true;
+        lay(a);
+        const content = () => 20 * (wide ? 3 : 2) + 20;
+        Object.defineProperty(a, 'scrollHeight', { configurable: true, get: () => Math.max(content(), (parseFloat(a.parentElement!.style.height) || 42) - 2) });
+        type(c, 'words that wrap');
+        expect(a.parentElement!.style.height).toBe('82px');
+        // Fira in: the words take a line less.
+        wide = false;
+        fonts.status = 'loaded';
+        arrive();
+        await ready;
+        await frame();
+        expect(a.parentElement!.style.height).toBe('62px');
+    });
+
+    it('when Prefer system fonts swaps the face', async () => {
+        viewport(900);
+        const c = await composer();
+        const a = area(c);
+        let lines = 3;
+        lay(a);
+        Object.defineProperty(a, 'scrollHeight', { configurable: true, get: () => Math.max(20 * lines + 20, (parseFloat(a.parentElement!.style.height) || 42) - 2) });
+        type(c, 'words that wrap');
+        expect(a.parentElement!.style.height).toBe('82px');
+        lines = 2;
+        document.documentElement.dataset.font = 'system';
+        await new Promise((r) => setTimeout(r, 0));
+        await frame();
+        expect(a.parentElement!.style.height).toBe('62px');
+    });
+});
