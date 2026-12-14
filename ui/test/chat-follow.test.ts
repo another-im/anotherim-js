@@ -975,6 +975,65 @@ describe('how far down the chat is read', () => {
     });
 });
 
+/*
+ * The arrow's badge counts down as the reader scrolls through what arrived
+ * (the tester, 0.10.0-rc1: "29" stood still all the way down a busy room):
+ * a row comes off it when it is read, so the badge, the chat list's count
+ * and the read marker move together -- and not while the window is behind.
+ */
+describe("the arrow's badge counts down as the rows come into view", () => {
+    async function rig() {
+        const p = await page();
+        const rows = () => [...p.el.querySelectorAll<HTMLElement>('[data-ts]')];
+        // Up in the history while five messages arrive below the fold.
+        await p.up();
+        for (let i = 0; i < 5; i++) await p.arrive();
+        expect(p.badge()).toBe('5');
+        // Scrolled so that the row `fromEnd` from the end (1: the newest) is
+        // the newest whose top shows, the bottom of the feed still below.
+        const showUpTo = async (fromEnd: number) => {
+            p.el.dispatchEvent(new Event('wheel'));
+            p.el.scrollTop = (rows().length - fromEnd) * ROW + 1 - VIEW;
+            await p.scrolled();
+            expect(p.atBottom()).toBe(false);
+        };
+        return { ...p, rows, showUpTo };
+    }
+
+    it('takes each arrival off the badge once it shows, and hides the badge at 0', async () => {
+        const p = await rig();
+        await p.showUpTo(4);
+        expect(p.badge()).toBe('3');
+        expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 3 new');
+        await p.showUpTo(2);
+        expect(p.badge()).toBe('1');
+        await p.showUpTo(1);
+        expect(p.badge()).toBe('');
+        expect(p.latest()?.querySelector('.badge') ?? null).toBeNull();
+        await p.done();
+    });
+
+    it('never counts down while the window is in the background', async () => {
+        const p = await rig();
+        const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        try {
+            window.dispatchEvent(new Event('blur'));
+            await settle();
+            await p.showUpTo(3);
+            expect(p.badge()).toBe('5');
+            // Back in front: what shows is read, and off the badge.
+            focus.mockReturnValue(true);
+            window.dispatchEvent(new Event('focus'));
+            await settle();
+            await p.scrolled();
+            expect(p.badge()).toBe('2');
+        } finally {
+            focus.mockRestore();
+        }
+        await p.done();
+    });
+});
+
 describe('the floating day pill', () => {
     /**
      * happy-dom lays nothing out: the scroller's top is 0, and each day

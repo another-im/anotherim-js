@@ -123,7 +123,7 @@ import { WebAppsHost } from '../state/webapps.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
-import { arrivals, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
+import { arrivalStamps, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
 import { opensApp, pressAction, quickPressed, respondingRow } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
@@ -1556,6 +1556,14 @@ export class AimChatView extends LitElement {
      */
     @state() private unseen = 0;
 
+    /**
+     * The stamps of the rows `unseen` counts, oldest first: each comes off
+     * the badge as the reader scrolls it into view and it is read
+     * (`#reading`), as Telegram's arrow counts down. Set together with
+     * `unseen` (`#setUnseen`).
+     */
+    #unseenTs: number[] = [];
+
     /** The chat whose Media sheet is up over the field (`acc\njid`), '' for none. */
     @state() private mediaSheet = '';
 
@@ -2388,7 +2396,7 @@ export class AimChatView extends LitElement {
         // The count is the open chat's; a switch starts it over.
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
         if (switched) {
-            this.unseen = 0;
+            this.#setUnseen([]);
             this.#returns = [];
             this.#jumpedAt = 0;
             // The @ picker reads the room's recent senders again, once.
@@ -2547,8 +2555,24 @@ export class AimChatView extends LitElement {
      */
     #countArrivals(before: Message[]) {
         if (!this.#wasAtTail || !(this.hist?.atTail ?? true)) return;
-        const arrived = arrivals(before, this.messages);
-        if (arrived) this.unseen += arrived;
+        const arrived = arrivalStamps(before, this.messages);
+        if (arrived.length) this.#setUnseen([...this.#unseenTs, ...arrived]);
+    }
+
+    /** The arrow's count: the rows not yet seen (`#unseenTs`), none for []. */
+    #setUnseen(stamps: number[]) {
+        this.#unseenTs = stamps;
+        this.unseen = stamps.length;
+    }
+
+    /**
+     * Read up to `ts` (the newest row on screen, `#reading`): the rows it
+     * reached come off the arrow's badge. Only where the read point moves,
+     * so never while the window is in the background.
+     */
+    #seenUpTo(ts: number) {
+        if (!this.#unseenTs.length || this.#unseenTs[0]! > ts) return;
+        this.#setUnseen(this.#unseenTs.filter((t) => t > ts));
     }
 
     override firstUpdated() {
@@ -4273,7 +4297,7 @@ export class AimChatView extends LitElement {
         if (!this.store || !el) return;
         this.#handAt = performance.now();
         this.#returns = [];
-        this.unseen = 0;
+        this.#setUnseen([]);
         if (this.hist?.atTail) {
             this.#pin(el);
             this.#onScroll();
@@ -4387,7 +4411,7 @@ export class AimChatView extends LitElement {
         }
         this.#spendReturns(el, atBottom);
         // The newest row reached again: nothing is unseen any more.
-        if (atBottom && this.unseen && (this.hist?.atTail ?? true)) this.unseen = 0;
+        if (atBottom && this.unseen && (this.hist?.atTail ?? true)) this.#setUnseen([]);
         this.#edges();
         this.#followPins(el);
     };
@@ -4426,7 +4450,7 @@ export class AimChatView extends LitElement {
     #sentFromHere(acc: string, jid: string) {
         const store = this.store;
         if (!store || acc !== this.acc || jid !== this.chat?.jid) return;
-        this.unseen = 0;
+        this.#setUnseen([]);
         this.#toBottom = true;
         // Answered: what was new is read, and the divider goes.
         if (this.#newMark) {
@@ -4719,6 +4743,7 @@ export class AimChatView extends LitElement {
         // Rows still the last chat's, a switch not drawn yet, are not this one's to read.
         const h = this.hist;
         if (!newest || (h && (h.chat !== chat.jid || rowsByKey(h.messages).get(keyOf(newest)) !== newest))) return;
+        this.#seenUpTo(newest.timestamp);
         screen.view(this.acc, chat.jid, newest);
     };
 

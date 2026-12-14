@@ -33,15 +33,20 @@ export function countsUnread(m: Message): boolean {
  * (an archive's retracted `<New>`) nor a notice.
  */
 export function arrivals(before: readonly Message[], now: readonly Message[]): number {
-    if (!before.length) return 0;
+    return arrivalStamps(before, now).length;
+}
+
+/** The stamps of `arrivals`' rows, oldest first: the chat's arrow counts each off as it comes into view. */
+export function arrivalStamps(before: readonly Message[], now: readonly Message[]): number[] {
+    if (!before.length) return [];
     const last = before[before.length - 1]!.timestamp;
-    let n = 0;
+    const out: number[] = [];
     for (let i = now.length - 1; i >= 0; i--) {
         const m = now[i]!;
         if (m.timestamp <= last) break;
-        if (!m.is_outgoing && !m.retracted && !isNotice(m)) n++;
+        if (!m.is_outgoing && !m.retracted && !isNotice(m)) out.push(m.timestamp);
     }
-    return n;
+    return out.reverse();
 }
 
 /**
