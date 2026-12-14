@@ -340,11 +340,11 @@ describe('the composer mic', () => {
         await new Promise((r) => setTimeout(r, 0));
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.recording')).not.toBeNull();
-        // The recording bar stands where the words stood, in the same pill;
-        // the "+" stays at the left, the stickers step aside for it.
+        // The recording bar stands where the words stood, in the same strip;
+        // the paperclip stays at the left, the stickers step aside for it.
         expect(el.shadowRoot!.querySelector<HTMLTextAreaElement>('textarea')!.hidden).toBe(true);
         expect(el.shadowRoot!.querySelector<HTMLElement>('.words')!.hidden).toBe(true);
-        expect(el.shadowRoot!.querySelector('form > .attach + .pill > .recording:first-child')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('form > .attach + .recording')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.media')).toBeNull();
         now.mockReturnValue(t0 + 3000);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.dispatchEvent(new MouseEvent('click', { detail: 0 }));
