@@ -2213,7 +2213,7 @@ SCREENS = [
     ('chat day ocean', 1100, 720, [
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        ("the chat view's colours are Ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); const want = '--background=#ffffff --bubble-out=#d7e6fb --bubble-in=#ffffff --accent=#387ab9 --text-primary=#29323d --text-dim=#5f6d7e --quote=#2c8a66 --selection=#a9cdf2 --wallpaper-fill=#e8eefb --wallpaper-ink=#2c6bed --receipt=#2c6aa6 --surface=#ffffff --field=#f4f7fb --hairline=#d7e0ec --positive=#2fae8f --negative=#c73a36 --warning=#dda01f --presence-recent=color-mix(in srgb, #2fae8f 50%, #dda01f) --menu-hover=#e8f0f9 --background2=#f6f6f6 --accent2=#6aa6dd --accent-deep=#2c6aa6 --text-on-accent=#ffffff --bubble-out-text=#29323d --bubble-out-dim=#56636f'; return want.split(' --').map((p, i) => (i ? '--' : '') + p).every((p) => {{ const at = p.indexOf('='); return cs.getPropertyValue(p.slice(0, at)).trim() === p.slice(at + 1); }}); }})()"),
+        ("the chat view's colours are Ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); const want = '--background=#ffffff --bubble-out=#d7e6fb --bubble-in=#ffffff --accent=#387ab9 --text-primary=#29323d --text-dim=#5f6d7e --quote=#2c8a66 --selection=#a9cdf2 --wallpaper-fill=#e8eefb --wallpaper-ink=#2c6bed --receipt=#2c6aa6 --surface=#ffffff --field=#f4f7fb --hairline=#d7e0ec --positive=#238069 --negative=#c73a36 --warning=#dda01f --presence-recent=color-mix(in srgb, #238069 50%, #dda01f) --menu-hover=#e8f0f9 --background2=#f6f6f6 --accent2=#6aa6dd --accent-deep=#2c6aa6 --text-on-accent=#ffffff --bubble-out-text=#29323d --bubble-out-dim=#56636f'; return want.split(' --').map((p, i) => (i ? '--' : '') + p).every((p) => {{ const at = p.indexOf('='); return cs.getPropertyValue(p.slice(0, at)).trim() === p.slice(at + 1); }}); }})()"),
     ], '', None, 'day'),
     ('chat wallpaper', 1100, 720, [
         OPEN_PAVEL,
@@ -7874,13 +7874,16 @@ def shield_screens(theme):
             # drawn in the red bubble's words, the negative being its ground.
             ('verified in the accent, trusted and unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && meta(s[6]) && meta(s[7]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ('ours to a device no one decided about names it; ours to keys the user trusted is no warning', f"{SHIELDS}[6].closest('button').getAttribute('aria-label') === 'another.im (Qt) (you) · Undecided (OMEMO 2)' && {SHIELDS}[7].closest('button').getAttribute('aria-label') === 'Their devices · Trusted, not verified (OMEMO 2)'"),
-            ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
+            # Day's own verified shield in the chat side's accent, calmer than the ticks' deep shade (the owner, 2026-12-12).
+            (("ours, verified, in the read ticks' colour that reads on our bubble" if theme == 'night' else "ours, verified, in the chat side's accent, as theirs"),
+             f"{TINT_OF}({SHIELDS}[3], '{'--receipt' if theme == 'night' else '--chat-accent'}')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused|changed/.test({LOCK}.title)"),
             # One line, device first; these rows name no device.
             ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted, not verified (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
             # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble.
-            ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
+            # Day's darker outline is gone (the owner, 2026-12-12: OMEMO 2 "like the night theme").
+            ('the outline: the colour itself, in Day as in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); return cs.stroke === cs.fill; }})()"),
         ], '', None, theme))
     return out
 
@@ -10361,9 +10364,11 @@ SCREENS += [
 CHAT_STATE = "anotherim.backend.notify('mock', 'chatState', {jid})"
 ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'var(--accent)'; el.parentElement.append(d); "
              "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
-# The typing line's own colour: a light tint of the accent, as Telegram's sky
-# blue -- the same mix the page asks for, worked out by the engine.
-TYPING_TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) 72%, white)'; el.parentElement.append(d); "
+# The typing line's own colour: a tint of the accent, as Telegram's sky blue,
+# toward white in Night and a step toward the words' colour in Day (styles/
+# theme.css: 4.5:1 on a light header) -- the same mix the page asks for,
+# worked out by the engine.
+TYPING_TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) var(--typing-share), var(--typing-toward))'; el.parentElement.append(d); "
            "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
