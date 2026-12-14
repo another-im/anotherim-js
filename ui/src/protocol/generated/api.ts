@@ -11313,6 +11313,22 @@ export type MeetingsRetractedEvent = {
     jid: Jid;
 };
 
+/** Since 1.4.0 (XEP-0439). The sender of a message refused a press of ours (`message select_action`): its error bounce naming the press, from the chat it went to (a gateway that could not do what the action asks: a file gone at the source, a fetch failing again). Told once a press; the newest 64 presses are remembered for it, in memory only. */
+export type MessageActionRefusedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat. */
+    chat: Jid;
+    /** The error's stanza condition (item-not-found, service-unavailable, ...); delivery when it named none. */
+    condition: string;
+    /** The action's id (QuickAction.id). */
+    id: string;
+    /** The message's id (Message.id). */
+    message_id: string;
+    /** The error's words, empty when it gave none. */
+    text: string;
+};
+
 /** Since 1.3.0 (XEP-0439). The peer of a 1:1 chat (a contact, or a room occupant in a private chat) pressed an action of a message of ours: a message from it with <action-selected id/> and no body. The element names no message, so it is the newest of ours in the chat (among its 200 newest with buttons) that offers the id; a press naming none is dropped, and so is one from anyone but the chat's peer. Told once per press: the same action of the same message again is not told twice (one press per message held in memory, nothing stored). */
 export type MessageActionSelectedEvent = {
     /** The account the event is about. */
@@ -12926,6 +12942,7 @@ export interface TackyEvents {
     'meetings.Answered': MeetingsAnsweredEvent;
     'meetings.Invited': MeetingsInvitedEvent;
     'meetings.Retracted': MeetingsRetractedEvent;
+    'message.ActionRefused': MessageActionRefusedEvent;
     'message.ActionSelected': MessageActionSelectedEvent;
     'message.Blocked': MessageBlockedEvent;
     'message.CatchupDone': MessageCatchupDoneEvent;
