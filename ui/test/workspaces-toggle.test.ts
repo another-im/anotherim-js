@@ -45,7 +45,6 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
             await ws.setEnabled(false);
             expect(chatlistView(store).workspacesShown).toBe(false);
             expect(ws.railShown).toBe(false);
-            expect(ws.pullable).toBe(false);
             expect(ws.current?.isDefault).toBe(true);
             expect(Object.keys(ws.current!.filter)).toEqual(['auto']);
             expect(workspaceEntry(store, [{ acc: ACC, chat }])).toBeNull();
@@ -81,15 +80,14 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
         const store = await open(backend);
         await waitUntil(() => tags(store).enabledCurrent);
         expect(workspaces(store).enabled).toBe(false);
-        expect(workspaces(store).list.map((w) => w.name)).toEqual(['Chats']);
+        expect(workspaces(store).list.map((w) => w.name)).toEqual(['All chats']);
         expect(workspaces(store).railShown).toBe(false);
-        expect(viewMenuItems(store).some((x) => x.label === 'New docked window')).toBe(false);
-        // Turned on with Chats alone: the rail is there with its "+" (#210), and New docked window in the
-        // list's menu too, for a phone, which draws no rail.
+        expect(viewMenuItems(store).some((x) => x.label === 'New workspace')).toBe(false);
+        // Turned on with All chats alone: one tab, so no bar (state/tabs.ts); New workspace in the list's menu.
         await workspaces(store).setEnabled(true);
         expect(workspaces(store).tiles).toHaveLength(1);
-        expect(workspaces(store).railShown).toBe(true);
-        expect(viewMenuItems(store).some((x) => x.label === 'New docked window')).toBe(true);
+        expect(workspaces(store).railShown).toBe(false);
+        expect(viewMenuItems(store).some((x) => x.label === 'New workspace')).toBe(true);
         // Off again: no rail.
         await workspaces(store).setEnabled(false);
         expect(workspaces(store).railShown).toBe(false);

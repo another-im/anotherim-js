@@ -5,14 +5,11 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { chatlistView, SHOW_SEARCH } from '../src/state/chatlist-view.js';
 import { Store } from '../src/state/store.js';
 import { tags } from '../src/state/tags.js';
-import { workspaces } from '../src/state/workspaces.js';
-import { backAtRoot, dismissRootLayer } from '../src/state/shell.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { ListPull, PULL_PX, REVEAL_AT, pullProgress, type PullEnd } from '../src/views/list-pull.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import { waitUntil } from './timing.js';
-import type { TagFilter } from '../src/state/tag-filter.js';
 
 /*
  * The user, 2026-11-26: "Android: pulling down at the top of the chat list
@@ -382,59 +379,5 @@ describe('the chat list on a phone', () => {
         pull(scroll, 100, 100 + PULL_PX)();
         await el.updateComplete;
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
-    });
-
-    it('pulled up at the end with Default alone, the workspaces bar comes (told to the shell as it grows) and a scroll away puts it back', async () => {
-        phone();
-        const { store, el, scroll } = await world();
-        // Workspaces on (off on a new installation; Settings, Behaviour).
-        await workspaces(store).setEnabled(true);
-        const ws = workspaces(store);
-        expect(ws.tiles.length).toBe(1);
-        expect(ws.barShown).toBe(false);
-        expect(ws.pullable).toBe(true);
-        const told: number[] = [];
-        document.body.addEventListener('workspaces-pull', (e) => told.push((e as CustomEvent<{ progress: number }>).detail.progress));
-        pull(scroll, 500, 500 - PULL_PX * 0.5)();
-        expect(ws.pulled).toBe(false);
-        pull(scroll, 500, 500 - PULL_PX)();
-        await waitUntil(() => ws.pulled);
-        expect(ws.barShown).toBe(true);
-        expect(told.some((p) => p > 0 && p < 1)).toBe(true);
-        expect(told.at(-1)).toBe(0);
-        await el.updateComplete;
-        // The list scrolled on: the bar goes.
-        await new Promise((r) => requestAnimationFrame(r));
-        await new Promise((r) => setTimeout(r, 0));
-        Object.defineProperty(scroll, 'scrollTop', { value: 200, configurable: true });
-        scroll.dispatchEvent(new Event('scroll'));
-        expect(ws.pulled).toBe(false);
-    });
-
-    it('no pull up with Workspaces off', async () => {
-        phone();
-        const off = await world();
-        await workspaces(off.store).setEnabled(false);
-        expect(workspaces(off.store).pullable).toBe(false);
-        pull(off.scroll, 500, 500 - PULL_PX)();
-        expect(workspaces(off.store).pulled).toBe(false);
-    });
-
-    it('with two workspaces the bar is away too until pulled up (the user, 2026-11-27: "just like search bar, hidden by default"); a step back puts it away', async () => {
-        phone();
-        const { store, scroll } = await world();
-        await tags(store).save({ name: 'Work', filter: { color: 'teal' } as TagFilter });
-        const ws = workspaces(store);
-        // A workspace of the user's: Workspaces reads on.
-        await waitUntil(() => ws.railShown);
-        expect(ws.barShown).toBe(false);
-        expect(ws.pullable).toBe(true);
-        pull(scroll, 500, 500 - PULL_PX)();
-        await waitUntil(() => ws.pulled);
-        expect(ws.barShown).toBe(true);
-        expect(backAtRoot(store)).toBe(false);
-        expect(dismissRootLayer()).toBe(true);
-        expect(ws.pulled).toBe(false);
-        expect(ws.barShown).toBe(false);
     });
 });

@@ -571,7 +571,7 @@ export const WORKSPACE_SAMPLES: Record<string, Tag> = {
     Unread: { id: 't0feed001', name: 'Unread', filter: { unread: true, symbol: '✦', color: 'blue' } },
     Groups: { id: 't0feed002', name: 'Groups', filter: { types: ['groups'], symbol: '#', color: 'green' } },
     Family: { id: 't0feed003', name: 'Family', filter: { types: ['people'], domains: ['another.im'], symbol: '♥', color: 'pink' } },
-    'All chats': { id: 't0feed004', name: 'All chats', filter: { symbol: '∞', color: 'purple' } },
+    Everything: { id: 't0feed004', name: 'Everything', filter: { symbol: '∞', color: 'purple' } },
 };
 
 interface MockWsValue {

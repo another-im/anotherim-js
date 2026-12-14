@@ -182,17 +182,17 @@ describe('made by the user alone (2026-11-27)', () => {
             await backend.request('mock', 'olderWorkspace', { auto: `account ${BOB}`, name: 'bob', filter: { accounts: [BOB], symbol: '★', color: 'red' } });
         });
         await waitUntil(() => !workspaces(store).list.some((w) => w.account));
-        expect(workspaces(store).list.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
+        expect(workspaces(store).list.map((x) => x.name)).toEqual(['All chats', 'Duck pond', 'Work', 'bob']);
         expect(workspaces(store).list.find((x) => x.name === 'bob')!.filter).toMatchObject({ accounts: [BOB], symbol: '★', color: 'red' });
         // Default first, in front (where Everything was): every chat of every account.
-        expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
+        expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['All chats', 'Duck pond', 'Work', 'bob']);
         expect(workspaces(store).current).toMatchObject({ id: DEFAULT_WORKSPACE, isDefault: true, symbol: '★' });
         expect(workspaces(store).railShown).toBe(true);
         // A second account makes no workspace of its own.
         store.api.accountAdd({ acc: BOB, password: 'pw' });
         await waitUntil(() => store.state.accounts.includes(BOB));
         await new Promise((r) => setTimeout(r, 50));
-        expect(workspaces(store).list.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
+        expect(workspaces(store).list.map((x) => x.name)).toEqual(['All chats', 'Duck pond', 'Work', 'bob']);
     });
 
     it('tells an account workspace as made from one the user changed', () => {
@@ -211,7 +211,7 @@ describe('made by the user alone (2026-11-27)', () => {
     it('a new installation has Default alone: in front, no rail, Workspaces off, every chat; the last workspace is never deleted', async () => {
         const { store } = await world({}, []);
         const ws = workspaces(store);
-        expect(ws.tiles.map((w) => [w.id, w.name, w.isDefault])).toEqual([[DEFAULT_WORKSPACE, 'Chats', true]]);
+        expect(ws.tiles.map((w) => [w.id, w.name, w.isDefault])).toEqual([[DEFAULT_WORKSPACE, 'All chats', true]]);
         expect(ws.current?.id).toBe(DEFAULT_WORKSPACE);
         expect(ws.railShown).toBe(false);
         expect(ws.canRemove(ws.current!)).toBe(false);
@@ -231,10 +231,10 @@ describe('made by the user alone (2026-11-27)', () => {
 
     it("Default's name, Chats, is drawn in the user's language until renamed, and its look is Everything's", async () => {
         const d = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' } as TagFilter });
-        expect(d).toMatchObject({ isDefault: true, name: 'Chats', tagName: 'Chats', symbol: '★' });
+        expect(d).toMatchObject({ isDefault: true, name: 'All chats', tagName: 'Chats', symbol: '★' });
         try {
             await setLanguage('ru');
-            expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' } as TagFilter })).toMatchObject({ name: 'Чаты', tagName: 'Chats' });
+            expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' } as TagFilter })).toMatchObject({ name: 'Все чаты', tagName: 'Chats' });
         } finally {
             await setLanguage('en');
         }
@@ -353,7 +353,7 @@ describe('the rail', () => {
         const el = await rail(store);
         await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 3);
         const tabs = () => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.ws[role=tab]')];
-        expect(tabs().map((b) => b.querySelector('.label')!.textContent)).toEqual(['Chats', 'Duck pond', 'Work']);
+        expect(tabs().map((b) => b.querySelector('.label')!.textContent)).toEqual(['All chats', 'Duck pond', 'Work']);
         expect(tabs()[0]!.getAttribute('aria-selected')).toBe('true');
         tabs()[2]!.click();
         expect(workspaces(store).current?.name).toBe('Work');
@@ -375,7 +375,7 @@ describe('the rail', () => {
             el.shadowRoot!.querySelector<HTMLElement>(`.ws[data-ws="${id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
             return store.ui.state.menu!.items.map((i) => i.label);
         };
-        const all = ['Edit window…', 'Notifications', 'Mark all read', 'Delete window…'];
+        const all = ['Edit window…', 'Notifications', 'Mark all read', 'Close tab', 'Delete window…'];
         expect(await menuOf(DEFAULT_WORKSPACE)).toEqual(all);
         for (const w of workspaces(store).list.filter((x) => !x.isDefault)) await workspaces(store).remove(w.id);
         await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 1);
@@ -398,7 +398,7 @@ describe('the rail', () => {
             finger('pointerdown');
             vi.advanceTimersByTime(600);
             expect(menus).toHaveBeenCalledTimes(1);
-            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Edit window…', 'Notifications', 'Mark all read', 'Delete window…']);
+            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Edit window…', 'Notifications', 'Mark all read', 'Close tab', 'Delete window…']);
             // The engine's long press of the same touch reaches nothing.
             engine();
             expect(menus).toHaveBeenCalledTimes(1);
@@ -582,6 +582,7 @@ describe("the chat list's view switches and the groups' bar", () => {
             ['Show groups', true],
             ['Show search bar', false],
             ['Sort by name', false],
+            ['New workspace', undefined],
         ]);
         item('Show groups').run();
         expect(store.settings.get(SHOW_GROUPS, '1')).toBe('0');

@@ -1,6 +1,5 @@
 import { keyOf } from '../protocol/message-key.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
-import { chatlistView } from './chatlist-view.js';
 import { isMuted } from './mute.js';
 import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
@@ -10,8 +9,9 @@ import { isListed } from './chat-actions.js';
 import { tags } from './tags.js';
 import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
-import { isMainWindow, thisView } from './windows.js';
+import { thisView } from './windows.js';
 import { dropSharedPicture, isSharedPicture } from './shared-picture.js';
+import { tabs } from './tabs.js';
 
 /**
  * Workspaces (WSP-DESIGN.md): Slack's left rail of views, each switching
@@ -107,7 +107,7 @@ export function asWorkspace(tag: Tag): Workspace {
     const notify = (['all', 'mentions', 'none'] as const).find((n) => n === f.notify) ?? '';
     const isDefault = auto === 'default';
     const symbol = typeof f.symbol === 'string' && f.symbol ? f.symbol : account || room ? '' : isDefault ? '★' : '◆';
-    const name = isDefault && tag.name === DEFAULT_NAME ? t('Chats') : tag.name;
+    const name = isDefault && tag.name === DEFAULT_NAME ? t('All chats') : tag.name;
     const description = typeof f.description === 'string' ? f.description : '';
     return { id: tag.id, name, symbol, color, notify, auto, account, room, filter: f, isDefault, tagName: tag.name, description };
 }
@@ -129,17 +129,14 @@ export class Workspaces extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        let on = tags(store).enabled;
         tags(store).subscribe(() => {
-            if (tags(store).enabled !== on) {
-                on = tags(store).enabled;
-                if (!on) this.#pulled = false;
-            }
             this.changed();
             void this.#defaults();
             this.#migrateSoon();
             this.#firstSweep();
         });
+        // An account's tab in front is the list's too (state/tabs.ts).
+        tabs(store).subscribe(() => this.changed());
         store.subscribe(() => {
             this.#firstSweep();
             this.#migrateSoon();
@@ -204,8 +201,12 @@ export class Workspaces extends Observable {
      */
     get current(): Workspace | null {
         if (thisView()) return this.own ?? this.#chatsOnly();
+        const acc = tabs(this.#store).accountInFront();
+        if (acc) return acc;
         if (!this.enabled) return this.#chatsOnly();
         const tiles = this.tiles;
+        // No tab bar: the main window is Default's, the others windows of their own.
+        if (!tabs(this.#store).tabsOn) return tiles.find((w) => w.isDefault) ?? tiles[0] ?? null;
         const id = tags(this.#store).active;
         return tiles.find((w) => w.id === id) ?? tiles[0] ?? null;
     }
@@ -223,44 +224,12 @@ export class Workspaces extends Observable {
     }
 
     /**
-     * The desk's rail is drawn while Workspaces is on, from one docked
-     * tile up: Default alone has it too, with its "+", or turning the
-     * switch on would show nothing (#210). None docked (all in windows of
-     * their own), the list's menu has New docked window.
+     * The tab bar (views/workspace-rail.ts) is drawn: Show a tab bar on and
+     * two tabs or more (state/tabs.ts), on a desk over the window, on a
+     * phone over the list.
      */
     get railShown(): boolean {
-        return isMainWindow() && this.tiles.length > 0 && chatlistView(this.#store).workspacesShown;
-    }
-
-    #pulled = false;
-
-    /**
-     * The phone's bar pulled up past the list's end (views/list-pull.ts),
-     * there until the list scrolls, a press lands elsewhere or a
-     * step back. Only while Workspaces is on.
-     */
-    get pulled(): boolean {
-        return this.#pulled && isMainWindow() && chatlistView(this.#store).workspacesShown;
-    }
-
-    /**
-     * The phone's bar is out only when pulled up, however many workspaces
-     * there are, as the search bar; the desk's rail is `railShown`.
-     */
-    get barShown(): boolean {
-        return this.pulled;
-    }
-
-    /** Whether the phone's bar is there to be pulled up: Workspaces on. */
-    get pullable(): boolean {
-        return isMainWindow() && chatlistView(this.#store).workspacesShown;
-    }
-
-    /** Bring the pulled bar up, or put it away. */
-    reveal(on: boolean): void {
-        if (this.#pulled === on) return;
-        this.#pulled = on;
-        this.changed();
+        return tabs(this.#store).shown;
     }
 
     /** Whether `w` may be deleted: while another workspace is there (Tags keeps the last). */

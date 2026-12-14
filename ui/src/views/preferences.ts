@@ -93,7 +93,9 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { trayOf } from '../state/tray.js';
-import { closeThisWindow } from '../state/windows.js';
+import { canOpenWindows, closeThisWindow } from '../state/windows.js';
+import { tabs } from '../state/tabs.js';
+import { setWorkspaces } from '../state/undocked.js';
 import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
 import { registerDialog } from './sheets/registry.js';
@@ -865,6 +867,8 @@ export class AimPreferences extends LitElement {
             relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
             autoTrust(this.store).subscribe(bump),
+            // Display's Show a tab bar and Accounts side by side (state/tabs.ts).
+            tabs(this.store).subscribe(bump),
             // Appearance's Workspaces, the synced switch (state/tags.ts enabled).
             chatlistView(this.store).subscribe(bump),
             // Appearance's Workspaces, synced: another device's turn shows here.
@@ -1875,21 +1879,40 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // The multi window interface (state/tags.ts, this installation's):
-            // off, one window with every chat; the windows stay and come back
-            // when it is on. Not in a browser, which has tabs.
-            !windowsOffered()
-                ? nothing
-                : toggleRow({
-                title: t('Use multi window interface'),
-                subtitle: t('Named windows, docked together or side by side.'),
-                // Found by what the rail and its windows were called too, in English and the reader's language (#210).
-                keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
-                checked: workspaces(this.store).enabled,
-                cls: 'workspaces-on',
-                disabled: !workspaces(this.store).loaded,
-                onChange: (on) => void workspaces(this.store).setEnabled(on).catch((err: unknown) => this.store.ui.toast(errorText(err))),
-            }),
+            // Tabs, workspaces and accounts side by side (state/tabs.ts), this
+            // device's. Show a tab bar where windows open; Workspaces not in a browser.
+            // One row of the list (its places are counted), three switches.
+            [
+                canOpenWindows()
+                    ? toggleRow({
+                          title: t('Show a tab bar'),
+                          subtitle: t('Off, each tab opens as a window.'),
+                          keywords: `tabs window windows ${t('tabs window')}`,
+                          checked: tabs(this.store).tabsOn,
+                          cls: 'tabs-on',
+                          onChange: (on) => tabs(this.store).setTabsOn(on),
+                      })
+                    : nothing,
+                !windowsOffered()
+                    ? nothing
+                    : toggleRow({
+                          title: t('Workspaces'),
+                          // Found by what the rail and its windows were called too, in English and the reader's language (#210).
+                          keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
+                          checked: workspaces(this.store).enabled,
+                          cls: 'workspaces-on',
+                          disabled: !workspaces(this.store).loaded,
+                          onChange: (on) => void setWorkspaces(this.store, on).catch((err: unknown) => this.store.ui.toast(errorText(err))),
+                      }),
+                toggleRow({
+                    title: t('Accounts side by side'),
+                    subtitle: canOpenWindows() ? t('A tab or a window per account.') : t('A tab per account.'),
+                    keywords: `accounts tabs ${t('accounts tabs')}`,
+                    checked: tabs(this.store).sideBySide,
+                    cls: 'accounts-side',
+                    onChange: (on) => tabs(this.store).setSideBySide(on),
+                }),
+            ],
             // Off by default: while the account is connecting the sends look
             // inactive and ask first; on, they queue without asking
             // (state/offline-send.ts).

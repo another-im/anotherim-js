@@ -4,8 +4,10 @@ import { t } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { chatActions, presenceTone } from '../state/chat-actions.js';
-import { canOpenWindows, thisView } from '../state/windows.js';
-import { dockThisWindow, newWindow } from '../state/undocked.js';
+import { canOpenWindows, thisAccount, thisView } from '../state/windows.js';
+import { dockThisWindow, newWindow, undock } from '../state/undocked.js';
+import { tabs } from '../state/tabs.js';
+import { windowsOffered } from '../state/tags.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import { workspaces } from '../state/workspaces.js';
 import { contribute, menuItems } from './menus.js';
@@ -187,38 +189,66 @@ export function viewMenuItems(store: Store): MenuItem[] {
 
 /**
  * The view menu's last group:
- * New window where windows open (a window record of its own,
- * state/undocked.ts), Dock window in a window of its own, New docked
- * window while the dock is away (its "+"), and what the app adds
+ * New workspace (a tab, or a window of its own with the tab bar off:
+ * state/tabs.ts), the tabs or workspace windows closed (Closed tabs ›),
+ * Dock window in a window of its own, and what the app adds
  * (`contribute('settings', …)`: Install app, in a browser tab, where a
  * right-click or a long press reaches this menu). The first draws the line.
  */
 function windowItems(store: Store): MenuItem[] {
-    // Also with Default alone: the desk's rail has its "+" then, but a phone draws no rail (#210).
-    const ws = workspaces(store);
-    const newDocked = !thisView() && (!ws.railShown || ws.tiles.length < 2) && chatlistView(store).workspacesShown;
+    const main = !thisView() && !thisAccount();
     const items: MenuItem[] = [
-        ...(canOpenWindows() ? [{ label: t('New window'), icon: 'openInNew', run: () => void newWindow(store) } satisfies MenuItem] : []),
-        ...(thisView() ? [{ label: t('Dock window'), icon: 'dock', run: () => dockThisWindow(store) } satisfies MenuItem] : []),
-        ...(newDocked ? [{ label: t('New docked window'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
+        ...(main && workspaces(store).enabled ? [{ label: t('New workspace'), icon: 'add', run: () => void newWindow(store) } satisfies MenuItem] : []),
+        ...(main ? closedItems(store) : []),
+        ...(thisView() && tabs(store).tabsOn ? [{ label: t('Dock window'), icon: 'dock', run: () => dockThisWindow(store) } satisfies MenuItem] : []),
         ...menuItems('settings', {}, store),
     ];
     return items.map((i, n) => (n === 0 ? { ...i, separator: true } : i));
 }
 
-/** An account's own menu in the drawer's account list (a right-click on it): which window to open it in. */
-export function accountWindowItems(store: Store, acc: string): MenuItem[] {
+/**
+ * Closed tabs ›: the tabs closed, or with the tab bar off the workspaces
+ * with no window open; a pick brings it back (a tab in front, or its window).
+ */
+function closedItems(store: Store): MenuItem[] {
+    const tb = tabs(store);
+    const ws = workspaces(store);
+    const closed = tb.tabsOn ? tb.closed : ws.enabled ? ws.tiles.filter((w) => !w.isDefault) : [];
+    if (!closed.length) return [];
+    const label = tb.tabsOn ? t('Closed tabs') : t('Closed windows');
     return [
-        { label: t('Open in this window'), icon: 'chatBubble', run: () => store.selectAccount(acc) },
-        { label: t('Open in new window'), icon: 'openInNew', run: () => void newWindow(store, acc) },
+        {
+            label,
+            icon: 'openInNew',
+            more: true,
+            stay: true,
+            run: () =>
+                store.ui.menu({
+                    ...(store.ui.state.menu ? { x: store.ui.state.menu.x, y: store.ui.state.menu.y } : { x: innerWidth / 2, y: innerHeight / 2 }),
+                    title: label,
+                    items: closed.map((w) => ({ label: w.name, run: () => (tb.tabsOn ? tb.select(w.id) : undock(store, w.id)) })),
+                }),
+        },
     ];
 }
 
-// Ctrl+N (Cmd+N on a Mac): a new window, as New window in the drawer. Only where windows can be opened (the desktop app);
+/**
+ * An account's own menu in the drawer's account list (a right-click on it):
+ * with accounts side by side and the tab bar off, a window of its own.
+ */
+export function accountWindowItems(store: Store, acc: string): MenuItem[] {
+    if (!tabs(store).sideBySide || tabs(store).tabsOn) return [];
+    return [
+        { label: t('Open in this window'), icon: 'chatBubble', run: () => store.selectAccount(acc) },
+        { label: t('Open in new window'), icon: 'openInNew', run: () => tabs(store).openAccountWindow(acc) },
+    ];
+}
+
+// Ctrl+N (Cmd+N on a Mac): a new workspace, as New workspace in the list's menu. Only where windows can be opened (the desktop app);
 // in a browser tab the key stays the browser's own new window, and Android
 // has none.
 shortcut('Ctrl+N', (_e, store) => {
-    if (!canOpenWindows()) return false;
+    if (!canOpenWindows() || !windowsOffered()) return false;
     void newWindow(store);
 });
 

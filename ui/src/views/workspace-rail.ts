@@ -2,7 +2,9 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { canOpenWindows } from '../state/windows.js';
-import { undock } from '../state/undocked.js';
+import { newWindow, undock } from '../state/undocked.js';
+import { isAccountTab, tabs } from '../state/tabs.js';
+import { windowsOffered } from '../state/tags.js';
 import { t } from '../i18n/index.js';
 import { errorText } from '../state/observable.js';
 import type { Store } from '../state/store.js';
@@ -13,319 +15,166 @@ import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { badge } from './badge.js';
+import { badge, badgeStyles } from './badge.js';
 import { shortcut } from './shortcuts.js';
 import './avatar.js';
 
 /**
- * The workspaces' rail, Slack's (WSP-DESIGN §5; post-beta6/slack-tabs-ref.jpg):
- * on a desk a column at the window's left edge, a tile per workspace with
- * its short name under it -- an account's and a room's their picture, one
- * of the user's its glyph in its colour -- the one in front filled, with a
- * pill at the edge; on the tile's corner the chats that wait unread (dim
- * when all are muted, "@" for a mention of us); "+" for a new one.
- * Default is one of them (state/workspaces.ts). The accounts are the
- * drawer's (views/drawer.ts), not the rail's foot.
- * On a phone (`layout="bar"`) the tiles are a bottom bar under the list,
- * out when pulled up past the list's end; on a desk the rail is there while
- * Workspaces is on, Default alone with its "+" too.
+ * The tab bar (state/tabs.ts): one tab per docked workspace, its glyph in
+ * its colour or the account's or room's picture, its name and the chats
+ * that wait unread ("@" for a mention of us); with accounts side by side
+ * one tab per account; "+" for a new workspace. Over the window on a desk,
+ * over the list on a phone, and only with two tabs or more.
  *
- * A tile's menu (a right-click, a long press, the menu key or Shift+F10):
- * Edit workspace…, Notifications ›, Mark all read, Delete workspace… (not
- * for the last one).
- * Dragged with the mouse a tile moves in the rail. The arrows, Home and
- * End walk the tiles, Enter or Space puts one in front; Ctrl+1…9 and
- * Ctrl+Alt+↑/↓ anywhere.
+ * A tab's menu (a right-click, a long press, the menu key or Shift+F10):
+ * Edit workspace…, Notifications ›, Mark all read, Open as a window, Close
+ * tab, Delete workspace… (an account's: Mark all read, Close tab). A
+ * middle-click closes a tab; closing an account's signs nothing out.
+ * Dragged with the mouse a tab moves in the bar, or comes off as a window
+ * of its own when pulled well clear of it. The arrows, Home and End walk
+ * the tabs; Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+1…9 anywhere.
  */
-/** How far past the dock's edge a dragged tile has to go to come off as a window of its own. */
+/** How far past the bar's edge a dragged tab has to go to come off as a window of its own. */
 const TEAR_OUT_PX = 96;
 
 @customElement('aim-workspace-rail')
 export class AimWorkspaceRail extends LitElement {
     static override styles = [
         sharedStyles,
+        badgeStyles,
         css`
             :host {
                 display: flex;
-                flex-direction: column;
-                align-items: center;
-                width: 72px;
-                flex: 0 0 72px;
-                padding: 10px 0 12px;
+                align-items: flex-end;
+                flex: 0 0 auto;
+                height: 38px;
+                padding: 0 6px;
                 box-sizing: border-box;
                 background: var(--ws-rail, color-mix(in srgb, var(--background) 92%, var(--text-primary)));
-                border-right: 1px solid var(--divider, transparent);
-                gap: 4px;
-                min-height: 0;
-            }
-
-            :host([layout='bar']) {
-                flex-direction: row;
-                width: auto;
-                flex: 0 0 auto;
-                height: 64px;
-                padding: 0 6px calc(env(safe-area-inset-bottom, 0px));
-                border-right: 0;
-                border-top: 1px solid var(--divider, transparent);
+                border-bottom: 1px solid var(--divider, transparent);
                 overflow-x: auto;
                 scrollbar-width: none;
-                justify-content: flex-start;
             }
 
             [role='tablist'] {
                 display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 6px;
-                overflow-y: auto;
-                scrollbar-width: none;
-                min-height: 0;
-                width: 100%;
-                padding-top: 6px;
-            }
-
-            :host([layout='bar']) [role='tablist'] {
-                flex-direction: row;
+                align-items: flex-end;
                 gap: 2px;
-                overflow: visible;
-                width: auto;
-                padding-top: 0;
+                min-width: 0;
             }
 
             .ws {
                 position: relative;
                 display: flex;
-                flex-direction: column;
                 align-items: center;
-                gap: 3px;
-                width: 64px;
-                padding: 2px 0;
+                gap: 6px;
+                flex: 0 0 auto;
+                max-width: 200px;
+                height: 32px;
+                padding: 0 10px;
                 border: 0;
+                border-radius: 8px 8px 0 0;
                 background: none;
                 color: var(--text-dim);
                 cursor: pointer;
                 font: inherit;
+                font-size: 13px;
             }
 
-            :host([layout='bar']) .ws {
-                width: 62px;
-                flex: 0 0 62px;
-                padding-top: 6px;
+            .ws:hover {
+                background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+            }
+
+            .ws[aria-selected='true'] {
+                background: var(--background);
+                color: var(--text-primary);
+                font-weight: 600;
             }
 
             .tile {
-                position: relative;
                 display: grid;
                 place-items: center;
-                width: 40px;
-                height: 40px;
-                border-radius: 12px;
-                font-size: 20px;
+                flex: none;
+                width: 20px;
+                height: 20px;
+                border-radius: 6px;
+                font-size: 13px;
                 line-height: 1;
                 color: var(--hue);
                 background: color-mix(in srgb, var(--hue) 16%, transparent);
-                transition: background 120ms, color 120ms, border-radius 120ms;
                 font-family: var(--font-symbols);
                 font-variant-emoji: text;
             }
 
-            :host([layout='bar']) .tile {
-                width: 32px;
-                height: 32px;
-                font-size: 17px;
-            }
-
-            :host([layout='bar']) .tile:not(.pic) {
-                border-radius: 10px;
+            .tile.pic {
+                background: none;
             }
 
             .tile aim-avatar {
-                --size: 40px;
-            }
-
-            :host([layout='bar']) .tile aim-avatar {
-                --size: 32px;
-            }
-
-            .ws:hover .tile {
-                background: color-mix(in srgb, var(--hue) 28%, transparent);
-            }
-
-            .ws[aria-selected='true'] {
-                color: var(--text-primary);
-            }
-
-            /* The one in front: its colour filled in and the pill at the
-               edge, no ring (the user, 2026-11-27: a round ring around a
-               rounded-square tile "looks ugly"). */
-            .ws[aria-selected='true'] .tile {
-                background: var(--hue);
-                color: #fff;
-            }
-
-            /* A picture tile is the picture's own shape: people round, rooms a
-               rounded square, or the workspace's shape (workspace-appearance.ts). */
-            .tile.pic {
-                border-radius: var(--avatar-radius, 50%);
-                background: none;
-            }
-
-            .tile.pic.room {
-                border-radius: var(--avatar-radius-room, 28%);
-            }
-
-            .ws[aria-selected='true'] .tile.pic,
-            .ws:hover .tile.pic {
-                background: none;
-            }
-
-            /* The pill at the rail's edge, Slack's and Discord's: a stub on
-               hover, the tile's height less 16px in front. */
-            .ws::before {
-                content: '';
-                position: absolute;
-                left: -4px;
-                top: 18px;
-                width: 4px;
-                height: 8px;
-                border-radius: 0 4px 4px 0;
-                background: var(--text-primary);
-                opacity: 0;
-                transition: opacity 120ms, height 120ms, top 120ms, width 120ms, margin 120ms;
-                pointer-events: none;
-            }
-
-            /* Discord's server rail: a dot of a pill for a window with
-               something unread, taller on a hover, the tile's height less
-               8px for the one in front. */
-            .ws.unread::before {
-                opacity: 1;
-            }
-
-            .ws[role='tab']:hover::before {
-                top: 12px;
-                height: 20px;
-                opacity: 1;
-            }
-
-            .ws[aria-selected='true']::before {
-                top: 6px;
-                height: 32px;
-                opacity: 1;
-            }
-
-            /* The phone's bar: the pill hangs from the bar's top edge. */
-            :host([layout='bar']) .ws::before {
-                left: 50%;
-                top: 0;
-                width: 8px;
-                height: 3px;
-                margin-left: -4px;
-                border-radius: 0 0 3px 3px;
-            }
-
-            :host([layout='bar']) .ws[aria-selected='true']::before {
-                top: 0;
-                width: 24px;
-                height: 3px;
-                margin-left: -12px;
+                --size: 20px;
             }
 
             .label {
-                max-width: 60px;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
-                font-size: 11px;
-                line-height: 14px;
             }
 
-            .badge {
-                position: absolute;
-                top: -5px;
-                right: -7px;
-                min-width: 18px;
-                height: 18px;
-                padding: 0 5px;
-                box-sizing: border-box;
-                border-radius: 9px;
-                background: var(--accent);
-                color: var(--text-on-accent, #fff);
-                font: 600 11px/18px system-ui, sans-serif;
-                text-align: center;
-                box-shadow: 0 0 0 2px var(--ws-rail, var(--background));
+            .add {
+                padding: 0 8px;
+                opacity: 0.5;
             }
 
-            .badge.dim {
-                background: var(--text-dim);
-            }
-
-            .badge.at {
-                background: var(--negative, #e5484d);
-            }
-
-            .add .tile {
-                --hue: var(--text-dim);
-                background: none;
-                border: 1.5px dashed color-mix(in srgb, var(--text-dim) 60%, transparent);
-            }
-
-            /* New workspace on a desk: barely there until pointed at or
-               focused (the user, 2026-11-27); the phone's bar keeps it whole. */
-            :host(:not([layout='bar'])) .add {
-                opacity: 0.1;
-                transition: opacity 160ms;
-            }
-
-            :host(:not([layout='bar'])) .add:hover,
-            :host(:not([layout='bar'])) .add:focus-visible {
+            .add:hover,
+            .add:focus-visible {
                 opacity: 1;
             }
 
             .ws:focus-visible {
-                outline: none;
-            }
-
-            .ws:focus-visible .tile {
                 outline: 2px solid var(--accent);
-                outline-offset: 3px;
+                outline-offset: -2px;
             }
 
-            /* Where a tile dragged lands: a line over the tile it goes before. */
+            /* A phone's switcher: the tab in front named, the others by their picture alone. */
+            @media (max-width: 720px) {
+                .ws:not([aria-selected='true']) .label {
+                    display: none;
+                }
+            }
+
+            /* Where a tab dragged lands: a line before the tab it goes before. */
             .ws.drop-before::after,
             .ws.drop-after::after {
                 content: '';
                 position: absolute;
-                left: 10px;
-                right: 10px;
-                height: 3px;
+                top: 6px;
+                bottom: 6px;
+                width: 3px;
                 border-radius: 2px;
                 background: var(--accent);
             }
 
             .ws.drop-before::after {
-                top: -5px;
+                left: -3px;
             }
 
             .ws.drop-after::after {
-                bottom: -5px;
+                right: -3px;
             }
 
             .ws.dragging {
                 opacity: 0.45;
             }
 
-            /* Pulled clear of the dock: let go, a window of its own. */
+            /* Pulled clear of the bar: let go, a window of its own. */
             .ws.tearing {
                 opacity: 0.8;
-                transform: scale(1.08);
                 filter: drop-shadow(0 4px 10px rgb(0 0 0 / 0.3));
             }
         `,
     ];
 
     @property({ attribute: false }) store!: Store;
-    @property({ reflect: true }) layout: 'rail' | 'bar' = 'rail';
 
     #off: Array<() => void> = [];
     /** A tile pressed with the mouse: where, and whether it is being dragged. */
@@ -336,7 +185,7 @@ export class AimWorkspaceRail extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const again = () => this.requestUpdate();
-        this.#off = [workspaces(this.store).subscribe(again), this.store.subscribe(again)];
+        this.#off = [workspaces(this.store).subscribe(again), tabs(this.store).subscribe(again), this.store.subscribe(again)];
     }
 
     override disconnectedCallback() {
@@ -345,39 +194,49 @@ export class AimWorkspaceRail extends LitElement {
         this.#off = [];
     }
 
-    override render() {
-        const ws = workspaces(this.store);
-        const list = ws.tiles;
-        const front = ws.current?.id ?? '';
-        const bar = this.layout === 'bar';
-        return html`<div
-                role="tablist"
-                aria-orientation=${bar ? 'horizontal' : 'vertical'}
-                aria-label=${t('Dock')}
-                @keydown=${this.#key}
-                @pointermove=${this.#pointerMove}
-                @pointerup=${this.#pointerUp}
-                @pointercancel=${this.#pointerCancel}
-            >
-                ${repeat(list, (w) => w.id, (w, i) => this.#tile(w, w.id === front, i))}
-                <button class="ws add" title=${t('New docked window')} aria-label=${t('New docked window')} @click=${() => this.store.ui.open('workspace-editor', {})}>
-                    <span class="tile">${icon('add', 20)}</span>${bar ? html`<span class="label">${t('New')}</span>` : nothing}
-                </button>
-            </div>`;
+    /** The tab in front kept in sight where the bar scrolls (a phone's). */
+    override updated() {
+        const tab = this.renderRoot.querySelector<HTMLElement>('.ws[aria-selected="true"]');
+        if (!tab) return;
+        const bar = this.getBoundingClientRect();
+        const r = tab.getBoundingClientRect();
+        if (r.right > bar.right) this.scrollLeft += r.right - bar.right;
+        else if (r.left < bar.left) this.scrollLeft -= bar.left - r.left;
     }
 
-    #tile(w: Workspace, front: boolean, i: number) {
+    override render() {
+        const list = tabs(this.store).list;
+        const front = tabs(this.store).front;
+        return html`<div
+            role="tablist"
+            aria-orientation="horizontal"
+            aria-label=${t('Tabs')}
+            @keydown=${this.#key}
+            @pointermove=${this.#pointerMove}
+            @pointerup=${this.#pointerUp}
+            @pointercancel=${this.#pointerCancel}
+        >
+            ${repeat(list, (w) => w.id, (w, i) => this.#tile(w, w.id === front, i, list.length))}
+            ${windowsOffered()
+                ? html`<button class="ws add" title=${t('New workspace')} aria-label=${t('New workspace')} @click=${() => void newWindow(this.store)}>
+                      ${icon('add', 18)}
+                  </button>`
+                : nothing}
+        </div>`;
+    }
+
+    #tile(w: Workspace, front: boolean, i: number, n: number) {
         const u = workspaces(this.store).unread(w);
-        const n = u.count + u.muted;
-        // A window holding one MUX room alone, with no glyph of its own: the room's picture (the rail is the rooms' rail, Discord's servers').
+        const count = u.count + u.muted;
+        // A workspace of one MUX room alone, with no glyph of its own: the room's picture.
         const room = w.room ?? (w.filter.symbol ? null : workspaces(this.store).muxRoom(w));
         const pic = !w.symbol || !!room;
         const acc = this.store.state.accounts.find((a) => a.toLowerCase() === w.account) ?? w.account;
         const p = this.#press;
         const dragging = !!p?.dragging && p.id === w.id;
-        const drop = p?.dragging && !p.out && this.#dropAt >= 0 && !dragging ? (this.#dropAt === i ? 'drop-before' : this.#dropAt === i + 1 && i === workspaces(this.store).tiles.length - 1 ? 'drop-after' : '') : '';
+        const drop = p?.dragging && !p.out && this.#dropAt >= 0 && !dragging ? (this.#dropAt === i ? 'drop-before' : this.#dropAt === i + 1 && i === n - 1 ? 'drop-after' : '') : '';
         return html`<button
-            class="ws ${u.count && !front ? 'unread' : ''} ${dragging ? 'dragging' : ''} ${dragging && p?.out ? 'tearing' : ''} ${drop}"
+            class="ws ${dragging ? 'dragging' : ''} ${dragging && p?.out ? 'tearing' : ''} ${drop}"
             role="tab"
             data-ws=${w.id}
             aria-selected=${front ? 'true' : 'false'}
@@ -385,6 +244,11 @@ export class AimWorkspaceRail extends LitElement {
             title=${w.name}
             style="--hue:${wsHue(w)}"
             @click=${() => this.#pick(w)}
+            @auxclick=${(e: MouseEvent) => {
+                if (e.button !== 1) return;
+                e.preventDefault();
+                tabs(this.store).close(w.id);
+            }}
             @contextmenu=${(e: MouseEvent) => this.#menu(e, w)}
             @pointerdown=${(e: PointerEvent) => this.#pointerDown(e, w)}
         >
@@ -394,11 +258,11 @@ export class AimWorkspaceRail extends LitElement {
                         ? html`<aim-avatar room .acc=${this.store.state.accounts.find((a) => a.toLowerCase() === room.acc) ?? room.acc} .jid=${room.jid} .name=${w.name}></aim-avatar>`
                         : html`<aim-avatar .acc=${acc} .jid=${acc} .name=${w.name}></aim-avatar>`
                     : html`${w.symbol}\uFE0E`}
-                ${n
-                    ? badge(n, { cls: u.mentions ? 'at' : u.count ? '' : 'dim', label: t('{n} unread', { n }), ...(u.mentions ? { text: '@' } : {}) })
-                    : nothing}
             </span>
             <span class="label">${w.name}</span>
+            ${count
+                ? badge(count, { cls: u.mentions ? 'badge--mention' : u.count ? '' : 'badge--muted', label: t('{n} unread', { n: count }), ...(u.mentions ? { text: '@' } : {}) })
+                : nothing}
         </button>`;
     }
 
@@ -407,9 +271,9 @@ export class AimWorkspaceRail extends LitElement {
             this.#swallowClick = false;
             return;
         }
-        // A room's page open in the list gives way to the window picked (a room's window is its page already).
+        // A room's page open in the list gives way to the tab picked.
         mux(this.store).openPage('', null);
-        workspaces(this.store).select(w.id);
+        tabs(this.store).select(w.id);
     }
 
     #at(e: Event): { x: number; y: number } {
@@ -417,7 +281,7 @@ export class AimWorkspaceRail extends LitElement {
         // A long press's menu comes with the tile's place and no target.
         if (e instanceof MouseEvent && (e.clientX || e.clientY || !el)) return { x: e.clientX, y: e.clientY };
         const r = el!.getBoundingClientRect();
-        return this.layout === 'bar' ? { x: r.left, y: r.top } : { x: r.right + 4, y: r.top };
+        return { x: r.left, y: r.bottom + 2 };
     }
 
     /** A tile's menu: Edit window…, Notifications ›, Mark all read, Open as a window, Delete window…. */
@@ -435,18 +299,22 @@ export class AimWorkspaceRail extends LitElement {
                 ] as Array<[WsNotify, string]>
             ).map(([v, label]) => ({ label, checked: (ws.list.find((x) => x.id === w.id)?.notify ?? '') === v, run: () => void ws.setNotify(w, v) }));
         const read: MenuItem = { label: t('Mark all read'), icon: 'doneAll', disabled: !ws.unread(w).count && !ws.unread(w).muted, run: () => ws.markAllRead(w) };
-        const items: MenuItem[] = [
-            { label: t('Edit window…'), icon: 'edit', run: () => this.store.ui.open('workspace-editor', { id: w.id }) },
-            {
-                label: t('Notifications'),
-                icon: w.notify === 'none' ? 'notificationsOff' : 'notifications',
-                more: true,
-                run: () => this.store.ui.menu({ ...at, title: w.name, items: notifyItems() }),
-            },
-            read,
-            ...(canOpenWindows() && !w.isDefault ? [{ label: t('Open as a window'), icon: 'openInNew', run: () => undock(this.store, w.id) } satisfies MenuItem] : []),
-            ...(ws.canRemove(w) ? [{ label: t('Delete window…'), icon: 'trash', danger: true, separator: true, run: () => void confirmDelete(this.store, w) } satisfies MenuItem] : []),
-        ];
+        const close: MenuItem[] = tabs(this.store).list.length > 1 ? [{ label: t('Close tab'), icon: 'close', run: () => tabs(this.store).close(w.id) }] : [];
+        const items: MenuItem[] = isAccountTab(w)
+            ? [read, ...close]
+            : [
+                  { label: t('Edit window…'), icon: 'edit', run: () => this.store.ui.open('workspace-editor', { id: w.id }) },
+                  {
+                      label: t('Notifications'),
+                      icon: w.notify === 'none' ? 'notificationsOff' : 'notifications',
+                      more: true,
+                      run: () => this.store.ui.menu({ ...at, title: w.name, items: notifyItems() }),
+                  },
+                  read,
+                  ...(canOpenWindows() && !w.isDefault ? [{ label: t('Open as a window'), icon: 'openInNew', run: () => undock(this.store, w.id) } satisfies MenuItem] : []),
+                  ...close,
+                  ...(ws.canRemove(w) ? [{ label: t('Delete window…'), icon: 'trash', danger: true, separator: true, run: () => void confirmDelete(this.store, w) } satisfies MenuItem] : []),
+              ];
         this.store.ui.menu({ ...at, title: w.name, items });
     }
 
@@ -473,9 +341,8 @@ export class AimWorkspaceRail extends LitElement {
     #pointerMove = (e: PointerEvent) => {
         const p = this.#press;
         if (!p) return;
-        const along = this.layout === 'bar' ? e.clientX - p.x : e.clientY - p.y;
         if (!p.dragging) {
-            if (Math.abs(along) < 6 && Math.abs(this.layout === 'bar' ? e.clientY - p.y : e.clientX - p.x) < 6) return;
+            if (Math.abs(e.clientX - p.x) < 6 && Math.abs(e.clientY - p.y) < 6) return;
             window.clearTimeout(p.timer);
             // A finger scrolls the bar; only the mouse (and a pen) drags.
             if (e.pointerType === 'touch') {
@@ -486,11 +353,11 @@ export class AimWorkspaceRail extends LitElement {
             (e.target as Element).setPointerCapture?.(e.pointerId);
         }
         const tiles = [...this.renderRoot.querySelectorAll<HTMLElement>('.ws[role=tab]')];
-        const pos = this.layout === 'bar' ? e.clientX : e.clientY;
+        const pos = e.clientX;
         let at = tiles.length;
         for (let i = 0; i < tiles.length; i++) {
             const r = tiles[i]!.getBoundingClientRect();
-            const mid = this.layout === 'bar' ? r.left + r.width / 2 : r.top + r.height / 2;
+            const mid = r.left + r.width / 2;
             if (pos < mid) {
                 at = i;
                 break;
@@ -499,8 +366,9 @@ export class AimWorkspaceRail extends LitElement {
         this.#dropAt = at;
         // Dragged well clear of the dock (Haiku's way of pulling a window off a stack): let go there, it is a window of its own.
         const rail = this.getBoundingClientRect();
-        const away = this.layout === 'bar' ? Math.max(rail.top - e.clientY, e.clientY - rail.bottom) : Math.max(rail.left - e.clientX, e.clientX - rail.right);
-        p.out = canOpenWindows() && away > TEAR_OUT_PX && !workspaces(this.store).tiles.find((w) => w.id === p.id)?.isDefault;
+        const away = Math.max(rail.top - e.clientY, e.clientY - rail.bottom);
+        const w = tabs(this.store).list.find((x) => x.id === p.id);
+        p.out = canOpenWindows() && away > TEAR_OUT_PX && !!w && !w.isDefault && !isAccountTab(w);
         this.requestUpdate();
     };
 
@@ -511,14 +379,13 @@ export class AimWorkspaceRail extends LitElement {
         window.clearTimeout(p.timer);
         if (!p.dragging) return;
         this.#swallowClick = true;
-        const tiles = workspaces(this.store).tiles;
-        const from = tiles.findIndex((w) => w.id === p.id);
+        const from = tabs(this.store).list.findIndex((w) => w.id === p.id);
         const drop = Math.max(0, this.#dropAt);
         const to = drop > from ? drop - 1 : drop;
         this.#dropAt = -1;
         this.requestUpdate();
         if (p.out) undock(this.store, p.id);
-        else if (from >= 0 && to >= 0 && to !== from) void workspaces(this.store).moveTile(p.id, to);
+        else if (from >= 0 && to >= 0 && to !== from) tabs(this.store).move(p.id, to);
         // A click follows a drag's pointerup; the next one is a press again.
         window.setTimeout(() => (this.#swallowClick = false), 0);
     };
@@ -535,15 +402,15 @@ export class AimWorkspaceRail extends LitElement {
         const tiles = [...this.renderRoot.querySelectorAll<HTMLElement>('.ws[role=tab]')];
         const at = tiles.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLElement);
         if (at < 0) return;
-        const prev = this.layout === 'bar' ? 'ArrowLeft' : 'ArrowUp';
-        const next = this.layout === 'bar' ? 'ArrowRight' : 'ArrowDown';
+        const prev = 'ArrowLeft';
+        const next = 'ArrowRight';
         let to = -1;
         if (e.key === prev) to = (at - 1 + tiles.length) % tiles.length;
         else if (e.key === next) to = (at + 1) % tiles.length;
         else if (e.key === 'Home') to = 0;
         else if (e.key === 'End') to = tiles.length - 1;
         else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-            const w = workspaces(this.store).tiles[at];
+            const w = tabs(this.store).list[at];
             if (w) this.#menu(e, w);
             return;
         }
@@ -570,16 +437,10 @@ async function confirmDelete(store: Store, w: Workspace): Promise<void> {
     }
 }
 
-// Ctrl+1…9: the workspace in that place (Slack's); Ctrl+Alt+↑/↓: the one above or below.
-for (let n = 1; n <= 9; n++) shortcut(`Ctrl+${n}`, (_e, store) => workspaces(store).nth(n - 1) || false);
-shortcut('Ctrl+Alt+ArrowUp', (_e, store) => {
-    if (!workspaces(store).railShown) return false;
-    workspaces(store).step(-1);
-});
-shortcut('Ctrl+Alt+ArrowDown', (_e, store) => {
-    if (!workspaces(store).railShown) return false;
-    workspaces(store).step(1);
-});
+// Ctrl+1…9: the tab in that place; Ctrl+Alt+↑/↓ (and Ctrl+Tab, views/chat-keys.ts): the one before or after.
+for (let n = 1; n <= 9; n++) shortcut(`Ctrl+${n}`, (_e, store) => tabs(store).nth(n - 1));
+shortcut('Ctrl+Alt+ArrowUp', (_e, store) => tabs(store).step(-1));
+shortcut('Ctrl+Alt+ArrowDown', (_e, store) => tabs(store).step(1));
 
 declare global {
     interface HTMLElementTagNameMap {

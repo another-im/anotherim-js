@@ -5,6 +5,7 @@ import { withPmRow } from '../state/muc-pm.js';
 import { withGatewayRow } from '../state/gateway-contacts.js';
 import { sameChat } from '../protocol/model.js';
 import { shortcut } from './shortcuts.js';
+import { tabs } from '../state/tabs.js';
 
 /*
  * The chat list's keys (`ShellWindow.qml`), bound through the shell's one
@@ -15,8 +16,9 @@ import { shortcut } from './shortcuts.js';
  * does not swallow it.
  */
 
-shortcut('Ctrl+Tab', (_e, store) => chatKeys(store).cycle(1) || false);
-shortcut('Ctrl+Shift+Tab', (_e, store) => chatKeys(store).cycle(-1) || false);
+// With the tab bar out (state/tabs.ts) Ctrl+Tab walks its tabs; without it, the chats.
+shortcut('Ctrl+Tab', (_e, store) => tabs(store).step(1) || chatKeys(store).cycle(1) || false);
+shortcut('Ctrl+Shift+Tab', (_e, store) => tabs(store).step(-1) || chatKeys(store).cycle(-1) || false);
 
 for (let n = 1; n <= 9; n++) {
     shortcut(`Alt+${n}`, (_e, store) => chatKeys(store).openNth(n - 1) || false);

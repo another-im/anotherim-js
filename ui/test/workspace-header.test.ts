@@ -104,7 +104,7 @@ describe('the list header names the workspace in front', () => {
         await waitUntil(() => {
             el.requestUpdate();
             const h = head(el);
-            return h.name === 'Chats' && h.glyph.startsWith('★') && h.line === '2 accounts online' && h.burger;
+            return h.name === 'All chats' && h.glyph.startsWith('★') && h.line === '2 accounts online' && h.burger;
         });
     });
 });

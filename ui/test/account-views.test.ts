@@ -168,16 +168,17 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
         await backend.stop();
     });
 
-    it('ends the view menu with the windows: a line, New workspace while Workspaces is on and the rail away, the app\'s items (Install app)', async () => {
+    it('ends the view menu with the windows: a line, New workspace while Workspaces is on, the app\'s items (Install app)', async () => {
         const { backend, store } = await opened();
         expect(viewMenuItems(store).map((i) => i.label)).toEqual(['Show groups', 'Show search bar', 'Sort by name', 'App item (test)']);
         await workspaces(store).setEnabled(true);
         const items = viewMenuItems(store);
-        expect(items.map((i) => i.label)).toEqual(['Show groups', 'Show search bar', 'Sort by name', 'New docked window', 'App item (test)']);
-        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['New docked window']);
+        expect(items.map((i) => i.label)).toEqual(['Show groups', 'Show search bar', 'Sort by name', 'New workspace', 'App item (test)']);
+        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['New workspace']);
         // The app's contribution keeps its switch.
         expect(items.at(-1)).toMatchObject({ toggle: true, checked: false });
-        items.find((i) => i.label === 'New docked window')!.run();
+        items.find((i) => i.label === 'New workspace')!.run();
+        await vi.waitFor(() => expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'workspace-editor' }));
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'workspace-editor' });
         await backend.stop();
     });

@@ -1,9 +1,7 @@
 import type { Store } from './store.js';
 import { tags } from './tags.js';
-import { accountLabel } from './account-color.js';
-import { normJid } from './tag-filter.js';
+import { tabs } from './tabs.js';
 import { canOpenWindows, closeThisWindow, isMainWindow, onWindowGone, openView, thisView } from './windows.js';
-import { t } from '../i18n/index.js';
 
 /**
  * Docked and undocked windows (after Haiku's Stack & Tile): a window record
@@ -97,17 +95,20 @@ export function dockThisWindow(store: Store): void {
 }
 
 /**
- * New window (the drawer's view menu, Ctrl+N, macOS's Dock menu), and an
- * account's Open in new window: a record of its own out of the dock, every
- * chat in it or the account's alone. Using a second window is using the
- * multi window interface: the switch turns on with it.
+ * New workspace (the list's view menu, the tab bar's "+", Ctrl+N, macOS's
+ * Dock menu): the editor for a new record, which opens as a tab with the
+ * tab bar on and as a window of its own with it off (views/workspace-editor-sheet.ts).
+ * Using a second workspace is using workspaces: the switch turns on with it.
  */
-export async function newWindow(store: Store, acc = ''): Promise<void> {
-    if (!canOpenWindows()) return;
+export async function newWindow(store: Store): Promise<void> {
     const records = tags(store);
     if (!records.loaded) await records.refresh();
-    if (!records.enabled) await records.setEnabled(true);
-    const front = acc || store.state.activeAccount;
-    const name = acc ? accountLabel(store, acc, acc) : t('Window {n}', { n: records.list.length + 1 });
-    await records.save({ name, filter: acc ? { accounts: [normJid(acc)] } : {}, docked: false, acc: front });
+    if (!records.enabled) await setWorkspaces(store, true);
+    store.ui.open('workspace-editor', {});
+}
+
+/** The Workspaces switch (Settings): on with the tab bar off, every workspace but the main one comes up as a window of its own. */
+export async function setWorkspaces(store: Store, on: boolean): Promise<void> {
+    await tags(store).setEnabled(on);
+    if (on && !tabs(store).tabsOn) tags(store).dockAll(false, store.state.activeAccount);
 }

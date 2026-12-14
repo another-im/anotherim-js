@@ -41,7 +41,7 @@ describe('the chat list header', () => {
     it('names the list Chats with no workspace, the connection in words under it until it is up, nothing once it is', async () => {
         const { transport, el } = await mounted();
         const heading = el.shadowRoot!.querySelector('.heading')!;
-        expect(heading.querySelector('strong')!.textContent).toBe('Chats');
+        expect(heading.querySelector('strong')!.textContent).toBe('All chats');
         expect(heading.querySelector('.presence')!.textContent).toBe('checking…');
         await connect(transport);
         await el.updateComplete;

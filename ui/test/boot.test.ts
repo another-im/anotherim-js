@@ -166,7 +166,7 @@ describe('boot', () => {
         await vi.waitFor(async () => {
             const r = await list();
             expect(r.querySelector('.title .me aim-avatar')).toBeNull();
-            expect(r.querySelector('.title .me strong')!.textContent).toBe('Chats');
+            expect(r.querySelector('.title .me strong')!.textContent).toBe('All chats');
             expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts online');
         }, WAIT);
         const drawer = await openDrawer(shell);

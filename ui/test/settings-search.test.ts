@@ -352,10 +352,10 @@ describe('the settings search', () => {
         }
     });
 
-    it('finds Use multi window interface by workspace, window and dock, in English and Russian (#210)', async () => {
+    it('finds Workspaces by workspace, window and dock, in English and Russian (#210)', async () => {
         const cases: Array<['en' | 'ru', string, string[]]> = [
-            ['en', 'Use multi window interface', ['workspace', 'workspaces', 'window', 'dock']],
-            ['ru', 'Многооконный интерфейс', ['окно', 'док', 'workspace']],
+            ['en', 'Workspaces', ['workspace', 'workspaces', 'window', 'dock']],
+            ['ru', 'Рабочие пространства', ['окно', 'док', 'workspace']],
         ];
         try {
             for (const [lang, title, words] of cases) {
@@ -452,7 +452,7 @@ describe('the settings search', () => {
             // Behaviour, once Chats, is part of Appearance and chats: its every row, the folded ones too.
             await search(el, 'chats');
             expect(shown(root).pages).toContain('Appearance and chats');
-            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message', 'Use multi window interface']));
+            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message', 'Workspaces']));
             await search(el, 'behaviour');
             expect(shown(root).pages).toEqual(['Appearance and chats']);
             expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Sending a message']));

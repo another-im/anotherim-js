@@ -285,6 +285,15 @@ export class Tags extends Observable {
         else if (!docked && this.#active === id) this.#setActive(this.#list.find((x) => x.docked)?.id ?? '');
     }
 
+    /** Every record into the dock, or every one but the main record out of it as windows of their own on `acc` (state/tabs.ts: Show a tab bar). */
+    dockAll(docked: boolean, acc = ''): void {
+        const undocked: Record<string, string> = {};
+        if (!docked) for (const r of this.#list) if (r.filter.auto !== 'default') undocked[r.id] = r.acc || acc;
+        const same = Object.keys(undocked).length === Object.keys(this.#saved.undocked).length && Object.keys(undocked).every((id) => id in this.#saved.undocked);
+        if (!same) this.#write({ ...this.#saved, undocked });
+        if (!docked) this.#setActive(this.#list.find((x) => x.filter.auto === 'default')?.id ?? this.#active);
+    }
+
     /** Remove a record; the last one stays. An older version's own one is remembered as gone. */
     async remove(id: string): Promise<void> {
         this.#ready();
