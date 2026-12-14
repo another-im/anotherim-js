@@ -1203,7 +1203,10 @@ def dialog_scenes(kind, opens, width=None, height=None, desktop=True, phone=True
     when it says none) and as high (as it needs, inside the window, when it
     says none); at a phone's 360 px it is the whole window."""
     w = int(width[:-2]) if width else 480
-    if height:
+    if height and height.endswith('px'):
+        tall = f"Math.abs(c.height - Math.min({int(height[:-2])}, innerHeight - 48)) < 2"
+        said = f'{w} wide and {height} high (the window allowing)'
+    elif height:
         tall = f"Math.abs(c.height - (innerHeight - 48) * {int(height[:-1]) / 100}) < 2"
         said = f'{w} wide and {height} high'
     else:
@@ -2728,8 +2731,9 @@ SCREENS = [
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",
         ('the chat with ourselves first, as Saved messages over our address with a bookmark (on by default since 2026-11-23), then every other chat but a secret chat (Telegram\'s or OTR\'s), and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return jids[0] === 'ann@another.im' && r[0].querySelector('.sub').textContent === 'ann@another.im' && r[0].querySelector('.name').textContent === 'Saved messages' && r[0].querySelector('aim-avatar').mark === 'bookmark' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || c.kind === 'secret' || jids.includes(c.jid)) && !jids.some((j) => j.includes('+e2e-')) && jids.includes('reed@example.net'); }})()"),
         ('one account: no account selector, no row of avatars', f"(() => {{ const s = {sheet('aim-chat-picker')}; const sel = s.querySelector('aim-account-select'); return !s.querySelector('.picker-accounts, .picker-account') && !!sel && !sel.shadowRoot.querySelector('button'); }})()"),
-        ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
-        ('Select chats waits, disabled, along the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action'); const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && b.getBoundingClientRect().width > c.width - 60; }})()"),
+        # The design's dialog (round notes dialogs-1214): 480 by 600, the window allowing.
+        ('the card is 480 wide and 600 high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 480 && Math.abs(c.height - Math.min(600, innerHeight - 48)) < 2; }})()"),
+        ('Select chats waits, disabled, at the bottom bar\'s end after Cancel', f"(() => {{ const s = {sheet('aim-chat-picker')}; const b = s.querySelector('.picker-action'); const x = s.querySelector('.foot .cancel').getBoundingClientRect(); const c = s.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const r = b.getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && x.right <= r.left && c.right - r.right <= 17 && c.bottom - r.bottom <= 13; }})()"),
         f"{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')[1].click()",
         f"{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')[2].click()",
         ('two ticked, and the button counts them', f"(() => {{ const s = {sheet('aim-chat-picker')}; return s.querySelectorAll('.picker-row[aria-pressed=true]').length === 2 && s.querySelector('.picker-action').textContent.trim() === 'Send to 2 chats' && !s.querySelector('.picker-action').disabled; }})()"),
@@ -3226,7 +3230,7 @@ SCREENS = [
         f"{sheet('aim-muc-details')}.querySelector('.find-toggle').click()",
         "",
         ('the slim field to find someone at the top', f"!!{sheet('aim-muc-details')}.querySelector('.filter #occupant-filter') && {sheet('aim-muc-details')}.querySelector('#occupant-filter').getBoundingClientRect().height <= 32"),
-        ('compact rows (the user, 2026-10-20: too much empty space), an absent row as high as one here (the user, 2026-12-03: consistent)', f"[...{sheet('aim-muc-details')}.querySelectorAll('.occupant')].every((o) => o.getBoundingClientRect().height <= 52)"),
+        ('the design\'s 56 px rows (dialogs-1214), an absent row as high as one here (the user, 2026-12-03: consistent)', f"(() => {{ const h = [...{sheet('aim-muc-details')}.querySelectorAll('.occupant')].map((o) => Math.round(o.getBoundingClientRect().height)); return h.length > 0 && h.every((x) => x === 56); }})()"),
         ('the same picture size and the names on one edge, here or away', f"(() => {{ const r = {sheet('aim-muc-details')}; const a = [...r.querySelectorAll('.occupant aim-avatar')].map((x) => x.getBoundingClientRect()); const n = [...r.querySelectorAll('.occupant .nickline')].map((x) => Math.round(x.getBoundingClientRect().left)); return a.length > 6 && a.every((x) => x.width === a[0].width && x.left === a[0].left) && n.every((x) => x === n[0]); }})()"),
         ('under each name here the status line, never the address (the user, 2026-12-03): their words, else Online, Away, Extended away or Busy', f"(() => {{ const r = {sheet('aim-muc-details')}; const l = (n) => [...r.querySelectorAll(`.occupant[data-nick=${{n}}] .l2`)].map((x) => x.textContent).join('|'); return l('pavel') === 'Reviewing the storage crate' && l('mira') === 'At the pond' && l('Kalev') === 'Busy' && l('reed') === 'lurking' && l('bot') === 'Online' && ![...r.querySelectorAll('.occupant .l2')].some((x) => x.textContent.includes('@')) && r.querySelector('.occupant[data-nick=mira] .open').title === 'mira@example.org'; }})()"),
         ('each picture carries its presence dot', f"[...{sheet('aim-muc-details')}.querySelectorAll('.dot')].every((d) => d.getBoundingClientRect().width === 12)"),
@@ -4552,7 +4556,7 @@ SCREENS = [
         ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.another.im') && !!r.querySelector('[data-icon=telegram]'); }})()"),
         ('Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '+372 5550 0001'; i.dispatchEvent(new Event('input')); }})()",
-        ('a number resolves by telephone, with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution'); return !!r && r.dataset.kind === 'sip' && r.textContent.includes('by telephone') && !!s.querySelector('.picker-list li:first-child #new-chat-add'); }})()"),
+        ('a number resolves by telephone, with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution'); return !!r && r.dataset.kind === 'sip' && r.textContent.includes('by telephone') && !!s.querySelector('.picker-list li:has(.picker-address) #new-chat-add') && s.querySelector('.picker-list .picker-row') === s.querySelector('.picker-address'); }})()"),
     ]),
     ('command', 1100, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
@@ -4768,7 +4772,7 @@ SCREENS = [
         ('unreadable-info', [OPEN_PAVEL, "anotherim.store.ui.open('unreadable-info', { acc: 'ann@another.im', chat: 'pavel@another.im', count: 2, crypto: 2 })"], None, None, True),
         ('invite', ["anotherim.store.ui.open('invite', { acc: 'ann@another.im' })"], '380px', None, True),
         ('backup', ["anotherim.store.ui.open('backup', {})"], None, None, True),
-        ('new-chat', ["anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })"], '560px', '80%', True),
+        ('new-chat', ["anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })"], '480px', '600px', True),
         ('mute-chat', ["anotherim.store.ui.open('mute-chat', { acc: 'ann@another.im', jid: 'pavel@another.im', name: 'Pavel' })"], '420px', None, True),
         ('blocked-contacts', ["anotherim.store.ui.open('blocked-contacts', { acc: 'ann@another.im' })"], '480px', None, True),
         ('delivery', ["anotherim.store.ui.open('delivery', {})"], '560px', None, True),
@@ -6795,7 +6799,7 @@ def account_screens(theme):
             ('no entry shows a key hint', f"![...{DRAWER}.querySelectorAll('.items li')].some((l) => /Ctrl\\+|⌘/.test(l.textContent))"),
             # Night mode, Telegram's: a moon and a switch on the right, for
             # this window alone, kept on this device; the drawer stays.
-            ('Night mode last: the moon, a switch at the row\'s end, on as the theme is Night', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row.night'); const sw = b.querySelector('.switch').getBoundingClientRect(); const r = b.getBoundingClientRect(); return !!b.querySelector('svg[data-icon=moon]') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === String(document.documentElement.dataset.theme === 'night') && r.right - sw.right < 24 && sw.width === 40; }})()"),
+            ('Night mode last: the moon, a switch at the row\'s end, on as the theme is Night', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row.night'); const sw = b.querySelector('.switch').getBoundingClientRect(); const r = b.getBoundingClientRect(); return !!b.querySelector('svg[data-icon=moon]') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === String(document.documentElement.dataset.theme === 'night') && r.right - sw.right < 24 && sw.width === 36; }})()"),
             f"window.__was = document.documentElement.dataset.theme; {DRAWER}.querySelector('.items button.row.night').click()",
             "",
             ('a tap turns this window to the other theme, kept for this window on this device; the drawer stays open', f"(() => {{ const now = document.documentElement.dataset.theme; const kept = JSON.parse(localStorage.getItem('anotherim.theme.windows') || '{{}}'); return now !== window.__was && kept.main === now && !!{OVERLAYS}.querySelector('aim-drawer') && {DRAWER}.querySelector('.items button.row.night').getAttribute('aria-checked') === String(now === 'night'); }})()"),
@@ -10117,7 +10121,7 @@ SCREENS += contact_info_screens('night') + contact_info_screens('day')
 # information and on a contact's page under the tiles, shown while the chat
 # is encrypted with OMEMO; on is `modern`, off `auto`. Desktop and phone,
 # Night and Day.
-MODERN_ROOM = f"{sheet('aim-muc-details')}.querySelector('.card.encryption .switch.modern-only')"
+MODERN_ROOM = f"{sheet('aim-muc-details')}.querySelector('.encryption .switch.modern-only')"
 MODERN_CI = f"{CI}.querySelector('.modern-only-card .switch.modern-only')"
 
 
@@ -10128,7 +10132,7 @@ def modern_only_screens(theme):
         out.append((f'{name}room modern-only switch{sfx}', w, 760, [
             "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
             ('the switch under Encryption information, off, with its words', f"(() => {{ const s = {MODERN_ROOM}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Members on older apps') && r.getBoundingClientRect().top >= {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info').getBoundingClientRect().bottom - 1; }})()"),
-            ('the switch inside the card, nothing sideways', f"(() => {{ const c = {sheet('aim-muc-details')}.querySelector('.card.encryption').getBoundingClientRect(); const q = {MODERN_ROOM}.getBoundingClientRect(); const b = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return q.width === 40 && q.right <= c.right && q.left >= c.left && b.scrollWidth <= b.clientWidth + 1; }})()"),
+            ('the switch inside its section, nothing sideways', f"(() => {{ const c = {sheet('aim-muc-details')}.querySelector('.encryption').getBoundingClientRect(); const q = {MODERN_ROOM}.getBoundingClientRect(); const b = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return q.width === 36 && q.right <= c.right && q.left >= c.left && b.scrollWidth <= b.clientWidth + 1; }})()"),
             f"{MODERN_ROOM}.click()",
             ('on, and the room is modern', f"{MODERN_ROOM}.getAttribute('aria-checked') === 'true' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'tacky@conference.another.im') === 'modern'"),
             f"{MODERN_ROOM}.click()",
@@ -10137,7 +10141,7 @@ def modern_only_screens(theme):
         out.append((f'{name}contact modern-only switch{sfx}', w, 800, [
             "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
             ('the switch on its own card between the tiles and the info, off, with its words', f"(() => {{ const s = {MODERN_CI}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Older apps of theirs') && (() => {{ const c = s.closest('.card').getBoundingClientRect(); return c.top >= {CI}.querySelector('.tiles').getBoundingClientRect().bottom - 1 && c.bottom <= {CI}.querySelector('.card.info').getBoundingClientRect().top + 1; }})(); }})()"),
-            ('the switch inside the card', f"(() => {{ const c = {MODERN_CI}.closest('.card').getBoundingClientRect(); const q = {MODERN_CI}.getBoundingClientRect(); return q.width === 40 && q.right <= c.right && q.left >= c.left; }})()"),
+            ('the switch inside the card', f"(() => {{ const c = {MODERN_CI}.closest('.card').getBoundingClientRect(); const q = {MODERN_CI}.getBoundingClientRect(); return q.width === 36 && q.right <= c.right && q.left >= c.left; }})()"),
             f"{MODERN_CI}.click()",
             ('on, and the chat is modern', f"{MODERN_CI}.getAttribute('aria-checked') === 'true' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'pavel@another.im') === 'modern'"),
             f"{MODERN_CI}.click()",
@@ -15822,6 +15826,59 @@ SCREENS += [
         ('Join room opens the room and the notice goes', f"anotherim.store.state.openChat?.startsWith('lovesyou@mux.another.im') && !{LIST}.querySelector('aim-blocked-strangers-card').shadowRoot.querySelector('.row')"),
     ], '', None, theme)
     for theme, sfx, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))
+]
+
+# The UI primitives (docs/ui-primitives.md): every dialog and right-hand
+# panel built on them, in Night and Day, on a desk and on a phone -- the
+# pictures the owner compares with the design (round notes dialogs-1214).
+# Each checks that what it opened is up and that nothing scrolls sideways.
+PRIM_TYPE = "((root, sel, v) => { const i = root.querySelector(sel); i.value = v; i.dispatchEvent(new Event('input')); })"
+PRIM_SIDEWAYS = "(() => { const all = (r, out = []) => { r.querySelectorAll('aim-sheet').forEach((e) => out.push(e)); r.querySelectorAll('*').forEach((e) => e.shadowRoot && all(e.shadowRoot, out)); return out; }; return all(document).every((s) => { const b = s.shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }) && document.documentElement.scrollWidth <= innerWidth; })()"
+PRIM_COLUMN = [
+    "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+    '',
+    "(() => { const d = anotherim.store.feature('details'); if (d.shown) d.close(); })()",
+    '',
+]
+PRIM_SCENES = {
+    'new chat': [("anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })"), '',
+                 ('the picker is up', f"!!{sheet('aim-chat-picker')}.querySelector('.picker-row')")],
+    'new chat typed': ["anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })", '',
+                       f"{PRIM_TYPE}({sheet('aim-chat-picker')}, '#new-chat-jid', 'zoe@example.com')", '', '',
+                       ('the address row leads', f"!!{sheet('aim-chat-picker')}.querySelector('.picker-address')")],
+    'new chat picked': ["anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })", '',
+                        f"{sheet('aim-chat-picker')}.querySelector('.picker-row').click()", '',
+                        ('a row is picked', f"!!{sheet('aim-chat-picker')}.querySelector('.picker-row[aria-pressed=true]')")],
+    'forward': [OPEN_PAVEL, "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })", '',
+                f"{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')[1].click()", '',
+                ('the picker is up', f"!!{sheet('aim-chat-picker')}.querySelector('.picker-row[aria-pressed=true]')")],
+    'invite': ["anotherim.store.ui.open('muc-invite', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', name: 'tacky' })", '',
+               ('the picker is up', f"!!{sheet('aim-chat-picker')}.querySelector('.picker-row')")],
+    'share contact': [OPEN_PAVEL, "anotherim.store.ui.open('share-contact', { acc: 'ann@another.im', jid: 'pavel@another.im' })", '',
+                      ('the sheet is up', f"!!{OVERLAYS}.querySelector('aim-share-contact')")],
+    'secret start': [OPEN_PAVEL, "anotherim.store.ui.open('secret-start', { acc: 'ann@another.im', jid: 'pavel@another.im', devices: ['phone', 'laptop'] })", '',
+                     ('the device picker is up', f"!!{OVERLAYS}.querySelector('aim-secret-start')")],
+    'confirm': ["anotherim.store.ui.confirm({ title: 'Remove account', text: 'Remove ann@another.im from this device? Its chats stay on the server.', confirm: 'Remove', danger: true })", '',
+                ('the confirm is up', f"!!{OVERLAYS}.querySelector('.dialog')")],
+    'webapp consent': [*WA_SETUP, f"{WA_BTN}.click()", '',
+                       ('the consent is up', f"!!{OVERLAYS}.querySelector('.dialog')")],
+    'contact info': [OPEN_PAVEL, *PRIM_COLUMN, "anotherim.store.feature('details').open('ann@another.im', 'pavel@another.im', false)", '', '',
+                     ('the page is up', f"!!{SHELL}.querySelector('aim-chat-view > aside.details') || !!{OVERLAYS}.querySelector('aim-contact-info')")],
+    'room details': ["anotherim.store.openChat('tacky@conference.another.im')", *PRIM_COLUMN, "anotherim.store.feature('details').open('ann@another.im', 'tacky@conference.another.im', true)", '', '',
+                     ('the page is up', f"!!{SHELL}.querySelector('aim-chat-view > aside.details') || !!{OVERLAYS}.querySelector('aim-muc-details')")],
+    'members': ["anotherim.store.openChat('tacky@conference.another.im')", *PRIM_COLUMN, "anotherim.store.feature('details').togglePeople('ann@another.im', 'tacky@conference.another.im')", '', '',
+                ('the people are up', f"!!{SHELL}.querySelector('aim-chat-view > aside.details') || !!{OVERLAYS}.querySelector('aim-muc-details')")],
+    'thread': ["anotherim.store.settings.set('use_threads', '1')", "anotherim.store.openChat('tacky@conference.another.im')", *PRIM_COLUMN,
+               "anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))", '', '',
+               ('the thread is up', f"!!{CHAT}.querySelector('aim-thread-pane') || !!{OVERLAYS}.querySelector('aim-thread-pane')")],
+    'webapp pane': [WA_CONSENT, *WA_SETUP, f"{WA_BTN}.click()", '', '',
+                    ('the app is up', f"!!{XDC_SHEET}")],
+}
+SCREENS += [
+    (f'prim {what} {theme} {form}', w, h, [*steps, ('nothing scrolls sideways', PRIM_SIDEWAYS)], '&frame', None, theme)
+    for what, steps in PRIM_SCENES.items()
+    for theme in ('night', 'day')
+    for form, w, h in (('desk', 1440 if what in ('contact info', 'room details', 'members', 'thread', 'webapp pane') else 1100, 800), ('phone', 390, 800))
 ]
 
 try:

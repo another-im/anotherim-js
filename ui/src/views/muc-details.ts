@@ -29,7 +29,7 @@ import { blocking } from '../state/blocking.js';
 import { hereCount } from '../state/room-headcount.js';
 import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
-import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
+import { MUC_DETAILS_META, MUC_PEOPLE_META, details } from '../state/details.js';
 import { occupantDotSource, occupantShow, onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { networkBadges } from '../state/network-badge.js';
@@ -53,7 +53,7 @@ import './sheets/room-settings.js';
 import { openRoomEncryptionInfo } from './encryption-info.js';
 import { modernOnlyRow } from './modern-only.js';
 import { roomPicture } from '../state/room-picture.js';
-import { switchStyles } from './settings-rows.js';
+import { sec, ui } from './primitives.js';
 import { followEntries } from './room-follow-actions.js';
 import { readEyes } from '../state/read-eyes.js';
 import { hatPills, hatStyles } from './hats.js';
@@ -85,14 +85,6 @@ export const OFFLINE_OPEN_UP_TO = 10;
 export const HATS_IN_MENU = 10;
 
 /** The glyph before a section's heading. */
-const SECTION_ICON: Record<MemberSection, IconName> = {
-    moderator: 'shield',
-    participant: 'person',
-    visitor: 'eye',
-    other: 'person',
-    offline: 'cloudOff',
-    ignored: 'eyeOff',
-};
 
 /**
  * The mark after a nick, as Fluux draws it: the owner's crown, an admin's or
@@ -233,22 +225,13 @@ export class AimMucDetails extends LitElement {
         searchFieldStyles,
         occupantStyles,
         presenceDotStyles,
-        switchStyles,
         hatStyles,
+        ui,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
                 display: contents;
                 --sheet-width: 520px;
-            }
-
-            /* The chat's media, a card of rows of its own (media-browser.ts). */
-            .media-card {
-                margin-bottom: 14px;
-                border-radius: var(--radius-card);
-                background: var(--background);
-                border: var(--hairline-width) solid var(--hairline);
-                overflow: hidden;
             }
 
             /* Beside the chat, this element is the column the sheet fills. */
@@ -260,36 +243,26 @@ export class AimMucDetails extends LitElement {
                 min-width: 0;
             }
 
-            .head-button {
-                display: grid;
-                place-items: center;
-                width: 32px;
-                height: 32px;
-                border-radius: 50%;
-                color: var(--text-dim);
+            /* The pages draw their own insets (the primitives' 16px). */
+            aim-sheet {
+                --pad: 0;
             }
 
-            .head-button:hover {
-                background: var(--menu-hover);
-                color: var(--text-primary);
-            }
-
-            /* The members' search button while its field is out. */
-            .head-button.find-toggle.on {
+            .tool.find-toggle.on {
                 color: var(--accent);
             }
 
-            /* The members' find field: slim, under the title, a search
-               glass inside it rather than a row of its own. */
+            /* The members' find field, under the title. */
             .filter {
-                margin: 8px 12px 4px;
+                margin: 0 var(--row-inset) 8px;
             }
 
             .filter input {
-                height: 30px;
+                height: 32px;
                 padding: 0 8px 0 30px;
-                font-size: var(--font-size-small);
+                border: 0;
                 border-radius: var(--radius-control);
+                background: var(--field);
             }
 
             .filter .count {
@@ -304,46 +277,66 @@ export class AimMucDetails extends LitElement {
                 padding-bottom: 8px;
             }
 
-            /* The members page's bar: Invite… on its left, a quiet text
-               button as the Contacts window's ways in are. */
+            /* The members page's bar: Invite… in the accent, at its start. */
             .action.invite {
                 display: inline-flex;
                 align-items: center;
-                gap: 6px;
+                gap: 10px;
                 margin-right: auto;
+                padding: 0 12px;
+                color: var(--accent);
             }
 
-            .room {
+            .page {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 4px;
+                padding: 16px 0 12px;
+            }
+
+            /* The room's head: its picture, name and chips, centred. */
+            .room-card {
                 display: flex;
-                gap: 14px;
-                align-items: flex-start;
-                --size: 60px;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                min-width: 0;
+                padding: 0 var(--row-inset) 12px;
+                text-align: center;
+                --size: 88px;
             }
 
-            /* The owner's picture: tap it, or the chip half past its lower edge. */
+            .room-name {
+                margin: 6px 0 0;
+                max-width: 100%;
+                font-size: 18px;
+                font-weight: 600;
+                overflow-wrap: anywhere;
+            }
+
+            .room-card .chips {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 6px;
+            }
+
+            /* The owner's picture: tap it, or the chip on its lower edge. */
             .picture {
                 position: relative;
-                flex: none;
-                width: 60px;
-                height: 72px;
+                width: 88px;
+                height: 88px;
             }
 
             .picture .tap {
                 display: block;
-                width: 60px;
-                height: 60px;
-                padding: 0;
-                border: 0;
-                background: none;
+                width: 88px;
+                height: 88px;
                 border-radius: 50%;
             }
 
             .picture .tap:disabled {
                 cursor: default;
-            }
-
-            .picture aim-avatar {
-                transition: opacity 140ms;
             }
 
             .picture.busy aim-avatar {
@@ -352,34 +345,23 @@ export class AimMucDetails extends LitElement {
 
             .picture .chip-bar {
                 position: absolute;
-                left: 50%;
-                top: 46px;
-                transform: translateX(-50%);
+                right: -12px;
+                bottom: -4px;
                 display: flex;
                 gap: 2px;
                 padding: 2px;
                 border-radius: var(--radius-card);
                 background: var(--surface);
                 border: var(--hairline-width) solid var(--hairline);
-                box-shadow: var(--shadow-raised);
             }
 
             .picture .chip-bar button {
-                display: grid;
-                place-items: center;
-                width: 24px;
-                height: 24px;
-                border-radius: 50%;
-                color: var(--text-dim);
-            }
-
-            .picture .chip-bar button:hover {
-                background: var(--menu-hover);
-                color: var(--text-primary);
+                width: 26px;
+                height: 26px;
             }
 
             .picture-status {
-                margin: 8px 0 0;
+                margin: 4px 0 0;
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
             }
@@ -388,64 +370,9 @@ export class AimMucDetails extends LitElement {
                 color: var(--negative);
             }
 
-            /* The card's one column no wider than the card: else it takes
-               the room line's min-content (the whole address) at phone width. */
-            .room-card {
-                grid-template-columns: minmax(0, 1fr);
-            }
-
-            /* The words beside the picture take what is left and no more:
-               a long address ellipsises, its copy button stays in the card. */
-            .room .two {
-                flex: 1 1 auto;
-                min-width: 0;
-            }
-
-            .jidline .head-button {
-                flex: 0 0 auto;
-            }
-
-            .room .two .l1 {
-                font-size: var(--font-size-large);
-                font-weight: 700;
-                white-space: normal;
-            }
-
-            .jidline {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                min-width: 0;
-            }
-
-            .jidline span {
-                flex: 1;
-                min-width: 0;
-                display: block;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .chips {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 6px;
-                margin-top: 4px;
-            }
-
-            .chip--count {
-                color: var(--accent-deep);
-            }
-
-            .chip--warn {
-                color: var(--warning);
-            }
-
-            .chip--owner {
-                color: var(--accent-deep);
+            .jid,
+            .subject {
+                overflow-wrap: anywhere;
             }
 
             .subject {
@@ -453,78 +380,59 @@ export class AimMucDetails extends LitElement {
                 white-space: pre-wrap;
             }
 
-            /* The card's one column no wider than the card, as the room
-               card's: else it takes the row's min-content -- the whole nick
-               and both chips -- and the row runs out of the pane. */
-            .you-card {
-                grid-template-columns: minmax(0, 1fr);
+            .no-subject {
+                color: var(--text-dim);
             }
 
+            /* You in the room: the nick, cut short, and the chips, never squeezed. */
             .me {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                min-width: 0;
-                --size: 34px;
-            }
-
-            .me aim-avatar {
-                flex: 0 0 auto;
-            }
-
-            /* The nick and the chips: on one line while they fit; a nick too
-               long for the line ellipsises, and the chips, never squeezed,
-               go to the line under it. */
-            .me .who {
-                flex: 1 1 auto;
-                min-width: 0;
                 display: flex;
                 flex-wrap: wrap;
                 align-items: center;
                 gap: 4px 8px;
+                min-width: 0;
             }
 
             .me .my-nick {
                 flex: 0 1 auto;
                 min-width: 0;
                 max-width: 100%;
-                display: block;
+                font-weight: 400;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
 
-            .me .chip {
-                flex: 0 0 auto;
-            }
-
-            /* A section's heading: its mark, the words in small capitals,
-               the count in the accent; a hairline between sections. */
-            .group {
+            .voice-ask {
                 display: flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 6px;
-                padding: 12px 16px 4px;
-                color: var(--text-dim);
-                font-size: 11px;
-                font-weight: 700;
-                letter-spacing: 0.06em;
-                text-transform: uppercase;
+                justify-content: space-between;
+                gap: 6px 12px;
+                margin-top: 6px;
             }
 
-            .section + .section {
-                border-top: var(--hairline-width) solid var(--hairline);
-                margin-top: 4px;
+            .voice-ask .caption {
+                margin: 0;
             }
 
-            .group .n {
-                color: var(--accent);
+            .chip--warn {
+                color: var(--warning);
             }
 
-            /* Someone this account blocks: there, and out of the way; someone
-               who belongs to the room and is not in it: dimmed, as Fluux has
-               them. The face fades; the words take the dim colour instead,
-               which keeps 4.5:1 on the pane in Day and Night (RV18 M5). */
+            /* A section's heading; the Offline one opens and closes it. */
+            button.group {
+                width: 100%;
+                justify-content: space-between;
+                text-align: start;
+            }
+
+            button.group:hover {
+                background: var(--menu-hover);
+            }
+
+            /* Someone this account blocks, someone who belongs and is not
+               in: dimmed, the words in the dim colour (4.5:1, RV18 M5). */
             .occupant.ignored .pic,
             .occupant.absent .pic {
                 opacity: 0.5;
@@ -535,23 +443,6 @@ export class AimMucDetails extends LitElement {
             .occupant.ignored .nickline strong,
             .occupant.absent .nickline strong {
                 color: var(--text-dim);
-            }
-
-            /* The Offline heading opens and closes its section. */
-            button.group {
-                width: 100%;
-                border: 0;
-                background: none;
-                font: inherit;
-                font-size: 11px;
-                font-weight: 700;
-                cursor: pointer;
-                text-align: start;
-                min-height: 32px;
-            }
-
-            button.group:hover {
-                background: var(--menu-hover);
             }
 
             .rank {
@@ -568,131 +459,28 @@ export class AimMucDetails extends LitElement {
                 color: var(--accent);
             }
 
-            /* The list runs to the pane's edges; the sheet's own padding is
-               the room pages', not this one's. */
-            aim-sheet.members-sheet {
-                --pad: 0;
+            .caption.empty {
+                padding: 12px var(--row-inset);
             }
 
-            .empty {
-                padding: 12px 16px;
-            }
-
-            /* The bookmark's autojoin flag, as a switch row under the subject. */
-            /* A refused join's line sits in the card, not on a rule of its own. */
+            /* A refused join's line, in the head. */
             aim-room-gate.join-failed {
                 border-top: none;
-                padding: 4px 0 8px;
+                padding: 4px var(--row-inset) 8px;
                 color: var(--warning, var(--text-dim));
             }
-            .autojoin {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                margin-top: 10px;
-                cursor: pointer;
-            }
 
-            .autojoin .two {
-                flex: 1;
-                min-width: 0;
-            }
-
-            .autojoin .l1 {
-                display: block;
-                font-weight: 600;
-            }
-
-            .autojoin input {
-                flex: none;
-                width: 18px;
-                height: 18px;
-                margin: 0;
-                accent-color: var(--accent);
-                cursor: pointer;
-            }
-
-            .autojoin .caption {
-                margin: 0;
-            }
-
-            /* A visitor's line and Ask to speak beside it, the button under it when they do not fit. */
-            .voice-ask {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                justify-content: space-between;
-                gap: 6px 12px;
-            }
-
-            .voice-ask .caption {
-                margin: 0;
-            }
-
-            /* The Encryption information row: padlock, title and state, chevron (contact info's). */
-            .row-button {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                width: 100%;
-                padding: 4px 0;
-                text-align: left;
-                border-radius: var(--radius-control);
-            }
-
-            .row-button .lock {
-                display: grid;
-                place-items: center;
+            /* The padlock of Encryption information: green on, amber off. */
+            .encryption-info .ic {
                 color: var(--positive);
             }
 
-            .row-button .glyph {
-                display: grid;
-                place-items: center;
-                color: var(--text-dim);
-            }
-
-            .row-button.off .lock {
+            .encryption-info.off .ic {
                 color: var(--warning);
             }
 
-            .row-button .text {
-                flex: 1;
-                min-width: 0;
-                display: grid;
-                gap: 1px;
-            }
-
-            .row-button .encryption-state {
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
-            .row-button > svg {
-                color: var(--text-dim);
-            }
-
-            /* "Only devices with modern encryption" under the Encryption information row: its words, then the switch. */
-            .encryption .row.toggle {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                padding: 10px 0 4px;
-                margin-top: 6px;
-                border-top: var(--hairline-width) solid var(--hairline);
-            }
-
-            .encryption .row.toggle .text {
-                flex: 1 1 auto;
-                min-width: 0;
-                display: grid;
-                gap: 2px;
-            }
-
-            .encryption .row.toggle .sub {
-                font-size: var(--font-size-small);
-                line-height: 1.35;
-                color: var(--text-dim);
+            .t2.wrap {
+                white-space: normal;
             }
         `,
     ];
@@ -803,12 +591,18 @@ export class AimMucDetails extends LitElement {
         const r = this.room;
         if (this.people) return this.#peoplePage(muc, r);
         return html`<aim-sheet data-sheet="room-details" heading=${t('Room details')} ?inline=${this.inline}>
-            <button slot="header" class="head-button room-menu" title=${t('Room actions')} @click=${this.#roomMenu}>
-                ${icon('moreHoriz')}<span class="sr-only">${t('Room actions')}</span>
+            <button slot="header" class="tool room-menu" title=${t('Room actions')} @click=${this.#roomMenu}>
+                ${icon('moreHoriz', 18)}<span class="sr-only">${t('Room actions')}</span>
             </button>
-            ${this.#roomCard(muc, r)} ${muxRoomCard(this.store, this.acc, this.#row())} ${this.#youCard(muc, r)}
-            <section class="card encryption">${this.#encryptionRow()} ${this.#modernOnly()}</section>
-            ${this.#settingsRow(muc)}
+            <div class="page">
+                ${this.#roomCard(muc, r)} ${muxRoomCard(this.store, this.acc, this.#row())}
+                <hr class="hr" />
+                ${sec(t('Room'))} ${this.#autojoinRow()} ${this.#eyesRow()}
+                <div class="encryption">${this.#encryptionRow()} ${this.#modernOnly()}</div>
+                ${this.#settingsRow(muc)}
+                <hr class="hr" />
+                <aim-media-rows class="media-card" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${this.#title(muc)}></aim-media-rows>
+            </div>
         </aim-sheet>`;
     }
 
@@ -826,7 +620,7 @@ export class AimMucDetails extends LitElement {
             <button
                 slot="header"
                 type="button"
-                class="head-button find-toggle ${this.searching ? 'on' : ''}"
+                class="tool find-toggle ${this.searching ? 'on' : ''}"
                 title=${t('Find someone')}
                 aria-label=${t('Find someone')}
                 aria-expanded=${this.searching ? 'true' : 'false'}
@@ -892,32 +686,48 @@ export class AimMucDetails extends LitElement {
     #roomCard(muc: MucRoom, r: RoomState) {
         const title = this.#title(muc);
         const n = this.#here(muc, r);
-        return html`<section class="card room-card">
-            <div class="room">
-                ${this.#picture(muc, title)}
-                <div class="two">
-                    <span class="l1 room-name">${title}</span>
-                    <div class="jidline">
-                        <span>${muc.room}</span>
-                        <button class="head-button copy" title=${t('Copy room address')} aria-label=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
-                            ${icon('contentCopy', 15)}
-                        </button>
-                    </div>
-                    <div class="chips">
-                        ${n !== null ? html`<span class="chip chip--count">${tn('{n} here', '{n} here', n)}</span>` : nothing}
-                        ${r.joined ? nothing : html`<span class="chip chip--warn not-joined">${t('Not joined')}</span>`}
-                    </div>
+        return html`<div class="room-card">
+                <div class="room">${this.#picture(muc, title)}</div>
+                <h3 class="room-name">${title}</h3>
+                <div class="chips">
+                    ${n !== null ? html`<span class="chip acc chip--count">${tn('{n} here', '{n} here', n)}</span>` : nothing}
+                    ${r.joined ? nothing : html`<span class="chip chip--warn not-joined">${t('Not joined')}</span>`}
                 </div>
+                ${this.#pictureStatus(muc)}
             </div>
-            <div class="rule"></div>
-            ${r.subject
-                ? html`<p class="subject">${r.subject}</p>`
-                : html`<p class="caption no-subject">
-                      ${r.joined ? t('No topic set') : t('Nothing is known about this room until you are in it.')}
-                  </p>`}
-            ${this.#pictureStatus(muc)} ${this.#joinFailed()} ${this.#autojoinRow()} ${this.#eyesRow()}
-        </section>
-        <aim-media-rows class="media-card" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-rows>`;
+            ${this.#tiles(muc)}
+            <hr class="hr" />
+            <div class="field address">
+                <span class="tx"><span class="lb">${t('Address')}</span><span class="jid">${muc.room}</span></span>
+                <button class="tool copy" title=${t('Copy room address')} aria-label=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
+                    ${icon('contentCopy', 18)}
+                </button>
+            </div>
+            <div class="field">
+                <span class="tx"
+                    ><span class="lb">${t('Subject')}</span>${r.subject
+                        ? html`<p class="subject">${r.subject}</p>`
+                        : html`<span class="no-subject">${r.joined ? t('No topic set') : t('Nothing is known about this room until you are in it.')}</span>`}</span
+                >
+            </div>
+            ${this.#joinFailed()} ${this.#youCard(muc, r)}`;
+    }
+
+    /** The room's people: the column's other page beside the chat, else their sheet over this one. */
+    #showPeople() {
+        if (this.inline) details(this.store).togglePeople(this.acc, this.jid);
+        else this.store.ui.open('muc-people', { acc: this.acc, jid: this.jid });
+    }
+
+    /** The head's buttons: the people, an invitation, the mute, the room menu. */
+    #tiles(muc: MucRoom) {
+        const tile = (cls: string, glyph: IconName, word: string, run: (e: MouseEvent) => void) =>
+            html`<button type="button" class="tile ${cls}" @click=${run}>${icon(glyph, 20)}<span class="word">${word}</span></button>`;
+        return html`<div class="tiles">
+            ${tile('people', 'group', t('Members'), () => this.#showPeople())} ${tile('invite', 'personAdd', t('Invite'), () => this.#openInvite())}
+            ${tile('mute', 'notificationsOff', t('Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }))}
+            ${tile('more', 'moreHoriz', t('More'), this.#roomMenu)}
+        </div>`;
     }
 
     /**
@@ -994,22 +804,20 @@ export class AimMucDetails extends LitElement {
         const row = this.#row();
         const on = row?.autojoin ?? false;
         const actions = chatActions(this.store);
-        return html`<label class="autojoin">
+        return html`<label class="row autojoin can">
+            <span class="tx">
+                <span class="t1">${t('Join automatically')}</span>
+                <span class="t2 wrap">
+                    ${on ? t('Joined whenever this account connects. Off leaves the room.') : t('Not joined on connect. On bookmarks the room and joins it now.')}
+                </span>
+            </span>
             <input
                 type="checkbox"
-                class="autojoin-switch"
+                role="switch"
+                class="switch autojoin-switch"
                 .checked=${on}
-                @change=${(e: Event) =>
-                    (e.target as HTMLInputElement).checked ? actions.joinRoom(this.acc, this.jid) : actions.leaveRoom(this.acc, this.jid)}
+                @change=${(e: Event) => ((e.target as HTMLInputElement).checked ? actions.joinRoom(this.acc, this.jid) : actions.leaveRoom(this.acc, this.jid))}
             />
-            <span class="two">
-                <span class="l1">${t('Join automatically')}</span>
-                <p class="caption">
-                    ${on
-                        ? t('Joined whenever this account connects. Off leaves the room.')
-                        : t('Not joined on connect. On bookmarks the room and joins it now.')}
-                </p>
-            </span>
         </label>`;
     }
 
@@ -1020,15 +828,16 @@ export class AimMucDetails extends LitElement {
     #eyesRow() {
         const eyes = readEyes(this.store);
         const room = roomOf(this.jid);
-        return html`<label class="autojoin eyes">
+        return html`<label class="row autojoin eyes can">
+            <span class="tx"><span class="t1">${t('Show who read')}</span></span>
             <input
                 type="checkbox"
-                class="eyes-switch"
+                role="switch"
+                class="switch eyes-switch"
                 data-testid="eyes-switch"
                 .checked=${eyes.shown(this.acc, room)}
                 @change=${(e: Event) => eyes.set(this.acc, room, (e.target as HTMLInputElement).checked)}
             />
-            <span class="two"><span class="l1">${t('Show who read')}</span></span>
         </label>`;
     }
 
@@ -1037,23 +846,22 @@ export class AimMucDetails extends LitElement {
         if (!r.myNick) return nothing;
         const me = muc.me;
         const affiliation = affiliationLabel(me?.affiliation);
-        return html`<section class="card you-card">
-            <h3>${t('You in this room')}</h3>
-            <div class="me">
-                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(r.myNick)} .nick=${r.myNick} .name=${r.myNick}></aim-avatar>
-                <span class="who">
-                    <strong class="my-nick">${r.myNick}</strong>
-                    <span class="chip my-role">${roleLabel(me?.role)}</span>
-                    ${affiliation ? html`<span class="chip chip--owner my-affiliation">${affiliation}</span>` : nothing}
+        return html`<div class="field you-card">
+                <span class="tx">
+                    <span class="lb">${t('You in this room')}</span>
+                    <span class="me">
+                        <strong class="my-nick">${r.myNick}</strong>
+                        <span class="chip my-role">${roleLabel(me?.role)}</span>
+                        ${affiliation ? html`<span class="chip acc chip--owner my-affiliation">${affiliation}</span>` : nothing}
+                    </span>
+                    ${me?.role === 'visitor'
+                        ? html`<div class="voice-ask">
+                              <p class="caption">${t("Visitors can't write here.")}</p>
+                              ${askToSpeakButton(this.store, this.acc, muc.room)}
+                          </div>`
+                        : nothing}
                 </span>
-            </div>
-            ${me?.role === 'visitor'
-                ? html`<div class="voice-ask">
-                      <p class="caption">${t("Visitors can't write here.")}</p>
-                      ${askToSpeakButton(this.store, this.acc, muc.room)}
-                  </div>`
-                : nothing}
-        </section>`;
+            </div>`;
     }
 
     /**
@@ -1068,17 +876,15 @@ export class AimMucDetails extends LitElement {
             if (section === 'offline') {
                 const open = this.offlineOpen ?? (occupants.length <= OFFLINE_OPEN_UP_TO || !!this.filter.trim());
                 return html`<section class="section" data-section=${section} aria-label=${SECTION_LABEL[section]}>
-                    <button type="button" class="group" aria-expanded=${open ? 'true' : 'false'} @click=${() => (this.offlineOpen = !open)}>
-                        ${icon(open ? 'keyboardArrowDown' : 'chevronRight', 13)}<span class="label">${SECTION_LABEL[section]}</span
-                        ><span class="n">${occupants.length}</span>
+                    <button type="button" class="sec group" aria-expanded=${open ? 'true' : 'false'} @click=${() => (this.offlineOpen = !open)}>
+                        <span><span class="label">${SECTION_LABEL[section]}</span> <span class="n">${occupants.length}</span></span>
+                        ${icon(open ? 'keyboardArrowDown' : 'chevronRight', 16)}
                     </button>
                     ${open ? occupants.map((o) => this.#occupant(muc, o)) : nothing}
                 </section>`;
             }
             return html`<section class="section" data-section=${section} aria-label=${SECTION_LABEL[section]}>
-                <div class="group">
-                    ${icon(SECTION_ICON[section], 13)}<span class="label">${SECTION_LABEL[section]}</span><span class="n">${occupants.length}</span>
-                </div>
+                <div class="sec group"><span class="label">${SECTION_LABEL[section]}</span> <span class="n">${occupants.length}</span></div>
                 ${occupants.map((o) => this.#occupant(muc, o, section === 'ignored'))}
             </section>`;
         });
@@ -1296,20 +1102,9 @@ export class AimMucDetails extends LitElement {
         // encrypted on Matrix", or that it is not.
         const mx = matrixChats(this.store).entry(this.acc, this.jid);
         if (mx) {
-            return html`<button
-                type="button"
-                class="row-button encryption-info matrix ${mx.encrypted ? '' : 'off'}"
-                @click=${() => openRoomEncryptionInfo(this.store, this.acc, this.jid)}
-            >
-                <span class="lock">${icon(mx.encrypted ? 'lock' : 'lockOpen', 20)}</span>
-                <span class="text">
-                    <strong>${t('Encryption information')}</strong>
-                    <span class="encryption-state"
-                        >${matrixChats(this.store).atGateway(this.acc, this.jid) ? matrixRoomLine(mx.encrypted) : t('Encrypted with Megolm')}</span
-                    >
-                </span>
-                ${icon('chevronRight', 18)}
-            </button>`;
+            return this.#linkRow('encryption-info matrix', mx.encrypted ? 'lock' : 'lockOpen', !mx.encrypted, t('Encryption information'),
+                matrixChats(this.store).atGateway(this.acc, this.jid) ? matrixRoomLine(mx.encrypted) : t('Encrypted with Megolm'),
+                () => openRoomEncryptionInfo(this.store, this.acc, this.jid));
         }
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         // A gateway's room (omemo-room.ts reads it as off) says so in the padlock's words.
@@ -1323,17 +1118,17 @@ export class AimMucDetails extends LitElement {
                   ? t('Not encrypted')
                   : roomOmemoImpossible(st) || t('Not end-to-end encrypted: this room cannot use OMEMO');
         const off = st.known && !st.enabled;
-        return html`<button
-            type="button"
-            class="row-button encryption-info ${off ? 'off' : ''}"
-            @click=${() => openRoomEncryptionInfo(this.store, this.acc, this.jid)}
-        >
-            <span class="lock">${icon(off ? 'lockOpen' : 'lock', 20)}</span>
-            <span class="text">
-                <strong>${t('Encryption information')}</strong>
-                <span class="encryption-state">${word}</span>
-            </span>
-            ${icon('chevronRight', 18)}
+        return this.#linkRow('encryption-info', off ? 'lockOpen' : 'lock', off, t('Encryption information'), word, () =>
+            openRoomEncryptionInfo(this.store, this.acc, this.jid),
+        );
+    }
+
+    /** A row that opens a page of its own: its glyph, title and state line, the chevron. */
+    #linkRow(cls: string, glyph: IconName, off: boolean, title: string, state: unknown, run: () => void) {
+        return html`<button type="button" class="row row-button ${cls} ${off ? 'off' : ''}" @click=${run}>
+            <span class="ic">${icon(glyph, 20)}</span>
+            <span class="tx"><span class="t1">${title}</span><span class="t2 wrap encryption-state">${state}</span></span>
+            <span class="chev">${icon('chevronRight', 18)}</span>
         </button>`;
     }
 
@@ -1358,16 +1153,7 @@ export class AimMucDetails extends LitElement {
      */
     #settingsRow(muc: MucRoom) {
         if (muc.me?.affiliation !== 'owner') return nothing;
-        return html`<section class="card settings-card">
-            <button type="button" class="row-button room-settings" @click=${() => this.#openSettings()}>
-                <span class="glyph">${icon('settings', 20)}</span>
-                <span class="text">
-                    <strong>${t('Room settings')}</strong>
-                    <span class="encryption-state">${t('Name, who can join, moderation')}</span>
-                </span>
-                ${icon('chevronRight', 18)}
-            </button>
-        </section>`;
+        return this.#linkRow('room-settings', 'settings', false, t('Room settings'), t('Name, who can join, moderation'), () => this.#openSettings());
     }
 
     #openSettings() {

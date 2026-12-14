@@ -1,4 +1,5 @@
 import { css } from 'lit';
+import { chipStyles } from './primitives.js';
 
 /**
  * What the contact and room sheets share: a labelled field, a caption, an
@@ -119,16 +120,7 @@ export const formStyles = css`
         font-size: var(--font-size-large);
     }
 
-    .chip {
-        display: inline-block;
-        padding: 2px 8px;
-        border-radius: var(--radius-control);
-        font-size: var(--font-size-tiny);
-        font-weight: 700;
-        white-space: nowrap;
-        color: var(--text-dim);
-        background: var(--menu-hover);
-    }
+    ${chipStyles}
 
     .rows {
         list-style: none;
@@ -136,12 +128,14 @@ export const formStyles = css`
         padding: 0;
     }
 
+    /* The primitives' list row (primitives.ts .list .row). */
     .rows button.pick {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 12px;
         width: 100%;
-        padding: 8px 6px;
+        min-height: var(--row-height);
+        padding: 8px 10px;
         text-align: left;
         border-radius: var(--radius-control);
     }

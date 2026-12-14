@@ -18,6 +18,7 @@ import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPrev
 import { drafts } from '../state/drafts.js';
 import { isMtproto } from '../state/mtproto.js';
 import { sharedStyles } from './shared-styles.js';
+import { check, ui } from './primitives.js';
 import { listEmpty, listRow, listStyles, searchField } from './list-row.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
@@ -74,8 +75,6 @@ export function addressShaped(text: string): boolean {
 }
 
 /** The `data-sheet` hook of each mode's sheet: the dialog kind it is opened as (registerDialog below). */
-/** The tick at a selectable row's end. */
-const CHECK = html`<span class="picker-check">${icon('check', 14)}</span>`;
 
 const PICKER_SHEET: Record<AimChatPicker['mode'], string> = { forward: 'forward', 'new-chat': 'new-chat', share: 'share-to', invite: 'muc-invite' };
 
@@ -157,38 +156,20 @@ export class AimChatPicker extends LitElement {
     static override styles = [
         sharedStyles,
         listStyles,
+        ui,
         css`
             :host {
                 display: contents;
-                --empty-pad: 18px 14px;
+            }
+
+            .top {
+                padding: 0 var(--gutter) 10px;
             }
 
             .picker-gateway {
-                margin: -4px 4px 0;
+                margin: 8px 0 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-            }
-
-            .picker-search {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                height: 44px;
-                padding: 0 14px;
-                border-radius: var(--radius-control);
-                background: var(--surface);
-                color: var(--text-dim);
-            }
-
-            .picker-search input {
-                flex: 1;
-                min-width: 0;
-                border: 0;
-                padding: 0;
-                background: transparent;
-                color: var(--text-primary);
-                font: inherit;
-                outline: none;
             }
 
             /* The account selector, in the sheet's header after the heading (account-select.ts). */
@@ -197,122 +178,42 @@ export class AimChatPicker extends LitElement {
                 max-width: 55%;
             }
 
-            .picker-list {
-                list-style: none;
-                margin: 12px 0 0;
-                padding: 4px 0;
-                border-radius: var(--radius-control);
-                background: var(--surface);
-            }
-
-            /* Nothing to list: one quiet line on the sheet at the rows' inset, no filled box. */
-            .picker-list:has(> li:only-child > .empty) {
-                background: none;
-                padding: 0;
-            }
-
-            .picker-list:has(> li:only-child > .empty) .empty {
-                padding: 2px 14px;
-                text-align: start;
-                font-size: var(--font-size-small);
-            }
-
-            /* The strips are chat-row-styles.ts' section, on the picker's own inset. */
-            .picker-list .section {
-                padding: 10px 14px 4px;
-            }
-
-            .picker-list .section:first-child {
-                padding-top: 6px;
-            }
-
-            .picker-row {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                width: 100%;
-                padding: 8px 14px;
-                text-align: left;
-                color: var(--text-primary);
-            }
-
-            .picker-row:hover,
-            .picker-row:focus-visible {
-                background: var(--menu-hover);
-            }
-
-            .picker-row:disabled {
-                opacity: 0.5;
-                cursor: default;
-            }
-
-            .picker-row:disabled:hover {
-                background: transparent;
-            }
-
-            /* .who and .name are chat-row-styles.ts'; the line under the name is the picker's own. */
             .sub {
                 display: flex;
-                min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
                 align-items: center;
-                gap: 4px;
+                gap: 6px;
+                min-width: 0;
+                overflow: hidden;
+                white-space: nowrap;
+                text-overflow: ellipsis;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
 
-            .sub .icon {
-                flex: none;
+            .sub.ok {
+                color: var(--positive);
             }
 
             .sub.bad {
                 color: var(--negative);
             }
 
-            .picker-check {
-                display: grid;
-                flex: none;
-                place-items: center;
-                width: 22px;
-                height: 22px;
-                border-radius: 50%;
-                border: 2px solid var(--text-dim);
-                opacity: 0.55;
-                color: var(--text-on-accent);
-            }
-
-            .picker-check svg {
-                display: none;
-            }
-
-            .picker-row[aria-pressed='true'] .picker-check {
-                opacity: 1;
-                background: var(--accent-fill);
-                border-color: var(--accent-fill);
-            }
-
-            .picker-row[aria-pressed='true'] .picker-check svg {
-                display: block;
-            }
-
             .tick {
                 display: flex;
                 align-items: center;
                 gap: 8px;
-                padding: 0 14px 10px 66px;
+                padding: 2px 10px 8px 62px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
 
             .error {
-                margin: 8px 4px 0;
+                margin: 8px var(--gutter);
                 color: var(--negative);
                 font-size: var(--font-size-small);
             }
 
-            /* Invite's line to go with it, over the button along the bottom. */
+            /* Invite's line to go with it, a forward's comment: the width over the buttons. */
             .invite-why {
                 display: flex;
                 width: 100%;
@@ -323,15 +224,11 @@ export class AimChatPicker extends LitElement {
                 min-width: 0;
                 height: 38px;
                 padding: 0 12px;
+                border: 0;
                 border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
                 font: inherit;
-            }
-
-            .picker-action {
-                width: 100%;
-                padding: 12px;
-                border-radius: var(--radius-control);
-                font-size: var(--font-size);
             }
         `,
     ];
@@ -730,7 +627,7 @@ export class AimChatPicker extends LitElement {
         const nets = [...new Set(found.rows.map((r) => r.network ?? ''))];
         return html`${nets.map((net) => {
             const rows = found.rows.filter((r) => (r.network ?? '') === net);
-            return html`<li class="section" data-section="gateway" data-network=${net}>${networkName(net)}</li>
+            return html`<li class="section sec" data-section="gateway" data-network=${net}>${networkName(net)}</li>
                 ${rows.map((r) => this.#row(r))}`;
         })}
         ${found.more > 0
@@ -813,11 +710,12 @@ export class AimChatPicker extends LitElement {
         const address = newChat && addressShaped(this.query);
         const typed = this.#typedAddress();
         const gw = this.#gatewayHits();
+        const single = newChat || sharing;
         return html`<aim-sheet
             data-sheet=${PICKER_SHEET[this.mode]}
             heading=${heading}
             close-first
-            style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
+            style="--sheet-width: 480px; --sheet-height: 600px; --pad: 0"
             @keydown=${this.#onKey}
         >
             <aim-account-select
@@ -827,23 +725,26 @@ export class AimChatPicker extends LitElement {
                 .value=${this.account}
                 @change=${(e: CustomEvent<string>) => this.#selectAccount(e.detail)}
             ></aim-account-select>
-            ${searchField({
-                id: 'new-chat-jid',
-                cls: 'picker-search',
-                type: 'text',
-                iconSize: 20,
-                autofocus: true,
-                value: this.query,
-                placeholder: this.#placeholder(),
-                onInput: this.#typed,
-                onSubmit: this.#submit,
-            })}
-            ${newChat && this.gateway
-                ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
-                : nothing}
-            <ul class="picker-list">
+            <div class="top">
+                ${searchField({
+                    id: 'new-chat-jid',
+                    cls: 'picker-search search',
+                    type: 'text',
+                    iconSize: 18,
+                    autofocus: true,
+                    value: this.query,
+                    placeholder: this.#placeholder(),
+                    onInput: this.#typed,
+                    onSubmit: this.#submit,
+                    after: this.query ? this.#clear() : nothing,
+                })}
+                ${newChat && this.gateway
+                    ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
+                    : nothing}
+            </div>
+            <ul class="picker-list list ${single ? 'one' : ''}">
                 ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
-                ${address ? this.#addressRow() : nothing} ${this.#sections(rows)} ${this.#gatewaySection(gw)}
+                ${address ? html`<li class="section sec" data-section="address">${t('By address')}</li>${this.#addressRow()}` : nothing} ${this.#sections(rows)} ${this.#gatewaySection(gw)}
                 ${!rows.length && !address && !typed && !gw.rows.length
                     ? html`<li>${listEmpty(this.#emptyText())}</li>`
                     : nothing}
@@ -881,11 +782,33 @@ export class AimChatPicker extends LitElement {
                       />
                   </label>`
                 : nothing}
-            <button slot="actions" type="button" class="btn picker-action start" ?disabled=${!action.enabled} @click=${this.#confirm}>
-                ${action.label}
-            </button>
+            <div slot="actions" class="foot">
+                <span class="hint">${single && action.enabled ? (this.chosen?.kind === 'address' ? t('Enter starts the chat') : t('Enter, or click again, to open')) : nothing}</span>
+                <button type="button" class="btn btn--quiet cancel" @click=${this.#cancel}>${t('Cancel')}</button>
+                <button type="button" class="btn picker-action start" ?disabled=${!action.enabled} @click=${this.#confirm}>${action.label}</button>
+            </div>
         </aim-sheet>`;
     }
+
+    /** The cross in the search field: empties it and gives the field the caret back. */
+    #clear() {
+        return html`<button
+            type="button"
+            class="tool clear"
+            title=${t('Clear')}
+            @click=${(e: Event) => {
+                this.#typed('');
+                ((e.currentTarget as HTMLElement).parentElement?.querySelector('input') as HTMLInputElement | null)?.focus();
+            }}
+        >
+            ${icon('close', 14)}<span class="sr-only">${t('Clear')}</span>
+        </button>`;
+    }
+
+    /** Cancel: the sheet's own way out, as its cross. */
+    #cancel = (e: Event) => {
+        e.currentTarget?.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true, detail: { back: false } }));
+    };
 
     #emptyText(): string {
         if (this.query.trim()) return this.mode === 'invite' ? t('Nothing matches. Type their whole address to invite them by it.') : t('Nothing matches.');
@@ -916,21 +839,21 @@ export class AimChatPicker extends LitElement {
         ];
         return strips.map(([id, title]) => {
             const in_ = rows.filter((r) => r.section === id);
-            return in_.length ? html`<li class="section" data-section=${id}>${title}</li>${in_.map((r) => this.#row(r))}` : nothing;
+            return in_.length ? html`<li class="section sec" data-section=${id}>${title}</li>${in_.map((r) => this.#row(r))}` : nothing;
         });
     }
 
     #row(r: Row) {
         return listRow({
-            rowCls: 'picker-row',
+            rowCls: 'row picker-row',
             rowData: { jid: r.jid, acc: r.acc },
             pressed: this.#isPicked(r),
             disabled: r.disabled,
-            avatar: { acc: r.acc, jid: r.jid, name: r.name, room: r.groupchat, mark: r.self ? selfMark(this.store) : '', size: 44, dot: this.#dot(r) },
+            avatar: { acc: r.acc, jid: r.jid, name: r.name, room: r.groupchat, mark: r.self ? selfMark(this.store) : '', size: 40, dot: this.#dot(r) },
             title: r.name,
             sub: r.sub,
             subCls: 'sub',
-            inside: CHECK,
+            inside: check,
             onOpen: () => this.#tap(r),
         });
     }
@@ -947,8 +870,8 @@ export class AimChatPicker extends LitElement {
     /** Invite: someone outside the roster, by an address asked for in a dialog. */
     #byAddressRow() {
         return listRow({
-            rowCls: 'picker-row by-address',
-            avatar: { name: '@', mark: 'personAdd', size: 44 },
+            rowCls: 'row picker-row by-address',
+            avatar: { name: '@', mark: 'personAdd', size: 40 },
             title: t('Invite by address…'),
             sub: t('Someone who is not in your contacts'),
             subCls: 'sub',
@@ -959,14 +882,14 @@ export class AimChatPicker extends LitElement {
     /** Invite: the typed address as a row of its own, ticked into the list on a tap. */
     #inviteAddressRow(a: string) {
         return listRow({
-            rowCls: 'picker-row picker-address',
+            rowCls: 'row picker-row picker-address',
             rowData: { jid: a },
             pressed: false,
-            avatar: { name: a, jid: a, mark: 'personAdd', size: 44 },
+            avatar: { name: a, jid: a, mark: 'personAdd', size: 40 },
             title: t('Invite {address}', { address: a }),
             sub: t('Not in your contacts'),
             subCls: 'sub',
-            inside: CHECK,
+            inside: check,
             onOpen: () => this.#addAddress(a),
         });
     }
@@ -1003,22 +926,22 @@ export class AimChatPicker extends LitElement {
         let verdict: { text: unknown; cls?: string; kind?: string } = { text: address };
         if (r) {
             const glyph = r.kind === 'telegram' || r.kind === 'sip' || r.kind === 'matrix' ? icon(r.kind, 14) : nothing;
-            verdict = { text: html`${glyph}<span>${resolutionText(r)}</span>`, cls: r.ok ? '' : 'bad', kind: r.kind };
+            verdict = { text: html`${glyph}<span>${resolutionText(r)}</span>`, cls: r.ok ? 'ok' : 'bad', kind: r.kind };
         } else if (busy) {
             verdict = { text: t('Looking up…') };
         } else if (error) {
             verdict = { text: error, cls: 'bad' };
         }
         return listRow({
-            rowCls: 'picker-row picker-address',
+            rowCls: 'row picker-row picker-address',
             rowData: { jid: address },
             pressed: on,
-            avatar: { name: address, jid: address, mark: 'personAdd', size: 44 },
+            avatar: { name: address, jid: address, mark: 'personAdd', size: 40 },
             title: t('Start a chat with {address}', { address: address || this.query.trim() }),
             sub: verdict.text,
             subCls: `sub resolution ${verdict.cls ?? ''}`,
             subData: { kind: verdict.kind },
-            inside: CHECK,
+            inside: check,
             onOpen: () => this.#tapAddress(),
             trailing: r?.room ? nothing : this.#tick(),
         });
@@ -1235,7 +1158,7 @@ export class AimChatPicker extends LitElement {
  * the whole window on a phone. The template keeps its own inline size too,
  * which test/chat-picker.test.ts reads off the <aim-sheet>.
  */
-const PICKER_DIALOG: DialogMeta = { surfaces: ['modal'], width: '560px', height: '80%' };
+const PICKER_DIALOG: DialogMeta = { surfaces: ['modal'], width: '480px', height: '600px' };
 
 registerDialog(
     'forward',

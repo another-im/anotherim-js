@@ -9,7 +9,8 @@ import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
 import { registerDialog } from './registry.js';
 import '../sheet.js';
-import { pickRow } from '../list-row.js';
+import { pickRow, searchField } from '../list-row.js';
+import { ui } from '../primitives.js';
 import { errorText } from '../../state/observable.js';
 import { isSecret } from '../../state/secret-chat.js';
 import { shownJid } from '../../protocol/jid.js';
@@ -51,12 +52,13 @@ export class AimShareContact extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        ui,
         css`
             :host {
                 display: contents;
             }
 
-            input[type='search'] {
+            .search {
                 margin-bottom: 8px;
             }
 
@@ -92,13 +94,7 @@ export class AimShareContact extends LitElement {
 
     #list<T extends { jid: string; name?: string | null; groupchat?: boolean }>(heading: string, cls: string, items: T[], pick: (x: T) => void, none: string) {
         return html`<aim-sheet data-sheet="share-contact" heading=${heading}>
-            <input
-                type="search"
-                placeholder=${t('Search')}
-                aria-label=${t('Search')}
-                .value=${this.query}
-                @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
-            />
+            ${searchField({ id: 'share-find', cls: 'search', label: t('Search'), placeholder: t('Search'), value: this.query, iconSize: 18, onInput: (q) => (this.query = q) })}
             ${items.length
                 ? html`<ul class="rows ${cls}">
                       ${items.map((x) =>

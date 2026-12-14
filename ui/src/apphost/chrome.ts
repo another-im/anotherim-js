@@ -190,17 +190,20 @@ export class AimApphostChrome extends LitElement {
             background: rgba(0, 0, 0, 0.45);
             padding: 16px;
         }
+        /* The app's confirm in the dialog primitive's shape (docs/ui-primitives.md). */
         .popup {
-            max-width: 320px;
+            max-width: 380px;
             width: 100%;
-            border-radius: 12px;
+            border-radius: 6px;
             padding: 16px;
             background: var(--card, #2b2d31);
-            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--line, rgba(127, 127, 127, 0.25));
+            box-shadow: 0 8px 32px rgb(0 0 0 / 28%);
         }
         .popup h3 {
-            margin: 0 0 6px;
-            font-size: 15px;
+            margin: 0 0 8px;
+            font-size: 16px;
+            font-weight: 600;
         }
         .popup p {
             margin: 0 0 12px;
@@ -211,11 +214,13 @@ export class AimApphostChrome extends LitElement {
             display: flex;
             flex-wrap: wrap;
             justify-content: flex-end;
-            gap: 6px;
+            gap: 8px;
         }
         .popup .actions button {
             width: auto;
-            padding: 0 10px;
+            height: 36px;
+            padding: 0 16px;
+            border-radius: 4px;
             color: var(--accent, #6ab3f3);
             font-weight: 600;
         }

@@ -622,7 +622,7 @@ export class AimOverlays extends LitElement {
                 /* A long warning on a phone scrolls inside the panel. */
                 max-height: 100%;
                 overflow-y: auto;
-                padding: 18px var(--gutter) 12px;
+                padding: 12px var(--gutter) 12px;
                 background: var(--surface);
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-sheet);
@@ -632,11 +632,13 @@ export class AimOverlays extends LitElement {
                 gap: 12px;
             }
 
+            /* The sheet header's (sheet.ts): the title 16px, the close at its end. */
             .dialog .head {
                 display: flex;
-                align-items: flex-start;
+                align-items: center;
                 gap: 8px;
-                margin-right: -8px;
+                min-height: 32px;
+                margin-right: -4px;
             }
 
             .dialog h2 {
@@ -644,6 +646,7 @@ export class AimOverlays extends LitElement {
                 min-width: 0;
                 margin: 0;
                 font-size: var(--font-size-large);
+                font-weight: 600;
                 overflow-wrap: anywhere;
             }
 
@@ -685,11 +688,11 @@ export class AimOverlays extends LitElement {
             }
 
             .dialog .check-row input {
-                width: auto;
+                width: 16px;
+                height: 16px;
                 flex: none;
                 margin: 2px 0 0;
-                padding: 0;
-                accent-color: var(--accent);
+                accent-color: var(--accent-fill);
             }
 
             .dialog .check-text {
@@ -753,6 +756,7 @@ export class AimOverlays extends LitElement {
                 flex-wrap: wrap;
                 justify-content: flex-end;
                 gap: 8px;
+                margin-top: 4px;
             }
 
             /*
@@ -792,12 +796,6 @@ export class AimOverlays extends LitElement {
 
             .dialog--three[data-stack] .buttons .btn {
                 white-space: normal;
-            }
-
-            /* Cancel reads as a button, not as a word beside the real one. */
-            .dialog .cancel,
-            .dialog .alternate {
-                border: var(--hairline-width) solid var(--hairline);
             }
 
             /* -- toast ------------------------------------------------ */

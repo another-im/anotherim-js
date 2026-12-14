@@ -1,5 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { icon, iconElements, strokeFor, type IconName } from './icon.js';
+import { ui } from './primitives.js';
 
 /**
  * The settings pages' vocabulary, drawn once: a card with a title and a
@@ -25,62 +26,9 @@ import { icon, iconElements, strokeFor, type IconName } from './icon.js';
 
 type Text = string | TemplateResult;
 
-/**
- * The switch `toggleRow` draws, on its own for a page whose cards are not
- * these (muc-details.ts's modern-only switch); `settingsStyles` has it too.
- */
-export const switchStyles = css`
-    /* The switch: a 40x24 track, the knob slides 16px. */
-    .switch {
-        position: relative;
-        flex: 0 0 auto;
-        width: 40px;
-        height: 24px;
-        border-radius: var(--radius-control);
-        background: var(--field);
-        box-shadow: inset 0 0 0 2px var(--text-dim);
-        transition:
-            background 140ms,
-            box-shadow 140ms;
-    }
-
-    /* The knob a rounded square, as the track. */
-    .switch::after {
-        content: '';
-        position: absolute;
-        top: 4px;
-        left: 4px;
-        width: 16px;
-        height: 16px;
-        border-radius: 3px;
-        background: var(--text-dim);
-        transition:
-            transform 140ms,
-            background 140ms;
-    }
-
-    .switch[aria-checked='true'] {
-        background: var(--accent);
-        box-shadow: inset 0 0 0 2px var(--accent);
-    }
-
-    .switch[aria-checked='true']::after {
-        background: #ffffff;
-        transform: translateX(16px);
-    }
-
-    /* A switch that cannot be flipped now greys its words too. */
-    .row.toggle.disabled .title {
-        color: var(--text-dim);
-    }
-
-    .switch:disabled {
-        opacity: 0.5;
-        cursor: default;
-    }
-`;
-
 export const settingsStyles = css`
+    ${ui}
+
     .settings {
         display: grid;
         gap: 16px;
@@ -152,18 +100,6 @@ export const settingsStyles = css`
         border-top: var(--hairline-width) solid var(--hairline);
     }
 
-    .row {
-        display: flex;
-        align-items: center;
-        gap: var(--row-gap);
-        min-height: var(--row-height);
-        padding: var(--row-pad-block) var(--row-inset);
-        margin: 0;
-        text-align: left;
-        color: inherit;
-        width: 100%;
-    }
-
     .row.stack {
         flex-direction: column;
         align-items: stretch;
@@ -174,26 +110,6 @@ export const settingsStyles = css`
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: 10px;
-    }
-
-    .row .text {
-        flex: 1 1 auto;
-        min-width: 0;
-        display: grid;
-        gap: 2px;
-    }
-
-    .row .title {
-        font-size: var(--font-size);
-        line-height: 1.35;
-        overflow-wrap: anywhere;
-    }
-
-    .row .sub {
-        font-size: var(--font-size-small);
-        line-height: 1.35;
-        color: var(--text-dim);
-        overflow-wrap: anywhere;
     }
 
     .row .trail {
@@ -360,21 +276,9 @@ export const settingsStyles = css`
         color: var(--negative);
     }
 
-    /* An action row is the button. */
-    button.row {
-        cursor: pointer;
-        border: 0;
-        background: none;
-        font: inherit;
-    }
-
-    button.row:hover:not(:disabled) {
-        background: var(--menu-hover);
-    }
-
-    button.row:disabled {
-        opacity: 0.5;
-        cursor: default;
+    /* A switch that cannot be flipped now greys its words too. */
+    .row.toggle.disabled .title {
+        color: var(--text-dim);
     }
 
     .row.danger .title {
@@ -393,7 +297,6 @@ export const settingsStyles = css`
         white-space: nowrap;
     }
 
-    ${switchStyles}
 
     /* The segmented control: one track, equal segments where the words let
        them be. A segment is never narrower than its longest word, so a

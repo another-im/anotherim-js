@@ -71,13 +71,23 @@ export class AimSheet extends LitElement {
                 overflow: hidden;
             }
 
+            /* The sheet header (docs/ui-primitives.md): 56px, the title 16px, tools at its end. */
             header {
                 display: flex;
                 align-items: center;
                 gap: 8px;
-                padding: 12px 12px 12px var(--gutter);
-                border-bottom: var(--hairline-width) solid var(--hairline);
+                min-height: 56px;
+                padding: 0 12px 0 var(--gutter);
                 flex: 0 0 auto;
+            }
+
+            :host([close-first]) header {
+                padding-left: 10px;
+            }
+
+            /* Docked beside the chat, the bar lines up with the chat's header. */
+            :host([inline]) header {
+                min-height: var(--header-height);
             }
 
             h2 {
@@ -90,7 +100,6 @@ export class AimSheet extends LitElement {
                 overflow: hidden;
                 text-overflow: ellipsis;
             }
-
 
             /* A heading with a line under it, sized as a chat's name and status line. */
             .titled {
@@ -129,15 +138,8 @@ export class AimSheet extends LitElement {
 
             .heading-count {
                 flex: none;
-                min-width: 20px;
-                padding: 0 6px;
-                border-radius: 10px;
-                background: var(--field);
                 color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 500;
-                line-height: 20px;
-                text-align: center;
+                font-weight: 400;
                 font-variant-numeric: tabular-nums;
             }
 
@@ -155,9 +157,11 @@ export class AimSheet extends LitElement {
             .actions {
                 display: flex;
                 flex-wrap: wrap;
+                align-items: center;
                 justify-content: flex-end;
                 gap: 8px;
-                padding: 10px var(--gutter);
+                min-height: 60px;
+                padding: 12px var(--gutter);
                 border-top: var(--hairline-width) solid var(--hairline);
                 flex: 0 0 auto;
             }
@@ -193,7 +197,8 @@ export class AimSheet extends LitElement {
             }
 
             :host([stage]) header {
-                border-bottom: 0;
+                min-height: 0;
+                padding-block: 12px;
                 padding-left: max(var(--gutter), var(--traffic-lights, 0px));
             }
 
@@ -252,6 +257,7 @@ export class AimSheet extends LitElement {
              * scroll on their own.
              */
             :host([bare]) header {
+                min-height: 0;
                 position: absolute;
                 /* A page with a cover band puts it inside the band (contact-info.ts). */
                 top: var(--sheet-x-top, 16px);
@@ -429,7 +435,7 @@ export class AimSheet extends LitElement {
     @property({ type: Boolean }) sticky = false;
 
     /** Draw the close button before the title, as a full-height picker does. */
-    @property({ type: Boolean, attribute: 'close-first' }) closeFirst = false;
+    @property({ type: Boolean, reflect: true, attribute: 'close-first' }) closeFirst = false;
 
     /**
      * The sheet is put aside, not finished: the button wears a chevron and

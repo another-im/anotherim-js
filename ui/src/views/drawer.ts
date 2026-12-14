@@ -23,7 +23,7 @@ import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { dialogLayout } from './sheet.js';
-import { switchStyles } from './settings-rows.js';
+import { switchStyles } from './primitives.js';
 import { currentTheme, onThemeChange, setNightMode } from '../state/theme.js';
 import './avatar.js';
 import './column-divider.js';

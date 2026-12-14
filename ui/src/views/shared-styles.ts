@@ -83,8 +83,10 @@ export const sharedStyles = css`
         cursor: pointer;
     }
 
+    /* Buttons (docs/ui-primitives.md): primary .btn, secondary .btn--quiet, .btn--danger; 36px high. */
     .btn {
-        padding: 8px 14px;
+        min-height: 36px;
+        padding: 0 16px;
         border-radius: var(--radius-control);
         background: var(--accent-fill);
         color: var(--text-on-accent);
@@ -96,7 +98,8 @@ export const sharedStyles = css`
     }
 
     .btn:disabled {
-        opacity: 0.5;
+        background: var(--field);
+        color: var(--text-dim);
         cursor: default;
     }
 
@@ -107,6 +110,11 @@ export const sharedStyles = css`
 
     .btn--quiet:hover {
         background: var(--menu-hover);
+    }
+
+    .btn--quiet:disabled {
+        background: transparent;
+        opacity: 0.5;
     }
 
     /* A round button around one glyph, the same everywhere: the list's
@@ -176,6 +184,12 @@ export const sharedStyles = css`
     .btn--danger:hover {
         background: var(--negative);
         filter: brightness(0.92);
+    }
+
+    .btn--danger:disabled {
+        background: var(--field);
+        color: var(--text-dim);
+        filter: none;
     }
 
     .dim {

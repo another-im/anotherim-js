@@ -186,13 +186,9 @@ export class AimContactInfo extends LitElement {
                 min-width: 0;
             }
 
+            /* The page draws its own insets (primitives' 16px). */
             aim-sheet {
                 --sheet-width: 460px;
-                --sheet-body: var(--background);
-            }
-
-            /* Beside the chat the page's own gutter is the column's, as a room's page has it. */
-            aim-sheet[inline] {
                 --pad: 0px;
             }
 
@@ -206,8 +202,12 @@ export class AimContactInfo extends LitElement {
 
             .page {
                 display: grid;
-                gap: 16px;
-                padding: var(--gutter);
+                gap: 12px;
+                padding: 0 0 12px;
+            }
+
+            .head {
+                padding: 0 var(--row-inset);
             }
 
             aim-sheet[bare] .page {
@@ -217,9 +217,8 @@ export class AimContactInfo extends LitElement {
             /* The profile cover, three by one at most, the picture over its foot. */
             .cover {
                 align-self: stretch;
-                height: 0;
-                padding-bottom: min(33.3%, 140px);
-                margin-bottom: -52px;
+                height: 88px;
+                margin-bottom: -44px;
                 border-radius: var(--radius-card);
                 background-color: var(--tint, var(--accent-fill));
                 background-image: var(--cover, none);
@@ -236,7 +235,7 @@ export class AimContactInfo extends LitElement {
             .chip-bar {
                 position: absolute;
                 left: 50%;
-                top: 84px;
+                top: 68px;
                 transform: translateX(-50%);
                 display: flex;
                 gap: 2px;
@@ -286,8 +285,8 @@ export class AimContactInfo extends LitElement {
             }
 
             .chip.bot {
-                color: var(--text-on-accent);
-                background: var(--accent-fill);
+                color: var(--accent);
+                background: var(--pick);
             }
 
             .chips {
@@ -298,24 +297,13 @@ export class AimContactInfo extends LitElement {
                 margin-top: 4px;
             }
 
-            .chip {
-                display: inline-block;
-                padding: 2px 8px;
-                border-radius: var(--radius-control);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                white-space: nowrap;
-                color: var(--text-dim);
-                background: var(--menu-hover);
-            }
-
             /* A fact: its dim caption over the value, a tool at the right. */
+            /* A fact is the primitives' field: its caption over the value, tools at its end. */
             .fact {
                 display: flex;
                 align-items: center;
-                gap: 12px;
-                min-height: 52px;
-                padding: 10px 16px;
+                gap: 8px;
+                padding: 8px var(--row-inset);
             }
 
             .fact .text {
@@ -341,11 +329,6 @@ export class AimContactInfo extends LitElement {
             .fact .caption {
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
-            }
-
-            .fact .tool {
-                flex: 0 0 auto;
-                color: var(--accent);
             }
 
             .fact .tool[aria-pressed='true'] {
@@ -794,7 +777,7 @@ export class AimContactInfo extends LitElement {
             ?bare=${bare}
             ?inline=${this.inline}
         >
-            ${bare ? html`<div class="scroll"><div class="page ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div></div>` : html`<div class="page ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div>`}
+            ${bare ? html`<div class="scroll"><div class="page flat ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div></div>` : html`<div class="page flat ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div>`}
         </aim-sheet>`;
     }
 

@@ -537,19 +537,20 @@ export function occupantAt(e: MouseEvent): { x: number; y: number } {
 
 /** occupantRow's look (on formStyles' .two). */
 export const occupantStyles = css`
+    /* The primitives' row with a 40px picture (docs/ui-primitives.md). */
     .occupant {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 4px 8px 4px 16px;
-        min-height: 48px;
+        gap: 12px;
+        padding: 8px 8px 8px var(--row-inset);
+        min-height: 56px;
         box-sizing: border-box;
     }
 
     .occupant > .open {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 12px;
         flex: 1;
         min-width: 0;
         align-self: stretch;
@@ -577,7 +578,7 @@ export const occupantStyles = css`
     .pic {
         position: relative;
         flex: 0 0 auto;
-        --size: 32px;
+        --size: 40px;
     }
 
     .nickline {
