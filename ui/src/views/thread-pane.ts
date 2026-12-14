@@ -36,8 +36,8 @@ import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, FORWARD_AVATARS, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './composer.js';
-import { openMessageHistory } from './message-row.js';
-import { feedContext, messageRow } from './message-feed.js';
+import { openMessageHistory, type OpenWho } from './message-row.js';
+import { feedContext, messageRow, openPerson } from './message-feed.js';
 import { standsFor, type PendingUpload } from '../state/uploads.js';
 import type { StageView } from '../state/staging.js';
 import { droppedFiles } from '../state/file-drop.js';
@@ -676,13 +676,13 @@ export class AimThreadPane extends LitElement {
     }
 
 
-    /** A mention chip or a face tapped: the occupant's card, as the chat view opens it, in a room only. */
-    #onOpenOccupant = (e: CustomEvent<{ nick: string; occupantId: string }>) => {
+    /** A mention chip, a name or a face tapped: whom it names, as the chat view opens them (`openPerson`). */
+    #onOpenOccupant = (e: CustomEvent<OpenWho>) => {
         const store = this.store;
         const pane = store ? threads(store).pane : null;
-        if (!store || !pane?.groupchat || !e.detail.nick) return;
+        if (!store || !pane) return;
         e.stopPropagation();
-        store.ui.open('contact-info', { acc: pane.acc, room: pane.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
+        openPerson(store, pane.acc, { jid: pane.jid, groupchat: !!pane.groupchat }, e.detail);
     };
 
     #find(key: MsgKey): Message | undefined {

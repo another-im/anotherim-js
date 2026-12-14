@@ -3405,6 +3405,33 @@ SCREENS = [
         "",
         ('a step back is the members again', f"!{OVERLAYS}.querySelector('aim-contact-info') && !!{OVERLAYS}.querySelector('aim-muc-details')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
+    # A semi-anonymous room with no pictures (discuss@conference.another.im):
+    # no real JID, no avatar, yet a sender's name over their message and a
+    # quote's author are buttons to the room-mate's card -- one no longer in
+    # the room too -- and the quoted name does not jump to the message.
+    *[(f'semi-anonymous room names{suffix}', width, 720, [
+        "anotherim.store.settings.set('chat_avatars', '0')",
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        ("(() => { const room = 'tacky@conference.another.im'; const say = (message) => anotherim.backend.notify('mock', 'message', { jid: room, message: { encryption: 'omemo', ...message } }); "
+         "say({ nick: 'drifter', from_jid: `${room}/drifter`, occupant_id: 'occ-drifter', content: { type: 'text', body: 'anyone here from the old list?' } }); "
+         "say({ nick: 'mira', from_jid: `${room}/mira`, occupant_id: 'occ-mira', reply_to_ts: 1, reply_body: 'anyone here from the old list?', reply_author_jid: `${room}/drifter`, reply_to: `${room}/drifter`, content: { type: 'text', body: 'me, since 2019' } }); })()"),
+        ('both rows are in, with no picture', f"!!{PAL_ROW}('from the old list') && !!{PAL_ROW}('since 2019') && !{PAL_ROW}('from the old list').shadowRoot.querySelector('button.face')"),
+        f"{PAL_ROW}('since 2019').scrollIntoView({{ block: 'end' }})",
+        ("the sender's name is a labelled button", f"(() => {{ const b = {PAL_ROW}('from the old list').shadowRoot.querySelector('.nick button.who'); return !!b && b.textContent === 'drifter' && b.getAttribute('aria-label').includes('drifter'); }})()"),
+        ("the quote's author is a button, not inside another", f"(() => {{ const b = {PAL_ROW}('since 2019').shadowRoot.querySelector('.quote button.who'); return !!b && !b.parentElement.closest('button') && b.textContent === 'drifter'; }})()"),
+        f"{PAL_ROW}('from the old list').shadowRoot.querySelector('.nick button.who').click()",
+        "",
+        ("the name opens drifter's card", f"!!{OVERLAYS}.querySelector('aim-contact-info') && {CI}.textContent.includes('drifter')"),
+        "anotherim.store.ui.back()",
+        "",
+        ('the card is gone', f"!{OVERLAYS}.querySelector('aim-contact-info')"),
+        f"{PAL_ROW}('since 2019').shadowRoot.querySelector('.quote button.who').click()",
+        "",
+        ("the quoted name opens drifter's card and lights no row", f"!!{OVERLAYS}.querySelector('aim-contact-info') && {CI}.textContent.includes('drifter') && !{QJ_LIT}"),
+        "anotherim.store.ui.back()",
+        "anotherim.store.settings.set('chat_avatars', '1')",
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
     # The same from the members column beside a room: the card over it, the column kept.
     ('occupant menu profile column', 1100, 720, [
         OPEN_ROOM,

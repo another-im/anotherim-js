@@ -102,7 +102,7 @@ import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { below, menuItems, type MenuScope } from './menus.js';
-import { feedContext, messageRow } from './message-feed.js';
+import { feedContext, messageRow, openPerson } from './message-feed.js';
 import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
@@ -140,7 +140,7 @@ import './voice-request.js';
 import './room-call-bar.js';
 import { voiceRequests } from '../state/voice-requests.js';
 import './message-row.js';
-import { openMessageHistory, type ThreadFooter } from './message-row.js';
+import { openMessageHistory, type OpenWho, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import { threadComposer } from './thread-pane.js';
 import { modules } from '../build-config.js';
@@ -4601,12 +4601,12 @@ export class AimChatView extends LitElement {
         passive: true,
     };
 
-    /** A room-mate's picture, tapped: their card, in a room only (a 1:1's pictures do nothing). */
-    #onOpenOccupant = (e: CustomEvent<{ nick: string; occupantId: string }>) => {
+    /** A name or a picture tapped: a room-mate's card, a quoted contact's profile, ours (`openPerson`). */
+    #onOpenOccupant = (e: CustomEvent<OpenWho>) => {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat?.groupchat || !e.detail.nick) return;
-        store.ui.open('contact-info', { acc: this.acc, room: chat.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
+        if (!store || !chat) return;
+        openPerson(store, this.acc, chat, e.detail);
     };
 
     /**
