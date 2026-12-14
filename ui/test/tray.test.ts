@@ -137,13 +137,12 @@ describe('the tray, the page side', () => {
         usePageWindows(windows, { number: 0, acc: '' });
         useUndocked(store);
         store.selectAccount(A);
-        // New Window is New workspace: its editor.
         st.menu('new-window');
-        await vi.waitFor(() => expect(open).toHaveBeenCalledWith('workspace-editor', {}));
+        await vi.waitFor(() => expect(windows.opened).toEqual([A]));
         st.menu('nothing');
         await flush();
-        expect(open).toHaveBeenCalledTimes(2);
-        expect(windows.opened).toHaveLength(0);
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(windows.opened).toHaveLength(1);
     });
 
     it('reports the unread total across every account, as it changes and only then', async () => {

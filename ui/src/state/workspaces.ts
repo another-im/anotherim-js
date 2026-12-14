@@ -1,32 +1,31 @@
 import { keyOf } from '../protocol/message-key.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
+import { chatlistView } from './chatlist-view.js';
 import { isMuted } from './mute.js';
 import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { categoryRules, chatKeyOf, normJid, tagMatches, type Tag, type TagFilter, type TagMatch } from './tag-filter.js';
 import { isListed } from './chat-actions.js';
-import { tags } from './tags.js';
+import { ACTIVE_KEY, tags } from './tags.js';
 import { accountLabel } from './account-color.js';
 import { t } from '../i18n/index.js';
-import { thisView } from './windows.js';
+import { canOpenWindows, isMainWindow, thisView } from './windows.js';
 import { dropSharedPicture, isSharedPicture } from './shared-picture.js';
-import { tabs } from './tabs.js';
 
 /**
  * Workspaces (WSP-DESIGN.md): Slack's left rail of views, each switching
- * the whole chat list. A workspace is a synced record (state/tags.ts, the
- * account sync store's `workspaces`) with a symbol, a colour, its own
+ * the whole chat list. A workspace is a record of this device's alone,
+ * never synced (state/tags.ts) with a symbol, a colour, its own
  * notification setting and rules: accounts taken or left out, kinds of
  * chat and domains taken or left out, chats added or left out by hand. The
  * rule is tagMatches (state/tag-filter.ts), tags.tcl's Matches of before.
  *
  * Made by the user alone: the rail's "+", the editor, a chat's
  * "Move to workspace › Create new…". One switch says whether they are
- * used at all: Use workspaces in Settings, Behaviour (synced with the
- * records, Tags.enabled). Off, the list is Chats with every
- * chat (`current` is Default with no rules) and nothing of workspaces is
- * drawn; the workspaces stay in the list. Never set, it reads on while the
+ * used at all: Use workspaces in Settings, Display (Tags.enabled). Off, the
+ * list is the account in front's chats (`current` null) and nothing of
+ * workspaces is drawn; the workspaces stay in the list. Never set, it reads on while the
  * list has a workspace the user made.
  *
  * The ones older versions made by themselves (one per MUX room, one
@@ -94,6 +93,11 @@ export interface Workspace {
     description: string;
 }
 
+/** Tabbed interface (Settings, Display; this device's): the rail of tabs, a desk's alone. */
+export const TABS = 'ui_tabs';
+/** An account's tab: its id is this and the account, and it shows that account's chats alone. */
+export const ACC_TAB = 'acc:';
+
 /** Default's name as libtacky writes it ("Chats"; libtacky reads its first name, "Default", as this), which the app draws in the user's language. */
 export const DEFAULT_NAME = 'Chats';
 
@@ -129,14 +133,18 @@ export class Workspaces extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        let on = tags(store).enabled;
         tags(store).subscribe(() => {
+            if (tags(store).enabled !== on) {
+                on = tags(store).enabled;
+                if (!on) this.#pulled = false;
+            }
             this.changed();
             void this.#defaults();
             this.#migrateSoon();
             this.#firstSweep();
         });
-        // An account's tab in front is the list's too (state/tabs.ts).
-        tabs(store).subscribe(() => this.changed());
+        store.settings.subscribe((key) => key === TABS && this.changed());
         store.subscribe(() => {
             this.#firstSweep();
             this.#migrateSoon();
@@ -196,17 +204,13 @@ export class Workspaces extends Observable {
 
     /**
      * The workspace in front: this device's choice, else the first one;
-     * with the switch off, Chats with every chat (Default without its
-     * rules or look, its pins kept), or null without Default.
+     * null for the account in front's chats alone: with the switch off, an
+     * account's tab picked, or an account's own window.
      */
     get current(): Workspace | null {
         if (thisView()) return this.own ?? this.#chatsOnly();
-        const acc = tabs(this.#store).accountInFront();
-        if (acc) return acc;
-        if (!this.enabled) return this.#chatsOnly();
+        if (!isMainWindow() || !this.enabled || this.#store.settings.get(ACTIVE_KEY).startsWith(ACC_TAB)) return null;
         const tiles = this.tiles;
-        // No tab bar: the main window is Default's, the others windows of their own.
-        if (!tabs(this.#store).tabsOn) return tiles.find((w) => w.isDefault) ?? tiles[0] ?? null;
         const id = tags(this.#store).active;
         return tiles.find((w) => w.id === id) ?? tiles[0] ?? null;
     }
@@ -224,12 +228,61 @@ export class Workspaces extends Observable {
     }
 
     /**
-     * The tab bar (views/workspace-rail.ts) is drawn: Show a tab bar on and
-     * two tabs or more (state/tabs.ts), on a desk over the window, on a
-     * phone over the list.
+     * The desk's rail is drawn while Workspaces is on, from one docked
+     * tile up: Default alone has it too, with its "+", or turning the
+     * switch on would show nothing (#210). None docked (all in windows of
+     * their own), the list's menu has New docked window.
      */
     get railShown(): boolean {
-        return tabs(this.#store).shown;
+        return isMainWindow() && this.tabbed && this.tabs.length > 1;
+    }
+
+    /** Tabbed interface: set, and a desk (Android and a browser have one window). */
+    get tabbed(): boolean {
+        return canOpenWindows() && this.#store.settings.get(TABS) === '1';
+    }
+
+    /** The rail's tabs: the docked workspaces while Workspaces is on, then with Tabbed interface one per account. */
+    get tabs(): Workspace[] {
+        const accounts = this.tabbed ? this.#store.state.accounts : [];
+        const acc = accounts.map((a) => asWorkspace({ id: ACC_TAB + normJid(a), name: accountLabel(this.#store, a), filter: { auto: `account ${normJid(a)}`, accounts: [normJid(a)] } }));
+        return [...(this.enabled ? this.tiles : []), ...acc];
+    }
+
+    /** The tab in front: the workspace's, or the account in front's. */
+    get front(): string {
+        return this.current?.id ?? ACC_TAB + normJid(this.#store.state.activeAccount);
+    }
+
+    #pulled = false;
+
+    /**
+     * The phone's bar pulled up past the list's end (views/list-pull.ts),
+     * there until the list scrolls, a press lands elsewhere or a
+     * step back. Only while Workspaces is on.
+     */
+    get pulled(): boolean {
+        return this.#pulled && isMainWindow() && chatlistView(this.#store).workspacesShown;
+    }
+
+    /**
+     * The phone's bar is out only when pulled up, however many workspaces
+     * there are, as the search bar; the desk's rail is `railShown`.
+     */
+    get barShown(): boolean {
+        return this.pulled;
+    }
+
+    /** Whether the phone's bar is there to be pulled up: Workspaces on. */
+    get pullable(): boolean {
+        return isMainWindow() && chatlistView(this.#store).workspacesShown;
+    }
+
+    /** Bring the pulled bar up, or put it away. */
+    reveal(on: boolean): void {
+        if (this.#pulled === on) return;
+        this.#pulled = on;
+        this.changed();
     }
 
     /** Whether `w` may be deleted: while another workspace is there (Tags keeps the last). */
@@ -248,8 +301,8 @@ export class Workspaces extends Observable {
 
     /**
      * `shows` by the workspace's rules alone, its filters on the chat's
-     * passing state (`unread`, `muted`, `online`) left out: what push mutes
-     * follow (state/workspace-mutes.ts), which would otherwise change the
+     * passing state (`unread`, `muted`, `online`) left out: what the notices
+     * follow, which would otherwise change the
      * very state they test, a mute taking a chat out of a `muted: false`
      * workspace and its lifting putting it back.
      */
@@ -345,6 +398,14 @@ export class Workspaces extends Observable {
      * the front too (the header, New chat, the open chat are an account's).
      */
     select(id: string): void {
+        if (id.startsWith(ACC_TAB)) {
+            const acc = this.#store.state.accounts.find((a) => ACC_TAB + normJid(a) === id);
+            if (!acc) return;
+            this.#store.settings.set(ACTIVE_KEY, id);
+            this.#store.selectAccount(acc);
+            this.changed();
+            return;
+        }
         const w = this.tiles.find((x) => x.id === id);
         if (!w) return;
         tags(this.#store).select(id);
@@ -357,16 +418,15 @@ export class Workspaces extends Observable {
 
     /** The workspace `by` places from the one in front (round the ends), or the `n`th (from 0). */
     step(by: number): void {
-        const list = this.tiles;
-        if (list.length < 2 || !this.enabled) return;
-        const at = list.findIndex((w) => w.id === this.current?.id);
+        const list = this.tabs;
+        if (!this.railShown) return;
+        const at = list.findIndex((w) => w.id === this.front);
         this.select(list[(at + by + list.length) % list.length]!.id);
     }
 
     nth(n: number): boolean {
-        const tiles = this.tiles;
-        const w = tiles[n];
-        if (!w || tiles.length < 2 || !this.enabled) return false;
+        const w = this.tabs[n];
+        if (!w || !this.railShown) return false;
         this.select(w.id);
         return true;
     }
@@ -763,10 +823,10 @@ export function roomKey(acc: string, room: string): string {
     return `room ${normJid(acc)} ${roomOf(room).toLowerCase()}`;
 }
 
-onStoreOpen((store) => void workspaces(store));
-
-// A workspace's notification setting reaches push as per-chat mutes.
-import './workspace-mutes.js';
+onStoreOpen((store) => {
+    void workspaces(store);
+    void store.settings.read(TABS).catch(() => '');
+});
 
 export function workspaces(store: Store): Workspaces {
     return store.feature('workspaces', (s) => new Workspaces(s));

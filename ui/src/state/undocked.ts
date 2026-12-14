@@ -1,7 +1,7 @@
 import type { Store } from './store.js';
 import { tags } from './tags.js';
-import { tabs } from './tabs.js';
 import { canOpenWindows, closeThisWindow, isMainWindow, onWindowGone, openView, thisView } from './windows.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Docked and undocked windows (after Haiku's Stack & Tile): a window record
@@ -95,20 +95,14 @@ export function dockThisWindow(store: Store): void {
 }
 
 /**
- * New workspace (the list's view menu, the tab bar's "+", Ctrl+N, macOS's
- * Dock menu): the editor for a new record, which opens as a tab with the
- * tab bar on and as a window of its own with it off (views/workspace-editor-sheet.ts).
- * Using a second workspace is using workspaces: the switch turns on with it.
+ * New window (the drawer's view menu, Ctrl+N, macOS's Dock menu): a record
+ * of its own out of the dock with every chat. Using a second window is
+ * using workspaces: the switch turns on with it.
  */
 export async function newWindow(store: Store): Promise<void> {
+    if (!canOpenWindows()) return;
     const records = tags(store);
     if (!records.loaded) await records.refresh();
-    if (!records.enabled) await setWorkspaces(store, true);
-    store.ui.open('workspace-editor', {});
-}
-
-/** The Workspaces switch (Settings): on with the tab bar off, every workspace but the main one comes up as a window of its own. */
-export async function setWorkspaces(store: Store, on: boolean): Promise<void> {
-    await tags(store).setEnabled(on);
-    if (on && !tabs(store).tabsOn) tags(store).dockAll(false, store.state.activeAccount);
+    if (!records.enabled) await records.setEnabled(true);
+    await records.save({ name: t('Window {n}', { n: records.list.length + 1 }), filter: {}, docked: false, acc: store.state.activeAccount });
 }

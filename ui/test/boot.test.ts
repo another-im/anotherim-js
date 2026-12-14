@@ -160,32 +160,34 @@ describe('boot', () => {
         expect(rows.slice(0, 3)).toEqual(['Set status…', 'My profile', 'Saved messages']);
         expect(rows).toContain('Settings');
         store.ui.close();
-        // A second account on: the ☰, the workspace's name (Chats, Default alone) over how many are connected.
+        // A second account on, Workspaces off: the ☰ and still the account in front's header (its chats alone).
         await store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' });
         await store.api.accountEnable('bob@work.example');
         await vi.waitFor(async () => {
             const r = await list();
-            expect(r.querySelector('.title .me aim-avatar')).toBeNull();
-            expect(r.querySelector('.title .me strong')!.textContent).toBe('All chats');
-            expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts online');
+            expect(r.querySelector('.title .menu')).not.toBeNull();
+            expect(r.querySelector('.title .me aim-avatar')).not.toBeNull();
+            expect(r.querySelector('.title .me strong')!.textContent).toBe('ann');
         }, WAIT);
         const drawer = await openDrawer(shell);
         expect(drawer.shadowRoot!.querySelector('.head')?.getAttribute('data-acc')).toBe(ACCOUNT);
         expect(drawer.shadowRoot!.querySelector('.head .dot--good')).toBeTruthy();
         store.ui.close();
-        // Disabled, it is still set up: the workspace's title and the drawer stay, its list showing bob off (issue #173).
+        // Disabled, it is still set up: the ☰ and the drawer stay, its list showing bob off (issue #173).
         await store.api.accountDisable('bob@work.example');
         await vi.waitFor(async () => {
             root = await list();
-            expect(root.querySelector('.title .me aim-avatar')).toBeNull();
-            expect(root.querySelector('.title .presence')!.textContent!.trim()).toBe('1 account online');
+            expect(root.querySelector('.title .menu')).not.toBeNull();
         }, WAIT);
         const again = await openDrawer(shell);
         again.shadowRoot!.querySelector<HTMLButtonElement>('.head .names')!.click();
         await again.updateComplete;
-        const bob = again.shadowRoot!.querySelector('.accounts .row.acc[data-acc="bob@work.example"]')!;
-        expect(bob).toBeTruthy();
-        expect(bob.querySelector('.line')!.textContent).toBe('Disconnected');
+        await vi.waitFor(async () => {
+            again.requestUpdate();
+            await again.updateComplete;
+            const bob = again.shadowRoot!.querySelector('.accounts .row.acc[data-acc="bob@work.example"]')!;
+            expect(bob.querySelector('.line')!.textContent).toBe('Disconnected');
+        }, WAIT);
         store.ui.close();
         // Removed, ann is the one account: the header is hers again, no ☰.
         await store.api.accountRemove('bob@work.example');

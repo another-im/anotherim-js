@@ -61,8 +61,8 @@ import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, type Theme } from '../state/theme.js';
 import { workspaceAppearance } from '../state/workspace-appearance.js';
-import { workspaces } from '../state/workspaces.js';
-import { tags, windowsOffered } from '../state/tags.js';
+import { TABS, workspaces } from '../state/workspaces.js';
+import { tags } from '../state/tags.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, resetCustomCss, setCustomCss } from '../state/custom-css.js';
 import {
@@ -94,8 +94,6 @@ import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { trayOf } from '../state/tray.js';
 import { canOpenWindows, closeThisWindow } from '../state/windows.js';
-import { tabs } from '../state/tabs.js';
-import { setWorkspaces } from '../state/undocked.js';
 import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
 import { registerDialog } from './sheets/registry.js';
@@ -867,12 +865,10 @@ export class AimPreferences extends LitElement {
             relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
             autoTrust(this.store).subscribe(bump),
-            // Display's Show a tab bar and Accounts side by side (state/tabs.ts).
-            tabs(this.store).subscribe(bump),
-            // Appearance's Workspaces, the synced switch (state/tags.ts enabled).
+            // Display's Use workspaces (state/tags.ts enabled) and Tabbed interface.
             chatlistView(this.store).subscribe(bump),
-            // Appearance's Workspaces, synced: another device's turn shows here.
             tags(this.store).subscribe(bump),
+            workspaces(this.store).subscribe(bump),
             // Appearance's "This workspace uses its own theme" follows the workspace in front.
             workspaceAppearance(this.store).subscribe(bump),
             onThemeChange(bump),
@@ -1879,38 +1875,25 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // Tabs, workspaces and accounts side by side (state/tabs.ts), this
-            // device's. Show a tab bar where windows open; Workspaces not in a browser.
-            // One row of the list (its places are counted), three switches.
+            // Tabbed interface (a desk's: the rail of tabs) and Use workspaces, this device's
+            // (state/workspaces.ts); one place in the list of rows.
             [
                 canOpenWindows()
                     ? toggleRow({
-                          title: t('Show a tab bar'),
-                          subtitle: t('Off, each tab opens as a window.'),
-                          keywords: `tabs window windows ${t('tabs window')}`,
-                          checked: tabs(this.store).tabsOn,
+                          title: t('Tabbed interface'),
+                          checked: workspaces(this.store).tabbed,
                           cls: 'tabs-on',
-                          onChange: (on) => tabs(this.store).setTabsOn(on),
+                          onChange: (on) => this.store.settings.set(TABS, on ? '1' : '0'),
                       })
                     : nothing,
-                !windowsOffered()
-                    ? nothing
-                    : toggleRow({
-                          title: t('Workspaces'),
-                          // Found by what the rail and its windows were called too, in English and the reader's language (#210).
-                          keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
-                          checked: workspaces(this.store).enabled,
-                          cls: 'workspaces-on',
-                          disabled: !workspaces(this.store).loaded,
-                          onChange: (on) => void setWorkspaces(this.store, on).catch((err: unknown) => this.store.ui.toast(errorText(err))),
-                      }),
                 toggleRow({
-                    title: t('Accounts side by side'),
-                    subtitle: canOpenWindows() ? t('A tab or a window per account.') : t('A tab per account.'),
-                    keywords: `accounts tabs ${t('accounts tabs')}`,
-                    checked: tabs(this.store).sideBySide,
-                    cls: 'accounts-side',
-                    onChange: (on) => tabs(this.store).setSideBySide(on),
+                    title: t('Use workspaces'),
+                    // Found by what the rail and its windows were called too, in English and the reader's language (#210).
+                    keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
+                    checked: workspaces(this.store).enabled,
+                    cls: 'workspaces-on',
+                    disabled: !workspaces(this.store).loaded,
+                    onChange: (on) => void workspaces(this.store).setEnabled(on).catch((err: unknown) => this.store.ui.toast(errorText(err))),
                 }),
             ],
             // Off by default: while the account is connecting the sends look

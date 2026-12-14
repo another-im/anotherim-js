@@ -33,7 +33,7 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  * record (`auto default`, DEFAULT_ID) is made when there is none and is
  * always docked; it may be deleted while another is there, and the last
  * record cannot be removed. Off (Use multi window interface), every window
- * is back in the dock. A browser has none of it (windowsOffered).
+ * is back in the dock.
  */
 
 /** The installation setting that holds the windows' records. */
@@ -82,17 +82,6 @@ export interface WindowTag extends Tag {
 interface Saved {
     value: WsValue;
     undocked: Record<string, string>;
-}
-
-/** Whether windows and the dock are offered here at all: not in a browser (boot.ts says). */
-let windowsAllowed = true;
-
-export function allowWindows(on: boolean): void {
-    windowsAllowed = on;
-}
-
-export function windowsOffered(): boolean {
-    return windowsAllowed;
 }
 
 export class Tags extends Observable {
@@ -185,7 +174,6 @@ export class Tags extends Observable {
 
     /** Use multi window interface (Settings): as set here, else on while a record has a colour or a symbol (0.9's rule); never in a browser. */
     get enabled(): boolean {
-        if (!windowsAllowed) return false;
         const v = this.#saved.value;
         if ((v.enabled_ts ?? 0) > 0) return !!v.enabled;
         return userMade(v);
@@ -283,15 +271,6 @@ export class Tags extends Observable {
         }
         if (docked && front) this.#setActive(id);
         else if (!docked && this.#active === id) this.#setActive(this.#list.find((x) => x.docked)?.id ?? '');
-    }
-
-    /** Every record into the dock, or every one but the main record out of it as windows of their own on `acc` (state/tabs.ts: Show a tab bar). */
-    dockAll(docked: boolean, acc = ''): void {
-        const undocked: Record<string, string> = {};
-        if (!docked) for (const r of this.#list) if (r.filter.auto !== 'default') undocked[r.id] = r.acc || acc;
-        const same = Object.keys(undocked).length === Object.keys(this.#saved.undocked).length && Object.keys(undocked).every((id) => id in this.#saved.undocked);
-        if (!same) this.#write({ ...this.#saved, undocked });
-        if (!docked) this.#setActive(this.#list.find((x) => x.filter.auto === 'default')?.id ?? this.#active);
     }
 
     /** Remove a record; the last one stays. An older version's own one is remembered as gone. */

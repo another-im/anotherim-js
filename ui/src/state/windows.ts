@@ -83,11 +83,6 @@ export function thisView(): string {
     return secondary(self) ? (self.view ?? '') : '';
 }
 
-/** The account an account's own window (state/tabs.ts) was opened on: a window beside the main one with no record; '' otherwise. */
-export function thisAccount(): string {
-    return secondary(self) && !self.view ? self.acc : '';
-}
-
 /** Whether this page is the main window (or the only one). */
 export function isMainWindow(): boolean {
     return !secondary(self);
@@ -144,7 +139,7 @@ export function otherWindowFocused(): boolean {
 export function mockPageWindows(): WindowShell & { opened: string[]; closed: number; views: string[]; gone: (label: string) => void } {
     const opened: string[] = [];
     const views: string[] = [];
-    const goneFns: Array<(label: string) => void> = [];
+    let goneFn: (label: string) => void = () => undefined;
     const mock = {
         opened,
         views,
@@ -155,9 +150,9 @@ export function mockPageWindows(): WindowShell & { opened: string[]; closed: num
             return `main-${opened.length + 1}`;
         },
         onGone: (fn: (label: string) => void) => {
-            goneFns.push(fn);
+            goneFn = fn;
         },
-        gone: (label: string) => goneFns.forEach((fn) => fn(label)),
+        gone: (label: string) => goneFn(label),
         close: async () => {
             mock.closed++;
         },

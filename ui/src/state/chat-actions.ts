@@ -11,7 +11,6 @@ import { t } from '../i18n/index.js';
 import { isSelfChat, selfTitle } from './self-chat.js';
 import { chatlistView, sameTask } from './chatlist-view.js';
 import { pinKey, workspaces, type Workspace } from './workspaces.js';
-import { isAccountTab } from './tabs.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
@@ -526,8 +525,7 @@ export class ChatActions extends Observable {
         // The main window's pins are the accounts' own (`chatlist pin`,
         // synced, a room's bookmark with it); any other window keeps its own.
         const w = this.viewWorkspace();
-        // An account's tab (state/tabs.ts) has no record: the account's own pins.
-        return w && !w.isDefault && !isAccountTab(w) ? w : null;
+        return w && !w.isDefault ? w : null;
     }
 
     /**

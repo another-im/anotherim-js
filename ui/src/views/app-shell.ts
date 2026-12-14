@@ -143,9 +143,14 @@ export class AimAppShell extends LitElement {
                 display: contents;
             }
 
-            /* The tab bar over the window on a desk, over the list on a phone (workspace-rail.ts). */
+            /* The workspaces' rail on a desk, their bar under the list on a phone (workspace-rail.ts). */
             .ws-bar {
                 display: none;
+            }
+
+            /* The bar while a pull at the list's end draws it (list-pull.ts), from nothing to its height. */
+            .ws-bar.pulling {
+                overflow: hidden;
             }
 
             /* One pane at phone width: the list, or the chat
@@ -157,6 +162,10 @@ export class AimAppShell extends LitElement {
 
                 .ws-bar {
                     display: flex;
+                }
+
+                .ws-bar.stowed:not(.pulling) {
+                    display: none;
                 }
 
                 .list-column {
@@ -262,6 +271,31 @@ export class AimAppShell extends LitElement {
     #offGuest: (() => void) | undefined;
     #onPageHide = () => guest(this.store).pageHide();
 
+    /** A pull at the list's end draws the stowed bar (chat-list.ts, list-pull.ts): `progress` of its height, 0 when let go. */
+    #onBarPull = (e: CustomEvent<{ progress: number }>) => {
+        const bar = this.renderRoot.querySelector<HTMLElement>('aim-workspace-rail.ws-bar');
+        if (!bar) return;
+        const p = e.detail.progress;
+        if (p > 0) {
+            bar.classList.add('pulling');
+            bar.style.height = `${Math.round(p * 64)}px`;
+            bar.style.opacity = p.toFixed(2);
+        } else {
+            bar.classList.remove('pulling');
+            bar.style.height = '';
+            bar.style.opacity = '';
+        }
+    };
+
+    /** A press anywhere but on the pulled bar puts it away. */
+    #pressBesideBar = (e: PointerEvent) => {
+        const ws = workspaces(this.store);
+        if (!ws.pulled) return;
+        const bar = this.renderRoot.querySelector('aim-workspace-rail.ws-bar');
+        if (bar && e.composedPath().includes(bar)) return;
+        ws.reveal(false);
+    };
+
     #onKey = (e: KeyboardEvent) => {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
     };
@@ -311,8 +345,11 @@ export class AimAppShell extends LitElement {
         // A guest's page and shell (state/guest.ts) stand in for the whole window while up.
         this.#offGuest = guest(this.store).subscribe(() => this.requestUpdate());
         window.addEventListener('pagehide', this.#onPageHide);
-        // The tab bar comes and goes with the switches and the tabs (state/tabs.ts).
-        const railKey = () => String(workspaces(this.store).railShown);
+        // The workspaces' rail comes and goes with the switch, the phone's bar with a pull too.
+        const railKey = () => {
+            const ws = workspaces(this.store);
+            return `${ws.railShown} ${ws.barShown} ${ws.pullable}`;
+        };
         let rail = railKey();
         this.#offWs = workspaces(this.store).subscribe(() => {
             // Only the rail's coming or going is the shell's; the rail and the list draw the rest.
@@ -330,6 +367,8 @@ export class AimAppShell extends LitElement {
             place = now;
             this.requestUpdate();
         });
+        this.addEventListener('workspaces-pull', this.#onBarPull as EventListener);
+        this.addEventListener('pointerdown', this.#pressBesideBar, true);
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
@@ -379,6 +418,8 @@ export class AimAppShell extends LitElement {
         window.removeEventListener('pagehide', this.#onPageHide);
         this.#offWs?.();
         this.#offPlace?.();
+        this.removeEventListener('workspaces-pull', this.#onBarPull as EventListener);
+        this.removeEventListener('pointerdown', this.#pressBesideBar, true);
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -524,15 +565,17 @@ export class AimAppShell extends LitElement {
         const place = voicePlace(this.store);
         const placeView = chat && place.shows(place.key) ? place.view : '';
         const ws = workspaces(this.store);
+        const railShown = ws.railShown;
+        // The phone's bar: out when pulled up; stowed (there for a pull to draw) while one may be.
+        const bar = ws.barShown || ws.pullable;
         return html`
             <aim-call-dock .store=${this.store}></aim-call-dock>
-            ${ws.railShown
-                ? html`<!-- The tab bar over the window on a desk; its empty space drags the window, as the headers' does (window-drag.ts). -->
-                      <aim-workspace-rail class="ws-rail" data-window-drag .store=${this.store}></aim-workspace-rail>`
-                : nothing}
             <div class="panes">
+                ${railShown
+                    ? html`<!-- Its empty space drags the window, as the headers' does (window-drag.ts); its buttons are buttons. -->
+                          <aim-workspace-rail class="ws-rail" data-window-drag .store=${this.store} layout="rail"></aim-workspace-rail>`
+                    : nothing}
                 <div class="list-column" part="sidebar">
-                    ${ws.railShown ? html`<aim-workspace-rail class="ws-bar" .store=${this.store}></aim-workspace-rail>` : nothing}
                     <aim-chat-list
                         .store=${this.store}
                         .acc=${s.activeAccount}
@@ -543,6 +586,7 @@ export class AimAppShell extends LitElement {
                         @open-chat=${(e: CustomEvent<{ acc: string; jid: string }>) => this.#openFromList(e.detail)}
                         @row-menu=${(e: CustomEvent<{ acc: string; jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                     ></aim-chat-list>
+                    ${bar ? html`<aim-workspace-rail class="ws-bar ${ws.barShown ? '' : 'stowed'}" .store=${this.store} layout="bar"></aim-workspace-rail>` : nothing}
                 </div>
                 <aim-pane-divider></aim-pane-divider>
                 <aim-chat-view

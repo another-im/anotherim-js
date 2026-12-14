@@ -10,7 +10,8 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { unreadTotal } from '../state/unread.js';
 import { chatlistView } from '../state/chatlist-view.js';
-import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
+import { ACC_TAB, workspaces, wsHue, type Workspace } from '../state/workspaces.js';
+import { normJid } from '../state/tag-filter.js';
 import { accountLine, accountMenuItems, accountRowItems } from './account-menu.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
@@ -409,6 +410,13 @@ export class AimDrawer extends LitElement {
                 cursor: inherit;
             }
 
+            .acc .glyph {
+                width: 32px;
+                height: 32px;
+                border-radius: 10px;
+                font-size: 16px;
+            }
+
             /* The account's colour (state/account-color.ts), among several. */
             .acc .tone {
                 display: inline-block;
@@ -721,20 +729,33 @@ export class AimDrawer extends LitElement {
         const store = this.store;
         const all = group ? group.accounts : accountsState(store).listed(store.state.accounts);
         const unread = unreadTotal(store);
-        return html`${pick ? html`<div class="pick-hint">${t('Pick an account')}</div>` : nothing}
+        // Use workspaces: All chats above the accounts, each of them that account's chats alone.
+        const ws = workspaces(store);
+        const every = !this.acc && chatlistView(store).workspacesShown ? ws.list.find((w) => w.isDefault) : undefined;
+        const allFront = !!every && ws.current?.id === every.id;
+        return html`${pick && !every ? html`<div class="pick-hint">${t('Pick an account')}</div>` : nothing}
             <ul class="accounts" aria-label=${t('Accounts')}>
+                ${every
+                    ? html`<li class="acc-line">
+                          <button class="row acc all" aria-current=${allFront ? 'true' : 'false'} @click=${() => this.#run(() => ws.select(every.id))}>
+                              <span class="face"><span class="glyph" style="--hue:${wsHue(every)}">${every.symbol}\uFE0E</span></span>
+                              <span class="label"><span class="name">${every.name}</span></span>
+                              ${allFront ? html`<span class="check">${icon('check', 18)}</span>` : nothing}
+                          </button>
+                      </li>`
+                    : nothing}
                 ${all.map((x) => {
                     const line = accountLine(store, x);
                     const name = ownPresence(store).name(x) || shortJid(x);
                     const waiting = x === front ? 0 : unread.of(x);
                     return html`<li class="acc-line" @contextmenu=${(e: MouseEvent) => this.#accountMenu(e, x)}>
-                        <button class="row acc" data-acc=${x} aria-current=${x === front ? 'true' : 'false'} @click=${() => this.#pick(x, !!group)}>
+                        <button class="row acc" data-acc=${x} aria-current=${x === front && !allFront ? 'true' : 'false'} @click=${() => (every ? this.#run(() => ws.select(ACC_TAB + normJid(x))) : this.#pick(x, !!group))}>
                             <span class="face"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
                             <span class="label two"
                                 ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
                                 ><span class="line">${line.text}</span></span
                             >
-                            ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
+                            ${x === front && !allFront ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
                         </button>
                         <button
                             class="more"

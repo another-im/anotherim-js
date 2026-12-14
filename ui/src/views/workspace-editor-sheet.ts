@@ -12,7 +12,6 @@ import { errorText } from '../state/observable.js';
 import { isSelfChat, plainSelves, selfTitle } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import { CHAT_TYPES, categoryRules, chatKeyOf, normJid, type ChatType } from '../state/tag-filter.js';
-import { tabs } from '../state/tabs.js';
 import { tags } from '../state/tags.js';
 import { WS_COLORS, WS_HUES, WS_SYMBOLS, workspaces, type WsColor, type WsNotify } from '../state/workspaces.js';
 import { recentPicks, rememberPick } from '../state/emoji-recents.js';
@@ -371,7 +370,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         const old = this.#old;
         const older = this.keepOlder ? this.#olderWords() : '';
         const ruleless = !Object.values(this.accounts).some(Boolean) && !Object.values(this.types).some(Boolean) && !Object.values(this.domains).some(Boolean) && !Object.keys(this.added).length && !this.rules.some((r) => r.categories.length);
-        return html`<aim-sheet data-sheet="workspace-editor" heading=${this.wsId ? t('Edit window') : t('New workspace')}>
+        return html`<aim-sheet data-sheet="workspace-editor" heading=${this.wsId ? t('Edit window') : t('New docked window')}>
             <form id="ws-editor" class="settings" @submit=${this.#save}>
                 ${card({ title: t('Window'), cls: 'ws-look' }, [
                     fieldRow({
@@ -806,16 +805,14 @@ export class AimWorkspaceEditorSheet extends LitElement {
         this.busy = true;
         this.error = '';
         try {
-            // A new one opens as a tab with the tab bar on, as a window of its own with it off (state/tabs.ts).
-            const docked = !!this.wsId || tabs(this.store).tabsOn;
-            const tag = await tags(this.store).save({ ...(this.wsId ? { id: this.wsId } : { docked, acc: this.store.state.activeAccount }), name, filter: this.filter() });
+            const tag = await tags(this.store).save({ ...(this.wsId ? { id: this.wsId } : {}), name, filter: this.filter() });
             this.#saved = true;
             // The picture the record had, replaced: its shared item goes.
             const was = appearanceOf(old?.filter as Record<string, unknown> | undefined).picture;
             if (was && was !== this.appearance.picture) workspaceAppearance(this.store).forget(was);
             if (this.symbol) rememberPick(this.store.settings, WS_SYMBOL_RECENTS, this.symbol, 8);
             // A new workspace comes to the front, as Slack opens one just made.
-            if (!this.wsId && docked) tabs(this.store).select(tag.id);
+            if (!this.wsId) workspaces(this.store).select(tag.id);
             this.#close();
         } catch (err) {
             this.error = errorText(err);

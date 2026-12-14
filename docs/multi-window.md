@@ -1,41 +1,23 @@
-# Tabs, workspaces and windows
-
-## Three switches (2026-12-14)
-
-Settings, Display, each this device's (`state/tabs.ts`):
-
-- **Show a tab bar** (`ui_tabs`, on by default; desktop only). On, the
-  main window has a tab bar over it (over the list on a phone): All chats,
-  the docked workspaces and, with accounts side by side, one tab per
-  account. Off, every workspace but All chats is a window of its own, and a
-  new one opens as one. A phone and a browser have one window: the bar is
-  always the way there.
-- **Workspaces** (the records' own switch below). New workspace (the
-  list's menu, the bar's "+", Ctrl+N, macOS's New Window) and Move to
-  workspace › Create new… make one: a tab, or a window with the bar off.
-- **Accounts side by side** (`accounts_side_by_side`, off by default). On
-  with the bar, a tab per account (its chats alone, its own pins; no
-  record behind it, `acc:<jid>`). On without the bar, an account's
-  right-click in the drawer has Open in new window. Off, accounts are
-  switched in the drawer as before.
-
-The bar is drawn only with two tabs or more. Its order, the tabs closed
-(middle-click or Close tab; a closed account tab signs nothing out and
-comes back when the account is picked), the account tab in front and the
-accounts open in windows of their own are kept in `tabs_state`, never
-synced, and restored at start. Ctrl+Tab and Ctrl+Shift+Tab walk the tabs
-(the chats without the bar), Ctrl+1…9 pick one. Closed tabs ›, or Closed
-windows › with the bar off, in the list's menu brings one back.
-
-The rest of this page is the records and their windows, as before; the
-"dock" is the tab bar.
+# Windows and the dock
 
 The user, 2026-11-29: workspaces and New window are one thing. Docking
 works as on Haiku: the 0.9 rail stays as the dock, and an another.im window
 can be attached to it. What was one workspace is one another.im window,
 with its own settings and filters. Windows can have names, and windows in
 the dock form the workspaces. "Use workspaces" is "Use multi window
-interface". A browser has none of it.
+interface" (now Use workspaces, in a browser too).
+
+2026-12-14 (SPEC-2): two switches in Settings, Display, each this device's.
+**Tabbed interface** (a desk's alone, `ui_tabs`) puts the dock at the
+window's side as tabs: the docked workspaces while workspaces are on, then
+one tab per account; it is drawn from two tabs up. **Use workspaces** is the
+records' switch; off, the list is the account in front's chats, switched in
+the drawer; on, Default is drawn "All chats" and the drawer has it above
+the accounts, each of them that account's chats alone. Workspaces never
+sync: a window's notification setting quiets this device's notices only.
+Older versions kept the mutes it made under the sync store key
+`workspace-mutes`; that entry and those chat mutes are neither read nor
+written now, and cleaning them off the server is a later step.
 
 ## A window
 
@@ -59,8 +41,7 @@ otherwise and always stays in the dock. It is made when there is no record;
 it may be deleted while another is there, and the last record is never
 deleted. No record is taken away by itself (0.9 swept empty workspaces).
 
-A window's notification setting still reaches push: `state/workspace-mutes.ts`
-mutes the chats a window silences with libtacky's own per-chat mutes.
+A window's notification setting quiets this device's notices only.
 
 `state/workspaces.ts` draws the records for the chat list: `list` is every
 record, `tiles` the docked ones, and `current` is the dock's front tile in
@@ -82,12 +63,12 @@ switch off, `current` is the main record without its rules.
   again.
 - A window of its own closes itself once its record is docked, deleted, or
   the switch is turned off. Its title is the record's name.
-- New workspace makes a record docked with the tab bar on, out of the dock
-  with it off, and turns the switch on.
+- "New window" (the view menu, Ctrl+N, macOS's Dock menu) makes a record out
+  of the dock with every chat and turns the switch on. An account's "Open
+  in new window" is a window on that account's chats alone, no record.
 
-Android has one window. Its tab bar sits over the list and works without
-undocking. A browser has tabs, so `allowWindows(false)` at
-boot leaves the switch off, and Settings shows no row for it.
+Android has one window. Its dock (the bar pulled up past the list's end)
+works without undocking; so does a browser's.
 
 ## From 0.9's workspaces
 

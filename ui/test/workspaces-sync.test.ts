@@ -6,7 +6,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { autoId } from '../src/state/tag-filter.js';
 import { DEFAULT_ID, parseWorkspaces, tags } from '../src/state/tags.js';
-import { workspaceMutes, WORKSPACE_MUTES_KEY } from '../src/state/workspace-mutes.js';
+import { chatActions } from '../src/state/chat-actions.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { syncStore } from '../src/state/sync.js';
 import { waitUntil } from './timing.js';
@@ -14,11 +14,13 @@ import { waitUntil } from './timing.js';
 /*
  * The workspaces kept by the app in each account's sync store (libtacky
  * 1.3 dropped its tags.tcl): the main record, the sweep of empty
- * workspaces, the migration of an older version's own, and a
- * workspace's notification setting carried to push as per-chat mutes.
+ * workspaces, the migration of an older version's own; nothing of them
+ * leaves this device.
  */
 
 const ACC = 'ann@another.im';
+/** The sync store key older versions kept a workspace's mutes under; never read or written now. */
+const OLD_MUTES_KEY = 'workspace-mutes';
 
 afterEach(() => {
     document.body.replaceChildren();
@@ -72,110 +74,32 @@ describe('migrate, and no sweep', () => {
     });
 });
 
-describe("a workspace's notifications reach push as chat mutes", () => {
-    it('Off mutes the chats it shows (a room silenced, mentions too); unset, only those mutes are lifted; a chat the user muted is left alone', async () => {
+describe('workspaces are this device\'s alone (the owner, 2026-12-14)', () => {
+    it("a workspace's notifications mute no chat and write nothing to the sync store; an older version's entry there is neither read nor written, and the list keeps every chat", async () => {
         const { backend, store } = await world();
         await tags(store).setEnabled(true);
         const rows = store.state.chats.filter((c) => !c.groupchat && (c.last_activity > 0 || c.last_message));
-        const [pavel, nadia] = [rows[0]!, rows[1]!];
-        // Nadia muted by the user beforehand.
-        store.api.chatMute(ACC, nadia.jid, 'never');
-        await waitUntil(() => store.state.chats.find((c) => c.jid === nadia.jid)?.muted === 1);
-        const w = await tags(store).save({ name: 'Quiet', filter: { chats: [pavel.jid, nadia.jid], color: 'grey', notify: 'none' } });
-        const mutes = workspaceMutes(store);
-        await vi.waitFor(() => {
-            mutes.apply();
-            expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(1);
+        const pavel = rows[0]!;
+        const sent: string[] = [];
+        const notify = backend.notify.bind(backend);
+        vi.spyOn(backend, 'notify').mockImplementation((...a: Parameters<Backend['notify']>) => {
+            sent.push(`${a[0]}.${a[1]}`);
+            return notify(...a);
         });
-        await vi.waitFor(async () => {
-            const e = (await backend.request('sync', 'get', { acc: ACC, ns: 'shared', key: WORKSPACE_MUTES_KEY })) as { value: string };
-            expect(JSON.parse(e.value)).toEqual({ [pavel.jid]: 'none' });
+        const request = backend.request.bind(backend);
+        vi.spyOn(backend, 'request').mockImplementation((...a: Parameters<Backend['request']>) => {
+            sent.push(`${a[0]}.${a[1]}`);
+            return request(...a);
         });
-        await workspaces(store).setNotify(workspaces(store).list.find((x) => x.id === w.id)!, '');
-        await vi.waitFor(() => {
-            mutes.apply();
-            expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(0);
-        });
-        expect(store.state.chats.find((c) => c.jid === nadia.jid)?.muted).toBe(1);
-    });
-
-    it('follows the rules alone, not a filter on unread, muted or online: no mute, unmute, mute loop (R8 review C-M3)', async () => {
-        const { store } = await world();
-        await tags(store).setEnabled(true);
-        const rows = store.state.chats.filter((c) => !c.groupchat && (c.last_activity > 0 || c.last_message) && !c.muted);
-        const [pavel, nadia] = [rows[0]!, rows[1]!];
-        // "Unmuted chats, notifications off": muting Pavel took him out of it, and the lifting put him back.
-        await tags(store).save({ name: 'Loud', filter: { chats: [pavel.jid], muted: false, color: 'grey', notify: 'none' } });
-        await tags(store).save({ name: 'Fresh', filter: { chats: [nadia.jid], unread: true, online: true, color: 'grey', notify: 'none' } });
-        const mutes = workspaceMutes(store);
-        const unmute = vi.spyOn(store.api, 'chatUnmute');
-        await vi.waitFor(() => {
-            mutes.apply();
-            expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(1);
-            expect(store.state.chats.find((c) => c.jid === nadia.jid)?.muted).toBe(1);
-        });
-        for (let i = 0; i < 4; i++) {
-            mutes.apply();
-            await new Promise((r) => setTimeout(r, 30));
-        }
-        expect(unmute).not.toHaveBeenCalled();
-        expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(1);
-        expect(syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)).toEqual({ [pavel.jid]: 'none', [nadia.jid]: 'none' });
-    });
-
-    it("waits for the store in step with the server: a stale copy's mute never undoes another device's unmute (R8 review C-M4)", async () => {
-        const transport = new MockTransport({ autoScript: false });
-        const backend = new Backend(transport, { timeoutMs: 4000 });
-        await backend.start();
-        await backend.request('mock', 'syncHold', { acc: ACC });
-        const store = new Store(backend);
-        await store.begin();
-        await waitUntil(() => tags(store).loaded);
-        await tags(store).setEnabled(true);
-        const pavel = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message) && !c.muted)!;
         await tags(store).save({ name: 'Quiet', filter: { chats: [pavel.jid], color: 'grey', notify: 'none' } });
-        // This device's copy of last run: Pavel muted by the workspace. Meanwhile the user unmuted him on the phone.
-        await backend.request('mock', 'syncRemote', { acc: ACC, key: WORKSPACE_MUTES_KEY, value: JSON.stringify({ [pavel.jid]: 'none' }) });
-        const sync = syncStore(store);
-        await waitUntil(() => sync.json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)?.[pavel.jid] === 'none');
-        const mutes = workspaceMutes(store);
-        const mute = vi.spyOn(store.api, 'chatMute');
-        for (let i = 0; i < 3; i++) {
-            mutes.apply();
-            await new Promise((r) => setTimeout(r, 30));
-        }
-        expect(sync.synced(ACC)).toBe(false);
-        expect(mute).not.toHaveBeenCalled();
-        // In step: the phone's "user" is there; Pavel stays unmuted, the map the phone's.
-        await backend.request('mock', 'syncRemote', { acc: ACC, key: WORKSPACE_MUTES_KEY, value: JSON.stringify({ [pavel.jid]: 'user' }) });
-        await backend.request('mock', 'syncSynced', { acc: ACC });
-        await waitUntil(() => sync.synced(ACC));
-        for (let i = 0; i < 3; i++) {
-            mutes.apply();
-            await new Promise((r) => setTimeout(r, 30));
-        }
-        expect(mute).not.toHaveBeenCalled();
+        // What an older version on another device left in the account's sync store.
+        await request('mock', 'syncRemote', { acc: ACC, key: OLD_MUTES_KEY, value: JSON.stringify({ [pavel.jid]: 'none' }) });
+        await new Promise((r) => setTimeout(r, 800));
+        expect(sent.filter((x) => /^(chats\.(mute|unmute)|sync\.(put|delete))$/.test(x))).toEqual([]);
         expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted ?? 0).toBe(0);
-        expect(sync.json(ACC, WORKSPACE_MUTES_KEY)).toEqual({ [pavel.jid]: 'user' });
-    });
-
-    it('Mentions on a room keeps its mentions; an unmute by the user while silenced is theirs ("user")', async () => {
-        const { store } = await world();
-        await tags(store).setEnabled(true);
-        const pavel = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message))!;
-        await tags(store).save({ name: 'Calm', filter: { chats: [pavel.jid], color: 'grey', notify: 'mentions' } });
-        const mutes = workspaceMutes(store);
-        await vi.waitFor(() => {
-            mutes.apply();
-            expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(1);
-        });
-        // Seen in place, then lifted by the user.
-        mutes.apply();
-        store.api.chatUnmute(ACC, pavel.jid);
-        await waitUntil(() => store.state.chats.find((c) => c.jid === pavel.jid)?.muted === 0);
-        mutes.apply();
-        await waitUntil(() => syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)?.[pavel.jid] === 'user');
-        mutes.apply();
-        expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(0);
+        expect(syncStore(store).json(ACC, OLD_MUTES_KEY)).toEqual({ [pavel.jid]: 'none' });
+        workspaces(store).select(DEFAULT_ID);
+        expect(chatActions(store).chats(store.state.chats, ACC).map((c) => c.jid)).toEqual(expect.arrayContaining(rows.map((c) => c.jid)));
+        await backend.stop();
     });
 });

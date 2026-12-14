@@ -8,8 +8,7 @@ import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
 import { accountMenuItems, viewMenuItems } from '../src/views/account-menu.js';
-import { setWorkspaces, useUndocked } from '../src/state/undocked.js';
-import { tabs, useAccountWindows } from '../src/state/tabs.js';
+import { useUndocked } from '../src/state/undocked.js';
 import '../src/views/drawer.js';
 import type { AimDrawer } from '../src/views/drawer.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -152,41 +151,40 @@ describe('the account menu’s windows', () => {
         return el.shadowRoot!;
     }
 
-    it("has New workspace in the list title's view menu after a line, none in the account menu; Open in this window / Open in new window on an account's right-click only side by side with the tab bar off", async () => {
+    it("has New window in the list title's view menu after a line, none in the account menu, and Open in this window / Open in new window on each account's right-click", async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
         useUndocked(store);
-        useAccountWindows(store);
         store.selectAccount(ACCOUNT);
-        await setWorkspaces(store, true);
-        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('New workspace');
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('New window');
         const items = viewMenuItems(store);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('New workspace')).toBe(labels.indexOf('Sort by name') + 1);
-        expect(items.find((i) => i.label === 'New workspace')).toMatchObject({ icon: 'add', separator: true });
+        expect(labels.indexOf('New window')).toBe(labels.indexOf('Sort by name') + 1);
+        expect(items.find((i) => i.label === 'New window')).toMatchObject({ icon: 'openInNew', separator: true });
+        items.find((i) => i.label === 'New window')!.run();
+        // A window record of its own, out of the dock, which the main window opens; the multi window interface is on with it.
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT]));
+        expect(tags(store).enabled).toBe(true);
+        const made = tags(store).record(mock.views[0]!)!;
+        expect(made).toMatchObject({ name: 'Window 2', docked: false, acc: ACCOUNT, filter: {} });
         const root = await drawerOf(store);
-        const menuOf = () => {
-            const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 10, clientY: 10 });
-            root.querySelector('.acc')!.dispatchEvent(e);
-            expect(e.defaultPrevented).toBe(true);
-            return store.ui.state.menu!;
-        };
-        expect(menuOf().items.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Add an account…']);
-        tabs(store).setSideBySide(true);
-        tabs(store).setTabsOn(false);
-        const menu = menuOf();
+        const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 10, clientY: 10 });
+        root.querySelector('.acc[data-acc]')!.dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(true);
+        const menu = store.ui.state.menu!;
+        // The account's own menu (its row's ⋯): Disconnect, Edit account, the windows, Add an account….
         expect(menu.items.map((i) => i.label)).toEqual(['Disconnect', 'Edit account', 'Open in this window', 'Open in new window', 'Add an account…']);
         menu.items[3]!.run();
-        // An account's window: no record, the account's chats alone.
-        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT]));
-        expect(mock.views).toEqual(['']);
-        expect(tabs(store).windows).toEqual([ACCOUNT]);
+        // An account's window: that account's chats alone, no record made for it.
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]));
+        expect(mock.views[1]).toBe('');
+        expect(tags(store).list).toHaveLength(2);
         document.body.replaceChildren();
         await backend.stop();
     });
 
-    it('opens New workspace with Ctrl+N (Cmd+N), Workspaces on with it, and leaves the key alone where no window can be opened', async () => {
+    it('opens a window on the account in front with Ctrl+N (Cmd+N), and leaves the key alone where none can be opened', async () => {
         const { backend, store } = await opened();
         store.selectAccount(ACCOUNT);
         const key = (meta = false) => new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: !meta, metaKey: meta, cancelable: true });
@@ -199,15 +197,15 @@ describe('the account menu’s windows', () => {
         const ctrl = key();
         expect(dispatchShortcut(ctrl, store)).toBe(true);
         expect(ctrl.defaultPrevented).toBe(true);
-        await vi.waitFor(() => expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'workspace-editor' }));
-        expect(tags(store).enabled).toBe(true);
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT]));
         expect(dispatchShortcut(key(true), store)).toBe(true);
+        await vi.waitFor(() => expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]));
         await backend.stop();
     });
 
     it('has neither where no window can be opened (Android, a browser): an account\'s own menu without them', async () => {
         const { backend, store } = await opened();
-        expect(viewMenuItems(store).map((i) => i.label)).not.toContain('New workspace');
+        expect(viewMenuItems(store).map((i) => i.label)).not.toContain('New window');
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
         root.querySelector('.acc')!.dispatchEvent(e);

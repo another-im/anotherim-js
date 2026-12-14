@@ -31,9 +31,7 @@ import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, 
 import { chatScreen } from './state/chat-screen.js';
 import { macDesktop, noticeShellSync, tauriNoticeShell } from './state/notice-shell.js';
 import { tauriAttentionShell, windowAttention } from './state/window-attention.js';
-import { allowWindows } from './state/tags.js';
 import { useUndocked } from './state/undocked.js';
-import { useAccountWindows } from './state/tabs.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
@@ -322,12 +320,7 @@ export async function main(): Promise<void> {
         usePageWindows(mock, win);
         Object.defineProperty(globalThis, '__openedWindows', { value: mock.opened, configurable: true });
     }
-    // Windows and their dock (state/undocked.ts): the desktop app's and
-    // Android's (its one window has the dock); a browser has tabs, so none.
-    allowWindows(inTauri || !(transport instanceof TauriTransport || transport instanceof WorkerTransport));
     useUndocked(store);
-    // Accounts in windows of their own (state/tabs.ts): side by side with the tab bar off.
-    useAccountWindows(store);
     // The app's own notice sound, and Settings' Sound switch for it: the
     // desktop app's, and the mock's desktop stand-in's (`?tray`).
     const sounds = (inTauri && !android) || (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('tray'));

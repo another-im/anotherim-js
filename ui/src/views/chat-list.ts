@@ -94,7 +94,6 @@ import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { shownJid } from '../protocol/jid.js';
-import { tabs } from '../state/tabs.js';
 import { ListPull, REVEAL_AT, type PullEnd } from './list-pull.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
@@ -1547,14 +1546,18 @@ export class AimChatList extends LitElement {
     };
 
     /**
-     * The phone's pull past the list's top (list-pull.ts): the search row.
+     * The phone's pulls past the list's ends (list-pull.ts): down at the
+     * top the search row, up at the end the workspaces' bar (drawn by the
+     * shell under the list, told by `workspaces-pull`).
      */
     #pull = new ListPull({
         may: (end, at) => this.#mayPull(end, at),
         progress: (end, p) => {
-            if (end !== 'top') return;
-            this.#settleTo(0, 0);
-            this.pullTop = p;
+            if (end === 'top') {
+                this.#settleTo(0, 0);
+                this.pullTop = p;
+            }
+            else this.#tellBarPull(p);
         },
         done: (end, open) => void this.#pullDone(end, open),
     });
@@ -1594,6 +1597,9 @@ export class AimChatList extends LitElement {
     #pulledSearch = false;
     /** Where the list stood when the pull brought the search row out: the scroll away is measured from there. */
     #pulledAt = 0;
+    /** Where the list stood when the pulled bar came up: a scroll away from there puts it away. */
+    #barAt = -1;
+
     #mayPull(end: PullEnd, at: number): boolean {
         const store = this.store;
         if (!store || !this.acc) return false;
@@ -1601,7 +1607,12 @@ export class AimChatList extends LitElement {
         if (this.#scrolledAt > 0 && at >= this.#scrolledAt && at - this.#scrolledAt < SCROLL_REST_MS) return false;
         // The row out already: a second pull puts the caret in it (the
         // keyboard comes); none while the caret is there.
-        return end === 'top' && (!this.#searchShown || !this.#searchFocused());
+        if (end === 'top') return !this.#searchShown || !this.#searchFocused();
+        return workspaces(store).pullable && !workspaces(store).pulled;
+    }
+
+    #tellBarPull(progress: number) {
+        this.dispatchEvent(new CustomEvent('workspaces-pull', { detail: { progress }, bubbles: true, composed: true }));
     }
 
     /** Whether the caret is in the search field. */
@@ -1639,6 +1650,20 @@ export class AimChatList extends LitElement {
             this.#settleTo(from, 1);
             return;
         }
+        this.#tellBarPull(0);
+        if (!open || !this.store) return;
+        workspaces(this.store).reveal(true);
+        // The list grew shorter under the bar: its end kept in view.
+        await this.updateComplete;
+        await new Promise((r) => requestAnimationFrame(r));
+        const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
+        if (!scroller) return;
+        const to = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        if (scroller.scrollTop !== to) {
+            this.#ownScroll = true;
+            scroller.scrollTop = to;
+        }
+        this.#barAt = scroller.scrollTop;
     }
 
     /** The list scrolled: a search row or a bar a pull brought out goes once it moved on. */
@@ -1651,6 +1676,11 @@ export class AimChatList extends LitElement {
                 this.#pulledSearch = false;
                 this.searching = false;
             }
+        }
+        const store = this.store;
+        if (store && this.#barAt >= 0 && workspaces(store).pulled && Math.abs(scroller.scrollTop - this.#barAt) > 24) {
+            this.#barAt = -1;
+            workspaces(store).reveal(false);
         }
     }
 
@@ -1708,6 +1738,16 @@ export class AimChatList extends LitElement {
 
     /** The search as a step back's last layer (state/shell.ts `onRootLayer`). */
     #offRootLayer: (() => void) | undefined;
+    /** The pulled-up workspaces' bar as one too, put away by a step back as the search is. */
+    #offBarLayer: (() => void) | undefined;
+
+    #barBack = (): boolean => {
+        const store = this.store;
+        if (!store || !workspaces(store).pulled) return false;
+        workspaces(store).reveal(false);
+        return true;
+    };
+
     #unsubscribe: (() => void) | undefined;
     #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
     /** Set when a long press opened the menu, so the click that ends it opens no chat. */
@@ -1802,6 +1842,7 @@ export class AimChatList extends LitElement {
         this.#offListSearch ??= addListSearch(this);
         this.#offPageLayer ??= onRootLayer(this.#pageBack, () => !!this.#page);
         this.#offRootLayer ??= onRootLayer(this.#searchBack, () => this.#searchOpen);
+        this.#offBarLayer ??= onRootLayer(this.#barBack, () => !!this.store && workspaces(this.store).pulled);
         this.#offSelectLayer ??= onRootLayer(this.#selectBack, () => this.#selecting);
         this.addEventListener('pointerdown', this.#pressOutside);
         window.addEventListener('keydown', this.#selectKey);
@@ -2000,6 +2041,8 @@ export class AimChatList extends LitElement {
         this.#offRootLayer = undefined;
         this.#offPageLayer?.();
         this.#offPageLayer = undefined;
+        this.#offBarLayer?.();
+        this.#offBarLayer = undefined;
         this.#offSelectLayer?.();
         this.#offSelectLayer = undefined;
         window.removeEventListener('keydown', this.#selectKey);
@@ -2093,7 +2136,8 @@ export class AimChatList extends LitElement {
         // One account's line in its dot's colour.
         let tone = '';
         const ws = store ? chatActions(store).viewWorkspace() : null;
-        const head = store && ws ? headKind(store, ws, one) : one ? 'one' : 'mix';
+        // No workspace in front (Workspaces off, an account's tab): the account in front's head.
+        const head = store && ws ? headKind(store, ws, one) : (store && acc) || one ? 'one' : 'mix';
         const accountFace = (x: string, shown: string) => {
             const l = accountLine(store!, x);
             line = l.text;
@@ -3696,7 +3740,7 @@ export class AimChatList extends LitElement {
     #select(to: string) {
         if (!this.store) return;
         if (this.#groupsShown) chatlistView(this.store).select(to);
-        else tabs(this.store).select(to);
+        else workspaces(this.store).select(to);
         const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
         if (scroller?.scrollTop) {
             this.#ownScroll = true;
@@ -3716,7 +3760,7 @@ export class AimChatList extends LitElement {
             return chatActions(store).workspaceRows(this.chats, acc).filter((c) => underTab(id, c, room));
         }
         const ws = workspaces(store);
-        const w = tabs(store).list.find((x) => x.id === id);
+        const w = ws.tiles.find((x) => x.id === id);
         if (!w) return chatActions(store).untagged(this.chats, acc);
         return chatActions(store)
             .active(this.chats, acc)
@@ -3780,7 +3824,7 @@ export class AimChatList extends LitElement {
         const store = this.store;
         if (!store || !this.acc || this.#page) return [];
         if (this.#groupsShown) return chatlistView(store).tabs(chatActions(store).workspaceRows(this.chats, this.acc)).map((x) => x.id);
-        return workspaces(store).railShown ? tabs(store).list.map((w) => w.id) : [];
+        return chatlistView(store).workspacesShown ? workspaces(store).tiles.map((w) => w.id) : [];
     }
 
     #tabFront(): string {

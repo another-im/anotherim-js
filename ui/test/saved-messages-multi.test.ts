@@ -8,6 +8,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
+import { tags } from '../src/state/tags.js';
 import { Store } from '../src/state/store.js';
 import { plainSelves, selfMark, selfTitle } from '../src/state/self-chat.js';
 import type { AimAvatar } from '../src/views/avatar.js';
@@ -109,7 +110,10 @@ describe('the chat list', () => {
     });
 
     it('draws both self chats as their own contacts in the list of two accounts, and "Saved messages" again once one account is left', async () => {
-        const { el, names, marks } = await list([ANN, WORK]);
+        const { el, names, marks, store } = await list([ANN, WORK]);
+        // Every account's chats together: All chats, with Use workspaces on.
+        await tags(store).setEnabled(true);
+        await el.updateComplete;
         expect(names()).toEqual(['ann', 'Mira', 'boss']);
         expect(marks()).toEqual(['', '', '']);
         expect(el.shadowRoot!.textContent).not.toContain('Saved messages');

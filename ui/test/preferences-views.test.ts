@@ -406,7 +406,7 @@ describe('the preferences sheet', () => {
         const sw = () => root.querySelector<HTMLButtonElement>('.chat-look .switch.workspaces-on')!;
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Workspaces');
+            expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Use workspaces');
             expect(sw().hasAttribute('disabled')).toBe(false);
             expect(sw().getAttribute('aria-checked')).toBe('false');
             expect(root.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts')).toBeNull();
@@ -414,7 +414,7 @@ describe('the preferences sheet', () => {
         const order = [...root.querySelectorAll('.chat-look .switch')].map((x) => x.classList[1]);
         expect(order[0]).toBe('workspaces-on');
         // Off: nothing of workspaces in the list title's menu, and nothing there turns them on.
-        expect(viewMenuItems(store).some((i) => /workspace/i.test(i.label))).toBe(false);
+        expect(viewMenuItems(store).some((i) => /docked window/i.test(i.label))).toBe(false);
         sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -422,8 +422,8 @@ describe('the preferences sheet', () => {
             expect(tags(store).enabled).toBe(true);
             expect(chatlistView(store).workspacesShown).toBe(true);
         }, WAIT);
-        // On, with All chats alone (no tab bar yet): only New workspace, never a switch.
-        expect(viewMenuItems(store).filter((i) => /workspace/i.test(i.label)).map((i) => [i.label, !!i.toggle])).toEqual([['New workspace', false]]);
+        // On, with Chats alone (no rail yet): only New docked window, never a switch.
+        expect(viewMenuItems(store).filter((i) => /docked window/i.test(i.label)).map((i) => [i.label, !!i.toggle])).toEqual([['New docked window', false]]);
     });
 
     it('offers Send while offline in Appearance and chats\' folded Advanced card, off by default, with one line saying what it does', async () => {
@@ -1897,7 +1897,7 @@ describe('the settings categories', () => {
         expect(viewMenuItems(store).some((i) => i.label === 'Workspaces')).toBe(false);
         const sw = () => root.querySelector<HTMLButtonElement>('.chat-look .workspaces-on')!;
         expect(sw().getAttribute('role')).toBe('switch');
-        expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Workspaces');
+        expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Use workspaces');
         // The switch the workspaces themselves keep: turned elsewhere, the one here follows.
         await vi.waitFor(async () => {
             await el.updateComplete;
