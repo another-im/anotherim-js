@@ -1,10 +1,10 @@
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { chatActions, presenceTone } from '../state/chat-actions.js';
-import { canOpenWindows, thisView } from '../state/windows.js';
+import { canOpenWindows, openWindow, thisView } from '../state/windows.js';
 import { dockThisWindow, newWindow } from '../state/undocked.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import { workspaces } from '../state/workspaces.js';
@@ -155,6 +155,18 @@ export function onAccounts(store: Store): string[] {
     return a.listed(store.state.accounts).filter((x) => a.enabled(x) || !a.known(x));
 }
 
+/** How many accounts are online, all of them whatever the list shows (the header with Use workspaces on); 0 for none. */
+export function onlineCount(store: Store): number {
+    const a = accountsState(store);
+    return onAccounts(store).filter((x) => a.connState(x) === 'connected' && !a.disconnected(x)).length;
+}
+
+/** `onlineCount` in words: "1 online account", "5 online accounts". */
+export function onlineLine(store: Store): string {
+    const n = onlineCount(store);
+    return tn('{n} online account', '{n} online accounts', n);
+}
+
 /**
  * The one account set up here, while there is exactly one, enabled or
  * not: the list header's title is then that account (chat-list.ts); ""
@@ -211,7 +223,8 @@ function windowItems(store: Store): MenuItem[] {
 export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     return [
         { label: t('Open in this window'), icon: 'chatBubble', run: () => store.selectAccount(acc) },
-        { label: t('Open in new window'), icon: 'openInNew', run: () => void newWindow(store, acc) },
+        // Its chats alone, in a window of its own (state/windows.ts): no workspace made for it.
+        { label: t('Open in new window'), icon: 'openInNew', run: () => openWindow(acc) },
     ];
 }
 

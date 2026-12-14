@@ -59,8 +59,8 @@ import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, type Theme } from '../state/theme.js';
 import { workspaceAppearance } from '../state/workspace-appearance.js';
-import { workspaces } from '../state/workspaces.js';
-import { tags, windowsOffered } from '../state/tags.js';
+import { TABS, workspaces } from '../state/workspaces.js';
+import { tags } from '../state/tags.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import { CUSTOM_CSS_MAX, customCss, customCssEnabled, customCssRemoved, customCssSafeMode, onCustomCss, setCustomCss, setCustomCssEnabled } from '../state/custom-css.js';
 import { dailyLogName, openLog } from '../state/log-days.js';
@@ -92,7 +92,7 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { trayOf } from '../state/tray.js';
-import { closeThisWindow } from '../state/windows.js';
+import { canOpenWindows, closeThisWindow } from '../state/windows.js';
 import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
 import { registerDialog } from './sheets/registry.js';
@@ -909,10 +909,10 @@ export class AimPreferences extends LitElement {
             relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
             autoTrust(this.store).subscribe(bump),
-            // Appearance's Workspaces, the synced switch (state/tags.ts enabled).
+            // Display's Use workspaces (state/tags.ts enabled) and Tabbed interface.
             chatlistView(this.store).subscribe(bump),
-            // Appearance's Workspaces, synced: another device's turn shows here.
             tags(this.store).subscribe(bump),
+            workspaces(this.store).subscribe(bump),
             // Appearance's "This workspace uses its own theme" follows the workspace in front.
             workspaceAppearance(this.store).subscribe(bump),
             onThemeChange(bump),
@@ -1939,21 +1939,27 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // The multi window interface (state/tags.ts, this installation's):
-            // off, one window with every chat; the windows stay and come back
-            // when it is on. Not in a browser, which has tabs.
-            !windowsOffered()
-                ? nothing
-                : toggleRow({
-                title: t('Use multi window interface'),
-                subtitle: t('Named windows, docked together or side by side.'),
-                // Found by what the rail and its windows were called too, in English and the reader's language (#210).
-                keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
-                checked: workspaces(this.store).enabled,
-                cls: 'workspaces-on',
-                disabled: !workspaces(this.store).loaded,
-                onChange: (on) => void workspaces(this.store).setEnabled(on).catch((err: unknown) => this.store.ui.toast(errorText(err))),
-            }),
+            // Tabbed interface (a desk's: the rail of tabs) and Use workspaces, this device's
+            // (state/workspaces.ts); one place in the list of rows.
+            [
+                canOpenWindows()
+                    ? toggleRow({
+                          title: t('Tabbed interface'),
+                          checked: workspaces(this.store).tabbed,
+                          cls: 'tabs-on',
+                          onChange: (on) => this.store.settings.set(TABS, on ? '1' : '0'),
+                      })
+                    : nothing,
+                toggleRow({
+                    title: t('Use workspaces'),
+                    // Found by what the rail and its windows were called too, in English and the reader's language (#210).
+                    keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
+                    checked: workspaces(this.store).enabled,
+                    cls: 'workspaces-on',
+                    disabled: !workspaces(this.store).loaded,
+                    onChange: (on) => void workspaces(this.store).setEnabled(on).catch((err: unknown) => this.store.ui.toast(errorText(err))),
+                }),
+            ],
             // Off by default: while the account is connecting the sends look
             // inactive and ask first; on, they queue without asking
             // (state/offline-send.ts).

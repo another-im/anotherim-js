@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { thisView } from './windows.js';
+import { syncStore } from './sync.js';
 import { autoId, normAuto, normJid, type Tag, type TagCategoryRule, type TagFilter, type TagMatch } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
@@ -19,9 +20,15 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  *    "filter", "ts"}], "removed", "gone"},
  *    "undocked": {"<id>": "<account in front>"}}
  *
- * Nothing is written to the sync store: the windows are this device's.
- * 0.9's workspaces (beta data) are not carried over: the user makes the
- * windows again.
+ * The records sync across the account's devices (the owner, 2026-12-14:
+ * "publish everything about a workspace and let it sync"): `value` less
+ * the switch goes to every account's sync store (state/sync.ts, ns
+ * `shared`, key `workspaces`, sealed), and each copy read in step with the
+ * server is merged in (mergeWorkspaces: the newer `ts` per record, removals
+ * stamped). This device's own: the switch (Use workspaces), the order of
+ * the records here, which are windows of their own (`undocked`) and the
+ * one in front (tags_active). A device with the switch off keeps and
+ * merges them all the same and deletes none.
  *
  * Every page window reads the value and hears its changes (`setting
  * <Changed>` reaches them all); a page ignores the echo of its own writes.
@@ -32,10 +39,14 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  * The record in front of the dock is this device's (tags_active). The main
  * record (`auto default`, DEFAULT_ID) is made when there is none and is
  * always docked; it may be deleted while another is there, and the last
- * record cannot be removed. Off (Use multi window interface), every window
- * is back in the dock. A browser has none of it (windowsOffered).
+ * record cannot be removed. Off (Use workspaces), every window is back in
+ * the dock.
  */
 
+/** The sync store key (ns `shared`) the records travel under, the same value in every account's copy. */
+export const WORKSPACES_KEY = 'workspaces';
+/** A removal is remembered this long (tags.tcl's PruneRemoved). */
+const REMOVED_KEEP_US = 180 * 86400 * 1_000_000;
 /** The installation setting that holds the windows' records. */
 export const WINDOWS = 'windows';
 /** The installation setting: the id of the record in front of the dock on this device. */
@@ -84,17 +95,6 @@ interface Saved {
     undocked: Record<string, string>;
 }
 
-/** Whether windows and the dock are offered here at all: not in a browser (boot.ts says). */
-let windowsAllowed = true;
-
-export function allowWindows(on: boolean): void {
-    windowsAllowed = on;
-}
-
-export function windowsOffered(): boolean {
-    return windowsAllowed;
-}
-
 export class Tags extends Observable {
     #store: Store;
     #saved: Saved = { value: withMain(emptyValue()), undocked: {} };
@@ -123,6 +123,50 @@ export class Tags extends Observable {
             this.#take(value);
             this.changed();
         });
+        // Every account's copy (another device wrote, an account came in step): merged in, and ours sent where it lacks.
+        const sync = syncStore(store);
+        sync.on(WORKSPACES_KEY, (_acc, key) => key === WORKSPACES_KEY && this.#pull());
+        sync.subscribe(() => this.#pull());
+    }
+
+    /** The accounts whose copy was read in step with the server: only those are merged and written. */
+    #synced(): string[] {
+        const sync = syncStore(this.#store);
+        return this.#store.state.accounts.filter((a) => sync.synced(a));
+    }
+
+    /** Merge every account's copy into ours (the order and the switch stay this device's), then send ours where it differs. */
+    #pull(): void {
+        if (!this.#loaded) return;
+        const sync = syncStore(this.#store);
+        const mine = this.#saved.value;
+        let v = mine;
+        for (const acc of this.#synced()) {
+            const raw = sync.get(acc, WORKSPACES_KEY)?.value;
+            const theirs = raw ? parseWorkspaces(raw) : null;
+            if (theirs) v = mergeWorkspaces(v, published(theirs));
+        }
+        // This device's order and switch: the others' new records after ours.
+        const at = new Map(mine.workspaces.map((w, i) => [w.id, i]));
+        v = { ...v, workspaces: [...v.workspaces].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity)) };
+        delete v.enabled;
+        delete v.enabled_ts;
+        if ('enabled' in mine) v.enabled = mine.enabled;
+        if (mine.enabled_ts) v.enabled_ts = mine.enabled_ts;
+        // Never set here: another device's records must not flip it (0.9's rule reads the records), so it is set as it stood.
+        else if (userMade(v) !== userMade(mine)) {
+            v.enabled = userMade(mine);
+            v.enabled_ts = fresh(v);
+        }
+        if (canon(v) !== canon(mine)) this.#write({ ...this.#saved, value: v }, false);
+        this.#push();
+    }
+
+    /** Send the records (without this device's switch) to every account whose copy differs. */
+    #push(): void {
+        const sync = syncStore(this.#store);
+        const text = canon(published(this.#saved.value));
+        for (const acc of this.#synced()) if (sync.get(acc, WORKSPACES_KEY)?.value !== text) sync.put(acc, WORKSPACES_KEY, text);
     }
 
     #take(raw: string): void {
@@ -140,7 +184,7 @@ export class Tags extends Observable {
     }
 
     /** Keep `next`. */
-    #write(next: Saved): void {
+    #write(next: Saved, push = true): void {
         const saved: Saved = { value: withMain(next.value), undocked: next.undocked };
         this.#saved = saved;
         this.#raw = JSON.stringify(saved);
@@ -149,6 +193,7 @@ export class Tags extends Observable {
         this.#store.settings.set(WINDOWS, this.#raw);
         this.#setList();
         this.changed();
+        if (push && this.#loaded) this.#push();
     }
 
     #commit(value: WsValue, undocked = this.#saved.undocked): void {
@@ -185,7 +230,6 @@ export class Tags extends Observable {
 
     /** Use multi window interface (Settings): as set here, else on while a record has a colour or a symbol (0.9's rule); never in a browser. */
     get enabled(): boolean {
-        if (!windowsAllowed) return false;
         const v = this.#saved.value;
         if ((v.enabled_ts ?? 0) > 0) return !!v.enabled;
         return userMade(v);
@@ -228,6 +272,7 @@ export class Tags extends Observable {
         }
         this.#loaded = true;
         this.changed();
+        this.#pull();
     }
 
     /** Put a docked record in front of the dock (the main window's choice). */
@@ -297,6 +342,8 @@ export class Tags extends Observable {
         const now = fresh(v);
         if (auto && auto !== 'default') markGone(next, auto, now);
         next.workspaces.splice(at, 1);
+        // Gone on the account's other devices too.
+        next.removed = [...next.removed.filter((r) => r.id !== id), { id, ts: now }];
         keepSwitch(v, next, now);
         const undocked = { ...this.#saved.undocked };
         delete undocked[id];
@@ -733,3 +780,77 @@ function normValue(key: string, value: unknown): unknown {
     }
 }
 
+/** The records as the accounts' copies hold them: this device's switch left out, and its order (by id, so two devices write the same text). */
+function published(v: WsValue): WsValue {
+    const { enabled: _e, enabled_ts: _t, ...rest } = v;
+    return { ...rest, workspaces: [...v.workspaces].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)) } as WsValue;
+}
+
+/**
+ * Two lists merged (tags.tcl's Merge): each workspace at the version with
+ * the newer `ts`, unless a removal stamped no older names it; the gone auto
+ * keys united; the order of the newer list, a workspace only the other has
+ * after the one it follows there.
+ */
+export function mergeWorkspaces(a: WsValue, b: WsValue): WsValue {
+    const sa = stampOf(a);
+    const sb = stampOf(b);
+    const bNewer = sb > sa || (sb === sa && canon(b) > canon(a));
+    const [first, second] = bNewer ? [b, a] : [a, b];
+    const removed = new Map<string, number>();
+    for (const r of [...a.removed, ...b.removed]) if ((removed.get(r.id) ?? 0) < r.ts) removed.set(r.id, r.ts);
+    const gone = new Map<string, number>();
+    for (const g of [...a.gone, ...b.gone]) if (!gone.has(g.key) || gone.get(g.key)! < g.ts) gone.set(g.key, g.ts);
+    const f1 = new Map(first.workspaces.map((w) => [w.id, w]));
+    const f2 = new Map(second.workspaces.map((w) => [w.id, w]));
+    const keep = new Map<string, WsRecord>();
+    for (const id of [...f1.keys(), ...f2.keys()]) {
+        if (keep.has(id)) continue;
+        const x = f1.get(id);
+        const y = f2.get(id);
+        let w = !x ? y! : !y ? x : y.ts > x.ts ? y : x;
+        const auto = normAuto(w.filter.auto);
+        if (auto && auto !== 'default' && gone.has(auto)) {
+            const other = w === x ? y : x;
+            if (!other || other.filter.auto) continue;
+            w = { ...other, ts: Math.max(x?.ts ?? 0, y?.ts ?? 0) };
+        }
+        if ((removed.get(id) ?? -1) >= w.ts) continue;
+        keep.set(id, w);
+        removed.delete(id);
+    }
+    const order: string[] = [];
+    for (const w of first.workspaces) if (keep.has(w.id) && !order.includes(w.id)) order.push(w.id);
+    let prev = '';
+    for (const w of second.workspaces) {
+        if (keep.has(w.id) && !order.includes(w.id)) order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, w.id);
+        if (order.includes(w.id)) prev = w.id;
+    }
+    const out: WsValue = {
+        ...(second as object),
+        ...(first as object),
+        workspaces: order.map((id) => keep.get(id)!),
+        removed: pruneRemoved(removed),
+        gone: [...gone].map(([key, ts]) => ({ key, ts })).sort((p, q) => (p.key < q.key ? -1 : p.key > q.key ? 1 : 0)),
+    } as WsValue;
+    const ea = a.enabled_ts ?? 0;
+    const eb = b.enabled_ts ?? 0;
+    const sw = eb > ea || (eb === ea && bNewer) ? b : a;
+    delete out.enabled;
+    delete out.enabled_ts;
+    if ((sw.enabled_ts ?? 0) > 0) {
+        out.enabled = !!sw.enabled;
+        out.enabled_ts = sw.enabled_ts!;
+    } else if ('enabled' in sw) {
+        out.enabled = !!sw.enabled;
+    }
+    return out;
+}
+
+function pruneRemoved(removed: Map<string, number>): Array<{ id: string; ts: number }> {
+    const floor = Date.now() * 1000 - REMOVED_KEEP_US;
+    return [...removed]
+        .filter(([, ts]) => ts >= floor)
+        .map(([id, ts]) => ({ id, ts }))
+        .sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
+}

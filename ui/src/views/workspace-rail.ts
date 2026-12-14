@@ -358,8 +358,8 @@ export class AimWorkspaceRail extends LitElement {
 
     override render() {
         const ws = workspaces(this.store);
-        const list = ws.tiles;
-        const front = ws.current?.id ?? '';
+        const list = ws.tabs;
+        const front = ws.front;
         const bar = this.layout === 'bar';
         return html`<div
                 role="tablist"
@@ -371,9 +371,9 @@ export class AimWorkspaceRail extends LitElement {
                 @pointercancel=${this.#pointerCancel}
             >
                 ${repeat(list, (w) => w.id, (w, i) => this.#tile(w, w.id === front, i))}
-                <button class="ws add" title=${t('New docked window')} aria-label=${t('New docked window')} @click=${() => this.store.ui.open('workspace-editor', {})}>
+                ${ws.enabled ? html`<button class="ws add" title=${t('New docked window')} aria-label=${t('New docked window')} @click=${() => this.store.ui.open('workspace-editor', {})}>
                     <span class="tile">${icon('add', 20)}</span>${bar ? html`<span class="label">${t('New')}</span>` : nothing}
-                </button>
+                </button>` : nothing}
             </div>`;
     }
 
@@ -436,6 +436,8 @@ export class AimWorkspaceRail extends LitElement {
     /** A tile's menu: Edit window…, Notifications ›, Mark all read, Open as a window, Delete window…. */
     #menu(e: Event, w: Workspace) {
         e.preventDefault();
+        // An account's tab has no record to edit.
+        if (w.id.startsWith('acc:')) return;
         const at = this.#at(e);
         const ws = workspaces(this.store);
         const notifyItems = (): MenuItem[] =>
@@ -556,7 +558,7 @@ export class AimWorkspaceRail extends LitElement {
         else if (e.key === 'Home') to = 0;
         else if (e.key === 'End') to = tiles.length - 1;
         else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-            const w = workspaces(this.store).tiles[at];
+            const w = workspaces(this.store).tabs[at];
             if (w) this.#menu(e, w);
             return;
         }
@@ -585,14 +587,8 @@ async function confirmDelete(store: Store, w: Workspace): Promise<void> {
 
 // Ctrl+1…9: the workspace in that place (Slack's); Ctrl+Alt+↑/↓: the one above or below.
 for (let n = 1; n <= 9; n++) shortcut(`Ctrl+${n}`, (_e, store) => workspaces(store).nth(n - 1) || false);
-shortcut('Ctrl+Alt+ArrowUp', (_e, store) => {
-    if (!workspaces(store).railShown) return false;
-    workspaces(store).step(-1);
-});
-shortcut('Ctrl+Alt+ArrowDown', (_e, store) => {
-    if (!workspaces(store).railShown) return false;
-    workspaces(store).step(1);
-});
+shortcut('Ctrl+Alt+ArrowUp', (_e, store) => workspaces(store).railShown && workspaces(store).step(-1));
+shortcut('Ctrl+Alt+ArrowDown', (_e, store) => workspaces(store).railShown && workspaces(store).step(1));
 
 declare global {
     interface HTMLElementTagNameMap {

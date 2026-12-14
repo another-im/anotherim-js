@@ -31,18 +31,18 @@ describe('docked and undocked windows', () => {
         const { backend, store, work } = await opened();
         useUndocked(store);
         const ws = workspaces(store);
-        expect(ws.tiles.map((w) => w.name)).toEqual(['Chats', 'Work']);
+        expect(ws.tiles.map((w) => w.name)).toEqual(['All chats', 'Work']);
         undock(store, work.id);
         await vi.waitFor(() => expect(mock.views).toEqual([work.id]));
         // Out of the dock: no tile, the main window's front is a docked one.
-        expect(ws.tiles.map((w) => w.name)).toEqual(['Chats']);
+        expect(ws.tiles.map((w) => w.name)).toEqual(['All chats']);
         expect(ws.undocked(work)).toBe(true);
         expect(ws.current?.isDefault).toBe(true);
         // Its title bar's close.
         await new Promise((r) => setTimeout(r, 0));
         mock.gone('main-2');
         expect(tags(store).record(work.id)?.docked).toBe(true);
-        expect(ws.tiles.map((w) => w.name)).toEqual(['Chats', 'Work']);
+        expect(ws.tiles.map((w) => w.name)).toEqual(['All chats', 'Work']);
         expect(ws.current?.isDefault).toBe(true);
         // Nothing opens again for a record back in the dock.
         await new Promise((r) => setTimeout(r, 20));

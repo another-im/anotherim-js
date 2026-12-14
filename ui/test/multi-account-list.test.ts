@@ -223,12 +223,11 @@ describe('the list of every account', () => {
         return { store, el, shown, transport };
     }
 
-    // Workspaces off (a new installation; Show workspaces' account-alone list is gone since 2026-11-27): Chats, every account's.
-    it('draws every account\'s chats under Default, and keeps them when the drawer picks another identity', async () => {
+    // Workspaces off (a new installation; the owner, 2026-12-14): the account in front's chats alone, switched in the drawer.
+    it('draws the account in front\'s chats alone, the others\' unread on the ☰, and the drawer\'s pick switches the list', async () => {
         const { store, el, shown } = await twoAccounts();
-        expect(shown()).toEqual(['mira', 'boss', 'mira']);
-        // Every account shown: nothing waits elsewhere, the ☰ has no count.
-        expect(el.shadowRoot!.querySelector('.menu .others')).toBeNull();
+        expect(shown()).toEqual(['mira']);
+        expect(el.shadowRoot!.querySelector('.menu .others')?.textContent).toBe('3');
         const drawer = document.createElement('aim-drawer');
         drawer.store = store;
         document.body.appendChild(drawer);
@@ -245,7 +244,7 @@ describe('the list of every account', () => {
         el.acc = store.state.activeAccount;
         el.chats = store.state.chats;
         await el.updateComplete;
-        expect(shown()).toEqual(['mira', 'boss', 'mira']);
+        expect(shown()).toEqual(['boss', 'mira']);
         drawer.remove();
     });
 

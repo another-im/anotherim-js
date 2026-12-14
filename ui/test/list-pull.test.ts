@@ -426,7 +426,7 @@ describe('the chat list on a phone', () => {
         await tags(store).save({ name: 'Work', filter: { color: 'teal' } as TagFilter });
         const ws = workspaces(store);
         // A workspace of the user's: Workspaces reads on.
-        await waitUntil(() => ws.railShown);
+        await waitUntil(() => ws.enabled);
         expect(ws.barShown).toBe(false);
         expect(ws.pullable).toBe(true);
         pull(scroll, 500, 500 - PULL_PX)();

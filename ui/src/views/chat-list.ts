@@ -27,7 +27,7 @@ import { icon, KIND_ICON, type IconName } from './icon.js';
 import { below, menuItems, openMenu } from './menus.js';
 import { chatSelection } from '../state/chat-selection.js';
 import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceEntry, workspaceMenu } from './chat-batch.js';
-import { accountLine, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
+import { accountLine, onlineCount, onlineLine, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
 import './connection-notice.js';
 import './verify-reminder.js';
@@ -2141,7 +2141,8 @@ export class AimChatList extends LitElement {
         // One account's line in its dot's colour.
         let tone = '';
         const ws = store ? chatActions(store).viewWorkspace() : null;
-        const head = store && ws ? headKind(store, ws, one) : one ? 'one' : 'mix';
+        // No workspace in front (Workspaces off, an account's tab): the account in front's head.
+        const head = store && ws ? headKind(store, ws, one) : (store && acc) || one ? 'one' : 'mix';
         const accountFace = (x: string, shown: string) => {
             const l = accountLine(store!, x);
             line = l.text;
@@ -2175,10 +2176,15 @@ export class AimChatList extends LitElement {
             // The account in front's connection while it is not up (Telegram's "Connecting…" under its title).
             const conn = !acc || state === 'connected' ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : stateText(state, enabled, known, route);
             // The workspace the list shows (Default too, alone in the rail); Chats with Workspaces off.
-            const live = store ? onAccounts(store).filter((x) => a!.connState(x) === 'connected' && !a!.disconnected(x)).length : 0;
+            const live = store ? onlineCount(store) : 0;
             name = ws ? ws.name : t('Chats');
-            line = ws?.description || (live ? tn('{n} account online', '{n} accounts online', live) : conn);
+            line = ws?.description || (live ? onlineLine(store!) : conn);
             if (ws) face = html`<span class="pic glyph" style="--hue:${wsHue(ws)}">${ws.symbol}\uFE0E</span>`;
+        }
+        // Use workspaces on: whatever is in front (a workspace, an account's chats), how many of all the accounts are online.
+        if (store && head !== 'room' && chatlistView(store).workspacesShown && onlineCount(store) > 0) {
+            line = onlineLine(store);
+            tone = '';
         }
         // One account and no workspaces: the title is the account and opens the drawer, the ☰ says nothing more.
         const burger = !(one && store && !chatlistView(store).workspacesShown);
@@ -3828,7 +3834,7 @@ export class AimChatList extends LitElement {
         const store = this.store;
         if (!store || !this.acc || this.#page) return [];
         if (this.#groupsShown) return chatlistView(store).tabs(chatActions(store).workspaceRows(this.chats, this.acc)).map((x) => x.id);
-        return workspaces(store).railShown ? workspaces(store).tiles.map((w) => w.id) : [];
+        return chatlistView(store).workspacesShown ? workspaces(store).tiles.map((w) => w.id) : [];
     }
 
     #tabFront(): string {

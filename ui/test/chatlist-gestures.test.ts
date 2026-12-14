@@ -579,7 +579,7 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
 
     it('on a row or between them: Chats, Unread, Groups, and no further; back the same way; the row is not touched', async () => {
         const { el, root, transport, store } = await list();
-        expect(workspaces(store).railShown).toBe(true);
+        expect(workspaces(store).enabled).toBe(true);
         const row = rowOf(root, 'pavel@another.im');
         NEXT(row);
         await settle();
@@ -893,7 +893,8 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         BACK(rowOf(root, 'pavel@another.im'));
         await settle();
         await el.updateComplete;
-        expect(workspaces(store).current?.isDefault).toBe(true);
+        // Workspaces off: the account in front's chats, no workspace in front.
+        expect(workspaces(store).current).toBeNull();
         expect(revealed(root)).toEqual([]);
         drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - 3 * ACTION_PX - 20)();
         await settle();

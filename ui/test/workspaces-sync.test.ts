@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { autoId } from '../src/state/tag-filter.js';
-import { DEFAULT_ID, parseWorkspaces, tags } from '../src/state/tags.js';
+import { DEFAULT_ID, parseWorkspaces, tags, WORKSPACES_KEY } from '../src/state/tags.js';
 import { workspaceMutes, WORKSPACE_MUTES_KEY } from '../src/state/workspace-mutes.js';
 import { workspaces } from '../src/state/workspaces.js';
 import { syncStore } from '../src/state/sync.js';
@@ -177,5 +177,105 @@ describe("a workspace's notifications reach push as chat mutes", () => {
         await waitUntil(() => syncStore(store).json<Record<string, string>>(ACC, WORKSPACE_MUTES_KEY)?.[pavel.jid] === 'user');
         mutes.apply();
         expect(store.state.chats.find((c) => c.jid === pavel.jid)?.muted).toBe(0);
+    });
+});
+
+describe("the records sync across the account's devices (the owner, 2026-12-14)", () => {
+    /** What `from` wrote to the account's sync store, told to `to` as another device's write. */
+    async function relay(from: { store: Store }, to: { backend: Backend }) {
+        await waitUntil(() => !!syncStore(from.store).get(ACC, WORKSPACES_KEY)?.value);
+        const v = syncStore(from.store).get(ACC, WORKSPACES_KEY)?.value;
+        await to.backend.request('mock', 'syncRemote', { acc: ACC, key: WORKSPACES_KEY, value: v! });
+    }
+    const names = (store: Store) => tags(store).list.map((r) => r.name);
+
+    it('two devices converge on a create, a rename, a wallpaper and a delete; the order and the switch stay each device\'s', async () => {
+        const a = await world();
+        const b = await world();
+        await tags(a.store).setEnabled(true);
+        await tags(b.store).setEnabled(true);
+        const w = await tags(a.store).save({ name: 'Work', filter: { symbol: '⚙' } });
+        await relay(a, b);
+        await waitUntil(() => names(b.store).includes('Work'));
+        await tags(b.store).save({ id: w.id, name: 'Job', filter: { symbol: '⚙', wallpaper: 'plain' } });
+        await relay(b, a);
+        await waitUntil(() => tags(a.store).record(w.id)?.name === 'Job');
+        expect(tags(a.store).record(w.id)!.filter.wallpaper).toBe('plain');
+        const pic = 'image shared:ann@another.im/picture.0123456789abcdef/' + 'ab'.repeat(32) + '#' + '0'.repeat(88);
+        await tags(a.store).save({ id: w.id, name: 'Job', filter: { symbol: '⚙', wallpaper: pic } });
+        await relay(a, b);
+        await waitUntil(() => tags(b.store).record(w.id)?.filter.wallpaper === pic);
+        // Turned off on b alone: a's switch is a's.
+        await tags(b.store).setEnabled(false);
+        await relay(b, a);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(tags(a.store).enabled).toBe(true);
+        await tags(a.store).remove(w.id);
+        await relay(a, b);
+        await waitUntil(() => !names(b.store).includes('Job'));
+        await a.backend.stop();
+        await b.backend.stop();
+    });
+
+    it('two devices with different orders write the same text: no write answers a write (r140rc3 review)', async () => {
+        const a = await world();
+        const b = await world();
+        await tags(a.store).setEnabled(true);
+        await tags(b.store).setEnabled(true);
+        const wa = await tags(a.store).save({ name: 'Work', filter: { symbol: '⚙' } });
+        const wb = await tags(b.store).save({ name: 'Home', filter: { symbol: '⌂' } });
+        await relay(a, b);
+        await waitUntil(() => !!tags(b.store).record(wa.id));
+        await relay(b, a);
+        await waitUntil(() => !!tags(a.store).record(wb.id));
+        const text = (x: { store: Store }) => syncStore(x.store).get(ACC, WORKSPACES_KEY)?.value;
+        await waitUntil(() => text(a) === text(b));
+        // Each keeps its own order, its own workspace before the other's.
+        expect(names(a.store).indexOf('Work')).toBeLessThan(names(a.store).indexOf('Home'));
+        expect(names(b.store).indexOf('Home')).toBeLessThan(names(b.store).indexOf('Work'));
+        const put = [vi.spyOn(syncStore(a.store), 'put'), vi.spyOn(syncStore(b.store), 'put')];
+        await relay(a, b);
+        await relay(b, a);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(put[0]).not.toHaveBeenCalled();
+        expect(put[1]).not.toHaveBeenCalled();
+        await a.backend.stop();
+        await b.backend.stop();
+    });
+
+    it("a device whose switch was never set stays off when another device's workspace arrives (r140rc3 review)", async () => {
+        const desk = await world();
+        await tags(desk.store).setEnabled(true);
+        const w = await tags(desk.store).save({ name: 'Work', filter: { symbol: '⚙' } });
+        const phone = await world();
+        expect(tags(phone.store).enabled).toBe(false);
+        await relay(desk, phone);
+        await waitUntil(() => !!tags(phone.store).record(w.id));
+        expect(tags(phone.store).enabled).toBe(false);
+        expect(workspaces(phone.store).current).toBeNull();
+        await desk.backend.stop();
+        await phone.backend.stop();
+    });
+
+    it("a phone with workspaces on shows the synced ones; with them off it keeps them, shows none, and deletes none", async () => {
+        const desk = await world();
+        await tags(desk.store).setEnabled(true);
+        const w = await tags(desk.store).save({ name: 'Work', filter: { symbol: '⚙' } });
+        const on = await world();
+        await tags(on.store).setEnabled(true);
+        await relay(desk, on);
+        await waitUntil(() => workspaces(on.store).tiles.some((x) => x.id === w.id));
+        const off = await world();
+        await tags(off.store).setEnabled(false);
+        await relay(desk, off);
+        await waitUntil(() => !!tags(off.store).record(w.id));
+        expect(workspaces(off.store).enabled).toBe(false);
+        expect(workspaces(off.store).current).toBeNull();
+        // What it writes back still holds the record, and no removal of it.
+        await new Promise((r) => setTimeout(r, 50));
+        const back = parseWorkspaces(syncStore(off.store).get(ACC, WORKSPACES_KEY)!.value)!;
+        expect(back.workspaces.some((x) => x.id === w.id)).toBe(true);
+        expect(back.removed.some((r) => r.id === w.id)).toBe(false);
+        for (const x of [desk, on, off]) await x.backend.stop();
     });
 });

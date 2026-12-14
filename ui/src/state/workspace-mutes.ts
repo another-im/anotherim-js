@@ -96,7 +96,8 @@ export class WorkspaceMutes {
     apply(): void {
         const store = this.#store;
         const sync = syncStore(store);
-        if (!tags(store).loaded) return;
+        // A device with Use workspaces off (this device's switch) leaves the mutes the others made alone.
+        if (!tags(store).loaded || !workspaces(store).enabled) return;
         const { accounts, chats, chatsListed, activeAccount } = store.state;
         const byAcc = new Map<string, ChatEntry[]>();
         for (const row of chats) {

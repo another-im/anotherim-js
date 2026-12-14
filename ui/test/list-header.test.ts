@@ -38,14 +38,13 @@ describe('the chat list header', () => {
         await flush();
     }
 
-    it('names the list Chats with no workspace, the connection in words under it until it is up, nothing once it is', async () => {
+    it('names the list by the account in front with no workspace', async () => {
         const { transport, el } = await mounted();
         const heading = el.shadowRoot!.querySelector('.heading')!;
-        expect(heading.querySelector('strong')!.textContent).toBe('Chats');
-        expect(heading.querySelector('.presence')!.textContent).toBe('checking…');
+        expect(heading.querySelector('strong')!.textContent).toBe('ann');
         await connect(transport);
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.heading .presence')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.heading strong')!.textContent).toBe('ann');
         el.remove();
     });
 

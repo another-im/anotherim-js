@@ -388,8 +388,7 @@ describe('the preferences sheet', () => {
         const sw = () => root.querySelector<HTMLButtonElement>('.card.appearance .switch.workspaces-on')!;
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Use multi window interface');
-            expect(sw().closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe('Named windows, docked together or side by side.');
+            expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Use workspaces');
             expect(sw().hasAttribute('disabled')).toBe(false);
             expect(sw().getAttribute('aria-checked')).toBe('false');
             expect(root.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts')).toBeNull();
@@ -1839,7 +1838,7 @@ describe('the settings categories', () => {
         expect(viewMenuItems(store).some((i) => i.label === 'Workspaces')).toBe(false);
         const sw = () => root.querySelector<HTMLButtonElement>('.card.appearance .workspaces-on')!;
         expect(sw().getAttribute('role')).toBe('switch');
-        expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Use multi window interface');
+        expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Use workspaces');
         // The switch the workspaces themselves keep: turned elsewhere, the one here follows.
         await vi.waitFor(async () => {
             await el.updateComplete;

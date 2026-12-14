@@ -26,7 +26,7 @@ async function open(backend: Backend) {
 }
 
 describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', () => {
-    it('off is Chats with every chat and nothing of workspaces; the workspaces, the one in front stay, here and after a restart', async () => {
+    it('off is the account in front\'s chats and nothing of workspaces; the workspaces, the one in front stay, here and after a restart', async () => {
         const transport = new MockTransport({ autoScript: false });
         const backend = new Backend(transport, { timeoutMs: 4000 });
         await backend.start();
@@ -46,14 +46,14 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
             expect(chatlistView(store).workspacesShown).toBe(false);
             expect(ws.railShown).toBe(false);
             expect(ws.pullable).toBe(false);
-            expect(ws.current?.isDefault).toBe(true);
-            expect(Object.keys(ws.current!.filter)).toEqual(['auto']);
+            // Off: the account in front's chats, no workspace in front.
+            expect(ws.current).toBeNull();
             expect(workspaceEntry(store, [{ acc: ACC, chat }])).toBeNull();
             expect(viewMenuItems(store).some((x) => x.label === 'New docked window' || x.label === 'Dock')).toBe(false);
             await new Promise((r) => setTimeout(r, 50));
             expect(ws.list.map((w) => [w.id, w.name, w.auto])).toEqual(before);
             await ws.setEnabled(true);
-            expect(ws.railShown).toBe(true);
+            expect(ws.tabs.length).toBe(4);
             expect(workspaceEntry(store, [{ acc: ACC, chat }])).not.toBeNull();
             await new Promise((r) => setTimeout(r, 50));
             expect(ws.list.map((w) => [w.id, w.name, w.auto])).toEqual(before);
@@ -70,7 +70,7 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
         expect(workspaces(again).railShown).toBe(false);
         expect(workspaces(again).list.map((w) => [w.id, w.name, w.auto])).toEqual(before);
         await workspaces(again).setEnabled(true);
-        expect(workspaces(again).railShown).toBe(true);
+        expect(workspaces(again).tabs).toHaveLength(4);
         expect(workspaces(again).current?.id).toBe(mine.id);
     });
 
@@ -81,14 +81,13 @@ describe('the Workspaces switch off and on (Show workspaces until 2026-11-27)', 
         const store = await open(backend);
         await waitUntil(() => tags(store).enabledCurrent);
         expect(workspaces(store).enabled).toBe(false);
-        expect(workspaces(store).list.map((w) => w.name)).toEqual(['Chats']);
+        expect(workspaces(store).list.map((w) => w.name)).toEqual(['All chats']);
         expect(workspaces(store).railShown).toBe(false);
         expect(viewMenuItems(store).some((x) => x.label === 'New docked window')).toBe(false);
-        // Turned on with Chats alone: the rail is there with its "+" (#210), and New docked window in the
-        // list's menu too, for a phone, which draws no rail.
+        // Turned on with All chats alone: one tab, so no rail (Tabbed interface off too), and New docked window in the list's menu.
         await workspaces(store).setEnabled(true);
         expect(workspaces(store).tiles).toHaveLength(1);
-        expect(workspaces(store).railShown).toBe(true);
+        expect(workspaces(store).railShown).toBe(false);
         expect(viewMenuItems(store).some((x) => x.label === 'New docked window')).toBe(true);
         // Off again: no rail.
         await workspaces(store).setEnabled(false);

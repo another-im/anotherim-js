@@ -143,6 +143,7 @@
   "Album": "",
   "All": "",
   "All channels": "",
+  "All chats": "",
   "All messages": "",
   "All notices": "",
   "All pinned messages": "",
@@ -1334,7 +1335,6 @@
   "Name": "",
   "Name of the place (optional)": "",
   "Name, who can join, moderation": "",
-  "Named windows, docked together or side by side.": "",
   "Need attention: {n}": "",
   "Needs Megolm.": "",
   "Needs a newer app.": "",
@@ -2246,6 +2246,7 @@
   "System": "",
   "System default": "",
   "TLS": "",
+  "Tabbed interface": "",
   "Tablet": "",
   "Take off": "",
   "Take off {hat}": "",
@@ -2742,10 +2743,10 @@
   "Use address and password": "",
   "Use custom CSS": "",
   "Use custom CSS is off: saved, it applies once it is on.": "",
-  "Use multi window interface": "",
   "Use the system title bar": "",
   "Use this device’s": "",
   "Use this provider": "",
+  "Use workspaces": "",
   "Use {server}": "",
   "Used today": "",
   "Username": "",
@@ -3273,10 +3274,6 @@
   "{n} GB": "",
   "{n} KB": "",
   "{n} MB": "",
-  "{n} account online": {
-    "one": "{n} account online",
-    "other": "{n} accounts online"
-  },
   "{n} active · {total} total": {
     "one": "{n} active · {total} total",
     "other": "{n} active · {total} total"
@@ -3438,6 +3435,10 @@
   "{n} online": {
     "one": "{n} online",
     "other": "{n} online"
+  },
+  "{n} online account": {
+    "one": "{n} online account",
+    "other": "{n} online accounts"
   },
   "{n} open source component is used in this project": {
     "one": "{n} open source component is used in this project",
