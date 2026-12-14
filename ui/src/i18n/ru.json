@@ -1,4 +1,5 @@
 {
+  "(edited {when})": "(изменено {when})",
   "(name unconfirmed)": "(имя не подтверждено)",
   "(you)": "(вы)",
   "({hours} ahead)": "(опережает на {hours})",
@@ -738,6 +739,7 @@
   "Edit window…": "Изменить окно…",
   "Edit your name": "Измените своё имя",
   "Edited": "Изменено",
+  "Edited: {text}": "Изменено: {text}",
   "Editing caption": "Изменение подписи",
   "Editing message": "Изменение сообщения",
   "Email": "Эл. почта",

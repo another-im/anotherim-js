@@ -1,4 +1,5 @@
 {
+  "(edited {when})": "(змінено {when})",
   "(name unconfirmed)": "(ім’я не підтверджено)",
   "(you)": "(ви)",
   "({hours} ahead)": "(випереджає на {hours})",
@@ -738,6 +739,7 @@
   "Edit window…": "Змінити вікно…",
   "Edit your name": "Змінити своє ім’я",
   "Edited": "Змінено",
+  "Edited: {text}": "Змінено: {text}",
   "Editing caption": "Редагування підпису",
   "Editing message": "Редагування повідомлення",
   "Email": "Ел. пошта",

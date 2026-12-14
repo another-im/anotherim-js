@@ -714,6 +714,17 @@ export class TackyApi {
     }
 
     /**
+     * A message a correction made unread again (`Message.unread_again`) has
+     * been seen: `mark_own_read` naming it reads it, and libtacky tells the
+     * row and the chat's counts again. Never `mark_displayed`: the row is
+     * below the read point, which does not move, and no marker goes back
+     * for it. Only logged when it fails, as chatView's.
+     */
+    messageReadAgain(acc: string, jid: string, key: MsgKey): void {
+        quietly(this.wire.message.mark_own_read({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_own_read');
+    }
+
+    /**
      * One thread of a chat read up to `key` (`mark_own_read` `thread`), or
      * its messages in no thread (`general`): libtacky moves that one's read
      * point, the chat's as far as is safe, and sends the marker itself.

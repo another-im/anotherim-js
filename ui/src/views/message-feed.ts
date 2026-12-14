@@ -39,6 +39,8 @@ export interface FeedContext {
     people: MentionSource | null;
     marks: { key: MsgKey; ranges: TextRange[] };
     highlight: string;
+    /** The rows this visit read while a correction had made them unread again: lit until the chat is left. */
+    again: ReadonlySet<MsgKey>;
     plain: boolean;
     noStickers: boolean;
     noForwardFaces: boolean;
@@ -54,6 +56,8 @@ export interface FeedContext {
     veiled: (m: Message) => boolean;
 }
 
+const NO_KEYS: ReadonlySet<MsgKey> = new Set();
+
 export function feedContext(
     store: Store | null,
     acc: string,
@@ -61,6 +65,7 @@ export function feedContext(
     groupchat: boolean,
     names: Record<string, string>,
     hist: { marks: { key: MsgKey; ranges: TextRange[] }; highlight: string } | null,
+    again: ReadonlySet<MsgKey> = NO_KEYS,
 ): FeedContext {
     const counting = !store || readers(store).counting;
     const eyes = counting && (!store || readEyes(store).shown(acc, jid));
@@ -77,6 +82,7 @@ export function feedContext(
         people: store && groupchat ? mentionSource(store, acc, { jid, groupchat }) : null,
         marks: hist?.marks ?? NO_MARK_SET,
         highlight: hist?.highlight ?? '',
+        again,
         plain: store ? store.settings.get('message_styling', '1') === '0' : false,
         // Stickers are always pictures (the owner, 2026-12-14: no switch).
         noStickers: false,
@@ -150,6 +156,7 @@ export function messageRow(
         .reactorNames=${f.reactorNames}
         .threadFooter=${o.threadFooter ?? null}
         ?highlighted=${!!f.highlight && f.highlight === mk}
+        ?again=${!!m.unread_again || f.again.has(mk)}
         ?selected=${o.selected ?? false}
         ?selecting=${o.selecting ?? false}
         .pickedFiles=${o.pickedFiles ?? null}

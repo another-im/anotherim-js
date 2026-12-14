@@ -43,6 +43,15 @@ export interface Message {
      */
     has_history?: boolean;
     /**
+     * A received message read already that a peer's correction (XEP-0308)
+     * made unread again (libtacky 1.4, its docs/corrections.md): `late`
+     * (corrected long after it was sent) or `changed` (rewritten). Local
+     * state beside the read point: the row is lit as a mention is, the chat
+     * opens at it, and it is read again by `message mark_own_read` naming
+     * it, never by a marker. Absent on every other row.
+     */
+    unread_again?: 'late' | 'changed' | (string & {});
+    /**
      * A room's moderation (XEP-0425) of a retracted row: the moderator as
      * the room names them (usually room@service/nick), from the live
      * `<Retracted>` and stored on the row.
@@ -1567,6 +1576,12 @@ export interface ChatEntry {
     last_activity: number;
     unread: number;
     unread_mentions: number;
+    /**
+     * How many of `unread` are messages read already that a correction made
+     * unread again (Message.unread_again; libtacky 1.4). libtacky counts
+     * them in `unread` and `unread_mentions` already: nothing here adds them.
+     */
+    unread_again?: number;
     /**
      * Since libtacky 1.4.0: a room that says it is threaded (libtacky reads
      * it from the room's own disco#info), which opens on its threads

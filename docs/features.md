@@ -22,6 +22,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Reply, edit, react, forward, pin, multi-select
 - Pin for me, or for both / for everyone: a line in the chat where it was pinned, a notice to the others
 - Retracted messages kept, with edit history
+- An edit shows its own time, "(edited 01:26)" or the day; a message edited long after you read it, or rewritten, is unread again: counted like a mention, the chat opens at it, read by being seen (libtacky 1.4)
 - Threads
 - A chat with yourself, opened from My profile or the drawer, your status under your name; shown as Saved messages, or as your own contact (Appearance)
 - Search in a chat or across an account
