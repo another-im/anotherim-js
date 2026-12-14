@@ -2382,7 +2382,7 @@ export class AimPreferences extends LitElement {
             // Off by default: a file goes through the server.
             toggleRow({
                 title: t('Send files directly'),
-                subtitle: t('Experimental; may break file sending'),
+                subtitle: t('Experimental; may expose your IP'),
                 checked: p.get(FILE_TRANSFER_P2P) === '1',
                 cls: 'file-transfer-p2p',
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
@@ -2987,7 +2987,7 @@ export class AimPreferences extends LitElement {
             }),
             toggleRow({
                 title: t('Automatic trust'),
-                subtitle: t('Between you and verified contacts'),
+                subtitle: t('New devices of verified contacts'),
                 checked: (autoTrust(this.store).ensure(), autoTrust(this.store).on(acc)),
                 cls: 'auto-trust',
                 onChange: (on) => autoTrust(this.store).set(acc, on),

@@ -6196,7 +6196,7 @@ SCREENS = [
     ('settings expert direct files', 1100, 760, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
-        ('last on Data and storage\'s Attachments card, off, with its warning', f"(() => {{ const c = {PREFS}.querySelector('.card.attachments'); const rows = [...c.querySelectorAll('.rows > .row')]; const r = c.querySelector('.file-transfer-p2p').closest('.row'); return rows.at(-1) === r && r.querySelector('.title').textContent.trim() === 'Send files directly' && r.textContent.includes('may break file sending') && c.querySelector('.file-transfer-p2p').getAttribute('aria-checked') === 'false'; }})()"),
+        ('last on Data and storage\'s Attachments card, off, with its warning', f"(() => {{ const c = {PREFS}.querySelector('.card.attachments'); const rows = [...c.querySelectorAll('.rows > .row')]; const r = c.querySelector('.file-transfer-p2p').closest('.row'); return rows.at(-1) === r && r.querySelector('.title').textContent.trim() === 'Send files directly' && r.textContent.includes('may expose your IP') && c.querySelector('.file-transfer-p2p').getAttribute('aria-checked') === 'false'; }})()"),
         f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').click()",
         "",
         ('on writes 1', f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('file_transfer_p2p') === '1'"),

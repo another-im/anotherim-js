@@ -229,7 +229,7 @@ describe('the preferences sheet', () => {
         const p2p = () => root.querySelector<HTMLButtonElement>('.attachments .file-transfer-p2p')!;
         expect(p2p().getAttribute('role')).toBe('switch');
         expect(p2p().closest('.row')!.textContent).toContain('Send files directly');
-        expect(p2p().closest('.row')!.textContent).toContain('Experimental; may break file sending');
+        expect(p2p().closest('.row')!.textContent).toContain('Experimental; may expose your IP');
         expect(p2p().getAttribute('aria-checked')).toBe('false');
         p2p().click();
         await vi.waitFor(async () => {
@@ -1242,7 +1242,7 @@ describe('the preferences sheet', () => {
         await go(el, 'storage');
         const sw = root.querySelector<HTMLButtonElement>('.attachments .switch.file-transfer-p2p')!;
         expect(sw.getAttribute('aria-checked')).toBe('false');
-        expect(sw.closest('.row')!.textContent).toContain('Experimental; may break file sending');
+        expect(sw.closest('.row')!.textContent).toContain('Experimental; may expose your IP');
         await go(el, 'notifications');
         const rooms = root.querySelector<HTMLButtonElement>('.notices .switch.follow-rooms')!;
         expect(rooms.closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Room notifications while the app is closed');
