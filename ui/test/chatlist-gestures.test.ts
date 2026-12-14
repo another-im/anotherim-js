@@ -5,19 +5,22 @@ import { Store } from '../src/state/store.js';
 import { backAtRoot, dismissRootLayer, installShellBack, resetBackHandled } from '../src/state/shell.js';
 import { type AimChatList } from '../src/views/chat-list.js';
 import {
-    ACTION_PX,
     EDGE_MIN_PX,
     EDGE_SHARE,
+    FULL_EXTRA_PX,
+    SNAP_PX,
     LIST_SLOP_PX,
     SCROLL_REST_MS,
     SYSTEM_EDGE_PX,
     TAB_FRACTION,
-    inEndZone,
+    inStartZone,
     listAxis,
     listSwipeKind,
     neighbourTab,
+    revealFull,
     revealOffset,
     revealStays,
+    revealWidth,
     rowSwipeMayStart,
     tabStep,
     type ListSwipeChoice,
@@ -54,6 +57,10 @@ import { fakeBackend, flush } from './fake-transport.js';
  *    somewhere in center - doing group change swipe thing." So now a
  *    leftward swipe from a row's end zone reveals; any other sideways
  *    swipe switches the tab, leftward the next, rightward the one before.
+ *    And 2026-12-14: "swipe for actions goes LEFT TO RIGHT", the tiles
+ *    (Pin, Mute, Close) on the row's left as the design has them: so the
+ *    reveal is rightward from the row's start zone (its avatar) now, and
+ *    dragged on past the tiles it pins (the design's full swipe).
  * 2) "When in chat list and search is active, the 'Swipe left' gesture
  *    should close the search, not the application."
  * 3) "When search is active, the search close button (cross) should be
@@ -156,12 +163,16 @@ const settle = () => new Promise((r) => setTimeout(r, 340));
 const W = () => window.innerWidth;
 /** A finger near a row's end, and one in its middle. */
 const END_X = () => W() * 0.85;
+/** A finger on a row's start (its avatar), where a rightward swipe reveals. */
+const START_X = () => W() * 0.1;
+/** How far a row with three tiles slides open. */
+const OPEN = revealWidth(3);
 const MID_X = () => W() * 0.45;
 const liOf = (root: ShadowRoot, jid: string) => root.querySelector<HTMLElement>(`li[data-jid="${jid}"]`)!;
 const revealed = (root: ShadowRoot) => [...root.querySelectorAll<HTMLElement>('li.revealed')].map((li) => li.dataset.jid);
 
 async function revealRow(el: AimChatList, root: ShadowRoot, jid: string) {
-    drag(rowOf(root, jid), END_X(), END_X() - 3 * ACTION_PX - 20)();
+    drag(rowOf(root, jid), START_X(), START_X() + OPEN + 20)();
     await el.updateComplete;
     await settle();
     await el.updateComplete;
@@ -182,10 +193,11 @@ afterEach(() => {
 describe('the decisions', () => {
     const base: RowSwipeStart = { pointerType: 'touch', primary: true, android: false, x: 200, width: 400 };
 
-    it('a swipe is a primary touch, never a mouse, a pen or a second finger', () => {
+    it("a swipe is a primary touch, or a mouse's or a pen's main button, never a second finger", () => {
         expect(rowSwipeMayStart(base)).toBe(true);
-        expect(rowSwipeMayStart({ ...base, pointerType: 'mouse' })).toBe(false);
-        expect(rowSwipeMayStart({ ...base, pointerType: 'pen' })).toBe(false);
+        expect(rowSwipeMayStart({ ...base, pointerType: 'mouse', button: 0 })).toBe(true);
+        expect(rowSwipeMayStart({ ...base, pointerType: 'mouse', button: 2 })).toBe(false);
+        expect(rowSwipeMayStart({ ...base, pointerType: 'pen', button: 0 })).toBe(true);
         expect(rowSwipeMayStart({ ...base, primary: false })).toBe(false);
     });
 
@@ -214,45 +226,54 @@ describe('the decisions', () => {
         expect(listAxis(-40, 0, 600)).toBe('none');
     });
 
-    it("a row's end zone is its last fifth toward its end, 64 px at least", () => {
+    it("a row's start zone is its first fifth from its start, 64 px at least", () => {
         expect(EDGE_SHARE).toBe(0.2);
-        expect(inEndZone(330, 0, 400, false)).toBe(true);
-        expect(inEndZone(310, 0, 400, false)).toBe(false);
-        expect(inEndZone(200, 0, 400, false)).toBe(false);
+        expect(inStartZone(70, 0, 400, false)).toBe(true);
+        expect(inStartZone(90, 0, 400, false)).toBe(false);
+        expect(inStartZone(200, 0, 400, false)).toBe(false);
         // A narrow row keeps a zone a thumb can find.
-        expect(inEndZone(300 - EDGE_MIN_PX, 0, 300, false)).toBe(true);
-        expect(inEndZone(300 - EDGE_MIN_PX - 1, 0, 300, false)).toBe(false);
-        // Right to left it is the left.
-        expect(inEndZone(70, 0, 400, true)).toBe(true);
-        expect(inEndZone(330, 0, 400, true)).toBe(false);
-        expect(inEndZone(1030, 1000, 400, true)).toBe(true);
-        expect(inEndZone(10, 0, 0, false)).toBe(false);
+        expect(inStartZone(EDGE_MIN_PX, 0, 300, false)).toBe(true);
+        expect(inStartZone(EDGE_MIN_PX + 1, 0, 300, false)).toBe(false);
+        // Right to left it is the right.
+        expect(inStartZone(330, 0, 400, true)).toBe(true);
+        expect(inStartZone(70, 0, 400, true)).toBe(false);
+        expect(inStartZone(1330, 1000, 400, true)).toBe(true);
+        expect(inStartZone(10, 0, 0, false)).toBe(false);
     });
 
-    it('toward the end from the end zone a row with actions reveals; from anywhere else, or either way, it is the tabs, or nothing with none that way', () => {
-        const c: ListSwipeChoice = { actions: true, revealed: false, towardEnd: true, edge: true, tabs: true };
+    it('toward the start from the start zone a row with actions reveals; from anywhere else, or either way, it is the tabs, or nothing with none that way', () => {
+        const c: ListSwipeChoice = { actions: true, revealed: false, towardStart: true, edge: true, tabs: true };
         expect(listSwipeKind(c)).toBe('reveal');
         expect(listSwipeKind({ ...c, tabs: false })).toBe('reveal');
         // From the centre: the tabs.
         expect(listSwipeKind({ ...c, edge: false })).toBe('tabs');
         expect(listSwipeKind({ ...c, edge: false, tabs: false })).toBe('none');
-        // Between the rows (or on a row with nothing to reveal), even from the end zone: the tabs.
+        // Between the rows (or on a row with nothing to reveal), even from the start zone: the tabs.
         expect(listSwipeKind({ ...c, actions: false })).toBe('tabs');
-        expect(listSwipeKind({ ...c, towardEnd: false })).toBe('tabs');
-        expect(listSwipeKind({ ...c, actions: false, towardEnd: false })).toBe('tabs');
-        expect(listSwipeKind({ ...c, towardEnd: false, tabs: false })).toBe('none');
+        expect(listSwipeKind({ ...c, towardStart: false })).toBe('tabs');
+        expect(listSwipeKind({ ...c, actions: false, towardStart: false })).toBe('tabs');
+        expect(listSwipeKind({ ...c, towardStart: false, tabs: false })).toBe('none');
         // A revealed row's own drag moves it, back or on, from anywhere, and is no tab swipe.
-        expect(listSwipeKind({ ...c, revealed: true, towardEnd: false, edge: false })).toBe('reveal');
+        expect(listSwipeKind({ ...c, revealed: true, towardStart: false, edge: false })).toBe('reveal');
     });
 
-    it('the reveal follows the finger to the buttons, slower past them; it stays past half of them or on a fling out', () => {
-        const full = 3 * ACTION_PX;
+    it("the reveal follows the finger to the tiles and on to a full swipe (a rubber band with none to make); it stays past 70 px or on a fling out", () => {
+        // The design's: 8 px in, 72 px tiles 6 px apart, 10 px to the content.
+        expect(revealWidth(3)).toBe(246);
+        expect(revealWidth(1)).toBe(90);
+        expect(revealWidth(0)).toBe(0);
+        const full = revealWidth(3);
         expect(revealOffset(-10, full)).toBe(0);
         expect(revealOffset(40, full)).toBe(40);
         expect(revealOffset(full + 100, full)).toBeLessThan(full + 100);
-        expect(revealOffset(full + 1000, full)).toBe(full + ACTION_PX / 2);
-        expect(revealStays(full / 2, 0, full)).toBe(true);
-        expect(revealStays(full / 2 - 1, 0, full)).toBe(false);
+        expect(revealOffset(full + 1000, full)).toBe(full + 40);
+        // With a full swipe to make, with the finger up to the stop.
+        expect(revealOffset(full + 100, full, 330)).toBe(full + 84);
+        expect(revealOffset(full + 1000, full, 330)).toBe(330);
+        expect(revealFull(full + FULL_EXTRA_PX, full)).toBe(false);
+        expect(revealFull(full + FULL_EXTRA_PX + 1, full)).toBe(true);
+        expect(revealStays(SNAP_PX + 1, 0, full)).toBe(true);
+        expect(revealStays(SNAP_PX, 0, full)).toBe(false);
         // A flick has to be a clear one, and have gone a quarter of the way.
         expect(revealStays(20, 0.5, full)).toBe(false);
         expect(revealStays(full / 4 - 1, 2, full)).toBe(false);
@@ -316,23 +337,27 @@ const actionsOf = (root: ShadowRoot, jid: string) => [...liOf(root, jid).querySe
 const words = (root: ShadowRoot, jid: string) => actionsOf(root, jid).map((b) => b.textContent?.trim());
 const buttonOf = (root: ShadowRoot, jid: string, kind: string) => liOf(root, jid).querySelector<HTMLButtonElement>(`.row-actions button.row-${kind}`)!;
 
-describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end", () => {
-    it("a swipe from the row's end zone reveals its three buttons, Close, Mute, Pin outward, and they stay; nothing is closed and the tab stays", async () => {
+describe("a chat row's Pin, Mute and Close, revealed by a swipe toward its start", () => {
+    it("a swipe from the row's start zone reveals its three tiles, Pin, Mute, Close inward, and they stay; nothing is closed and the tab stays", async () => {
         const { el, root, transport, store } = await list();
         const row = rowOf(root, 'pavel@another.im');
-        const up = drag(row, END_X(), END_X() - 3 * ACTION_PX - 30);
+        const up = drag(row, START_X(), START_X() + OPEN + 30);
         await el.updateComplete;
-        expect(row.style.transform).toMatch(/^translateX\(-\d+/);
+        expect(row.style.transform).toMatch(/^translateX\(\d+/);
+        // The tiles follow the row (row-swipe.ts's --dx), short of a full swipe.
+        expect(Number(liOf(root, 'pavel@another.im').style.getPropertyValue('--dx'))).toBeGreaterThan(OPEN - 30);
+        expect(liOf(root, 'pavel@another.im').hasAttribute('data-full')).toBe(false);
         expect(liOf(root, 'pavel@another.im').classList.contains('swiping')).toBe(true);
         up();
         await el.updateComplete;
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
-        expect(words(root, 'pavel@another.im')).toEqual(['Close', 'Mute', 'Pin']);
-        expect(actionsOf(root, 'pavel@another.im').map((b) => b.getAttribute('aria-label'))).toEqual(['Close chat', 'Mute…', 'Pin chat']);
+        expect(words(root, 'pavel@another.im')).toEqual(['Pin', 'Mute', 'Close']);
+        expect(actionsOf(root, 'pavel@another.im').map((b) => b.getAttribute('aria-label'))).toEqual(['Pin chat', 'Mute…', 'Close chat']);
         expect(actionsOf(root, 'pavel@another.im').every((b) => b.tabIndex === 0)).toBe(true);
-        expect(liOf(root, 'pavel@another.im').style.getPropertyValue('--reveal-w')).toBe(`${3 * ACTION_PX}px`);
+        expect(liOf(root, 'pavel@another.im').style.getPropertyValue('--reveal-w')).toBe(`${OPEN}px`);
+        expect(liOf(root, 'pavel@another.im').style.getPropertyValue('--dx')).toBe('');
         // Its place is the stylesheet's now, not the finger's.
         expect(row.style.transform).toBe('');
         expect(closes(transport)).toEqual([]);
@@ -347,7 +372,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
     it('a tap on the revealed Close closes the chat', async () => {
         const { el, root, transport } = await list();
         await revealRow(el, root, 'pavel@another.im');
-        tap(buttonOf(root, 'pavel@another.im', 'close'), W() - 200);
+        tap(buttonOf(root, 'pavel@another.im', 'close'), 200);
         await flush();
         expect(closes(transport)).toEqual([['chatlist', 'close', { acc: ACC, jid: 'pavel@another.im' }]]);
         await el.updateComplete;
@@ -360,7 +385,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
             chat({ jid: 'mira@example.org', name: 'Mira', last_activity: 4, muted: true }),
         ]);
         await revealRow(el, root, 'pavel@another.im');
-        tap(buttonOf(root, 'pavel@another.im', 'mute'), W() - 120);
+        tap(buttonOf(root, 'pavel@another.im', 'mute'), 120);
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
         expect(store.ui.state.sheets.at(-1)?.kind).toBe('mute-chat');
@@ -371,20 +396,20 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(mute.textContent?.trim()).toBe('Unmute');
         expect(mute.getAttribute('aria-label')).toBe('Unmute');
         transport.sent = [];
-        tap(mute, W() - 120);
+        tap(mute, 120);
         await flush();
         expect(transport.sent.some((f) => (f as unknown[])[0] === 'chats' && (f as unknown[])[1] === 'unmute')).toBe(true);
     });
 
     // In the main window the pin is the account's own (`chatlist pin`); another window keeps its own (workspace-pins.test.ts).
-    it("Pin pins, at the row's corner; a pinned chat's says Unpin and unpins", async () => {
+    it("Pin pins, at the row's start; a pinned chat's says Unpin and unpins", async () => {
         const { el, root, transport } = await list([
             chat({ jid: 'pavel@another.im', name: 'Pavel', last_activity: 5 }),
             chat({ jid: 'mira@example.org', name: 'Mira', last_activity: 4, pinned: 1 }),
         ]);
         await revealRow(el, root, 'pavel@another.im');
-        expect(actionsOf(root, 'pavel@another.im').at(-1)!.classList.contains('row-pin')).toBe(true);
-        tap(buttonOf(root, 'pavel@another.im', 'pin'), W() - 20);
+        expect(actionsOf(root, 'pavel@another.im')[0]!.classList.contains('row-pin')).toBe(true);
+        tap(buttonOf(root, 'pavel@another.im', 'pin'), 40);
         await flush();
         // Under the main record a pin is the account's own, synced by libtacky.
         expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'pin' && ((f as unknown[])[2] as { jid: string }).jid === 'pavel@another.im')).toBe(true);
@@ -396,7 +421,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(pin.textContent?.trim()).toBe('Unpin');
         expect(pin.getAttribute('aria-label')).toBe('Unpin chat');
         transport.sent = [];
-        tap(pin, W() - 20);
+        tap(pin, 40);
         await flush();
         expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'unpin' && ((f as unknown[])[2] as { jid: string }).jid === 'mira@example.org')).toBe(true);
     });
@@ -449,7 +474,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
     it('a drag back puts them away; it is no tab swipe', async () => {
         const { el, root, store } = await list();
         await revealRow(el, root, 'pavel@another.im');
-        drag(rowOf(root, 'pavel@another.im'), MID_X() - 100, MID_X() + W() * 0.4)();
+        drag(rowOf(root, 'pavel@another.im'), MID_X() + 100, MID_X() - W() * 0.4)();
         await el.updateComplete;
         await settle();
         expect(revealed(root)).toEqual([]);
@@ -463,11 +488,11 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(revealed(root)).toEqual(['room@muc.another.im']);
     });
 
-    it('springs back short of half the buttons and closes nothing', async () => {
+    it('springs back short of 70 px and closes nothing', async () => {
         const { el, root, transport } = await list();
         const row = rowOf(root, 'pavel@another.im');
         // Slowly: no fling either.
-        drag(row, END_X(), END_X() - (3 * ACTION_PX) / 2 + 14, {}, 24)();
+        drag(row, START_X(), START_X() + LIST_SLOP_PX + SNAP_PX - 4, {}, 24)();
         await settle();
         await el.updateComplete;
         expect(row.style.transform).toBe('');
@@ -476,54 +501,78 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(closes(transport)).toEqual([]);
     });
 
-    it('a long swipe still only reveals: no single swipe closes anything', async () => {
+    it('a long swipe past the tiles is a full swipe: Pin takes the strip and, let go, pins; no swipe closes anything', async () => {
         const { el, root, transport } = await list();
-        drag(rowOf(root, 'pavel@another.im'), END_X(), 10)();
+        const row = rowOf(root, 'pavel@another.im');
+        const up = drag(row, START_X(), START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 40);
+        await el.updateComplete;
+        expect(liOf(root, 'pavel@another.im').hasAttribute('data-full')).toBe(true);
+        up();
+        await settle();
+        await flush();
+        await el.updateComplete;
+        expect(revealed(root)).toEqual([]);
+        expect(liOf(root, 'pavel@another.im').hasAttribute('data-full')).toBe(false);
+        expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'pin' && ((f as unknown[])[2] as { jid: string }).jid === 'pavel@another.im')).toBe(true);
+        expect(closes(transport)).toEqual([]);
+    });
+
+    it('a full swipe drawn back short of it before the finger lifts only reveals', async () => {
+        const { el, root, transport } = await list();
+        const row = rowOf(root, 'pavel@another.im');
+        drag(row, START_X(), START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 40, {}, 12);
+        for (let x = START_X() + LIST_SLOP_PX + OPEN + FULL_EXTRA_PX + 40; x >= START_X() + LIST_SLOP_PX + OPEN - 20; x -= 12) pointer('pointermove', row, x);
+        pointer('pointerup', row, START_X() + LIST_SLOP_PX + OPEN - 20);
         await settle();
         await flush();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
-        expect(closes(transport)).toEqual([]);
+        expect(transport.sent.some((f) => (f as unknown[])[0] === 'chatlist' && (f as unknown[])[1] === 'pin')).toBe(false);
     });
 
-    it('a vertical drag is the scroll, a mouse drag is nothing', async () => {
+    it('a vertical drag is the scroll; a mouse drag switches no tab but opens a row from its start', async () => {
         const { el, root, transport, store } = await list();
         const row = rowOf(root, 'pavel@another.im');
-        pointer('pointerdown', row, END_X(), 100);
-        pointer('pointermove', row, END_X() - 4, 140);
-        pointer('pointermove', row, 0, 150);
-        pointer('pointerup', row, 0, 150);
-        drag(row, END_X(), 10, { pointerType: 'mouse' })();
-        drag(row, 10, END_X(), { pointerType: 'mouse' })();
+        pointer('pointerdown', row, START_X(), 100);
+        pointer('pointermove', row, START_X() + 4, 140);
+        pointer('pointermove', row, W(), 150);
+        pointer('pointerup', row, W(), 150);
+        drag(row, END_X(), 10, { pointerType: 'mouse', button: 0 })();
+        drag(row, MID_X(), END_X(), { pointerType: 'mouse', button: 0 })();
         await settle();
         await el.updateComplete;
         expect(row.style.transform).toBe('');
         expect(revealed(root)).toEqual([]);
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
         expect(closes(transport)).toEqual([]);
+        drag(row, START_X(), START_X() + OPEN + 20, { pointerType: 'mouse', button: 0 })();
+        await settle();
+        await el.updateComplete;
+        expect(revealed(root)).toEqual(['pavel@another.im']);
+        expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
     });
 
     it('a diagonal drag, one that went up or down first, or a short flick reveals nothing', async () => {
         const { el, root } = await list();
         const row = rowOf(root, 'pavel@another.im');
-        // 30 px left and 12 down when judged: under three times as wide as high.
-        pointer('pointerdown', row, END_X(), 100);
-        pointer('pointermove', row, END_X() - 30, 112);
-        pointer('pointermove', row, END_X() - 3 * ACTION_PX, 115);
-        pointer('pointerup', row, END_X() - 3 * ACTION_PX, 115);
+        // 30 px right and 12 down when judged: under three times as wide as high.
+        pointer('pointerdown', row, START_X(), 100);
+        pointer('pointermove', row, START_X() + 30, 112);
+        pointer('pointermove', row, START_X() + OPEN, 115);
+        pointer('pointerup', row, START_X() + OPEN, 115);
         // 11 px down before any sideways move: the scroll's, all the way.
-        pointer('pointerdown', row, END_X(), 100);
-        pointer('pointermove', row, END_X() - 2, 111);
-        pointer('pointermove', row, END_X() - 3 * ACTION_PX, 111);
-        pointer('pointerup', row, END_X() - 3 * ACTION_PX, 111);
-        // A quick flick of 70 px: under a quarter of the buttons past the slop.
-        drag(row, END_X(), END_X() - 70, {}, 2)();
+        pointer('pointerdown', row, START_X(), 100);
+        pointer('pointermove', row, START_X() + 2, 111);
+        pointer('pointermove', row, START_X() + OPEN, 111);
+        pointer('pointerup', row, START_X() + OPEN, 111);
+        // A quick flick of 70 px: under a quarter of the tiles past the slop.
+        drag(row, START_X(), START_X() + 70, {}, 2)();
         await settle();
         await el.updateComplete;
         expect(row.style.transform).toBe('');
         expect(revealed(root)).toEqual([]);
-        // A clear one past half of them stays.
-        drag(row, END_X(), END_X() - LIST_SLOP_PX - (3 * ACTION_PX) / 2 - 4, {}, 24)();
+        // A clear one past 70 px stays.
+        drag(row, START_X(), START_X() + LIST_SLOP_PX + SNAP_PX + 4, {}, 24)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
@@ -534,7 +583,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         await revealRow(el, root, 'room@muc.another.im');
         const button = buttonOf(root, 'room@muc.another.im', 'close');
         expect(button.getAttribute('aria-label')).toBe('Leave and close…');
-        tap(button, W() - 200);
+        tap(button, 200);
         await flush();
         const d = store.ui.state.dialog;
         expect(d?.type).toBe('confirm');
@@ -543,35 +592,38 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(closes(transport)).toEqual([]);
     });
 
-    it('the self chat has no close, no pin and no mute (#140): no reveal, its end zone swipes the tab as the centre does', async () => {
-        const { el, root, store } = await list();
-        drag(rowOf(root, ACC), END_X(), END_X() - 3 * ACTION_PX - 20)();
+    it('the self chat has no close, no pin and no mute (#140): no reveal, its start zone swipes the tab as the centre does', async () => {
+        // Unread, so that every row is under the Unread tab too.
+        const { el, root, store } = await list(ROWS.map((c) => ({ ...c, unread: 1 })));
+        workspaces(store).select('tunread');
+        await el.updateComplete;
+        drag(rowOf(root, ACC), START_X(), START_X() + OPEN + 20)();
         await el.updateComplete;
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
-        expect(workspaces(store).current?.id).toBe('tunread');
+        expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
         // With no tabs, nothing at all.
         document.body.replaceChildren();
         const one = await list(ROWS, []);
-        drag(rowOf(one.root, ACC), END_X(), END_X() - 3 * ACTION_PX - 20)();
+        drag(rowOf(one.root, ACC), START_X(), START_X() + OPEN + 20)();
         await settle();
         await one.el.updateComplete;
         expect(revealed(one.root)).toEqual([]);
         expect(words(one.root, ACC)).toEqual([]);
     });
 
-    it("on Android, a drag from the right edge's band is the system's", async () => {
+    it("on Android, a drag from the left edge's band is the system's", async () => {
         vi.stubGlobal('AndroidShell', { pushStatus: () => '{}' });
         const { el, root } = await list();
         const row = rowOf(root, 'pavel@another.im');
-        drag(row, W() - 4, 100);
+        drag(row, 4, OPEN + 100);
         await el.updateComplete;
         expect(row.style.transform).toBe('');
     });
 });
 
-describe('a sideways swipe from anywhere but a row\'s end zone switches the workspace, Telegram\'s way: leftward the next, rightward the one before', () => {
+describe('a sideways swipe from anywhere but a row\'s start zone switches the workspace, Telegram\'s way: leftward the next, rightward the one before', () => {
     const active = (store: Store) => workspaces(store).current?.id;
     /** A swipe from the list's centre: leftward is the next tab, rightward the one before. */
     const NEXT = (el: Element) => drag(el, MID_X() + 80, MID_X() - W() * 0.35)();
@@ -619,23 +671,26 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         expect(active(store)).toBe(DEFAULT_WORKSPACE);
     });
 
-    it("leftward from a row's end zone reveals instead; between the rows it is the tab still", async () => {
-        const { el, root, store } = await list();
-        drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - W() * 0.35)();
+    it("rightward from a row's start zone reveals instead; between the rows it is the tab still", async () => {
+        // Unread, so that every row is under the Unread tab too.
+        const { el, root, store } = await list(ROWS.map((c) => ({ ...c, unread: 1 })));
+        workspaces(store).select('tunread');
+        await el.updateComplete;
+        drag(rowOf(root, 'pavel@another.im'), START_X(), START_X() + OPEN + 20)();
         await settle();
         await el.updateComplete;
-        expect(active(store)).toBe(DEFAULT_WORKSPACE);
+        expect(active(store)).toBe('tunread');
         expect(revealed(root)).toEqual(['pavel@another.im']);
         root.querySelector('.scroll')!.dispatchEvent(new Event('scroll'));
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        drag(scroller, END_X(), END_X() - W() * 0.35)();
+        drag(scroller, START_X(), START_X() + W() * 0.4)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
-        expect(active(store)).toBe('tunread');
+        expect(active(store)).toBe(DEFAULT_WORKSPACE);
     });
 
     it('a short one, or one that turned back, switches nothing', async () => {
@@ -668,7 +723,7 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         chat({ jid: 'mira@example.org', name: 'Mira', last_activity: 4, unread: 2 }),
         chat({ jid: 'room@muc.another.im', name: 'Room', groupchat: true, room_state: 'joined', last_activity: 3 }),
     ];
-    /** Where a slow leftward swipe starts: right of the centre, short of the end zone. */
+    /** Where a slow leftward swipe starts: right of the centre. */
     const FROM = () => MID_X() + 200;
 
     it("the list follows the finger with the next tab's page beside it, coming in from the side the finger left", async () => {
@@ -843,7 +898,7 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         scrolled();
         drag(scroller, FROM(), FROM() - W() * 0.55, {}, 3)();
         scrolled();
-        drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - 3 * ACTION_PX - 40, {}, 3)();
+        drag(rowOf(root, 'pavel@another.im'), START_X(), START_X() + OPEN + 20, {}, 3)();
         await settle();
         await el.updateComplete;
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
@@ -864,12 +919,12 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         expect(active(store)).toBe('tunread');
     });
 
-    it('right to left, the end zone is the left: rightward from it on a row reveals, from the centre it is the next tab', async () => {
+    it('right to left, the start zone is the right: leftward from it on a row reveals, from the centre it is the next tab', async () => {
         const { el, root, store } = await list();
         document.documentElement.setAttribute('dir', 'rtl');
         onTestFinished(() => document.documentElement.removeAttribute('dir'));
-        const from = W() - END_X();
-        drag(rowOf(root, 'pavel@another.im'), from, from + 3 * ACTION_PX + 20)();
+        const from = W() - START_X();
+        drag(rowOf(root, 'pavel@another.im'), from, from - OPEN - 20)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
@@ -885,7 +940,7 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         expect(active(store)).toBe('tunread');
     });
 
-    it('with one account and no workspace but Default there are no tabs: from the centre nothing, from the end zone still a reveal', async () => {
+    it('with one account and no workspace but Default there are no tabs: from the centre nothing, from the start zone still a reveal', async () => {
         const { el, root, store } = await list(ROWS, []);
         await el.updateComplete;
         expect(workspaces(store).railShown).toBe(false);
@@ -896,7 +951,7 @@ describe('a sideways swipe from anywhere but a row\'s end zone switches the work
         // Workspaces off: the account in front's chats, no workspace in front.
         expect(workspaces(store).current).toBeNull();
         expect(revealed(root)).toEqual([]);
-        drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - 3 * ACTION_PX - 20)();
+        drag(rowOf(root, 'pavel@another.im'), START_X(), START_X() + OPEN + 20)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
