@@ -6,7 +6,7 @@ import { sharedStyles } from './shared-styles.js';
 import type { NetworkBadge } from '../state/network-badge.js';
 import { cornerMark } from './corner-mark.js';
 import { networkColors, networkMark } from './network-marks.js';
-import { nickOf, tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.js';
+import { discHue, nickOf, tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.js';
 
 /** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
 export interface AvatarSource {
@@ -107,6 +107,13 @@ export class AimAvatar extends LitElement {
                 user-select: none;
                 /* Room under the initial, to lift it where a small face's capital sits low; none by default. */
                 padding-bottom: var(--initial-lift, 0);
+            }
+
+            /* The XEP-0392 colour's hue, muted to the design's 42 % and 40 %
+               (the 2026-12-14 mockup), so no disc shouts and the white
+               initial reads on every hue, Night and Day. */
+            .shape--hued {
+                background: hsl(var(--tint-hue) 42% 40%);
             }
 
             /* A mark in place of a face: the picker's "by address" person. */
@@ -239,9 +246,10 @@ export class AimAvatar extends LitElement {
         const src = this.acc && source ? source.src(this.acc, this.jid) : '';
         const tint = src ? '' : this.tint();
         const badge = this.acc && badges && !this.nobadge ? badges.badge(this.acc, this.via || this.jid, this.room) : null;
+        const hue = discHue(tint);
         return html`<div
-            class="shape ${src ? 'shape--picture' : ''}"
-            style=${tint ? `--tint:${tint}` : nothing}
+            class="shape ${src ? 'shape--picture' : ''} ${hue ? 'shape--hued' : ''}"
+            style=${tint ? (hue ? `--tint:${tint};--tint-hue:${hue}` : `--tint:${tint}`) : nothing}
             role="img"
             aria-label=${label}
         >

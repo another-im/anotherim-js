@@ -83,6 +83,25 @@ export function nickHue(hex: string): string {
 }
 
 /**
+ * The HSL hue of a `#rrggbb` colour, in whole degrees, or '' for a grey or
+ * anything else: an initial's disc is drawn in it at one muted saturation
+ * and lightness (avatar.ts), the design's, whatever the XEP-0392 colour's own.
+ */
+export function discHue(hex: string): string {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return '';
+    const n = parseInt(m[1] as string, 16);
+    const r = ((n >> 16) & 255) / 255;
+    const g = ((n >> 8) & 255) / 255;
+    const b = (n & 255) / 255;
+    const max = Math.max(r, g, b);
+    const d = max - Math.min(r, g, b);
+    if (d < 1e-6) return '';
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return String(Math.round((h * 60 + 360) % 360));
+}
+
+/**
  * The inline style that tints a room-mate's name: the colour itself (what
  * an engine without `oklch()` draws) and its hue for the theme's own
  * lightness. Nothing while the colour is on its way.
