@@ -29,7 +29,6 @@ export const profileHeadStyles = css`
     }
 
     .picture aim-avatar {
-        font-size: 34px;
         transition: opacity 140ms;
     }
 

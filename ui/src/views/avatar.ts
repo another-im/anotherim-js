@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { initial } from './format.js';
+import { initials } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import type { NetworkBadge } from '../state/network-badge.js';
@@ -88,6 +88,9 @@ export class AimAvatar extends LitElement {
                 width: var(--size, var(--avatar));
                 height: var(--size, var(--avatar));
                 flex: 0 0 auto;
+                /* For the small face's query below. (Not for cqw letters:
+                   WebKitGTK scales those by the page zoom twice.) */
+                container-type: inline-size;
             }
 
             /* People round and rooms a rounded square, unless the workspace
@@ -101,7 +104,14 @@ export class AimAvatar extends LitElement {
                 overflow: hidden;
                 background: var(--tint, var(--text-dim));
                 color: #fff;
+                /* The letters (the owner, 2026-12-14, the latest mockup): the
+                   interface's face at 600, 0.4 of the face, two letters
+                   ("A.K.", "B C") 0.34 so they fit the circle. */
+                font-family: var(--font);
                 font-weight: 600;
+                font-size: calc(var(--size, var(--avatar)) * 0.4);
+                line-height: 1;
+                white-space: nowrap;
                 /* WebKit reads only the prefixed name. */
                 -webkit-user-select: none;
                 user-select: none;
@@ -114,6 +124,41 @@ export class AimAvatar extends LitElement {
                initial reads on every hue, Night and Day. */
             .shape--hued {
                 background: hsl(var(--tint-hue) 42% 40%);
+            }
+
+            .shape--two {
+                font-size: calc(var(--size, var(--avatar)) * 0.34);
+                letter-spacing: -0.02em;
+            }
+
+            /* A small face (24 px and under: a member's, a menu's) has room
+               for one letter only. */
+            .ini--one {
+                display: none;
+            }
+
+            @container (max-width: 24px) {
+                .shape--two {
+                    font-size: calc(var(--size, var(--avatar)) * 0.4);
+                    letter-spacing: 0;
+                }
+
+                .ini--full {
+                    display: none;
+                }
+
+                .ini--one {
+                    display: inline;
+                }
+            }
+
+            /* The letter face's depth, the mockup's (.av .face): a light
+               edge at the top, a shade rising from the bottom, both gone
+               with Visual effects off (--fx 0). */
+            .shape--letters {
+                box-shadow:
+                    inset 0 1px 0 rgb(255 255 255 / calc(var(--fx, 1) * 18%)),
+                    inset 0 calc(var(--size, var(--avatar)) * -0.12) calc(var(--size, var(--avatar)) * 0.24) rgb(0 0 0 / calc(var(--fx, 1) * 15%));
             }
 
             /* A mark in place of a face: the picker's "by address" person. */
@@ -247,13 +292,19 @@ export class AimAvatar extends LitElement {
         const tint = src ? '' : this.tint();
         const badge = this.acc && badges && !this.nobadge ? badges.badge(this.acc, this.via || this.jid, this.room) : null;
         const hue = discHue(tint);
+        const ini = src ? null : initials(label, { room: this.room });
+        const two = !!ini && ini.full !== ini.one;
         return html`<div
-            class="shape ${src ? 'shape--picture' : ''} ${hue ? 'shape--hued' : ''}"
+            class="shape ${src ? 'shape--picture' : 'shape--letters'} ${hue ? 'shape--hued' : ''} ${two ? 'shape--two' : ''}"
             style=${tint ? (hue ? `--tint:${tint};--tint-hue:${hue}` : `--tint:${tint}`) : nothing}
             role="img"
             aria-label=${label}
         >
-            ${src ? html`<img src=${src} alt="" decoding="async" draggable="false" />` : initial(label)}
+            ${src
+                ? html`<img src=${src} alt="" decoding="async" draggable="false" />`
+                : two
+                  ? html`<span class="ini ini--full">${ini!.full}</span><span class="ini ini--one">${ini!.one}</span>`
+                  : ini!.one}
         </div>
         ${badge
             ? html`<span

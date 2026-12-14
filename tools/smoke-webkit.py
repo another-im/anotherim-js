@@ -1378,6 +1378,10 @@ SCREENS = [
          "const h = px(L.querySelector('.heading strong')), st = px(L.querySelector('.heading .presence')), tab = px(G.querySelector('.tab')), n = px(r.querySelector('.name')), p = px(r.querySelector('.preview')), t = px(r.querySelector('.when')); "
          "const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
          f"return [h, st, tab, n, p, t, Math.round(a)].join() === '{sizes}' && h >= tab + 3 && Math.abs(tab - n) <= 1 && n > p && p > t; }})()"),
+        # A letter face (the owner, 2026-12-14): a person's two words as "A.K.", a room's as "B C", inside the circle, 600, with the mockup's depth.
+        ("every two-word letter face's letters are inside four fifths of the circle; a letter face is 600 with an inset depth",
+         f"(() => {{ const s = [...{LIST}.querySelectorAll('li aim-avatar')].map((x) => x.shadowRoot.querySelector('.shape--letters')).filter(Boolean); const two = s.filter((x) => x.classList.contains('shape--two')); "
+         "return s.length >= 1 && s.every((x) => getComputedStyle(x).fontWeight === '600' && getComputedStyle(x).boxShadow.includes('inset')) && two.every((x) => /^(\\S\\.\\S\\.|\\S \\S)$/.test(x.querySelector('.ini--full').textContent) && x.querySelector('.ini--full').getBoundingClientRect().width <= x.getBoundingClientRect().width * 0.8); })()"),
         ("the header's picture a step over a row's on a phone, a row's on a desk; a row is its picture and 6px over and under it",
          f"(() => {{ const L = {LIST}; const me = L.querySelector('.me .pic').getBoundingClientRect().width; const r = L.querySelector('ul.chats > li:not(.compact) button.row'); const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
          f"return Math.round(me) === {{'': 40, ' phone': 52}}['{suffix}'] && Math.abs(r.getBoundingClientRect().height - (a + 12)) <= 0.5; }})()"),
