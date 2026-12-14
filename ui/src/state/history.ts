@@ -51,6 +51,13 @@ export const KEEP_AROUND = PAGE;
 /** A row tinted after a jump lands on it, for as long as `ChatPage.qml`'s fade. */
 export const HIGHLIGHT_MS = 1600;
 
+/**
+ * The scope of a threads view's General (state/room-threads.ts): the chat's
+ * messages in no XEP-0201 thread, strictly. No thread id is ever this (XML
+ * carries no NUL).
+ */
+export const GENERAL_SCOPE = '\u0000general';
+
 export interface HistoryState {
     acc: string;
     chat: string;
@@ -61,6 +68,9 @@ export interface HistoryState {
      * of the chat, threads and all ("Threads" off). Every page is asked
      * for in it, a live row from another scope is not this window's, and a
      * tail in another scope leaves this window's own where it was.
+     * `GENERAL_SCOPE` the chat's messages in no thread at all (the threads
+     * view's General, state/room-threads.ts): asked for with `general`, and
+     * a rootless thread's rows are not its own.
      */
     thread: string | null;
     messages: Message[];
@@ -347,7 +357,8 @@ export class ChatHistory {
             return;
         }
         const replyId = m.reply_id;
-        const scope = this.#scope();
+        // goto_reply takes no `general`: General's jump goes by the timeline's scope.
+        const scope = this.#state.thread === GENERAL_SCOPE ? { thread: '' } : this.#scope();
         this.#goto((tag) =>
             this.#api.messageGotoReply(this.#state.acc, this.#state.chat, {
                 reply_id: replyId,
@@ -428,7 +439,7 @@ export class ChatHistory {
         this.#clearFailure(dir);
         // Named whenever threads are drawn apart from the timeline, so a page
         // is one or the other (THREADS.md §3); left out, every row.
-        const opts: { limit: number; tag: string; thread?: string; before?: number; after?: number } = {
+        const opts: { limit: number; tag: string; thread?: string; general?: boolean; before?: number; after?: number } = {
             limit: PAGE,
             tag: this.#tag(dir),
             ...this.#scope(),
@@ -844,7 +855,7 @@ export class ChatHistory {
                 // tail in another scope leaves this window's own newest where
                 // it was, so the last in-scope tail stands. An older backend
                 // sends no scope, and every tail counts, as before.
-                if (args.thread !== undefined && this.#state.thread !== null && wireStr(args.thread) !== this.#state.thread) return;
+                if (args.thread !== undefined && this.#state.thread !== null && wireStr(args.thread) !== this.#wireThread()) return;
                 this.#tailTs = ts;
                 if (!this.#state.atTail && this.#state.messages.length && this.#newest() === ts) {
                     this.#patch({ atTail: true });
@@ -896,13 +907,20 @@ export class ChatHistory {
     #inScope(m: Message): boolean {
         if (this.#state.thread === null) return true;
         const thread = m.thread ?? '';
+        if (this.#state.thread === GENERAL_SCOPE) return !thread;
         if (thread === this.#state.thread) return true;
         return this.#state.thread === '' && !threadRootKey(m);
     }
 
     /** The `thread` argument a request of this window carries: none for every row. */
-    #scope(): { thread?: string } {
+    #scope(): { thread?: string; general?: boolean } {
+        if (this.#state.thread === GENERAL_SCOPE) return { general: true };
         return this.#state.thread === null ? {} : { thread: this.#state.thread };
+    }
+
+    /** The thread a `<Tail>` names for this window's scope: General's newest is in no thread. */
+    #wireThread(): string | null {
+        return this.#state.thread === GENERAL_SCOPE ? '' : this.#state.thread;
     }
 
     /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send that failed could reach. */

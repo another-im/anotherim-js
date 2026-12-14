@@ -9,6 +9,7 @@ import './accounts.js';
 import './omemo.js';
 import './preferences.js';
 import './chat.js';
+import './room-threads.js';
 import './mtproto.js';
 import './otr.js';
 import './contacts.js';

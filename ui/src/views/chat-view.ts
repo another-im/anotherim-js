@@ -143,6 +143,8 @@ import './message-row.js';
 import { openMessageHistory, type OpenWho, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import { threadComposer } from './thread-pane.js';
+import { roomThreads, threadTitle } from '../state/room-threads.js';
+import './room-threads.js';
 import { modules } from '../build-config.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
@@ -1191,6 +1193,49 @@ export class AimChatView extends LitElement {
                 min-height: 0;
             }
 
+            /* A room read as its threads (room-threads.ts): its list beside
+               the feed, as a MUX room's channels are; on a phone in the
+               feed's place until a thread is opened, then a bar to go back. */
+            .room-threads {
+                flex: 0 0 280px;
+                min-width: 0;
+                border-inline-end: var(--hairline-width) solid var(--hairline);
+            }
+
+            @media (max-width: 960px) {
+                .room-threads {
+                    flex-basis: 232px;
+                }
+            }
+
+            :host([threads-list]) .room-threads {
+                flex: 1 1 auto;
+                border: 0;
+            }
+
+            :host([threads-list]) .main {
+                display: none;
+            }
+
+            .thread-bar {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex: 0 0 auto;
+                padding: 2px var(--gutter) 2px 4px;
+                background: var(--surface);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            .thread-name {
+                flex: 1;
+                min-width: 0;
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
             /* A voice channel's call in place of the chat (state/voice-place.ts): the shell's
                <aim-voice-place> over the timeline, as a strip, or alone where the timeline and
                the composer were (in-call). */
@@ -2189,6 +2234,8 @@ export class AimChatView extends LitElement {
                 if (acc === this.acc && c?.groupchat && roomOf(c.jid) === room) bump();
             }),
             threads(store).subscribe(bump),
+            // A room read as its threads: its list, the thread open (state/room-threads.ts).
+            ...(modules.threads ? [roomThreads(store).subscribe(bump)] : []),
             pins(store).subscribe(bump),
             sharedPins(store).subscribe(bump),
             // Someone hidden in a room, or no longer; a hidden message shown (state/hidden-senders.ts).
@@ -2378,6 +2425,8 @@ export class AimChatView extends LitElement {
         // A thread open beside the chat: on a wide screen the chat gives it
         // its width rather than lying under it.
         this.toggleAttribute('threaded', !!(modules.threads && this.store && this.chat && threads(this.store).pane));
+        // A room read as its threads on a phone, its list in the feed's place.
+        this.toggleAttribute('threads-list', this.#threadsListOnly());
         this.#threadWidth();
         if (changed.has('store')) this.#subscribe();
         // Measured once per placement: while one is waiting on its rows, the
@@ -3019,6 +3068,7 @@ export class AimChatView extends LitElement {
                 ? personName(this.store, this.acc, this.chat) || secretName(this.chat, this.store?.state.chats ?? [])
                 : (this.#muxTitle(this.chat) ?? (personName(this.store, this.acc, this.chat) || shortJid(this.chat.jid)));
         const pane = modules.threads && this.store ? threads(this.store).pane : null;
+        const threadsView = this.#threadsView();
         return html`
             ${this.#wallpaper()}
             <div class="chat-col">
@@ -3026,7 +3076,11 @@ export class AimChatView extends LitElement {
                 <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
             </header>
             <div class="below">
+                ${threadsView && (!this.narrow || this.#threadsListOnly())
+                    ? html`<aim-room-threads class="room-threads" .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid}></aim-room-threads>`
+                    : nothing}
                 <div class="main">
+                    ${threadsView && this.narrow ? this.#threadBar() : nothing}
                     ${this.#searchRow()}
                     ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat) && !secret
                         ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
@@ -3175,6 +3229,30 @@ export class AimChatView extends LitElement {
             </div>
             <slot name="column"></slot>
         `;
+    }
+
+    /** The open chat is a room read as its threads (state/room-threads.ts): its list beside the feed. */
+    #threadsView(): boolean {
+        return !!(modules.threads && this.store && this.chat && roomThreads(this.store).active(this.acc, this.chat.jid));
+    }
+
+    /** On a phone, the room's threads list in the feed's place: no thread opened yet, or back from one. */
+    #threadsListOnly(): boolean {
+        return this.narrow && this.#threadsView() && roomThreads(this.store!).listShown(this.acc, this.chat!.jid);
+    }
+
+    /** On a phone, over a room's thread: back to the room's threads, and the thread's name. */
+    #threadBar() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return nothing;
+        const rt = roomThreads(store);
+        const row = rt.currentRow(this.acc, chat.jid);
+        const title = !rt.current(this.acc, chat.jid) ? t('General') : row ? threadTitle(row, t('Thread'), label) : t('Thread');
+        return html`<div class="thread-bar">
+            <button class="icon-btn" aria-label=${t('Threads')} title=${t('Threads')} @click=${() => rt.showList(this.acc, chat.jid)}>${icon('arrowBack', 20)}</button>
+            <span class="thread-name">${title}</span>
+        </div>`;
     }
 
     /** A press or the focus in the thread beside the chat: the one composer writes into it. */

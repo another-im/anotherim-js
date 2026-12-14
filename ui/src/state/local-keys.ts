@@ -6,7 +6,8 @@ import { localGet, localJson, localSet, localSetJson } from './local.js';
  * (chat-view.ts) or whose Megolm offer was put away (matrix.ts), the room services of other servers Join room found
  * rooms on (room-discovery.ts), and the XEP-0439 buttons we pressed
  * (quick-responses.ts), and the contacts whose web apps the user let open
- * (webapp-consent.ts). They are kept outside the store because the first is
+ * (webapp-consent.ts), and the rooms the user chose to read as threads or
+ * as a timeline (room-threads.ts). They are kept outside the store because the first is
  * read before the store opens; what is left of them goes with the account
  * removed, and all of them with Start over.
  */
@@ -17,11 +18,12 @@ export const ROOM_SERVICES_KEY = 'anotherim.roomServices';
 export const QUICK_PRESSED_KEY = 'anotherim.quickPressed';
 export const MEGOLM_OFFER_CLOSED_KEY = 'anotherim.megolmOffer.closed';
 export const WEBAPP_CONSENT_KEY = 'anotherim.webappConsent';
+export const ROOM_VIEW_KEY = 'anotherim.roomView';
 
 /** Drop what the entries hold of `acc`, or every entry when `acc` is not given. */
 export function forgetLocal(acc?: string): void {
     if (acc === undefined) {
-        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY]) localSet(k, null);
+        for (const k of [FRONT_KEY, ENDS_KEY, PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY, ROOM_SERVICES_KEY, QUICK_PRESSED_KEY, WEBAPP_CONSENT_KEY, ROOM_VIEW_KEY]) localSet(k, null);
         // The played voice notes' salted marks (voice-playback.ts); their salt goes with the store.
         for (const k of ['anotherim.voicePlayed.2', 'anotherim.voicePlayed']) localSet(k, null);
         return;
@@ -39,6 +41,10 @@ export function forgetLocal(acc?: string): void {
     for (const k of [PLAIN_CLOSED_KEY, MEGOLM_OFFER_CLOSED_KEY]) {
         const closed = localJson(k);
         if (Array.isArray(closed)) localSetJson(k, closed.filter((x) => typeof x === 'string' && !x.startsWith(`${acc} `)));
+    }
+    const views = localJson(ROOM_VIEW_KEY);
+    if (views && typeof views === 'object' && !Array.isArray(views)) {
+        localSetJson(ROOM_VIEW_KEY, Object.fromEntries(Object.entries(views).filter(([k]) => !k.startsWith(`${acc}\u001f`))));
     }
     const consent = localJson(WEBAPP_CONSENT_KEY);
     if (Array.isArray(consent)) localSetJson(WEBAPP_CONSENT_KEY, consent.filter((x) => typeof x === 'string' && !x.startsWith(`${acc}\u001f`)));

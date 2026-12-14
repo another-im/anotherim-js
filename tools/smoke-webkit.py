@@ -9190,6 +9190,67 @@ def gateway_screens(theme, width=1100):
 
 SCREENS += gateway_screens('night') + gateway_screens('day') + gateway_screens('night', 380) + gateway_screens('day', 380)
 
+# A room's threads view (state/room-threads.ts, views/room-threads.ts): the
+# mock's "Hiking club" says it is threaded (ChatEntry `threaded`), so it
+# opens on its threads -- General first, the topics newest first, the one
+# old quiet topic folded under Other -- beside the feed on a desk, in the
+# feed's place on a phone until one is opened, then a bar back to the list.
+# Opening Routes shows its rows alone and the composer under them; "Book
+# club", an ordinary room whose replies each carry a thread (Cheogram's),
+# stays a timeline, the switch offered unchecked in its header menu.
+FORUM = 'hiking@conference.another.im'
+REPLIES_ROOM = 'books@conference.another.im'
+RT = f"{CHAT}.querySelector('aim-room-threads').shadowRoot"
+RT_TITLES = f"[...{RT}.querySelectorAll('li .name')].map((n) => n.textContent.trim()).join('|')"
+RT_LIST = ('the list: General, then the topics newest first, the quiet one under Other', f"!!{CHAT}.querySelector('aim-room-threads') && {RT_TITLES} === 'General|Routes|Gear|Photos' && !!{RT}.querySelector('li.other-head.folded')")
+RT_ROUTES_OPEN = ("Routes' rows alone, and its row pressed", f"anotherim.store.state.messages.length === 5 && anotherim.store.state.messages.every((m) => m.thread === 'th-routes') && {RT}.querySelector('li[data-thread=th-routes] button').getAttribute('aria-pressed') === 'true'")
+RT_OPEN_FORUM = [
+    "anotherim.backend.notify('mock', 'threads_rooms', {})",
+    "void 0",
+    f"anotherim.store.openChat('{FORUM}')",
+    "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+]
+
+
+def threads_view_screens(theme):
+    return [
+        (f'threads view desktop-{theme}', 1100, 720, [
+            *RT_OPEN_FORUM,
+            RT_LIST,
+            ('Routes says its 3 unread', f"{RT}.querySelector('li[data-thread=th-routes] .badge')?.textContent.trim() === '3'"),
+            ('the list sits beside the feed, left of it, the feed keeping its room (the members step aside)', f"(() => {{ const l = {CHAT}.querySelector('aim-room-threads').getBoundingClientRect(); const f = {CHAT}.querySelector('.main').getBoundingClientRect(); return l.width >= 200 && f.width >= 380 && l.right <= f.left + 1; }})()"),
+            ('General is open: its rows alone', "anotherim.store.state.messages.length === 2 && anotherim.store.state.messages.every((m) => !m.thread)"),
+            f"{RT}.querySelector('li[data-thread=th-routes] button').click()",
+            RT_ROUTES_OPEN,
+            ('the composer is under it', f"!!{CHAT}.querySelector('.main aim-composer')"),
+            ('no bar back on a desk', f"!{CHAT}.querySelector('.thread-bar')"),
+        ], '', None, theme),
+        (f'threads view phone-{theme}', 380, 720, [
+            *RT_OPEN_FORUM,
+            RT_LIST,
+            ('the list takes the feed\'s place', f"(() => {{ const l = {CHAT}.querySelector('aim-room-threads').getBoundingClientRect(); return l.width >= 370 && getComputedStyle({CHAT}.querySelector('.main')).display === 'none'; }})()"),
+        ], '', None, theme),
+        (f'threads view phone-thread-{theme}', 380, 720, [
+            *RT_OPEN_FORUM,
+            RT_LIST,
+            f"{RT}.querySelector('li[data-thread=th-routes] button').click()",
+            ("Routes' rows alone", "anotherim.store.state.messages.length === 5 && anotherim.store.state.messages.every((m) => m.thread === 'th-routes')"),
+            ('the thread in the feed\'s place, the list gone, a bar back naming it', f"!{CHAT}.querySelector('aim-room-threads') && {CHAT}.querySelector('.thread-bar .thread-name')?.textContent.trim() === 'Routes' && getComputedStyle({CHAT}.querySelector('.main')).display !== 'none'"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += threads_view_screens('day') + threads_view_screens('night') + [
+    ('threads view ordinary room', 1100, 720, [
+        "anotherim.backend.notify('mock', 'threads_rooms', {})",
+        "void 0",
+        f"anotherim.store.openChat('{REPLIES_ROOM}')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ('a timeline: every row, no list', f"anotherim.store.state.messages.length === 4 && !{CHAT}.querySelector('aim-room-threads')"),
+        ('its header menu offers the switch, off', f"(() => {{ const chat = anotherim.store.state.chats.find((c) => c.jid === '{REPLIES_ROOM}'); const rt = anotherim.store.feature('room-threads', () => null); return !!rt && rt.offered('ann@another.im', chat.jid) && !rt.active('ann@another.im', chat.jid); }})()"),
+    ]),
+]
+
 # Room settings: the owner's configuration form (XEP-0045 §10.2) from the
 # room's details, as Conversations presents it -- the everyday fields as the
 # app's own rows, the rest of the server's form folded under More settings

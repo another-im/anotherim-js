@@ -556,6 +556,8 @@ export type ChatEntry = {
     status?: string;
     /** The roster item's, carried whole: `none`, `to`, `from`, `both`. */
     subscription?: string;
+    /** Since 1.4.0. A room that says it is threaded: its disco#info carries the `https://ns.another.im/room/1` form with `kind` `forum` (kept in the store, as `channel` is). A host may open such a room on its threads (`message threads`); any other room opens on its timeline, whatever <thread/> its messages carry (Cheogram puts one on every reply). False for every other row. */
+    threaded?: boolean;
     unread: number;
     unread_mentions: number;
 };
@@ -3702,15 +3704,23 @@ export type TextRange = {
     offset: number;
 };
 
-/** One XEP-0201 thread of a chat. Other fields may arrive, as strings. */
+/** One XEP-0201 thread of a chat; since 1.4.0 with `thread` "" the chat's messages in no thread (`message threads` `general`). Other fields may arrive, as strings. */
 export type ThreadRow = {
     count: number;
     first_ts: TimestampUs;
+    /** Since 1.4.0. The thread's newest message. */
+    last?: Message;
     last_ts: TimestampUs;
     parent: string;
+    /** Since 1.4.0. Its messages of the last 30 days: a host may fold the quiet threads away. */
+    recent?: number;
     root?: Message;
     root_ts: TimestampUs;
     thread: string;
+    /** Since 1.4.0. The thread's name, one line of at most 80 characters: the newest <subject/> a message of the thread carried (XEP-0045 §8.1's element with the <thread/>; a subject-only groupchat message in a thread names the thread and leaves the room's subject alone), else the text of its root, else of its oldest stored message; "" when none has text, and for the row of the messages in no thread. */
+    title?: string;
+    /** Since 1.4.0. Its unread messages: those the chat's unread count counts, past the thread's own read point too (`mark_own_read` `thread`). */
+    unread?: number;
 };
 
 /** A sender trusted for auto-download (`file trust_sender`): a bare JID, or a room's occupant by the occupant id that room vouches for. */
@@ -6303,6 +6313,8 @@ export type MessageGotoArgs = {
     chat: Jid;
     /** The stamp to centre the window on. */
     date: TimestampUs;
+    /** Since 1.4.0. The chat's messages in no XEP-0201 thread alone (`thread` left out): the General entry of a threaded view, where `thread ""` also takes the rows whose thread has no root here. */
+    general?: boolean | 0 | 1;
     /** The window's size. */
     limit?: number;
     /** `local` or `remote` (the archive). */
@@ -6339,6 +6351,8 @@ export type MessageHistoryArgs = {
     before?: TimestampUs;
     /** The chat's JID. */
     chat: Jid;
+    /** Since 1.4.0. The chat's messages in no XEP-0201 thread alone (`thread` left out): the General entry of a threaded view, where `thread ""` also takes the rows whose thread has no root here. */
+    general?: boolean | 0 | 1;
     /** The most rows to answer. */
     limit?: number;
     /** A tag `message cancel` can stop the query by. */
@@ -6361,8 +6375,12 @@ export type MessageMarkOwnReadArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.4.0. The chat's messages in no thread were read (the General entry), as `thread` for a thread. */
+    general?: boolean | 0 | 1;
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
+    /** Since 1.4.0. The XEP-0201 thread read: `id` is its newest message read. */
+    thread?: string;
 };
 
 export type MessageMediaArgs = {
@@ -6715,6 +6733,8 @@ export type MessageThreadsArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.4.0. Also the row of the chat's messages in no thread, `thread` "" (its `title` ""), placed by its activity among the others; none when the chat has no such message. */
+    general?: boolean | 0 | 1;
 };
 
 export type MessageUploadEncryptArgs = {
@@ -11532,6 +11552,14 @@ export type MessageTailEvent = {
     timestamp?: number;
 };
 
+/** Since 1.4.0. What `message threads` answers for a chat changed: a message stored in one of its threads, a thread's title learnt, a thread read. Coalesced, once per chat for a burst. A message on the timeline is told by <New> alone. */
+export type MessageThreadsEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat. */
+    jid: Jid;
+};
+
 /** The host should upload a file itself (browser). */
 export type MessageUploadNeededEvent = {
     /** The account the event is about. */
@@ -12906,6 +12934,7 @@ export interface TackyEvents {
     'message.Retracted': MessageRetractedEvent;
     'message.Status': MessageStatusEvent;
     'message.Tail': MessageTailEvent;
+    'message.Threads': MessageThreadsEvent;
     'message.UploadNeeded': MessageUploadNeededEvent;
     'microblog.Attachments': MicroblogAttachmentsEvent;
     'microblog.Comment': MicroblogCommentEvent;
@@ -14676,7 +14705,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'mark_displayed', args);
     }
 
-    /** Move our read watermark in a chat, synced to our other devices. */
+    /** Move our read watermark in a chat, synced to our other devices. Since 1.4.0 with `thread` (or `general`) the read is of that one thread: its own read point moves (local, kept in the store), so ThreadRow `unread` and the chat's unread count leave out what it covers; the chat's watermark then moves only as far as nothing unread is left behind it in any thread, and where that passes messages of others they are marked read as `mark_displayed` marks them. */
     mark_own_read<T = string>(args: MessageMarkOwnReadArgs): Promise<T> {
         return this.#backend.request<T>('message', 'mark_own_read', args);
     }
@@ -14806,7 +14835,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'thread_id', args);
     }
 
-    /** A chat's XEP-0201 threads, newest activity first. */
+    /** A chat's XEP-0201 threads, newest activity first. Since 1.4.0 each row also has its `title`, newest message (`last`), unread count and recent count, for a host that draws a room's threads as a list (any room or chat whose messages carry <thread/>); whether to draw a room so is the host's choice, with ChatEntry `threaded` the room's own word for it. message <Threads> tells a change. */
     threads<T = ThreadRow[]>(args: MessageThreadsArgs): Promise<T> {
         return this.#backend.request<T>('message', 'threads', args);
     }

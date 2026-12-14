@@ -5,6 +5,7 @@ import { ACCOUNT, ROSTER, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { rowId } from './ids.js';
 import { mockAnonymous } from './guests.js';
+import { mockThreadTitle, mockThreadUnread } from './room-threads.js';
 
 /*
  * The chat page's methods, answered the way tacky answers them far enough to
@@ -36,16 +37,21 @@ function around(all: Message[], date: number, limit: number) {
     } as unknown as JsonValue;
 }
 
-mockHandler('message.history', (args, ctx) => {
-    // The XEP-0201 scope, as the store pages it: absent every row, "" the
-    // timeline (a thread with no root here included), an id one thread.
+/**
+ * The rows of a XEP-0201 scope, as the store pages it: absent every row, ""
+ * the timeline (a thread with no root here included), an id one thread;
+ * `general` the rows in no thread at all (a threads view's General).
+ */
+function scoped(args: Record<string, unknown>, ctx: MockContext): Message[] {
     const every = rows(ctx);
+    if (args.general === true || args.general === 1 || args.general === '1') return every.filter((m) => !m.thread);
     const rooted = (t: string) => every.some((m) => m.own_id === t || m.origin_id === t || m.server_id === t);
     const scope = String(args.thread ?? '');
-    const all =
-        args.thread === undefined
-            ? every
-            : every.filter((m) => (m.thread ?? '') === scope || (scope === '' && !rooted(m.thread ?? '')));
+    return args.thread === undefined ? every : every.filter((m) => (m.thread ?? '') === scope || (scope === '' && !rooted(m.thread ?? '')));
+}
+
+mockHandler('message.history', (args, ctx) => {
+    const all = scoped(args, ctx);
     const limit = Number(args.limit ?? 50);
     // A MUX room refuses a guest its archive (`auth` <forbidden/>): libtacky
     // answers with the store's rows, and with the refusal when it has none.
@@ -62,7 +68,7 @@ mockHandler('message.history', (args, ctx) => {
     return all.slice(-limit) as unknown as JsonValue;
 });
 
-mockHandler('message.goto', (args, ctx) => around(rows(ctx), Number(args.date ?? 0), Number(args.limit ?? 50)));
+mockHandler('message.goto', (args, ctx) => around(scoped(args, ctx), Number(args.date ?? 0), Number(args.limit ?? 50)));
 
 mockHandler('message.goto_reply', (args, ctx) => {
     const all = rows(ctx);
@@ -72,14 +78,25 @@ mockHandler('message.goto_reply', (args, ctx) => {
     return around(all, target.timestamp, Number(args.limit ?? 50));
 });
 
-/** `message threads`: the chat's threads, newest activity first, roots resolved by own_id. */
-mockHandler('message.threads', (_args, ctx) => {
+/**
+ * `message threads`: the chat's threads, newest activity first, roots
+ * resolved by own_id, each with its title (mock/room-threads.ts's, else its
+ * root's words, else its oldest row's), newest row, unread and recent
+ * counts; `general` adds the row of the messages in no thread.
+ */
+mockHandler('message.threads', (args, ctx) => {
     const all = rows(ctx);
     const byThread = new Map<string, Message[]>();
     for (const m of all) if (m.thread) (byThread.get(m.thread) ?? byThread.set(m.thread, []).get(m.thread)!).push(m);
+    const general = args.general === true || args.general === 1 || args.general === '1';
+    const loose = all.filter((m) => !m.thread);
+    if (general && loose.length) byThread.set('', loose);
+    const monthAgo = nowUs() - 30 * 86_400 * 1_000_000;
     return [...byThread.entries()]
         .map(([thread, ms]) => {
-            const root = all.find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread);
+            const root = thread ? all.find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread) : undefined;
+            const firstText = (m: Message | undefined) => (m ? messageBody(m).split('\n')[0]!.slice(0, 80) : '');
+            const title = thread ? mockThreadTitle(ctx, thread) || firstText(root) || firstText(ms[0]) : '';
             return {
                 thread,
                 parent: ms[0]?.thread_parent ?? '',
@@ -88,6 +105,10 @@ mockHandler('message.threads', (_args, ctx) => {
                 last_ts: ms.at(-1)!.timestamp,
                 root_ts: root?.timestamp ?? 0,
                 ...(root ? { root } : {}),
+                title,
+                last: ms.at(-1)!,
+                unread: mockThreadUnread(ctx, thread, ms),
+                recent: ms.filter((m) => m.timestamp >= monthAgo).length,
             };
         })
         .sort((a, b) => b.last_ts - a.last_ts) as unknown as JsonValue;
