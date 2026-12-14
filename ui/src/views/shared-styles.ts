@@ -91,10 +91,16 @@ export const sharedStyles = css`
         background: var(--accent-fill);
         color: var(--text-on-accent);
         font-weight: 600;
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 12%));
     }
 
     .btn:hover {
         background: var(--accent-deep);
+    }
+
+    .btn:disabled,
+    .btn--quiet {
+        box-shadow: none;
     }
 
     .btn:disabled {

@@ -1,3 +1,4 @@
+import { depthOn, setDepth } from '../state/depth.js';
 import { accountLabel } from '../state/account-color.js';
 import { ListPull } from './list-pull.js';
 import { searchBoxStyles } from './form-styles.js';
@@ -1065,7 +1066,7 @@ export class AimPreferences extends LitElement {
                     return [
                         searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
                         this.#part('palette', t('Interface')),
-                        card({ title: t('Appearance'), cls: 'appearance', bare: true }, [l[0], l[1], l[3], l[2], l[4], systemPage ? nothing : l[5]]),
+                        card({ title: t('Appearance'), cls: 'appearance', bare: true }, [l[0], l[1], l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5]]),
                         this.#part('chatBubble', t('Chats')),
                         card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [beh[2], chat[9], chat[2], chat[3]]),
                         card({ title: t('Messages'), mark: onDevice(), cls: 'chats behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), chat[5], chat[6], chat[7]]),
@@ -2381,6 +2382,20 @@ export class AimPreferences extends LitElement {
      * neither fetched nor shown, initials instead; libtacky stops asking the
      * server for them. Our own stay as they are.
      */
+    /** Depth (state/depth.ts): the interface's shadows and highlights, on as the design draws it. */
+    #depthRow() {
+        return toggleRow({
+            title: t('Depth'),
+            subtitle: t('Shadows and highlights'),
+            checked: depthOn(),
+            cls: 'depth',
+            onChange: (on) => {
+                setDepth(on);
+                this.requestUpdate();
+            },
+        });
+    }
+
     #profileStylesRow() {
         return toggleRow({
             title: t('Show profile styles'),

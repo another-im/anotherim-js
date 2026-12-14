@@ -27,11 +27,10 @@ export function unreadBadge(n: number, o: { mentions?: boolean; muted?: boolean;
 
 /** A muted count's grey, one definition for every badge (the chat list, the rail, the feed's arrows). */
 export const mutedBadge = css`
+    /* The kit's muted counter: the second hairline's grey, the words' own colour. */
     .badge.badge--muted {
-        background: var(--text-dim);
-        /* The window's ground: 4.5:1 off the dim grey in Night (dark words) and Day (white). */
-        color: var(--background);
-        opacity: 0.7;
+        background-color: var(--hairline2);
+        color: var(--text-primary);
     }
 `;
 
@@ -43,7 +42,8 @@ export const badgeStyles = css`
         height: 18px;
         padding: 0 5px;
         border-radius: 999px;
-        background: var(--accent-fill);
+        background-color: var(--accent-fill);
+        background-image: linear-gradient(rgb(255 255 255 / calc(var(--fx) * 8%)), transparent);
         color: var(--text-on-accent);
         font-size: var(--font-size-tiny);
         font-weight: 700;

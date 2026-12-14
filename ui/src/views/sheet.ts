@@ -52,6 +52,8 @@ export class AimSheet extends LitElement {
                 justify-content: center;
                 padding: 24px;
                 background: var(--scrim);
+                -webkit-backdrop-filter: blur(calc(var(--fx) * 6px));
+                backdrop-filter: blur(calc(var(--fx) * 6px));
             }
 
             .card {
@@ -67,7 +69,9 @@ export class AimSheet extends LitElement {
                 /* Apart from a dark chat of the same grey, as a dialog is. */
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-sheet);
-                box-shadow: var(--shadow-sheet);
+                box-shadow:
+                    inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 4%)),
+                    var(--shadow-sheet);
                 overflow: hidden;
             }
 
@@ -77,7 +81,7 @@ export class AimSheet extends LitElement {
                 align-items: center;
                 gap: 8px;
                 min-height: 56px;
-                padding: 0 12px 0 var(--gutter);
+                padding: 0 10px 0 var(--gutter);
                 flex: 0 0 auto;
             }
 

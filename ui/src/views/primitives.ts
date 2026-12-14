@@ -29,7 +29,7 @@ export const switchStyles = css`
         flex: none;
         width: 36px;
         height: 20px;
-        border-radius: 10px;
+        border-radius: 5px;
         background: var(--field);
         box-shadow: inset 0 0 0 1px var(--hairline2);
         transition: background 140ms;
@@ -42,7 +42,7 @@ export const switchStyles = css`
         left: 3px;
         width: 14px;
         height: 14px;
-        border-radius: 50%;
+        border-radius: 3px;
         background: var(--text-dim);
         transition:
             transform 140ms,
@@ -60,7 +60,7 @@ export const switchStyles = css`
     .switch[aria-checked='true'],
     input.switch:checked {
         background: var(--accent-fill);
-        box-shadow: none;
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 12%));
     }
 
     .switch[aria-checked='true']::after,
@@ -91,7 +91,7 @@ export const chipStyles = css`
         display: inline-block;
         flex: none;
         padding: 1px 6px;
-        border-radius: var(--radius-control);
+        border-radius: var(--radius-label);
         background: var(--field);
         color: var(--text-dim);
         font-size: var(--font-size-tiny);
@@ -252,16 +252,21 @@ export const ui = css`
     }
 
     .list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
         list-style: none;
         margin: 0;
-        padding: 0 6px 8px;
+        padding: 0 8px 8px;
     }
 
     .list > li {
         list-style: none;
     }
 
+    /* The kit's inset row: 56px, 10px in, the control's corners. */
     .list .row {
+        min-height: 56px;
         padding-inline: 10px;
         border-radius: var(--radius-control);
         gap: 12px;
@@ -277,7 +282,7 @@ export const ui = css`
         place-items: center;
         width: 20px;
         height: 20px;
-        border-radius: 50%;
+        border-radius: 5px;
         box-shadow: inset 0 0 0 2px var(--hairline2);
         color: var(--text-on-accent);
     }
@@ -347,10 +352,11 @@ export const ui = css`
         min-width: 0;
         min-height: 64px;
         padding: 6px 2px;
-        border-radius: var(--radius-card);
+        border-radius: var(--radius-control);
         background: var(--field);
         color: var(--text-primary);
         font-size: var(--font-size-small);
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 4%));
     }
 
     .tile > svg {

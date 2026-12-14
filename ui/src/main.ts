@@ -6,6 +6,7 @@ import { installCustomCss } from './state/custom-css.js';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
 import { startAccent } from './state/accent.js';
 import { applyScale } from './state/scale.js';
+import { applyDepth } from './state/depth.js';
 import { setLanguage } from './i18n/index.js';
 import { showBootFailure } from './state/boot-failure.js';
 import { captureInstallPrompt } from './state/install.js';
@@ -39,6 +40,8 @@ async function start(): Promise<void> {
     startAccent();
     // The interface scale kept in this browser (`state/scale.ts`).
     applyScale();
+    // Depth on or off (`state/depth.ts`).
+    applyDepth();
     // In a browser, the backend's worker is started now, so its start (the
     // wasm, the interpreter, the store) runs beside the language pack and
     // the views rather than after them; boot.ts's transport takes it over

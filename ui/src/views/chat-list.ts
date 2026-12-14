@@ -586,9 +586,13 @@ export class AimChatList extends LitElement {
             /* The rows themselves are chat-row-styles.ts, shared with the
                message hits under them; the open chat's tint is this list's
                alone. */
+            /* The open chat (kit.css .crow.on): the pick's wash, with depth a
+               light from the start and the accent's bar at the edge. */
             li[aria-current='true'] button.row,
             li[aria-current='true'] button.row:hover {
-                background: var(--selection);
+                background-color: var(--pick);
+                background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) calc(var(--fx) * 5%), transparent), transparent 70%);
+                box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) calc(var(--fx) * 100%), transparent);
             }
 
             /* Selection mode (state/chat-selection.ts): a picked row has the
