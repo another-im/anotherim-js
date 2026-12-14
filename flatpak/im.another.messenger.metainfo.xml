@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.10.0~rc4" date="2026-12-14" type="development">
+      <description>
+        <p>
+          another.im 0.10.0-rc4, built on libtacky 1.4.0-rc4: swipe a chat for
+          Pin, Mute and Close, Fira Sans with a switch for the system's
+          fonts, compact unread counts, phone settings as on a desktop,
+          and a Retry that waits for a gateway's file.
+        </p>
+      </description>
+    </release>
     <release version="0.10.0~rc3" date="2026-12-14" type="development">
       <description>
         <p>

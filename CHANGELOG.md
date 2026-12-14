@@ -6,6 +6,43 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.0-rc4 — 2026-12-14
+
+Built on libtacky 1.4.0-rc4 (d15183699). The fourth release candidate of the
+0.10 line.
+
+- Chat list: swipe a row rightward from its avatar for Pin, Mute and
+  Close tiles; drag on past them to pin at once. The list has the
+  design's muted initials, nick-coloured previews in rooms and larger
+  type.
+- Fira Sans is the interface face, with one small-stepped type scale;
+  "Prefer system fonts" (Appearance and chats, Interface) brings back
+  the system's own.
+- Unread counts are exact up to 999, then 1K, 1.2K, 10K, 1M; the folder
+  tabs' counts look like a muted chat's (#237).
+- Settings on a phone look as on a desktop: grey headings, no cards.
+- The side menu fits a small phone; its Night mode switch is gone (the
+  theme is Settings, Appearance's alone).
+- Extended away is a solid dot everywhere, and every dot reads one tone.
+- A contact whose presence has been idle for a day or more shows as
+  offline ("Last seen ..."), no longer as extended away, so xa and
+  "offline but reachable by push" look different; a message from them
+  counts as activity.
+- Shorter subtitles under the settings, in every language.
+- Android: no phantom notification for a message already read on another
+  device, after unlocking.
+- The message menu over picked words has one "Copy selection" ("Copy
+  message" is gone); the words stay picked and Esc drops them first
+  (#231).
+- Retry on a gateway's notice of a file it could not bridge waits with a
+  spinner until the file comes, or says why it was refused (#238).
+- A window behind the one in use no longer reads its open chat, so the
+  phone's notices of it stay.
+- confirm_plain_send in the raw settings editor switches off the
+  question before a file or forward goes unencrypted.
+- libtacky 1.4.0-rc4: read points are published only when the server
+  needs them, and pubsub is known again after a resumed stream.
+
 ## 0.10.0-rc3 — 2026-12-14
 
 Built on libtacky 1.4.0-rc3 (29a8365e0). The third release candidate of the
