@@ -15910,6 +15910,11 @@ PRIM_SCENES = {
                ('the thread is up', f"!!{CHAT}.querySelector('aim-thread-pane') || !!{OVERLAYS}.querySelector('aim-thread-pane')")],
     'chat': ["anotherim.store.openChat('tacky@conference.another.im')", '', '',
              ('the chat is up', f"!!{CHAT}.querySelector('.bubble') || !!{CHAT}.querySelector('aim-message-row')")],
+    # The owner, 2026-12-14: depth adds light, shadow and gradient only; the bubbles' type and spacing are depth off's.
+    'chat depth layout': ["anotherim.store.openChat('tacky@conference.another.im')", '', '',
+                          "window.__lay = () => { const rows = [...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row')].slice(-6); return JSON.stringify(rows.map((r) => [...r.shadowRoot.querySelectorAll('.bubble, .bubble *')].map((e) => { const c = getComputedStyle(e); const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height), Math.round(b.left), Math.round(b.top), c.fontSize, c.fontWeight, c.lineHeight, c.padding, c.margin, c.gap].join(); }))); }; window.__on = window.__lay()",
+                          "document.documentElement.dataset.depth = 'off'", '',
+                          ('depth off draws the bubbles at the same sizes, places, type and spacing', "getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '0' && window.__lay() === window.__on && window.__on.length > 100")],
     'chat flat': ["localStorage.setItem('anotherim.depth', '0'); document.documentElement.dataset.depth = 'off'", "anotherim.store.openChat('tacky@conference.another.im')", '', '',
                   ('depth off: --fx is 0', "getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '0'")],
     'my profile': ["anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })", '', '',
