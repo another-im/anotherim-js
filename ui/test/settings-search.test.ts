@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { ENTER_MODE, SAVED_MESSAGES, preferences } from '../src/state/preferences.js';
+import { ENTER_MODE, preferences } from '../src/state/preferences.js';
 import '../src/views/overlays.js';
 import { deliveryOf } from '../src/state/delivery.js';
 import { setLanguage } from '../src/i18n/index.js';
@@ -115,19 +115,11 @@ describe('the settings search', () => {
         await backend.stop();
     });
 
-    it('finds "Show self contact as Saved messages" on Appearance and chats, and the switch found works (the user, 2026-11-23)', async () => {
-        const { backend, store, root, el } = await prefsOf(true);
-        for (const words of ['saved messages', 'self contact']) {
-            await search(el, words);
-            expect(shown(root).rows).toContain('Show self contact as Saved messages');
-            expect(shown(root).pages).toEqual(['Appearance and chats']);
-        }
-        const sw = root.querySelector<HTMLButtonElement>('.switch.saved-messages')!;
-        // On by default (the user, 2026-11-23).
-        expect(sw.getAttribute('aria-checked')).toBe('true');
-        sw.click();
-        await wait(20);
-        expect(preferences(store).get(SAVED_MESSAGES)).toBe('0');
+    it('finds no "Show self contact as Saved messages" any more: the view decides (the owner, 2026-12-14)', async () => {
+        const { backend, root, el } = await prefsOf(true);
+        await search(el, 'self contact');
+        expect(shown(root).rows).not.toContain('Show self contact as Saved messages');
+        expect(root.querySelector('.switch.saved-messages, .switch.forward-avatars')).toBeNull();
         await backend.stop();
     });
 
@@ -149,16 +141,16 @@ describe('the settings search', () => {
     it('still finds the sticker packs, which moved to the account menu, and opens them for the account in front', async () => {
         for (const narrow of [true, false]) {
             const { backend, store, root, el } = await prefsOf(narrow);
-            // Not in Settings any more; Show stickers as pictures (how a
-            // sticker is drawn) on Appearance and chats, Sticker
-            // auto-download on Data and storage's Media card (2026-11-29).
+            // Not in Settings any more; Show stickers as pictures and Sticker
+            // auto-download both on Appearance and chats (2026-12-14).
             expect(root.querySelector('.sticker-packs')).toBeNull();
             await search(el, 'sticker auto');
-            expect(shown(root).pages).toEqual(['Data and storage']);
+            expect(shown(root).pages).toEqual(['Appearance and chats']);
             expect(shown(root).rows).toEqual(['Sticker auto-download']);
             await search(el, 'stickers');
-            expect(shown(root).pages).toEqual(['Appearance and chats', 'Account settings']);
-            expect(shown(root).rows).toEqual(['Show stickers as pictures', 'Stickers']);
+            expect(shown(root).pages).toContain('Account settings');
+            expect(shown(root).rows).toContain('Stickers');
+            expect(shown(root).rows).not.toContain('Show stickers as pictures');
             root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
             expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
@@ -259,10 +251,10 @@ describe('the settings search', () => {
                         expect(root.querySelector('aim-account-fields')).toBeNull();
                     }
                 }
-                // Service discovery and the XML console are no longer the group's: Advanced settings' Tools.
+                // Service discovery and the XML console are the side menu's since 2026-12-14: Settings finds neither.
                 for (const tool of ['service discovery', 'xml console']) {
                     await search(el, tool);
-                    expect(shown(root).pages, tool).toEqual(['Advanced settings']);
+                    expect(shown(root).pages, tool).toEqual([]);
                 }
                 await backend.stop();
                 document.body.replaceChildren();
@@ -291,14 +283,13 @@ describe('the settings search', () => {
             await search(el, 'encryption');
             expect(shown(root).pages).toContain('Privacy and security');
             expect(shown(root).pages).not.toContain('Data and storage');
-            // "History of edits and deletions" once: in the Advanced fold of Appearance and chats, drawn open for the search.
+            // "History of edits and deletions" once: on Appearance and chats' Behaviour card.
             await search(el, 'history of edits');
             expect(shown(root).pages).toEqual(['Appearance and chats']);
             expect(shown(root).rows).toEqual(['History of edits and deletions']);
-            // The server's: Privacy and security's per-account page, whose rows the search draws for every account.
+            // The server's: each account's own page since 2026-12-14, not the app's Privacy and security.
             await search(el, 'retracted');
-            expect(shown(root).pages).toEqual(['Privacy and security']);
-            expect(shown(root).rows).toEqual(['Let the server delete retracted messages']);
+            expect(shown(root).pages).not.toContain('Privacy and security');
             await search(el, 'backup');
             expect(shown(root).rows).toEqual(['Create a backup…']);
             expect(shown(root).pages).toEqual(['Data and storage']);
@@ -314,8 +305,8 @@ describe('the settings search', () => {
             expect(shown(root).pages).toEqual(['Notifications and calls']);
             expect(shown(root).rows).toContain('Combine notifications');
             await search(el, 'auto-download');
-            expect(shown(root).pages).toEqual(['Data and storage']);
-            expect(shown(root).rows).toEqual(['Auto-download', 'Sticker auto-download', 'Largest size for auto-download']);
+            expect(shown(root).pages).toEqual(['Appearance and chats', 'Data and storage']);
+            expect(shown(root).rows).toEqual(['Sticker auto-download', 'Auto-download', 'Largest size for auto-download']);
             // No auto-download "from other servers" any more.
             await search(el, 'other servers');
             expect(shown(root).pages).not.toContain('Data and storage');
@@ -380,11 +371,11 @@ describe('the settings search', () => {
     it('finds the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
-            // The accent is the account's since 2026-11-28: its page's Appearance card, and nothing of
-            // Appearance and chats (no picker row there; the wallpaper's subtitle names no accent since 2026-11-29).
+            // The accent is the account's since 2026-11-28: its page's Appearance card, and since 2026-12-14
+            // the account in front's swatches on Appearance and chats' Interface card too.
             await search(el, 'accent');
-            expect(shown(root).pages).toEqual(['Account settings']);
-            expect(shown(root).rows).toEqual(['Appearance']);
+            expect(shown(root).pages).toEqual(['Appearance and chats', 'Account settings']);
+            expect(shown(root).rows).toEqual(['Accent colour', 'Appearance']);
             expect(root.querySelector('.account-results .account-link:not(.search-miss)')!.classList.contains('account-link--account-appearance')).toBe(true);
             await backend.stop();
             document.body.replaceChildren();

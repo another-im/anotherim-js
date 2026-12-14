@@ -390,10 +390,10 @@ describe('<aim-trust-list>', () => {
         expect(root.querySelectorAll('.device')).toHaveLength(2);
         expect(root.querySelector('.fold')).not.toBeNull();
         expect(root.querySelector('.clear-inactive')).toBeTruthy();
-        const box = root.querySelector<HTMLInputElement>('.blind-trust')!;
-        expect(box.checked).toBe(false);
-        box.checked = true;
-        box.dispatchEvent(new Event('change'));
+        // The toggle row (settings-rows.ts), as the contact's modern-only switch is drawn.
+        const box = root.querySelector<HTMLButtonElement>('.row.toggle .switch.blind-trust')!;
+        expect(box.getAttribute('aria-checked')).toBe('false');
+        box.click();
         expect(transport.calls('omemo', 'set_blind_trust').at(-1)![0]).toEqual({ acc: ACC, value: 1 });
         el.remove();
     });

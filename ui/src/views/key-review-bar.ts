@@ -131,7 +131,7 @@ export class AimKeyReviewBar extends LitElement {
                 padding: 2px 8px;
                 border-radius: calc(var(--radius-control) - 2px);
                 font-weight: 600;
-                color: var(--accent-deep);
+                color: var(--accent);
                 background: color-mix(in srgb, var(--accent) 12%, transparent);
             }
         `,

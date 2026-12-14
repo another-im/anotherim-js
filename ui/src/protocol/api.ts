@@ -1793,6 +1793,11 @@ export class TackyApi {
         this.wire.tell.log.set_enabled({ enabled });
     }
 
+    /** Write the log to `path` (a day's file, state/log-days.ts), or to stderr for "". */
+    logSetFile(path: string): void {
+        this.wire.tell.log.set_file({ path });
+    }
+
     /** The file the log goes to, or "" when it goes to stderr only. */
     logGetFile(): Promise<string> {
         return this.wire.log.get_file<string>({});

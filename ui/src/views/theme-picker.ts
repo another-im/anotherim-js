@@ -18,6 +18,7 @@ export function accentName(p: AccentPick): string {
         orange: () => t('Orange'),
         pink: () => t('Pink'),
         purple: () => t('Purple'),
+        graphite: () => t('Graphite'),
     };
     return names[p]();
 }

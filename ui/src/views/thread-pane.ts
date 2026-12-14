@@ -34,7 +34,7 @@ import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, FORWARD_AVATARS, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, doubleEnter, newlineEnter } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, GIF_AUTOPLAY, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import { openMessageHistory, type OpenWho } from './message-row.js';
 import { feedContext, messageRow, openPerson } from './message-feed.js';
@@ -350,12 +350,10 @@ export class AimThreadPane extends LitElement {
                 if (pane?.groupchat && acc === pane.acc && roomOf(pane.jid) === room) this.rev++;
             }),
             store.settings.subscribe((key) => {
-                if (key === 'message_styling' || key === SHOW_STICKERS || key === FORWARD_AVATARS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE) this.rev++;
+                if (key === 'message_styling' || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE) this.rev++;
             }),
         ];
         void store.settings.read('message_styling').catch(() => '');
-        void store.settings.read(SHOW_STICKERS).catch(() => '');
-        void store.settings.read(FORWARD_AVATARS).catch(() => '');
         void store.settings.read(GIF_AUTOPLAY).catch(() => '');
         void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');

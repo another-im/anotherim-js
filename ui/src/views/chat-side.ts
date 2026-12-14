@@ -61,7 +61,7 @@ export function chatSide(selector = ':host'): CSSResult {
     const body = [
         ...PALETTE_TOKENS.map((t) => `--${t}: var(--chat-${t});`),
         '--presence-recent: color-mix(in srgb, var(--chat-positive) 50%, var(--chat-warning));',
-        '--ring: var(--chat-hairline);',
+        '--ring: var(--chat-surface);',
     ].join('\n    ');
     return unsafeCSS(`${selector} {\n    ${body}\n}`);
 }

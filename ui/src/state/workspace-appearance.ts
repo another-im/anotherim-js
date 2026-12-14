@@ -18,8 +18,8 @@ import { dropSharedPicture, isSharedPicture, putSharedPicture } from './shared-p
  *
  * The avatars' shape goes on <html> as two custom properties the avatars
  * read (views/avatar.ts): `--avatar-radius` for people and
- * `--avatar-radius-room` for rooms. Without a workspace's own the default
- * is people round and rooms a rounded square.
+ * `--avatar-radius-room` for rooms. Without a workspace's own every avatar
+ * is round, rooms too (the owner, 2026-12-14; theme.css).
  *
  * A picture wallpaper is a shared picture of the account's (sealed, in
  * PEP: state/shared-picture.ts), its `shared:` reference in the record;

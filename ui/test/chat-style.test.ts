@@ -205,13 +205,13 @@ describe('the wallpaper sheet', () => {
         await sheet.updateComplete;
         $('button.apply').click();
         await waitUntil(() => writes(`chatstyle/${ROOM}?join`).length === 1 && !!styles.own(acc, `${ROOM}?join`));
-        expect(writes(`chatstyle/${ROOM}?join`)[0]).toEqual({ look: 'own', wallpaper: 'plain', accent: '#80cbc4', dim: 0.4 });
+        expect(writes(`chatstyle/${ROOM}?join`)[0]).toEqual({ look: 'own', wallpaper: 'plain', accent: '#0f766e', dim: 0.4 });
         await waitUntil(() => store.ui.state.sheets.every((s) => s.kind !== 'chat-wallpaper'));
 
         // Again, with a picture: still the room's own; no "for all chats" any more (a workspace's Appearance is that).
         const again = await sheetFor(store, acc, ROOM, true);
         expect(again.sheet.look).toBe('own');
-        expect(again.sheet.accent).toBe('#80cbc4');
+        expect(again.sheet.accent).toBe('#0f766e');
         expect(again.$('button.for-all')).toBeNull();
         again.sheet.takePicture(new Blob(['png'], { type: 'image/png' }));
         await again.sheet.updateComplete;
@@ -273,7 +273,7 @@ describe('the wallpaper sheet', () => {
         await sheet.updateComplete;
         expect($('.error').textContent?.trim()).toBe('The picture is too large for your server; the rest was saved.');
         expect(sheet.isConnected).toBe(true);
-        expect(styles.own(acc, PAVEL)).toMatchObject({ accent: '#f5a9d0', wallpaper: 'pattern' });
+        expect(styles.own(acc, PAVEL)).toMatchObject({ accent: '#be185d', wallpaper: 'pattern' });
         expect(styles.own(acc, PAVEL)?.image).toBeUndefined();
         // Nothing went up.
         expect(frames('shared', 'put_blob')).toHaveLength(0);
@@ -428,8 +428,8 @@ describe("a chat's look: Theirs, Default, My own", () => {
         await three.sheet.updateComplete;
         three.$('button.apply').click();
         await waitUntil(() => styles.own(acc, NADIA)?.look === 'own');
-        expect(writes(key).at(-1)).toMatchObject({ look: 'own', accent: '#c5aef5' });
-        expect(styles.styleFor(acc, row(NADIA))).toMatchObject({ look: 'own', source: 'chat', accent: '#c5aef5' });
+        expect(writes(key).at(-1)).toMatchObject({ look: 'own', accent: '#6d28d9' });
+        expect(styles.styleFor(acc, row(NADIA))).toMatchObject({ look: 'own', source: 'chat', accent: '#6d28d9' });
     });
 
     it('offers no Theirs where the contact publishes nothing; a look-only entry from another device redraws the chat', async () => {

@@ -319,7 +319,7 @@ describe('the app-wide certificates card in preferences, Advanced settings', () 
         // One page per category since 2026-10-05: straight to the one this
         // looks at, Advanced settings since 2026-11-29 (Accounts before,
         // Advanced before that, Security first).
-        store.ui.open('preferences', { section: 'expert' });
+        store.ui.open('preferences', { section: 'privacy' });
         await wait(50);
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown>; section: string };
@@ -340,17 +340,12 @@ describe('the app-wide certificates card in preferences, Advanced settings', () 
         expect(none.root.querySelector('.app-certificates')).toBeNull();
         await none.backend.stop();
         const { backend, el, root } = await prefs(true, [{ host: 'sso.example.org', sha256: SHA }]);
-        // A folded card: its heading alone until it is opened.
-        const head = root.querySelector<HTMLButtonElement>('.card.fold.app-certificates button.fold-head[data-fold="certs"]')!;
-        expect(head.querySelector('.title')!.textContent).toBe('Certificates');
-        expect(head.getAttribute('aria-expanded')).toBe('false');
-        expect(root.querySelector('.app-certificates .cert')).toBeNull();
-        head.click();
-        await el.updateComplete;
+        // Privacy and security's card since 2026-12-14 (the owner: Advanced has three sections), its grey heading, after the database.
+        const card = root.querySelector('.card.app-certificates')!;
+        expect(card.querySelector('header h3')!.textContent!.trim()).toMatch(/^Certificates/);
         expect([...root.querySelectorAll('.app-certificates .cert')].map((r) => r.querySelector('.title')?.textContent)).toEqual(['sso.example.org']);
-        // Among Advanced settings' folded cards, after the log and ahead of Custom CSS.
-        const folds = [...root.querySelectorAll<HTMLElement>('.settings > .card.fold .fold-head')].map((h) => h.dataset.fold);
-        expect(folds.slice(folds.indexOf('log'))).toEqual(['log', 'certs', 'css']);
+        const cards = [...root.querySelectorAll('.settings > .card')];
+        expect(cards.indexOf(card)).toBeGreaterThan(cards.findIndex((c) => c.classList.contains('database')));
         // And no longer on the Accounts page.
         el.section = 'accounts';
         await el.updateComplete;

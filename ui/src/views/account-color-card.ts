@@ -13,6 +13,32 @@ import { blockRow, card, choiceRow, noteRow, settingsStyles, toggleRow } from '.
 import { sharedStyles } from './shared-styles.js';
 import { accentName } from './theme-picker.js';
 
+/** The accent's swatches (account-color-card.ts, Settings' Interface card): round colours, the picked one ringed. */
+export const swatchStyles = css`
+    .colors {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .colors button {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 50%;
+        border: 0;
+        background: var(--c);
+        color: var(--on-c, #fff);
+        cursor: pointer;
+    }
+    .colors button[aria-pressed='true'] {
+        box-shadow:
+            0 0 0 2px var(--background),
+            0 0 0 4px var(--c, var(--text-dim));
+    }
+`;
+
 /**
  * An account's appearance, on the account's page
  * (state/account-appearance.ts; its name is the page's head, renamed in
@@ -29,32 +55,11 @@ export class AimAccountColor extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        swatchStyles,
         css`
             :host {
                 display: grid;
                 gap: var(--gap, 12px);
-            }
-            .colors {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 10px;
-            }
-            .colors button {
-                display: grid;
-                place-items: center;
-                width: 28px;
-                height: 28px;
-                padding: 0;
-                border-radius: 50%;
-                border: 0;
-                background: var(--c);
-                color: var(--on-c, #fff);
-                cursor: pointer;
-            }
-            .colors button[aria-pressed='true'] {
-                box-shadow:
-                    0 0 0 2px var(--background),
-                    0 0 0 4px var(--c, var(--text-dim));
             }
             .file {
                 position: absolute;
@@ -125,32 +130,7 @@ export class AimAccountColor extends LitElement {
     }
 
     #accents() {
-        const theme = currentTheme();
-        const chosen = chosenAccountColor(this.store, this.acc);
-        const dflt = defaultAccountColor(this.store, this.acc);
-        const presets = Object.entries(ACCENT_PRESETS) as [AccentPreset, string][];
-        // A colour chosen elsewhere that is no preset still shows, picked.
-        const odd = chosen && !presets.some(([, hex]) => hex === chosen) ? chosen : '';
-        const swatch = (name: string, label: string, hex: string, value: string, on: boolean) => {
-            const r = readableAccent(hex, theme);
-            return html`<button
-                type="button"
-                data-color=${name}
-                title=${label}
-                aria-label=${label}
-                style=${styleMap({ '--c': r.accent, '--on-c': r.onAccent })}
-                aria-pressed=${on ? 'true' : 'false'}
-                @click=${() => void this.#accent(value)}
-            >
-                ${on ? icon('check', 16) : nothing}
-            </button>`;
-        };
-        return html`<div class="colors" role="group" aria-label=${t('Accent colour')}>
-            ${presets.map(([p, hex]) =>
-                // The account's default here: picking it chooses none.
-                hex === dflt ? swatch(p, accentName(p), hex, '', !chosen || chosen === hex) : swatch(p, accentName(p), hex, hex, chosen === hex),
-            )}${odd ? swatch('custom', odd, odd, odd, true) : nothing}
-        </div>`;
+        return accountAccentSwatches(this.store, this.acc, (hex) => void this.#accent(hex));
     }
 
     override render() {
@@ -201,4 +181,37 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-account-color': AimAccountColor;
     }
+}
+
+
+/**
+ * An account's accent as a row of swatches: the presets, the account's
+ * default among them picking none; a colour chosen elsewhere that is no
+ * preset shows too, picked. `pick` gets the colour, '' for the default.
+ */
+export function accountAccentSwatches(store: Store, acc: string, pick: (hex: string) => void) {
+    const theme = currentTheme();
+    const chosen = chosenAccountColor(store, acc);
+    const dflt = defaultAccountColor(store, acc);
+    const presets = Object.entries(ACCENT_PRESETS) as [AccentPreset, string][];
+    const odd = chosen && !presets.some(([, hex]) => hex === chosen) ? chosen : '';
+    const swatch = (name: string, label: string, hex: string, value: string, on: boolean) => {
+        const r = readableAccent(hex, theme);
+        return html`<button
+            type="button"
+            data-color=${name}
+            title=${label}
+            aria-label=${label}
+            style=${styleMap({ '--c': r.accent, '--on-c': r.onAccent })}
+            aria-pressed=${on ? 'true' : 'false'}
+            @click=${() => pick(value)}
+        >
+            ${on ? icon('check', 16) : nothing}
+        </button>`;
+    };
+    return html`<div class="colors" role="group" aria-label=${t('Accent colour')}>
+        ${presets.map(([p, hex]) =>
+            hex === dflt ? swatch(p, accentName(p), hex, '', !chosen || chosen === hex) : swatch(p, accentName(p), hex, hex, chosen === hex),
+        )}${odd ? swatch('custom', odd, odd, odd, true) : nothing}
+    </div>`;
 }

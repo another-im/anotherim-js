@@ -66,7 +66,7 @@ const OLD_OCEAN = {
 /** Day's own ground and wallpaper, and the lighter message field, under the chat side's ocean bubbles. */
 const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--field': '#f4f7fb', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
 /** Twilight's (its accent #5b8def a shade lighter in 0.7.9, to 4.5:1 as a link on the incoming bubble, buttons filled with --accent-fill), but for the incoming bubble and the message field a step darker (the user, 2026-10-12: "inputbar and inbound bubble should be A BIT darker"). */
-const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#6091ef', '--wallpaper-fill': '#242424' };
+const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#6091ef', '--wallpaper-fill': '#1f1f1f' }; // the wallpaper's ground the kit's #1f1f1f since 2026-12-14 (design dialogs-1214 v3)
 
 /**
  * Every `--token:` declared anywhere -- the stylesheets, and the components
@@ -197,14 +197,15 @@ describe('theme', () => {
         expect(String(chatSide())).toContain('--presence-recent: color-mix(in srgb, var(--chat-positive) 50%, var(--chat-warning));');
     });
 
-    it('rings every circle on an avatar\'s corner in one thin hairline, the chat side\'s own there', async () => {
-        expect(themeCss).toMatch(/--ring-width: 1px;\s*--ring: var\(--hairline\);/);
+    // The avatar corner badge (the owner, 2026-12-14): a thin ring of the surface, scaled with the picture, the chat side's surface there.
+    it('rings every circle on an avatar\'s corner in a thin ring of the surface, the chat side\'s own there', async () => {
+        expect(themeCss).toMatch(/--ring-width: 1px;\s*--ring: var\(--surface\);/);
         const { chatSide } = await import('../src/views/chat-side.js');
-        expect(String(chatSide())).toContain('--ring: var(--chat-hairline);');
-        const ring = 'border: var(--ring-width) solid var(--ring);';
+        expect(String(chatSide())).toContain('--ring: var(--chat-surface);');
+        const ring = 'box-shadow: 0 0 0 var(--ring-width) var(--ring);';
         const views = join(root, 'views');
         // The dot and the badge take theirs from the one corner-mark box.
-        expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain(ring);
+        expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain('box-shadow: var(--mark-inset, 0 0 transparent), 0 0 0 var(--corner-ring) var(--ring);');
         expect(readFileSync(join(views, 'chat-row-styles.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'avatar.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'chat-list.ts'), 'utf8').split(ring).length - 1).toBe(1);

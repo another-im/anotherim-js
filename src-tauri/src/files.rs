@@ -663,6 +663,26 @@ pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Resul
     crate::opener::open(crate::opener::Target::File(&file), crate::activation::launch_token())
 }
 
+/// The days of the log past the newest `keep` removed beside today's file
+/// `path` (Settings' "Enable logging", ui/src/state/log-days.ts): only
+/// files named as a day's log, the check log_days.rs's.
+#[tauri::command]
+pub fn log_prune(path: String, keep: usize) -> Result<(), String> {
+    crate::log_days::prune(&path, keep)
+}
+
+/// Today's log file opened with the system's own handler (Settings' "Log
+/// file", Open): only a file named as a day's log that is there, so the
+/// page can have nothing else opened, and a log is text, never run.
+#[tauri::command]
+pub fn log_open(path: String) -> Result<(), String> {
+    let file = crate::log_days::checked(&path)?;
+    if !file.is_file() {
+        return Err("no log file yet".into());
+    }
+    crate::opener::open(crate::opener::Target::File(&file), crate::activation::launch_token())
+}
+
 /// Whether the shell takes the files dropped on a page window itself
 /// (Tauri's drag-and-drop handler on: `window_frame.rs` for the main
 /// window, `page_window.rs` for those beside it), rather than leaving the

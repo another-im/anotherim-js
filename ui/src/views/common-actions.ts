@@ -46,7 +46,7 @@ contribute(
 );
 
 contribute('contact-info', 101, ({ acc, jid, kind }, store) =>
-    kind !== 'occupant' && jid.includes('@')
+    kind !== 'occupant' && kind !== 'self' && jid.includes('@')
         ? [
               {
                   label: t('Refresh avatar'),

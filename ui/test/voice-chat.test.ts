@@ -195,7 +195,8 @@ describe("a voice channel's chat against the mock", () => {
             return !!item()?.querySelector('.voice-chat-open');
         });
         expect(root.querySelectorAll(`ul.chats > li[data-jid="${MUX_VOICE}"]`)).toHaveLength(1);
-        expect(item()!.querySelector('.marks .badge')!.textContent).toBe('3');
+        // Quiet (the room is on mentions) with a mention: the grey "@" pill, then the count (badge.ts unreadBadge).
+        expect([...item()!.querySelectorAll('.marks .badge')].map((b) => b.textContent)).toEqual(['@', '3']);
         expect(item()!.getAttribute('aria-current')).toBe('false');
         item()!.querySelector<HTMLButtonElement>('.voice-chat-open')!.click();
         await waitUntil(() => store.state.openChat.toLowerCase().startsWith(MUX_VOICE));

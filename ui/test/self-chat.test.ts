@@ -6,9 +6,9 @@
  * "Saved messages" and no bookmark, and no entry of its own in the pencil's
  * menu (My profile's Open chat opens it). Since 2026-10-29 the account menu's
  * Saved messages opens it too, an entry alone, and its header says our own
- * status under our name. Since 2026-11-23 Appearance's "Show self contact as
- * Saved messages" (SAVED_MESSAGES, on by default) names it "Saved messages"
- * with a bookmark instead; switched off, the words are nowhere, the account
+ * status under our name. It is "Saved messages" with a bookmark while the
+ * view holds one account (the owner, 2026-12-14; a switch from 2026-11-23
+ * until then); with several in view the words are nowhere, the account
  * menu's entry being "Chat with myself". Either way its menus offer nothing
  * about another person (#140). A list or header drawn without a store has no
  * switch to read, and draws the contact's look.
@@ -18,7 +18,6 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { isSelfChat, openSelfChat, savedMessages, selfEntry, selfMark, selfName, selfTitle, withSelfRow } from '../src/state/self-chat.js';
-import { SAVED_MESSAGES } from '../src/state/preferences.js';
 import { chatTitle } from '../src/state/stranger-name.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { accountMenuItems } from '../src/views/account-menu.js';
@@ -145,24 +144,6 @@ describe('the list and the header', () => {
         el.remove();
     });
 
-    it('takes our own name from the store, and follows it, Saved messages switched off', async () => {
-        const { store } = await seeded([selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })]);
-        store.settings.set(SAVED_MESSAGES, '0');
-        const name = vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
-        const el = document.createElement('aim-chat-list') as AimChatList;
-        el.store = store;
-        el.acc = ACC;
-        el.chats = [selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })];
-        await mount(el);
-        const names = () => [...el.shadowRoot!.querySelectorAll('li .name')].map((n) => n.textContent?.trim());
-        expect(names()).toContain('Ann Lee');
-        name.mockReturnValue('Annie');
-        el.requestUpdate();
-        await el.updateComplete;
-        expect(names()).toContain('Annie');
-        el.remove();
-    });
-
     it('heads the self chat as a contact\'s: our name, our picture, our status under it', async () => {
         const view = document.createElement('aim-chat-view') as AimChatView;
         view.acc = ACC;
@@ -187,22 +168,6 @@ describe('the list and the header', () => {
 });
 
 describe('the drawer\'s way to the chat with ourselves (the user, 2026-10-29; named by the switch since 2026-11-23)', () => {
-    it('comes right after My profile as "Chat with myself" while the switch is off, and opens the chat with ourselves, the synthetic row standing in', async () => {
-        const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
-        store.settings.set(SAVED_MESSAGES, '0');
-        const items = accountMenuItems(store, ACC);
-        expect(items.map((i) => i.label).slice(1, 4)).toEqual(['My profile', 'Chat with myself', 'Calls']);
-        expect(items.map((i) => i.label)).not.toContain('Saved messages');
-        const entry = items.find((i) => i.label === 'Chat with myself')!;
-        expect(entry).toMatchObject({ icon: 'chatBubble', disabled: false });
-        entry.run();
-        await vi.waitFor(() => expect(store.state.openChat).toBe(ACC));
-        expect(store.state.activeAccount).toBe(ACC);
-        // No row from the backend yet: the list draws the synthetic one.
-        expect(withSelfRow(store.state.chats, ACC, store.state.openChat)[0]).toMatchObject({ jid: ACC, self: 1 });
-        expect(selfName(store, ACC)).toBe('ann');
-    });
-
     it('is "Saved messages" with the bookmark by default, the switch on, opening the same chat', async () => {
         const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
         const items = accountMenuItems(store, ACC);
@@ -324,42 +289,22 @@ describe('the self chat\'s menus (#140: "Block…", "Mute notifications…", "Re
     });
 });
 
-describe('"Show self contact as Saved messages" (Appearance, the user, 2026-11-23)', () => {
+describe('"Saved messages" (no switch since 2026-12-14; several accounts: saved-messages-multi.test.ts)', () => {
     const labels = (store: Store, menu: 'chat-row' | 'chat-header', c: ChatEntry) => menuItems(menu, { acc: ACC, chat: c }, store).map((i) => i.label);
 
-    it('is on by default, an install that never set it included (the user, 2026-11-23)', async () => {
+    it('is "Saved messages" with one account in view, whatever an old switch stored (the owner, 2026-12-14)', async () => {
         const { store } = await seeded([selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })]);
         vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
-        expect(store.settings.get(SAVED_MESSAGES, '')).toBe('');
+        store.settings.set('saved_messages', '0');
         expect(savedMessages(store)).toBe(true);
         expect(selfTitle(store, ACC)).toBe('Saved messages');
         expect(selfMark(store)).toBe('bookmark');
         expect(chatTitle(store, ACC, chat({ jid: ACC, self: 1 }))).toBe('Saved messages');
     });
 
-    it('off: the chat is ours by name and picture wherever it is named, never "Saved messages"', async () => {
+    it('names the row, the header, a notice and the search "Saved messages" with a bookmark for a face (one account in view)', async () => {
         const { store } = await seeded([selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })]);
         vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
-        store.settings.set(SAVED_MESSAGES, '0');
-        expect(savedMessages(store)).toBe(false);
-        expect(selfTitle(store, ACC)).toBe('Ann Lee');
-        expect(selfMark(store)).toBe('');
-        // A notice's title and the Android shortcut's name (chatTitle), whatever name the row carries.
-        expect(chatTitle(store, ACC, chat({ jid: ACC, self: 1, name: 'ann@another.im' }))).toBe('Ann Lee');
-        expect(chatTitle(store, ACC, chat({ jid: PAVEL, name: 'Pavel', name_source: 'roster', source: 'roster' }))).toBe('Pavel');
-        // The list's search finds it by our name, not by the words.
-        const actions = chatActions(store);
-        actions.setFilter('saved');
-        expect(actions.visible(store.state.chats, ACC).map((c) => c.jid)).not.toContain(ACC);
-        actions.setFilter('lee');
-        expect(actions.visible(store.state.chats, ACC).map((c) => c.jid)).toContain(ACC);
-        actions.setFilter('');
-    });
-
-    it('on, names the row, the header, a notice and the search "Saved messages" with a bookmark for a face, and follows the switch live', async () => {
-        const { store } = await seeded([selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })]);
-        vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
-        store.settings.set(SAVED_MESSAGES, '0');
         const list = document.createElement('aim-chat-list') as AimChatList;
         list.store = store;
         list.acc = ACC;
@@ -374,14 +319,6 @@ describe('"Show self contact as Saved messages" (Appearance, the user, 2026-11-2
         const rowName = () => list.shadowRoot!.querySelector('li .name')?.textContent?.trim();
         const rowMark = () => (list.shadowRoot!.querySelector('li aim-avatar') as AimAvatar).mark;
         const header = () => view.shadowRoot!.querySelector('header')!;
-        expect(rowName()).toBe('Ann Lee');
-        expect(rowMark()).toBe('');
-        expect(header().querySelector('.name')?.textContent?.trim()).toBe('Ann Lee');
-
-        store.settings.set(SAVED_MESSAGES, '1');
-        await flush();
-        await list.updateComplete;
-        await view.updateComplete;
         expect(rowName()).toBe('Saved messages');
         expect(rowMark()).toBe('bookmark');
         // Pavel keeps his own.
@@ -395,15 +332,8 @@ describe('"Show self contact as Saved messages" (Appearance, the user, 2026-11-2
         actions.setFilter('saved');
         expect(actions.visible(store.state.chats, ACC).map((c) => c.jid)).toEqual([ACC]);
         actions.setFilter('');
-        // Our name as an author is ours either way.
+        // Our name as an author is ours.
         expect(selfName(store, ACC)).toBe('Ann Lee');
-
-        store.settings.set(SAVED_MESSAGES, '0');
-        await flush();
-        await list.updateComplete;
-        await view.updateComplete;
-        expect(rowName()).toBe('Ann Lee');
-        expect(header().querySelector('.name')?.textContent?.trim()).toBe('Ann Lee');
         list.remove();
         view.remove();
     });
@@ -414,12 +344,8 @@ describe('"Show self contact as Saved messages" (Appearance, the user, 2026-11-2
         transport.event('blocking', 'Changed', { acc: ACC, list: [] });
         await flush();
         const self = store.state.chats.find((c) => c.jid === ACC)!;
-        for (const on of ['0', '1']) {
-            store.settings.set(SAVED_MESSAGES, on);
-            // Refresh avatar is on My profile, under More, not on the row.
-            expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Select', 'Clear history…']);
-            const header = labels(store, 'chat-header', self);
-            for (const verb of ['Start call', 'Notifications', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts', 'Start secret chat']) expect(header).not.toContain(verb);
-        }
+        expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Select', 'Clear history…']);
+        const header = labels(store, 'chat-header', self);
+        for (const verb of ['Start call', 'Notifications', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts', 'Start secret chat']) expect(header).not.toContain(verb);
     });
 });

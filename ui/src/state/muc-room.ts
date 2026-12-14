@@ -315,6 +315,32 @@ export interface RoomState {
      * so a real JID we hold as a moderator never goes into what all read.
      */
     showsJids?: boolean;
+    /** What kind of room it is, from its disco#info (`roomKind`), read again as its configuration changes; empty until it has said. */
+    kind?: string[];
+}
+
+/**
+ * What kind of room `muc room_info` (or `<RoomInfo>`'s `info`) says it
+ * is, one short word each, in the order Room details shows them: listed
+ * or hidden, who may enter, who sees addresses (the two OMEMO in a room
+ * depends on, in plain words), who may speak, whether it outlives its
+ * last occupant, and a password when there is one. Empty until the room
+ * has answered. libtacky reads the room again on a configuration change
+ * (status 104, 170-174) and says so with `<RoomInfo>`.
+ */
+export function roomKind(info: unknown): string[] {
+    const i = (info ?? {}) as Record<string, unknown>;
+    const flag = (v: unknown) => v === true || v === 1 || v === '1';
+    if (i.fetched !== undefined && !flag(i.fetched)) return [];
+    if (!['public', 'members_only', 'non_anonymous', 'moderated', 'persistent'].some((k) => k in i)) return [];
+    return [
+        flag(i.public) ? t('Public') : t('Hidden'),
+        flag(i.members_only) ? t('Members only') : t('Open to all'),
+        flag(i.non_anonymous) ? t('Addresses shown') : t('Addresses hidden'),
+        flag(i.moderated) ? t('Moderated') : t('Unmoderated'),
+        flag(i.persistent) ? t('Persistent') : t('Temporary'),
+        ...(flag(i.password_protected) ? [t('Password')] : []),
+    ];
 }
 
 /** `muc room_info`'s answer (or `<RoomInfo>`'s `info`): whether the room shows real JIDs to everyone. */
@@ -442,7 +468,7 @@ export class MucRoom extends Stateful<RoomState> {
         });
         on('Destroyed', () => this.#clear());
         on('Subject', (a) => this.patch({ subject: String(a.subject ?? '') }));
-        on('RoomInfo', (a) => this.patch({ showsJids: showsRealJids(a.info) }));
+        on('RoomInfo', (a) => this.patch({ showsJids: showsRealJids(a.info), kind: roomKind(a.info) }));
         this.#off.push(store.onConnected((acc) => acc === this.#acc && this.refresh()));
     }
 
@@ -493,7 +519,7 @@ export class MucRoom extends Stateful<RoomState> {
         void ask<string>('get_subject', (v) => this.patch({ subject: String(v ?? '') }));
         void ask<string>('my_nick', (v) => this.patch({ myNick: String(v ?? '') }));
         void ask<boolean>('is_joined', (v) => this.patch({ joined: v === true || (v as unknown) === 1 }));
-        void ask<unknown>('room_info', (v) => this.patch({ showsJids: showsRealJids(v) }));
+        void ask<unknown>('room_info', (v) => this.patch({ showsJids: showsRealJids(v), kind: roomKind(v) }));
     }
 
     /**

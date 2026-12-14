@@ -13,6 +13,7 @@ import { onStoreOpen, type Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
 import { formStyles } from './form-styles.js';
+import { ui } from './primitives.js';
 import { icon } from './icon.js';
 import { contribute } from './menus.js';
 import { endAndWipe } from './secret-bar.js';
@@ -305,26 +306,16 @@ export class AimSecretStart extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        ui,
         css`
             :host {
                 display: contents;
                 --sheet-width: 380px;
             }
 
-            .device strong {
-                display: block;
-                font-weight: 600;
-            }
-
-            .device small {
-                display: block;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                overflow-wrap: anywhere;
-            }
-
-            .spacer {
-                flex: 1;
+            .list {
+                margin: 8px -10px 0;
+                padding: 0;
             }
         `,
     ];
@@ -358,23 +349,19 @@ export class AimSecretStart extends LitElement {
             <p class="caption">
                 ${t('A secret chat is with one of {name}’s devices and stays on this device. Which device?', { name })}
             </p>
-            <ul class="rows">
+            <ul class="list">
                 ${this.devices.map((full) => {
                     const name = deviceNames(this.store).name(this.acc, full) || full;
                     const res = resourceOf(full);
                     const note = this.notes[full] || (res && res !== name ? res : '');
                     return html`<li>
-                        <button class="pick device" data-jid=${full} title=${full} @click=${() => this.#pick(full)}>
-                            ${icon('lock', 18)}
-                            <span>
-                                <strong>${name}</strong>
-                                ${note ? html`<small>${note}</small>` : nothing}
-                            </span>
+                        <button class="row device" data-jid=${full} title=${full} @click=${() => this.#pick(full)}>
+                            <span class="ic">${icon('lock', 20)}</span>
+                            <span class="tx"><strong class="t1">${name}</strong>${note ? html`<small class="t2">${note}</small>` : nothing}</span>
                         </button>
                     </li>`;
                 })}
             </ul>
-            <span slot="actions" class="spacer"></span>
             <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
         </aim-sheet>`;
     }

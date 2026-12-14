@@ -160,7 +160,7 @@ export class AimAvatar extends LitElement {
             }
 
             :host([room]) .shape {
-                border-radius: var(--avatar-radius-room, 28%);
+                border-radius: var(--avatar-radius-room, 50%);
             }
 
 

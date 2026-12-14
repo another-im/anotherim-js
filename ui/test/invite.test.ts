@@ -190,11 +190,13 @@ describe('the new chat picker', () => {
         expect(el.shadowRoot!.querySelector('.picker-address')).toBeNull();
         await type('#new-chat-jid', 'Bob@Example.org');
         // The typed address is the first row, chosen, and the tick sits inside it.
-        const row = el.shadowRoot!.querySelector<HTMLButtonElement>('.picker-list li:first-child .picker-address')!;
+        // Under its "By address" heading (dialogs-1214), the first row of the list.
+        const row = el.shadowRoot!.querySelector<HTMLButtonElement>('.picker-list .picker-row')!;
+        expect(row.matches('.picker-address')).toBe(true);
         expect(row.getAttribute('aria-pressed')).toBe('true');
         expect(row.querySelector('.name')!.textContent).toBe('Start a chat with Bob@Example.org');
         expect(row.querySelector('.resolution')!.textContent).toBe('bob@example.org');
-        expect(el.shadowRoot!.querySelector('.picker-list li:first-child #new-chat-add')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.picker-list li:has(.picker-address) #new-chat-add')).not.toBeNull();
         expect(start.disabled).toBe(false);
         let closed = 0;
         el.addEventListener('close', () => closed++);

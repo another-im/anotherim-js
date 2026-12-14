@@ -16,8 +16,14 @@ import pattern from '../styles/wallpaper-pattern.png';
 /** The tile's edge in CSS pixels: the drawing's own size. */
 export const TILE = 600;
 
-/** The ink's share over the fill, as the mask's element opacity had it. */
-export const TILE_OPACITY = 0.08;
+/** The ink's share over the fill where the theme names none (theme.css --wallpaper-share: Night 4.5%, Day 6%, design dialogs-1214 v3). */
+export const TILE_OPACITY = 0.06;
+
+/** The theme's ink share, read off the page's root. */
+function share(): number {
+    const v = typeof document === 'undefined' ? NaN : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--wallpaper-share'));
+    return v > 0 && v < 1 ? v : TILE_OPACITY;
+}
 
 /** How many tiles are kept; a colour dragged through the accent picker makes one per step. */
 const KEEP = 4;
@@ -59,7 +65,7 @@ export async function renderTile(ink: string, fill: string, scale: number): Prom
     // source-in keeps the drawing's alpha and takes the ink's colour times
     // the global alpha: what the mask over an ink fill at that opacity drew.
     ctx.globalCompositeOperation = 'source-in';
-    ctx.globalAlpha = TILE_OPACITY;
+    ctx.globalAlpha = share();
     ctx.fillStyle = ink;
     ctx.fillRect(0, 0, edge, edge);
     // The fill under it, baked in: an opaque tile is the whole wallpaper, one blit.

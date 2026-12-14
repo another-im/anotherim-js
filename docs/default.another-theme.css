@@ -1,0 +1,312 @@
+/* another.im theme v1; name: Default; app: another.im */
+/*
+ * The default theme: every token and primitive of the interface with its
+ * value as the app ships it. Every line is a comment, so applying this
+ * file changes nothing. Take a line out of its comment and change the
+ * value to make it yours; what you leave commented keeps the default.
+ *
+ * Plain CSS, kept on this device only. @import and remote url() are
+ * removed when the file is applied; data: URLs are kept.
+ * Name your file <name>.another-theme.css and keep this first line.
+ */
+
+/* -- The chat side's twins: each palette colour again for the conversation pane, so a chat can be themed apart from the rest. */
+/* :where(:root), */
+/* :where([data-theme]) { */
+/*     --chat-background: var(--background); */
+/*     --chat-background2: var(--background2); */
+/*     --chat-surface: var(--surface); */
+/*     --chat-field: var(--field); */
+/*     --chat-hairline: var(--hairline); */
+/*     --chat-bubble-in: var(--bubble-in); */
+/*     --chat-bubble-out: var(--bubble-out); */
+/*     --chat-bubble-out-text: var(--bubble-out-text); */
+/*     --chat-bubble-out-dim: var(--bubble-out-dim); */
+/*     --chat-receipt: var(--receipt); */
+/*     --chat-receipt-edge: var(--receipt-edge); */
+/*     --chat-text-primary: var(--text-primary); */
+/*     --chat-text-dim: var(--text-dim); */
+/*     --chat-accent: var(--accent); */
+/*     --chat-accent2: var(--accent2); */
+/*     --chat-accent-deep: var(--accent-deep); */
+/*     --chat-accent-fill: var(--accent-fill); */
+/*     --chat-accent-strong: var(--accent-strong); */
+/*     --chat-positive: var(--positive); */
+/*     --chat-quote: var(--quote); */
+/*     --chat-negative: var(--negative); */
+/*     --chat-warning: var(--warning); */
+/*     --chat-text-on-accent: var(--text-on-accent); */
+/*     --chat-text-on-negative: var(--text-on-negative); */
+/*     --chat-selection: var(--selection); */
+/*     --chat-text-selection: var(--text-selection); */
+/*     --chat-text-selection-text: var(--text-selection-text); */
+/*     --chat-menu-hover: var(--menu-hover); */
+/*     --chat-wallpaper-fill: var(--wallpaper-fill); */
+/*     --chat-wallpaper-ink: var(--wallpaper-ink); */
+/*     --chat-bubble-danger: var(--bubble-danger); */
+/*     --chat-bubble-danger-text: var(--bubble-danger-text); */
+/*     --chat-fingerprint-s: var(--fingerprint-s); */
+/*     --chat-fingerprint-l: var(--fingerprint-l); */
+/*     --chat-nick-l: var(--nick-l); */
+/*     --chat-nick-c: var(--nick-c); */
+/* } */
+
+/* -- Night: the default, and the system's dark. */
+/* [data-theme='night'] { */
+/*     color-scheme: dark; */
+/*     --background: #121212; */
+/*     --background2: #1b1b1b; */
+/*     --surface: #1b1b1b; */
+/*     --field: #272727; */
+/*     --hairline: #2a2a2a; */
+/*     --bubble-in: #2c2c2c; */
+/*     --bubble-out: #2c6bed; */
+/*     --bubble-out-text: #ffffff; */
+/*     --bubble-out-dim: #c9d8f8; */
+/*     --receipt: #ffffff; */
+/*     --receipt-edge: #1d4fc4; */
+/*     --text-primary: #e9e9e9; */
+/*     --text-dim: #a3a3a3; */
+/*     --accent: #6091ef; */
+/*     --accent2: #7fa6f5; */
+/*     --accent-deep: #3a76f0; */
+/*     --accent-fill: #3270eb; */
+/*     --accent-strong: #7fa6f5; */
+/*     --positive: #4ec27b; */
+/*     --quote: #7fa6f5; */
+/*     --negative: #f26d6d; */
+/*     --warning: #f0b04b; */
+/*     --text-on-accent: #ffffff; */
+/*     --text-on-negative: #121212; */
+/*     --selection: #2e2e2e; */
+/*     --text-selection: #8ab4f8; */
+/*     --text-selection-text: #121212; */
+/*     --menu-hover: #2a2a2a; */
+/*     --wallpaper-fill: #1f1f1f; */
+/*     --wallpaper-ink: #ffffff; */
+/*     --bubble-danger: #5a1f22; */
+/*     --bubble-danger-text: #ffe1e1; */
+/*     --fingerprint-s: 55%; */
+/*     --fingerprint-l: 68%; */
+/*     --nick-l: 73%; */
+/*     --nick-c: 0.12; */
+/* } */
+
+/* -- Day: the system's light. */
+/* [data-theme='day'] { */
+/*     color-scheme: light; */
+/*     --background: #ffffff; */
+/*     --background2: #f6f6f6; */
+/*     --surface: #ffffff; */
+/*     --field: #f0f0f0; */
+/*     --hairline: #e2e2e2; */
+/*     --bubble-in: #e9e9e9; */
+/*     --bubble-out: #2c6bed; */
+/*     --bubble-out-text: #ffffff; */
+/*     --bubble-out-dim: #c9d8f8; */
+/*     --receipt: #ffffff; */
+/*     --receipt-edge: #1d4fc4; */
+/*     --text-primary: #1b1b1b; */
+/*     --text-dim: #696969; */
+/*     --accent: #2c6bed; */
+/*     --accent2: #5b8def; */
+/*     --accent-deep: #1d4fc4; */
+/*     --accent-fill: #2c6bed; */
+/*     --accent-strong: #1d4fc4; */
+/*     --positive: #28874e; */
+/*     --quote: #1d4fc4; */
+/*     --negative: #d93025; */
+/*     --warning: #d98c00; */
+/*     --text-on-accent: #ffffff; */
+/*     --text-on-negative: #ffffff; */
+/*     --selection: #e9e9e9; */
+/*     --text-selection: #1d4fc4; */
+/*     --text-selection-text: #ffffff; */
+/*     --menu-hover: #f0f0f0; */
+/*     --wallpaper-fill: #e8eefb; */
+/*     --wallpaper-ink: #2c6bed; */
+/*     --bubble-danger: #fbe0de; */
+/*     --bubble-danger-text: #6e1410; */
+/*     --fingerprint-s: 60%; */
+/*     --fingerprint-l: 35%; */
+/*     --nick-l: 50%; */
+/*     --nick-c: 0.1; */
+/* } */
+
+/* -- Day, the chat side: white incoming bubbles, a pale blue tint for our own. */
+/* [data-theme='day'] { */
+/*     --chat-background: #ffffff; */
+/*     --chat-background2: #f6f6f6; */
+/*     --chat-surface: #ffffff; */
+/*     --chat-field: #f4f7fb; */
+/*     --chat-hairline: #d7e0ec; */
+/*     --chat-bubble-in: #ffffff; */
+/*     --chat-bubble-out: #d7e6fb; */
+/*     --chat-bubble-out-text: #29323d; */
+/*     --chat-bubble-out-dim: #56636f; */
+/*     --chat-receipt: #2c6aa6; */
+/*     --chat-receipt-edge: transparent; */
+/*     --chat-text-primary: #29323d; */
+/*     --chat-text-dim: #5f6d7e; */
+/*     --chat-accent: #387ab9; */
+/*     --chat-accent2: #6aa6dd; */
+/*     --chat-accent-deep: #2c6aa6; */
+/*     --chat-accent-fill: #387ab9; */
+/*     --chat-accent-strong: #2c6aa6; */
+/*     --chat-positive: #238069; */
+/*     --chat-quote: #2c8a66; */
+/*     --chat-negative: #c73a36; */
+/*     --chat-warning: #dda01f; */
+/*     --chat-text-on-accent: #ffffff; */
+/*     --chat-text-on-negative: #ffffff; */
+/*     --chat-selection: #a9cdf2; */
+/*     --chat-text-selection: #2c6aa6; */
+/*     --chat-text-selection-text: #ffffff; */
+/*     --chat-menu-hover: #e8f0f9; */
+/*     --chat-wallpaper-fill: #e8eefb; */
+/*     --chat-wallpaper-ink: #2c6bed; */
+/*     --chat-bubble-danger: #fde2e0; */
+/*     --chat-bubble-danger-text: #6b1813; */
+/*     --chat-fingerprint-s: 60%; */
+/*     --chat-fingerprint-l: 35%; */
+/*     --chat-nick-l: 50%; */
+/*     --chat-nick-c: 0.1; */
+/* } */
+
+/* html[data-theme="day"] { */
+/*     --own-shield: var(--chat-accent); */
+/* } */
+
+/* html[data-theme="night"] { */
+/*     --wallpaper-share: 0.045; */
+/*     --typing-share: 72%; */
+/*     --typing-toward: #ffffff; */
+/*     --recent-words-share: 100%; */
+/* } */
+
+/* html[data-theme="day"] { */
+/*     --scrim: rgb(20 24 32 / calc(0.36 - var(--fx) * 0.12)); */
+/*     --wallpaper-share: 0.06; */
+/*     --typing-share: 90%; */
+/*     --typing-toward: var(--text-primary); */
+/*     --recent-words-share: 75%; */
+/* } */
+
+/* html[data-theme="night"] { */
+/*     --lock-unverified: #f9b806; */
+/*     --lock-smp: #4290f0; */
+/*     --lock-manual: #22c365; */
+/* } */
+
+/* html[data-theme="day"] { */
+/*     --lock-unverified: #8b6704; */
+/*     --lock-smp: #1167d0; */
+/*     --lock-manual: #15793f; */
+/* } */
+
+/* html[data-theme="night"] { */
+/*     --lock-otr: #4ec27b; */
+/*     --lock-telegram: #6091ef; */
+/*     --lock-matrix: #0dbd8b; */
+/* } */
+
+/* html[data-theme="day"] { */
+/*     --lock-otr: #28874e; */
+/*     --lock-telegram: #2c6bed; */
+/*     --lock-matrix: #0dbd8b; */
+/* } */
+
+/* -- Sizes, shapes and shades no palette changes. */
+/* :root { */
+/*     --presence-recent: color-mix(in srgb, var(--positive) 50%, var(--warning)); */
+/*     --presence-chat: color-mix(in srgb, var(--positive) 60%, #ffffff); */
+/*     --pick: color-mix(in srgb, var(--accent) 14%, transparent); */
+/*     --hover2: color-mix(in srgb, var(--text-primary) 7%, var(--field)); */
+/*     --hairline2: color-mix(in srgb, var(--text-primary) 14%, var(--field)); */
+/*     --presence-xa: color-mix(in srgb, var(--warning) 50%, var(--negative)); */
+/*     --gutter: 16px; */
+/*     --list-gutter: 12px; */
+/*     --radius-bubble: 8px; */
+/*     --radius-control: 6px; */
+/*     --radius-label: 4px; */
+/*     --list-width: 320px; */
+/*     --avatar: 40px; */
+/*     --avatar-radius: 50%; */
+/*     --avatar-radius-room: 50%; */
+/*     --hairline-width: 1px; */
+/*     --ring-width: 1px; */
+/*     --ring: var(--surface); */
+/*     --corner-mark-ratio: 0.3; */
+/*     --corner-mark-min: 12px; */
+/*     --corner-mark-max: 24px; */
+/*     --icon-button: 32px; */
+/*     --tool-button: 28px; */
+/*     --header-height: 53px; */
+/*     --footer-height: 51px; */
+/*     --row-height: 48px; */
+/*     --row-inset: 16px; */
+/*     --row-gap: 14px; */
+/*     --row-pad-block: 8px; */
+/*     --radius-sheet: 8px; */
+/*     --radius-card: 8px; */
+/*     --window-radius: 12px; */
+/*     --window-outline: color-mix(in srgb, var(--text-primary) 7%, transparent); */
+/*     --fx: 1; */
+/*     --scrim: rgb(0 0 0 / calc(0.5 - var(--fx) * 0.18)); */
+/*     --z-account: 10; */
+/*     --z-sheet: 20; */
+/*     --z-menu: 30; */
+/*     --z-dialog: 40; */
+/*     --font: -webkit-system-font, "Segoe UI Variable Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"; */
+/*     --font-narrow: "Fira Sans Condensed", "Roboto Condensed", "Ubuntu Condensed", "Arial Narrow", var(--font); */
+/*     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace; */
+/*     --font-size: 14px; */
+/*     --font-size-small: 12px; */
+/*     --font-size-tiny: 11px; */
+/*     --font-size-system: 12px; */
+/*     --font-size-large: 16px; */
+/*     --line-height: 1.45; */
+/*     --shadow-raised: 0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%)); */
+/*     --shadow-sheet: 0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%)); */
+/* } */
+
+/* -- Visual effects off (Settings > Appearance): no shadows, highlights or animations. */
+/* :root[data-depth='off'] { */
+/*     --fx: 0; */
+/* } */
+
+/* -- The accent: Settings > Appearance > Accent sets these on the page
+   from one colour (presets blue #8ab4f8, teal #80cbc4, green #a5d6a7,
+   amber #f6d58e, orange #f9b88a, pink #f5a9d0, purple #c5aef5, graphite
+   #b7bfca), each checked at 4.5:1 for words. Set here, they need
+   !important to win over the setting:
+     --accent, --accent2, --accent-deep, --accent-fill, --accent-strong */
+
+/* -- More that CSS can change. */
+
+/* The side panel (contact info, room details, threads) beside the chat on
+   a wide window, or over it as a dialog. Default: beside. */
+/* :root { --side-panel: overlay; } */
+
+/* Rooms' pictures as rounded squares; contacts' stay round. */
+/* :root { --avatar-radius-room: 28%; } */
+/* :root { --avatar-radius: 22%; } */
+
+/* No network badges on pictures (the setting does the same). */
+/* :host(aim-avatar) .net { display: none; } */
+
+/* No sender faces on forwarded messages. */
+/* :host(aim-message-row) .fwd-face { display: none; } */
+
+/* -- Primitives (views/primitives.ts, docs/ui-primitives.md). Each is
+   drawn from the tokens above, so changing a token changes them all:
+     .sec     a grey section heading        --text-dim, --font-size-small
+     .row     a settings or list row        --row-height, --row-pad-block, --gutter
+     .list    a picker's rows, 56px         --pick, --hover2
+     .switch  a toggle, 36x20               --accent-fill, --hairline2
+     .check   a check box                   --accent-fill, --hairline2
+     .tile    a profile's action tile       --hover2, --radius
+     .btn     a button, 36px                --accent-fill, --text-on-accent, --fx
+     .badge   an unread count               --accent-fill, --negative, --hairline2
+     .foot    a dialog's bottom bar         --footer-height, --hairline
+   A sheet (dialog) takes --shadow-sheet and --scrim. */

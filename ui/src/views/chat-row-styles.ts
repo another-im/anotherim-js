@@ -50,8 +50,11 @@ export const presenceTones = css`
     /* Extended away: a ring, its hole what is behind the dot (or the
        colour a dot on a picture sets as --dot-hole). */
     .dot--xa {
+        --mark-inset: inset 0 0 0 2px var(--presence-xa);
         background: var(--dot-hole, transparent) !important;
-        box-shadow: inset 0 0 0 2px var(--presence-xa);
+        box-shadow:
+            inset 0 0 0 2px var(--presence-xa),
+            0 0 0 var(--corner-ring, 0px) var(--ring, transparent);
     }
 `;
 
@@ -130,7 +133,7 @@ export const chatRowStyles = css`
         display: flex;
         gap: var(--list-gutter);
         width: 100%;
-        padding: 6px var(--list-gutter);
+        padding: 7px var(--list-gutter);
         text-align: left;
         align-items: center;
     }
@@ -253,7 +256,7 @@ export const chatRowStyles = css`
     /* The run a search matched: bold alone is easy to lose in a dimmed line,
        so it takes the accent as well. */
     .preview b {
-        color: var(--accent-deep);
+        color: var(--accent);
     }
 
     /* "Draft:" leads the preview while words wait in the field (NOTIFY.md §3). */
