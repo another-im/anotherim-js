@@ -264,6 +264,13 @@ export const ui = css`
         border-top: 0;
     }
 
+    /* ...and not in a box of their own (settings-rows' sections have one). */
+    .flat .rows {
+        border: 0;
+        border-radius: 0;
+        background: none;
+    }
+
     .list {
         display: flex;
         flex-direction: column;
