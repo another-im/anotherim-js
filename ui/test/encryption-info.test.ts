@@ -120,23 +120,24 @@ describe('the state line', () => {
 
 describe('<aim-encryption-info>', () => {
     // The user, 2026-11-01: the per-chat versions go, the profile becomes the account's.
-    it('is titled OMEMO keys, its state card only the heading and one sentence, and offers no versions', async () => {
+    // The owner, 2026-12-14: an encrypted chat's window says nothing but the one line under our own keys.
+    it('is titled OMEMO keys, no state card while encrypted, one line under our keys, and offers no versions', async () => {
         const { transport, el, q, done } = await opened();
         expect(el.shadowRoot!.querySelector('aim-sheet')!.getAttribute('heading')).toBe('OMEMO keys');
-        expect(q('.status .title')!.textContent).toBe('Encrypted with OMEMO');
-        expect(q('.status .why')!.textContent).toBe('Messages to reed are end-to-end encrypted.');
-        expect(el.shadowRoot!.querySelectorAll('.status .why')).toHaveLength(1);
+        expect(q('.status')).toBeNull();
         expect(q('[data-group=omemo-mode], .versions, .seg')).toBeNull();
         expect(transport.calls('omemo', 'mode')).toEqual([]);
-        // The list's heading names whose keys they are.
-        expect(q('.card.keys h3')!.textContent).toBe("reed's keys");
+        // Their keys, then ours folded with the one line.
+        expect(q('.card.keys h3')!.textContent).toBe('Their keys');
+        expect(q('.my-keys .caption')!.textContent).toBe('Your messages to reed are encrypted for your own devices too.');
+        expect(q('.my-keys .show-mine')!.getAttribute('aria-expanded')).toBe('false');
         done();
     });
 
     it('lists their devices with trust and last seen, and neither ours nor the switch', async () => {
         const { transport, el, lists, q, done } = await opened();
         expect(transport.calls('omemo', 'prepare_chat')[0]![0]).toEqual({ acc: ACC, jid: PEER });
-        expect(q('.title')!.textContent).toBe('Encrypted with OMEMO');
+        expect(q('.status')).toBeNull();
         const { theirs } = await lists();
         const seen = (root: ShadowRoot) => [...root.querySelectorAll('.device .seen')].map((e) => e.textContent!.trim());
         expect(theirs.querySelectorAll('.device')).toHaveLength(2);

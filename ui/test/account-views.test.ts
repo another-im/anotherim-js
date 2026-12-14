@@ -96,9 +96,18 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const items = accountMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
-        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery', 'XML console', 'Settings']);
+        // Invite new contact, My OMEMO keys and Connection info since 2026-12-14 (the owner: out of My profile's More).
+        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Invite new contact', 'My OMEMO keys', 'Service discovery', 'Connection info', 'XML console', 'Settings']);
         expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['XML console']);
-        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'settings']);
+        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'personAdd', 'key', 'search', 'globe', 'code', 'settings']);
+        // The three new ones open their pages.
+        const go = (label: string) => items.find((i) => i.label === label)!.run();
+        go('Invite new contact');
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'invite', props: { acc: ACCOUNT } });
+        go('My OMEMO keys');
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
+        go('Connection info');
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
         // No Account ›, no Log out a press away (the user, 2026-11-29).
         expect(items.some((i) => i.submenu || i.danger)).toBe(false);
         const pick = (label: string) => items.find((i) => i.label === label)!.run();
@@ -127,7 +136,7 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
         expect(accountMenuItems(store, '').filter((i) => !i.disabled).map((i) => i.label)).toEqual(['Settings']);
         // A workspace of several accounts, none picked: what needs an identity waits.
         const waiting = accountMenuItems(store, ACCOUNT, { pick: true });
-        expect(waiting.filter((i) => i.disabled).map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls']);
+        expect(waiting.filter((i) => i.disabled).map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Invite new contact', 'My OMEMO keys']);
         await backend.stop();
     });
 
@@ -431,15 +440,14 @@ describe('the account page', () => {
         await backend.stop();
     });
 
-    it("is not My profile's More: Connection info and no Account settings", async () => {
+    it("is not My profile's: three tiles and no More, Connection info in the side menu", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         const { ci, root } = await profile(overlays);
         await ci.updateComplete;
-        const menu = vi.spyOn(store.ui, 'menu');
-        root.querySelector<HTMLButtonElement>('.tile.more')!.click();
-        const items = menu.mock.calls.at(-1)![0].items.filter(Boolean) as Array<{ label: string; run: () => void }>;
-        const labels = items.map((i) => i.label);
+        expect([...root.querySelectorAll('.tile')].map((x) => x.textContent!.trim())).toEqual(['Saved messages', 'My OMEMO keys', 'Link new device']);
+        expect(root.querySelector('.tile.more')).toBeNull();
+        const labels = accountMenuItems(store, ACCOUNT).map((i) => i.label);
         expect(labels).toContain('Connection info');
         expect(labels).not.toContain('Account settings');
         await backend.stop();

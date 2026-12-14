@@ -56,6 +56,7 @@ import { confirmBlock, muteEntry } from './quiet-actions.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { modernOnlyRow } from './modern-only.js';
 import { profileHeadStyles } from './profile-head.js';
+import { openSelfChat, savedMessages } from '../state/self-chat.js';
 import './avatar.js';
 import './qr-code.js';
 import './media-browser.js';
@@ -879,10 +880,11 @@ export class AimContactInfo extends LitElement {
         const online = a.connState(acc) === 'connected';
         const line = online ? own.line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc), a.routeKind(acc));
         const tone = online ? presenceTone(own.of(acc).show) : '';
+        // Three, no More (the owner, 2026-12-14): status, invitations and the connection are the side menu's.
         const tiles = [
-            this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
-            this.#tile('encryption', 'lock', t('Encryption'), () => this.#encryption(acc)),
-            this.#moreTile('self', null, acc),
+            this.#tile('message', 'bookmark', savedMessages(this.store) ? t('Saved messages') : t('Chat with myself'), () => void openSelfChat(this.store, acc)),
+            this.#tile('encryption', 'key', t('My OMEMO keys'), () => this.#encryption(acc)),
+            this.#tile('link-device', 'qrCode', t('Link new device'), () => this.store.ui.open('account', { acc, card: 'link-device' })),
         ];
         return html`${this.#head(name, { text: line, tone })}
             ${this.#tiles(tiles)}

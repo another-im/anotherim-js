@@ -128,8 +128,8 @@ describe('<aim-encryption-info> without a version line', () => {
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelector('.title')?.textContent?.trim()).toBe('Encrypted with OMEMO');
-        expect(root.querySelectorAll('.status .why')).toHaveLength(1);
+        // Encrypted: no state card at all (the owner, 2026-12-14).
+        expect(root.querySelector('.status')).toBeNull();
         expect(root.querySelector('.why.version, .why.legacy, [data-group=omemo-mode]')).toBeNull();
         expect(transport.calls('omemo', 'mode')).toEqual([]);
         el.remove();

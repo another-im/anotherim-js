@@ -792,11 +792,11 @@ describe('<aim-contact-info> about a gateway peer', () => {
 });
 
 describe('<aim-contact-info> about ourselves', () => {
-    it('is My profile: our name with a pencil, Open chat, Encryption on our keys, More; no Call, switches or Block', async () => {
+    it('is My profile: our name with a pencil, Saved messages, My OMEMO keys, Link new device (no More, 2026-12-14); no Call, switches or Block', async () => {
         const { store, q, qa, el } = await mounted(null, ACC);
         expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('My profile');
-        expect(tiles(qa)).toEqual(['message', 'encryption', 'more']);
-        expect(q('.tile.message')!.textContent!.trim()).toBe('Open chat');
+        expect(tiles(qa)).toEqual(['message', 'encryption', 'link-device']);
+        expect(q('.tile.message')!.textContent!.trim()).toMatch(/^(Saved messages|Chat with myself)$/);
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe(ACC);
         expect(q('.fact.own-name .pencil')).not.toBeNull();
         expect(q('.chip-bar .set-avatar')).not.toBeNull();
@@ -807,13 +807,13 @@ describe('<aim-contact-info> about ourselves', () => {
         // Encryption opens the window on our own account: our devices.
         q('.tile.encryption')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ACC } });
-        // Open chat opens the chat with ourselves.
+        // Saved messages opens the chat with ourselves.
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         q('.tile.message')!.click();
-        expect(open).toHaveBeenCalledWith(ACC, ACC);
-        // More: our presence, an invitation, the connection, our picture asked for again (no Account settings); the address copies from its fact.
-        q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info', 'Refresh avatar']);
+        await vi.waitFor(() => expect(open).toHaveBeenCalledWith(ACC, ACC));
+        // Link new device: the account page's device link (its QR code, its fast pairing).
+        q('.tile.link-device')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACC, card: 'link-device' } });
         // Our own name is the pencil's, not the head's.
         expect(q('.head .rename')).toBeNull();
         el.remove();

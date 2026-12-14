@@ -15871,6 +15871,17 @@ PRIM_SCENES = {
     'thread': ["anotherim.store.settings.set('use_threads', '1')", "anotherim.store.openChat('tacky@conference.another.im')", *PRIM_COLUMN,
                "anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))", '', '',
                ('the thread is up', f"!!{CHAT}.querySelector('aim-thread-pane') || !!{OVERLAYS}.querySelector('aim-thread-pane')")],
+    'my profile': ["anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })", '', '',
+                   ('the page is up', f"!!{OVERLAYS}.querySelector('aim-contact-info')")],
+    'side menu': ["anotherim.store.ui.open('drawer')", '',
+                  ('the menu is up', f"!!{OVERLAYS}.querySelector('aim-drawer')")],
+    'my keys': ["anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })", '', '',
+                ('the keys are up', f"!!{sheet('aim-encryption-info')}.querySelector('aim-trust-list')")],
+    'contact keys': [OPEN_PAVEL, "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })", '', '',
+                     ('the keys are up', f"!!{sheet('aim-encryption-info')}.querySelector('aim-trust-list')")],
+    'contact keys open': [OPEN_PAVEL, "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })", '', '',
+                          f"{sheet('aim-encryption-info')}.querySelector('aim-trust-list').shadowRoot.querySelector('.device .key-toggle')?.click()", '',
+                          ('a key is open, its fingerprint shown', f"!!{sheet('aim-encryption-info')}.querySelector('aim-trust-list').shadowRoot.querySelector('.device.open aim-fingerprint')")],
     'webapp pane': [WA_CONSENT, *WA_SETUP, f"{WA_BTN}.click()", '', '',
                     ('the app is up', f"!!{XDC_SHEET}")],
 }
@@ -15878,7 +15889,7 @@ SCREENS += [
     (f'prim {what} {theme} {form}', w, h, [*steps, ('nothing scrolls sideways', PRIM_SIDEWAYS)], '&frame', None, theme)
     for what, steps in PRIM_SCENES.items()
     for theme in ('night', 'day')
-    for form, w, h in (('desk', 1440 if what in ('contact info', 'room details', 'members', 'thread', 'webapp pane') else 1100, 800), ('phone', 390, 800))
+    for form, w, h in (('desk', 1440 if what in ('contact info', 'room details', 'members', 'thread', 'webapp pane') else 1100, 800 if what not in ('my profile', 'my keys', 'contact keys', 'contact keys open') else 960), ('phone', 390, 800))
 ]
 
 try:

@@ -111,13 +111,13 @@ async function pickAccount(store: Store, el: AimChatPicker, acc: string) {
 }
 
 describe('the forward picker', () => {
-    it('lists every chat but the current one, the chat with oneself first as Saved messages, under a 560px sheet', async () => {
+    it('lists every chat but the current one, the chat with oneself first as Saved messages, under a 480 by 600 sheet (dialogs-1214)', async () => {
         const { store, el, root, jids } = await mounted('forward');
         const sheet = root.querySelector('aim-sheet')!;
         expect(sheet.getAttribute('heading')).toBe('Forward to');
         expect(sheet.hasAttribute('close-first')).toBe(true);
-        expect(sheet.getAttribute('style')).toContain('--sheet-width: 560px');
-        expect(sheet.getAttribute('style')).toContain('--sheet-height: 80%');
+        expect(sheet.getAttribute('style')).toContain('--sheet-width: 480px');
+        expect(sheet.getAttribute('style')).toContain('--sheet-height: 600px');
         // Not a secret chat, Telegram's or OTR's: nothing is forwarded into one.
         const others = annChats(store)
             .filter((c) => c.jid !== PAVEL && c.kind !== 'mtproto' && c.kind !== 'secret')
@@ -690,9 +690,9 @@ describe('a domain-only JID (issue #230: "Start chat" stayed off for bot.localho
         const list = root.querySelector('.picker-list')!;
         expect(list.children).toHaveLength(1);
         expect(list.matches('.picker-list:has(> li:only-child > .empty)')).toBe(true);
-        // The rule that takes the box away (happy-dom computes it): no fill, the line at the rows' inset.
-        expect(getComputedStyle(list).backgroundColor).toBe('none');
-        expect(getComputedStyle(empty).textAlign).toBe('start');
+        // The primitives' empty state (dialogs-1214): no box around the list, the line centred.
+        expect(getComputedStyle(list).backgroundColor).not.toMatch(/rgb/);
+        expect(getComputedStyle(empty).textAlign).toBe('center');
         el.remove();
     });
 });

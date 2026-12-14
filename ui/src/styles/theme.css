@@ -178,9 +178,6 @@
     --text-selection: #8ab4f8;
     --text-selection-text: #121212;
     --menu-hover: #2a2a2a;
-    --hover2: #303030;
-    --hairline2: #3a3a3a;
-    --pick: color-mix(in srgb, var(--accent) 16%, transparent);
     --wallpaper-fill: #242424;
     --wallpaper-ink: #ffffff;
     --bubble-danger: #5a1f22;
@@ -225,9 +222,6 @@
     --text-selection: #1d4fc4;
     --text-selection-text: #ffffff;
     --menu-hover: #f0f0f0;
-    --hover2: #e7e7e7;
-    --hairline2: #cfcfcf;
-    --pick: color-mix(in srgb, var(--accent) 10%, transparent);
     --wallpaper-fill: #e8eefb;
     --wallpaper-ink: #2c6bed;
     --bubble-danger: #fbe0de;
@@ -363,6 +357,12 @@ html[data-theme="day"] {
        them: online green, free to chat a lighter green, away amber
        (--warning), extended away orange and hollow, do not disturb red. */
     --presence-chat: color-mix(in srgb, var(--positive) 60%, #ffffff);
+    /* The primitives' shades (views/primitives.ts), drawn from the palette
+       rather than tokens of their own: a picked row's wash, a tile's hover,
+       an unset switch's and check's edge. */
+    --pick: color-mix(in srgb, var(--accent) 14%, transparent);
+    --hover2: color-mix(in srgb, var(--text-primary) 7%, var(--field));
+    --hairline2: color-mix(in srgb, var(--text-primary) 14%, var(--field));
     --presence-xa: color-mix(in srgb, var(--warning) 50%, var(--negative));
     --gutter: 16px;
     /* The conversation pane's own gutter: the list and the picker

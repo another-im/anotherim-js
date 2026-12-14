@@ -18,10 +18,10 @@ import { dialogMeta, registeredDialogMetas } from '../src/state/dialogs.js';
 /** The modal kinds' cards on a desktop: width, and height where there is one. */
 const SIZES: Record<string, { width?: string; height?: string }> = {
     contacts: { width: '560px', height: '80%' },
-    forward: { width: '560px', height: '80%' },
-    'muc-invite': { width: '560px', height: '80%' },
-    'share-to': { width: '560px', height: '80%' },
-    'new-chat': { width: '560px', height: '80%' },
+    forward: { width: '480px', height: '600px' },
+    'muc-invite': { width: '480px', height: '600px' },
+    'share-to': { width: '480px', height: '600px' },
+    'new-chat': { width: '480px', height: '600px' },
     'sticker-packs': { width: '520px', height: '80%' },
     calls: { width: '480px', height: '80%' },
     media: { height: '70%' },
