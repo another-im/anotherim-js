@@ -24,9 +24,10 @@ import type { Store } from './store.js';
  * The chrome around the page (apphost/chrome.ts) speaks the page's bridge
  * (apphost/telegram-bridge.ts); this side keeps the session alive
  * (`webapp_keep` every `keep` seconds), sends a reply keyboard's data
- * (`webapp_send_data`) and asks about every link out. Nothing is asked of
- * the gateway before the user's press, and the first open of a contact's
- * apps asks the user once.
+ * (`webapp_send_data`) and asks about every link out. No page is asked of
+ * the gateway before the user's press (only the list of the contact's own
+ * apps, when its chat opens), and the first open of a contact's apps asks
+ * the user once.
  */
 
 /** What to open: a button's app (its ref) or the contact's own (menu, main). */
@@ -140,18 +141,25 @@ export class WebAppsHost {
         return Array.isArray(v) ? v : null;
     }
 
-    /** Ask the contact which apps it offers, once a session; [] on any refusal. */
+    /**
+     * Ask the contact which apps it offers, once a session; [] on any
+     * refusal. An answer is kept for the session; a failure (the gateway
+     * not ready, a timeout) is not, so the chat's next opening asks again.
+     */
     list(acc: string, jid: string): Promise<MtprotoWebAppOffer[]> {
         const k = accChatKey(acc, jid);
         const had = this.#lists.get(k);
         if (had) return Promise.resolve(had);
         const p = this.#store.api.wire.mtproto
             .webapp_list({ acc, jid })
-            .then((list) => (Array.isArray(list) ? list.filter((o) => o && (o.kind === 'menu' || o.kind === 'main')) : []))
-            .catch(() => [] as MtprotoWebAppOffer[])
             .then((list) => {
-                this.#lists.set(k, list);
-                return list;
+                const offers = Array.isArray(list) ? list.filter((o) => o && (o.kind === 'menu' || o.kind === 'main')) : [];
+                if (this.#lists.get(k) === p) this.#lists.set(k, offers);
+                return offers;
+            })
+            .catch(() => {
+                if (this.#lists.get(k) === p) this.#lists.delete(k);
+                return [] as MtprotoWebAppOffer[];
             });
         this.#lists.set(k, p);
         return p;

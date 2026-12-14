@@ -28,6 +28,9 @@ import { Store } from '../src/state/store.js';
 import '../src/apphost/chrome.js';
 import type { AimApphostChrome } from '../src/apphost/chrome.js';
 import { waitUntil } from './timing.js';
+import { appButton, offerLabel } from '../src/views/webapp-button.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import type { MenuItem } from '../src/state/ui.js';
 
 /*
  * A gateway contact's web apps on the page's side (docs/webapps.md): the
@@ -748,5 +751,111 @@ describe('app marks that come late (libtacky re-sends the rows as message <Edite
         expect(el.shadowRoot!.querySelector('.opens-app')).toBeNull();
         el.remove();
         await backend.stop();
+    });
+});
+
+// -- the composer's app button ------------------------------------------------
+
+describe("the bot's app button at the composer", () => {
+    beforeEach(() => forgetLocal());
+
+    const bot = { jid: DEMO_BOT, name: 'Demo Shop', bot: true, mtproto_capable: true, groupchat: false } as unknown as ChatEntry;
+
+    it('is labelled by the menu button, "Open app" without one, and none without offers', () => {
+        expect(appButton(null)).toBeNull();
+        expect(appButton([])).toBeNull();
+        expect(appButton([{ kind: 'menu', label: 'CinazesCard' }])).toEqual({ label: 'CinazesCard', offers: [{ kind: 'menu', label: 'CinazesCard' }] });
+        expect(appButton([{ kind: 'menu', label: '' }])!.label).toBe('Open app');
+        expect(appButton([{ kind: 'main', label: 'Shop' }])!.label).toBe('Open app');
+        const both = appButton([{ kind: 'main', label: '' }, { kind: 'menu', label: 'Catalogue' }])!;
+        expect(both.label).toBe('Catalogue');
+        expect(both.offers.map((o) => o.kind)).toEqual(['menu', 'main']);
+        expect(offerLabel({ kind: 'main', label: 'x' })).toBe('Open app');
+        expect(offerLabel({ kind: 'menu', label: 'Catalogue' })).toBe('Catalogue');
+    });
+
+    async function mount(chat: ChatEntry, offers?: Array<{ kind: string; label: string }>) {
+        const m = await onMock();
+        const f = fakeLink();
+        const host = m.store.feature('webapps', (s) => new WebAppsHost(s, f.link));
+        if (offers) {
+            const real = vi.mocked(m.backend.request).getMockImplementation()!;
+            vi.mocked(m.backend.request).mockImplementation(((mod: string, n: string, args?: Args) =>
+                n === 'webapp_list' ? real(mod, n, args).then(() => offers) : real(mod, n, args)) as typeof m.backend.request);
+        }
+        const el = document.createElement('aim-webapp-button');
+        el.store = m.store;
+        el.acc = ACC;
+        el.chat = chat;
+        document.body.append(el);
+        await el.updateComplete;
+        return { ...m, f, host, el };
+    }
+    const button = (el: HTMLElement) => el.shadowRoot!.querySelector<HTMLButtonElement>('button.webapp-open');
+
+    it('asks the bot once when its chat opens, and shows nothing until the answer', async () => {
+        const { el, calls } = await mount(bot);
+        expect(button(el)).toBeNull();
+        await waitUntil(() => !!button(el));
+        expect(calls.filter((c) => c[1] === 'webapp_list')).toHaveLength(1);
+        expect(button(el)!.getAttribute('aria-label')).toBe('Catalogue');
+        expect(button(el)!.getAttribute('aria-haspopup')).toBe('menu');
+        el.chat = { ...bot };
+        await el.updateComplete;
+        expect(calls.filter((c) => c[1] === 'webapp_list')).toHaveLength(1);
+    });
+
+    it('is not there for a chat that offers no apps, nor for a bot that offers none', async () => {
+        const plain = await mount({ ...bot, bot: false } as ChatEntry);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(button(plain.el)).toBeNull();
+        expect(plain.calls.some((c) => c[1] === 'webapp_list')).toBe(false);
+        document.body.innerHTML = '';
+        const none = await mount(bot, []);
+        await waitUntil(() => none.calls.some((c) => c[1] === 'webapp_list'));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(button(none.el)).toBeNull();
+    });
+
+    it('a failed ask is not kept: the next opening asks again', async () => {
+        const { store, backend, calls } = await onMock();
+        const host = new WebAppsHost(store, fakeLink().link);
+        const real = vi.mocked(backend.request).getMockImplementation()!;
+        vi.mocked(backend.request).mockImplementation(((mod: string, n: string, args?: Args) =>
+            n === 'webapp_list' ? real(mod, n, args).then(() => Promise.reject(new Error('timed out'))) : real(mod, n, args)) as typeof backend.request);
+        expect(await host.list(ACC, DEMO_BOT)).toEqual([]);
+        expect(host.knownList(ACC, DEMO_BOT)).toBeNull();
+        vi.mocked(backend.request).mockImplementation(real);
+        expect((await host.list(ACC, DEMO_BOT)).map((o) => o.kind)).toEqual(['menu', 'main']);
+        expect(calls.filter((c) => c[1] === 'webapp_list')).toHaveLength(2);
+    });
+
+    it('one app: a tap asks once, then opens the menu app in the host as a web page', async () => {
+        const { el, f, confirm, calls } = await mount(bot, [{ kind: 'menu', label: 'CinazesCard' }]);
+        await waitUntil(() => !!button(el));
+        expect(button(el)!.textContent!.trim()).toBe('CinazesCard');
+        expect(button(el)!.hasAttribute('aria-haspopup')).toBe(false);
+        button(el)!.click();
+        await waitUntil(() => f.opened.length === 1);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(String(confirm.mock.calls[0]![0].text)).toContain('Demo Shop opens its own web page');
+        expect(calls.find((c) => c[1] === 'webapp_open')![2]).toMatchObject({ acc: ACC, jid: DEMO_BOT, kind: 'menu' });
+        expect(f.opened[0]).toMatchObject({ kind: 'web', title: 'Demo Shop' });
+        expect(hasConsent(ACC, DEMO_BOT)).toBe(true);
+    });
+
+    it('both apps: a tap opens a chooser, and its main app opens with no second question', async () => {
+        const { el, f, confirm, store, calls } = await mount(bot);
+        grantConsent(ACC, DEMO_BOT);
+        await waitUntil(() => !!button(el));
+        const menu = vi.spyOn(store.ui, 'menu');
+        button(el)!.click();
+        expect(menu).toHaveBeenCalledTimes(1);
+        const items = menu.mock.calls[0]![0].items.filter((i): i is MenuItem => !!i);
+        expect(items.map((i) => i.label)).toEqual(['Catalogue', 'Open app']);
+        items[1]!.run();
+        await waitUntil(() => f.opened.length === 1);
+        expect(confirm).not.toHaveBeenCalled();
+        expect(calls.find((c) => c[1] === 'webapp_open')![2]).toMatchObject({ kind: 'main' });
     });
 });
