@@ -2134,6 +2134,27 @@ SCREENS = [
         "anotherim.store.send('on my way')",
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
     ]),
+    # The arrow's count goes down as the reader scrolls through what
+    # arrived (the tester, 0.10.0-rc1: "29" stood still all the way down a
+    # busy room): thirty messages land while the reader is up in the
+    # history, then the feed is scrolled row by row until each one's top
+    # shows, and the badge counts 30 down to none before the bottom is
+    # reached -- read as libtacky is told it is (chat-view.ts `#reading`).
+    *[(f'chat arrow counts down{sfx}', w, h, [
+        "window.dispatchEvent(new PointerEvent('pointerdown'))",
+        "anotherim.store.openChat('pavel@another.im')",
+        ('the chat is open', f"!!{CHAT}?.querySelector('.scroll [data-ts]')"),
+        f"window.__before = Math.max(...[...{CHAT}.querySelectorAll('.scroll [data-ts]')].map((r) => Number(r.dataset.ts)))",
+        f"{CHAT}.querySelector('.scroll').scrollTop = 0",
+        ('the arrow is offered with nothing counted', f"(() => {{ const b = {CHAT}.querySelector('.latest'); return !!b && !b.querySelector('.badge'); }})()"),
+        "for (let i = 0; i < 30; i++) anotherim.backend.notify('mock', 'incoming', {})",
+        ('thirty arrived, all below the viewport, and counted on the arrow', f"[...{CHAT}.querySelectorAll('.scroll [data-ts]')].filter((r) => Number(r.dataset.ts) > window.__before).length === 30 && {CHAT}.querySelector('.latest .badge')?.textContent.trim() === '30'"),
+        *[x for i in range(30) for x in (
+            f"{{ const e = {CHAT}.querySelector('.scroll'); const r = [...e.querySelectorAll('[data-ts]')].filter((x) => Number(x.dataset.ts) > window.__before)[{i}]; e.scrollTop += r.getBoundingClientRect().top - e.getBoundingClientRect().bottom + 4; }}",
+            (f'the top of arrival {i + 1} shows: {29 - i or "none"} left on the arrow, the bottom not reached',
+             f"(() => {{ const e = {CHAT}.querySelector('.scroll'); const b = {CHAT}.querySelector('.latest .badge'); return e.scrollHeight - e.scrollTop - e.clientHeight >= 10 && !!{CHAT}.querySelector('.latest') && " + (f"b?.textContent.trim() === '{29 - i}'" if 29 - i else "!b") + "; })()"),
+        )],
+    ]) for sfx, w, h in (('', 1100, 420), (' phone', 380, 720))],
     # A muted chat scrolled up (the owner, 2026-12-03, as Telegram): the
     # arrow there too, what arrived counted on it in grey, not the accent.
     *[(f'chat muted arrow{sfx}', w, h, [

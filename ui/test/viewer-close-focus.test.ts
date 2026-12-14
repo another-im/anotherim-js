@@ -41,6 +41,21 @@ const PAVEL = 'pavel@another.im';
 const ROW = 200;
 const VIEW = 300;
 
+/*
+ * A row's place in that geometry: ROW below each row drawn before it, so
+ * the read point (chat-view.ts `#newestOnScreen`) finds the rows below
+ * the fold unread, and the arrow keeps counting them.
+ */
+Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    configurable: true,
+    get(this: HTMLElement) {
+        if (!this.matches('[data-ts]') || !this.parentElement) return 0;
+        let n = 0;
+        for (let e = this.previousElementSibling; e; e = e.previousElementSibling) if (e.matches('[data-ts]')) n++;
+        return n * ROW;
+    },
+});
+
 /** The mock, with a way to deliver an event of the test's own into the backend. */
 class Tapped implements Transport {
     #inner: MockTransport;
