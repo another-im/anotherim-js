@@ -729,21 +729,22 @@ export class AimDrawer extends LitElement {
         const store = this.store;
         const all = group ? group.accounts : accountsState(store).listed(store.state.accounts);
         const unread = unreadTotal(store);
-        // Use workspaces: All chats above the accounts, each of them that account's chats alone.
+        // Use workspaces: All chats and the user's workspaces above the accounts, each account its chats alone.
         const ws = workspaces(store);
-        const every = !this.acc && chatlistView(store).workspacesShown ? ws.list.find((w) => w.isDefault) : undefined;
-        const allFront = !!every && ws.current?.id === every.id;
+        const views = !this.acc && chatlistView(store).workspacesShown ? ws.tiles : [];
+        const every = views.length > 0;
+        const allFront = every && !!ws.current;
         return html`${pick && !every ? html`<div class="pick-hint">${t('Pick an account')}</div>` : nothing}
             <ul class="accounts" aria-label=${t('Accounts')}>
-                ${every
-                    ? html`<li class="acc-line">
-                          <button class="row acc all" aria-current=${allFront ? 'true' : 'false'} @click=${() => this.#run(() => ws.select(every.id))}>
-                              <span class="face"><span class="glyph" style="--hue:${wsHue(every)}">${every.symbol}\uFE0E</span></span>
-                              <span class="label"><span class="name">${every.name}</span></span>
-                              ${allFront ? html`<span class="check">${icon('check', 18)}</span>` : nothing}
-                          </button>
-                      </li>`
-                    : nothing}
+                ${views.map(
+                    (w) => html`<li class="acc-line">
+                        <button class="row acc ws ${w.isDefault ? 'all' : ''}" data-ws=${w.id} aria-current=${ws.current?.id === w.id ? 'true' : 'false'} @click=${() => this.#run(() => ws.select(w.id))}>
+                            <span class="face"><span class="glyph" style="--hue:${wsHue(w)}">${w.symbol}\uFE0E</span></span>
+                            <span class="label"><span class="name">${w.name}</span></span>
+                            ${ws.current?.id === w.id ? html`<span class="check">${icon('check', 18)}</span>` : nothing}
+                        </button>
+                    </li>`,
+                )}
                 ${all.map((x) => {
                     const line = accountLine(store, x);
                     const name = ownPresence(store).name(x) || shortJid(x);

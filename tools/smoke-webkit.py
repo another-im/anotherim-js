@@ -14367,8 +14367,28 @@ SCREENS += [
         "",
         f"(() => {{ const n = {DRAWER}.querySelector('.names'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); }})()",
         "",
-        ('the drawer: All chats above the accounts, ticked', f"(() => {{ const r = [...{DRAWER}.querySelectorAll('.accounts .row.acc')]; return r.length === 3 && r[0].classList.contains('all') && r[0].getAttribute('aria-current') === 'true' && r[1].dataset.acc === 'ann@another.im'; }})()"),
+        ('the drawer: All chats (ticked) and Work above the accounts', f"(() => {{ const r = [...{DRAWER}.querySelectorAll('.accounts .row.acc')]; return r.map((b) => b.querySelector('.name').textContent.trim()).join('|') === 'All chats|Work|ann|bob' && r[0].getAttribute('aria-current') === 'true'; }})()"),
     ], '', None, 'day'),
+    # A desk without tabs switches workspaces where a phone does: the drawer's account switcher.
+    ('tabs off workspaces on drawer', 1100, 720, [
+        *TWO_ACCOUNTS,
+        WS_MAKE(['Work']),
+        "", "",
+        ws_pick('All chats'),
+        "",
+        OPEN_DRAWER,
+        "",
+        f"(() => {{ const n = {DRAWER}.querySelector('.names'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); }})()",
+        "",
+        ('no rail; the drawer lists All chats, Work, ann, bob', f"{TAB_NAMES} === '' && [...{DRAWER}.querySelectorAll('.accounts .row.acc')].map((b) => b.querySelector('.name').textContent.trim()).join('|') === 'All chats|Work|ann|bob'"),
+        f"[...{DRAWER}.querySelectorAll('.row.acc.ws')].find((b) => b.querySelector('.name').textContent.trim() === 'Work').click()",
+        "",
+        ('Work picked: the window shows Work', f"anotherim.store.feature('workspaces').current?.name === 'Work' && {LIST}.querySelector('.title strong').textContent === 'Work'"),
+        OPEN_DRAWER,
+        "",
+        f"(() => {{ const n = {DRAWER}.querySelector('.names'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); }})()",
+        "",
+    ], '&windows', None, 'day'),
 ]
 
 

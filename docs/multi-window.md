@@ -13,11 +13,14 @@ window's side as tabs: the docked workspaces while workspaces are on, then
 one tab per account; it is drawn from two tabs up. **Use workspaces** is the
 records' switch; off, the list is the account in front's chats, switched in
 the drawer; on, Default is drawn "All chats" and the drawer has it above
-the accounts, each of them that account's chats alone. Workspaces never
-sync: a window's notification setting quiets this device's notices only.
-Older versions kept the mutes it made under the sync store key
-`workspace-mutes`; that entry and those chat mutes are neither read nor
-written now, and cleaning them off the server is a later step.
+the accounts, each of them that account's chats alone.
+
+Since 2026-12-14 the records sync again across the account's devices: the
+list less the switch goes to every account's sync store (ns `shared`, key
+`workspaces`, sealed) and every copy read in step with the server is merged
+in (per record the newer stamp; removals stamped). The switch, the records'
+order here, which are windows of their own and the one in front stay this
+device's. A device with the switch off keeps the records and deletes none.
 
 ## A window
 
@@ -28,20 +31,22 @@ notifications (`notify`), its pins and its rules (`state/tag-filter.ts`,
 `tagMatches`). A record is docked (a tile of the main window's dock) unless
 it is undocked, a desktop window of its own on the account it puts in front.
 
-The records belong to the installation. They are kept as one JSON value of
+The records are kept here as one JSON value of
 the installation setting `windows`, `{ value, undocked }`: the records and
 the switch in the shape the sync store kept 0.9's workspaces in, and the
 undocked ids with their accounts. The dock's front tile is `tags_active`. Every page window reads
 the value and hears `setting <Changed>`, so a change made in one window
-shows in the others. A page ignores the echo of its own writes. Nothing of
-this is synced: which windows a device has is up to that device.
+shows in the others. A page ignores the echo of its own writes. Which windows a
+device has is up to that device; the records themselves sync (above).
 
 The main record (`auto default`) shows every chat until its rules say
 otherwise and always stays in the dock. It is made when there is no record;
 it may be deleted while another is there, and the last record is never
 deleted. No record is taken away by itself (0.9 swept empty workspaces).
 
-A window's notification setting quiets this device's notices only.
+A window's notification setting still reaches push: `state/workspace-mutes.ts`
+mutes the chats a window silences with libtacky's own per-chat mutes (a
+device with Use workspaces off leaves them as they are).
 
 `state/workspaces.ts` draws the records for the chat list: `list` is every
 record, `tiles` the docked ones, and `current` is the dock's front tile in

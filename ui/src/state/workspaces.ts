@@ -15,8 +15,8 @@ import { dropSharedPicture, isSharedPicture } from './shared-picture.js';
 
 /**
  * Workspaces (WSP-DESIGN.md): Slack's left rail of views, each switching
- * the whole chat list. A workspace is a record of this device's alone,
- * never synced (state/tags.ts) with a symbol, a colour, its own
+ * the whole chat list. A workspace is a record synced across the account's
+ * devices (state/tags.ts) with a symbol, a colour, its own
  * notification setting and rules: accounts taken or left out, kinds of
  * chat and domains taken or left out, chats added or left out by hand. The
  * rule is tagMatches (state/tag-filter.ts), tags.tcl's Matches of before.
@@ -301,8 +301,8 @@ export class Workspaces extends Observable {
 
     /**
      * `shows` by the workspace's rules alone, its filters on the chat's
-     * passing state (`unread`, `muted`, `online`) left out: what the notices
-     * follow, which would otherwise change the
+     * passing state (`unread`, `muted`, `online`) left out: what push mutes
+     * follow (state/workspace-mutes.ts), which would otherwise change the
      * very state they test, a mute taking a chat out of a `muted: false`
      * workspace and its lifting putting it back.
      */
@@ -827,6 +827,9 @@ onStoreOpen((store) => {
     void workspaces(store);
     void store.settings.read(TABS).catch(() => '');
 });
+
+// A workspace's notification setting reaches push as per-chat mutes.
+import './workspace-mutes.js';
 
 export function workspaces(store: Store): Workspaces {
     return store.feature('workspaces', (s) => new Workspaces(s));
