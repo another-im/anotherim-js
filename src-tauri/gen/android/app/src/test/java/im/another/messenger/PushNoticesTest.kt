@@ -233,4 +233,29 @@ class PushNoticesTest {
     assertTrue(PushNotices.told(bob, listOf("m${PushNotices.TOLD_KEPT}")))
     PushNotices.forgetTold()
   }
+
+  @Test fun aReadMarksTheChatsToldMessagesReadAndNoOtherChats() {
+    PushNotices.forgetTold()
+    val bob = "ann@x\u001fbob@x"
+    val bob2 = "ann@x\u001fbob2@x"
+    PushNotices.noteTold(bob, listOf("m1"), byPush = true)
+    PushNotices.noteTold(bob, listOf("m2"), byPush = false)
+    PushNotices.noteTold(bob2, listOf("m1"), byPush = true)
+    PushNotices.noteRead(bob, listOf("m3"))
+    for (id in listOf("m1", "m2", "m3")) {
+      assertTrue(id, PushNotices.wasRead(bob, listOf(id)))
+      assertTrue(id, PushNotices.told(bob, listOf(id)))
+      assertFalse(id, PushNotices.toldByPush(bob, listOf(id)))
+    }
+    // a later telling of a read one keeps it read
+    PushNotices.noteTold(bob, listOf("m1"), byPush = true)
+    PushNotices.noteTold(bob, listOf("m2"), byPush = false)
+    assertTrue(PushNotices.wasRead(bob, listOf("m1", "m2")))
+    // another chat's, and a message after the read, are not
+    assertTrue(PushNotices.toldByPush(bob2, listOf("m1")))
+    assertFalse(PushNotices.wasRead(bob2, listOf("m1")))
+    PushNotices.noteTold(bob, listOf("m4"), byPush = true)
+    assertFalse(PushNotices.wasRead(bob, listOf("m4")))
+    PushNotices.forgetTold()
+  }
 }
