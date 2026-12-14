@@ -396,6 +396,10 @@ describe('the preferences sheet', () => {
         }, WAIT);
         const order = [...root.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]);
         expect(order[order.indexOf('depth') + 1]).toBe('workspaces-on');
+        // Interface opens with the accent and ends with the language (the owner, 2026-12-14).
+        const rows = [...root.querySelector('.card.appearance')!.querySelectorAll(':scope .row, :scope .block')].filter((r) => !r.parentElement!.closest('.row, .block'));
+        expect(rows[0].classList.contains('interface-accent')).toBe(true);
+        expect(rows.at(-1)!.querySelector('.title')!.textContent!.trim()).toBe('Language');
         // Off: nothing of workspaces in the list title's menu, and nothing there turns them on.
         expect(viewMenuItems(store).some((i) => /docked window/i.test(i.label))).toBe(false);
         sw().click();
@@ -521,9 +525,9 @@ describe('the preferences sheet', () => {
         // Advanced settings' three sections, no folds (2026-12-14); no certificates
         // card anywhere in a browser tab, whose requests the browser checks alone.
         await go(el, 'expert');
-        expect(labels()).toEqual(['Logs and debugging', 'Experimental features']);
-        // Custom CSS the last row of Experimental features, folded.
-        expect([...root.querySelectorAll<HTMLElement>('.card.experimental .fold-head')].map((h) => h.dataset.fold)).toEqual(['css']);
+        expect(labels()).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
+        // Custom CSS a section of its own after Experimental, its editor closed (the owner, 2026-12-14).
+        expect(root.querySelector('.card.custom-css .custom-css-edit')!.getAttribute('aria-expanded')).toBe('false');
         expect(root.querySelector('.app-certificates')).toBeNull();
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -1001,8 +1005,8 @@ describe('the preferences sheet', () => {
             ['day', 'Day'],
             ['night', 'Night'],
         ]);
-        // The first row of the Interface card, under its grey heading (2026-12-14).
-        expect(root.querySelector('.appearance > .rows > .row')?.querySelector('[data-group="theme"]')).not.toBeNull();
+        // The first row of the Interface card after the accent, under its grey heading (2026-12-14).
+        expect(root.querySelector('.appearance > .rows > .row.interface-accent')!.nextElementSibling?.querySelector('[data-group="theme"]')).not.toBeNull();
         expect(root.querySelector('.appearance > header h3')?.textContent?.trim()).toMatch(/^Interface/);
         // Nothing picked: the system is followed.
         expect(followsSystem()).toBe(true);
@@ -1027,7 +1031,7 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it("has the account's accent on Interface, after the theme (the owner, 2026-12-14; the account's since 2026-11-28)", async () => {
+    it("has the account's accent first on Interface, the theme after it (the owner, 2026-12-14; the account's since 2026-11-28)", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -1035,11 +1039,12 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         expect(root.querySelector('.card.appearance')).not.toBeNull();
         expect(root.querySelector('aim-theme-picker')).toBeNull();
-        // The account in front's swatches, as its page has them, right after the theme.
+        // The account in front's swatches, as its page has them: Interface's first row, the theme after it (the owner, 2026-12-14).
         const accent = root.querySelector('.card.appearance .interface-accent')!;
         expect(accent.textContent).toContain('Accent colour');
         expect([...accent.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple', 'graphite']);
-        expect(accent.previousElementSibling!.querySelector('[data-group="theme"]')).not.toBeNull();
+        expect(accent.previousElementSibling).toBeNull();
+        expect(accent.nextElementSibling!.querySelector('[data-group="theme"]')).not.toBeNull();
         // The theme stays.
         expect(root.querySelector('.seg[data-group="theme"]')).not.toBeNull();
         await backend.stop();
@@ -1582,10 +1587,9 @@ describe('Data and storage', () => {
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced settings');
         // The version lines are the categories' foot since 2026-11-22. Every card a fold; no certificates accepted, no card for them.
-        // Three sections under grey headings, Custom CSS a folded row, no tools (the owner, 2026-12-14).
-        // Two sections, Custom CSS the last row of Experimental features (2026-12-14).
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debugging', 'Experimental features']);
-        expect(root.querySelector('.card.experimental .fold-head[data-fold="css"]')).not.toBeNull();
+        // Three sections under grey headings, Custom CSS the last with its editor's row, no tools (the owner, 2026-12-14).
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
+        expect(root.querySelector('.card.custom-css .custom-css-edit')).not.toBeNull();
         expect(root.querySelector('.adv-tools, .tool-disco, .tool-xml')).toBeNull();
         // The log, off: its switch alone. The experimental switches that are
         // no other page's (no foreign E2EE in XMPP any more: removed upstream).
@@ -1914,7 +1918,7 @@ describe('the settings categories', () => {
             ['storage', 'Data and storage', '.backup'],
             // Advanced settings' sections (2026-12-14): the experimental features and Custom CSS.
             ['advanced', 'Advanced settings', '.card.experimental'],
-            ['expert', 'Advanced settings', '.card.custom-css .fold-head[data-fold="css"]'],
+            ['expert', 'Advanced settings', '.card.custom-css .custom-css-edit'],
             ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications and calls', 'aim-notification-settings'],
         ];
@@ -2153,8 +2157,8 @@ describe('the language row', () => {
         expect(root.querySelector('.category[data-section="system"]')).toBeNull();
         await go(el, 'appearance');
         const select = root.querySelector<HTMLSelectElement>('.card.appearance select[data-group="language"]')!;
-        // Right after Depth on the Interface card, the display's switches under it (2026-12-14).
-        expect(root.querySelector('.card.appearance .switch.depth')!.closest('.row')!.nextElementSibling).toBe(select.closest('.row'));
+        // Interface's last row (the owner, 2026-12-14).
+        expect(select.closest('.row')!.nextElementSibling).toBeNull();
         expect([...select.querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual([
             'System default',
             'English',

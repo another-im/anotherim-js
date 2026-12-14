@@ -844,13 +844,17 @@ COARSE_MEDIA = ("((m) => { if (!window.__coarseRules) { window.__coarseRules = [
 USER_SELECT = "((el) => { const cs = getComputedStyle(el); return cs.getPropertyValue('-webkit-user-select') || cs.getPropertyValue('user-select'); })"
 
 
-# Expert settings' Custom CSS field (state/custom-css.ts): the text typed
-# and the field left, which applies it at once; the docs' sample with a
+# Advanced settings' Custom CSS editor (state/custom-css.ts): the text
+# typed and saved, which applies it at once; the docs' sample with a
 # tracker's url() in it, for the editor to take out.
 CSS_FIELD = f"{PREFS}.querySelector('textarea.custom-css-text')"
+# The editor opened by its row (Advanced settings' Custom CSS section).
+CSS_OPEN = f"{PREFS}.querySelector('button.custom-css-edit').click()"
 def CSS_TYPE(text):
+    """The text typed into the editor, then Save: only Save applies."""
     return (f"(() => {{ const a = {CSS_FIELD}; a.scrollIntoView({{ block: 'center' }}); a.value = {json.dumps(text)}; "
-            "a.dispatchEvent(new Event('input')); a.dispatchEvent(new Event('blur')); })()")
+            f"a.dispatchEvent(new Event('input')); }})()",
+            f"{PREFS}.querySelector('button.css-save').click()")
 CSS_SAMPLE = """:root { --radius-bubble: 14px; }
 [data-theme] { --bubble-out: #7b3fbf; --chat-bubble-out: #7b3fbf; --bubble-out-text: #fff; --chat-bubble-out-text: #fff; --bubble-out-dim: #e6d6f7; --chat-bubble-out-dim: #e6d6f7; }
 aim-message-row::part(bubble) { padding: 8px 13px 6px; }
@@ -4886,28 +4890,74 @@ SCREENS = [
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
-    # Expert settings' Custom CSS (state/custom-css.ts,
-    # docs/customization.md): the last card, a code field applied as it is
-    # typed, a remote url() taken out and said, Reset; then the sample of
-    # the docs in force across shadow roots (the parts, a token, a class
-    # rule inside the list), and the same text left off in safe mode
-    # (`?nocss`).
+    # Advanced settings' Custom CSS (state/custom-css.ts,
+    # state/custom-theme.ts, docs/customization.md): the last section,
+    # after Experimental, with Import CSS, Export CSS and Edit custom CSS;
+    # the editor a form (Reset to defaults and Clear on the left, Cancel
+    # and Save on the right, the dialog footer), nothing applied until
+    # Save; a remote url() taken out and said.
     *[(f'settings expert custom css{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"css\"]').click()",
-        ('the last card is Custom CSS, its field in the monospace face, Reset off while empty', f"(() => {{ const cs = [...{PREFS}.querySelectorAll('.card')]; const c = cs.at(-1); const a = c?.querySelector('textarea.custom-css-text'); return c?.classList.contains('custom-css') && c.querySelector('.fold-head .title').textContent.trim() === 'Custom CSS' && /mono/i.test(getComputedStyle(a).fontFamily) && c.querySelector('button.custom-css-reset').disabled; }})()"),
-        CSS_TYPE(CSS_SAMPLE),
-        ('the remote url() is taken out and said, the rest applied', f"(() => {{ const n = {PREFS}.querySelector('.custom-css-removed'); return !!n && n.textContent.trim() === 'Removed (loads from the network): https://tracker.example/p.png' && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'; }})()"),
-        ('Reset is on', f"!{PREFS}.querySelector('button.custom-css-reset').disabled"),
-        f"{PREFS}.querySelector('button.custom-css-reset').scrollIntoView({{ block: 'end' }})",
-        ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1) && {PREFS}.querySelector('textarea.custom-css-text').getBoundingClientRect().right <= innerWidth + 1"),
+        ('the last section is Custom CSS, after Experimental: a note, Import CSS, Export CSS, Edit custom CSS', f"(() => {{ const cs = [...{PREFS}.querySelectorAll('.card')]; const c = cs.at(-1); const t = (s) => c.querySelector(s + ' .title')?.textContent.trim(); return c?.classList.contains('custom-css') && cs.at(-2).classList.contains('experimental') && !!c.querySelector('.custom-css-warning') && t('.custom-css-import') === 'Import CSS' && t('.custom-css-export') === 'Export CSS' && t('.custom-css-edit') === 'Edit custom CSS' && c.querySelector('.custom-css-edit').getAttribute('aria-expanded') === 'false' && !c.querySelector('textarea'); }})()"),
+        CSS_OPEN,
+        ('the editor in the monospace face, its bar Reset to defaults and Clear left (a row of their own on a phone), Cancel and Save right, Save primary and off while unchanged', f"(() => {{ const a = {CSS_FIELD}; const f = {PREFS}.querySelector('.css-foot'); const b = [...f.querySelectorAll('button')]; const r = (x) => x.getBoundingClientRect(); const [d, c, x, sv] = b; return /mono/i.test(getComputedStyle(a).fontFamily) && b.map((e) => e.textContent.trim()).join() === 'Reset to defaults,Clear,Cancel,Save' && (Math.abs(r(d).top - r(x).top) < 1 ? r(c).right < r(x).left - 16 : r(c).bottom <= r(x).top && Math.abs(r(c).top - r(d).top) < 1) && r(c).left > r(d).right && r(sv).left > r(x).right && Math.abs(r(sv).right - r(a).right) <= 1 && Math.abs(r(d).left - r(a).left) <= 1 && sv.disabled && getComputedStyle(sv).backgroundColor !== getComputedStyle(x).backgroundColor; }})()"),
+        CSS_TYPE(CSS_SAMPLE)[0],
+        ('typed, not yet applied', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
+        CSS_TYPE(CSS_SAMPLE)[1],
+        ('saved: the remote url() is taken out and said, the rest applied, the editor closed', f"(() => {{ const n = {PREFS}.querySelector('.custom-css-removed'); return !!n && n.textContent.trim() === 'Removed (loads from the network): https://tracker.example/p.png' && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px' && !{CSS_FIELD}; }})()"),
+        CSS_OPEN,
+        f"{PREFS}.querySelector('.css-foot').scrollIntoView({{ block: 'end' }})",
+        ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1) && {CSS_FIELD}.getBoundingClientRect().right <= innerWidth + 1 && [...{PREFS}.querySelectorAll('.css-foot button')].every((b) => b.getBoundingClientRect().right <= innerWidth + 1)"),
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
+    # The editor's Reset and Clear change only its text; Cancel leaves what
+    # is in force; the commented default theme saved changes nothing on the
+    # screen: every token on the page and a row, a bubble and the header
+    # drawn as before.
+    *[(f'custom css default theme{suffix}', 1100, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        f"""window.__look = () => {{ const cs = getComputedStyle(document.documentElement); const toks = [...document.styleSheets].flatMap((s) => {{ try {{ return [...s.cssRules]; }} catch {{ return []; }} }}).flatMap((r) => r.style ? [...r.style].filter((p) => p.startsWith('--')) : []); const el = (e) => {{ const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.backgroundImage, c.boxShadow, c.borderRadius, c.padding, c.font, c.height].join('|'); }}; const bubble = {ROWS}.find((x) => x.shadowRoot.querySelector('.bubble')).shadowRoot.querySelector('.bubble'); return JSON.stringify([[...new Set(toks)].sort().map((t) => t + ':' + cs.getPropertyValue(t).trim()), el(bubble), el({CHAT}.querySelector('header')), el({LIST}.querySelector('li button.row'))]); }}; window.__before = window.__look()""",
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        CSS_OPEN,
+        f"{PREFS}.querySelector('button.css-default').click()",
+        ('Reset to defaults fills the editor with the commented default theme, nothing applied, no confirm', f"{CSS_FIELD}.value.startsWith('/* another.im theme v1; name: Default;') && {CSS_FIELD}.value.includes('--radius-bubble') && !localStorage.getItem('anotherim.custom-css') && !anotherim.store.ui.state.dialog"),
+        f"{PREFS}.querySelector('button.css-clear').click()",
+        ('Clear empties the editor only, no confirm', f"{CSS_FIELD}.value === '' && !localStorage.getItem('anotherim.custom-css') && !anotherim.store.ui.state.dialog"),
+        f"{PREFS}.querySelector('button.css-default').click()",
+        f"{PREFS}.querySelector('button.css-save').click()",
+        ('saved, kept', "localStorage.getItem('anotherim.custom-css')?.startsWith('/* another.im theme v1; name: Default;')"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ('the default theme changes nothing: every token, a bubble, the header and a row as before', "window.__look() === window.__before"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # Export CSS, then Import CSS of that file (state/custom-theme.ts): the
+    # file named <name>.another-theme.css with its header line; a file
+    # without it refused; the import confirmed, in force, and undone once.
+    ('custom css export import', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        CSS_OPEN,
+        *CSS_TYPE(':root { --radius-bubble: 14px; }'),
+        ('saved', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'"),
+        "anotherim.store.ui.prompt = async () => 'Smoke blue'; anotherim.store.saveBytes = async (n, b) => { window.__theme = { n, t: new TextDecoder().decode(b) }; return n; }",
+        f"{PREFS}.querySelector('button.custom-css-export').click()",
+        ('exported as smoke-blue.another-theme.css, the header line first, then the CSS', "!!window.__theme && window.__theme.n === 'smoke-blue.another-theme.css' && /^\\/\\* another\\.im theme v1; name: Smoke blue; app: [^*]+\\*\\/\\n:root \\{ --radius-bubble: 14px; \\}$/.test(window.__theme.t)"),
+        CSS_OPEN,
+        f"{PREFS}.querySelector('button.css-clear').click()",
+        f"{PREFS}.querySelector('button.css-save').click()",
+        ('cleared', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
+        "window.__toasts = []; const t0 = anotherim.store.ui.toast.bind(anotherim.store.ui); anotherim.store.ui.toast = (m, ...r) => { window.__toasts.push(m); return t0(m, ...r); }; anotherim.store.ui.confirm = async () => true",
+        f"(() => {{ const i = {PREFS}.querySelector('input.theme-file'); const d = new DataTransfer(); d.items.add(new File([':root {{ --radius-bubble: 20px; }}'], 'x.css', {{ type: 'text/css' }})); i.files = d.files; i.dispatchEvent(new Event('change')); }})()",
+        ('a file without the header is refused and said', "window.__toasts.includes('Not an another.im theme') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
+        f"(() => {{ const i = {PREFS}.querySelector('input.theme-file'); const d = new DataTransfer(); d.items.add(new File([window.__theme.t], window.__theme.n, {{ type: 'text/css' }})); i.files = d.files; i.dispatchEvent(new Event('change')); }})()",
+        ('imported: in force, and Undo import offered', f"getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px' && !!{PREFS}.querySelector('button.custom-css-undo')"),
+        f"{PREFS}.querySelector('button.custom-css-undo').click()",
+        ('undone once: back to empty, no second undo', f"getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px' && !localStorage.getItem('anotherim.custom-css') && !{PREFS}.querySelector('button.custom-css-undo')"),
+    ], '', None, 'night'),
     *[(f'custom css applied{suffix}', width, 720, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"css\"]').click()",
-        CSS_TYPE(CSS_SAMPLE),
+        CSS_OPEN,
+        *CSS_TYPE(CSS_SAMPLE),
         ('applied', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'"),
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         ("the list's rows, through ::part(chat-row), and a class rule inside its shadow root", f"(() => {{ const b = {LIST}.querySelector('li button.row'); return !!b && getComputedStyle(b).paddingTop === '3px' && getComputedStyle({LIST}.querySelector('li .name')).letterSpacing === '0.3px'; }})()"),
@@ -4921,8 +4971,8 @@ SCREENS = [
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('custom css safe mode', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"css\"]').click()",
-        CSS_TYPE(CSS_SAMPLE),
+        CSS_OPEN,
+        *CSS_TYPE(CSS_SAMPLE),
         ('kept, said, and not applied', f"!!{PREFS}.querySelector('.custom-css-safe') && localStorage.getItem('anotherim.custom-css').includes('--radius-bubble') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
     ], '&nocss', None, 'night'),
     # The composer's placeholder "Write a message…" in a dimmed colour, as

@@ -62,7 +62,8 @@ import { workspaceAppearance } from '../state/workspace-appearance.js';
 import { workspaces } from '../state/workspaces.js';
 import { tags, windowsOffered } from '../state/tags.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
-import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, resetCustomCss, setCustomCss } from '../state/custom-css.js';
+import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, setCustomCss } from '../state/custom-css.js';
+import { DEFAULT_THEME, readTheme, themeFile, themeFileName } from '../state/custom-theme.js';
 import {
     WallpaperError,
     chooseWallpaperImage,
@@ -208,9 +209,6 @@ const THEME_OPTIONS: ReadonlyArray<{ label: string; value: 'system' | Theme }> =
 function browserTab(): boolean {
     return !TauriTransport.available() && !androidShell();
 }
-
-/** How long after the last key the Custom CSS text is applied. */
-const CSS_APPLY_MS = 400;
 
 // The interface scale's four steps (`state/scale.ts`), labelled in per cent; a number is no one's word to translate.
 const SCALE_OPTIONS = SCALES.map((value) => ({ label: `${value}%`, value }));
@@ -367,7 +365,7 @@ export class AimPreferences extends LitElement {
             textarea.custom-css-text {
                 display: block;
                 width: 100%;
-                min-height: 160px;
+                min-height: 240px;
                 padding: 8px 10px;
                 box-sizing: border-box;
                 border: var(--hairline-width) solid var(--hairline);
@@ -386,6 +384,25 @@ export class AimPreferences extends LitElement {
             textarea.custom-css-text:focus-visible {
                 border-color: var(--accent);
                 outline: none;
+            }
+
+            /* The editor's bar: Reset and Clear to the left, Cancel and Save to the right (the dialog footer). */
+            .css-foot {
+                margin-top: 8px;
+                flex-wrap: wrap;
+            }
+
+            .css-lead {
+                display: flex;
+                gap: 8px;
+                margin-right: auto;
+            }
+
+            /* A phone: Reset and Clear a row of their own, Cancel and Save under them. */
+            @media (max-width: 720px) {
+                .css-lead {
+                    flex: 1 1 100%;
+                }
             }
 
             /* Back, at the head of a category's page, ahead of its title. */
@@ -984,7 +1001,6 @@ export class AimPreferences extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         for (const off of this.#off.splice(0)) off();
-        this.#cssFlush();
     }
 
     /**
@@ -1075,8 +1091,8 @@ export class AimPreferences extends LitElement {
                     const beh = this.#behaviourRows(p);
                     return [
                         searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
-                        // Interface and Behaviour (the owner, 2026-12-14), each a card under its grey heading.
-                        card({ title: t('Interface'), cls: 'appearance' }, [l[0], l[1], this.#accentRow(), l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5], beh[2], chat[1], chat[2], chat[4], chat[5]]),
+                        // Interface and Behaviour (the owner, 2026-12-14), each a card under its grey heading; Interface opens with the accent and ends with the language.
+                        card({ title: t('Interface'), cls: 'appearance' }, [this.#accentRow(), l[0], l[1], l[3], l[2], l[4], this.#depthRow(), beh[2], chat[1], chat[2], chat[4], chat[5], systemPage ? nothing : l[5]]),
                         card({ title: t('Behaviour'), mark: onDevice(), cls: 'behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), beh[3], beh[6], beh[4], this.#preserveHistory(), beh[0], chat[7]]),
                     ];
                 },
@@ -1127,7 +1143,8 @@ export class AimPreferences extends LitElement {
                     return [
                         this.#section(t('Logs and debugging'), 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
                         // Custom CSS last, a row that opens its editor in place (the owner, 2026-12-14).
-                        this.#section(t('Experimental features'), 'experimental custom-css', [exp[0], exp[1], ...this.#foldRows('css', t('Custom CSS'), 'code', this.#customCssRows(), t('Your own styles for the interface'))]),
+                        this.#section(t('Experimental features'), 'experimental', [exp[0], exp[1]]),
+                        this.#section(t('Custom CSS'), 'custom-css', this.#customCssRows()),
                     ];
                 },
             },
@@ -2237,69 +2254,119 @@ export class AimPreferences extends LitElement {
         ];
     }
 
-    #cssTimer: ReturnType<typeof setTimeout> | undefined;
-    #cssArea: HTMLTextAreaElement | null = null;
+    /** The editor's text while it is open; null, closed. Nothing applies until Save. */
+    @state() private cssDraft: string | null = null;
+    /** The text before the last import, for its one undo; null for none. */
+    @state() private cssBefore: string | null = null;
 
-    /** A pending edit of the Custom CSS text applied now (the sheet closing, Reset). */
-    #cssFlush(): void {
-        if (this.#cssTimer === undefined) return;
-        clearTimeout(this.#cssTimer);
-        this.#cssTimer = undefined;
-        if (this.#cssArea) setCustomCss(this.#cssArea.value);
+    /** Export: the text in force as a theme file, named by the reader. */
+    async #exportTheme() {
+        const name = await this.store.ui.prompt({ title: t('Export CSS'), label: t('Name'), value: 'my', confirm: t('Export') });
+        if (name === null) return;
+        const bytes = new TextEncoder().encode(themeFile(name, __APP_VERSION__, customCss()));
+        await this.store.saveBytes(themeFileName(name), bytes, 'text/css').catch(() => '');
+    }
+
+    /** Import: a theme file checked, confirmed, then in force; the text before kept for one undo. */
+    async #importTheme(file: File) {
+        const theme = file.size > CUSTOM_CSS_MAX * 4 ? null : readTheme(await file.text());
+        if (!theme) {
+            this.store.ui.toast(t('Not an another.im theme'));
+            return;
+        }
+        const ok = await this.store.ui.confirm({ title: t('Import CSS?'), text: t('It replaces your custom CSS. You can undo it once.'), confirm: t('Import') });
+        if (!ok) return;
+        this.cssBefore = customCss();
+        setCustomCss(theme.css);
+        this.cssDraft = null;
+    }
+
+    /** The editor's text, typed, reset or cleared; the field keeps it until Save or Cancel. */
+    #draft(text: string) {
+        this.cssDraft = text;
+        const area = this.renderRoot.querySelector<HTMLTextAreaElement>('textarea.custom-css-text');
+        if (area) area.value = text;
     }
 
     /**
-     * Expert settings' last card, Custom CSS: the
-     * user's own stylesheet over the whole app, on this device only
-     * (state/custom-css.ts), applied as it is typed, a moment after the
-     * last key; what was taken out because it would load something is said
-     * under it, and Reset clears it. docs/customization.md says how.
+     * Advanced settings' Custom CSS, a section of its own after
+     * Experimental (the owner, 2026-12-14): the user's own stylesheet over
+     * the whole app, on this device only (state/custom-css.ts); themes in
+     * and out as `<name>.another-theme.css` files (state/custom-theme.ts).
+     * The editor is a form: Reset to defaults fills it with the commented
+     * default theme, Clear empties it, Cancel closes it, Save applies.
+     * docs/customization.md says how.
      */
     #customCssRows(): unknown[] {
         const text = customCss();
         const removed = customCssRemoved();
+        const draft = this.cssDraft;
         return [
             noteRow(t('Unsupported; may break after updates.'), { cls: 'custom-css-warning' }),
-            blockRow(
-                html`<textarea
-                    class="custom-css-text"
-                    aria-label=${t('Custom CSS')}
-                    spellcheck="false"
-                    autocapitalize="off"
-                    autocomplete="off"
-                    maxlength=${CUSTOM_CSS_MAX}
-                    placeholder=":root { --radius-bubble: 12px; }"
-                    .value=${text}
-                    @input=${(e: Event) => {
-                        this.#cssArea = e.target as HTMLTextAreaElement;
-                        clearTimeout(this.#cssTimer);
-                        this.#cssTimer = setTimeout(() => {
-                            this.#cssTimer = undefined;
-                            if (this.#cssArea) setCustomCss(this.#cssArea.value);
-                        }, CSS_APPLY_MS);
-                    }}
-                    @blur=${() => this.#cssFlush()}
-                ></textarea>`,
-                'custom-css-field',
-            ),
+            actionRow({ title: t('Import CSS'), cls: 'custom-css-import', trailing: 'none', onClick: () => this.renderRoot.querySelector<HTMLInputElement>('input.theme-file')?.click() }),
+            html`<input class="theme-file sr-only" type="file" accept=".css,text/css" tabindex="-1" aria-hidden="true" @change=${(e: Event) => {
+                const input = e.target as HTMLInputElement;
+                const file = input.files?.[0];
+                input.value = '';
+                if (file) void this.#importTheme(file);
+            }} />`,
+            actionRow({ title: t('Export CSS'), cls: 'custom-css-export', trailing: 'none', onClick: () => void this.#exportTheme() }),
+            this.cssBefore !== null
+                ? actionRow({
+                      title: t('Undo import'),
+                      cls: 'custom-css-undo',
+                      trailing: 'none',
+                      onClick: () => {
+                          setCustomCss(this.cssBefore ?? '');
+                          this.cssBefore = null;
+                      },
+                  })
+                : nothing,
+            actionRow({
+                title: t('Edit custom CSS'),
+                cls: 'custom-css-edit',
+                expanded: draft !== null,
+                onClick: () => (this.cssDraft = draft === null ? text : null),
+            }),
+            draft === null
+                ? nothing
+                : blockRow(
+                      html`<textarea
+                              class="custom-css-text"
+                              aria-label=${t('Custom CSS')}
+                              spellcheck="false"
+                              autocapitalize="off"
+                              autocomplete="off"
+                              maxlength=${CUSTOM_CSS_MAX}
+                              placeholder=":root { --radius-bubble: 12px; }"
+                              .value=${draft}
+                              @input=${(e: Event) => (this.cssDraft = (e.target as HTMLTextAreaElement).value)}
+                          ></textarea>
+                          <div class="foot css-foot">
+                              <span class="css-lead">
+                                  <button type="button" class="btn btn--quiet css-default" @click=${() => this.#draft(DEFAULT_THEME)}>${t('Reset to defaults')}</button>
+                                  <button type="button" class="btn btn--quiet css-clear" ?disabled=${!draft} @click=${() => this.#draft('')}>${t('Clear')}</button>
+                              </span>
+                              <button type="button" class="btn btn--quiet css-cancel" @click=${() => (this.cssDraft = null)}>${t('Cancel')}</button>
+                              <button
+                                  type="button"
+                                  class="btn css-save"
+                                  ?disabled=${draft === text}
+                                  @click=${() => {
+                                      setCustomCss(draft);
+                                      this.cssBefore = null;
+                                      this.cssDraft = null;
+                                  }}
+                              >
+                                  ${t('Save')}
+                              </button>
+                          </div>`,
+                      'custom-css-field',
+                  ),
             removed.length
                 ? noteRow(t('Removed (loads from the network): {what}', { what: removed.join(', ') }), { cls: 'custom-css-removed', error: true })
                 : nothing,
             customCssSafeMode() ? noteRow(t('Off for this start (safe mode).'), { cls: 'custom-css-safe' }) : nothing,
-            actionRow({
-                title: t('Reset'),
-                cls: 'custom-css-reset',
-                trailing: 'none',
-                danger: true,
-                disabled: !text,
-                onClick: () => {
-                    clearTimeout(this.#cssTimer);
-                    this.#cssTimer = undefined;
-                    resetCustomCss();
-                    const area = this.renderRoot.querySelector<HTMLTextAreaElement>('textarea.custom-css-text');
-                    if (area) area.value = '';
-                },
-            }),
         ];
     }
 
@@ -2673,20 +2740,6 @@ export class AimPreferences extends LitElement {
         // A licence's text opened from the components' page leads back there, by its name.
         const above = open.id === 'licenses' && this.licenseText && this.sub === 'components' ? t('Open source components') : open.title;
         return html`<button type="button" class="crumb" @click=${under.back}>${icon('arrowBack', 18)}<span>${above}</span></button>`;
-    }
-
-    /** A card that folds: its heading is the row that opens it. Open while a search runs, so its rows are found. */
-    /** A fold's head row and, open, its rows: for a fold of its own card or one among a card's rows. */
-    #foldRows(key: string, title: string, glyph: IconName, rows: unknown[], subtitle = '', mark = '') {
-        const open = this.folds.has(key) || !!this.query.trim();
-        return [
-            html`<button type="button" class="row action fold-head" data-fold=${key} aria-expanded=${open ? 'true' : 'false'} @click=${() => this.#flip(key)}>
-                <span class="glyph">${icon(glyph, 20)}</span>
-                <span class="text"><span class="title">${title}</span>${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}</span>
-                <span class="trail">${mark ? html`<span class="where">${mark}</span>` : nothing}${chevron(open)}</span>
-            </button>`,
-            ...(open ? rows : []),
-        ];
     }
 
     /** A card of this device's settings under its grey heading; none while it has no rows. */
