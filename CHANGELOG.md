@@ -6,8 +6,45 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.10.0-rc3 — 2026-12-14
 
+Built on libtacky 1.4.0-rc3 (29a8365e0). The third release candidate of the
+0.10 line.
+
+- One look for every dialog, panel and sheet (the new UI kit): Visual
+  effects (depth, shadows, animations) with a switch, eight accent
+  colours, round pictures with a corner mark for the network and status.
+- Settings are regrouped under grey headings. Appearance and chats has
+  Interface and Behaviour; Data and storage's "Media" is "Attachments";
+  each account's privacy switches are on the account's own page;
+  "Licenses" is "About", with the versions to copy for a bug report and
+  the licences grouped; Advanced settings has "Logs and debug" and
+  "Experimental features" only. Removed, now always on: "Avatars in
+  forwarded messages", "Show self contact as Saved messages", "Show
+  stickers as pictures". Service discovery, the XML console, "Connection
+  info" and "Invite new contact" are in the side menu; its "Encryption"
+  is "My OMEMO keys".
+- My profile has three buttons: Saved messages, My OMEMO keys, Link new
+  device. OMEMO keys start folded, with "My keys · 6 (12 inactive)" and
+  Clean up for the inactive ones.
+- Logs: "Enable logging" writes a new file every day and keeps a week;
+  "Log file" has Open and Send.
+- Custom CSS is a plain theme file with an editor (Reset, Import, Export)
+  behind "Use custom CSS" in Experimental features; see
+  docs/customization.md.
+- "Tabbed interface" (desktop) puts each account, and each workspace, in
+  a rail of tabs at the side; "Use workspaces" (was "Use multi window
+  interface") adds "All chats" and your workspaces, on a phone in the side
+  menu above the accounts. Workspaces sync between your devices; the two
+  switches are each device's own.
+- Rooms: a "Threads view" lists the room's threads (XEP-0201) with
+  "General" for the rest; a room that calls itself a forum opens on it.
+- A message edited more than an hour later, or rewritten, is unread again
+  and shows when it was edited; small quick fixes stay quiet.
+- "Raw settings editor" (Advanced settings, Experimental features): every
+  setting by its key, with its type, default and Reset; dangerous ones
+  are read-only.
+- Room details shows the room's kind under its address.
 - Signing in to a server with a certificate your system does not trust
   (a self-signed test server, say): the "Untrusted certificate" window now
   stays until you answer it, and the sign-in waits for that answer instead
