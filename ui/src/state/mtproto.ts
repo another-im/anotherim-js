@@ -28,7 +28,7 @@ import { accChatKey } from './per-account.js';
  * nudge is the notifications' (state/notifications.ts).
  *
  * libtacky's direct mode (Telegram-style secret chats between two XMPP
- * devices) is parked to its 1.4; a chat of it left in a store is an ended
+ * devices) is parked to its 1.5; a chat of it left in a store is an ended
  * Telegram secret chat here (reason `parked`).
  */
 
@@ -141,7 +141,7 @@ export function refusalText(what: Refused): string {
     }
 }
 
-/** A chat of libtacky's direct mode (secret chats between two XMPP devices, parked to its 1.4): ended, reason `parked`. */
+/** A chat of libtacky's direct mode (secret chats between two XMPP devices, parked to its 1.5): ended, reason `parked`. */
 export function isParked(info: Pick<MtprotoInfo, 'state' | 'reason'> | null | undefined): boolean {
     return info?.state === 'ended' && info.reason === 'parked';
 }

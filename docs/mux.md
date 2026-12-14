@@ -256,7 +256,7 @@ from New channel where the service's disco#info and this device's Megolm
 device allow it; text, voice or a stage, the service's default rotation
 periods, which the channel's page shows; a Megolm channel's row is
 Megolm from the start, `state/matrix.ts` `entry`). A channel with any other (`mls/1`, `mux-megolm/0`, both
-parked for 1.4) is dimmed in the list and on the room's page with why
+parked for 1.5) is dimmed in the list and on the room's page with why
 ("Needs a newer app."), never joined, and its chat's composer gives way
 to that line.
 

@@ -287,7 +287,7 @@ check('having asked the domain\'s host-meta for its endpoint first',
     fetched.includes('GET https://example.test/.well-known/host-meta'), fetched.join(' | '));
 
 /*
- * No MLS in the browser: libtacky 1.3 has none (parked for 1.4), so a
+ * No MLS in the browser: libtacky 1.3 and 1.4 have none (parked for 1.5), so a
  * request of its old `mls` module is refused, never left unanswered.
  */
 send(['mls', 'available', { acc: 'user@example.test' }, 20]);
