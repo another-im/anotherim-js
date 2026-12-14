@@ -184,10 +184,14 @@ export const listStyles = css`
     ${chatRowStyles}
     ${emptyStyles}
 
+    /* Not a block: the inline picture sat on a text baseline, the
+       descender's room under it pushing the picture up off the row's
+       middle (the chat list's own .face says so too; #243). */
     .face {
         position: relative;
         flex: 0 0 auto;
-        display: block;
+        display: flex;
+        line-height: 0;
     }
 
     .more {

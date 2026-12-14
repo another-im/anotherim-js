@@ -1394,6 +1394,35 @@ SCREENS = [
          f"(() => {{ const b = {CB}.querySelector('.entry.contact .picker-row'); if (!b) return false; const px = (e) => parseFloat(getComputedStyle(e).fontSize); const a = b.querySelector('aim-avatar').getBoundingClientRect().width; "
          f"return [Math.round(a), px(b.querySelector('.name')), px(b.querySelector('.sub')), Math.round(b.getBoundingClientRect().height)].join() === '{sizes}' && b.classList.contains('row') && b.querySelector('.name').getBoundingClientRect().left > b.querySelector('aim-avatar').getBoundingClientRect().right; }})()"),
     ]) for suffix, width, sizes in (('', 1100, '40,14,13,52'), (' phone', 412, '46,15,14,58'))],
+    # Contacts and Bookmarks (#243: rc4 drew each row's picture on a line
+    # of its own over the name, the dot and the "…" on another, the glass
+    # over the search field, and everything 30px in): one line per row, the
+    # picture left of the name, the glass inside the field, and the
+    # pictures, the headings' chevrons and the glass on one left edge, the
+    # "…" ending at the field's right -- beside the chat, in a window of its
+    # own, on a phone, by night and by day.
+    *[(f'{pane} rows {where}{" day" if theme else ""}', width, height, [
+        f"anotherim.store.ui.show('contacts', {{ acc: 'ann@another.im'{only} }})",
+        "",
+        (f'{where == "pane" and "a pane beside the chat" or "a window over the chat"}',
+         f"{'!' if where != 'pane' else '!!'}{SHELL}.querySelector('aim-chat-view > aside.companion > aim-contacts-sheet')"),
+        ("every row on one line: the picture left of the name and level with it, the dot on the picture, the \"…\" level with them at the right",
+         f"(() => {{ const s = {CB}; const rows = [...s.querySelectorAll('.entry{kind}')]; const R = (e) => e.getBoundingClientRect(); const mid = (r) => r.top + r.height / 2; "
+         "return rows.length >= 1 && rows.every((li) => { const a = R(li.querySelector('aim-avatar')); const n = R(li.querySelector('.name')); const m = R(li.querySelector('.row-more')); const d = li.querySelector('.dot'); const row = R(li.querySelector('.row')); "
+         "return a.width > 0 && a.right <= n.left && n.top < a.bottom && n.bottom > a.top && Math.abs(mid(m) - mid(a)) <= 2 && m.left >= n.left && (!d || Math.abs(mid(R(d)) - mid(a)) <= a.height / 2) && row.height < a.height * 1.6; }); })()"),
+        ('the search glass inside the field, before the words',
+         f"(() => {{ const i = {CB}.querySelector('#contacts-search'); const f = i.closest('.search').getBoundingClientRect(); const g = i.parentElement.querySelector('.icon').getBoundingClientRect(); const w = i.getBoundingClientRect(); "
+         "return g.width > 0 && g.left >= f.left && g.right <= f.right && g.top >= f.top && g.bottom <= f.bottom && g.right <= w.left; })()"),
+        ("no indent: the pictures and the headings' chevrons at the field's left edge, every \"…\" ending at its right",
+         f"(() => {{ const s = {CB}; const f = s.querySelector('#contacts-search').closest('.search').getBoundingClientRect(); const R = (e) => e.getBoundingClientRect(); "
+         "const pics = [...s.querySelectorAll('.entry" + kind + " aim-avatar')].map(R); const chev = [...s.querySelectorAll('.group-toggle .chev svg')].map(R); const more = [...s.querySelectorAll('.row-more svg')].map(R); "
+         "return pics.length >= 1 && chev.length >= 1 && pics.every((a) => Math.abs(a.left - f.left) <= 1) && chev.every((c) => c.left >= f.left - 1 && c.left <= f.left + 4) && more.every((m) => m.right <= f.right + 1 && m.right >= f.right - 6); })()"),
+        ("a heading's \"…\" level with its words",
+         f"(() => {{ const s = {CB}; const R = (e) => e.getBoundingClientRect(); const mid = (r) => r.top + r.height / 2; const h = [...s.querySelectorAll('.group-head')].filter((x) => x.querySelector('.group-more')); "
+         "return h.length >= 1 && h.every((x) => Math.abs(mid(R(x.querySelector('.group-more'))) - mid(R(x.querySelector('.group-name')))) <= 1.5); })()"),
+    ], '', None, theme) for pane, only, kind in (('contacts', '', '.contact'), ('bookmarks', ", only: 'rooms'", '.room'))
+        for where, width, height in (('pane', 1360, 940), ('window', 1000, 760), ('phone', 412, 800))
+        for theme in (None, 'day')],
     ('room', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
