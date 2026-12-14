@@ -89,13 +89,13 @@ describe('the list header names the workspace in front', () => {
             // One account and no workspaces: no ☰, the title opens the drawer.
             return head(el).name === 'ann' && head(el).avatar && !head(el).glyph && head(el).burger === workspaces(store).enabled;
         });
-        // A mix with one account: the workspace, over the account's status or its description.
+        // A mix with one account: the workspace, over how many accounts are online (all of them, whatever is in front).
         const work = await tags(store).save({ name: 'Work', filter: { types: ['groups'], symbol: '⚙', color: 'orange', description: 'The team and the customers' } });
         workspaces(store).select(work.id);
         await waitUntil(() => {
             el.requestUpdate();
             const h = head(el);
-            return h.name === 'Work' && h.glyph.startsWith('⚙') && h.line === 'The team and the customers';
+            return h.name === 'Work' && h.glyph.startsWith('⚙') && h.line === '1 online account';
         });
         // Two accounts, Chats in front: its star, its name, how many are online.
         await store.api.accountAdd({ acc: BOB, password: 'pw' });
@@ -104,7 +104,7 @@ describe('the list header names the workspace in front', () => {
         await waitUntil(() => {
             el.requestUpdate();
             const h = head(el);
-            return h.name === 'All chats' && h.glyph.startsWith('★') && h.line === '2 accounts online' && h.burger;
+            return h.name === 'All chats' && h.glyph.startsWith('★') && h.line === '2 online accounts' && h.burger;
         });
     });
 });

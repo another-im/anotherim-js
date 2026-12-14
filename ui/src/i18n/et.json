@@ -3211,10 +3211,6 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account online": {
-    "one": "{n} konto võrgus",
-    "other": "{n} kontot võrgus"
-  },
   "{n} attachment": {
     "one": "{n} manus",
     "other": "{n} manust"
@@ -3376,6 +3372,10 @@
   "{n} online": {
     "one": "{n} võrgus",
     "other": "{n} võrgus"
+  },
+  "{n} online account": {
+    "one": "{n} konto võrgus",
+    "other": "{n} kontot võrgus"
   },
   "{n} options at most.": "Kuni {n} valikut.",
   "{n} other": {

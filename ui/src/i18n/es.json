@@ -3260,10 +3260,6 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account online": {
-    "one": "{n} cuenta en línea",
-    "other": "{n} cuentas en línea"
-  },
   "{n} attachment": {
     "one": "{n} adjunto",
     "many": "{n} adjuntos",
@@ -3462,6 +3458,10 @@
     "one": "{n} en línea",
     "many": "{n} en línea",
     "other": "{n} en línea"
+  },
+  "{n} online account": {
+    "one": "{n} cuenta en línea",
+    "other": "{n} cuentas en línea"
   },
   "{n} options at most.": "{n} opciones como máximo.",
   "{n} other": {

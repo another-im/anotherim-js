@@ -3268,10 +3268,6 @@
   "{n} GB": "",
   "{n} KB": "",
   "{n} MB": "",
-  "{n} account online": {
-    "one": "{n} account online",
-    "other": "{n} accounts online"
-  },
   "{n} active · {total} total": {
     "one": "{n} active · {total} total",
     "other": "{n} active · {total} total"
@@ -3433,6 +3429,10 @@
   "{n} online": {
     "one": "{n} online",
     "other": "{n} online"
+  },
+  "{n} online account": {
+    "one": "{n} online account",
+    "other": "{n} online accounts"
   },
   "{n} options at most.": "",
   "{n} other": {

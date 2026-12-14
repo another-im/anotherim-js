@@ -6864,7 +6864,7 @@ def account_screens(theme):
             ('two accounts, Workspaces off: the ☰ and ann\'s own header, her picture and name', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && t.querySelector('.me strong').textContent === 'ann'; }})()"),
             f"anotherim.store.feature('tags').save({{ name: 'Work', filter: {{ symbol: '⚙' }} }}).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
-            ('another workspace in front: its symbol and name over the same line', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && /accounts? online$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
+            ('another workspace in front: its symbol and name over the same line', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && /online accounts?$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             "anotherim.store.api.accountDisable('bob@work.example')",
             "",
             ('bob disabled: still two accounts set up, the ☰ stays (issue #173); Work still named', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'Work'; }})()"),
@@ -6957,7 +6957,7 @@ def account_screens(theme):
             *TWO_ACCOUNTS,
             "anotherim.store.feature('tags').save({ name: 'Work', filter: { types: ['groups'], symbol: '⚙', color: 'orange', description: 'The team and the customers' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
-            ('a mix: its symbol on its colour, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && t.querySelector('.me .presence').textContent.trim() === 'The team and the customers'; }})()"),
+            ('a mix: its symbol on its colour, its name, how many accounts are online (all of them)', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && /^[12] online accounts?$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         # Workspaces are the user's alone, one switch: a room joined stays in
         # Chats; Use workspaces on Behaviour right after Use threads (never in
@@ -14122,7 +14122,7 @@ def workspace_screens(theme, sfx):
             ('the rail at the window\'s left edge, All chats first and in front, its star, a tab per account last; nothing at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length === 5 && t.slice(3).map((x) => x.dataset.ws).join() === 'acc:ann@another.im,acc:bob@work.example' && t[0].dataset.ws === 't7505d64a' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
             # Its empty space drags the window, as the headers' does (the owner, 2026-12-03); its buttons do not.
             ("the rail's empty space carries the window's drag mark, its buttons none, room under them", f"(() => {{ const h = {SHELL}.querySelector('aim-workspace-rail.ws-rail'); const r = {RAIL}; const bs = [...r.querySelectorAll('button')]; const last = bs.at(-1).getBoundingClientRect(); return h.hasAttribute('data-window-drag') && bs.length > 0 && bs.every((b) => !b.closest('[data-window-drag]')) && h.getBoundingClientRect().bottom - last.bottom > 40; }})()"),
-            ('the header: ☰, Default over how many accounts are online, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'All chats' && /^[12] accounts? online$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
+            ('the header: ☰, Default over how many accounts are online, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'All chats' && /^[12] online accounts?$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '&windows', None, theme),
         (f'workspaces identity{sfx}', 1100, 720, [
@@ -14338,7 +14338,7 @@ SCREENS += [
         "", "",
         ws_pick('All chats'),
         "",
-        ('no rail; All chats in front with every account\'s chats, over how many accounts are online', f"{TAB_NAMES} === '' && anotherim.store.feature('workspaces').current?.isDefault && {LIST}.querySelector('.title strong').textContent === 'All chats' && /^[12] accounts? online$/.test({LIST}.querySelector('.title .presence').textContent.trim())"),
+        ('no rail; All chats in front with every account\'s chats, over how many accounts are online', f"{TAB_NAMES} === '' && anotherim.store.feature('workspaces').current?.isDefault && {LIST}.querySelector('.title strong').textContent === 'All chats' && /^[12] online accounts?$/.test({LIST}.querySelector('.title .presence').textContent.trim())"),
     ], '&windows', None, 'day'),
     ('tabs on workspaces on', 1100, 720, [
         *TWO_ACCOUNTS,
@@ -14362,7 +14362,7 @@ SCREENS += [
         "", "",
         ws_pick('All chats'),
         "",
-        ('All chats: every account\'s chats, how many accounts are online', f"{LIST}.querySelector('.title strong').textContent === 'All chats' && /^[12] accounts? online$/.test({LIST}.querySelector('.title .presence').textContent.trim())"),
+        ('All chats: every account\'s chats, how many accounts are online', f"{LIST}.querySelector('.title strong').textContent === 'All chats' && /^[12] online accounts?$/.test({LIST}.querySelector('.title .presence').textContent.trim())"),
         OPEN_DRAWER,
         "",
         f"(() => {{ const n = {DRAWER}.querySelector('.names'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); }})()",
@@ -14380,14 +14380,15 @@ SCREENS += [
         "",
         f"(() => {{ const n = {DRAWER}.querySelector('.names'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); }})()",
         "",
-        ('no rail; the drawer lists All chats, Work, ann, bob', f"{TAB_NAMES} === '' && [...{DRAWER}.querySelectorAll('.accounts .row.acc')].map((b) => b.querySelector('.name').textContent.trim()).join('|') === 'All chats|Work|ann|bob'"),
+        ('no rail; the drawer: All chats and Work, a line, ACCOUNTS, ann and bob, then Add an account', f"{TAB_NAMES} === '' && [...{DRAWER}.querySelectorAll('.accounts > li')].map((li) => li.matches('[role=separator]') ? '-' : li.classList.contains('group-title') ? 'H:' + getComputedStyle(li).textTransform : (li.querySelector('.name') || li.querySelector('.label')).textContent.trim()).join('|') === 'All chats|Work|-|H:uppercase|ann|bob|Add an account…'"),
         f"[...{DRAWER}.querySelectorAll('.row.acc.ws')].find((b) => b.querySelector('.name').textContent.trim() === 'Work').click()",
         "",
-        ('Work picked: the window shows Work', f"anotherim.store.feature('workspaces').current?.name === 'Work' && {LIST}.querySelector('.title strong').textContent === 'Work'"),
+        ('Work picked: the window shows Work, over how many of all the accounts are online', f"anotherim.store.feature('workspaces').current?.name === 'Work' && {LIST}.querySelector('.title strong').textContent === 'Work' && /^[12] online accounts?$/.test({LIST}.querySelector('.title .presence').textContent.trim())"),
         OPEN_DRAWER,
         "",
         f"(() => {{ const n = {DRAWER}.querySelector('.names'); if (n.getAttribute('aria-expanded') !== 'true') n.click(); }})()",
         "",
+        ('with Work in front the accounts are still both', f"[...{DRAWER}.querySelectorAll('.accounts .row.acc[data-acc]')].map((b) => b.dataset.acc).join() === 'ann@another.im,bob@work.example'"),
     ], '&windows', None, 'day'),
 ]
 
