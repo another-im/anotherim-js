@@ -17,6 +17,7 @@ import './sheet.js';
 import './features.js';
 import { shownJid } from '../protocol/jid.js';
 import { menuItemBody, stepFocus } from './menus.js';
+import { keepSelection } from './text-selection.js';
 import { HOVER_GRACE_MS, HOVER_OPEN_MS, aiming, cascades, placeSubmenu } from './submenu.js';
 
 /** How long a finger rests on a menu item before its own menu (`context`) opens, and how far it may stray meanwhile; message-row.ts's long press. */
@@ -853,6 +854,8 @@ export class AimOverlays extends LitElement {
         this.ui = this.store.ui.state;
         this.#unsubscribe = this.store.ui.subscribe((s) => {
             this.#letGo(s);
+            // Words selected when a menu opens stay selected while it is up and after it goes (`#kept`).
+            if (s.menu && !this.ui?.menu) this.#kept = keepSelection();
             // A long press on an item belongs to the menu it was in: one closed
             // or replaced by another way (Back, a second finger, a re-render)
             // before it ran out opens nothing over what is on screen now.
@@ -1019,6 +1022,11 @@ export class AimOverlays extends LitElement {
         // Held before the menu takes the focus, so the layer knows what had it.
         this.#dialogLayer = this.#layer(this.#dialogLayer, this.renderRoot.querySelector<HTMLElement>('.dialog-scrim'));
         this.#menuLayer = this.#layer(this.#menuLayer, this.renderRoot.querySelector<HTMLElement>('.menu-scrim'));
+        if (!this.ui.menu && this.#kept) {
+            // After the focus given back (modal-layer.ts `giveBack`, a microtask queued by the release above).
+            queueMicrotask(this.#kept);
+            this.#kept = null;
+        }
         this.#placeMenu();
         this.#placeSubmenu();
         this.#fitButtons();
@@ -1060,6 +1068,7 @@ export class AimOverlays extends LitElement {
             // Not the address under the title: Enter on a menu just opened is an item's.
             el.toggleAttribute('data-quiet', this.#pointer);
             el.querySelector<HTMLElement>('button.item:not(:disabled):not([hidden])')?.focus({ preventScroll: true });
+            this.#kept?.();
         } else if (!fresh && !scrim?.contains(this.#shadowActive())) {
             // The submenu that held the focus closed (the pointer went on to another item): its parent has it.
             const back = this.#rootButtons()[this.#subFrom ?? -1] ?? el.querySelector<HTMLElement>('button:not(:disabled):not(.addr)');
@@ -1077,6 +1086,16 @@ export class AimOverlays extends LitElement {
     #focusParent: number | undefined;
     /** Which side of the menu the submenu went to, for the pointer's way there (`aiming`). */
     #subSide: 'right' | 'left' = 'right';
+
+    /**
+     * Puts back the words selected when the menu opened (text-selection.ts
+     * `keepSelection`): the focus the menu takes, the press on its scrim or
+     * an item, and the window going inert may each drop them, and they are
+     * to look the same while the menu is up and stay for Ctrl+C after it
+     * went, however it went (#231). Put back once the menu has the focus,
+     * and once it is gone, after the focus went back to where it was.
+     */
+    #kept: (() => void) | null = null;
 
     /** What has the focus in here (a test page's engine may not say). */
     #shadowActive(): Element | null {

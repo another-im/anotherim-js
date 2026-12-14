@@ -117,13 +117,32 @@ describe('the message menu, for a send that failed', () => {
 describe('the message menu, around it', () => {
     it('is still offered when reading the picked text throws, with Copy text and no Copy selection', async () => {
         const { store } = await seededStore({ [ACC]: [chat] });
-        vi.spyOn(window, 'getSelection').mockImplementation(() => {
+        vi.spyOn(document, 'getSelection').mockImplementation(() => {
             throw new Error('no selection here');
         });
         const labels = items(store, failed({ server_status: 'delivered' })).map((i) => i.label);
         expect(labels).toContain('Copy text');
         expect(labels).not.toContain('Copy selection');
         expect(labels).not.toContain('Copy message');
+    });
+
+    it('with words picked out, has one Copy, Copy selection, of them; with none, Copy text of the whole message (#231)', async () => {
+        const { store } = await seededStore({ [ACC]: [chat] });
+        const p = document.body.appendChild(document.createElement('p'));
+        p.textContent = 'some picked words';
+        const range = document.createRange();
+        range.setStart(p.firstChild!, 5);
+        range.setEnd(p.firstChild!, 11);
+        document.getSelection()!.addRange(range);
+        const m = failed({ server_status: 'delivered' });
+        const copies = () => items(store, m).filter((i) => i.icon === 'contentCopy');
+        expect(copies().map((i) => i.label)).toEqual(['Copy selection']);
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
+        copies()[0]!.run();
+        expect(copy).toHaveBeenCalledWith('picked');
+        document.getSelection()!.removeAllRanges();
+        p.remove();
+        expect(copies().map((i) => i.label)).toEqual(['Copy text']);
     });
 
     it('closes the tab it opened for Open when the bytes never come', async () => {

@@ -2460,6 +2460,38 @@ SCREENS = [
         f"(() => {{ anotherim.store.ui.closeMenu(); const r = {ROWS}.find((r) => r.message?.content?.body?.includes('http://ya.ru')); r.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }})); }})()",
         ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
+    # Words picked out in a bubble and its menu (#231): the menu has their one
+    # Copy, "Copy selection"; they stay selected while it is up and after it
+    # goes, by Esc, by a real click beside it or by an item. Esc with words
+    # selected drops them alone, the chat stays.
+    ('message menu keeps the selection', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'text', body: 'pick these words out' } } })",
+        "",
+        f"window.__row = () => {ROWS}.find((r) => r.message?.content?.body === 'pick these words out')",
+        "window.__sel = () => { const s = getSelection(); const roots = []; const walk = (n) => { for (const e of n.querySelectorAll('*')) if (e.shadowRoot) { roots.push(e.shadowRoot); walk(e.shadowRoot); } }; walk(document); const c = s.getComposedRanges ? s.getComposedRanges({ shadowRoots: roots })[0] : s.rangeCount && s.getRangeAt(0); if (!c || c.collapsed) return ''; const r = document.createRange(); r.setStart(c.startContainer, c.startOffset); r.setEnd(c.endContainer, c.endOffset); return r.toString(); }",
+        "window.__pickWords = () => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; a?.blur?.(); const b = window.__row().shadowRoot.querySelector('.body'); const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.data.includes('these')); const i = n.data.indexOf('these'); getSelection().setBaseAndExtent(n, i, n, i + 11); }",
+        "window.__menu = () => window.__row().shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }))",
+        "window.__copied = []; anotherim.store.ui.copy = (t) => { window.__copied.push(t); return Promise.resolve(); }",
+        "window.__pickWords()",
+        ('the words are picked', "window.__sel() === 'these words'"),
+        "window.__menu()",
+        ('the menu has one Copy, Copy selection', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy selection') && !t.includes('Copy text') && !t.includes('Copy message') && t.filter((x) => x.startsWith('Copy')).length === 1; }})()"),
+        ('the words stay picked while the menu is up, the focus in it', f"window.__sel() === 'these words' && {OVERLAYS}.activeElement?.closest('.menu') !== null"),
+        GtkKeys('Escape'),
+        ('Esc closes the menu, the words stay picked', "!anotherim.store.ui.state.menu && window.__sel() === 'these words'"),
+        GtkKeys('Escape'),
+        ('the next Esc drops the words alone, the chat stays', "window.__sel() === '' && anotherim.store.state.openChat === 'pavel@another.im'"),
+        "window.__pickWords(); window.__menu()",
+        ('the menu again', "!!anotherim.store.ui.state.menu"),
+        GtkClick(f"{CHAT}.querySelector('header')"),
+        ('a click beside the menu closes it, the words stay picked', "!anotherim.store.ui.state.menu && window.__sel() === 'these words'"),
+        "window.__pickWords(); window.__menu()",
+        GtkClick(f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Copy selection')"),
+        ('Copy selection copies the words, the menu goes, they stay picked', "window.__copied.join() === 'these words' && !anotherim.store.ui.state.menu && window.__sel() === 'these words'"),
+        "getSelection().removeAllRanges(); window.__menu()",
+        ('with nothing picked, the menu copies the whole message: Copy text', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy text') && !t.includes('Copy selection'); }})()"),
+    ]),
     # A file's own menu and the words': Pavel sends three
     # pictures (two named alike) with a caption. A right-click on the third
     # is its menu alone (one Save…/Copy URL, its own url, Forward… of it

@@ -37,6 +37,7 @@ import { deletableLocally, deleteLocally } from './local-delete.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { isPm } from '../state/muc-pm.js';
+import { selectedText } from './text-selection.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -249,15 +250,6 @@ export function viewXml(store: Store, acc: string, chat: string, m: Message): vo
     store.ui.open('message-xml', { acc, chat, messageKey: keyOf(m), version: m.encryption === 'omemo' ? omemoVersionLabel(m.omemo_profiles) : '' });
 }
 
-/** Words picked out with the pointer, inside whichever bubble they are. */
-function pickedText(): string {
-    try {
-        return window.getSelection()?.toString() ?? '';
-    } catch {
-        return '';
-    }
-}
-
 /**
  * "Copy image" on the message menu: the full picture, read the way the
  * viewer reads it (our own from its path, a direct one included), onto the
@@ -403,16 +395,18 @@ function copyItems(store: Store, m: Message, at: string | undefined, scope: Menu
         run: () => void copyImageOf(store, image.url, image.mime),
     };
     if (scope.file !== undefined) return [copyImage];
-    const picked = pickedText();
+    const picked = selectedText();
     const words = !!messageBody(m);
     const pictured = messageAttachments(m).some((a) => a.type === 'image' && !!a.url);
     return [
+        // Words picked out: their one Copy; the whole message is the menu's with nothing picked.
         !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
-        (words || !pictured) && {
-            label: picked ? t('Copy message') : words ? t('Copy text') : t('Copy'),
-            icon: 'contentCopy',
-            run: () => void store.ui.copy(copyText(m)),
-        },
+        !picked &&
+            (words || !pictured) && {
+                label: words ? t('Copy text') : t('Copy'),
+                icon: 'contentCopy',
+                run: () => void store.ui.copy(copyText(m)),
+            },
         // Only the address, not the words around it.
         copyLinkItem(store, m, at),
         // The picture itself, as the viewer's Copy does.
