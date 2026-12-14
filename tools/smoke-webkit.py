@@ -15218,6 +15218,44 @@ def seal_screen(way):
 
 SCREENS += [seal_screen(w) for w in ('href', 'replace', 'meta', 'anchor', 'form', 'top', 'open', 'same')]
 
+# An app as the web toolchains pack one (ArcaneCircle's chess, a Vite
+# legacy build), sent into a public semi-anonymous room as a file: its
+# scripts at absolute paths with crossorigin, its entry loaded by the
+# loader the polyfill script defines (SystemJS: a script element of its
+# own, crossOrigin set), the webxdc API asked only once the entry ran.
+# Open must run it: before 0.10.0-rc2 the tab's bundle left that script
+# element to the site, which its policy refused, and the pane stayed white.
+def _b64(text):
+    import base64
+    return base64.b64encode(text.encode()).decode()
+
+
+PACKED_XDC = {'name': 'Chess', 'icon': '', 'files': {
+    'index.html': _b64('<!doctype html><html><head><meta charset="utf-8" /><script src="webxdc.js"></script></head>'
+                       '<body><div id="root"></div>'
+                       '<script crossorigin id="vite-legacy-polyfill" src="/assets/polyfills-legacy.js"></script>'
+                       '<script crossorigin id="vite-legacy-entry" data-src="/assets/index-legacy.js">'
+                       "System.import(document.getElementById('vite-legacy-entry').getAttribute('data-src'))</script></body></html>"),
+    'assets/polyfills-legacy.js': _b64("window.System = { import: function (src) { return new Promise(function (ok, fail) {"
+                                       " var s = document.createElement('script'); s.crossOrigin = 'anonymous'; s.src = src;"
+                                       " s.onload = ok; s.onerror = function () { fail(new Error(src)); }; document.head.appendChild(s); }); } };"),
+    'assets/index-legacy.js': _b64("document.getElementById('root').textContent = 'Chess'; window.webxdc.setUpdateListener(function () {}, 0);"),
+    'manifest.toml': _b64('name = "Chess"\n'),
+}}
+SCREENS += [('webxdc packed app in a room', 1100, 720, [
+    OPEN_ROOM,
+    "",
+    f"anotherim.backend.request('mock', 'webxdc', {{ jid: 'tacky@conference.another.im', app_id: 'chess-room', app: {json.dumps(PACKED_XDC)} }})",
+    "",
+    f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+    "",
+    ('the card is ready', f"!!{XDC_CARD}?.querySelector('button.open:not([disabled])')"),
+    f"{XDC_CARD}.querySelector('button.open').click()",
+    "",
+    ('the app opens in the side pane', f"!!{XDC_CHROME}?.shadowRoot.querySelector('iframe')"),
+    ("its index.html ran as far as its webxdc API: the entry its loader added loaded", f"{XDC_CHROME}?.getAttribute('data-frame') === 'listening'"),
+], '', None, 'night')]
+
 
 # A gateway bot's web apps (docs/webapps.md): the mock's Demo Shop (`mock
 # webapps`, a bot behind the Telegram gateway) with an inline web-app button

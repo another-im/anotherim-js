@@ -10,9 +10,10 @@ the chrome holds the untrusted app in one cross-origin iframe. The UI half
 | Command | Who may call it | What it does |
 |---|---|---|
 | `apphost_files {instance, files: [{name, mime, data}]}` | page windows | Keeps an xdc instance's files in memory: 64 MiB per instance, 256 MiB in total. |
-| `apphost_open {instance, kind, title, url?, width?, height?}` → label | page windows | Opens the instance's window (`app-N`), or brings up the open one. |
+| `apphost_open {instance, kind, title, url?, width?, height?}` → label | page windows | Opens the instance's window (`app-N`) in front of the page (on Wayland with an activation token for the press that asked), or brings up the open one. |
 | `apphost_send {label, message}` | the window that opened it | Sends a message down the chrome's channel. Messages wait until the chrome attaches. |
 | `apphost_close {label}` | page windows | Closes the app window. |
+| `apphost_focus {label}` | the window that opened it | Brings the app window to the front (Open pressed on an app that runs). |
 | `apphost_forget {instance}` | page windows | Deletes the app's own storage. Refused while its window is open. |
 | `apphost_forget_all {}` | page windows | Closes every app window and deletes every app's storage. |
 | `apphost_attach {token, events: Channel}` | the chrome (`app-*`) | The channel the opener's messages come down. |

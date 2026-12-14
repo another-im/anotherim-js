@@ -103,6 +103,7 @@ const COMMANDS: &[&str] = &[
     "apphost_open",
     "apphost_send",
     "apphost_close",
+    "apphost_focus",
     "apphost_attach",
     "apphost_post",
     "apphost_forget",

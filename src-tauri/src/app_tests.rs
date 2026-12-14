@@ -3438,6 +3438,7 @@ fn the_app_on_a_real_display() {
                 ("page_notices", page_notices),
                 ("apphost_seal", apphost_seal::apphost_seal),
                 ("apphost_real", apphost_seal::apphost_real),
+                ("apphost_page", apphost_seal::apphost_page),
                 ("unanswered", unanswered),
                 ("quit", quit),
             ]

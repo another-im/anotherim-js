@@ -94,6 +94,7 @@
         "allow-apphost-open",
         "allow-apphost-send",
         "allow-apphost-close",
+        "allow-apphost-focus",
         "allow-apphost-forget",
         "allow-apphost-forget-all",
         "allow-apphost-place",
