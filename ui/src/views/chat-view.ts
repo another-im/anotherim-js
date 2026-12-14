@@ -118,6 +118,8 @@ import './rows/call-invite-row.js';
 import './rows/room-invite-row.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
+import './webapp-button.js';
+import { WebAppsHost } from '../state/webapps.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
@@ -4970,7 +4972,9 @@ export class AimChatView extends LitElement {
                 else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
-        >${this.mediaSheet === `${this.acc}\n${chat.jid}`
+        >${WebAppsHost.offersApps(chat)
+                ? html`<aim-webapp-button slot="lead" .store=${store} .acc=${this.acc} .chat=${chat}></aim-webapp-button>`
+                : nothing}${this.mediaSheet === `${this.acc}\n${chat.jid}`
                 ? html`<aim-media-sheet
                       slot="popover"
                       floating

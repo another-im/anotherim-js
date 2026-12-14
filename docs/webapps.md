@@ -17,11 +17,15 @@ same app host as webxdc apps (docs/webxdc.md, docs/webxdc-host.md).
   pressable on any row, not only the chat's newest received one as a
   plain reply is: opening an app answers nothing. A row that came
   encrypted keeps the ordinary press (libtacky refuses its ref anyway).
-- **The bot's chat menu.** A 1:1 bot (`ChatEntry.bot`) whose gateway speaks
-  `mtproto/1` (`mtproto_capable`) is asked `mtproto webapp_list` the first
-  time its chat's header menu opens. The answer is kept for the session.
-  "Open app" opens the main app, and the menu button's own words open the
-  menu app. Nothing is asked before that.
+- **The bot's app button and chat menu.** A 1:1 bot (`ChatEntry.bot`)
+  whose gateway speaks `mtproto/1` (`mtproto_capable`) is asked `mtproto
+  webapp_list` once a session, when its chat opens, behind the chat's
+  drawing (a failed ask is asked again at the next opening). With a menu or
+  a main app, a button at the composer's start, as Telegram's menu button,
+  bears the menu button's own words ("Open app" without them) and opens the
+  app; with both it opens a chooser of the two. The chat's header menu has
+  them too: "Open app" opens the main app, the menu button's own words the
+  menu app.
 
 ## The first open
 

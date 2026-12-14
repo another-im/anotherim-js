@@ -1414,6 +1414,7 @@ export class AimComposer extends LitElement {
         >
             <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
+            <slot name="lead"></slot>
             ${this.textOnly
                 ? nothing
                 : html`<button

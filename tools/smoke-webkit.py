@@ -15300,6 +15300,62 @@ def webapp_screens(theme):
 
 SCREENS += webapp_screens('night') + webapp_screens('day')
 
+# The bot's app button at the composer's start, as Telegram's menu button:
+# the bot's offers asked as its chat opens, the button bearing the menu
+# button's label; with both a menu and a main app a tap opens a chooser; the
+# first open asks once; the app opens in the side pane beside the chat (wide)
+# or in a full-height sheet (a phone).
+WA_BTN = f"{CHAT}.querySelector('aim-composer > aim-webapp-button')?.shadowRoot.querySelector('button.webapp-open')"
+WA_ITEM = "[...{o}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === '{label}')"
+
+
+def webapp_button_screens(theme):
+    pick = lambda label: f"{WA_ITEM.format(o=OVERLAYS, label=label)}.click()"
+    return [
+        (f'webapps composer button {theme}', 1100, 720, [
+            *WA_SETUP,
+            ("the button at the composer's start bears the menu button's label", f"(() => {{ const b = {WA_BTN}; const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('button.attach'); return !!b && b.textContent.trim() === 'Catalogue' && b.getAttribute('aria-label') === 'Catalogue' && b.getAttribute('aria-haspopup') === 'menu' && b.getBoundingClientRect().right <= a.getBoundingClientRect().left && b.getBoundingClientRect().height > 30; }})()"),
+            f"{WA_BTN}.click()",
+            ('a tap opens the chooser of the two apps', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((i) => i.textContent.trim()); return items.join('|') === 'Catalogue|Open app'; }})()"),
+        ], '', None, theme),
+        (f'webapps button consent {theme}', 1100, 720, [
+            *WA_SETUP,
+            ('the button is up', f"!!{WA_BTN}"),
+            f"{WA_BTN}.click()",
+            ('the chooser is up', f"!!{WA_ITEM.format(o=OVERLAYS, label='Catalogue')}"),
+            pick('Catalogue'),
+            ('the first open asks, naming the bot', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.textContent.includes('Demo Shop opens its own web page. It will see your IP address and your name.'); }})()"),
+            ('and nothing opened before the answer', f"!{WA_PANE}"),
+        ], '', None, theme),
+        (f'webapps button open {theme}', 1100, 720, [
+            WA_CONSENT,
+            *WA_SETUP,
+            ('the button is up', f"!!{WA_BTN}"),
+            f"{WA_BTN}.click()",
+            ('the chooser is up', f"!!{WA_ITEM.format(o=OVERLAYS, label='Catalogue')}"),
+            pick('Catalogue'),
+            "",
+            ("the menu app opens in the pane docked on the right, the bot's name over it", f"(() => {{ const p = {SHELL}.querySelector('aim-chat-view > aside[data-kind=apphost]'); const r = {XDC_SHEET}?.shadowRoot; if (!p || !r) return false; const b = p.getBoundingClientRect(); return r.querySelector('h2').textContent.trim() === 'Demo Shop' && Math.abs(b.right - innerWidth) < 4 && b.left > innerWidth / 2; }})()"),
+            ('the page said it is ready', f"{WA_CHROME}?.getAttribute('data-frame') === 'ready'"),
+            WA_SEEN,
+            ('the bot was asked for its menu app', "!!window.__wa && window.__wa.opens.at(-1).kind === 'menu' && window.__wa.lists === 1"),
+        ], '', None, theme),
+        (f'webapps button phone {theme}', 390, 800, [
+            WA_CONSENT,
+            *WA_SETUP,
+            ('the button is up, the field still wide', f"(() => {{ const b = {WA_BTN}; const f = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea'); return !!b && b.getBoundingClientRect().width <= 130 && f.getBoundingClientRect().width >= 120; }})()"),
+            f"{WA_BTN}.click()",
+            ('the chooser is up', f"!!{WA_ITEM.format(o=OVERLAYS, label='Open app')}"),
+            pick('Open app'),
+            "",
+            ('the main app opens in a full-height sheet', f"(() => {{ const p = {OVERLAYS}.querySelector('aim-apphost-pane'); const sh = p?.shadowRoot.querySelector('aim-sheet'); if (!sh) return false; const r = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); return r.height >= innerHeight * 0.9 && sh.shadowRoot.textContent.includes('Demo Shop'); }})()"),
+            ('the page said it is ready', f"{WA_CHROME}?.getAttribute('data-frame') === 'ready'"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += webapp_button_screens('night') + webapp_button_screens('day')
+
 # Marks that come late: libtacky asks a gateway's disco as its domain enters
 # the roster and re-sends the rows as message <Edited> when marks appear or
 # go (`mock webappsGateway {linked}`); the open chat redraws them, no reload.

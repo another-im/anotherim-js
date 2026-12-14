@@ -9,10 +9,11 @@ import { contribute } from './menus.js';
 /**
  * A gateway bot's own web apps in its chat's header menu (state/webapps.ts):
  * "Open app" for its main app, the menu button's own label for its menu
- * app. Asked of the contact (`mtproto webapp_list`) the first time the menu
- * opens on it, kept for the session; while the answer is on its way the
- * menu shows "Loading…" in their place, and the entries take it when it
- * comes, if the menu is still open. Nothing is asked before.
+ * app. Asked of the contact (`mtproto webapp_list`) once a session, when its
+ * chat opens (the composer's app button, views/webapp-button.ts) or the menu
+ * first opens on it; while the answer is on its way the menu shows
+ * "Loading…" in their place, and the entries take it when it comes, if the
+ * menu is still open.
  */
 export function webAppEntries(acc: string, chat: ChatEntry, store: Store): MenuItem[] {
     if (!WebAppsHost.offersApps(chat)) return [];
