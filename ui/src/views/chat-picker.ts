@@ -583,7 +583,7 @@ export class AimChatPicker extends LitElement {
      * The bare <show> alone would disagree with the list for the same contact.
      */
     #seen(c: ChatEntry): DotSource {
-        return { presence: c.presence, idle_since: c.idle_since, presence_stale: c.presence_stale };
+        return { presence: c.presence, idle_since: c.idle_since, presence_stale: c.presence_stale, last_message: c.last_message };
     }
 
     /** Under the name: the kind for a room, the address for a person. */

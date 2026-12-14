@@ -2444,7 +2444,7 @@ export class AimChatList extends LitElement {
      */
     #dmRow(acc: string, c: ChatEntry) {
         const name = personName(this.store, acc, c) || c.jid;
-        const dot = presenceDot(this.store, acc, c.jid, { presence: c.presence, idle_since: c.idle_since, presence_stale: !!c.presence_stale }, false);
+        const dot = presenceDot(this.store, acc, c.jid, { presence: c.presence, idle_since: c.idle_since, presence_stale: !!c.presence_stale, last_message: c.last_message }, false);
         const muted = isMuted(c);
         return html`<li class="compact dm ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''}" data-jid=${c.jid} aria-current=${this.#chatOpen(acc, c) ? 'true' : 'false'}>
             <button
@@ -3456,7 +3456,7 @@ export class AimChatList extends LitElement {
         // Every contact's dot, a gateway's too, its network's badge on the
         // picture's other corner, read as every other row with a picture
         // reads it (state/presence-dot.ts).
-        const dot = c.groupchat || self || pm ? null : presenceDot(this.store, acc, peer, { presence, idle_since: idleSince, presence_stale: stale }, engaged);
+        const dot = c.groupchat || self || pm ? null : presenceDot(this.store, acc, peer, { presence, idle_since: idleSince, presence_stale: stale, last_message: c.last_message }, engaged);
         // The media kind's glyph; never a thumbnail, which would make the
         // rows two heights.
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;

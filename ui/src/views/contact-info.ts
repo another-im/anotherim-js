@@ -19,7 +19,7 @@ import { addContactNamed } from '../state/contact-name.js';
 import { ownName } from '../state/person-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { offersCommands, peerPresence } from '../state/peer-presence.js';
-import { personLine } from '../state/idle.js';
+import { heardIdle, personLine } from '../state/idle.js';
 import { occupantShow } from '../state/presence-dot.js';
 import { bareJid } from './jid.js';
 import { autoDownloadItem } from './trust-sender.js';
@@ -1011,7 +1011,7 @@ export class AimContactInfo extends LitElement {
         const tracked = p.acc === this.acc && p.jid === this.jid.toLowerCase();
         const best = this.devices[0];
         const show = tracked ? p.show : best ? best.show || 'available' : (entry?.presence ?? 'offline');
-        const idle = tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0);
+        const idle = heardIdle(tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0), entry?.last_message);
         // The one status (libtacky's status module): the header's reading,
         // else the chat row's, else the device used last's own text.
         const status = tracked ? p.status : entry?.status || (best?.status ?? '');
