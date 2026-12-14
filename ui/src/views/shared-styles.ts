@@ -85,6 +85,10 @@ export const sharedStyles = css`
 
     /* Buttons (docs/ui-primitives.md): primary .btn, secondary .btn--quiet, .btn--danger; 36px high. */
     .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
         min-height: 36px;
         padding: 0 16px;
         border-radius: var(--radius-control);

@@ -198,7 +198,6 @@
   "Apps cannot be sent from here.": "Siit ei saa rakendusi saata.",
   "Apps cannot run in this encrypted chat.": "Selles krüpteeritud vestluses rakendused ei tööta.",
   "App…": "Rakendus…",
-  "As a whole the app is under the GPL 3.0 or later. The components below each have their own license.": "Rakendus tervikuna on GPL 3.0 või hilisema versiooni all. Igal allpool oleval komponendil on oma litsents.",
   "As the state's sign-in stated it. Your contacts see this name.": "Nii, nagu riiklik sisselogimine selle esitas. Sinu kontaktid näevad seda nime.",
   "Ask a question": "Esita küsimus",
   "Ask for presence": "Küsi kohalolekut",
@@ -475,7 +474,6 @@
   "Copy address": "Kopeeri aadress",
   "Copy all": "Kopeeri kõik",
   "Copy coordinates": "Kopeeri koordinaadid",
-  "Copy everything": "Kopeeri kõik",
   "Copy image": "Kopeeri pilt",
   "Copy link": "Kopeeri link",
   "Copy message": "Kopeeri sõnum",
@@ -846,7 +844,6 @@
   "For 1 hour": "1 tunniks",
   "For 8 hours": "8 tunniks",
   "For Megolm chats, channels and Matrix contacts.": "Megolmi vestlustele, kanalitele ja Matrixi kontaktidele.",
-  "For a bug report": "Veateate jaoks",
   "For apps with the old OMEMO. The server sees the file name, size and type, not its content.": "Vana OMEMO-ga rakenduste jaoks. Server näeb faili nime, suurust ja tüüpi, kuid mitte sisu.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "Kõigil on näha „Sõnum võeti tagasi”, tekst ei säili.",
   "For everyone, it will read “Message retracted”; the text stays in its history here.": "Kõigil on näha „Sõnum võeti tagasi”; tekst jääb siin ajalukku.",
@@ -866,6 +863,8 @@
   "Forwarded from {who}, {when}": "Edastatud: {who}, {when}",
   "Forwarded: {text}": "Edastatud: {text}",
   "Forward…": "Edasta…",
+  "Free software under the GPL 3.0 or later": "Vaba tarkvara GPL 3.0 või uuema all",
+  "Free software under the MPL 2.0": "Vaba tarkvara MPL 2.0 all",
   "Free to chat": "Valmis vestlema",
   "Freed {size}": "Vabastati {size}",
   "From now on edits, retractions and clearing a chat delete for good. This cannot be undone.": "Edaspidi kustutavad muudatused, tagasivõtmised ja vestluse tühjendamine jäädavalt. Seda ei saa tagasi võtta.",
@@ -890,6 +889,7 @@
   "Go to the pinned message": "Mine kinnitatud sõnumi juurde",
   "Grant membership": "Anna liikmesus",
   "Grant voice": "Anna sõnaõigus",
+  "Graphite": "Grafiit",
   "Great, see you then": "Suurepärane, kohtumiseni",
   "Green": "Roheline",
   "Group call": "Grupikõne",
@@ -3002,7 +3002,6 @@
   "another.im stays connected in the background.": "another.im püsib taustal ühendatud.",
   "another.im stays connected in the tray when closed.": "another.im jääb suletud aknaga salve ühendatuks.",
   "another.im will keep a constant connection, so messages arrive while it is closed.": "another.im hoiab püsivat ühendust, et sõnumid jõuaksid ka siis, kui rakendus on suletud.",
-  "anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.": "anotherim-js on vaba tarkvara MPL 2.0 all, ehitatud GPL 3.0 või hilisema versiooni all oleva libtacky peale.",
   "anyone who can read those files can read your messages and keys;": "igaüks, kes neid faile lugeda saab, näeb sinu sõnumeid ja võtmeid;",
   "audio": "heli",
   "audio and video": "heli ja video",
@@ -3110,7 +3109,6 @@
   "reconnecting…": "uuesti ühendamine…",
   "required": "kohustuslik",
   "running on {engine}": "töötab: {engine}",
-  "settings\u0004Advanced": "Täpsemad",
   "settings\u0004Advanced settings": "Täpsemad seaded",
   "settings\u0004System": "Süsteem",
   "sign-in failed": "sisselogimine ebaõnnestus",
@@ -3428,6 +3426,10 @@
   "{n} online": {
     "one": "{n} võrgus",
     "other": "{n} võrgus"
+  },
+  "{n} open source component is used in this project": {
+    "one": "Projektis kasutatakse {n} avatud lähtekoodiga komponenti",
+    "other": "Projektis kasutatakse {n} avatud lähtekoodiga komponenti"
   },
   "{n} options at most.": "Kuni {n} valikut.",
   "{n} other": {

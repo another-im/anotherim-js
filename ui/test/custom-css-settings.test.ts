@@ -56,14 +56,12 @@ describe('Advanced settings, Custom CSS', () => {
         const cards = [...root.querySelectorAll('.card')];
         const c = root.querySelector('.card.custom-css')!;
         expect(cards.at(-1)).toBe(c);
-        expect(c.classList.contains('fold')).toBe(true);
-        // The fold's head carries the title; the card has no heading and no description of its own.
+        // The last row of Experimental features since 2026-12-14: a fold head that opens the editor under it.
+        expect(c.classList.contains('experimental')).toBe(true);
         const head = c.querySelector<HTMLButtonElement>('button.fold-head[data-fold="css"]')!;
         expect(head.querySelector('.title')!.textContent!.trim()).toBe('Custom CSS');
         expect(head.getAttribute('aria-expanded')).toBe('true');
-        expect(c.querySelector('h3, .desc')).toBeNull();
-        const rows = c.querySelector('.rows')!;
-        expect(rows.firstElementChild).toBe(head);
+        expect(c.querySelector('.desc')).toBeNull();
         const note = c.querySelector('.custom-css-warning')!;
         expect(head.nextElementSibling === note || head.nextElementSibling!.contains(note)).toBe(true);
         expect(note.textContent!.trim()).toBe('Unsupported; may break after updates.');

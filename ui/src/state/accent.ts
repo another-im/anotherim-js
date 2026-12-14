@@ -38,6 +38,7 @@ export const ACCENT_PRESETS = {
     orange: '#f9b88a',
     pink: '#f5a9d0',
     purple: '#c5aef5',
+    graphite: '#b7bfca',
 } as const;
 
 export type AccentPreset = keyof typeof ACCENT_PRESETS;

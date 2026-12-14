@@ -101,13 +101,6 @@ async function go(el: Prefs, id: string) {
     await late(el);
 }
 
-/** A folded card of the page in front opened by its key (`notify`, `look`, `data`, `tools`, `e2e`, `log`, `certs`, `css`): its rows are drawn only then. */
-async function unfold(el: Prefs, key: string) {
-    const head = el.shadowRoot!.querySelector<HTMLButtonElement>(`button.fold-head[data-fold="${key}"]`)!;
-    if (head.getAttribute('aria-expanded') !== 'true') head.click();
-    await late(el);
-}
-
 /** Every folded card of the page in front opened. */
 async function unfoldAll(el: Prefs) {
     for (const head of el.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.fold-head[aria-expanded="false"]')) head.click();
@@ -509,7 +502,8 @@ describe('the preferences sheet', () => {
         // (<aim-notification-settings>, drawn into this tree), the call
         // devices, then the folded Advanced; no Delivery card. A tab with
         // no push warns that messages may not arrive, here alone.
-        expect(labels()).toEqual(['Notifications', 'Calls', 'Advanced']);
+        // No Advanced fold since 2026-12-14: its rows are the Notifications card's.
+        expect(labels()).toEqual(['Notifications', 'Calls']);
         expect(root.querySelector('.notices .row.delivery.delivery--warn')).not.toBeNull();
         expect(root.querySelector('.row.notifications')).toBeNull();
         await go(el, 'appearance');
@@ -527,9 +521,9 @@ describe('the preferences sheet', () => {
         // Advanced settings' three sections, no folds (2026-12-14); no certificates
         // card anywhere in a browser tab, whose requests the browser checks alone.
         await go(el, 'expert');
-        expect(labels()).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
-        // Custom CSS alone folded: a row that opens its editor in place.
-        expect([...root.querySelectorAll<HTMLElement>('.card.fold .fold-head')].map((h) => h.dataset.fold)).toEqual(['css']);
+        expect(labels()).toEqual(['Logs and debugging', 'Experimental features']);
+        // Custom CSS the last row of Experimental features, folded.
+        expect([...root.querySelectorAll<HTMLElement>('.card.experimental .fold-head')].map((h) => h.dataset.fold)).toEqual(['css']);
         expect(root.querySelector('.app-certificates')).toBeNull();
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -930,16 +924,15 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers "Filter notifications on the server" in Notifications and calls\' folded Advanced card, off by default, a flip registering push again', async () => {
+    it('offers "Filter notifications on the server" on Notifications and calls\' Notifications card, off by default, a flip registering push again', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'notifications' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await quiet(store);
         await late(el);
-        expect(el.shadowRoot!.querySelector('.server-mute-lists')).toBeNull();
-        await unfold(el, 'notify');
+
         // A push setting (the review of 2026-10-27), its line saying what the server learns.
-        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.fold.adv-notify .server-mute-lists')!;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.notices .server-mute-lists')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         expect(sw().closest('.row')!.textContent).toContain('Filter notifications on the server');
         expect(sw().closest('.row')!.textContent).toContain('the server learns which chats you turned off');
@@ -979,7 +972,7 @@ describe('the preferences sheet', () => {
         }
         // The two checks, in the devices' own card, each closed until Start.
         // After the notifications' card, on the same page since 2026-11-22; the folded Advanced last.
-        expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Notifications', 'Calls', 'Advanced']);
+        expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Notifications', 'Calls']);
         const tests = [...card.querySelectorAll('aim-device-test')] as Array<HTMLElement & { kind: string; updateComplete: Promise<unknown> }>;
         expect(tests.map((x) => x.kind)).toEqual(['microphone', 'camera']);
         await tests[0]!.updateComplete;
@@ -1034,7 +1027,7 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it("has no accent row on Appearance: the accent is the account's (2026-11-28)", async () => {
+    it("has the account's accent on Interface, after the theme (the owner, 2026-12-14; the account's since 2026-11-28)", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -1042,8 +1035,11 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         expect(root.querySelector('.card.appearance')).not.toBeNull();
         expect(root.querySelector('aim-theme-picker')).toBeNull();
-        expect(root.querySelector('.card.appearance [data-accent]')).toBeNull();
-        expect(root.querySelector('.card.appearance')!.textContent).not.toContain('Accent colour');
+        // The account in front's swatches, as its page has them, right after the theme.
+        const accent = root.querySelector('.card.appearance .interface-accent')!;
+        expect(accent.textContent).toContain('Accent colour');
+        expect([...accent.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple', 'graphite']);
+        expect(accent.previousElementSibling!.querySelector('[data-group="theme"]')).not.toBeNull();
         // The theme stays.
         expect(root.querySelector('.seg[data-group="theme"]')).not.toBeNull();
         await backend.stop();
@@ -1587,8 +1583,9 @@ describe('Data and storage', () => {
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced settings');
         // The version lines are the categories' foot since 2026-11-22. Every card a fold; no certificates accepted, no card for them.
         // Three sections under grey headings, Custom CSS a folded row, no tools (the owner, 2026-12-14).
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debugging', 'Experimental features', 'Custom CSS']);
-        expect([...root.querySelectorAll('.settings > .card')].filter((c) => c.matches('.fold')).map((c) => c.getAttribute('aria-label'))).toEqual(['Custom CSS']);
+        // Two sections, Custom CSS the last row of Experimental features (2026-12-14).
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Logs and debugging', 'Experimental features']);
+        expect(root.querySelector('.card.experimental .fold-head[data-fold="css"]')).not.toBeNull();
         expect(root.querySelector('.adv-tools, .tool-disco, .tool-xml')).toBeNull();
         // The log, off: its switch alone. The experimental switches that are
         // no other page's (no foreign E2EE in XMPP any more: removed upstream).

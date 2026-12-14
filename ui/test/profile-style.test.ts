@@ -246,7 +246,7 @@ describe("an account's colour", () => {
         const { backend, store, overlays } = await opened();
         const card = await colourCard(store, overlays);
         const root = card.shadowRoot!;
-        expect([...root.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple']);
+        expect([...root.querySelectorAll('.colors button')].map((b) => b.getAttribute('data-color'))).toEqual(['blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple', 'graphite']);
         expect(root.querySelector('[data-color="blue"]')!.getAttribute('aria-pressed')).toBe('true');
         root.querySelector<HTMLButtonElement>('[data-color="purple"]')!.click();
         await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '#c5aef5');

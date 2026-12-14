@@ -198,7 +198,6 @@
   "Apps cannot be sent from here.": "",
   "Apps cannot run in this encrypted chat.": "",
   "App…": "",
-  "As a whole the app is under the GPL 3.0 or later. The components below each have their own license.": "",
   "As the state's sign-in stated it. Your contacts see this name.": "",
   "Ask a question": "",
   "Ask for presence": "",
@@ -475,7 +474,6 @@
   "Copy address": "",
   "Copy all": "",
   "Copy coordinates": "",
-  "Copy everything": "",
   "Copy image": "",
   "Copy link": "",
   "Copy message": "",
@@ -846,7 +844,6 @@
   "For 1 hour": "",
   "For 8 hours": "",
   "For Megolm chats, channels and Matrix contacts.": "",
-  "For a bug report": "",
   "For apps with the old OMEMO. The server sees the file name, size and type, not its content.": "",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "",
   "For everyone, it will read “Message retracted”; the text stays in its history here.": "",
@@ -866,6 +863,8 @@
   "Forwarded from {who}, {when}": "",
   "Forwarded: {text}": "",
   "Forward…": "",
+  "Free software under the GPL 3.0 or later": "",
+  "Free software under the MPL 2.0": "",
   "Free to chat": "",
   "Freed {size}": "",
   "From now on edits, retractions and clearing a chat delete for good. This cannot be undone.": "",
@@ -890,6 +889,7 @@
   "Go to the pinned message": "",
   "Grant membership": "",
   "Grant voice": "",
+  "Graphite": "",
   "Great, see you then": "",
   "Green": "",
   "Group call": "",
@@ -3002,7 +3002,6 @@
   "another.im stays connected in the background.": "",
   "another.im stays connected in the tray when closed.": "",
   "another.im will keep a constant connection, so messages arrive while it is closed.": "",
-  "anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.": "",
   "anyone who can read those files can read your messages and keys;": "",
   "audio": "",
   "audio and video": "",
@@ -3110,7 +3109,6 @@
   "reconnecting…": "",
   "required": "",
   "running on {engine}": "",
-  "settings\u0004Advanced": "",
   "settings\u0004Advanced settings": "",
   "settings\u0004System": "",
   "sign-in failed": "",
@@ -3428,6 +3426,10 @@
   "{n} online": {
     "one": "{n} online",
     "other": "{n} online"
+  },
+  "{n} open source component is used in this project": {
+    "one": "{n} open source component is used in this project",
+    "other": "{n} open source components are used in this project"
   },
   "{n} options at most.": "",
   "{n} other": {

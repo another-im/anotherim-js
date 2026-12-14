@@ -112,12 +112,19 @@ export const settingsStyles = css`
         gap: 10px;
     }
 
+    /* What ends a row (a chevron, a value, a button), centred on its words. */
     .row .trail {
         flex: 0 0 auto;
+        align-self: center;
         display: flex;
         align-items: center;
         gap: 8px;
         max-width: 60%;
+    }
+
+    .row .trail .btn {
+        min-height: 32px;
+        padding: 0 12px;
     }
 
     .row .value {

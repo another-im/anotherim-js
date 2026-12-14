@@ -186,20 +186,23 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.crumb')).toBeNull();
         // Version: the front, the back, everything, each with its copy icon; a tap opens the details.
         const vrows = [...root.querySelectorAll('.about-build .version-row')];
-        expect(vrows.map((r) => r.querySelector('.title')!.textContent!.trim().split(' ')[0])).toEqual(['anotherim-js', 'libtacky', 'Copy']);
+        expect(vrows.map((r) => r.querySelector('.title')!.textContent!.trim().split(' ')[0])).toEqual(['anotherim-js', 'libtacky']);
         const copy = vi.spyOn((el as unknown as { store: { ui: { copy: (text: string, said: string) => Promise<unknown> } } }).store.ui, 'copy').mockResolvedValue(true as never);
         root.querySelector<HTMLButtonElement>('.copy-build')!.click();
         const all = copy.mock.calls.at(-1)![0] as string;
         expect(all).toMatch(/^anotherim-js .*\ncommit /);
         expect(all).toContain('\nlibtacky ');
         expect(all).toMatch(/\nbuilt .+$/);
-        vrows[2]!.querySelector<HTMLButtonElement>('.version-open')!.click();
+        // Each row's icon copies the whole text; a tap opens the row's own details.
+        root.querySelectorAll<HTMLButtonElement>('.version-copy')[1]!.click();
+        expect(copy.mock.calls.at(-1)![0]).toBe(all);
+        vrows[1]!.querySelector<HTMLButtonElement>('.version-open')!.click();
         await el.updateComplete;
-        expect([...root.querySelectorAll('.version-details li')].map((l) => l.textContent).join('\n')).toBe(all);
+        expect(root.querySelector('.version-details')).not.toBeNull();
         copy.mockRestore();
-        expect(root.querySelector('.licenses-own .desc')!.textContent).toContain('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later. As a whole the app is under the GPL 3.0 or later.');
-        expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('MPL-2.0');
-        expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('GPL-3.0-or-later');
+        expect(root.querySelector('.licenses-own .desc')).toBeNull();
+        expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('Free software under the MPL 2.0');
+        expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('Free software under the GPL 3.0 or later');
         // The components are a page under About: one row there.
         expect(root.querySelector('.license-group')).toBeNull();
         root.querySelector<HTMLButtonElement>('.license-components')!.click();

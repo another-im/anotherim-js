@@ -371,11 +371,11 @@ describe('the settings search', () => {
     it('finds the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
-            // The accent is the account's since 2026-11-28: its page's Appearance card, and nothing of
-            // Appearance and chats (no picker row there; the wallpaper's subtitle names no accent since 2026-11-29).
+            // The accent is the account's since 2026-11-28: its page's Appearance card, and since 2026-12-14
+            // the account in front's swatches on Appearance and chats' Interface card too.
             await search(el, 'accent');
-            expect(shown(root).pages).toEqual(['Account settings']);
-            expect(shown(root).rows).toEqual(['Appearance']);
+            expect(shown(root).pages).toEqual(['Appearance and chats', 'Account settings']);
+            expect(shown(root).rows).toEqual(['Accent colour', 'Appearance']);
             expect(root.querySelector('.account-results .account-link:not(.search-miss)')!.classList.contains('account-link--account-appearance')).toBe(true);
             await backend.stop();
             document.body.replaceChildren();

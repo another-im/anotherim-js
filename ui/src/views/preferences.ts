@@ -1,4 +1,6 @@
 import { depthOn, setDepth } from '../state/depth.js';
+import { accountAccentSwatches, swatchStyles } from './account-color-card.js';
+import { accountAppearance } from '../state/account-appearance.js';
 import { accountLabel } from '../state/account-color.js';
 import { ListPull } from './list-pull.js';
 import { searchBoxStyles } from './form-styles.js';
@@ -106,7 +108,7 @@ import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, TrustedSender } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, chevron, childRow, choiceRow, infoRow, labelRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, blockRow, card, chevron, childRow, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { licenseGroups, loadLicenses, loadLicenseText, type LicenseGroup, type Licenses } from '../state/licenses.js';
 import { icon, type IconName } from './icon.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
@@ -299,6 +301,7 @@ export class AimPreferences extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        swatchStyles,
         notificationStyles,
         // A push failure in Android's delivery section (notifications-sheet.ts), in the reader's words.
         pushErrorStyles,
@@ -1050,15 +1053,12 @@ export class AimPreferences extends LitElement {
                 icon: 'notifications',
                 keywords: `${t('Calls')} ${t('Notifications')}`,
                 cards: () => [
-                    html`<aim-notification-settings class="notification-settings" .store=${this.store} .extra=${[this.#experimentalRows(p)[3]]}></aim-notification-settings>`,
+                    // The rarer rows in the main card since 2026-12-14 (no Advanced fold here any more).
+                    html`<aim-notification-settings class="notification-settings" .store=${this.store} .extra=${[this.#experimentalRows(p)[3], html`<aim-notification-settings kind="advanced" .store=${this.store}></aim-notification-settings>`]}></aim-notification-settings>`,
                     // On Android the page holds its own delivery section (notifications-sheet.ts); System is the desktop's.
                     systemPage ? this.#seeAlso([{ label: t('Stay connected when closed'), section: 'system', row: '.stay-connected', where: tc('settings', 'System') }]) : nothing,
                     this.#callDevices(),
                     this.#seeAlso([{ label: t('Hide my IP address from contacts'), section: 'privacy', row: '.ice-relay-only', where: t('Privacy and security') }]),
-                    this.#fold('notify', tc('settings', 'Advanced'), 'tune', 'adv-notify', [
-                        labelRow(t('Notifications')),
-                        html`<aim-notification-settings kind="advanced" .store=${this.store}></aim-notification-settings>`,
-                    ]),
                 ],
             },
             {
@@ -1076,7 +1076,7 @@ export class AimPreferences extends LitElement {
                     return [
                         searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
                         // Interface and Behaviour (the owner, 2026-12-14), each a card under its grey heading.
-                        card({ title: t('Interface'), cls: 'appearance' }, [l[0], l[1], l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5], beh[2], chat[1], chat[2], chat[4], chat[5]]),
+                        card({ title: t('Interface'), cls: 'appearance' }, [l[0], l[1], this.#accentRow(), l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5], beh[2], chat[1], chat[2], chat[4], chat[5]]),
                         card({ title: t('Behaviour'), mark: onDevice(), cls: 'behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), beh[3], beh[6], beh[4], this.#preserveHistory(), beh[0], chat[7]]),
                     ];
                 },
@@ -1126,9 +1126,8 @@ export class AimPreferences extends LitElement {
                     const exp = this.#experimentalRows(p);
                     return [
                         this.#section(t('Logs and debugging'), 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
-                        this.#section(t('Experimental features'), 'experimental', [exp[0], exp[1]]),
-                        // Folded, a row that opens the editor in place (the owner, 2026-12-14).
-                        this.#fold('css', t('Custom CSS'), 'code', 'custom-css', this.#customCssRows(), onDevice(), t('Your own styles for the interface')),
+                        // Custom CSS last, a row that opens its editor in place (the owner, 2026-12-14).
+                        this.#section(t('Experimental features'), 'experimental custom-css', [exp[0], exp[1], ...this.#foldRows('css', t('Custom CSS'), 'code', this.#customCssRows(), t('Your own styles for the interface'))]),
                     ];
                 },
             },
@@ -1291,11 +1290,16 @@ export class AimPreferences extends LitElement {
         }
         return [
             // Version (the owner, 2026-12-14): the front, the back, everything; a tap opens the details, the icon copies.
-            card({ title: t('Version'), cls: 'about-build' }, [...this.#versionRow('app'), ...this.#versionRow('tacky'), ...this.#versionRow('all')]),
-            card({ title: t('Licenses'), cls: 'licenses-own', desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.')} ${t('As a whole the app is under the GPL 3.0 or later. The components below each have their own license.')}` }, [
-                actionRow({ title: 'anotherim-js', subtitle: 'MPL-2.0', cls: 'license-app', onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
-                actionRow({ title: 'libtacky', subtitle: 'GPL-3.0-or-later', cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
-                actionRow({ title: t('Open source components'), cls: 'license-components', onClick: () => void this.#enter('components') }),
+            card({ title: t('Version'), cls: 'about-build' }, [...this.#versionRow('app'), ...this.#versionRow('tacky')]),
+            card({ title: t('Licenses'), cls: 'licenses-own' }, [
+                actionRow({ title: 'anotherim-js', subtitle: t('Free software under the MPL 2.0'), cls: 'license-app', onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
+                actionRow({ title: 'libtacky', subtitle: t('Free software under the GPL 3.0 or later'), cls: 'license-libtacky', onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
+                actionRow({
+                    title: t('Open source components'),
+                    subtitle: list && list !== 'error' ? tn('{n} open source component is used in this project', '{n} open source components are used in this project', componentCount(list.components)) : undefined,
+                    cls: 'license-components',
+                    onClick: () => void this.#enter('components'),
+                }),
             ]),
         ];
     }
@@ -1348,9 +1352,8 @@ export class AimPreferences extends LitElement {
      * the line with them.
      */
     /** About's row for the app or libtacky: what it is and what it runs on; open, its details; its icon copies it. */
-    #versionRow(which: 'app' | 'tacky' | 'all'): unknown[] {
+    #versionRow(which: 'app' | 'tacky'): unknown[] {
         const foot = this.#build();
-        if (which === 'all') return this.#detailRow('all', t('Copy everything'), t('For a bug report'), this.#aboutText().split('\n'), this.#aboutText());
         const details = which === 'app' ? foot.appDetails : foot.tackyDetails;
         const commit = (details[0] ?? '').replace(/^commit /, '');
         const rest = details.slice(1);
@@ -1370,7 +1373,8 @@ export class AimPreferences extends LitElement {
                     t('with media engine (tacky-media {version}) using {backend}', { version: foot.tackyVersion, backend: media })
                   : '';
         const more = which === 'app' ? [...rest, `built ${__BUILD_DATE__}`] : rest;
-        return this.#detailRow(which, title, subtitle, more, versionFootCopy(foot, which));
+        // The icon copies everything, the bug report's whole text (the owner, 2026-12-14).
+        return this.#detailRow(which, title, subtitle, more, this.#aboutText());
     }
 
     /** One version row: a tap opens its lines in place, its icon copies `copy`. */
@@ -1383,7 +1387,7 @@ export class AimPreferences extends LitElement {
                     <span class="title"><strong>${title}</strong></span>
                     ${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}
                 </button>
-                <button type="button" class="tool version-copy ${which === 'all' ? 'copy-build' : ''}" title=${t('Copy')} @click=${() => void this.store.ui.copy(copy, t('Copied'))}>
+                <button type="button" class="tool version-copy copy-build" title=${t('Copy')} @click=${() => void this.store.ui.copy(copy, t('Copied'))}>
                     ${icon('contentCopy', 18)}<span class="sr-only">${t('Copy')}</span>
                 </button>
             </div>`,
@@ -2408,6 +2412,16 @@ export class AimPreferences extends LitElement {
      * neither fetched nor shown, initials instead; libtacky stops asking the
      * server for them. Our own stay as they are.
      */
+    /** The accent of the account in front, as its page has it (account-color-card.ts): back on Interface (the owner, 2026-12-14). */
+    #accentRow() {
+        const acc = this.store.state.activeAccount;
+        if (!acc) return nothing;
+        return blockRow(
+            html`<span class="title">${t('Accent colour')}</span>${accountAccentSwatches(this.store, acc, (hex) => void accountAppearance(this.store).setAccent(acc, hex))}`,
+            'interface-accent',
+        );
+    }
+
     /** Visual effects (state/depth.ts): the shadows, highlights and animations, on as the design draws them. */
     #depthRow() {
         return toggleRow({
@@ -2662,17 +2676,17 @@ export class AimPreferences extends LitElement {
     }
 
     /** A card that folds: its heading is the row that opens it. Open while a search runs, so its rows are found. */
-    #fold(key: string, title: string, glyph: IconName, cls: string, rows: unknown[], mark: string = onDevice(), subtitle = '') {
-        if (!rows.flat().some((r) => r !== nothing)) return nothing;
+    /** A fold's head row and, open, its rows: for a fold of its own card or one among a card's rows. */
+    #foldRows(key: string, title: string, glyph: IconName, rows: unknown[], subtitle = '', mark = '') {
         const open = this.folds.has(key) || !!this.query.trim();
-        return card({ title, cls: `fold ${cls}`, bare: true }, [
+        return [
             html`<button type="button" class="row action fold-head" data-fold=${key} aria-expanded=${open ? 'true' : 'false'} @click=${() => this.#flip(key)}>
                 <span class="glyph">${icon(glyph, 20)}</span>
                 <span class="text"><span class="title">${title}</span>${subtitle ? html`<span class="sub">${subtitle}</span>` : nothing}</span>
                 <span class="trail">${mark ? html`<span class="where">${mark}</span>` : nothing}${chevron(open)}</span>
             </button>`,
             ...(open ? rows : []),
-        ]);
+        ];
     }
 
     /** A card of this device's settings under its grey heading; none while it has no rows. */
@@ -3595,4 +3609,9 @@ export function componentNames(components: readonly { name: string; version?: st
         by.set(c.name, v);
     }
     return [...by].flatMap(([name, vs]) => (vs.size > 1 ? [...vs].map((v) => `${name}@${v}`) : [name]));
+}
+
+/** How many distinct components the licences list names (componentNames per name, across all of them). */
+export function componentCount(components: readonly { name: string }[]): number {
+    return new Set(components.map((c) => c.name)).size;
 }
