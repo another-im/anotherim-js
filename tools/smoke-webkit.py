@@ -7003,24 +7003,17 @@ def account_screens(theme):
             # pencil under them, ▾ at the end; everything in 720px, no scroll.
             ('as wide as the list column (300-340px), the head one compact row: picture, the name with ▾ over the status', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const lw = {LIST}.host.getBoundingClientRect().width; const h = {DRAWER}.querySelector('.head'); const f = h.querySelector('.face').getBoundingClientRect(); const nm = h.querySelector('.names').getBoundingClientRect(); const st = h.querySelector('.names strong').getBoundingClientRect(); const ln = h.querySelector('.names .line').getBoundingClientRect(); return n.width >= 300 && n.width <= Math.max(340, lw + 1) && f.right <= nm.left + 1 && ln.top >= st.bottom - 1 && !!h.querySelector('.names .chev svg'); }})()"),
             ('everything fits a 720px window: no scroll, Settings and the foot in view', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const s = [...n.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Settings').getBoundingClientRect(); const f = n.querySelector('footer').getBoundingClientRect(); return n.scrollHeight <= n.clientHeight + 1 && s.bottom <= innerHeight && f.bottom <= innerHeight + 1; }})()"),
-            # 40, not 46, since the side menu took three more entries (the owner, 2026-12-14) and still fits 720 px.
-            ('rows 40px on a desk (a phone keeps 46), the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 40) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
+            # The row primitive's compact rows, 40px on a desk and a phone alike (the owner, 2026-12-14).
+            ('compact rows of 40px, the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return b.classList.contains('compact') && Math.abs(r.height - 40) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
             ('the foot: another.im and libtacky with their versions, a press opening Settings', f"(() => {{ const f = {DRAWER}.querySelector('footer'); const b = f.querySelector('button.about'); return !!b && b.getAttribute('title') === 'About' && b.textContent.includes('another.im') && b.textContent.includes('libtacky'); }})()"),
             # 0.8's account menus in one list again.
             # Account ›: Disconnect, Log out and Add an account under it; Settings stays last.
-            ('Set status… first, My profile to Service discovery, a line, XML console and Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
+            ('Set status… first, My profile to Service discovery, a line, XML console and Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
             # No key hints anywhere in the UI (the owner, 2026-12-12): no Ctrl+L beside Lock the app.
             ('no entry shows a key hint', f"![...{DRAWER}.querySelectorAll('.items li')].some((l) => /Ctrl\\+|⌘/.test(l.textContent))"),
-            # Night mode, Telegram's: a moon and a switch on the right, for
-            # this window alone, kept on this device; the drawer stays.
-            ('Night mode last: the moon, a switch at the row\'s end, on as the theme is Night', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row.night'); const sw = b.querySelector('.switch').getBoundingClientRect(); const r = b.getBoundingClientRect(); return !!b.querySelector('svg[data-icon=moon]') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === String(document.documentElement.dataset.theme === 'night') && r.right - sw.right < 24 && sw.width === 36; }})()"),
-            f"window.__was = document.documentElement.dataset.theme; {DRAWER}.querySelector('.items button.row.night').click()",
-            "",
-            ('a tap turns this window to the other theme, kept for this window on this device; the drawer stays open', f"(() => {{ const now = document.documentElement.dataset.theme; const kept = JSON.parse(localStorage.getItem('anotherim.theme.windows') || '{{}}'); return now !== window.__was && kept.main === now && !!{OVERLAYS}.querySelector('aim-drawer') && {DRAWER}.querySelector('.items button.row.night').getAttribute('aria-checked') === String(now === 'night'); }})()"),
-            f"{DRAWER}.querySelector('.items button.row.night').click()",
-            "",
-            ('a second tap gives the Settings theme back and forgets the override', f"document.documentElement.dataset.theme === window.__was && localStorage.getItem('anotherim.theme.windows') === null"),
+            # No Night mode in the drawer (the owner, 2026-12-14): the theme is Settings' alone.
+            ('no Night mode row, no moon', f"!{DRAWER}.querySelector('.items .row.night, .items svg[data-icon=moon]') && ![...{DRAWER}.querySelectorAll('.items li')].some((l) => l.textContent.trim() === 'Night mode')"),
         ], '', None, theme),
         # An account's own things are its row's ⋯ among the drawer's accounts
         # (▾ on the name opens them): Disconnect, Edit account, Add an account….
@@ -7054,7 +7047,7 @@ def account_screens(theme):
         ], '', None, theme),
         (f'drawer phone {theme}', 360, 760, [
             OPEN_DRAWER,
-            ('the drawer 85% of the phone, the scrim beside it, rows a finger\'s 46px', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const r = {DRAWER}.querySelector('.items button.row').getBoundingClientRect(); return n.left === 0 && Math.abs(n.width - Math.min(360, innerWidth * 0.85)) < 1.5 && r.height >= 42; }})()"),
+            ('the drawer 85% of the phone, the scrim beside it, rows the compact 40px', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const r = {DRAWER}.querySelector('.items button.row').getBoundingClientRect(); return n.left === 0 && Math.abs(n.width - Math.min(360, innerWidth * 0.85)) < 1.5 && Math.abs(r.height - 40) < 1; }})()"),
             f"{DRAWER}.querySelector('nav').scrollTop = 1e6",
             "",
             ('the longer list scrolls inside the drawer down to its last entry', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const last = [...n.querySelectorAll('.items button.row')].at(-1).getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && last.bottom <= n.getBoundingClientRect().bottom + 1; }})()"),
@@ -7073,7 +7066,7 @@ def account_screens(theme):
             ('one account: no ☰, its picture with the dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0 && t.querySelector('.me').getAttribute('aria-haspopup') === 'dialog'; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('a click on the title: the drawer, no menu; its head ann, Set status… to Settings', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
+            ('a click on the title: the drawer, no menu; its head ann, Set status… to Settings', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings'; }})()"),
             ('the drawer from the window\'s left edge, inside it', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); return n.left === 0 && n.right <= innerWidth; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header two accounts {_w} {theme}', _w, 720, [
@@ -9844,6 +9837,15 @@ SCREENS += [
         ('the accounts under the head: ann ticked, bob with his picture, dot and status, then Add an account', f"(() => {{ const a = [...{DRAWER}.querySelectorAll('.accounts .acc')]; return a.length === 2 && !!a[0].querySelector('.check') && !a[1].querySelector('.check') && !!a[1].querySelector('.face .dot') && a[1].querySelector('.line').textContent.trim().length > 0 && !!{DRAWER}.querySelector('.accounts .add-account'); }})()"),
         ('the drawer stays on screen', f"(() => {{ const r = {DRAWER}.querySelector('nav').getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }})()"),
     ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
+    # A Pixel's screen (the owner, 2026-12-14: the side menu did not fit a
+    # Google Pixel): 412 wide, 915 and 732 high. Every entry and the foot in
+    # view without scrolling the drawer.
+    *[(f'drawer pixel {h} {_t}', 412, h, [
+        OPEN_DRAWER,
+        "",
+        ('compact 40px rows, no Night mode', f"(() => {{ const rows = [...{DRAWER}.querySelectorAll('.items button.row')]; return rows.length > 10 && rows.every((b) => Math.abs(b.getBoundingClientRect().height - 40) < 1) && !{DRAWER}.querySelector('.row.night'); }})()"),
+        ('the whole drawer fits: Settings and the foot in view, nothing to scroll', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const sc = [n, ...n.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)); const set = [...n.querySelectorAll('.items button.row')].at(-1).getBoundingClientRect(); const foot = n.querySelector('footer').getBoundingClientRect(); return sc.length === 0 && set.bottom <= innerHeight && foot.bottom <= innerHeight + 1; }})()"),
+    ], '', None, _t) for h in (915, 732) for _t in ('night', 'day')],
     # The drawer by keys and by a finger: the arrows
     # walk its buttons, Esc closes it; the status's pencil opens Set status;
     # a swipe toward the edge closes it on a phone.
@@ -9855,7 +9857,7 @@ SCREENS += [
         key_js(f"{DRAWER}.querySelector('nav')", 'End'),
         ('End: the last, About in the foot', f"{DEEP_ACTIVE}.matches('footer .about')"),
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowUp'),
-        ('ArrowUp: the entry above, Night mode', f"{DEEP_ACTIVE}.textContent.trim() === 'Night mode'"),
+        ('ArrowUp: the entry above, Settings', f"{DEEP_ACTIVE}.textContent.trim() === 'Settings'"),
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
         ('ArrowDown wraps to the top', f"{DEEP_ACTIVE}.matches('button.face')"),

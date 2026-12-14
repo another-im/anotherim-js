@@ -18,8 +18,7 @@
  */
 import { androidShell } from './android-shell.js';
 import { signal } from './observable.js';
-import { localGet, localJson, localSet, localSetJson } from './local.js';
-import { pageWindow } from './windows.js';
+import { localGet, localSet } from './local.js';
 
 /** The two themes, the default first. */
 export const THEMES = ['night', 'day'] as const;
@@ -128,86 +127,8 @@ export function pickedTheme(): Theme {
     return p === SYSTEM || p === null ? systemTheme() : p;
 }
 
-/**
- * This window's Night mode, the drawer's switch (views/drawer.ts),
- * Telegram's: a quick override over everything else -- the Settings pick
- * and a workspace's own -- for this window alone. Kept in this device's
- * storage (`anotherim.theme.windows`, window id → theme), never a synced
- * setting, so each of the desktop app's windows (the main one, an undocked
- * record's, a New window's) remembers its own and no other device sees it.
- * A switch put back where the window would be without it clears the
- * override, and a pick in Settings clears this window's override too, so
- * the window follows Settings again.
- */
-const WINDOWS_KEY = 'anotherim.theme.windows';
-
-let windowId: string | null = null;
-
-/** This window's id for its override: `main`, `view:<record>` for an undocked window, `window:<n>` for a New window. */
-export function themeWindowId(): string {
-    if (windowId === null) {
-        const w = pageWindow(new URLSearchParams(typeof location === 'undefined' ? '' : location.search));
-        windowId = w.number === 0 ? 'main' : w.view ? `view:${w.view}` : `window:${w.number}`;
-    }
-    return windowId;
-}
-
-/** Tests: be window `id` from now on (its override read again). */
-export function useThemeWindow(id: string): void {
-    windowId = id;
-    ownTheme = undefined;
-}
-
-/** This window's override as last read or written; undefined until read. */
-let ownTheme: Theme | null | undefined;
-
-function windowOverrides(): Record<string, Theme> {
-    const v = localJson(WINDOWS_KEY);
-    const out: Record<string, Theme> = {};
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-        for (const [k, t] of Object.entries(v as Record<string, unknown>)) {
-            const named = themeNamed(typeof t === 'string' ? t : null);
-            if (named) out[k] = named;
-        }
-    }
-    return out;
-}
-
-/** This window's own theme, the drawer's switch; null while it follows Settings (or the workspace in front). */
-export function windowTheme(): Theme | null {
-    if (ownTheme === undefined) ownTheme = windowOverrides()[themeWindowId()] ?? null;
-    return ownTheme;
-}
-
-function keepWindowTheme(v: Theme | null): void {
-    const all = windowOverrides();
-    const id = themeWindowId();
-    if (v) all[id] = v;
-    else delete all[id];
-    localSetJson(WINDOWS_KEY, all);
-    ownTheme = v;
-}
-
-/** The theme this window would have without its own: the workspace in front's, else the pick. */
-function baseTheme(): Theme {
-    if (override === 'system') return systemTheme();
-    if (override) return override;
-    const p = pick();
-    if (p === SYSTEM || p === null) return systemTheme();
-    return p;
-}
-
-/** The drawer's switch: Night for this window, or Day; the one it would have anyway clears the override. */
-export function setNightMode(on: boolean): void {
-    const want: Theme = on ? 'night' : 'day';
-    keepWindowTheme(want === baseTheme() ? null : want);
-    applyTheme();
-}
-
 /** The theme in force. */
 export function currentTheme(): Theme {
-    const own = windowTheme();
-    if (own) return own;
     if (override === 'system') return systemTheme();
     if (override) return override;
     const p = pick();
@@ -230,13 +151,11 @@ export function applyTheme(): void {
 export const THEME_KEY = KEY;
 export function reloadTheme(): void {
     loaded = false;
-    ownTheme = undefined;
     applyTheme();
 }
 
 /** Picking one by hand is what turns following the system off. */
 export function chooseTheme(p: Theme): void {
-    keepWindowTheme(null);
     chosen = p;
     loaded = true;
     store(p);
@@ -245,7 +164,6 @@ export function chooseTheme(p: Theme): void {
 
 /** Follow the system's light or dark choice from now on. */
 export function followSystem(): void {
-    keepWindowTheme(null);
     chosen = SYSTEM;
     loaded = true;
     store(SYSTEM);
@@ -254,7 +172,6 @@ export function followSystem(): void {
 
 /** Forget any pick: the system followed, as at first. */
 export function forgetTheme(): void {
-    keepWindowTheme(null);
     chosen = null;
     loaded = true;
     store(null);

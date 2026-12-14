@@ -9,7 +9,8 @@ import { icon } from './icon.js';
  *
  *   .sec            a section's heading, dim, 12px, 16px in (`sec()`)
  *   .hr             the hairline between sections
- *   .row            a row: 46px at least, 16px in, 14px from icon to words
+ *   .row            a row: 48px at least, 16px in, 14px from icon to words;
+ *                   .row.compact 40px (the drawer)
  *                   (.ic, .tx > .t1 + .t2, .chev); `.on` picked
  *   .list           rows inset 6px with rounded hovers (a picker's)
  *   .check          the round mark at a picked row's end (`check()`)
@@ -146,6 +147,12 @@ export const ui = css`
         border-radius: 0;
         color: inherit;
         text-align: start;
+    }
+
+    /* Compact: a list of many short entries that must fit one screen (the drawer). Settings rows stay full height. */
+    .row.compact {
+        min-height: var(--row-height-compact);
+        padding-block: 0;
     }
 
     button.row:not(:disabled),

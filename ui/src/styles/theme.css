@@ -421,6 +421,8 @@ html[data-theme="day"] {
        16px in from the edge (a heading's and a foot's too), 14px from the
        icon to the words, 8px above and below a row of two lines (docs/ui-primitives.md). */
     --row-height: 48px;
+    /* The row primitive's compact variant (.row.compact): the side menu's entries, which must all fit a phone. */
+    --row-height-compact: 40px;
     --row-inset: 16px;
     --row-gap: 14px;
     --row-pad-block: 8px;

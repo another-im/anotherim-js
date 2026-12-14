@@ -97,6 +97,7 @@ someone.
 | `.hr` | the hairline between sections, 16 px in from both sides |
 | `.flat > .card` | settings-rows' cards drawn as flat sections (a person's, a room's page) |
 | `.row` | a row: 48 px at least, 16 px in, 14 px from glyph to words; `.ic` glyph, `.tx` > `.t1` + `.t2`, `.chev`; `.on` or `aria-pressed` picked |
+| `.row.compact` | the compact variant: 40 px (`--row-height-compact`), no block padding; the side menu's entries, which all fit a phone. Settings rows stay full height |
 | `.list` | the kit's inset rows: 56 px, 8 px in with 10 px padding, a 6 px corner, 2 px apart (a picker); `.one` hides the marks until picked |
 | `check` | the 20 px mark at a picked row's end, a 5 px corner |
 | `.field` | a caption (`.lb`) over a value, tools at the end |
