@@ -1,3 +1,4 @@
+import type { Message } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { t, tn } from '../i18n/index.js';
 import { showText } from './peer-presence.js';
@@ -15,8 +16,8 @@ import { statusText } from './one-status.js';
  * the chat list row as `idle_since`. Where it is there and sane it decides
  * the colour over the show: online while the contact did something in the
  * last `ACTIVE_MS`, is typing or is in the chat (XEP-0085), away (yellow)
- * from then until `AWAY_MS`, extended away (red) after; do not disturb and
- * offline stay what they are. The words are the contact's status text
+ * from then until `AWAY_MS`, offline-looking (`LAPSED`) after; extended
+ * away, do not disturb and offline stay what they are. The words are the contact's status text
  * first, and only without one the idle time: "Online", "Last seen 3 hours
  * ago" under a day, "Last seen 3 Oct, 14:20" after.
  *
@@ -45,7 +46,8 @@ function idleFor(idleSinceUs: number | undefined, now: number): number | null {
  * The show to colour a contact by: online while `engaged` -- typing, or focused on the chat (XEP-0085
  * `active`; state/typing.ts) -- or while the last interaction (XEP-0319)
  * is under `ACTIVE_MS` old, whatever show the presence says; away from
- * then until `AWAY_MS`, extended away (red) after. Do not disturb and
+ * then until `AWAY_MS`, `LAPSED` after (an away presence stays away).
+ * Extended away only by the presence's own word. Do not disturb and
  * offline stay what they are, and without an idle time the presence's show
  * stands, unless engaged.
  */
@@ -59,7 +61,34 @@ export function seenShow(show: string | undefined, idleSinceUs: number | undefin
     // the presence says itself stands.
     if (idle === null) return s === 'available' || s === 'chat' ? 'recent' : s;
     if (idle < ACTIVE_MS) return s === 'chat' ? s : 'available';
-    return idle < AWAY_MS ? 'away' : 'xa';
+    // Extended away is only a presence that says so. An online or away one
+    // untouched for a day or more is a session the server still holds for a
+    // device that is asleep -- a phone reachable by push, a desktop left
+    // running -- or one it never closed: not there, and no more extended
+    // away than offline is. "lapsed" reads as offline, no dot, "Last seen
+    // <date>" (the owner, 2026-12-14: "don't confuse xa with 'offline but
+    // here and receiving push'").
+    if (s === 'xa') return s;
+    if (idle < AWAY_MS) return 'away';
+    return s === 'away' ? s : LAPSED;
+}
+
+/** seenShow's online presence idle for `AWAY_MS` or more: drawn as offline, with its last seen. */
+export const LAPSED = 'lapsed';
+
+/**
+ * A contact's idle time (XEP-0319, µs) brought forward to their last
+ * message in the chat when that is newer: a message is an interaction, and
+ * the device that sent it (a phone that wakes for a push and sends no
+ * presence of its own) may not be the one whose presence we hold. Only
+ * over an idle time: with none the presence stands as it is (seenShow's
+ * "recent"), and offline stays offline.
+ */
+export function heardIdle(idleSinceUs: number | undefined, last: Pick<Message, 'timestamp' | 'is_outgoing'> | undefined | null): number {
+    const idle = Number(idleSinceUs ?? 0) || 0;
+    if (idle <= 0 || !last || last.is_outgoing) return idle;
+    const at = Number(last.timestamp) || 0;
+    return at > idle ? at : idle;
 }
 
 /**
@@ -111,8 +140,8 @@ export function personLine(
     if (words) return { kind: 'status', text: statusText(words), tone, dot: true };
     const idle = idleFor(idleSinceUs, now);
     if (seen === 'recent') return { kind: 'seen', text: t('Last seen recently'), tone, dot: false };
-    if (idle !== null && (seen === 'away' || seen === 'xa')) {
-        return { kind: 'seen', text: seen === 'xa' ? t('Last seen {date}', { date: sinceDate(now - idle) }) : seenAgo(idle), tone, dot: false };
+    if (idle !== null && (seen === 'away' || seen === 'xa' || seen === LAPSED)) {
+        return { kind: 'seen', text: idle >= AWAY_MS ? t('Last seen {date}', { date: sinceDate(now - idle) }) : seenAgo(idle), tone, dot: false };
     }
     return { kind: 'state', text: stateWord(seen), tone, dot: false };
 }

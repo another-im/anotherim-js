@@ -1,7 +1,8 @@
 import { chatAcc } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { dotTone, presenceTone, type PresenceTone } from './chat-actions.js';
-import { seenShow } from './idle.js';
+import { LAPSED, heardIdle, seenShow } from './idle.js';
+import type { Message } from '../protocol/model.js';
 import { gatewayShow } from './last-activity.js';
 import { STATUS_DOTS, showStatusDots } from './preferences.js';
 import { typing } from './typing.js';
@@ -14,6 +15,8 @@ export interface DotSource {
     idle_since?: number;
     /** The last known presence, the session not sure of it yet (state/last-presence.ts). */
     presence_stale?: boolean;
+    /** Their chat's last message: one of theirs newer than the idle time brings it forward (idle.ts heardIdle). */
+    last_message?: Pick<Message, 'timestamp' | 'is_outgoing'> | null;
 }
 
 /** A dot to draw: the show it says, its tone, and the presence it was read from. */
@@ -48,7 +51,8 @@ export function presenceDot(
 ): PresenceDot | null {
     if (!showStatusDots(store)) return null;
     const presence = src.presence ?? '';
-    const show = (store && !engaged ? gatewayShow(store, acc, jid, presence, src.idle_since ?? 0) : undefined) ?? seenShow(presence, src.idle_since, now, engaged);
+    const idle = heardIdle(src.idle_since, src.last_message);
+    const show = (store && !engaged ? gatewayShow(store, acc, jid, presence, idle) : undefined) ?? seenShow(presence, idle, now, engaged);
     // Online is one green wherever it comes from (a Telegram contact's and
     // an XMPP contact's with no idle time alike): dotTone.
     const tone = dotTone(presenceTone(show));
@@ -69,7 +73,10 @@ export function presenceDot(
  */
 export function occupantDotSource(store: Store | null | undefined, acc: string, real: string, roomShow: string | undefined): DotSource {
     const row = contactPresence(store, acc, real);
-    return row ? { presence: row.presence, idle_since: row.idle_since, presence_stale: row.presence_stale } : { presence: roomShow || 'available' };
+    // In the room they are there, whatever their own row's held presence
+    // says (a lapsed one, idle.ts): the room's word then.
+    if (!row || rowShow(row) === LAPSED) return { presence: roomShow || 'available' };
+    return { presence: row.presence, idle_since: row.idle_since, presence_stale: row.presence_stale, last_message: row.last_message };
 }
 
 /** The 1:1 row of `real` (bare) on `acc` where it holds a presence; never one's own. */
@@ -86,9 +93,14 @@ function contactPresence(store: Store | null | undefined, acc: string, real: str
  */
 export function occupantShow(store: Store | null | undefined, acc: string, real: string, roomShow: string | undefined, now = Date.now()): string {
     const row = contactPresence(store, acc, real);
-    if (!row) return roomShow ?? '';
-    const show = seenShow(row.presence, row.idle_since, now);
+    const show = row ? rowShow(row, now) : LAPSED;
+    if (show === LAPSED) return roomShow ?? '';
     return show === 'recent' ? 'available' : show;
+}
+
+/** A chat row's presence read through its idle time and last message (seenShow). */
+function rowShow(row: { presence?: string; idle_since?: number; last_message?: Pick<Message, 'timestamp' | 'is_outgoing'> }, now = Date.now()): string {
+    return seenShow(row.presence, heardIdle(row.idle_since, row.last_message), now);
 }
 
 /**

@@ -584,7 +584,8 @@ mockHandler('mock.readers', (args, ctx) => {
 /*
  * Not a tacky call: a contact's presence moving, as tacky's `presence
  * <Changed>` carries it (the best resource's show and status), for the
- * smoke's checks of how a gateway contact's last seen is worded.
+ * smoke's checks of how a gateway contact's last seen is worded, and with
+ * `idle_since` (µs, XEP-0319) of how a held presence idle for days is drawn.
  *
  *     anotherim.backend.notify('mock', 'presence', { jid: '100200300@telegram.another.im', show: 'away', status: 'Last seen recently' })
  */
@@ -594,6 +595,7 @@ mockHandler('mock.presence', (args, ctx) => {
         jid: String(args.jid ?? ''),
         show: String(args.show ?? ''),
         status: String(args.status ?? ''),
+        ...(args.idle_since !== undefined ? { idle_since: Number(args.idle_since) || 0 } : {}),
     });
     return null;
 });

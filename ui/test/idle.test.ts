@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACTIVE_MS, AWAY_MS, IdleReport, SEND_IDLE, seenShow, seenText } from '../src/state/idle.js';
+import { ACTIVE_MS, AWAY_MS, IdleReport, LAPSED, SEND_IDLE, heardIdle, seenShow, seenText } from '../src/state/idle.js';
+import { presenceTone } from '../src/state/chat-actions.js';
 import type { Store } from '../src/state/store.js';
 
 /*
  * XEP-0319 (the user, 2026-10-05): a contact is Online only while their
  * presence says so and they did something in the last five minutes, away
- * from then for a day, extended away after; the words are their status
+ * from then for a day, drawn offline after (extended away only by its own
+ * word, the owner 2026-12-14); the words are their status
  * text first, else "Online", "Last seen …", "Last seen N hours ago".
  */
 const NOW = Date.UTC(2026, 9, 5, 12, 0, 0);
@@ -24,12 +26,32 @@ describe('the colour a contact is drawn in', () => {
         expect(seenShow('away', undefined, NOW)).toBe('away');
     });
 
-    it('is online under five minutes of idle time, whatever the presence says, then away, then extended away after a day', () => {
+    it('is online under five minutes of idle time, whatever the presence says, then away, then lapsed (drawn offline) after a day', () => {
         expect(seenShow('available', ago(ACTIVE_MS - 1000), NOW)).toBe('available');
         expect(seenShow('away', ago(1000), NOW)).toBe('available');
         expect(seenShow('available', ago(ACTIVE_MS), NOW)).toBe('away');
         expect(seenShow('chat', ago(AWAY_MS - 1000), NOW)).toBe('away');
-        expect(seenShow('available', ago(AWAY_MS), NOW)).toBe('xa');
+        expect(seenShow('available', ago(AWAY_MS), NOW)).toBe(LAPSED);
+        expect(seenShow('chat', ago(AWAY_MS * 6), NOW)).toBe(LAPSED);
+        expect(presenceTone(seenShow('available', ago(AWAY_MS), NOW))).toBe('');
+    });
+
+    // The owner, 2026-12-14: "don't confuse xa with 'offline but here and
+    // receiving push'". Extended away is only a presence that says so.
+    it('is extended away only by the presence, never by idle time; an away stays away', () => {
+        expect(seenShow('xa', ago(30 * 60_000), NOW)).toBe('xa');
+        expect(seenShow('xa', ago(AWAY_MS * 3), NOW)).toBe('xa');
+        expect(seenShow('xa', 0, NOW)).toBe('xa');
+        expect(seenShow('away', ago(AWAY_MS * 3), NOW)).toBe('away');
+    });
+
+    it('brings the idle time forward to a newer message of theirs (heardIdle), never to ours, never over none', () => {
+        const old = ago(6 * AWAY_MS);
+        expect(heardIdle(old, { timestamp: ago(60_000), is_outgoing: false })).toBe(ago(60_000));
+        expect(heardIdle(old, { timestamp: ago(60_000), is_outgoing: true })).toBe(old);
+        expect(heardIdle(old, { timestamp: old - 1, is_outgoing: false })).toBe(old);
+        expect(heardIdle(old, undefined)).toBe(old);
+        expect(heardIdle(0, { timestamp: ago(60_000), is_outgoing: false })).toBe(0);
     });
 
     it('is online while the contact types or is in the chat, idle time or none', () => {

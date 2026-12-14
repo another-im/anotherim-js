@@ -5452,6 +5452,21 @@ SCREENS = [
         "",
         ("an away with no words is Telegram's recently, not Away, amber", f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); return p.textContent.trim() !== 'Away' && p.classList.contains('presence--busy'); }})()"),
     ]),
+    # The owner, 2026-12-14, of owl: "don't confuse xa with 'offline but
+    # here and receiving push'". An online presence the server still holds,
+    # idle for six days (a phone asleep, reachable by push), is no orange
+    # dot and no orange words; extended away is only a presence that says so.
+    ('presence lapsed not xa', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        "",
+        "anotherim.backend.notify('mock', 'presence', { jid: 'mira@example.org', show: 'available', status: '', idle_since: (Date.now() - 6 * 86400000) * 1000 })",
+        "",
+        ('idle six days: the header is not extended away, the list row no orange dot', f"(() => {{ const p = {CHAT}.querySelector('header .subject.presence'); const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'mira@example.org'); return !!p && !!f && !p.classList.contains('presence--xa') && !f.querySelector('.dot--xa'); }})()"),
+        "anotherim.backend.notify('mock', 'presence', { jid: 'mira@example.org', show: 'xa', status: '' })",
+        "",
+        ('a presence that says extended away: the orange words', f"{CHAT}.querySelector('header .subject.presence').classList.contains('presence--xa')"),
+        ('a presence that says extended away: the orange dot in the list', f"!![...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'mira@example.org')?.querySelector('.dot--xa')"),
+    ]),
     ('telegram last seen phone', 360, 720, [
         "anotherim.store.openChat('100200300@telegram.another.im')",
         "",

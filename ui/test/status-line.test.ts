@@ -61,7 +61,8 @@ describe('the line\'s words take their dot\'s colour, as the status sheet has it
         expect(colourOf(AimChatList.styles, '.presence.presence--free')).toBe('var(--presence-chat)');
         expect(colourOf(ContactInfoClass.styles, '.line.tone-free')).toBe('var(--presence-chat)');
         expect(colourOf(ContactInfoClass.styles, '.line.tone-xa')).toBe('var(--presence-xa)');
-        expect(personLine('available', '', ago(3 * 24 * 3600_000), NOW).tone).toBe('xa');
+        // Idle for days is not extended away: drawn offline (the owner, 2026-12-14).
+        expect(personLine('available', '', ago(3 * 24 * 3600_000), NOW).tone).toBe('');
     });
 });
 
@@ -83,8 +84,10 @@ describe('the line under the name (state/idle.ts personLine)', () => {
         expect(personLine('available', '  ', ago(12 * 60_000), NOW)).toEqual({ kind: 'seen', text: 'Last seen 12 minutes ago', tone: 'busy', dot: false });
         expect(personLine('away', '', ago(3 * 3600_000), NOW)).toEqual({ kind: 'seen', text: 'Last seen 3 hours ago', tone: 'busy', dot: false });
         const old = personLine('available', '', ago(3 * 24 * 3600_000), NOW);
-        // Not seen for over a day reads as extended away: its orange (#73).
-        expect(old).toMatchObject({ kind: 'seen', tone: 'xa', dot: false });
+        // Not seen for over a day: a held session asleep (a phone reachable
+        // by push), drawn offline, never extended away's orange (the owner,
+        // 2026-12-14, superseding #73).
+        expect(old).toMatchObject({ kind: 'seen', tone: '', dot: false });
         expect(old.text).toMatch(/^Last seen \S/);
         expect(old.text).not.toBe('Last seen recently');
     });

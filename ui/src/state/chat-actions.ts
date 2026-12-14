@@ -662,8 +662,10 @@ export type PresenceTone = '' | 'good' | 'free' | 'recent' | 'busy' | 'xa' | 'ba
 /**
  * The presence dot's tone for a show (CHATLIST.md §4), each of the five its
  * own: green online, lighter green free to chat, amber away, orange
- * extended away -- also a contact not seen for over a day
- * (state/idle.ts seenShow) -- red do not disturb, none offline.
+ * extended away -- only a presence that says so -- red do not disturb,
+ * none offline, as for an online presence idle for a day or more
+ * (state/idle.ts seenShow's "lapsed": a sleeping device the server still
+ * holds, reachable by push or not, never extended away's orange).
  */
 export function presenceTone(show: string | undefined): PresenceTone {
     switch (show) {

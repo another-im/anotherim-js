@@ -67,7 +67,7 @@ import { chatActions, dotTone, joinFailure, roomGate, roomOf } from '../state/ch
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
-import { personLine, type PersonLine } from '../state/idle.js';
+import { heardIdle, personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -1971,8 +1971,9 @@ export class AimChatView extends LitElement {
         // A contact's idle time ages with no stanza to say so (state/idle.ts).
         this.#minute ??= setInterval(() => {
             const seen = this.#seen;
-            const idle = seen?.chat.idle_since ?? 0;
             if (!seen) return;
+            const p = this.peer && this.peer.jid === seen.chat.jid.toLowerCase() ? this.peer : null;
+            const idle = heardIdle((p?.resources.length ? p.idleSince : 0) || (seen.chat.idle_since ?? 0), seen.chat.last_message);
             const line = personLine(seen.show, seen.status, idle);
             if (line.text + line.tone !== seen.text) this.requestUpdate();
         }, 60_000);
@@ -3687,7 +3688,8 @@ export class AimChatView extends LitElement {
         // The device used last leads (peer-presence.ts byLastInteraction), so
         // its idle time does, where the devices are known; typing or being in
         // the chat counts as online (XEP-0085).
-        const idle = (p?.resources.length ? p.idleSince : 0) || (chat.idle_since ?? 0);
+        // A message of theirs newer than that brings it forward (heardIdle).
+        const idle = heardIdle((p?.resources.length ? p.idleSince : 0) || (chat.idle_since ?? 0), chat.last_message);
         const engaged = !!this.store && typing(this.store).engaged(this.acc, chat.jid);
         // A gateway's contact not online: last seen as Telegram says it, in
         // our words and zone, in the colour of the show it comes with
