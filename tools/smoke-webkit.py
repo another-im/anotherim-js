@@ -2905,6 +2905,36 @@ SCREENS = [
     # At 1100 a room's members (and a page) have no room beside the chat: a sheet, as before.
     if not (('members' in what or what == 'contact') and w == 1100)
 ] + [
+    # Issue #233: on a phone the thread is a level of its own, chat list ->
+    # chat -> thread. The back gesture (window.__anotherBack, MainActivity.kt),
+    # Esc and the thread's own back arrow each close the thread alone and
+    # leave the chat open where it was scrolled; one more back goes to the list.
+    ('thread back phone', 380, 800, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('tacky@conference.another.im')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        '', '',
+        f"window.__tb = () => {CHAT}.querySelector('.scroll')",
+        "(() => { const s = window.__tb(); s.scrollTop = Math.floor((s.scrollHeight - s.clientHeight) / 2); })()",
+        '',
+        "window.__tbTop = window.__tb().scrollTop",
+        "window.__tbOpen = () => anotherim.store.feature('threads').openPane('sid-tcl9', '', anotherim.store.state.messages.find((m) => m.server_id === 'sid-tcl9'))",
+        "window.__tbOpen()",
+        ('the thread is open over the chat', f"!!{CHAT}.querySelector('aim-thread-pane')"),
+        "window.__smokeBack = window.__anotherBack()",
+        ('the back gesture closed the thread alone, the chat where it was', f"window.__smokeBack === true && !{CHAT}.querySelector('aim-thread-pane') && anotherim.store.state.openChat === 'tacky@conference.another.im' && Math.abs(window.__tb().scrollTop - window.__tbTop) <= 1"),
+        "window.__tbOpen()",
+        ('open again', f"!!{CHAT}.querySelector('aim-thread-pane')"),
+        "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }))",
+        ('Esc closed the thread alone', f"!{CHAT}.querySelector('aim-thread-pane') && anotherim.store.state.openChat === 'tacky@conference.another.im'"),
+        "window.__tbOpen()",
+        ('open once more', f"!!{CHAT}.querySelector('aim-thread-pane')"),
+        f"{CHAT}.querySelector('aim-thread-pane').shadowRoot.querySelector('header .back').click()",
+        ("the thread's back arrow closed the thread alone", f"!{CHAT}.querySelector('aim-thread-pane') && anotherim.store.state.openChat === 'tacky@conference.another.im' && Math.abs(window.__tb().scrollTop - window.__tbTop) <= 1"),
+        "window.__smokeBack = window.__anotherBack()",
+        ('one more back goes to the chat list', "window.__smokeBack === true && anotherim.store.state.openChat === ''"),
+    ]),
+] + [
     # The right column's bar (2026-12-07, the owner's picture of a contact's
     # page scrolled): every page beside the chat has a bar at the column's
     # top that does not scroll, on the column's own ground, with the page's
