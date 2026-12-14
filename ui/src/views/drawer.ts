@@ -25,7 +25,7 @@ import { registerSheet } from './sheets/registry.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { dialogLayout } from './sheet.js';
 import { switchStyles } from './primitives.js';
-import { currentTheme, onThemeChange, setNightMode } from '../state/theme.js';
+import { onThemeChange } from '../state/theme.js';
 import './avatar.js';
 import './column-divider.js';
 
@@ -36,8 +36,9 @@ import './column-divider.js';
  *
  * Compact, with the app's own menu items: as wide as
  * the chat list's column on a desk (300-340px), 85% of a phone (360px at
- * most); rows the settings pages' (`--row-height`, 46px, on a desk as on a
- * phone, theme.css), so the whole drawer still fits a 720px window.
+ * most); its entries the row primitive's compact rows
+ * (`--row-height-compact`, 40px, on a desk as on a phone, theme.css), so
+ * the whole drawer fits a phone's screen and a 720px window.
  *
  * Its head is the account in front -- the identity (or the account whose
  * workspace the list shows, `acc`) -- in two lines: the picture with its
@@ -297,11 +298,10 @@ export class AimDrawer extends LitElement {
                 cursor: pointer;
             }
 
-            /* On a desk 40, not the rows' 46: fifteen entries since 2026-12-14 still fit a 720 px window; a phone keeps a finger's 46. */
-            @media (min-width: 721px) {
-                .items .row {
-                    min-height: 40px;
-                }
+            /* The row primitive's compact variant (--row-height-compact, 40px), on a phone as on a desk: every entry fits a Pixel's screen (the owner, 2026-12-14). */
+            .items .row.compact {
+                min-height: var(--row-height-compact);
+                padding-block: 0;
             }
 
             .row:hover:not([disabled]),
@@ -338,11 +338,6 @@ export class AimDrawer extends LitElement {
 
             .row .icon-slot {
                 display: inline-flex;
-            }
-
-            /* Night mode: its switch at the row's end (settings-rows.ts's). */
-            .row.night .switch {
-                margin-inline-start: auto;
             }
 
             .row .label {
@@ -455,8 +450,9 @@ export class AimDrawer extends LitElement {
                 font-weight: 600;
             }
 
+            /* Between the groups: a hairline and 2px either side, no more (the side menu fits a Pixel). */
             hr {
-                margin: 4px 0;
+                margin: 2px 0;
                 border: 0;
                 border-top: var(--hairline-width) solid var(--hairline);
             }
@@ -645,7 +641,7 @@ export class AimDrawer extends LitElement {
                 ${group ? this.#groupHead(group) : acc ? this.#head(acc) : nothing}
                 ${this.accountsOpen || !acc ? this.#accounts(group ? this.picked : acc, group, pick) : nothing}
                 <ul class="items">
-                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))} ${this.#night()}
+                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))}
                 </ul>
                 ${this.#foot()}
             </nav>
@@ -813,22 +809,8 @@ export class AimDrawer extends LitElement {
     #item(it: MenuItem) {
         return html`${it.separator ? html`<li role="separator"><hr /></li>` : nothing}
             <li>
-                <button class="row ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>${menuItemBody(it, 20)}</button>
+                <button class="row compact ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>${menuItemBody(it, 20)}</button>
             </li>`;
-    }
-
-    /**
-     * Night mode, Telegram's: the theme of this window alone, kept on this
-     * device (state/theme.ts `setNightMode`); the drawer stays open.
-     */
-    #night() {
-        const on = currentTheme() === 'night';
-        return html`<li>
-            <button class="row night" role="switch" aria-checked=${on ? 'true' : 'false'} @click=${() => setNightMode(!on)}>
-                <span class="icon-slot">${icon('moon', 20)}</span><span class="label">${t('Night mode')}</span>
-                <span class="switch" aria-hidden="true" aria-checked=${on ? 'true' : 'false'}></span>
-            </button>
-        </li>`;
     }
 
     /** The app's and libtacky's versions with their commits; a press opens Settings, whose list ends with them. */
