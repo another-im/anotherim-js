@@ -713,6 +713,17 @@ export class TackyApi {
         quietly(this.wire.message.mark_displayed({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_displayed');
     }
 
+    /**
+     * A message a correction made unread again (`Message.unread_again`) has
+     * been seen: `mark_own_read` naming it reads it, and libtacky tells the
+     * row and the chat's counts again. Never `mark_displayed`: the row is
+     * below the read point, which does not move, and no marker goes back
+     * for it. Only logged when it fails, as chatView's.
+     */
+    messageReadAgain(acc: string, jid: string, key: MsgKey): void {
+        quietly(this.wire.message.mark_own_read({ acc, chat: jid, ...keyArgs(key) }), 'message.mark_own_read');
+    }
+
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
     async blockingSupported(acc: string): Promise<boolean> {
         const v = await this.wire.blocking.supported<unknown>({ acc });

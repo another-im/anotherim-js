@@ -129,9 +129,11 @@ mockHandler('chats.looking', (_args, ctx) => shownSet(ctx).has(`${ctx.acc}\n${ct
 mockHandler('chats.view', (_args, ctx) => {
     if (!shownSet(ctx).has(`${ctx.acc}\n${ctx.jid}`)) return '';
     const chat = ctx.chats.find((c) => c.jid === ctx.jid);
-    if (chat && (chat.unread || chat.unread_mentions)) {
-        chat.unread = 0;
-        chat.unread_mentions = 0;
+    // The rows unread again stay so: each is read by name (`mark_own_read`).
+    const again = chat?.unread_again ?? 0;
+    if (chat && (chat.unread !== again || chat.unread_mentions !== again)) {
+        chat.unread = again;
+        chat.unread_mentions = again;
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     }
     return '';
@@ -197,7 +199,7 @@ mockHandler('message.raw_xml', (args, ctx) => {
  * keyed by chat and stamp. Kept unless `preserve_history` is `0`
  * (mock-transport's setting.set marks it, and erases what was kept).
  */
-export function keepRevision(state: Map<string, unknown>, jid: string, m: Message, kind: 'edit' | 'retract', body: string): void {
+export function keepRevision(state: Map<string, unknown>, jid: string, m: Message, kind: 'edit' | 'retract', body: string, at = nowUs()): void {
     if (state.get('history-off') === true) return;
     const all = (state.get('revisions') ?? new Map()) as Map<string, JsonValue[]>;
     state.set('revisions', all);
@@ -212,7 +214,7 @@ export function keepRevision(state: Map<string, unknown>, jid: string, m: Messag
             encryption: m.encryption ?? '',
         });
     }
-    list.push({ timestamp: nowUs(), kind, body, attachments: [], encryption: m.encryption ?? '' });
+    list.push({ timestamp: at, kind, body, attachments: [], encryption: m.encryption ?? '' });
     all.set(key, list);
     m.has_history = true;
 }
@@ -232,6 +234,38 @@ mockHandler('message.edit', (args, ctx) => {
     if (m.reply_to_ts || m.reply_id) m.reply_fallback = true;
     m.edited = true;
     m.edited_ts = nowUs();
+    ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, message: m as unknown as JsonValue });
+    return null;
+});
+
+/**
+ * `mock.peerEdit {jid, find, body, at?, unread_again?}`: the peer corrects
+ * its message holding `find` to `body` (XEP-0308), stamped `at`
+ * (microseconds; now when absent), as libtacky applies one: in place, the
+ * earlier form kept, `<Edited>` telling the row. With `unread_again`
+ * (`late` or `changed`) the row, read already, is unread again as libtacky
+ * 1.5 marks it (its docs/corrections.md): counted in the chat's `unread`,
+ * `unread_mentions` and `unread_again` until `message mark_own_read` names it.
+ */
+mockHandler('mock.peerEdit', (args, ctx) => {
+    const m = (ctx.history[ctx.jid] ?? []).find((x) => !x.is_outgoing && messageBody(x).includes(String(args.find ?? '')));
+    if (!m || !m.content || m.content.type !== 'text') return null;
+    const at = Number(args.at ?? 0) || nowUs();
+    keepRevision(ctx.state, ctx.jid, m, 'edit', String(args.body ?? ''), at);
+    m.content = { ...m.content, body: String(args.body ?? '') };
+    m.edited = true;
+    m.edited_ts = at;
+    const again = String(args.unread_again ?? '');
+    const chat = ctx.chats.find((c) => c.jid === ctx.jid);
+    if (again && !m.unread_again) {
+        m.unread_again = again;
+        if (chat) {
+            chat.unread = (chat.unread ?? 0) + 1;
+            chat.unread_mentions = (chat.unread_mentions ?? 0) + 1;
+            chat.unread_again = (chat.unread_again ?? 0) + 1;
+            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+        }
+    }
     ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, message: m as unknown as JsonValue });
     return null;
 });

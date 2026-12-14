@@ -15,7 +15,7 @@ import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
-import { clock, duration, lastReply, lastReplyShort, readAt, shortSize } from './format.js';
+import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
@@ -518,6 +518,17 @@ export class AimMessageRow extends LitElement {
             }
             .me-lead + .line {
                 display: inline;
+            }
+
+            /* The edit time of a row unread again: a link to its history, in the meta line's own size. */
+            .meta .edited.link {
+                padding: 0;
+                font: inherit;
+                color: var(--accent-deep);
+                background: none;
+                border: 0;
+                cursor: pointer;
+                text-decoration: underline;
             }
 
             .show-history {
@@ -2152,6 +2163,12 @@ export class AimMessageRow extends LitElement {
      * place of the own pin's outline; '' for none.
      */
     @property({ type: String }) sharedPinned: '' | 'both' | 'everyone' = '';
+    /**
+     * Unread again: a correction came long after the message was read, or
+     * rewrote it (`Message.unread_again`), or it was so when this visit
+     * read it. Lit as a mention is, and its edit time opens its history.
+     */
+    @property({ type: Boolean }) again = false;
 
     /**
      * Our room row's readers (room-views.ts), for its read pair's words:
@@ -2532,7 +2549,7 @@ export class AimMessageRow extends LitElement {
             <div
                 data-testid="message-bubble"
                 part=${own ? 'bubble bubble-out' : 'bubble bubble-in'}
-                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''} ${reactions ? 'has-reactions' : ''}"
+                class="bubble ${danger ? 'bubble--danger' : ''} ${(m.mentions_me && !m.is_outgoing) || this.again ? 'bubble--mention' : ''} ${this.again ? 'bubble--again' : ''} ${sticker ? 'bubble--sticker' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
@@ -4285,13 +4302,40 @@ export class AimMessageRow extends LitElement {
                 : this.pinned
                   ? html`<span class="pinned" title=${t('Pinned for me')}>${icon('pushPin', 12)}</span>`
                   : nothing}
-            ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
+            ${m.edited && !m.edited_ts ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
             ${m.silent ? silentMark() : nothing}
             <span>${clock(m.newtimestamp || m.timestamp)}</span>
+            ${m.edited && m.edited_ts ? this.#editedAt(m) : nothing}
             ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
             ${own ? this.#status() : nothing}
             ${own ? nothing : seen}
         </div>`;
+    }
+
+    /**
+     * When the message was corrected, after its own time: "(edited 01:26)"
+     * on the same day, "(edited 13 Dec)" on another, with the year in
+     * another year (format.ts `editedWhen`); the whole moment is its
+     * title. The time is libtacky's (`edited_ts`: the server's stamp of the
+     * correction, else its arrival, never the sender's). On a row unread
+     * again it opens the message's history, where libtacky kept one.
+     */
+    #editedAt(m: Message) {
+        const text = t('(edited {when})', { when: editedWhen(m.edited_ts, m.newtimestamp || m.timestamp) });
+        const title = longStamp(m.edited_ts);
+        if (!this.again || !m.has_history) return html`<span class="edited" title=${title}>${text}</span>`;
+        return html`<button
+            type="button"
+            class="edited link"
+            title=${title}
+            aria-label=${`${t('Edit history')}: ${text}`}
+            @click=${(e: Event) => {
+                e.stopPropagation();
+                this.#fire('show-history', { key: keyOf(m), disappeared: false });
+            }}
+        >
+            ${text}
+        </button>`;
     }
 
     /**

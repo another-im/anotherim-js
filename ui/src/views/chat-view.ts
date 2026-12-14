@@ -1691,6 +1691,16 @@ export class AimChatView extends LitElement {
     #toNewMark = false;
 
     /**
+     * Unread again (`Message.unread_again`, libtacky 1.5): a message read
+     * already that a correction changed late or much. The rows this visit
+     * has seen so, lit until the chat is left though libtacky's mark goes
+     * as soon as each is read (`#againLit`), and the correction each was
+     * read at, so one is read once (`#againAsked`, by `edited_ts`).
+     */
+    #againLit = new Set<MsgKey>();
+    #againAsked = new Map<MsgKey, number>();
+
+    /**
      * The newest row drawn when our own message went out (`#sentFromHere`):
      * `#toBottom` then holds until a newer one is drawn, the round trip
      * later, or the reader scrolls away by hand. 0 when nothing is held.
@@ -2404,7 +2414,12 @@ export class AimChatView extends LitElement {
             // The padlock's Megolm offer is read again for the chat opened anew.
             if (this.store && this.chat) matrixChats(this.store).opened(this.acc, roomOf(this.chat.jid));
             this.#sweep.cancel();
-            const unread = this.chat?.unread ?? 0;
+            // The rows unread again are counted in `unread` and are no part
+            // of the tail the divider stands over.
+            const again = this.chat?.unread_again ?? 0;
+            const unread = Math.max(0, (this.chat?.unread ?? 0) - again);
+            this.#againLit = new Set();
+            this.#againAsked = new Map();
             // No backend to ask (a view on its own): the count alone.
             this.#newMark = unread > 0 ? { unread, key: '', pages: 0, readTs: this.store ? 0 : -1 } : null;
             this.#toNewMark = this.#newMark !== null;
@@ -2419,6 +2434,7 @@ export class AimChatView extends LitElement {
             const kept = this.chat ? takeViewport(this.acc, this.chat.jid) : null;
             this.#restore = kept ? { ...kept, asked: false, since: Date.now() } : null;
             if (kept) this.#toNewMark = false;
+            else if (again > 0 && this.chat && this.store) this.#openAtAgain(this.acc, this.chat.jid);
         }
         if (this.#newMark && !this.#newMark.key && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
             this.#findNewMark();
@@ -2540,6 +2556,48 @@ export class AimChatView extends LitElement {
                     this.requestUpdate();
                 }
             });
+    }
+
+    /**
+     * The chat has a message unread again: it opens there, as on the first
+     * unread (`message own_read` names the oldest such row), before the
+     * divider of what came since. A reader who moved the feed meanwhile, or
+     * a chat left, stays where they are.
+     */
+    #openAtAgain(acc: string, chat: string) {
+        const store = this.store!;
+        store.api.messageOwnRead(acc, chat).then(
+            (r) => {
+                const key = r?.unread_again_id ?? '';
+                if (!key || this.acc !== acc || this.chat?.jid !== chat || this.#movedSinceOpen || this.#restore) return;
+                this.#toNewMark = false;
+                if (this.#find(key)) {
+                    this.#jumpTo = key;
+                    this.requestUpdate();
+                } else store.history.gotoTimestamp(Number(r.unread_again_ts ?? 0), 'local', false);
+            },
+            () => {},
+        );
+    }
+
+    /**
+     * The rows unread again that the viewport shows, read (`#reading`'s
+     * gates passed): each by `mark_own_read` naming it, once a correction,
+     * and lit for the rest of the visit.
+     */
+    #readAgain(el: HTMLElement, acc: string, chat: string) {
+        const top = el.scrollTop;
+        const bottom = top + el.clientHeight;
+        for (const m of this.messages) {
+            if (!m.unread_again) continue;
+            const key = keyOf(m);
+            const row = el.querySelector<HTMLElement>(`[data-key="${key}"]`);
+            if (!row || row.offsetTop >= bottom || row.offsetTop + row.offsetHeight <= top) continue;
+            this.#againLit.add(key);
+            if (this.#againAsked.get(key) === m.edited_ts) continue;
+            this.#againAsked.set(key, m.edited_ts);
+            this.store!.api.messageReadAgain(acc, chat, key);
+        }
     }
 
     /** The composer holds words being typed: an answer is on its way, so the reader follows. */
@@ -3792,7 +3850,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat!;
         const names = store ? authors(store).names(this.acc, chat.jid) : NO_AUTHORS;
-        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names, this.hist);
+        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names, this.hist, this.#againLit);
         const { ownName } = feed;
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
@@ -4198,6 +4256,15 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
+        // A message unread again is counted with the mentions (libtacky
+        // 1.5): the oldest such row first, where it is read by being seen.
+        if (chat.unread_again) {
+            const r = await store.api.messageOwnRead(this.acc, chat.jid).catch(() => null);
+            if (r?.unread_again_ts) {
+                store.history.gotoTimestamp(Number(r.unread_again_ts));
+                return;
+            }
+        }
         const m = nextMention(await unreadMentions(store, this.acc, chat), this.#mentionsSeen);
         if (m) store.history.gotoTimestamp(m.timestamp);
     };
@@ -4743,6 +4810,7 @@ export class AimChatView extends LitElement {
         // Rows still the last chat's, a switch not drawn yet, are not this one's to read.
         const h = this.hist;
         if (!newest || (h && (h.chat !== chat.jid || rowsByKey(h.messages).get(keyOf(newest)) !== newest))) return;
+        this.#readAgain(el, this.acc, chat.jid);
         this.#seenUpTo(newest.timestamp);
         screen.view(this.acc, chat.jid, newest);
     };

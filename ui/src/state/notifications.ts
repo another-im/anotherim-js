@@ -490,7 +490,11 @@ export class Notifications {
             const words = flag(args.spoiler)
                 ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
                 : noticeWords(said, shown);
-            const body = room ? words : meLocalName(words, nick || jid);
+            // No new message but one read already that a correction made
+            // unread again (libtacky 1.5, `edited`): its words as they are
+            // now, said to be edited; quiet, as libtacky's `quiet` has it.
+            const told = room ? words : meLocalName(words, nick || jid);
+            const body = flag(args.edited) ? t('Edited: {text}', { text: told }) : told;
             // An action (XEP-0245) comes as "* <nick> <rest>" (libtacky's
             // notify body): it names its sender already.
             const action = !!nick && body.startsWith(`* ${nick} `);

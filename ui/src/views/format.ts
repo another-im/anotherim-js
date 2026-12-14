@@ -110,6 +110,27 @@ export function clock(ts: number): string {
 }
 
 /**
+ * When a correction was made (Message.edited_ts, libtacky's own stamp of
+ * it), as the meta line puts it after the message's time (`ts`): `01:26`
+ * on the message's local day, `13 Dec` on another, `13 Dec 2025` when its
+ * year is not the message's or not this one. '' for none (0). `now` (ms)
+ * is for the tests.
+ */
+export function editedWhen(editedTs: number, ts: number, now = Date.now()): string {
+    if (!editedTs) return '';
+    const e = asDate(editedTs);
+    const m = asDate(ts);
+    if (e.toDateString() === m.toDateString()) return time().format(e);
+    const year = e.getFullYear();
+    return dayMonth(e, year !== m.getFullYear() || year !== new Date(now).getFullYear());
+}
+
+/** `18 September 2026 01:26`: a moment said whole, for a title. */
+export function longStamp(ts: number): string {
+    return `${fullDate().format(asDate(ts))} ${time().format(asDate(ts))}`;
+}
+
+/**
  * When a room's reader read a message, for the readers' list: `14:05`
  * today, `Yesterday 14:05`, else `12 Mar 14:05` (with the year when it is
  * not this one); '' for no time (0, from an older libtacky). The clock

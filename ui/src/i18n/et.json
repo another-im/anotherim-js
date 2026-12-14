@@ -1,4 +1,5 @@
 {
+  "(edited {when})": "(muudetud {when})",
   "(name unconfirmed)": "(nimi kinnitamata)",
   "(you)": "(sina)",
   "({hours} ahead)": "({hours} ees)",
@@ -708,6 +709,7 @@
   "Edit window…": "Muuda akent…",
   "Edit your name": "Muuda oma nime",
   "Edited": "Muudetud",
+  "Edited: {text}": "Muudetud: {text}",
   "Editing caption": "Allkirja muutmine",
   "Editing message": "Sõnumi muutmine",
   "Email": "E-post",

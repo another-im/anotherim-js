@@ -1,4 +1,5 @@
 {
+  "(edited {when})": "",
   "(name unconfirmed)": "",
   "(you)": "",
   "({hours} ahead)": "",
@@ -711,6 +712,7 @@
   "Edit window…": "",
   "Edit your name": "",
   "Edited": "",
+  "Edited: {text}": "",
   "Editing caption": "",
   "Editing message": "",
   "Email": "",

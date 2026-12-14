@@ -1,4 +1,4 @@
-import { eventIds, giveIds, giveStanzaIds, idsToStamps, stanzaId } from './ids.js';
+import { eventIds, giveIds, giveStanzaIds, idsToStamps, rowId, stanzaId } from './ids.js';
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import { mockExpiry } from './ephemeral.js';
 import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
@@ -1498,13 +1498,24 @@ export class MockTransport implements Transport {
                 // The mock keeps no read point: 0 says none, and the page
                 // places its "New messages" divider by the unread count.
                 const chat = this.#chats.find((c) => c.jid === jid);
-                return { timestamp: 0, unread: chat?.unread ?? 0 };
+                // The oldest row a correction made unread again, where the chat opens.
+                const again = (this.#history[jid] ?? []).filter((m) => m.unread_again).sort((a, b) => a.timestamp - b.timestamp)[0];
+                return { timestamp: 0, unread: chat?.unread ?? 0, ...(again ? { unread_again_id: rowId(again), unread_again_ts: again.timestamp } : {}) };
             }
             case 'message.mark_own_read': {
                 const chat = this.#chats.find((c) => c.jid === jid);
+                // A row unread again is read by being named: its mark goes
+                // and the row is told again; the others stay.
+                const named = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
+                if (named?.unread_again) {
+                    delete named.unread_again;
+                    if (chat) chat.unread_again = Math.max(0, (chat.unread_again ?? 0) - 1);
+                    this.#emit('message', 'Edited', { acc, jid, timestamp: named.timestamp, message: named as unknown as JsonValue });
+                }
                 if (chat) {
-                    chat.unread = 0;
-                    chat.unread_mentions = 0;
+                    const again = chat.unread_again ?? 0;
+                    chat.unread = again;
+                    chat.unread_mentions = again;
                     this.#emit('chatlist', 'Item', { acc, item: chat as unknown as JsonValue });
                 }
                 return null;

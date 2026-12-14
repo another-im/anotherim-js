@@ -1180,6 +1180,9 @@ function merged(was: Message, next: Message): Message {
     const m = { ...was, ...next };
     if (!next.content) return m;
     for (const k of WORDS_KEYS) if (!(k in next)) delete m[k];
+    // Unread again (libtacky 1.5) is said on the whole row while it holds:
+    // the row served without it has been read.
+    if (!('unread_again' in next)) delete m.unread_again;
     return m;
 }
 

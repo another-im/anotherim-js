@@ -764,6 +764,22 @@ PAL_JS = ("window.__pal = (() => { "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
 OPEN_NADIA = "anotherim.store.openChat('nadia@example.org')"
+
+
+def PEER_EDIT(find, body, more='', jid='pavel@another.im'):
+    """
+    The peer corrects its message holding `find` to `body` (the mock's
+    `mock.peerEdit`), `more` being further arguments in which ROW is the
+    row as the mock's history has it (its stamp, to place the edit after it).
+    """
+    return ("void (async () => { const page = await anotherim.backend.request('message', 'history', { acc: 'ann@another.im', chat: " + json.dumps(jid) + ", limit: 200 }); "
+            "const ROW = (page.messages ?? page).find((m) => !m.is_outgoing && (m.content?.body ?? '').includes(" + json.dumps(find) + ")); "
+            "await anotherim.backend.request('mock', 'peerEdit', { jid: " + json.dumps(jid) + ", find: " + json.dumps(find) + ", body: " + json.dumps(body) + (", " + more if more else '') + " }); })()")
+
+
+def EDITED_ROW(starts):
+    """The feed's row whose words start with `starts`."""
+    return "[...document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row')].find((r) => (r.message?.content?.body ?? '').startsWith(" + json.dumps(starts) + "))"
 # The quote-jump screens' rows (`quote jump ...`), put into Pavel's chat
 # through the mock's `mock.message`: his question, three pictures of ours in
 # a row (own_id q-a, q-b, q-c), his reply quoting the second, and our reply
@@ -2569,6 +2585,49 @@ SCREENS = [
         ('the sheet lists the original, the edit and the retraction', f"{sheet('aim-message-history')}.querySelectorAll('li').length === 3"),
         ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
         ('the retraction last, as Message retracted', f"{sheet('aim-message-history')}.querySelector('li.retract .text').textContent.trim() === 'Message retracted'"),
+    ]),
+    # Corrections as libtacky 1.5 serves them (its docs/corrections.md): the
+    # edit's own time after the message's, "(edited 01:26)" on the same day
+    # and a date on another; a message read already that a correction made
+    # unread again counted in the list's badge, in the mention's colour, the
+    # chat opening at it, the row lit as a mention and read by being seen
+    # (the mark gone, the row lit for the visit); its edit time opening the
+    # history, a time on each form. The checks read classes and shapes, not
+    # words, so they hold under SMOKE_LANG too.
+    ('edited times', 1100, 720, [
+        OPEN_PAVEL,
+        PEER_EDIT('Did the archive relink', 'Did the archive relink after the another-zippy trim? Check it, please.', "at: ROW.timestamp + 1000000"),
+        PEER_EDIT('Good. I still owe you', 'Good. I still owe you a browser client, and a beer.', "at: ROW.timestamp + 26 * 3600000000"),
+        ('both corrections land', f"{ROWS}.filter((r) => r.message?.edited && !r.message.is_outgoing && r.message.edited_ts).length === 2"),
+        f"{EDITED_ROW('Did the archive relink')}.scrollIntoView({{ block: 'start' }})",
+        ('the same day: a time in brackets after the message time', f"(() => {{ const meta = {EDITED_ROW('Did the archive relink')}.shadowRoot.querySelector('.meta'); const e = meta.querySelector('span.edited'); const spans = [...meta.children]; return !!e && /^\\(.+ \\d{{1,2}}[:.]\\d\\d.*\\)$/.test(e.textContent.trim()) && spans.indexOf(e) > 0 && !!e.title; }})()"),
+        ('another day: a date, no time', f"(() => {{ const e = {EDITED_ROW('Good. I still owe you')}.shadowRoot.querySelector('.meta span.edited'); return !!e && /^\\(.+\\)$/.test(e.textContent.trim()) && !/\\d[:.]\\d\\d/.test(e.textContent); }})()"),
+        ('the meta line stays inside its bubble', f"{ROWS}.filter((r) => r.message?.edited).every((r) => {{ const b = r.shadowRoot.querySelector('.bubble').getBoundingClientRect(); const m = r.shadowRoot.querySelector('.meta').getBoundingClientRect(); return m.left >= b.left - 0.5 && m.right <= b.right + 0.5; }})"),
+        ('quiet corrections light nothing and are no links', f"!{ROWS}.some((r) => r.shadowRoot.querySelector('.bubble--again, .meta button.edited'))"),
+    ]),
+    ('unread again list', 380, 760, [
+        ('the list is up', f"!!{LIST}.querySelector('li[data-jid=\"mira@example.org\"]')"),
+        PEER_EDIT('It is. He comes by every morning', 'It is not. He left for the winter.', "unread_again: 'changed'", 'mira@example.org'),
+        ('the chat read to its end has a badge of one, in the mention colour', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge'); return !!b && b.textContent.trim() === '1' && b.classList.contains('badge--mention'); }})()"),
+        ('counted once: unread 1, of them 1 unread again', "(() => { const c = anotherim.store.state.chats.find((x) => x.jid === 'mira@example.org'); return c.unread === 1 && c.unread_mentions === 1 && c.unread_again === 1; })()"),
+    ]),
+    ('unread again row', 1100, 720, [
+        PEER_EDIT('Did the archive relink', 'The archive did not relink after the trim. Do not ship it.', "unread_again: 'late', at: ROW.timestamp + 2 * 3600000000"),
+        ('counted in the chat before it is opened', "anotherim.store.state.chats.find((x) => x.jid === 'pavel@another.im').unread_again === 1"),
+        # Pressed in, as a person opening it: the chat is shown, so what is
+        # seen is read (state/chat-screen.ts `#touched`).
+        "window.dispatchEvent(new PointerEvent('pointerdown'))",
+        OPEN_PAVEL,
+        ('the chat opens at the row, lit as a mention is', f"(() => {{ const r = {EDITED_ROW('The archive did not relink')}; if (!r) return false; const b = r.shadowRoot.querySelector('.bubble'); const box = b.getBoundingClientRect(); const feed = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return b.classList.contains('bubble--again') && b.classList.contains('bubble--mention') && box.top >= feed.top - 1 && box.bottom <= feed.bottom + 1; }})()"),
+        ('seen, it is read: the mark and its count gone, the read point untouched', f"!{EDITED_ROW('The archive did not relink')}.message.unread_again && anotherim.store.state.chats.find((x) => x.jid === 'pavel@another.im').unread_again === 0"),
+        ('and stays lit for the visit, its edit time a link', f"(() => {{ const s = {EDITED_ROW('The archive did not relink')}.shadowRoot; return s.querySelector('.bubble').classList.contains('bubble--again') && !!s.querySelector('.meta button.edited'); }})()"),
+    ]),
+    ('unread again history', 1100, 720, [
+        PEER_EDIT('Did the archive relink', 'The archive did not relink after the trim. Do not ship it.', "unread_again: 'late', at: ROW.timestamp + 2 * 3600000000"),
+        OPEN_PAVEL,
+        ('the row is there with its link', f"!!{EDITED_ROW('The archive did not relink')}?.shadowRoot.querySelector('.meta button.edited')"),
+        f"{EDITED_ROW('The archive did not relink')}.shadowRoot.querySelector('.meta button.edited').click()",
+        ('the history opens: the original and the correction, each with its time', f"(() => {{ const li = [...{sheet('aim-message-history')}.querySelectorAll('li')]; return li.length === 2 && li.every((x) => /\\d{{1,2}}[:.]\\d\\d/.test(x.querySelector('.head').textContent)) && li[0].querySelector('.text').textContent.startsWith('Did the archive relink'); }})()"),
     ]),
     # "Show history" under the tombstone opens the same forms (naming the
     # row by its id, not by its stamp, which the sheet would not find).
