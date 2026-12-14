@@ -124,16 +124,18 @@ describe('the badge on <aim-avatar>', () => {
         const { cornerMark } = await import('../src/views/corner-mark.js');
         const { presenceDotStyles } = await import('../src/views/chat-row-styles.js');
         const box = cornerMark.cssText;
-        expect(box).toMatch(/--corner-mark-size: clamp\(var\(--corner-mark-min, 12px\), calc\(var\(--size, var\(--avatar, 40px\)\) \* var\(--corner-mark-ratio, 0\.3\)\), var\(--corner-mark-max, 24px\)\)/);
+        // The kit's dot (2026-12-14): 0.27 of the picture, 10px at the least, 24 at the most.
+        expect(box).toMatch(/--corner-mark-size: clamp\(var\(--corner-mark-min, 10px\), calc\(var\(--size, var\(--avatar, 40px\)\) \* var\(--corner-mark-ratio, 0\.27\)\), var\(--corner-mark-max, 24px\)\)/);
         // Centred on the round picture's edge at 45 degrees: (1 - 1/sqrt 2) / 2 of it in from the corner.
         expect(box).toMatch(/--corner-mark-offset: calc\(var\(--size, var\(--avatar, 40px\)\) \* 0\.1464 - var\(--corner-mark-size\) \/ 2\)/);
         expect(box).toMatch(/position: absolute/);
-        expect(box).toMatch(/border: var\(--ring-width\) solid var\(--ring\)/);
+        // The cut-out ring last, under a mark's own inner ring (--mark-inset, Extended away's).
+        expect(box).toMatch(/box-shadow: var\(--mark-inset, 0 0 transparent\), 0 0 0 var\(--corner-ring\) var\(--ring\)/);
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
         const net = /\.net \{([^}]*)\}/.exec(css)![1]!;
         expect(net).toContain(box.trim());
         expect(net).toMatch(/left: var\(--corner-mark-offset\);\s*top: var\(--corner-mark-offset\)/);
-        expect(net).not.toMatch(/\bright:|\bbottom:|box-shadow/);
+        expect(net).not.toMatch(/\bright:|\bbottom:/);
         const dot = /\.face \.dot \{([^}]*)\}/.exec(presenceDotStyles.cssText)![1]!;
         expect(dot).toContain(box.trim());
         expect(dot).toMatch(/right: var\(--corner-mark-offset\);\s*bottom: var\(--corner-mark-offset\)/);
@@ -351,7 +353,7 @@ describe('Network badges', () => {
         list.remove();
     });
 
-    it("is a switch of its own on Appearance and chats' Display card, the status dots' in the page's Advanced fold, both on by default, a line under each", async () => {
+    it("is a switch of its own on Appearance and chats' Interface card right after the status dots', both on by default, a line under each", async () => {
         const { store } = await seededStore({ [ACC]: [] });
         await import('../src/views/preferences.js');
         const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
@@ -359,13 +361,11 @@ describe('Network badges', () => {
         el.section = 'appearance';
         document.body.appendChild(el);
         await el.updateComplete;
-        // The dots are among the rarely changed rows: drawn once the fold is opened.
-        expect(el.shadowRoot!.querySelector('.status-dots')).toBeNull();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="look"]')!.click();
         await el.updateComplete;
-        const dots = el.shadowRoot!.querySelector<HTMLButtonElement>('.fold.adv-look .status-dots')!;
-        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.chat-look .network-badges')!;
+        const dots = el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .status-dots')!;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .network-badges')!;
         expect(dots.closest('.row')!.querySelector('.title')!.textContent).toBe('Status dots');
+        expect(dots.closest('.row')!.nextElementSibling).toBe(sw.closest('.row'));
         expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe('Network badges');
         expect(dots.closest('.row')!.querySelector('.sub')!.textContent).toBe('A green dot while the person is online');
         expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe('A badge on the picture when the person writes from another network, Telegram for one');
@@ -511,20 +511,31 @@ describe('the badge beside the dot beyond the chat list', () => {
 });
 
 describe("Telegram's mark", () => {
-    it('fills about two thirds of the badge, its tips clear of the ring', async () => {
-        // The user, 2026-11-06: "the telegram badge is not symmetrical with
-        // online status ... increase paper plane %". The svg is 0.8 of the
-        // badge (avatar.ts), so 16 units are 20 of the badge's; the ring
-        // leaves a disc of radius 8.3 units at the smallest, 12px.
+    it('fills about two thirds of the badge on a 24-unit grid, its tips clear of the edge, set a little left and down', async () => {
+        // The owner, 2026-12-14: one generic paper plane of our own on a 24-unit grid, optically centred.
         const { networkMark } = await import('../src/views/network-marks.js');
         const { render } = await import('lit');
         const host = document.createElement('div');
         render(networkMark('telegram'), host);
-        const d = host.querySelector('path')!.getAttribute('d')!;
-        const n = d.match(/-?\d*\.?\d+/g)!.map(Number);
-        const pts = n.flatMap((_, i) => (i % 2 ? [] : [[n[i]!, n[i + 1]!] as const]));
-        const xs = pts.map(([x]) => x);
-        expect((Math.max(...xs) - Math.min(...xs)) / 20).toBeGreaterThan(0.64);
-        for (const [x, y] of pts) expect(Math.hypot(x - 8, y - 8)).toBeLessThan(7.8);
+        expect(host.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 24 24');
+        const path = host.querySelector('path')!;
+        expect(path.getAttribute('transform')).toBe('translate(-0.5 0.5)');
+        // The outline's corners (the absolute M and the relative steps walked).
+        const d = path.getAttribute('d')!;
+        const xs: number[] = [];
+        const ys: number[] = [];
+        let x = 0;
+        let y = 0;
+        for (const [, cmd, args] of d.matchAll(/([MLHVCSQTAZmlhvcsqtaz])([^MLHVCSQTAZmlhvcsqtaz]*)/g)) {
+            const n = (args!.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+            if (cmd === 'M' || cmd === 'L') for (let i = 0; i < n.length; i += 2) [x, y] = [n[i]!, n[i + 1]!];
+            else if (cmd === 'l') for (let i = 0; i < n.length; i += 2) [x, y] = [x + n[i]!, y + n[i + 1]!];
+            else if (cmd === 'c') for (let i = 0; i < n.length; i += 6) [x, y] = [x + n[i + 4]!, y + n[i + 5]!];
+            else continue;
+            xs.push(x - 0.5);
+            ys.push(y + 0.5);
+        }
+        expect((Math.max(...xs) - Math.min(...xs)) / 24).toBeGreaterThan(0.6);
+        for (let i = 0; i < xs.length; i++) expect(Math.hypot(xs[i]! - 12, ys[i]! - 12)).toBeLessThan(11);
     });
 });

@@ -29,6 +29,8 @@
         "allow-file-save-from",
         "allow-file-pick-folder",
         "allow-file-open",
+        "allow-log-prune",
+        "allow-log-open",
         "allow-file-dropped",
         "allow-file-dropped-hold",
         "allow-file-dropped-release",

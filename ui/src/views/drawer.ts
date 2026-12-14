@@ -24,7 +24,7 @@ import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { dialogLayout } from './sheet.js';
-import { switchStyles } from './settings-rows.js';
+import { switchStyles } from './primitives.js';
 import { currentTheme, onThemeChange, setNightMode } from '../state/theme.js';
 import './avatar.js';
 import './column-divider.js';
@@ -295,6 +295,13 @@ export class AimDrawer extends LitElement {
                 font: inherit;
                 text-align: start;
                 cursor: pointer;
+            }
+
+            /* On a desk 40, not the rows' 46: fifteen entries since 2026-12-14 still fit a 720 px window; a phone keeps a finger's 46. */
+            @media (min-width: 721px) {
+                .items .row {
+                    min-height: 40px;
+                }
             }
 
             .row:hover:not([disabled]),

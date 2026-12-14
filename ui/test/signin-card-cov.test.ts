@@ -203,7 +203,7 @@ describe('Create an account', () => {
     it('with a host for a server says it is no server name, and asks nothing', async () => {
         const { backend, store } = await freshStore();
         // The host's preset, as a link may hand one over: not a name the sign-up can ask.
-        const el = await mount(store, (c) => (c.presetServer = 'localhost'));
+        const el = await mount(store, (c) => (c.presetServer = 'myserver'));
         const asked = vi.spyOn(store.api, 'registerConnect');
         root(el).querySelector<HTMLElement>('.register')!.click();
         await el.updateComplete;

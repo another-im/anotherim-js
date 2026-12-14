@@ -39,7 +39,7 @@ import { cornerMark } from './corner-mark.js';
 import { RowWindow } from './row-window.js';
 import { sharedStyles } from './shared-styles.js';
 import { emptyStyles, listEmpty } from './list-row.js';
-import { badge, countText } from './badge.js';
+import { countText, unreadBadge } from './badge.js';
 import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
@@ -287,6 +287,7 @@ export class AimChatList extends LitElement {
             /* 6px over and under the title line, as the chat's header has
                it, so the two are one height while the search is put away. */
             header {
+                min-height: var(--header-height);
                 padding: 6px var(--list-gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
@@ -418,7 +419,7 @@ export class AimChatList extends LitElement {
                 padding: 0 4px;
                 box-sizing: border-box;
                 border-radius: 999px;
-                border: var(--ring-width) solid var(--ring);
+                box-shadow: 0 0 0 var(--ring-width) var(--ring);
                 background: var(--accent-fill);
                 color: var(--text-on-accent);
                 font-size: 10px;
@@ -586,9 +587,13 @@ export class AimChatList extends LitElement {
             /* The rows themselves are chat-row-styles.ts, shared with the
                message hits under them; the open chat's tint is this list's
                alone. */
+            /* The open chat (kit.css .crow.on): the pick's wash, with depth a
+               light from the start and the accent's bar at the edge. */
             li[aria-current='true'] button.row,
             li[aria-current='true'] button.row:hover {
-                background: var(--selection);
+                background-color: var(--pick);
+                background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) calc(var(--fx) * 5%), transparent), transparent 70%);
+                box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) calc(var(--fx) * 100%), transparent);
             }
 
             /* Selection mode (state/chat-selection.ts): a picked row has the
@@ -2338,7 +2343,7 @@ export class AimChatList extends LitElement {
                         </span>
                         <span class="marks">
                             ${notifyMark(c)}
-                            ${c.unread ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` }) : nothing}
+                            ${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}
                         </span>
                     </span>
                 </span>
@@ -2964,7 +2969,7 @@ export class AimChatList extends LitElement {
     /** A voice channel's chat's unread, as a channel's under its room: the count, quiet on mentions, an @ colour for a mention. */
     #voiceChatBadge(chat: ChatEntry) {
         if (!chat.unread) return nothing;
-        return badge(chat.unread, { cls: `${chat.unread_mentions ? 'badge--mention' : ''} ${isMuted(chat) ? 'badge--muted' : ''}` });
+        return unreadBadge(chat.unread, { mentions: !!chat.unread_mentions, muted: isMuted(chat) });
     }
 
     /** Whether a voice channel's chat is the open chat. */
@@ -3236,7 +3241,7 @@ export class AimChatList extends LitElement {
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
                         ${notifyMark(c)}
                         ${c.unread
-                            ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
+                            ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
                             : nothing}
                     </span>
                 </span>
@@ -3506,7 +3511,7 @@ export class AimChatList extends LitElement {
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
                             ${notifyMark(c)}
                             ${c.unread
-                                ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
+                                ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
                                 : nothing}
                         </span>
                     </span>

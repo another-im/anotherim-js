@@ -111,13 +111,16 @@ describe("the row on Privacy and security's per-account page", () => {
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('privacy')}"]`)!.click();
         await el.updateComplete;
-        // Not on the page itself any more: one tap on, under "Per-account settings", for the account in front.
+        // Not on Privacy and security, the app's: on the account's page under Accounts (2026-12-14).
         expect(root.querySelector('.server-history')).toBeNull();
-        root.querySelector<HTMLButtonElement>('.peracc-open')!.click();
-        await el.updateComplete;
-        expect(root.querySelector('.peracc-head')).not.toBeNull();
-        expect(store.state.activeAccount).toBe(ANN);
-        const sw = () => root.querySelector<HTMLButtonElement>('.history .switch.server-history');
+        root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('accounts')}"]`)!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            root.querySelector<HTMLButtonElement>(`.card.accounts .account-row[data-acc="${ANN}"]`)!.click();
+            await el.updateComplete;
+            expect(root.querySelector('.card.account-privacy')).not.toBeNull();
+        }, WAIT);
+        const sw = () => root.querySelector<HTMLButtonElement>('.account-privacy .switch.server-history');
         // Held off until the account's archive answers, then on.
         await vi.waitFor(async () => {
             await el.updateComplete;

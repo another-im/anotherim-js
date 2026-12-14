@@ -21,12 +21,16 @@ import { css } from 'lit';
  * it: `left`/`top` or `right`/`bottom` at the offset.
  */
 export const cornerMark = css`
-    --corner-mark-size: clamp(var(--corner-mark-min, 12px), calc(var(--size, var(--avatar, 40px)) * var(--corner-mark-ratio, 0.3)), var(--corner-mark-max, 24px));
+    --corner-mark-size: clamp(var(--corner-mark-min, 10px), calc(var(--size, var(--avatar, 40px)) * var(--corner-mark-ratio, 0.27)), var(--corner-mark-max, 24px));
     --corner-mark-offset: calc(var(--size, var(--avatar, 40px)) * 0.1464 - var(--corner-mark-size) / 2);
     position: absolute;
     box-sizing: border-box;
     width: var(--corner-mark-size);
     height: var(--corner-mark-size);
     border-radius: 50%;
-    border: var(--ring-width) solid var(--ring);
+    /* A thin ring of the surface round it, outside its box, scaled with the
+       picture and held between 1 and 1.5px: 1.2 at 40, 1.5 from 50 up (the owner, 2026-12-14). */
+    --corner-ring: clamp(1px, calc(var(--size, var(--avatar, 40px)) * 0.03), 1.5px);
+    /* --mark-inset: a mark's own inner ring (Extended away's, chat-row-styles.ts), kept under the cut-out ring. */
+    box-shadow: var(--mark-inset, 0 0 transparent), 0 0 0 var(--corner-ring) var(--ring);
 `;

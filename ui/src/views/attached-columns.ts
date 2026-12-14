@@ -8,6 +8,7 @@ import { DETAILS_KINDS, MIN_CHAT_BESIDE_COLUMN, details, storeEnv } from '../sta
 import { CONSOLE_DEFAULT_WIDTH, CONSOLE_MIN_WIDTH, xmlConsoleDock } from '../state/xml-console-dock.js';
 import { onDismissLayer } from '../state/shell.js';
 import { DIALOG_MODE } from '../state/preferences.js';
+import { onCustomCss } from '../state/custom-css.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 import { isSecret, personOf } from '../state/secret-chat.js';
 import { dialogRenderer } from './sheets/registry.js';
@@ -193,6 +194,8 @@ export class AttachedColumns implements ReactiveController {
             store.settings.subscribe((key) => {
                 if (key === DIALOG_MODE) ui.envChanged();
             }),
+            // Custom CSS may say where the side panel goes (--side-panel).
+            onCustomCss(() => ui.envChanged()),
         ];
     }
 

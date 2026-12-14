@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
@@ -18,7 +18,9 @@ import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './sheet.js';
-import './trust-list.js';
+import { ownKeyCount } from './trust-list.js';
+import { modernOnlyRow } from './modern-only.js';
+import { ui } from './primitives.js';
 import './verify-keys.js';
 import './own-review.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
@@ -170,6 +172,7 @@ export class AimEncryptionInfo extends LitElement {
         sharedStyles,
         formStyles,
         shieldStyles,
+        ui,
         css`
             :host {
                 display: contents;
@@ -316,10 +319,53 @@ export class AimEncryptionInfo extends LitElement {
                 overflow: hidden;
             }
 
+            /* The window's parts are flat sections (docs/ui-primitives.md), a hairline between them. */
+            .card {
+                gap: 8px;
+                margin: 0 0 16px;
+                padding: 0;
+                border: 0;
+                border-radius: 0;
+                background: none;
+            }
+
+            /* The modern-only toggle: the primitives' toggle row at the window's own inset. */
+            .modern-only-card .row.toggle {
+                padding-inline: 0;
+            }
+
+            .card + .card {
+                padding-top: 16px;
+                border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            .keys > h3,
+            .card-head h3 {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+            }
+
+            .card-head .sec {
+                padding: 0;
+            }
+
             .card-head {
                 display: flex;
                 align-items: center;
                 gap: 8px;
+            }
+
+            .show-mine {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                min-height: 28px;
+                padding: 0 8px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-weight: 400;
+                white-space: nowrap;
             }
 
             .card-head h3 {
@@ -432,6 +478,9 @@ export class AimEncryptionInfo extends LitElement {
 
     @state() private rev = 0;
 
+    /** Our own keys opened under a contact's. */
+    @state() private myKeysOpen = false;
+
     /**
      * The members in the order this window first showed them. The backend
      * lists those needing attention first, then by JID, so trusting or
@@ -523,25 +572,52 @@ export class AimEncryptionInfo extends LitElement {
         const via = encryptionGateway(this.store, this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const name = this.#name();
-        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
-            <section class="card status ${st.known ? (st.enabled ? 'on' : 'off') : ''}" data-reason=${st.reason}>
-                <span class="glyph">${icon(st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
-                <div>
-                    <h3 class="title">${encryptionTitle(st)}</h3>
-                    <p class="why">${encryptionReason(st, name)}</p>
-                </div>
-            </section>
+        // Only a state worth telling: the chat goes out unencrypted (the owner, 2026-12-14: no other words here).
+        return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} .subheading=${this.inline ? '' : `${name} · ${shownJid(this.jid)}`} ?inline=${this.inline} ?take-focus=${this.inline}>
+            ${st.known && !st.enabled
+                ? html`<section class="card status off" data-reason=${st.reason}>
+                      <span class="glyph">${icon('lockOpen', 22)}</span>
+                      <div>
+                          <h3 class="title">${encryptionTitle(st)}</h3>
+                          <p class="why">${encryptionReason(st, name)}</p>
+                      </div>
+                  </section>`
+                : nothing}
 
+            ${st.known && st.enabled
+                ? html`<section class="card modern-only-card">${modernOnlyRow(this.store, this.acc, this.jid, false)}</section>`
+                : nothing}
             <section class="card keys">
                 <div class="card-head">
-                    <h3>${t("{name}'s keys", { name })}</h3>
+                    <h3>${t('Their keys')}</h3>
                     ${this.#verifyButton()}
                 </div>
-                <p class="caption">${t("Scan each other's code or compare keys another way before marking one verified. Tap a key to copy.")}</p>
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
-            ${this.#ownSection()}
+            ${this.#myKeys(name)} ${this.#ownSection()}
         </aim-sheet>`;
+    }
+
+    /** Our own keys under a contact's, folded: the count, and the one line (the owner, 2026-12-14). */
+    #myKeys(name: string) {
+        if (!this.acc) return nothing;
+        const d = omemoDevices(this.store, this.acc, this.acc);
+        const inactive = d.rows.filter((r) => !r.active).length;
+        const open = this.myKeysOpen;
+        return html`<section class="card keys my-keys">
+            <div class="card-head">
+                <h3 class="sec">
+                    ${t('My keys')} <span class="n">${ownKeyCount(d)}</span>${inactive
+                        ? html` <span class="aside inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
+                        : nothing}
+                </h3>
+                <button type="button" class="btn btn--quiet show-mine" aria-expanded=${open ? 'true' : 'false'} @click=${() => (this.myKeysOpen = !open)}>
+                    ${open ? t('Hide') : t('Show')} ${icon(open ? 'keyboardArrowUp' : 'keyboardArrowDown', 16)}
+                </button>
+            </div>
+            <p class="caption">${t('Your messages to {name} are encrypted for your own devices too.', { name })}</p>
+            ${open ? html`<aim-trust-list class="mine" .store=${this.store} .acc=${this.acc} .jid=${this.acc} own></aim-trust-list>` : nothing}
+        </section>`;
     }
 
     /**
@@ -833,8 +909,6 @@ export class AimEncryptionInfo extends LitElement {
         return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
             ${this.#xsignRow()}
             <section class="card keys own-keys">
-                <h3>${t('Your devices')}</h3>
-                <p class="caption">${t("This device's OMEMO key, the account's other devices, and how far each is trusted.")}</p>
                 <aim-trust-list class="ours" .store=${this.store} .acc=${this.acc} .jid=${this.acc} own removable></aim-trust-list>
             </section>
         </aim-sheet>`;

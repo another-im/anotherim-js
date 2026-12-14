@@ -160,7 +160,7 @@ import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import { askPlainRoomFiles } from '../state/plain-room-files.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, FORWARD_AVATARS, LINK_PREVIEWS, PROFILE_STYLES, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, PROFILE_STYLES, SEND_OFFLINE, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
 import { MEDIA_TAB_KEY, type AimMediaSheet, type MediaTab } from './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
@@ -449,7 +449,7 @@ export class AimChatView extends LitElement {
 
             .plain-notice .link {
                 padding: 0;
-                color: var(--accent-deep);
+                color: var(--accent);
                 text-decoration: underline;
                 font-size: inherit;
             }
@@ -529,7 +529,7 @@ export class AimChatView extends LitElement {
                 padding: 2px 8px;
                 border-radius: calc(var(--radius-control) - 2px);
                 font-weight: 600;
-                color: var(--accent-deep);
+                color: var(--accent);
                 background: color-mix(in srgb, var(--accent) 12%, transparent);
             }
 
@@ -1451,7 +1451,7 @@ export class AimChatView extends LitElement {
             }
 
             .older .retry {
-                color: var(--accent-deep);
+                color: var(--accent);
                 font-weight: 600;
                 flex: 0 0 auto;
             }
@@ -2233,13 +2233,11 @@ export class AimChatView extends LitElement {
             this.#onEnabled(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === PROFILE_STYLES || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === FORWARD_AVATARS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
+                if (key === PROFILE_STYLES || key === 'contacts_first' || key === 'message_styling' || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
             }),
         ];
         void store.settings.read(PROFILE_STYLES).catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
-        void store.settings.read(SHOW_STICKERS).catch(() => '');
-        void store.settings.read(FORWARD_AVATARS).catch(() => '');
         void store.settings.read(GIF_AUTOPLAY).catch(() => '');
         void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
@@ -4189,7 +4187,7 @@ export class AimChatView extends LitElement {
             @click=${this.#onMentions}
             @contextmenu=${this.#onMentionsMenu}
         >
-            ${icon('atSign', 22)}<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>
+            ${icon('atSign', 22)}<span class="badge ${isMuted(chat) ? 'badge--muted' : ''}" aria-hidden="true">${n > 99 ? '99+' : n}</span>
         </button>`;
     }
 

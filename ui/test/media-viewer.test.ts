@@ -65,6 +65,8 @@ function fakeStore(messages: Message[] = []) {
             return '';
         }),
         copyImage: vi.fn(async (_src: string, _mime?: string) => undefined),
+        /* A page not here yet is put to the auto-download rules (#236). */
+        fetchPreview: vi.fn(),
     };
     return { store: store as unknown as Store & typeof store, opened, closed, saved };
 }

@@ -3,7 +3,6 @@ import type { Store } from './store.js';
 import { ownPresence } from './own-presence.js';
 import { shortJid } from '../views/format.js';
 import { t } from '../i18n/index.js';
-import { DEFAULTS, SAVED_MESSAGES } from './preferences.js';
 
 /**
  * The self chat: the chat with one's own bare JID (STORAGE.md §6.2). The
@@ -13,11 +12,10 @@ import { DEFAULTS, SAVED_MESSAGES } from './preferences.js';
  * draws a synthetic one (`withSelfRow`) so My profile's Open chat opens a
  * chat and not the blank pane, and the first message makes it real.
  *
- * Appearance's "Show self contact as Saved messages" (SAVED_MESSAGES, on
- * by default) names it "Saved messages" with a
- * bookmark for a face wherever the chat is named: `selfTitle` and
- * `selfMark`. Switched off, it looks like any contact's chat, the contact
- * being oneself: our name (`selfName`), our picture and our address, no
+ * While the view in front holds one account (`savedMessages`) it is
+ * "Saved messages" with a bookmark for a face wherever the chat is named:
+ * `selfTitle` and `selfMark`. With several, it looks like any contact's
+ * chat, the contact being oneself: our name (`selfName`), our picture and our address, no
  * "Saved messages" and no bookmark for a face. Either
  * way its menus offer nothing that is about another person -- no Block…,
  * Mute…, Start call, secret chat, Add to contacts, Rename… or Remove…;
@@ -33,14 +31,20 @@ export function selfName(store: Store | null | undefined, acc: string): string {
     return (store ? ownPresence(store).name(acc) : '') || shortJid(acc);
 }
 
-/** Whether the chat with ourselves is shown as "Saved messages" (SAVED_MESSAGES on), not as our own contact. */
+/**
+ * Whether the chat with oneself may be "Saved messages": always, no setting
+ * since 2026-12-14 (a stored one is ignored). Where a list or a picker
+ * holds several accounts' chats it is each account's own chat under its
+ * name all the same (`plain` below, the owner's rule: "Saved messages" with
+ * exactly one account in view).
+ */
 export function savedMessages(store: Store | null | undefined): boolean {
-    return !!store && store.settings.get(SAVED_MESSAGES, DEFAULTS[SAVED_MESSAGES]!) === '1';
+    return !!store;
 }
 
-/** Call `fn` when the switch is flipped, so a view naming the self chat redraws. Returns the unsubscribe. */
-export function onSavedMessages(store: Store, fn: () => void): () => void {
-    return store.settings.subscribe((key) => key === SAVED_MESSAGES && fn());
+/** Kept for the views that redraw on a change of the naming: there is no switch to follow any more. */
+export function onSavedMessages(_store: Store, _fn: () => void): () => void {
+    return () => {};
 }
 
 /**

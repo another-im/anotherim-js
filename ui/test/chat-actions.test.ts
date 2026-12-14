@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ownPresence } from '../src/state/own-presence.js';
-import { SAVED_MESSAGES, STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
+import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, RosterItem, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { setDraftProbe, USERNAME_ASK_MS, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
@@ -655,16 +655,13 @@ describe('the self chat in the list order', () => {
         expect(transport.sent.some((f) => f[0] === 'chatlist' && String(f[1]).includes('pin'))).toBe(true);
     });
 
-    it('keeps its place under a search that finds it, by its JID or by the name it shows (ours, Saved messages switched off), and is gone under one that does not', async () => {
+    it('keeps its place under a search that finds it, by its JID or by the name it shows, and is gone under one that does not', async () => {
         const { store } = await seeded(rows(3));
         const a = chatActions(store);
         a.setFilter('saved');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC]);
-        store.settings.set(SAVED_MESSAGES, '0');
+        a.setFilter('zzz');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([]);
-        vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
-        a.setFilter('lee');
-        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC]);
         a.setFilter('an');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'aa@x']);
         a.setFilter('pin');
@@ -1346,9 +1343,8 @@ describe('Status dots', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         // Among the rarely changed rows: drawn once the fold is opened.
-        el.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="look"]')!.click();
         await el.updateComplete;
-        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.fold.adv-look .status-dots')!;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .status-dots')!;
         expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();
         expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');

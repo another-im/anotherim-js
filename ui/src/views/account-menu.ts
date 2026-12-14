@@ -8,10 +8,10 @@ import { canOpenWindows, openWindow, thisView } from '../state/windows.js';
 import { dockThisWindow, newWindow } from '../state/undocked.js';
 import { chatlistView } from '../state/chatlist-view.js';
 import { workspaces } from '../state/workspaces.js';
-import { contribute, menuItems } from './menus.js';
+import { menuItems } from './menus.js';
 import { modules } from '../build-config.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
-import { openSelfChat, savedMessages } from '../state/self-chat.js';
+import { openSelfChat } from '../state/self-chat.js';
 import { shortcut } from './shortcuts.js';
 import { storageControl } from '../state/storage.js';
 import { desktopKey } from '../state/desktop-key.js';
@@ -100,14 +100,15 @@ export function accountMenuItems(store: Store, acc: string, opts: { pick?: boole
     return [
         { label: t('Set status…'), icon: 'edit', disabled: !who, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !who, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
-        savedMessages(store)
-            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !who, run: () => void openSelfChat(store, acc) }
-            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !who, run: () => void openSelfChat(store, acc) },
+        { label: t('Saved messages'), icon: 'bookmark', disabled: !who, run: () => void openSelfChat(store, acc) },
         ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !who, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
         { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
         { label: t('Stickers'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
+        { label: t('Invite new contact'), icon: 'personAdd', disabled: !who, run: () => store.ui.open('invite', { acc }) },
+        { label: t('My OMEMO keys'), icon: 'key', disabled: !who, run: () => store.ui.open('encryption-info', { acc, jid: acc }) },
         { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.show('disco', { acc, jid: domainOf(acc) }) },
+        { label: t('Connection info'), icon: 'globe', disabled: !has, run: () => store.ui.open('server-info', { acc }) },
         {
             label: t('XML console'),
             icon: 'code',
@@ -235,15 +236,5 @@ shortcut('Ctrl+N', (_e, store) => {
     void newWindow(store);
 });
 
-// Contact info's More, about oneself (My profile): one's presence, an
-// invitation for someone new, the connection, the account's settings.
-contribute('contact-info', 50, ({ acc, kind }, store) =>
-    kind !== 'self'
-        ? []
-        : [
-              { label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) },
-              { label: t('Invite a contact…'), icon: 'qrCode', run: () => store.ui.open('invite', { acc }) },
-              { label: t('Connection info'), icon: 'globe', run: () => store.ui.open('server-info', { acc }) },
-          ],
-);
+
 

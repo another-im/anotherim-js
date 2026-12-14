@@ -104,6 +104,8 @@ export class Certificates extends Observable {
     #queue = new PromptQueue<UntrustedCertificate>((a, b) => a.scope === b.scope && a.acc === b.acc && a.host === b.host, { requeue: true });
     /** What the last answer failed with, for the prompt; "" when none. */
     #error = '';
+    /** How each account's last question about its own connection ended, until it asks again. */
+    #settled = new Map<string, 'answered' | 'dismissed'>();
 
     constructor(store: Store) {
         super();
@@ -117,6 +119,7 @@ export class Certificates extends Observable {
         store.backend.on('account', 'Removed', (a) => {
             const acc = String(a.acc ?? '');
             this.#queue.drop((q) => q.scope === 'account' && q.acc === acc);
+            this.#settled.delete(acc);
             this.changed();
         });
     }
@@ -126,7 +129,21 @@ export class Certificates extends Observable {
         // The same certificate asked about twice (the connection and a
         // transfer at once) is one question; a newer report replaces it.
         this.#queue.offer(c);
+        if (c.scope === 'account') this.#settled.delete(c.acc);
         this.changed();
+    }
+
+    /**
+     * The question about an account's certificate still waiting for the user, shown or queued, or null: a sign-in waits
+     * on it rather than failing under it (views/signin-card.ts).
+     */
+    questionFor(acc: string): UntrustedCertificate | null {
+        return this.#queue.find((q) => q.scope === 'account' && q.acc === acc);
+    }
+
+    /** How the account's last question ended: answered (trusted or ignored), dismissed, or '' while none has. */
+    settled(acc: string): 'answered' | 'dismissed' | '' {
+        return this.#settled.get(acc) ?? '';
     }
 
     /** The report the prompt shows now, or null. */
@@ -181,6 +198,8 @@ export class Certificates extends Observable {
 
     /** Close the prompt with nothing stored. */
     dismiss(): void {
+        const c = this.pending;
+        if (c?.scope === 'account') this.#settled.set(c.acc, 'dismissed');
         this.#queue.shift();
         this.#error = '';
         this.changed();
@@ -216,6 +235,7 @@ export class Certificates extends Observable {
         try {
             await call();
             this.#queue.drop((q) => q === asked);
+            if (asked.scope === 'account') this.#settled.set(asked.acc, 'answered');
             this.#error = '';
         } catch (err) {
             this.#error = reason(err);

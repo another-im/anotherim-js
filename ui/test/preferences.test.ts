@@ -50,10 +50,9 @@ describe('Preferences', () => {
         expect(logFrames(transport).at(-1)).toEqual(['set_native_level', { level: 'debug' }]);
     });
 
-    it('leaves a dialog_mode already chosen, and writes nothing', async () => {
-        const { transport, p } = await refreshed({ dialog_mode: 'modal' });
-        expect(transport.calls('setting', 'set')).toEqual([]);
-        expect(p.get(DIALOG_MODE)).toBe('modal');
+    it('drops a dialog_mode already stored: the setting is gone, custom CSS decides (2026-12-14)', async () => {
+        const { p } = await refreshed({ dialog_mode: 'modal' });
+        expect(p.get(DIALOG_MODE)).toBe('auto');
     });
 
     it('writes as notifies and re-pushes a log switch when it changes, the native level right after the level', async () => {

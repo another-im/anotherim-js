@@ -462,22 +462,27 @@ export class Workspaces extends Observable {
     /**
      * The chats under `w` that wait unread, Telegram's folder count: `count`
      * the loud ones, `muted` those muted (or all of them in a workspace set
-     * to Off), `mentions` those with a mention of us.
+     * to Off), `mentions` those with a mention of us, `loudMentions` those of them not muted.
      */
-    unread(w: Workspace): { count: number; muted: number; mentions: number } {
+    unread(w: Workspace): { count: number; muted: number; mentions: number; loudMentions: number } {
         let count = 0;
         let muted = 0;
         let mentions = 0;
+        let loudMentions = 0;
         const front = this.#store.state.activeAccount;
         for (const row of this.#store.state.chats) {
             if (!(Number(row.unread) > 0 || row.marked_unread)) continue;
             if (row.closed) continue;
             if (!this.shows(w, row, chatAcc(row, front))) continue;
-            if (isMuted(row) || w.notify === 'none') muted++;
+            const quiet = isMuted(row) || w.notify === 'none';
+            if (quiet) muted++;
             else count++;
-            if (Number(row.unread_mentions) > 0 && w.notify !== 'none') mentions++;
+            if (Number(row.unread_mentions) > 0 && w.notify !== 'none') {
+                mentions++;
+                if (!quiet) loudMentions++;
+            }
         }
-        return { count, muted, mentions };
+        return { count, muted, mentions, loudMentions };
     }
 
     /**

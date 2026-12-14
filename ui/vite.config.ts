@@ -674,6 +674,9 @@ export default defineConfig({
         // per-file `@vitest-environment` comment picks the second.
         environment: 'node',
         include: ['test/**/*.test.ts'],
+        // The default theme is read as text (state/custom-theme.ts, `?raw`):
+        // vitest gives every other stylesheet as nothing.
+        css: { include: [/default-theme\.css/] },
         // A test's whole budget, not a race window: the tests wait for the
         // state they assert (vi.waitFor, bounded at 10 s) rather than for a
         // fixed time, and on a machine loaded several times over its cores a

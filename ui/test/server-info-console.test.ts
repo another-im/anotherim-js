@@ -82,22 +82,21 @@ describe('the connection info page', () => {
 
         const rows = [...root.querySelectorAll('.xep')];
         expect(rows).toHaveLength(info.xeps.length);
-        const sm = root.querySelector('.xep[data-xep="0198"]')!;
+        // Label/value rows (the primitives): the name, the number and what it was found at under it, Supported or not.
+        const sm = root.querySelector('.xep.x-0198')!;
         expect(sm.classList.contains('yes')).toBe(true);
-        expect(sm.querySelector('.mark')!.textContent!.trim()).toBe('✓');
-        expect(sm.querySelector('.num')!.textContent).toBe('XEP-0198');
-        expect(sm.querySelector('.name')!.textContent).toBe('Stream Management');
-        const fast = root.querySelector('.xep[data-xep="0484"]')!;
+        expect(sm.querySelector('.value')!.textContent!.trim()).toBe('Supported');
+        expect(sm.querySelector('.sub')!.textContent).toBe('XEP-0198 · enabled');
+        expect(sm.querySelector('.title')!.textContent).toBe('Stream Management');
+        const fast = root.querySelector('.xep.x-0484')!;
         expect(fast.classList.contains('no')).toBe(true);
-        expect(fast.querySelector('.mark')!.textContent!.trim()).toBe('✗');
+        expect(fast.querySelector('.value')!.textContent!.trim()).toBe('Not supported');
         const yes = info.xeps.filter((x) => x.supported).length;
         expect(root.querySelector('.xeps .desc')!.textContent).toBe(`${yes} of ${info.xeps.length}`);
 
-        const roster = root.querySelector('.xep[data-xep="RFC 6121"]')!;
-        expect(roster.querySelector('.num')!.textContent).toBe('RFC 6121');
-        expect(roster.querySelector('.detail')).toBeNull();
-        expect(root.querySelector('.xep[data-xep="0045"] .detail')!.textContent).toBe('conference.another.im');
-        expect(root.querySelector('.xep[data-xep="0363"] .detail')!.textContent).toContain('upload.another.im');
+        expect(root.querySelector('.xep.x-RFC-6121 .sub')!.textContent).toBe('RFC 6121');
+        expect(root.querySelector('.xep.x-0045 .sub')!.textContent).toBe('XEP-0045 · conference.another.im');
+        expect(root.querySelector('.xep.x-0363 .sub')!.textContent).toContain('upload.another.im');
         expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('100.0 MB');
 
         expect(root.querySelector('.connection .direct-tls .value')!.textContent).toBe('Yes');
@@ -107,14 +106,17 @@ describe('the connection info page', () => {
         expect(root.querySelector('.contacts')!.textContent).toContain('mailto:abuse@another.im');
 
         // The lists fold: our caps' features and the server's own.
-        expect(root.querySelector('#caps-features')).toBeNull();
+        expect(root.querySelector('.caps-feature')).toBeNull();
         root.querySelector<HTMLButtonElement>('.caps-toggle')!.click();
         await el.updateComplete;
-        expect(root.querySelectorAll('#caps-features li')).toHaveLength(info.our_caps.features.length);
-        expect(root.querySelector('#server-features')).toBeNull();
+        expect(root.querySelectorAll('.caps-feature')).toHaveLength(info.our_caps.features.length);
+        expect(root.querySelector('.server-feature')).toBeNull();
         root.querySelector<HTMLButtonElement>('.features-toggle')!.click();
         await el.updateComplete;
-        expect(root.querySelectorAll('#server-features li')).toHaveLength(info.features.length);
+        expect(root.querySelectorAll('.server-feature')).toHaveLength(info.features.length);
+        // A dialog as New chat is: flat sections, the footer Refresh, Copy and Close.
+        expect(root.querySelector('.settings.flat')).not.toBeNull();
+        expect([...root.querySelectorAll('.foot button')].map((b) => b.textContent!.trim())).toEqual(['Refresh', 'Copy', 'Close']);
 
         const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
         root.querySelector<HTMLButtonElement>('.copy')!.click();

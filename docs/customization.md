@@ -1,8 +1,29 @@
 # Customization: your own CSS
 
-Settings › Advanced settings › **Custom CSS** (a fold of its own) takes a stylesheet of your own
-and applies it to the whole app as you type. It is kept on this device only
-(the browser's local storage), never synced to your other devices.
+Settings › Advanced settings › **Custom CSS** takes a stylesheet of your own
+and applies it to the whole app. **Edit custom CSS** opens the editor:
+**Save** applies the text, **Cancel** closes it unchanged, **Reset to
+defaults** fills it with the default theme and **Clear** empties it (both
+only change the text until you Save). It is kept on this device only (the
+browser's local storage), never synced to your other devices.
+
+## Theme files
+
+**Export CSS** saves the text as `<name>.another-theme.css`; **Import CSS**
+takes such a file back, after a confirm, and **Undo import** restores what
+you had. A theme file is plain CSS whose first line is its header:
+
+```css
+/* another.im theme v1; name: My blue; app: 0.10.0 */
+```
+
+A file without it is refused ("Not an another.im theme"), as is one over
+64 KB or not plain text. What it brings goes through the same filter as
+what you type (below).
+
+[default.another-theme.css](default.another-theme.css) is the default
+theme: every token with the value the app ships, every line a comment, so
+applying it changes nothing. Take a line out of its comment to change it.
 
 **Unsupported.** Class names, the markup inside components and most
 properties are not an API: an update may change them and break your CSS
@@ -23,7 +44,7 @@ the app's. That means a selector reaches inside every component at once:
 :host(aim-preferences) .row { padding-block: 6px; }
 ```
 
-Changes apply live, to what is on screen and to what opens later.
+Saved changes apply at once, to what is on screen and to what opens later.
 
 ## Remote resources are removed
 
@@ -39,7 +60,7 @@ text is capped at 64 KB.
 
 If your CSS makes the app unusable:
 
-- **Reset** under the editor clears it.
+- **Clear**, then **Save**, in the editor empties it.
 - In a browser, open the app with `?nocss` in the address
   (`https://…/?nocss`).
 - On the desktop, start it with `--no-custom-css`, or with
@@ -47,7 +68,7 @@ If your CSS makes the app unusable:
   popped out into its own window still gets it).
 
 In safe mode the text is kept but not applied ("Off for this start" under
-the editor), so you can fix it. On Android, Reset is the way out.
+the editor), so you can fix it. On Android, Clear and Save are the way out.
 
 ## Finding a component's name
 
@@ -108,6 +129,39 @@ A compact chat list:
 aim-chat-list::part(chat-row) { padding-block: 2px; }
 :host(aim-chat-list) button.row aim-avatar,
 :host(aim-chat-list) button.row .face { --size: 30px; }
+```
+
+Rooms as rounded squares again (every avatar is round since 2026-12-14;
+rooms, MUX rooms and channels were 28%):
+
+```css
+:root { --avatar-radius-room: 28%; }
+```
+
+No network badge on the pictures (as Settings › Appearance and chats ›
+Network badges off does):
+
+```css
+:host(aim-avatar) .net { display: none; }
+```
+
+No author's picture in a forwarded message's header (always drawn since
+2026-12-14):
+
+```css
+:host(aim-message-row) .fwd-face { display: none; }
+```
+
+The chat with yourself is "Saved messages" while the view in front holds one
+account and an ordinary chat under your name while it holds several; that
+rule has no switch and no CSS of its own.
+
+Profile, members and lists over the window rather than beside the chat (the
+side panel's setting is gone since 2026-12-14; `beside` keeps them beside it
+at any width, unset is Auto: beside the chat where the window has room):
+
+```css
+:root { --side-panel: overlay; }
 ```
 
 Night and Day separately:

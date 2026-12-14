@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "file_save_from",
     "file_pick_folder",
     "file_open",
+    "log_prune",
+    "log_open",
     "file_dropped",
     "file_dropped_hold",
     "file_dropped_release",

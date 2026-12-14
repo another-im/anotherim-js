@@ -180,12 +180,34 @@ describe('Settings, Licenses', () => {
         expect([...root.querySelectorAll<HTMLElement>('.side .nav-item.category')].at(-1)!.dataset.section).toBe('licenses');
         nav[at]!.click();
         await el.updateComplete;
-        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
+        // About since 2026-12-14 (the owner): this build first, with Copy, then the licences.
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('About');
         // No way back on the page itself: it is under no other.
         expect(root.querySelector('.crumb')).toBeNull();
-        expect(root.querySelector('.licenses-own .desc')!.textContent).toContain('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later. As a whole the app is under the GPL 3.0 or later.');
-        expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('MPL-2.0');
-        expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('GPL-3.0-or-later');
+        // Version: the front, the back, everything, each with its copy icon; a tap opens the details.
+        const vrows = [...root.querySelectorAll('.about-build .version-row')];
+        expect(vrows.map((r) => r.querySelector('.title')!.textContent!.trim().split(' ')[0])).toEqual(['anotherim-js', 'libtacky']);
+        const copy = vi.spyOn((el as unknown as { store: { ui: { copy: (text: string, said: string) => Promise<unknown> } } }).store.ui, 'copy').mockResolvedValue(true as never);
+        root.querySelector<HTMLButtonElement>('.copy-build')!.click();
+        const all = copy.mock.calls.at(-1)![0] as string;
+        expect(all).toMatch(/^anotherim-js .*\ncommit /);
+        expect(all).toContain('\nlibtacky ');
+        expect(all).toMatch(/\nbuilt .+$/);
+        // Each row's icon copies the whole text; a tap opens the row's own details.
+        root.querySelectorAll<HTMLButtonElement>('.version-copy')[1]!.click();
+        expect(copy.mock.calls.at(-1)![0]).toBe(all);
+        vrows[1]!.querySelector<HTMLButtonElement>('.version-open')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.version-details')).not.toBeNull();
+        copy.mockRestore();
+        expect(root.querySelector('.licenses-own .desc')).toBeNull();
+        expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('Free software under the MPL 2.0');
+        expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('Free software under the GPL 3.0 or later');
+        // The components are a page under About: one row there.
+        expect(root.querySelector('.license-group')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.license-components')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Open source components');
         // The groups once the list is read: the largest first, closed.
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -194,13 +216,18 @@ describe('Settings, Licenses', () => {
         const groups = licenseGroups(doc.components, doc.texts);
         const first = root.querySelector<HTMLButtonElement>('.license-group')!;
         expect(first.querySelector('.title')!.textContent!.trim()).toBe(groups[0]!.license);
-        expect(first.querySelector('.sub')!.textContent!.trim()).toBe(`${groups[0]!.components.length} components`);
+        // One row per licence expression, closed: how many components, each counted once (2026-12-14).
+        const { componentNames } = await import('../src/views/preferences.js');
+        expect(first.querySelector('.sub')!.textContent!.trim()).toBe(`${componentNames(groups[0]!.components).length} components`);
         expect(root.querySelector('.license-group-body')).toBeNull();
         // Opened: its components and its texts.
         first.click();
         await el.updateComplete;
         const body = root.querySelector('.license-group-body')!;
-        expect(body.querySelector('.license-names')!.textContent).toContain(`${groups[0]!.components[0]!.name} ${groups[0]!.components[0]!.version}`);
+        // Each name once; name@version only where its versions differ.
+        const names = body.querySelector('.license-names')!.textContent!.split(', ');
+        expect(new Set(names).size).toBe(names.length);
+        expect(names).toContain(componentNames(groups[0]!.components)[0]!);
         expect([...body.querySelectorAll<HTMLElement>('.license-view')].map((b) => b.dataset.file)).toEqual(groups[0]!.texts.map((x) => x.file));
         // A text as a page under Licenses, in place of the cards: the licence's name the title, the card
         // bare, no Back row among them; the way back is the page above by name, over the title.
@@ -214,13 +241,26 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.license-back')).toBeNull();
         expect(root.querySelectorAll('.settings > .card').length).toBe(1);
         const crumb = () => root.querySelector<HTMLButtonElement>('button.crumb')!;
-        expect(crumb().textContent!.trim()).toBe('Licenses');
+        expect(crumb().textContent!.trim()).toBe('Open source components');
         crumb().click();
         await el.updateComplete;
         expect(root.querySelector('.license-text')).toBeNull();
-        expect(root.querySelector('.crumb')).toBeNull();
-        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Open source components');
         expect(root.querySelector('.license-group-body')).toBeTruthy();
+        // Every notice, from the components' page.
+        root.querySelector<HTMLButtonElement>('.license-notices')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.license-text')!.textContent).toMatch(/^Third-party notices/);
+        }, WAIT);
+        crumb().click();
+        await el.updateComplete;
+        // Back to About.
+        expect(crumb().textContent!.trim()).toBe('About');
+        crumb().click();
+        await el.updateComplete;
+        expect(root.querySelector('.crumb')).toBeNull();
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('About');
         // The app's own licence and every notice.
         root.querySelector<HTMLButtonElement>('.license-app')!.click();
         await vi.waitFor(async () => {
@@ -230,11 +270,6 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('anotherim-js · MPL-2.0');
         crumb().click();
         await el.updateComplete;
-        root.querySelector<HTMLButtonElement>('.license-notices')!.click();
-        await vi.waitFor(async () => {
-            await el.updateComplete;
-            expect(root.querySelector('.license-text')!.textContent).toMatch(/^Third-party notices/);
-        }, WAIT);
         await backend.stop();
     });
 
@@ -250,6 +285,10 @@ describe('Settings, Licenses', () => {
         await overlays.updateComplete;
         store.ui.open('preferences', { section: 'licenses' });
         const el = await prefsSheet(overlays);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            el.shadowRoot!.querySelector<HTMLButtonElement>('.license-components')!.click();
+        }, WAIT);
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(el.shadowRoot!.querySelector('.licenses-components .note.error')!.textContent!.trim()).toBe('Could not load the list.');

@@ -447,7 +447,7 @@ describe("room details' modern-only switch", () => {
         document.body.appendChild(el);
         await settle();
         await el.updateComplete;
-        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.encryption .switch.modern-only');
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.encryption .switch.modern-only');
         const redraw = async () => {
             await settle();
             await el.updateComplete;
@@ -466,7 +466,7 @@ describe("room details' modern-only switch", () => {
         expect(sw()).not.toBeNull();
         expect(sw()!.getAttribute('aria-checked')).toBe('false');
         expect(sw()!.disabled).toBe(false);
-        const row = el.shadowRoot!.querySelector('.card.encryption .row.toggle')!;
+        const row = el.shadowRoot!.querySelector('.encryption .row.toggle')!;
         expect(row.querySelector('.title')!.textContent).toBe('Only devices with modern encryption');
         expect(row.querySelector('.sub')!.textContent).toBe(
             "Members on older apps won't be able to read your messages.",

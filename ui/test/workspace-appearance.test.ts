@@ -119,7 +119,7 @@ describe('a workspace appearance', () => {
         ed.shadowRoot!.querySelector<HTMLFormElement>('form#ws-editor')!.requestSubmit();
         await waitUntil(() => (workspaces(store).list.find((x) => x.id === w.id)?.filter as Record<string, unknown>)?.shape === 'rounded');
         const f = workspaces(store).list.find((x) => x.id === w.id)!.filter as Record<string, unknown>;
-        expect([f.theme, f.accent, f.shape, f.symbol]).toEqual(['dark', '#c5aef5', 'rounded', '⚙']);
+        expect([f.theme, f.accent, f.shape, f.symbol]).toEqual(['dark', '#6d28d9', 'rounded', '⚙']);
         await backend.stop();
     });
 });
