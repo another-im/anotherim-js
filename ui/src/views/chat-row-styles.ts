@@ -51,7 +51,9 @@ export const presenceTones = css`
        colour a dot on a picture sets as --dot-hole). */
     .dot--xa {
         background: var(--dot-hole, transparent) !important;
-        box-shadow: inset 0 0 0 2px var(--presence-xa);
+        box-shadow:
+            inset 0 0 0 2px var(--presence-xa),
+            0 0 0 var(--corner-ring) var(--ring);
     }
 `;
 

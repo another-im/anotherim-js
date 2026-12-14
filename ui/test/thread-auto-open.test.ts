@@ -133,17 +133,17 @@ describe('the setting', () => {
         await el.updateComplete;
         // The page follows the settings once they are read (Preferences.refresh, as the app's start does).
         await preferences(store).refresh();
-        const row = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.chats .thread-auto-open');
+        const row = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .thread-auto-open');
         // Hidden while threads are off.
         expect(row()).toBeNull();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.chats .use-threads')!.click();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .use-threads')!.click();
         await settle();
         await el.updateComplete;
         expect(row()).not.toBeNull();
         expect(row()!.closest('label, .row, li, div')!.textContent).toContain('Automatically open threads on reply');
         expect(row()!.getAttribute('aria-checked')).toBe('false');
         // Right under "Threads".
-        const switches = [...el.shadowRoot!.querySelectorAll('.chats .switch')].map((x) => x.classList[1]);
+        const switches = [...el.shadowRoot!.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]);
         expect(switches.indexOf('thread-auto-open')).toBe(switches.indexOf('use-threads') + 1);
         row()!.click();
         await settle();

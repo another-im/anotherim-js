@@ -164,14 +164,6 @@ export function showsDecorOf(settings: { get(key: string, dflt?: string): string
     const bare = jid.split(/[/?]/)[0]!.toLowerCase();
     return !!bare && bare === acc.toLowerCase();
 }
-/** `1` (the default) puts the author's picture before the name in a forwarded message's header; `0` leaves the name alone. */
-export const FORWARD_AVATARS = 'forward_avatars';
-/**
- * XEP-0449 stickers drawn as stickers: `1` (the default) draws a sticker's
- * picture on its own, without a bubble; `0` draws the row as the plain
- * file share it also is (the XEP asks for a way to turn them off).
- */
-export const SHOW_STICKERS = 'show_stickers';
 /**
  * "GIF autoplay" (off by default, for the battery): `1` plays
  * a GIF in the chat and the Media
@@ -241,13 +233,6 @@ export const THREAD_AUTO_OPEN = 'thread_auto_open';
  */
 export const STATUS_DOTS = 'status_dots';
 /**
- * The mark of a gateway contact's network on their picture's top left
- * (state/network-badge.ts): `1` (the default) draws it, `0` leaves it out.
- * Its own switch beside the dots'; a store from when STATUS_DOTS went for
- * both, with the dots off, gets the badges off too (`migrateNetworkBadges`).
- */
-export const NETWORK_BADGES = 'network_badges';
-/**
  * A contact's local time in their 1:1 chat while it is night there
  * (views/local-time-hint.ts): `0` (the default) keeps it in Contact info
  * only, `1` shows the quiet line above the composer too.
@@ -269,14 +254,6 @@ export const SEND_OFFLINE = 'send_offline';
  * link or a code span (libtacky#55, the user's ruling of 2026-11-28).
  */
 export const MUC_LEGACY_MENTIONS = 'muc_legacy_mentions';
-/**
- * Appearance's "Show self contact as Saved messages": `1` (the default)
- * names the chat with ourselves "Saved messages" with a bookmark for a
- * face, which cannot be blocked or muted (state/self-chat.ts selfTitle,
- * selfMark); `0` draws it as a contact's, our name and picture. Kept on
- * this device, like the other Appearance switches.
- */
-export const SAVED_MESSAGES = 'saved_messages';
 /**
  * The chat list's order, `activity` or `name`, from the account menu's
  * "Sort by name" check. Kept like the other preferences. What the list
@@ -387,8 +364,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_DIRECT_FALLBACK]: '1',
     [FILE_NEVER_PLAIN]: '1',
     [PROFILE_STYLES]: '1',
-    [FORWARD_AVATARS]: '1',
-    [SHOW_STICKERS]: '1',
     [GIF_AUTOPLAY]: '0',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
@@ -397,11 +372,9 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [USE_THREADS]: '0',
     [THREAD_AUTO_OPEN]: '0',
     [STATUS_DOTS]: '1',
-    [NETWORK_BADGES]: '1',
     [CONTACT_TIME_IN_CHAT]: '0',
     [SEND_OFFLINE]: '0',
     [MUC_LEGACY_MENTIONS]: '0',
-    [SAVED_MESSAGES]: '1',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',
     [NOTIFY_SOUND_NAME]: 'rising-pair',
@@ -501,7 +474,6 @@ export class Preferences extends Observable {
         const { settings } = this.#store;
         // The reaction bar's extras are drawn with a menu, which waits for nothing.
         await settings.load([...KEYS, REACTION_EXTRAS, CHAT_AVATARS]);
-        migrateNetworkBadges(this.#store);
         migrateProfileStyles(this.#store);
         await this.#given;
         this.#loaded = true;
@@ -582,26 +554,13 @@ export async function debugGiven(): Promise<DebugGiven> {
  * "Avatars beside messages" (`chat_avatars`) gave way to "Show profile
  * styles" (`profile_styles`, 2026-12-14): a store that had the pictures
  * off gets the profile styles off, the old key emptied so it runs once.
- * Runs once the settings are loaded, as `migrateNetworkBadges` does.
+ * Runs once the settings are loaded.
  */
 export function migrateProfileStyles(store: Store): void {
     const { settings } = store;
     if (settings.get(CHAT_AVATARS) !== '0') return;
     if (!settings.get(PROFILE_STYLES)) settings.set(PROFILE_STYLES, '0');
     settings.set(CHAT_AVATARS, '');
-}
-
-/**
- * The badges' own switch, split off the dots': STATUS_DOTS used to go for
- * both, so a store with the dots off and no
- * NETWORK_BADGES written gets the badges off as well. Runs once the settings are loaded. The dots' switch in
- * Settings writes NETWORK_BADGES first while it is unwritten, so turning
- * the dots off after the split never reads as a store from before it.
- */
-export function migrateNetworkBadges(store: Store): void {
-    const { settings } = store;
-    if (settings.get(NETWORK_BADGES) || showStatusDots(store)) return;
-    settings.set(NETWORK_BADGES, '0');
 }
 
 /** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`, "Send with a double Enter"). */
@@ -649,10 +608,6 @@ export function showStatusDots(store: Store | undefined | null): boolean {
     return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
 }
 
-/** Whether the pictures of contacts on another network wear its mark, the network badge at the top left (NETWORK_BADGES). */
-export function showNetworkBadges(store: Store | undefined | null): boolean {
-    return !store || store.settings.get(NETWORK_BADGES, DEFAULTS[NETWORK_BADGES]!) !== '0';
-}
 
 export function preferences(store: Store): Preferences {
     return store.feature('preferences', (s) => new Preferences(s));

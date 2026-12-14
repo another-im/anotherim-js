@@ -12,17 +12,17 @@ import type { Network } from '../state/network-badge.js';
  * for any other gateway. Strokes are round and 1.6 units, as heavy as the
  * app's icons come out at that size. Where a mark has a hole (Discord's
  * eyes, Messenger's bolt) it is drawn in the disc's own colour, `--net`.
- * The paper plane is the one mark that leaves its 2-unit margin: a thin
- * shape, at the others' size it reads lighter than the plain presence dot
- * on the other corner, so it spans about two
- * thirds of the badge, its tips clear of the ring and its top one blunted,
- * set a little left and down of the middle as Telegram's own icon sets it.
+ * The paper plane is drawn on a 24-unit grid, about two thirds of the
+ * badge, on the kit's accent; the badge is the avatar corner badge
+ * (corner-mark.ts), the presence dot's size and ring.
  */
 
 const hole = 'fill:var(--net);stroke:var(--net)';
 
 const marks: Record<Network, SVGTemplateResult> = {
-    telegram: svg`<path class="fill" d="M0.8 8.3 13.6 3 14 3.4 11.7 14.7 7.6 11.7 5.6 13.8 5.2 10.2 11.1 5 4.4 9Z"></path>`,
+    // A generic paper plane of our own on a 24-unit grid (the owner, 2026-12-14): its mass sits up and
+    // right, so it is set half a unit left and down of the middle to look centred in its disc.
+    telegram: svg`<path class="fill" transform="translate(-0.5 0.5)" d="M4.6 11.3 17.9 6.1c.7-.3 1.4.3 1.2 1l-2.3 10.8c-.2.8-1.1 1.1-1.7.6l-3.3-2.5-1.8 1.7c-.4.4-1 .2-1.1-.4l-.5-3.2 6.2-5.6-7.6 4.6-2.8-.9c-.8-.3-.8-1.5.1-1.8Z"></path>`,
     matrix: svg`<path d="M4.6 3H3v10h1.6M11.4 3H13v10h-1.6M5.9 11V6.6m0 1.2a1.05 1.05 0 0 1 2.1 0V11m0-3.2a1.05 1.05 0 0 1 2.1 0V11"></path>`,
     whatsapp: svg`<path d="M4.4 11.1A5 5 0 1 1 5.9 12.5L3 13.2Z"></path><path d="M6.3 6.2c.1 1.9 1.6 3.4 3.5 3.5"></path>`,
     signal: svg`<path d="M4.4 11.1A5 5 0 1 1 5.9 12.5L3 13.2Z" stroke-dasharray="2.1 1.3"></path>`,
@@ -38,7 +38,7 @@ const marks: Record<Network, SVGTemplateResult> = {
 
 /** The network's recognisable colour, behind its white mark; a dim grey for a gateway we know nothing of. */
 export const networkColors: Record<Network, string> = {
-    telegram: '#229ed9',
+    telegram: 'var(--accent-fill)',
     matrix: '#3c4250',
     whatsapp: '#1daa61',
     signal: '#3a76f0',
@@ -54,5 +54,5 @@ export const networkColors: Record<Network, string> = {
 
 /** The network's mark, as an <svg> filling its badge. */
 export function networkMark(n: Network): TemplateResult {
-    return html`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">${marks[n]}</svg>`;
+    return html`<svg viewBox=${n === 'telegram' ? '0 0 24 24' : '0 0 16 16'} aria-hidden="true" focusable="false">${marks[n]}</svg>`;
 }

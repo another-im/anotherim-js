@@ -230,9 +230,8 @@ export interface Message {
     me_text?: string;
     /**
      * XEP-0449: the row is a sticker, its one attachment the picture and its
-     * caption the sticker's name; drawn without a bubble unless the reader
-     * turned stickers off (`SHOW_STICKERS`). Absent from a backend from
-     * before it.
+     * caption the sticker's name; drawn without a bubble, always (no
+     * switch since 2026-12-14). Absent from a backend from before it.
      */
     sticker?: boolean;
     /** The pack a sticker came from, as the sender named it. */

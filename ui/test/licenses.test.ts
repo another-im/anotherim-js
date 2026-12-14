@@ -180,9 +180,18 @@ describe('Settings, Licenses', () => {
         expect([...root.querySelectorAll<HTMLElement>('.side .nav-item.category')].at(-1)!.dataset.section).toBe('licenses');
         nav[at]!.click();
         await el.updateComplete;
-        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
+        // About since 2026-12-14 (the owner): this build first, with Copy, then the licences.
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('About');
         // No way back on the page itself: it is under no other.
         expect(root.querySelector('.crumb')).toBeNull();
+        const info = root.querySelector('.about-build .build-info')!.textContent!;
+        expect(info).toMatch(/^anotherim-js .*\ncommit /);
+        expect(info).toContain('\nlibtacky ');
+        expect(info).toMatch(/\nbuilt .+$/);
+        const copy = vi.spyOn((el as unknown as { store: { ui: { copy: (text: string, said: string) => Promise<unknown> } } }).store.ui, 'copy').mockResolvedValue(true as never);
+        root.querySelector<HTMLButtonElement>('.copy-build')!.click();
+        expect(copy).toHaveBeenCalledWith(info, 'Copied');
+        copy.mockRestore();
         expect(root.querySelector('.licenses-own .desc')!.textContent).toContain('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later. As a whole the app is under the GPL 3.0 or later.');
         expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('MPL-2.0');
         expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('GPL-3.0-or-later');
@@ -194,7 +203,8 @@ describe('Settings, Licenses', () => {
         const groups = licenseGroups(doc.components, doc.texts);
         const first = root.querySelector<HTMLButtonElement>('.license-group')!;
         expect(first.querySelector('.title')!.textContent!.trim()).toBe(groups[0]!.license);
-        expect(first.querySelector('.sub')!.textContent!.trim()).toBe(`${groups[0]!.components.length} components`);
+        // One row per licence expression, naming its components.
+        expect(first.querySelector('.sub')!.textContent!.trim()).toBe(groups[0]!.components.map((c) => c.name).join(', '));
         expect(root.querySelector('.license-group-body')).toBeNull();
         // Opened: its components and its texts.
         first.click();
@@ -214,12 +224,12 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.license-back')).toBeNull();
         expect(root.querySelectorAll('.settings > .card').length).toBe(1);
         const crumb = () => root.querySelector<HTMLButtonElement>('button.crumb')!;
-        expect(crumb().textContent!.trim()).toBe('Licenses');
+        expect(crumb().textContent!.trim()).toBe('About');
         crumb().click();
         await el.updateComplete;
         expect(root.querySelector('.license-text')).toBeNull();
         expect(root.querySelector('.crumb')).toBeNull();
-        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('About');
         expect(root.querySelector('.license-group-body')).toBeTruthy();
         // The app's own licence and every notice.
         root.querySelector<HTMLButtonElement>('.license-app')!.click();

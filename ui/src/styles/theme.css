@@ -379,6 +379,11 @@ html[data-theme="day"] {
     --radius-label: 4px;
     --list-width: 320px;
     --avatar: 40px;
+    /* The avatars' shape: people's and rooms' (MUC, MUX, channels), both
+       round (the owner, 2026-12-14). A workspace's shape is written over
+       them; docs/customization.md has the rounded-square rooms back. */
+    --avatar-radius: 50%;
+    --avatar-radius-room: 50%;
     --hairline-width: 1px;
     /* The one ring round whatever sits on an avatar's corner (a presence
        dot, a network badge, the other accounts' count): a pixel of the
@@ -386,7 +391,7 @@ html[data-theme="day"] {
        darker than Day's, so the circle stands off a photo without the
        heavy dark edge a surface-coloured ring drew on Night. */
     --ring-width: 1px;
-    --ring: var(--hairline);
+    --ring: var(--surface);
     /* The network badge and the presence dot on a picture's corners: one
        diameter, 0.3 of the picture between 12px and 24px, placed by
        views/corner-mark.ts. */

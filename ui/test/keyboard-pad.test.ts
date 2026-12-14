@@ -50,10 +50,7 @@ async function behaviour(store: Store) {
     await el.updateComplete;
     el.shadowRoot!.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('behaviour')}"]`)?.click();
     await el.updateComplete;
-    // Behaviour is Appearance and chats since 2026-11-29; the switch is in its folded Advanced card, under Messages.
-    const head = el.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="look"]')!;
-    if (head.getAttribute('aria-expanded') !== 'true') head.click();
-    await el.updateComplete;
+    // Behaviour is Appearance and chats since 2026-11-29; the switch on its Behaviour card since 2026-12-14.
     return el;
 }
 
@@ -72,11 +69,11 @@ describe('keyboard touchpad switch', () => {
         await backend.stop();
     });
 
-    it("is a switch in Appearance and chats' folded Advanced card where the shell found a pad", async () => {
+    it("is a switch in Appearance and chats' Behaviour card where the shell found a pad", async () => {
         g.AndroidShell = fakeAndroidShell({ keyboardPad: () => true, setKeyboardPadGuard: () => undefined });
         const { backend, store } = await opened();
         const el = await behaviour(store);
-        const toggle = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.fold.adv-look .keyboard-pad-guard')!;
+        const toggle = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.behaviour .keyboard-pad-guard')!;
         expect(toggle().closest('.row')!.textContent).toContain('Ignore keyboard touchpad while typing');
         expect(toggle().getAttribute('aria-checked')).toBe('true');
         toggle().click();
@@ -94,8 +91,8 @@ describe('keyboard touchpad switch', () => {
             expect(keyboardPadPresent()).toBe(false);
             const { backend, store } = await opened();
             const el = await behaviour(store);
-            // The row drawn before it in the open fold is there: the switch alone is left out.
-            expect(el.shadowRoot!.querySelector('.fold.adv-look .muc-legacy-mentions')).not.toBeNull();
+            // The row drawn before it on the Behaviour card is there: the switch alone is left out.
+            expect(el.shadowRoot!.querySelector('.card.behaviour .muc-legacy-mentions')).not.toBeNull();
             expect(el.shadowRoot!.querySelector('.keyboard-pad-guard')).toBeNull();
             await flush();
             await backend.stop();

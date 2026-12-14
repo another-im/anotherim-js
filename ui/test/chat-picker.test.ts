@@ -10,7 +10,6 @@ import { drafts } from '../src/state/drafts.js';
 import { bookmarks } from '../src/state/bookmarks.js';
 import { gatewayContacts } from '../src/state/gateway-contacts.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
-import { SAVED_MESSAGES } from '../src/state/preferences.js';
 import { plausibleDomain, plausiblePeer } from '../src/views/jid.js';
 import { flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
@@ -135,16 +134,6 @@ describe('the forward picker', () => {
         expect(root.querySelector(`.picker-row[data-jid="${MIRA}"] .sub`)!.textContent).toBe(MIRA);
         expect(root.querySelector('.picker-row[data-jid="tacky@conference.another.im"] .sub')!.textContent).toBe('Room');
         expect(root.querySelector('input')!.getAttribute('placeholder')).toBe('Search');
-        el.remove();
-    });
-
-    it('names the chat with ourselves as a contact\'s row, our name over our address and our picture, once Appearance\'s switch is off (the user, 2026-11-23)', async () => {
-        const { el, root } = await mounted('forward', {}, (store) => store.settings.set(SAVED_MESSAGES, '0'));
-        const self = root.querySelector('.picker-row')!;
-        expect((self as HTMLElement).dataset.jid).toBe(ACC);
-        expect(self.querySelector('.name')!.textContent).toBe('ann');
-        expect(self.querySelector('.sub')!.textContent).toBe(ACC);
-        expect((self.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('');
         el.remove();
     });
 

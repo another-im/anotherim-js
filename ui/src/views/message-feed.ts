@@ -8,7 +8,7 @@ import { mentionSource, type MentionSource } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
 import { quickPressed } from '../state/quick-responses.js';
 import { sharedPins } from '../state/shared-pins.js';
-import { FORWARD_AVATARS, gifAutoplay, linkPreviewMode, SHOW_STICKERS } from '../state/preferences.js';
+import { gifAutoplay, linkPreviewMode } from '../state/preferences.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { readers } from '../state/readers.js';
 import { selfName } from '../state/self-chat.js';
@@ -78,8 +78,10 @@ export function feedContext(
         marks: hist?.marks ?? NO_MARK_SET,
         highlight: hist?.highlight ?? '',
         plain: store ? store.settings.get('message_styling', '1') === '0' : false,
-        noStickers: store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false,
-        noForwardFaces: store ? store.settings.get(FORWARD_AVATARS, '1') === '0' : false,
+        // Stickers are always pictures (the owner, 2026-12-14: no switch).
+        noStickers: false,
+        // Always drawn (the owner, 2026-12-14); custom CSS hides them (docs/customization.md).
+        noForwardFaces: false,
         autoplayGifs: gifAutoplay(store?.settings),
         noLinkPreviews: linkPreviewMode(store?.settings) === 'never',
         counting,

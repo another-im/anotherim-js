@@ -25,7 +25,6 @@ import {
     MESSAGES_FROM_STRANGERS,
     PROFILE_STYLES,
     showsProfileStyles,
-    FORWARD_AVATARS,
     CONTACT_TIME_IN_CHAT,
     DIALOG_MODE,
     LOG_LEVEL,
@@ -41,7 +40,6 @@ import {
     FOLLOW_ROOMS,
     matrixE2eEnabled,
     MESSAGE_STYLING,
-    SHOW_STICKERS,
     GIF_AUTOPLAY,
     USE_THREADS,
     THREAD_AUTO_OPEN,
@@ -50,8 +48,6 @@ import {
     MUC_LEGACY_MENTIONS,
     mobileEnter,
     STATUS_DOTS,
-    NETWORK_BADGES,
-    SAVED_MESSAGES,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -76,14 +72,12 @@ import {
     wallpaperKind,
     type Wallpaper,
 } from '../state/wallpaper.js';
-import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, t, tc, tn, type Language } from '../i18n/index.js';
+import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, t, tc, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
-import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { historySync } from '../state/history-sync.js';
 import { deliveryOf } from '../state/delivery.js';
 import { historyRows } from './account-fields.js';
 import { lockLine } from '../state/device-lock.js';
-import { domainOf } from '../protocol/jid.js';
 import { trustedSenders } from '../state/trusted-senders.js';
 import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-only.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -113,7 +107,7 @@ import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, TrustedSender } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, chevron, childRow, choiceRow, groupKeys, infoRow, labelRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { actionRow, blockRow, card, chevron, childRow, choiceRow, infoRow, labelRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { licenseGroups, loadLicenses, loadLicenseText, type LicenseGroup, type Licenses } from '../state/licenses.js';
 import { icon, type IconName } from './icon.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
@@ -698,6 +692,16 @@ export class AimPreferences extends LitElement {
                 gap: 6px;
             }
 
+            /* About: this build, as copied for a bug report. */
+            .build-info {
+                margin: 0;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                font-family: var(--font-mono);
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
             .license-text {
                 margin: 0;
                 max-height: 60vh;
@@ -810,7 +814,6 @@ export class AimPreferences extends LitElement {
     /** A page under a page: Privacy's per-account settings. */
     @state() private sub = '';
     /** The account that page is showing. */
-    @state() private subAcc = '';
     /** The account whose own page is open under Accounts. */
     @state() private pageAcc = '';
 
@@ -1016,20 +1019,15 @@ export class AimPreferences extends LitElement {
                 title: t('Privacy and security'),
                 subtitle: t('Strangers, read receipts, typing, last seen, link previews, IP address, encryption'),
                 icon: 'shield',
-                cards: () =>
-                    this.sub === 'peracc' && !searching
-                        ? this.#perAccount(false)
-                        : [
-                              this.#part('eyeOff', t('Privacy')),
-                              this.#strangersCard(p),
-                              this.#seeAlso([{ label: t('Blocked contacts'), section: 'privacy', sub: 'peracc', row: '.peracc-blocked', where: t('Per-account settings') }]),
-                              this.#seenCard(),
-                              this.#sitesCard(),
-                              this.#part('lock', t('Security')),
-                              this.#database(p),
-                              this.#seeAlso([{ label: t('Backup'), section: 'storage', row: '.row.backup', where: t('Data and storage') }]),
-                              ...(searching ? this.#perAccount(true) : [this.#perAccountLink()]),
-                          ],
+                // The app's own; each account's privacy is on its page under Accounts (the owner, 2026-12-14).
+                cards: () => [
+                    this.#strangersCard(p),
+                    this.#seenCard(),
+                    this.#sitesCard(),
+                    this.#database(p),
+                    this.#section(t('Certificates'), 'app-certificates', this.#certRows()),
+                    this.#seeAlso([{ label: t('Backup'), section: 'storage', row: '.row.backup', where: t('Data and storage') }]),
+                ],
             },
             {
                 id: 'notifications',
@@ -1065,24 +1063,9 @@ export class AimPreferences extends LitElement {
                     const beh = this.#behaviourRows(p);
                     return [
                         searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
-                        this.#part('palette', t('Interface')),
-                        card({ title: t('Appearance'), cls: 'appearance', bare: true }, [l[0], l[1], l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5]]),
-                        this.#part('chatBubble', t('Chats')),
-                        card({ title: t('Display'), mark: onDevice(), cls: 'chat-look' }, [beh[2], chat[9], chat[2], chat[3]]),
-                        card({ title: t('Messages'), mark: onDevice(), cls: 'chats behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), chat[5], chat[6], chat[7]]),
-                        this.#seeAlso([{ label: t('Sticker auto-download'), section: 'storage', row: '.autofetch-stickers', where: t('Data and storage') }]),
-                        this.#fold('look', tc('settings', 'Advanced'), 'tune', 'adv-look', [
-                            labelRow(t('Display')),
-                            chat[1],
-                            chat[4],
-                            this.#sidePanelRow(p),
-                            labelRow(t('Messages')),
-                            beh[3],
-                            beh[4],
-                            beh[6],
-                            this.#preserveHistory(),
-                        ]),
-                        this.#seeAlso([{ label: t('Let the server delete retracted messages'), section: 'privacy', sub: 'peracc', row: '.retract-hint', where: t('Per-account settings') }]),
+                        // Interface and Behaviour (the owner, 2026-12-14), each a card under its grey heading.
+                        card({ title: t('Interface'), cls: 'appearance' }, [l[0], l[1], l[3], l[2], l[4], this.#depthRow(), systemPage ? nothing : l[5], beh[2], chat[1], chat[4], this.#sidePanelRow(p), beh[1], this.#threadAutoRow(p), chat[5]]),
+                        card({ title: t('Behaviour'), mark: onDevice(), cls: 'behaviour' }, [beh[3], beh[4], this.#preserveHistory(), this.#enterRow(p), beh[0], chat[7], beh[6]]),
                     ];
                 },
             },
@@ -1101,10 +1084,10 @@ export class AimPreferences extends LitElement {
                     if (this.sub === 'trusted' && !searching) return this.#trustedPage();
                     const net = this.#networkRows(p);
                     return [
-                        card({ title: t('Media'), mark: onDevice(), cls: 'attachments network' }, [...(AUTOLOAD_BY_KIND ? [...this.#autoloadRows(p), net[1]] : [net[0], net[1], this.#behaviourRows(p)[0]]), net[2], net[3]]),
+                        // Attachments (the owner, 2026-12-14), the direct sends with them; the upload fallback, which shows the IP address, is Privacy and security's.
+                        card({ title: t('Attachments'), mark: onDevice(), cls: 'attachments network' }, [...(AUTOLOAD_BY_KIND ? [...this.#autoloadRows(p), net[1]] : [net[0], net[1]]), net[2], net[3], this.#experimentalRows(p)[2]]),
                         this.#cache(),
                         this.#backup(),
-                        this.#fold('data', tc('settings', 'Advanced'), 'tune', 'adv-data', [this.#experimentalRows(p)[2], net[4]]),
                         this.#seeAlso([{ label: t('Encrypt files before sending'), section: 'privacy', row: '.file-never-plain', where: t('Privacy and security') }]),
                     ];
                 },
@@ -1123,25 +1106,25 @@ export class AimPreferences extends LitElement {
             {
                 id: 'expert',
                 title: tc('settings', 'Advanced settings'),
-                subtitle: t('Tools, encryption in other networks, log, certificates, custom CSS'),
+                subtitle: t('Logs, experimental features, custom CSS'),
                 icon: 'terminal',
                 keywords: t('Expert settings'),
+                // Three sections (the owner, 2026-12-14); the tools are the side menu's, the certificates Privacy and security's.
                 cards: () => {
                     const exp = this.#experimentalRows(p);
                     return [
-                        this.#fold('tools', t('Tools'), 'wrench', 'adv-tools', this.#toolRows(), ''),
-                        this.#fold('e2e', t('Encryption in other networks'), 'lock', 'experimental', [exp[0], exp[1]]),
-                        this.#fold('log', t('Log'), 'list', 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
-                        this.#fold('certs', t('Certificates'), 'shieldCheck', 'app-certificates', this.#certRows()),
-                        this.#fold('css', t('Custom CSS'), 'code', 'custom-css', this.#customCssRows()),
+                        this.#section(t('Logs and debugging'), 'logs', this.#logRows(p).map((r, i, all) => (i > 0 && i < 5 && all[0] !== nothing ? childRow(r) : r))),
+                        this.#section(t('Experimental features'), 'experimental', [exp[0], exp[1]]),
+                        this.#section(t('Custom CSS'), 'custom-css', this.#customCssRows()),
                     ];
                 },
             },
             {
                 id: 'licenses',
-                title: t('Licenses'),
-                subtitle: t('anotherim-js, libtacky and what they include'),
+                title: t('About'),
+                subtitle: t('This build, and the licenses'),
                 icon: 'info',
+                keywords: t('Licenses'),
                 cards: () => this.#licensesPage(),
             },
         ];
@@ -1280,8 +1263,13 @@ export class AimPreferences extends LitElement {
         }
         const open = (name: string, file: string) => () => void this.#openLicense(name, file);
         const list = this.licenses;
+        const about = this.#aboutText();
         return [
-            card({ title: t('Licenses'), cls: 'licenses-own', bare: true, desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.')} ${t('As a whole the app is under the GPL 3.0 or later. The components below each have their own license.')}` }, [
+            card({ title: t('About'), cls: 'about-build' }, [
+                blockRow(html`<pre class="build-info">${about}</pre>`),
+                actionRow({ title: t('Copy'), subtitle: t('For a bug report'), cls: 'copy-build', glyph: 'contentCopy', trailing: 'none', onClick: () => void this.store.ui.copy(about, t('Copied')) }),
+            ]),
+            card({ title: t('Licenses'), cls: 'licenses-own', desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.')} ${t('As a whole the app is under the GPL 3.0 or later. The components below each have their own license.')}` }, [
                 actionRow({ title: 'anotherim-js', subtitle: 'MPL-2.0', cls: 'license-app', trailing: { button: t('View license') }, onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
                 actionRow({ title: 'libtacky', subtitle: 'GPL-3.0-or-later', cls: 'license-libtacky', trailing: { button: t('View license') }, onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
             ]),
@@ -1305,7 +1293,8 @@ export class AimPreferences extends LitElement {
             this.licenseOpen = next;
         };
         return [
-            actionRow({ title: g.license, subtitle: tn('{n} component', '{n} components', g.components.length), cls: 'license-group', expanded, onClick: toggle }),
+            // One row per licence expression, its components named under it (the owner, 2026-12-14).
+            actionRow({ title: g.license, subtitle: g.components.map((c) => c.name).join(', '), cls: 'license-group', expanded, onClick: toggle }),
             expanded
                 ? blockRow(
                       html`<p class="license-names">${g.components.map((c) => (c.version ? `${c.name} ${c.version}` : c.name)).join(', ')}</p>
@@ -1342,10 +1331,17 @@ export class AimPreferences extends LitElement {
      * parts the build carries), one per line, and a click or Enter copies
      * the line with them.
      */
-    #versionFoot() {
+    /** This build, as About shows and copies it: both version lines and their details, the build date. */
+    #aboutText(): string {
+        const foot = this.#build();
+        return [versionFootCopy(foot, 'app'), versionFootCopy(foot, 'tacky'), `built ${__BUILD_DATE__}`].join('\n');
+    }
+
+    /** This build's version lines and their details (`versionFoot`). */
+    #build(): VersionFoot {
         const host: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
         const os = host === 'desktop' ? desktopKey(this.store).os : undefined;
-        const foot = versionFoot({
+        return versionFoot({
             version: __APP_VERSION__,
             appDescribe: __APP_COMMIT__,
             tackyDescribe: __TACKY_VERSION__,
@@ -1355,6 +1351,10 @@ export class AimPreferences extends LitElement {
             libraries: __UI_LIBRARIES__,
             parts: this.parts,
         });
+    }
+
+    #versionFoot() {
+        const foot = this.#build();
         const open = this.versionTip;
         const line = (which: 'app' | 'tacky', words: unknown) =>
             html`<button
@@ -1736,36 +1736,17 @@ export class AimPreferences extends LitElement {
         return [
             // Was "Avatars beside messages": the pictures now go with Privacy's "Show profile styles" (#profileStylesRow).
             nothing,
-            // A switch each for the dots and the network badges: the badge
-            // sits at the picture's top left, the dot at its bottom right.
             toggleRow({
                 title: t('Status dots'),
                 subtitle: t("A green dot while the person is online"),
                 checked: p.get(STATUS_DOTS) !== '0',
                 cls: 'status-dots',
-                onChange: (on) => {
-                    // Pin the badges' own value first (migrateNetworkBadges).
-                    if (!this.store.settings.get(NETWORK_BADGES)) p.set(NETWORK_BADGES, p.get(NETWORK_BADGES));
-                    p.set(STATUS_DOTS, on ? '1' : '0');
-                },
+                onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),
             }),
-            toggleRow({
-                title: t('Network badges'),
-                subtitle: t("A badge on the picture when the person writes from another network, Telegram for one"),
-                checked: p.get(NETWORK_BADGES) !== '0',
-                cls: 'network-badges',
-                onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
-            }),
-            // The chat with ourselves as "Saved messages" with a bookmark, or,
-            // off (the default), as our own contact: our name and picture
-            // (state/self-chat.ts).
-            toggleRow({
-                title: t('Show self contact as Saved messages'),
-                subtitle: t("Off, it looks like an ordinary contact with your name"),
-                checked: p.get(SAVED_MESSAGES) === '1',
-                cls: 'saved-messages',
-                onChange: (on) => p.set(SAVED_MESSAGES, on ? '1' : '0'),
-            }),
+            // "Network badges": no setting since 2026-12-14 (docs/customization.md).
+            nothing,
+            // "Show self contact as Saved messages": no setting since 2026-12-14 (docs/customization.md).
+            nothing,
             // Off by default: their time lives in Contact info.
             toggleRow({
                 title: t("Contact's time"),
@@ -1781,13 +1762,8 @@ export class AimPreferences extends LitElement {
                 cls: 'message-styling',
                 onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
             }),
-            toggleRow({
-                title: t('Show stickers as pictures'),
-                subtitle: t('Stickers show as pictures, not as files'),
-                checked: p.get(SHOW_STICKERS) !== '0',
-                cls: 'show-stickers',
-                onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
-            }),
+            // "Show stickers as pictures": always, no setting since 2026-12-14.
+            nothing,
             // Off by default (battery): a GIF waits for a tap (views/gif-player.ts).
             toggleRow({
                 title: t('GIF autoplay'),
@@ -1819,14 +1795,8 @@ export class AimPreferences extends LitElement {
                       value: dialogModeSetting(p.get(DIALOG_MODE)),
                       onPick: (v) => p.set(DIALOG_MODE, v),
                   }),
-            // Last, so the cards' indexes above stay; it sits in Display under Workspaces.
-            toggleRow({
-                title: t('Avatars in forwarded messages'),
-                subtitle: t("The original author's picture before their name"),
-                checked: p.get(FORWARD_AVATARS) !== '0',
-                cls: 'forward-avatars',
-                onChange: (on) => p.set(FORWARD_AVATARS, on ? '1' : '0'),
-            }),
+            // "Avatars in forwarded messages": no setting since 2026-12-14 (docs/customization.md).
+            nothing,
         ];
     }
 
@@ -1860,6 +1830,7 @@ export class AimPreferences extends LitElement {
             // user's own network, and checks their hash.
             toggleRow({
                 title: t('Sticker auto-download'),
+                subtitle: t('From your contacts, as their pictures are'),
                 checked: p.get(AUTOFETCH_STICKERS) !== 'never',
                 cls: 'autofetch-stickers',
                 onChange: (on) => p.set(AUTOFETCH_STICKERS, on ? 'contacts' : 'never'),
@@ -2606,6 +2577,7 @@ export class AimPreferences extends LitElement {
             html`<aim-account-fields paned .store=${this.store} .acc=${acc} @account-removed=${() => void this.#leave(() => (this.sub = ''))}>
                 <aim-account-push .store=${this.store} .acc=${acc}></aim-account-push>
             </aim-account-fields>`,
+            this.#accountPrivacy(acc),
         ];
     }
 
@@ -2616,7 +2588,6 @@ export class AimPreferences extends LitElement {
             return { title: ownPresence(this.store).name(acc) || shortJid(acc), back: () => void this.#leave(() => (this.sub = '')) };
         }
         if (open.id === 'storage' && this.sub === 'trusted') return { title: t('Always download from'), back: () => void this.#leave(() => (this.sub = '')) };
-        if (open.id === 'privacy' && this.sub === 'peracc') return { title: t('Per-account settings'), back: () => void this.#leave(() => (this.sub = '')) };
         if (open.id === 'licenses' && this.licenseText) return { title: this.licenseText.name, back: () => void this.#leave(() => (this.licenseText = null)) };
         return null;
     }
@@ -2646,9 +2617,9 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    /** The heading of a part of a page; not drawn among search results. */
-    #part(glyph: IconName, title: string) {
-        return this.query.trim() ? nothing : html`<h2 class="part-title">${icon(glyph, 20)}<span>${title}</span></h2>`;
+    /** A card of this device's settings under its grey heading; none while it has no rows. */
+    #section(title: string, cls: string, rows: unknown[]) {
+        return rows.flat().some((r) => r !== nothing) ? card({ title, mark: onDevice(), cls }, rows) : nothing;
     }
 
     #enterRow(p: Preferences) {
@@ -2718,135 +2689,48 @@ export class AimPreferences extends LitElement {
         ];
     }
 
-    /** The account the per-account rows are for: the one picked, else the one in front. */
-    #pickedAccount(): { acc: string; listed: string[] } {
-        const listed = accountsState(this.store).listed(this.store.state.accounts);
-        const active = this.store.state.activeAccount;
-        const acc = listed.includes(this.subAcc) ? this.subAcc : active && listed.includes(active) ? active : (listed[0] ?? '');
-        return { acc, listed };
-    }
-
-    #toolRows(): unknown[] {
-        const { acc } = this.#pickedAccount();
-        if (!acc) return [];
-        return [
-            actionRow({
-                title: t('Service discovery'),
-                subtitle: t('Your server and its services.'),
-                cls: 'tool-disco',
-                onClick: () => this.store.ui.show('disco', { acc, jid: domainOf(acc) }),
+    /**
+     * The account's own privacy, on its page under Accounts (the owner,
+     * 2026-12-14: Preferences are the app's; what was "Per-account settings"
+     * moved here unchanged): who sees the profile, the server's history and
+     * retractions, the devices' verification and trust, the history sync.
+     */
+    #accountPrivacy(acc: string) {
+        const sh = serverHistory(this.store);
+        sh.ensure();
+        const keeps = sh.keepsFor(acc);
+        return card({ title: t('Privacy'), cls: 'account-privacy history' }, [
+            actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc }) }),
+            toggleRow({
+                title: t('Keep history on the server'),
+                subtitle: keeps === null ? t('The account is offline, or its server does not let this be changed') : t('Your other devices catch up on messages they missed.'),
+                checked: keeps === true,
+                disabled: keeps === null,
+                cls: 'server-history',
+                onChange: (on) => void sh.setKeepFor(acc, on),
+            }),
+            toggleRow({
+                title: t('Let the server delete retracted messages'),
+                subtitle: t('This device only. The server learns what you retracted and deletes it from its archive.'),
+                checked: (retractHint(this.store).ensure(), retractHint(this.store).on(acc)),
+                cls: 'retract-hint',
+                onChange: (on) => retractHint(this.store).set(acc, on),
             }),
             actionRow({
-                title: t('XML console'),
-                subtitle: t("The account's raw traffic."),
-                cls: 'tool-xml',
-                onClick: () => xmlConsoleDock(this.store).toggle(acc),
+                title: t('Verify my devices'),
+                subtitle: t('Which devices of this account are confirmed'),
+                cls: 'peracc-verify',
+                onClick: () => this.store.ui.open('encryption-info', { acc, jid: acc }),
             }),
-        ];
-    }
-
-    #perAccountLink() {
-        return card({ title: t('Per-account settings'), cls: 'peracc-link', bare: true }, [
-            actionRow({
-                title: t('Per-account settings'),
-                subtitle: t('Profile visibility, history on the server and devices: each account has its own'),
-                cls: 'peracc-open',
-                onClick: () => void this.#enter('peracc'),
+            toggleRow({
+                title: t('Automatic trust'),
+                subtitle: t('Verified contacts trust your new devices, and you theirs'),
+                checked: (autoTrust(this.store).ensure(), autoTrust(this.store).on(acc)),
+                cls: 'auto-trust',
+                onChange: (on) => autoTrust(this.store).set(acc, on),
             }),
+            ...historyRows(this.store, acc),
         ]);
-    }
-
-    /** Privacy's page of what each account keeps for itself; `found` is the search, which needs no way back. */
-    #perAccount(found: boolean): unknown[] {
-        const { acc, listed } = this.#pickedAccount();
-        return [
-            found
-                ? nothing
-                : card({ title: t('Account'), cls: 'peracc-head', bare: true }, [
-                      listed.length > 1
-                          ? blockRow(
-                                html`<div class="acc-chips" role="radiogroup" aria-label=${t('Account')} @keydown=${groupKeys}>
-                                    ${listed.map((x) => {
-                                        const name = ownPresence(this.store).name(x) || shortJid(x);
-                                        return html`<button
-                                            type="button"
-                                            class="acc-chip"
-                                            role="radio"
-                                            data-acc=${x}
-                                            title=${x}
-                                            aria-checked=${x === acc ? 'true' : 'false'}
-                                            @click=${() => (this.subAcc = x)}
-                                        >
-                                            <aim-avatar style="--size:24px" .acc=${x} .jid=${x} .name=${name}></aim-avatar>
-                                            <span class="name">${name}</span>
-                                            ${name === x ? nothing : html`<span class="jid">${x}</span>`}
-                                        </button>`;
-                                    })}
-                                </div>`,
-                                'peracc-accounts',
-                            )
-                          : nothing,
-                  ]),
-            card({ title: t('Profile and server'), cls: 'history' }, [
-                acc ? actionRow({ title: t('Blocked contacts'), cls: 'peracc-blocked', onClick: () => this.store.ui.open('blocked-contacts', { acc }) }) : nothing,
-                acc ? actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc }) }) : nothing,
-                found || !acc
-                    ? this.#serverHistoryRow()
-                    : (() => {
-                          const sh = serverHistory(this.store);
-                          sh.ensure();
-                          const keeps = sh.keepsFor(acc);
-                          return toggleRow({
-                              title: t('Keep history on the server'),
-                              subtitle:
-                                  keeps === null
-                                      ? t('The account is offline, or its server does not let this be changed')
-                                      : t('Your other devices catch up on messages they missed.'),
-                              checked: keeps === true,
-                              disabled: keeps === null,
-                              cls: 'server-history',
-                              onChange: (on) => void sh.setKeepFor(acc, on),
-                          });
-                      })(),
-                found || !acc
-                    ? this.#retractHintRows()
-                    : toggleRow({
-                          title: t('Let the server delete retracted messages'),
-                          subtitle: t('This device only. The server learns what you retracted and deletes it from its archive.'),
-                          checked: (retractHint(this.store).ensure(), retractHint(this.store).on(acc)),
-                          cls: 'retract-hint',
-                          onChange: (on) => retractHint(this.store).set(acc, on),
-                      }),
-            ]),
-            card({ title: t('Devices'), cls: 'peracc-devices' }, [
-                acc
-                    ? actionRow({
-                          title: t('Link a device'),
-                          subtitle: t('Sign this account in on another device without typing the password there.'),
-                          cls: 'peracc-link-device',
-                          onClick: () => void this.#openAccount(acc, 'link-device'),
-                      })
-                    : nothing,
-                acc
-                    ? actionRow({
-                          title: t('Verify my devices'),
-                          subtitle: t('Which devices of this account are confirmed'),
-                          cls: 'peracc-verify',
-                          onClick: () => this.store.ui.open('encryption-info', { acc, jid: acc }),
-                      })
-                    : nothing,
-                acc
-                    ? toggleRow({
-                          title: t('Automatic trust'),
-                          subtitle: t('Verified contacts trust your new devices, and you theirs'),
-                          checked: (autoTrust(this.store).ensure(), autoTrust(this.store).on(acc)),
-                          cls: 'auto-trust',
-                          onChange: (on) => autoTrust(this.store).set(acc, on),
-                      })
-                    : nothing,
-                ...(acc ? historyRows(this.store, acc) : []),
-            ]),
-        ];
     }
 
     #strangersCard(p: Preferences) {
@@ -2863,7 +2747,7 @@ export class AimPreferences extends LitElement {
     }
 
     #sitesCard() {
-        return card({ title: t('What sites and servers see'), mark: onDevice(), cls: 'privacy sites' }, [this.#linkPreviewsRow(), this.#relayOnlyRow(), this.#profileStylesRow()]);
+        return card({ title: t('What sites and servers see'), mark: onDevice(), cls: 'privacy sites' }, [this.#linkPreviewsRow(), this.#relayOnlyRow(), this.#profileStylesRow(), this.#networkRows(this.#prefs!)[4]]);
     }
 
     /**
@@ -2895,51 +2779,6 @@ export class AimPreferences extends LitElement {
             checked: preservesHistory(this.store.settings),
             cls: 'preserve-history',
             onChange: (on) => void this.#setPreserveHistory(on),
-        });
-    }
-
-    /**
-     * "Let the server delete retracted messages" (state/retract-hint.ts):
-     * libtacky's account setting, so one
-     * switch per account, the account named under it when there are several.
-     */
-    #retractHintRows() {
-        const rh = retractHint(this.store);
-        rh.ensure();
-        const accounts = this.store.state.accounts;
-        if (!accounts.length) return nothing;
-        const hint = t('This device only. The server learns what you retracted and deletes it from its archive.');
-        const row = (acc: string, subtitle: string) =>
-            toggleRow({
-                title: t('Let the server delete retracted messages'),
-                subtitle,
-                checked: rh.on(acc),
-                cls: 'retract-hint',
-                onChange: (on) => rh.set(acc, on),
-            });
-        if (accounts.length === 1) return row(accounts[0]!, hint);
-        return [...accounts.map((acc) => row(acc, acc)), noteRow(hint, { cls: 'retract-hint-note' })];
-    }
-
-    /**
-     * "Keep history on the server" (XEP-0441, state/server-history.ts): the
-     * archive's default for every online account whose server lets it be
-     * set, `never` when off. Absent while none does.
-     */
-    #serverHistoryRow() {
-        const sh = serverHistory(this.store);
-        sh.ensure();
-        const covered = sh.accounts();
-        if (!covered.length) return nothing;
-        return toggleRow({
-            title: t('Keep history on the server'),
-            subtitle:
-                covered.length > 1
-                    ? t('Your other devices catch up on messages they missed. For every account.')
-                    : t('Your other devices catch up on messages they missed.'),
-            checked: sh.keeps(),
-            cls: 'server-history',
-            onChange: (on) => void sh.setKeep(on),
         });
     }
 
@@ -2980,11 +2819,9 @@ export class AimPreferences extends LitElement {
      */
     #database(p: Preferences) {
         return card({ title: t('Encryption'), mark: onDevice(), cls: 'database lock storage' }, [
-            labelRow(t('On this device')),
             ...this.#encryptionRows(),
             ...this.#attachmentsEncryption(p).map(childRow),
             this.#screenRow(),
-            labelRow(t('When sending')),
             this.#neverPlainRow(),
             this.#legacyFileMetadataRow(),
         ]);

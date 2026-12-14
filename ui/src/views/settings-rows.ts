@@ -240,19 +240,6 @@ export const settingsStyles = css`
         font-weight: 600;
     }
 
-    /* The heading of a part of a page, over its cards. */
-    .part-title {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin: 4px 0 -8px;
-        padding: 0 var(--row-inset) 8px;
-        font-size: 16px;
-        font-weight: 600;
-        color: var(--accent);
-        border-bottom: var(--hairline-width) solid var(--hairline);
-    }
-
     /* Rows an element of its own draws into a card. */
     .rows > aim-notification-settings {
         display: contents;

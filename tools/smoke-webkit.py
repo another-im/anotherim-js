@@ -1181,7 +1181,7 @@ NET = "(a) => a.shadowRoot.querySelector('.net')"
 # (views/corner-mark.ts): 0.3 of the picture between 12px and 24px, centred on its
 # edge at 45 degrees, the badge at the top left and the dot at the bottom right.
 # (mark, avatar, 'tl' | 'br') => bool.
-ON_CIRCLE = """((m, a, corner) => { const S = a.getBoundingClientRect(); const b = m.getBoundingClientRect(); const want = Math.min(24, Math.max(12, S.width * 0.3)); const dx = b.left + b.width / 2 - (S.left + S.width / 2); const dy = b.top + b.height / 2 - (S.top + S.height / 2); const side = corner === 'tl' ? dx < 0 && dy < 0 : dx > 0 && dy > 0; return side && Math.abs(Math.abs(dx) - Math.abs(dy)) <= 0.5 && Math.abs(Math.hypot(dx, dy) - S.width / 2) <= 0.75 && Math.abs(b.width - want) <= 0.5 && Math.abs(b.height - want) <= 0.5; })"""
+ON_CIRCLE = """((m, a, corner) => { const S = a.getBoundingClientRect(); const b = m.getBoundingClientRect(); const want = Math.min(24, Math.max(10, S.width * 0.27)); const dx = b.left + b.width / 2 - (S.left + S.width / 2); const dy = b.top + b.height / 2 - (S.top + S.height / 2); const side = corner === 'tl' ? dx < 0 && dy < 0 : dx > 0 && dy > 0; return side && Math.abs(Math.abs(dx) - Math.abs(dy)) <= 0.5 && Math.abs(Math.hypot(dx, dy) - S.width / 2) <= 0.75 && Math.abs(b.width - want) <= 0.5 && Math.abs(b.height - want) <= 0.5; })"""
 def faces_on_circle(root, need_dot=True, need_badge=False):
     """Every .face's badge and dot under `root` on its picture's circle, at least one dot (and badge) seen."""
     return (f"(() => {{ const fs = [...{root}.querySelectorAll('.face')].filter((f) => f.querySelector('aim-avatar')); let dots = 0, nets = 0; "
@@ -1314,9 +1314,8 @@ SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
         ('a room wears its glyph', f"{LIST}.querySelectorAll('li .room-glyph:not(.pm-glyph)').length >= 1"),
-        # People round and rooms a rounded square (a workspace's Appearance
-        # default).
-        ('every person round, every room a rounded square', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; const r = (x) => getComputedStyle(x.shadowRoot.querySelector('.shape')).borderRadius; const rooms = a.filter((x) => x.hasAttribute('room')); return a.length >= 4 && rooms.length >= 1 && rooms.every((x) => r(x) === '28%') && a.filter((x) => !x.hasAttribute('room')).every((x) => r(x) === '50%'); }})()"),
+        # Every avatar round, rooms too (the owner, 2026-12-14; --avatar-radius-room).
+        ('every person round, every room round too', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; const r = (x) => getComputedStyle(x.shadowRoot.querySelector('.shape')).borderRadius; const rooms = a.filter((x) => x.hasAttribute('room')); return a.length >= 4 && rooms.length >= 1 && rooms.every((x) => r(x) === '50%') && a.filter((x) => !x.hasAttribute('room')).every((x) => r(x) === '50%'); }})()"),
         # Every glyph of the chat's kind left of its name.
         ('every room, private message and lock glyph is left of its name', f"(() => {{ const g = [...{LIST}.querySelectorAll('li .title > .room-glyph, li .title > .kind-lock')]; return g.length >= 3 && g.every((e) => e.getBoundingClientRect().right <= e.parentElement.querySelector('.name').getBoundingClientRect().left); }})()"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
@@ -14326,7 +14325,7 @@ SCREENS += workspace_screens('night', '') + workspace_screens('day', ' day')
 
 # The workspace in front: no ring, the pill at the rail's edge (on a phone
 # hanging from the bar's top edge), the tile's colour filled in; a picture tile
-# is the picture's own shape (people round, rooms a rounded square, or the
+# is the picture's own shape (people round, rooms round too, or the
 # workspace's shape), the badges where they were. Chats and a symbol (a room's
 # or an account's own picture tile is made no more); Night and Day, desk and
 # phone.
@@ -15919,6 +15918,10 @@ PRIM_SCENES = {
                           ('depth off draws the bubbles at the same sizes, places, type and spacing', "getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '0' && window.__lay() === window.__on && window.__on.length > 100")],
     'chat flat': ["localStorage.setItem('anotherim.depth', '0'); document.documentElement.dataset.depth = 'off'", "anotherim.store.openChat('tacky@conference.another.im')", '', '',
                   ('depth off: --fx is 0', "getComputedStyle(document.documentElement).getPropertyValue('--fx').trim() === '0'")],
+    # The avatar corner badge (network mark, presence dot) at every avatar size: Mari Kask (Telegram) at 22, 40, 56 and 88 px.
+    'badges': ["anotherim.store.openChat('100200300@telegram.another.im')", '', '',
+               "(() => { const host = document.createElement('div'); host.id = 'badge-sizes'; host.style.cssText = 'position:fixed;left:380px;top:120px;z-index:99;display:flex;gap:28px;align-items:center;padding:24px;background:var(--surface);border-radius:8px'; for (const s of [22, 40, 56, 88]) { const a = document.createElement('aim-avatar'); a.acc = 'ann@another.im'; a.jid = '100200300@telegram.another.im'; a.name = 'Mari Kask'; a.style.setProperty('--size', s + 'px'); host.append(a); } document.body.append(host); })()", '', '',
+               ('the four faces wear their badge', "[...document.querySelectorAll('#badge-sizes aim-avatar')].every((a) => !!a.shadowRoot.querySelector('.net'))")],
     'my profile': ["anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })", '', '',
                    ('the page is up', f"!!{OVERLAYS}.querySelector('aim-contact-info')")],
     'side menu': ["anotherim.store.ui.open('drawer')", '',

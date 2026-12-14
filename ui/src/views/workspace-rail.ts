@@ -171,7 +171,7 @@ export class AimWorkspaceRail extends LitElement {
             }
 
             .tile.pic.room {
-                border-radius: var(--avatar-radius-room, 28%);
+                border-radius: var(--avatar-radius-room, 50%);
             }
 
             .ws[aria-selected='true'] .tile.pic,

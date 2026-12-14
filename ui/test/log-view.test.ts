@@ -52,8 +52,6 @@ async function opened({ tauri = true, writing = true } = {}) {
     await overlays.updateComplete;
     const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as Shadowed;
     await prefs.updateComplete;
-    prefs.shadowRoot!.querySelector<HTMLButtonElement>('button.fold-head[data-fold="log"]')!.click();
-    await prefs.updateComplete;
     return { transport, backend, store, overlays, prefs: prefs.shadowRoot! };
 }
 

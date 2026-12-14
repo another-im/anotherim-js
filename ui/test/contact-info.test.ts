@@ -795,7 +795,7 @@ describe('<aim-contact-info> about ourselves', () => {
         const { store, q, qa, el } = await mounted(null, ACC);
         expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('My profile');
         expect(tiles(qa)).toEqual(['message', 'encryption', 'link-device']);
-        expect(q('.tile.message')!.textContent!.trim()).toMatch(/^(Saved messages|Chat with myself)$/);
+        expect(q('.tile.message')!.textContent!.trim()).toBe('Saved messages');
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe(ACC);
         expect(q('.fact.own-name .pencil')).not.toBeNull();
         expect(q('.chip-bar .set-avatar')).not.toBeNull();

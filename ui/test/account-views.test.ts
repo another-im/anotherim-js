@@ -275,7 +275,7 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
 });
 
 describe("the account's tools and Disconnect (the account menu's until the drawer)", () => {
-    it("has Stickers alone on the account's page; Service discovery and the XML console, which docks, are in Settings, Advanced settings, Tools", async () => {
+    it("has Stickers alone on the account's page; Service discovery and the XML console are the side menu's, not Settings'", async () => {
         const { backend, store, overlays } = await opened();
         const { prefs, fields } = await own(store, overlays);
         const tools = fields.querySelector('.card.tools')!;
@@ -283,31 +283,15 @@ describe("the account's tools and Disconnect (the account menu's until the drawe
         tools.querySelector<HTMLButtonElement>('.stickers')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
         store.ui.closeKind('sticker-packs');
-        // The other two: a folded card of Advanced settings, for the account in front.
+        // Advanced settings has three sections and no tools (the owner, 2026-12-14); the side menu has both.
         const root = prefs.shadowRoot!;
         root.querySelector<HTMLButtonElement>('.category[data-section="expert"]')!.click();
         await prefs.updateComplete;
-        expect(root.querySelector('.tool-disco, .tool-xml')).toBeNull();
-        root.querySelector<HTMLButtonElement>('button.fold-head[data-fold="tools"]')!.click();
-        await prefs.updateComplete;
-        const folded = root.querySelector('.card.fold.adv-tools')!;
-        const show = vi.spyOn(store.ui, 'show');
-        folded.querySelector<HTMLButtonElement>('.tool-disco')!.click();
-        expect(show).toHaveBeenLastCalledWith('disco', { acc: ACCOUNT, jid: 'another.im' });
-        show.mockRestore();
-        const dock = xmlConsoleDock(store);
-        const popup = vi.spyOn(window, 'open');
-        folded.querySelector<HTMLButtonElement>('.tool-xml')!.click();
-        expect(dock).toMatchObject({ shown: true, recording: true, acc: ACCOUNT });
-        folded.querySelector<HTMLButtonElement>('.tool-xml')!.click();
-        expect(dock).toMatchObject({ shown: false, recording: true });
-        (prefs as Lit & { requestUpdate(): void }).requestUpdate();
-        await prefs.updateComplete;
-        // The row here says what the console is; "Recording" is the drawer's to say (above).
-        expect(root.querySelector('.tool-xml .sub')!.textContent!.trim()).toBe("The account's raw traffic.");
-        expect(root.querySelector('.tool-xml')!.textContent).not.toContain('Recording');
-        await Promise.race([dock.stop(), new Promise((r) => setTimeout(r, 50))]);
-        expect(popup).not.toHaveBeenCalled();
+        expect(root.querySelector('.tool-disco, .tool-xml, .adv-tools')).toBeNull();
+        expect(!!root.querySelector('.settings > .card.experimental') && !!root.querySelector('.settings > .card.custom-css')).toBe(true);
+        const labels = accountMenuItems(store, ACCOUNT).map((i) => i.label);
+        expect(labels).toContain('Service discovery');
+        expect(labels).toContain('XML console');
         await backend.stop();
     });
 

@@ -197,14 +197,15 @@ describe('theme', () => {
         expect(String(chatSide())).toContain('--presence-recent: color-mix(in srgb, var(--chat-positive) 50%, var(--chat-warning));');
     });
 
-    it('rings every circle on an avatar\'s corner in one thin hairline, the chat side\'s own there', async () => {
-        expect(themeCss).toMatch(/--ring-width: 1px;\s*--ring: var\(--hairline\);/);
+    // The avatar corner badge (the owner, 2026-12-14): a thin ring of the surface, scaled with the picture, the chat side's surface there.
+    it('rings every circle on an avatar\'s corner in a thin ring of the surface, the chat side\'s own there', async () => {
+        expect(themeCss).toMatch(/--ring-width: 1px;\s*--ring: var\(--surface\);/);
         const { chatSide } = await import('../src/views/chat-side.js');
-        expect(String(chatSide())).toContain('--ring: var(--chat-hairline);');
-        const ring = 'border: var(--ring-width) solid var(--ring);';
+        expect(String(chatSide())).toContain('--ring: var(--chat-surface);');
+        const ring = 'box-shadow: 0 0 0 var(--ring-width) var(--ring);';
         const views = join(root, 'views');
         // The dot and the badge take theirs from the one corner-mark box.
-        expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain(ring);
+        expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain('box-shadow: 0 0 0 var(--corner-ring) var(--ring);');
         expect(readFileSync(join(views, 'chat-row-styles.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'avatar.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'chat-list.ts'), 'utf8').split(ring).length - 1).toBe(1);

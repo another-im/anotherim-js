@@ -11,7 +11,7 @@ import { workspaces } from '../state/workspaces.js';
 import { menuItems } from './menus.js';
 import { modules } from '../build-config.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
-import { openSelfChat, savedMessages } from '../state/self-chat.js';
+import { openSelfChat } from '../state/self-chat.js';
 import { shortcut } from './shortcuts.js';
 import { storageControl } from '../state/storage.js';
 import { desktopKey } from '../state/desktop-key.js';
@@ -100,9 +100,7 @@ export function accountMenuItems(store: Store, acc: string, opts: { pick?: boole
     return [
         { label: t('Set status…'), icon: 'edit', disabled: !who, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !who, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
-        savedMessages(store)
-            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !who, run: () => void openSelfChat(store, acc) }
-            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !who, run: () => void openSelfChat(store, acc) },
+        { label: t('Saved messages'), icon: 'bookmark', disabled: !who, run: () => void openSelfChat(store, acc) },
         ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !who, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
         { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },

@@ -55,7 +55,6 @@ import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { profileHeadStyles } from './profile-head.js';
-import { savedMessages } from '../state/self-chat.js';
 import './avatar.js';
 import './qr-code.js';
 import './media-browser.js';
@@ -861,7 +860,7 @@ export class AimContactInfo extends LitElement {
         const tone = online ? presenceTone(own.of(acc).show) : '';
         // Three, no More (the owner, 2026-12-14): status, invitations and the connection are the side menu's.
         const tiles = [
-            this.#tile('message', 'bookmark', savedMessages(this.store) ? t('Saved messages') : t('Chat with myself'), () => this.#message()),
+            this.#tile('message', 'bookmark', t('Saved messages'), () => this.#message()),
             this.#tile('encryption', 'key', t('My OMEMO keys'), () => this.#encryption(acc)),
             this.#tile('link-device', 'qrCode', t('Link new device'), () => this.store.ui.open('account', { acc, card: 'link-device' })),
         ];

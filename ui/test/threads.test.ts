@@ -640,7 +640,7 @@ describe('a root’s thread footer', () => {
 });
 
 describe('the "Threads" preference', () => {
-    it('sits in the Chats card, is off by default, and writes use_threads when flipped', async () => {
+    it('sits in the Interface card, is off by default, and writes use_threads when flipped', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
@@ -655,7 +655,7 @@ describe('the "Threads" preference', () => {
         await el.updateComplete;
         await settle(30);
         await el.updateComplete;
-        const toggle = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.chats .use-threads')!;
+        const toggle = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .use-threads')!;
         expect(toggle().getAttribute('role')).toBe('switch');
         expect(toggle().getAttribute('aria-checked')).toBe('false');
         toggle().click();

@@ -110,6 +110,31 @@ aim-chat-list::part(chat-row) { padding-block: 2px; }
 :host(aim-chat-list) button.row .face { --size: 30px; }
 ```
 
+Rooms as rounded squares again (every avatar is round since 2026-12-14;
+rooms, MUX rooms and channels were 28%):
+
+```css
+:root { --avatar-radius-room: 28%; }
+```
+
+No network badge on the pictures (the badges are always drawn since
+2026-12-14; there is no switch):
+
+```css
+:host(aim-avatar) .net { display: none; }
+```
+
+No author's picture in a forwarded message's header (always drawn since
+2026-12-14):
+
+```css
+:host(aim-message-row) .fwd-face { display: none; }
+```
+
+The chat with yourself is "Saved messages" while the view in front holds one
+account and an ordinary chat under your name while it holds several; that
+rule has no switch and no CSS of its own.
+
 Night and Day separately:
 
 ```css

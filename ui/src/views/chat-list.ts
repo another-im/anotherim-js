@@ -419,7 +419,7 @@ export class AimChatList extends LitElement {
                 padding: 0 4px;
                 box-sizing: border-box;
                 border-radius: 999px;
-                border: var(--ring-width) solid var(--ring);
+                box-shadow: 0 0 0 var(--ring-width) var(--ring);
                 background: var(--accent-fill);
                 color: var(--text-on-accent);
                 font-size: 10px;

@@ -244,7 +244,7 @@ describe('the "Render message styling" preference', () => {
 
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    it("sits in Appearance and chats' Messages card as Text formatting, is on by default, and writes message_styling when flipped", async () => {
+    it("sits in Appearance and chats' Interface card as Text formatting, is on by default, and writes message_styling when flipped", async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
@@ -263,8 +263,8 @@ describe('the "Render message styling" preference', () => {
         await wait(30);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        const toggle = () => root.querySelector<HTMLButtonElement>('.card.chats .message-styling')!;
-        expect(toggle().closest('.card')!.getAttribute('aria-label')).toBe('Messages');
+        const toggle = () => root.querySelector<HTMLButtonElement>('.card.appearance .message-styling')!;
+        expect(toggle().closest('.card')!.getAttribute('aria-label')).toBe('Interface');
         expect(toggle().closest('.row')!.querySelector('.title')!.textContent).toBe('Text formatting');
         expect(toggle().getAttribute('role')).toBe('switch');
         expect(toggle().getAttribute('aria-checked')).toBe('true');

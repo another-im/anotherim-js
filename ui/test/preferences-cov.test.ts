@@ -52,14 +52,6 @@ async function prefs(r: Rig, props: Record<string, unknown> = {}) {
     return { el, root, settle };
 }
 
-/** Open one of the folded cards, once it is drawn (Certificates only while there are any). */
-async function unfold(root: ShadowRoot, key: string) {
-    const head = () => root.querySelector<HTMLButtonElement>(`button.fold-head[data-fold="${key}"]`);
-    await until(() => !!head());
-    if (head()!.getAttribute('aria-expanded') !== 'true') head()!.click();
-    await tick();
-}
-
 describe("an account's page from the search", () => {
     it("on a phone: a found row opens the account's page under Accounts in the sheet itself, and Back steps to Accounts, then the list, then out", async () => {
         narrowWindow();
@@ -158,9 +150,8 @@ describe('a build without some modules', () => {
         root.querySelector<HTMLButtonElement>('.category[data-section="appearance"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Appearance and chats');
-        await unfold(root, 'look');
         await el.updateComplete;
-        expect(root.querySelector('.fold.adv-look .send-offline')).not.toBeNull();
+        expect(root.querySelector('.card.behaviour .send-offline')).not.toBeNull();
         expect(root.querySelector('.use-threads')).toBeNull();
         await r.stop();
     });
@@ -180,9 +171,8 @@ describe("the app's own certificates", () => {
             held = [];
             return null;
         });
-        // Advanced settings' Certificates card, folded (it was the last card of Accounts until 2026-11-29).
-        const { root, settle } = await prefs(r, { section: 'expert' });
-        await unfold(root, 'certs');
+        // Privacy and security's Certificates card since 2026-12-14 (Advanced settings' before, Accounts' until 2026-11-29).
+        const { root, settle } = await prefs(r, { section: 'privacy' });
         await until(() => !!root.querySelector('.app-certificates .cert'));
         const row = root.querySelector<HTMLButtonElement>('.app-certificates .cert')!;
         expect(row.textContent).toContain('xmpp.example.org');
@@ -213,8 +203,7 @@ describe("the app's own certificates", () => {
         r.answer('setting', 'untrust_certificate', () => {
             throw new Error('the pin store is read-only');
         });
-        const { root } = await prefs(r, { section: 'expert' });
-        await unfold(root, 'certs');
+        const { root } = await prefs(r, { section: 'privacy' });
         await until(() => !!root.querySelector('.app-certificates .cert'));
         r.answer('setting', 'certificates', () => {
             throw new Error('unreadable');
@@ -315,7 +304,6 @@ describe('the log, where the backend has a file', () => {
         const copied: Array<[string, string | undefined]> = [];
         r.store.ui.copy = async (text: string, what?: string) => void copied.push([text, what]);
         const { root, settle } = await prefs(r, { section: 'expert' });
-        await unfold(root, 'log');
         await until(() => !!root.querySelector('.logs .path'));
         expect(root.querySelector('.log-native')).toBeNull();
         expect(calls(r, 'log', 'set_native_level').at(-1)!.a).toMatchObject({ level: 'none' });
