@@ -203,20 +203,15 @@ export const settingsStyles = css`
         animation: landed 1400ms ease-out;
     }
 
-    /* A card that folds: its first row is the button that opens it. */
+    /* A card that folds: its first row is the button that opens it.
+       The glyph is a bare accent outline, no square behind it. */
     .fold-head .glyph {
         flex: 0 0 auto;
         display: grid;
         place-items: center;
-        width: 32px;
-        height: 32px;
-        border-radius: 8px;
-        background: var(--field);
-    }
-
-    .fold-head:hover .glyph {
-        background: var(--accent);
-        color: var(--on-accent, #fff);
+        width: 24px;
+        height: 24px;
+        color: var(--accent);
     }
 
     .fold-head .title {
