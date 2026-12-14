@@ -1070,7 +1070,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: t('Strangers, read receipts, typing, last seen, link previews, IP address, encryption'),
+                subtitle: t('Strangers, receipts, IP, encryption'),
                 icon: 'shield',
                 // The app's own; each account's privacy is on its page under Accounts (the owner, 2026-12-14).
                 cards: () => [
@@ -1087,7 +1087,7 @@ export class AimPreferences extends LitElement {
                 title: t('Notifications and calls'),
                 // Messages may not arrive with the app closed: the warning is on this page (notifications-sheet.ts).
                 warn: deliveryOf(this.store).warnsFor(''),
-                subtitle: modules.calls ? t('Sound, room notifications, microphone, camera') : t('Sound, room notifications'),
+                subtitle: modules.calls ? t('Sound, rooms, microphone, camera') : t('Sound, room notifications'),
                 icon: 'notifications',
                 keywords: `${t('Calls')} ${t('Notifications')}`,
                 cards: () => [
@@ -1103,8 +1103,8 @@ export class AimPreferences extends LitElement {
                 id: 'appearance',
                 title: t('Appearance and chats'),
                 subtitle: systemPage
-                    ? t('Theme, wallpaper, scale, how chats look and behave')
-                    : t('Theme, wallpaper, scale, language, how chats look and behave'),
+                    ? t('Theme, wallpaper, scale, chats')
+                    : t('Theme, wallpaper, scale, language, chats'),
                 icon: 'palette',
                 keywords: `${t('Chats')} ${t('Behaviour')}`,
                 cards: () => {
@@ -1330,7 +1330,7 @@ export class AimPreferences extends LitElement {
                       ? [noteRow(t('Loading…'))]
                       : [
                             ...licenseGroups(list.components, list.texts).flatMap((g) => this.#licenseGroup(g, open)),
-                            actionRow({ title: t('All notices'), subtitle: t('The license and notice files of every component.'), cls: 'license-notices', onClick: open(t('All notices'), 'NOTICES.txt') }),
+                            actionRow({ title: t('All notices'), subtitle: t('Licenses and notices of every component'), cls: 'license-notices', onClick: open(t('All notices'), 'NOTICES.txt') }),
                         ]),
             ];
         }
@@ -1860,7 +1860,7 @@ export class AimPreferences extends LitElement {
             }),
             toggleRow({
                 title: t('Network badges'),
-                subtitle: t("A badge on the picture when the person writes from another network, Telegram for one"),
+                subtitle: t("Marks contacts from other networks"),
                 checked: p.get(NETWORK_BADGES) !== '0',
                 cls: 'network-badges',
                 onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
@@ -1870,7 +1870,7 @@ export class AimPreferences extends LitElement {
             // Off by default: their time lives in Contact info.
             toggleRow({
                 title: t("Contact's time"),
-                subtitle: t("The contact's local time over the message box"),
+                subtitle: t("Their local time over the message box"),
                 checked: p.get(CONTACT_TIME_IN_CHAT) === '1',
                 cls: 'contact-time-in-chat',
                 onChange: (on) => p.set(CONTACT_TIME_IN_CHAT, on ? '1' : '0'),
@@ -1979,7 +1979,7 @@ export class AimPreferences extends LitElement {
             // (state/offline-send.ts).
             toggleRow({
                 title: t('Send while offline'),
-                subtitle: t("Messages queue up and go by themselves once the connection is back"),
+                subtitle: t("Messages go once you are back online"),
                 checked: p.get(SEND_OFFLINE) === '1',
                 cls: 'send-offline',
                 onChange: (on) => p.set(SEND_OFFLINE, on ? '1' : '0'),
@@ -1999,8 +1999,8 @@ export class AimPreferences extends LitElement {
             toggleRow({
                 title: t('Send with a double Enter'),
                 subtitle: mobileEnter()
-                    ? t('Off, Enter adds a line and the Send button sends.')
-                    : t('Off, Enter sends and Shift+Enter adds a line.'),
+                    ? t('Off: Enter adds a line')
+                    : t('Off: Enter sends'),
                 checked: p.get(ENTER_MODE) === '1',
                 cls: 'double-enter',
                 onChange: (on) => p.set(ENTER_MODE, on ? '1' : '0'),
@@ -2116,7 +2116,7 @@ export class AimPreferences extends LitElement {
             // attachments.ts).
             toggleRow({
                 title: t('Auto-download'),
-                subtitle: t('Media downloads without a tap, but only from mutual contacts'),
+                subtitle: t('From mutual contacts only'),
                 checked: p.get(AUTOFETCH) !== 'never',
                 cls: 'autofetch',
                 onChange: (on) => {
@@ -2127,7 +2127,7 @@ export class AimPreferences extends LitElement {
             this.#trustedLink(),
             choiceRow({
                 title: t('Largest size for auto-download'),
-                subtitle: t('Anything larger than the chosen size downloads only on a tap'),
+                subtitle: t('Larger files wait for a tap'),
                 name: 'autofetch-max',
                 options: MAX_OPTIONS,
                 value: p.get(AUTOFETCH_MAX),
@@ -2149,7 +2149,7 @@ export class AimPreferences extends LitElement {
             // goes direct by itself; off, the page asks (state/upload-fallback.ts).
             toggleRow({
                 title: t('If the upload fails, send directly'),
-                subtitle: t("Only in a private chat and while the other side is online; they may see your IP address"),
+                subtitle: t("The other side may see your IP"),
                 checked: directFallback(this.store.settings),
                 cls: 'file-direct-fallback',
                 onChange: (on) => p.set(FILE_DIRECT_FALLBACK, on ? '1' : '0'),
@@ -2341,7 +2341,7 @@ export class AimPreferences extends LitElement {
         return card({ title: t('Transfer and backup'), cls: 'backups' }, [
             actionRow({
                 title: t('Create a backup…'),
-                subtitle: t('Saves every account and its messages into one file under a password, to restore them on any device'),
+                subtitle: t('All accounts in one encrypted file'),
                 cls: 'backup',
                 onClick: () => this.store.ui.open('backup'),
             }),
@@ -2374,7 +2374,7 @@ export class AimPreferences extends LitElement {
             }),
             toggleRow({
                 title: t('Megolm encryption'),
-                subtitle: t('For Megolm chats, channels and Matrix contacts.'),
+                subtitle: t('Megolm chats, channels, Matrix contacts'),
                 checked: matrixE2eEnabled(this.store.settings),
                 cls: 'matrix-e2e-enabled',
                 onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
@@ -2382,14 +2382,14 @@ export class AimPreferences extends LitElement {
             // Off by default: a file goes through the server.
             toggleRow({
                 title: t('Send files directly'),
-                subtitle: t('Directly first, through the server if that fails. May break normal file sending.'),
+                subtitle: t('Experimental; may break file sending'),
                 checked: p.get(FILE_TRANSFER_P2P) === '1',
                 cls: 'file-transfer-p2p',
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
             }),
             toggleRow({
                 title: t('Room notifications while the app is closed'),
-                subtitle: t('Messages from rooms arrive even while the app is closed. Not every server can do it.'),
+                subtitle: t('If the server supports it'),
                 checked: p.get(FOLLOW_ROOMS) !== '0',
                 cls: 'follow-rooms',
                 onChange: (on) => p.set(FOLLOW_ROOMS, on ? '1' : '0'),
@@ -2523,7 +2523,7 @@ export class AimPreferences extends LitElement {
         return toggleRow({
             title: t('Accept messages from strangers'),
             subtitle: t(
-                'Off, strangers can only send you a contact request.',
+                'Off: only contact requests arrive',
             ),
             checked: p.get(MESSAGES_FROM_STRANGERS) === '1',
             cls: 'messages-from-strangers',
@@ -2539,7 +2539,7 @@ export class AimPreferences extends LitElement {
     #typingRow() {
         return toggleRow({
             title: t('Typing indicator'),
-            subtitle: t('The other side sees that you are typing.'),
+            subtitle: t('The other side sees you typing'),
             checked: this.store.settings.get(SEND_CHAT_STATES, '1') !== '0',
             cls: 'send-chat-states',
             onChange: (on) => this.store.settings.set(SEND_CHAT_STATES, on ? '1' : '0'),
@@ -2554,7 +2554,7 @@ export class AimPreferences extends LitElement {
     #readReceiptsRow() {
         return toggleRow({
             title: t('Read receipts'),
-            subtitle: t('The other side sees that you have read; you see whether they have'),
+            subtitle: t('Both sides see what was read'),
             checked: this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0',
             cls: 'send-chat-markers',
             onChange: (on) => this.store.settings.set(SEND_CHAT_MARKERS, on ? '1' : '0'),
@@ -2570,7 +2570,7 @@ export class AimPreferences extends LitElement {
         const markers = this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0';
         return toggleRow({
             title: t('…in public rooms'),
-            subtitle: t('Mark what you have read in public rooms.'),
+            subtitle: t('Everyone in the room sees it'),
             checked: markers && this.store.settings.get(ROOM_MARKERS_PUBLIC, '0') === '1',
             disabled: !markers,
             cls: 'room-markers-public',
@@ -2605,8 +2605,8 @@ export class AimPreferences extends LitElement {
                 cover === 'none'
                     ? t('Your server has no relay for calls.')
                     : cover === 'some'
-                      ? t('Calls fail on accounts whose server has no relay.')
-                      : t('Calls and direct files go through your server; the other side does not see your IP address'),
+                      ? t('No calls on servers without a relay')
+                      : t('Calls and files go via your server'),
             checked: on,
             disabled: cover === 'none' && !on,
             cls: 'ice-relay-only',
@@ -2660,7 +2660,7 @@ export class AimPreferences extends LitElement {
     #profileStylesRow() {
         return toggleRow({
             title: t('Show profile styles'),
-            subtitle: t("Others' pictures, covers and moods; off, none is fetched"),
+            subtitle: t("Off: no pictures or covers are fetched"),
             checked: showsProfileStyles(this.store.settings),
             cls: 'profile-styles',
             onChange: (on) => this.store.settings.set(PROFILE_STYLES, on ? '1' : '0'),
@@ -2670,7 +2670,7 @@ export class AimPreferences extends LitElement {
     #linkPreviewsRow() {
         return toggleRow({
             title: t('Link previews'),
-            subtitle: t('Links you send get a preview; the site sees your address.'),
+            subtitle: t('Sending a link shows the site your IP'),
             checked: linkPreviewsOn(this.store.settings),
             cls: 'link-previews',
             onChange: (on) => this.store.settings.set(LINK_PREVIEWS, on ? 'always' : 'never'),
@@ -2684,7 +2684,7 @@ export class AimPreferences extends LitElement {
     #legacyFileMetadataRow() {
         return toggleRow({
             title: t('Send file metadata in the clear'),
-            subtitle: t('For apps with the old OMEMO. The server sees the file name, size and type, not its content.'),
+            subtitle: t('For old OMEMO; the server sees file names'),
             checked: legacyFileMetadata(this.store.settings),
             cls: 'legacy-file-metadata',
             onChange: (on) => this.store.settings.set(LEGACY_FILE_METADATA, on ? '1' : '0'),
@@ -2700,7 +2700,7 @@ export class AimPreferences extends LitElement {
     #neverPlainRow() {
         return toggleRow({
             title: t('Encrypt files before sending'),
-            subtitle: t('A file leaves for the server already encrypted'),
+            subtitle: t('The server keeps none in the clear'),
             checked: neverPlainFiles(this.store.settings),
             cls: 'file-never-plain',
             onChange: (on) => this.store.settings.set(FILE_NEVER_PLAIN, on ? '1' : '0'),
@@ -2711,7 +2711,7 @@ export class AimPreferences extends LitElement {
     #idleRow() {
         return toggleRow({
             title: t('Last seen time'),
-            subtitle: t('Off, people see "last seen recently" instead of the time.'),
+            subtitle: t('Off: "last seen recently"'),
             checked: this.store.settings.get(SEND_IDLE, '1') !== '0',
             cls: 'send-idle',
             onChange: (on) => this.store.settings.set(SEND_IDLE, on ? '1' : '0'),
@@ -2759,7 +2759,7 @@ export class AimPreferences extends LitElement {
         return toggleRow({
             title: t('Send messages to strangers'),
             subtitle: t(
-                'Off, a contact request goes first, and you can write once it is accepted.',
+                'Off: a contact request goes first',
             ),
             checked: !contactsFirst(this.store),
             cls: 'contacts-first',
@@ -2906,9 +2906,7 @@ export class AimPreferences extends LitElement {
     #enterRow(p: Preferences) {
         return choiceRow({
             title: t('Sending a message'),
-            subtitle: mobileEnter()
-                ? t('Off, Enter adds a line and the Send button sends.')
-                : t('Enter sends, Shift+Enter adds a line. Double Enter: the first adds a line, the second sends.'),
+            subtitle: t('Double Enter: the second one sends'),
             name: 'enter-mode',
             options: [
                 { label: 'Enter', value: '0' },
@@ -2927,7 +2925,7 @@ export class AimPreferences extends LitElement {
         return [
             actionRow({
                 title: t('Auto-download'),
-                subtitle: pictures || stickers ? t('Downloaded without a tap, but only from mutual contacts') : t('Off: everything waits for a tap'),
+                subtitle: pictures || stickers ? t('From mutual contacts only') : t('Off: everything waits for a tap'),
                 cls: 'autoload',
                 expanded: open,
                 onClick: () => this.#flip('autoload'),
@@ -2968,7 +2966,7 @@ export class AimPreferences extends LitElement {
             actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc }) }),
             toggleRow({
                 title: t('Keep history on the server'),
-                subtitle: keeps === null ? t('The account is offline, or its server does not let this be changed') : t('Your other devices catch up on messages they missed.'),
+                subtitle: keeps === null ? t('Offline, or the server decides this') : t('Other devices get what they missed'),
                 checked: keeps === true,
                 disabled: keeps === null,
                 cls: 'server-history',
@@ -2976,7 +2974,7 @@ export class AimPreferences extends LitElement {
             }),
             toggleRow({
                 title: t('Let the server delete retracted messages'),
-                subtitle: t('This device only. The server learns what you retracted and deletes it from its archive.'),
+                subtitle: t('This device only; the server learns which'),
                 checked: (retractHint(this.store).ensure(), retractHint(this.store).on(acc)),
                 cls: 'retract-hint',
                 onChange: (on) => retractHint(this.store).set(acc, on),
@@ -2989,7 +2987,7 @@ export class AimPreferences extends LitElement {
             }),
             toggleRow({
                 title: t('Automatic trust'),
-                subtitle: t('Verified contacts trust your new devices, and you theirs'),
+                subtitle: t('Between you and verified contacts'),
                 checked: (autoTrust(this.store).ensure(), autoTrust(this.store).on(acc)),
                 cls: 'auto-trust',
                 onChange: (on) => autoTrust(this.store).set(acc, on),
@@ -3039,7 +3037,7 @@ export class AimPreferences extends LitElement {
         return toggleRow({
             title: t('History of edits and deletions'),
             subtitle: t(
-                'The earlier text of edited and deleted messages stays on this device',
+                'Earlier text stays on this device',
             ),
             checked: preservesHistory(this.store.settings),
             cls: 'preserve-history',
@@ -3100,8 +3098,8 @@ export class AimPreferences extends LitElement {
             title: t('Screenshot protection'),
             subtitle:
                 kind === 'android'
-                    ? t('No screenshots, and a blank preview in recent apps.')
-                    : t('Screenshots and screen sharing show the windows empty.'),
+                    ? t('No screenshots; blank in recent apps')
+                    : t('Blank in screenshots and screen sharing'),
             checked: screenProtected(this.store),
             cls: 'screen-protect',
             onChange: (on) => setScreenProtected(this.store, on),
@@ -3213,8 +3211,8 @@ export class AimPreferences extends LitElement {
                 subtitle:
                     status === 'unlocked' && desktop && deviceKeyed
                         ? lock
-                            ? t('Messages on disk are encrypted; the key is kept in the system keyring. Locks when the device sleeps.')
-                            : t('Messages on disk are encrypted; the key is kept in the system keyring.')
+                            ? t('Key in the system keyring; locks on sleep')
+                            : t('Key in the system keyring')
                         : html`<span class="storage-status">${value}</span>${detail ? html` · ${detail}` : nothing}${lock
                               ? html` <span class="device-lock">${lock}</span>`
                               : nothing}`,
@@ -3252,7 +3250,7 @@ export class AimPreferences extends LitElement {
             status === 'unlocked' && c.deviceAvailable && !phoneKeyed
                 ? toggleRow({
                       title: t('Unlock with this device'),
-                      subtitle: t('Anyone who can unlock this phone can read your chats.'),
+                      subtitle: t('Anyone unlocking the phone can read chats'),
                       checked: c.deviceOn,
                       cls: 'device-unlock',
                       // Not off while this device's key is the only way into
@@ -3303,7 +3301,7 @@ export class AimPreferences extends LitElement {
         return [
             choiceRow({
                 title: t('Cache limit'),
-                subtitle: t('Copies of sent files are kept in case sending fails. When the limit is full, the oldest are removed.'),
+                subtitle: t('For sent files; oldest removed first'),
                 name: 'cache-limit',
                 options: CACHE_LIMIT_OPTIONS,
                 value: String(o.cap),
@@ -3387,7 +3385,7 @@ export class AimPreferences extends LitElement {
             // Logs and debug (the owner's final layout, 2026-12-14): the switch, the file, then the rest.
             toggleRow({
                 title: t('Enable logging'),
-                subtitle: fileLog ? t('A new file each day, kept for a week.') : t('Always on in a browser: the log is its console.'),
+                subtitle: fileLog ? t('A new file each day, kept for a week.') : t('In a browser the log is its console'),
                 checked: writing,
                 disabled: !fileLog,
                 cls: 'log-to-file',

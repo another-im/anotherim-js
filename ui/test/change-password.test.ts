@@ -59,7 +59,7 @@ describe('Change password (#94)', () => {
         const { root } = await page();
         const row = root.querySelector('.account #password')!.closest('.row')!;
         expect(row.querySelector('.label')!.textContent!.trim()).toBe('Password on this device');
-        expect(row.querySelector('.hint')!.textContent).toContain('does not change it on the server');
+        expect(row.querySelector('.hint')!.textContent).toContain('Does not change it on the server');
     });
 
     it('sends the current and the new password, and the stored password follows', async () => {

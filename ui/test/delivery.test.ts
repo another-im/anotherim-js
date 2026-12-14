@@ -897,7 +897,7 @@ describe('the delivery step', () => {
         store.ui.open('delivery', { firstRun: true });
         const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
         const root = sheet.shadowRoot!;
-        expect(textOf(root.querySelector('.use-google')!)).toBe('Use Google push Google sees when messages arrive, not what they say.');
+        expect(textOf(root.querySelector('.use-google')!)).toBe('Use Google push Google sees timing, not content');
         expect(textOf(root.querySelector('.stay-connected-choice')!)).toBe('Stay connected (no push) Uses more battery.');
         expect(textOf(root.querySelector('a.get-distributor')!)).toBe('Install a push app');
         // Staying connected is one of the three, not a card of its own.
@@ -1037,7 +1037,7 @@ describe('the delivery step', () => {
         const sw = sheet.shadowRoot!.querySelector<HTMLButtonElement>('.stay-connected')!;
         expect(sw.disabled || sw.getAttribute('aria-disabled') === 'true').toBe(true);
         expect(sw.getAttribute('aria-checked')).toBe('false');
-        expect(textOf(sheet.shadowRoot!.querySelector('.background')!)).toContain('This desktop has no tray, so closing the window quits.');
+        expect(textOf(sheet.shadowRoot!.querySelector('.background')!)).toContain('No tray here: closing quits');
         expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 

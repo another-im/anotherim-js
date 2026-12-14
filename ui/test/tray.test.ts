@@ -386,7 +386,7 @@ describe('The tray in Preferences', () => {
         await settle(el);
         expect(sw().disabled).toBe(true);
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(root.querySelector('.card.system')!.textContent).toContain('This desktop has no tray, so closing the window quits.');
+        expect(root.querySelector('.card.system')!.textContent).toContain('No tray here: closing quits');
         st.host(true);
         await settle(el);
         expect(sw().disabled).toBe(false);
@@ -418,17 +418,17 @@ describe('The tray in Preferences', () => {
                 document.body.replaceChildren();
             }
         }
-        expect(said.linux).toContain('unless push is set up');
+        expect(said.linux).toContain('Without push');
         expect(said.windows).not.toContain('push');
         expect(said.macos).not.toContain('push');
-        expect(said.windows).toContain('Closing the window hides it in the tray.');
+        expect(said.windows).toContain('Hides in the tray');
     });
 
     it('greys it with no tray at all, the reason given', async () => {
         const { root } = await prefs({ supported: false, stayConnected: true });
         const sw = root.querySelector<HTMLButtonElement>('.system .stay-connected')!;
         expect(sw.disabled).toBe(true);
-        expect(root.querySelector('.card.system')!.textContent).toContain('This desktop has no tray, so closing the window quits.');
+        expect(root.querySelector('.card.system')!.textContent).toContain('No tray here: closing quits');
     });
 
     it('turning the icon off greys "Stay connected when closed" on the next look', async () => {

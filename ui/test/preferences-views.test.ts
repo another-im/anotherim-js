@@ -229,7 +229,7 @@ describe('the preferences sheet', () => {
         const p2p = () => root.querySelector<HTMLButtonElement>('.attachments .file-transfer-p2p')!;
         expect(p2p().getAttribute('role')).toBe('switch');
         expect(p2p().closest('.row')!.textContent).toContain('Send files directly');
-        expect(p2p().closest('.row')!.textContent).toContain('Directly first, through the server if that fails. May break normal file sending.');
+        expect(p2p().closest('.row')!.textContent).toContain('Experimental; may break file sending');
         expect(p2p().getAttribute('aria-checked')).toBe('false');
         p2p().click();
         await vi.waitFor(async () => {
@@ -359,7 +359,7 @@ describe('the preferences sheet', () => {
         expect(row.previousElementSibling).toBeNull();
         expect(row.textContent).toContain('Sending a message');
         // A desktop's words: Enter sends and Shift+Enter adds a line.
-        expect(row.textContent).toContain('Enter sends, Shift+Enter adds a line. Double Enter: the first adds a line, the second sends.');
+        expect(row.textContent).toContain('Double Enter: the second one sends');
         pick('1').click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -425,7 +425,7 @@ describe('the preferences sheet', () => {
         expect(sw().getAttribute('aria-checked')).toBe('false');
         const row = sw().closest('.row')!;
         expect(row.querySelector('.title')!.textContent!.trim()).toBe('Send while offline');
-        expect(row.querySelector('.sub')!.textContent!.trim()).toBe('Messages queue up and go by themselves once the connection is back');
+        expect(row.querySelector('.sub')!.textContent!.trim()).toBe('Messages go once you are back online');
         sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -477,7 +477,7 @@ describe('the preferences sheet', () => {
         const logSw = root.querySelector<HTMLButtonElement>('.switch.log-to-file')!;
         expect(logSw.getAttribute('aria-checked')).toBe('true');
         expect(logSw.disabled).toBe(true);
-        expect(logSw.closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe('Always on in a browser: the log is its console.');
+        expect(logSw.closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe('In a browser the log is its console');
         expect(root.querySelector('.log-file')).toBeFalsy();
         expect(root.querySelector('.logs select[data-group="log-level"]')).toBeTruthy();
         // No switch for WebRTC's own log anywhere: it follows the log level.
@@ -700,7 +700,7 @@ describe('the preferences sheet', () => {
         expect(sw().getAttribute('aria-checked')).toBe('true');
         const words = sw().closest('.row')!.textContent!;
         expect(words).toContain('Encrypt files before sending');
-        expect(words).toContain('A file leaves for the server already encrypted');
+        expect(words).toContain('The server keeps none in the clear');
         sw().click();
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
@@ -727,7 +727,7 @@ describe('the preferences sheet', () => {
         const sw = () => root.querySelector<HTMLButtonElement>('.sites button.switch.file-direct-fallback')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         expect(sw().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('If the upload fails, send directly');
-        expect(sw().closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe('Only in a private chat and while the other side is online; they may see your IP address');
+        expect(sw().closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe('The other side may see your IP');
         // Last on the card.
         const rows = [...root.querySelectorAll('.sites .row')];
         expect(rows.findIndex((r) => r.querySelector('.file-direct-fallback'))).toBe(rows.length - 1);
@@ -753,7 +753,7 @@ describe('the preferences sheet', () => {
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.account-privacy button.switch.retract-hint')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         expect(sw().closest('.row')!.textContent).toContain('Let the server delete retracted messages');
-        expect(sw().closest('.row')!.textContent).toContain('deletes it from its archive');
+        expect(sw().closest('.row')!.textContent).toContain('the server learns which');
         sw().click();
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
@@ -944,7 +944,7 @@ describe('the preferences sheet', () => {
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.notices .server-mute-lists')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         expect(sw().closest('.row')!.textContent).toContain('Filter notifications on the server');
-        expect(sw().closest('.row')!.textContent).toContain('the server learns which chats you turned off');
+        expect(sw().closest('.row')!.textContent).toContain('the server sees muted chats');
         const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
         sw().click();
         await vi.waitFor(async () => {
@@ -1242,7 +1242,7 @@ describe('the preferences sheet', () => {
         await go(el, 'storage');
         const sw = root.querySelector<HTMLButtonElement>('.attachments .switch.file-transfer-p2p')!;
         expect(sw.getAttribute('aria-checked')).toBe('false');
-        expect(sw.closest('.row')!.textContent).toContain('Directly first, through the server if that fails. May break normal file sending.');
+        expect(sw.closest('.row')!.textContent).toContain('Experimental; may break file sending');
         await go(el, 'notifications');
         const rooms = root.querySelector<HTMLButtonElement>('.notices .switch.follow-rooms')!;
         expect(rooms.closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Room notifications while the app is closed');
@@ -1340,7 +1340,7 @@ describe('Encryption, encrypted by default', () => {
         // lock line on a Linux desktop, whose store does not lock with the device.
         expect(root.querySelector('.storage-status')).toBeNull();
         expect(root.querySelector('.switch.db-encryption')!.closest('.row')!.querySelector('.sub')!.textContent!.trim()).toBe(
-            'Messages on disk are encrypted; the key is kept in the system keyring.',
+            'Key in the system keyring',
         );
         // No Remove encryption, no recovery key: the switch is the way off (the user, 2026-11-02).
         expect(root.querySelector('.switch.db-encryption')!.getAttribute('aria-checked')).toBe('true');
@@ -1487,7 +1487,7 @@ describe('Encryption, encrypted by default', () => {
             expect(store.ui.state.dialog).toBeFalsy();
             expect(asked).toContain('device_key_create');
             expect(store.state.storageStatus).toBe('unlocked');
-            expect(status(root)).toContain('Messages on disk are encrypted; the key is kept in the system keyring.');
+            expect(status(root)).toContain('Key in the system keyring');
             expect(root.querySelector('.storage-action')).toBeNull();
         }, WAIT);
         await backend.stop();
@@ -1864,11 +1864,11 @@ describe('the settings categories', () => {
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('accounts')).toBe('Add an account, or open one to edit it');
-        expect(sub('privacy')).toBe('Strangers, read receipts, typing, last seen, link previews, IP address, encryption');
-        expect(sub('notifications')).toBe('Sound, room notifications, microphone, camera');
+        expect(sub('privacy')).toBe('Strangers, receipts, IP, encryption');
+        expect(sub('notifications')).toBe('Sound, rooms, microphone, camera');
         // A browser tab: no tray, so no System page and the language is Appearance's; no copies of sent files, so no cache.
         // The accent is the account's since 2026-11-28, not named here.
-        expect(sub('appearance')).toBe('Theme, wallpaper, scale, language, how chats look and behave');
+        expect(sub('appearance')).toBe('Theme, wallpaper, scale, language, chats');
         // No page of their own any more: Behaviour and Chats are Appearance and chats, Calls is Notifications and calls.
         expect(sub('behaviour')).toBeUndefined();
         expect(sub('chats')).toBeUndefined();
@@ -1886,7 +1886,7 @@ describe('the settings categories', () => {
             await quiet(tray.store);
             await el2.updateComplete;
             const sub2 = (id: string) => el2.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
-            expect(sub2('appearance')).toBe('Theme, wallpaper, scale, how chats look and behave');
+            expect(sub2('appearance')).toBe('Theme, wallpaper, scale, chats');
             expect(sub2('system')).toBe('Language, tray, autostart');
             expect([...el2.shadowRoot!.querySelectorAll<HTMLElement>('.category')].map((c) => c.dataset.section)).toEqual([
                 'accounts',

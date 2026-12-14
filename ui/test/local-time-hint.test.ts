@@ -131,7 +131,7 @@ describe("Appearance and chats' switch", () => {
         await el.updateComplete;
         const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.card.appearance .contact-time-in-chat')!;
         expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe("Contact's time");
-        expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe("The contact's local time over the message box");
+        expect(sw.closest('.row')!.querySelector('.sub')!.textContent).toBe("Their local time over the message box");
         expect(sw.getAttribute('aria-checked')).toBe('false');
         sw.click();
         await el.updateComplete;

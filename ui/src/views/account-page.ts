@@ -58,13 +58,13 @@ export function accountCards(): AccountCard[] {
         { card: 'account-name', title: t('Name'), subtitle: t('Your name for this account.') },
         { card: 'account-appearance', title: t('Appearance'), subtitle: t('Accent and background.') },
         { card: 'account', title: t('Account'), subtitle: t('Password, server and connection route.') },
-        { card: 'push', title: t('Push'), subtitle: t('New messages, also while another.im is closed.') },
+        { card: 'push', title: t('Push'), subtitle: t('Also while another.im is closed') },
         { card: 'blocked', title: t('Blocked contacts'), subtitle: t('They cannot message or call you.') },
-        { card: 'certificates', title: t('Certificates'), subtitle: t('Certificates you accepted although they could not be verified.') },
-        { card: 'link-device', title: t('Link a device'), subtitle: t('Sign this account in on another device without typing the password there.') },
-        { card: 'danger', title: t('Disconnect'), subtitle: t('The account is off the network for now: until you reconnect, set a status or restart the app') },
-        { card: 'danger', title: t('Disable account'), subtitle: t('The account does not connect, even after the app restarts, until you enable it') },
-        { card: 'danger', title: t('Log out…'), subtitle: t('Removes the account and its messages from this device. It stays on the server; sign in again.') },
+        { card: 'certificates', title: t('Certificates'), subtitle: t('Accepted without verification') },
+        { card: 'link-device', title: t('Link a device'), subtitle: t('Sign in on another device with a code') },
+        { card: 'danger', title: t('Disconnect'), subtitle: t('Until you reconnect or restart the app') },
+        { card: 'danger', title: t('Disable account'), subtitle: t('Stays offline until you enable it') },
+        { card: 'danger', title: t('Log out…'), subtitle: t('Erased here, kept on the server') },
     ];
 }
 
