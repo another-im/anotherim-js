@@ -698,7 +698,13 @@ export class AimMucDetails extends LitElement {
             ${this.#tiles(muc)}
             <hr class="hr" />
             <div class="field address">
-                <span class="tx"><span class="lb">${t('Address')}</span><span class="jid">${muc.room}</span></span>
+                <span class="tx"
+                    ><span class="lb">${t('Address')}</span><span class="jid">${muc.room}</span>${this.#row()?.mux_room
+                        ? html`<span class="note room-kind">${t('MUX channel')}</span>`
+                        : r.kind?.length
+                          ? html`<span class="note room-kind">${r.kind.join(' · ')}</span>`
+                          : nothing}</span
+                >
                 <button class="tool copy" title=${t('Copy room address')} aria-label=${t('Copy room address')} @click=${() => this.store.ui.copy(muc.room, t('Address copied'))}>
                     ${icon('contentCopy', 18)}
                 </button>
@@ -807,9 +813,6 @@ export class AimMucDetails extends LitElement {
         return html`<label class="row autojoin can">
             <span class="tx">
                 <span class="t1">${t('Join automatically')}</span>
-                <span class="t2 wrap">
-                    ${on ? t('Joined whenever this account connects. Off leaves the room.') : t('Not joined on connect. On bookmarks the room and joins it now.')}
-                </span>
             </span>
             <input
                 type="checkbox"

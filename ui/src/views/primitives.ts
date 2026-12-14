@@ -13,7 +13,7 @@ import { icon } from './icon.js';
  *                   (.ic, .tx > .t1 + .t2, .chev); `.on` picked
  *   .list           rows inset 6px with rounded hovers (a picker's)
  *   .check          the round mark at a picked row's end (`check()`)
- *   .field          a caption over a value (.lb, .tx), tools at its end
+ *   .field          a caption over a value (.lb, .tx), a dim line under it (.note), tools at its end
  *   .tiles > .tile  equal buttons, a glyph over a word
  *   .switch         a toggle (role=switch, aria-checked)
  *   checkbox, radio the engine's own in the accent
@@ -336,7 +336,8 @@ export const ui = css`
         overflow-wrap: anywhere;
     }
 
-    .field .lb {
+    .field .lb,
+    .field .note {
         color: var(--text-dim);
         font-size: var(--font-size-small);
     }

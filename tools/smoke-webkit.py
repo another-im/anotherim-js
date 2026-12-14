@@ -3201,6 +3201,9 @@ SCREENS = [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the room, you and its encryption, and no list of people (the user, 2026-10-13: separate the members)', f"!!{sheet('aim-muc-details')}.querySelector('.room-card') && !!{sheet('aim-muc-details')}.querySelector('.you-card') && {sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 0"),
         ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
+        # What kind of room it is, under its address, from disco#info (the owner, 2026-12-14); the Join automatically switch has no words under it.
+        ('the kind under the address: Public, Members only, Addresses shown, Unmoderated, Persistent', f"{sheet('aim-muc-details')}.querySelector('.field.address .room-kind')?.textContent.trim() === 'Public · Members only · Addresses shown · Unmoderated · Persistent'"),
+        ('Join automatically: its title and switch alone', f"(() => {{ const r = {sheet('aim-muc-details')}.querySelector('.row.autojoin'); return !!r && !r.querySelector('.t2') && r.querySelector('.t1').textContent.trim() === 'Join automatically'; }})()"),
     ]),
     # The room's picture (XEP-0486): its owner taps the picture or the chip
     # under it; Remove and a new pick reach the chat list's row at once.
