@@ -5,7 +5,8 @@ import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { Message } from '../src/protocol/model.js';
 import { forgetLocal, QUICK_PRESSED_KEY } from '../src/state/local-keys.js';
-import { actionText, chosenAction, pressAction, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
+import { actionText, chosenAction, pressAction, QuickPending, quickPending, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
+import { RETRY_NOTICE, RETRY_REFUSED } from '../src/protocol/mock/content.js';
 import { Store } from '../src/state/store.js';
 import { webapps } from '../src/state/webapps.js';
 import '../src/views/features.js';
@@ -538,6 +539,128 @@ describe('the chat page', () => {
         await waitUntil(() => frames('message', 'send').length > 0);
         expect(frames('message', 'send')[0]).toMatchObject({ body: 'Shop' });
         expect(open).not.toHaveBeenCalled();
+        await backend.stop();
+    });
+});
+
+describe('a press waiting for its answer (QuickPending)', () => {
+    function bus() {
+        const handlers = new Map<string, Array<(a: Record<string, unknown>) => void>>();
+        const toasts: string[] = [];
+        const store = {
+            backend: { on: (m: string, n: string, fn: (a: Record<string, unknown>) => void) => void (handlers.get(`${m}.${n}`) ?? handlers.set(`${m}.${n}`, []).get(`${m}.${n}`)!).push(fn) },
+            ui: { toast: (text: string) => toasts.push(text) },
+        };
+        const emit = (n: string, a: Record<string, unknown>) => (handlers.get(`message.${n}`) ?? []).forEach((fn) => fn(a));
+        return { store, emit, toasts };
+    }
+
+    it('is pending until the sender corrects the row, a new message comes, or it refuses with words told', () => {
+        const { store, emit, toasts } = bus();
+        const p = new QuickPending(store as never, 60_000);
+        p.start(ACC, PAVEL, 'r1', '7:media-photo');
+        expect(p.pending(ACC, PAVEL, 'r1')).toBe('7:media-photo');
+        expect(p.pending(ACC, PAVEL, 'r2')).toBe('');
+        emit('Edited', { acc: ACC, jid: PAVEL, message: { id: 'r1', timestamp: 5 } });
+        expect(p.pending(ACC, PAVEL, 'r1')).toBe('');
+        p.start(ACC, PAVEL, 'r1', 'x');
+        emit('New', { acc: ACC, jid: PAVEL, message: { is_outgoing: true } });
+        expect(p.pending(ACC, PAVEL, 'r1')).toBe('x');
+        emit('New', { acc: ACC, jid: PAVEL, message: { is_outgoing: false } });
+        expect(p.pending(ACC, PAVEL, 'r1')).toBe('');
+        p.start(ACC, PAVEL, 'r1', 'x');
+        emit('ActionRefused', { acc: ACC, chat: PAVEL, message_id: 'r1', id: 'x', condition: 'item-not-found', text: 'Gone.' });
+        expect(p.pending(ACC, PAVEL, 'r1')).toBe('');
+        expect(toasts).toEqual(['Refused: Gone.']);
+        // A refusal of a press not pending (another device's, or after the wait) says nothing.
+        emit('ActionRefused', { acc: ACC, chat: PAVEL, message_id: 'r1', id: 'x', condition: 'item-not-found', text: '' });
+        expect(toasts).toHaveLength(1);
+    });
+
+    it('gives up after its wait', () => {
+        vi.useFakeTimers();
+        try {
+            const p = new QuickPending(null, 1000);
+            p.start(ACC, PAVEL, 'r1', 'x');
+            vi.advanceTimersByTime(999);
+            expect(p.pending(ACC, PAVEL, 'r1')).toBe('x');
+            vi.advanceTimersByTime(2);
+            expect(p.pending(ACC, PAVEL, 'r1')).toBe('');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
+describe('a gateway notice\'s Retry (the mock gateway)', () => {
+    async function retryPage(fail: boolean) {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const toasts: string[] = [];
+        vi.spyOn(store.ui, 'toast').mockImplementation((text: string) => void toasts.push(text));
+        const jid = 'mari@gateway.example';
+        const id = await backend.request<string>('mock', 'retryNotice', { jid, fail });
+        const rows = new Map<string, Message>();
+        const keep = (a: Record<string, unknown>) => {
+            const m = a.message as Message;
+            if (m?.id) rows.set(m.id, m);
+        };
+        backend.on('message', 'New', keep);
+        backend.on('message', 'Edited', keep);
+        const notice = msg({ id, from_jid: jid, content: { type: 'text', body: RETRY_NOTICE }, actions: [{ id: '4242:media-photo', label: 'Retry' }] });
+        rows.set(id, notice);
+        return { backend, store, jid, id, rows, toasts };
+    }
+
+    it('offers Retry on the notice, waits with a spinner, and the correction makes it the file', async () => {
+        const { backend, store, jid, id, rows } = await retryPage(false);
+        const row = document.createElement('aim-message-row') as AimMessageRow;
+        row.message = rows.get(id)!;
+        document.body.appendChild(row);
+        await row.updateComplete;
+        const retry = row.shadowRoot!.querySelector<HTMLButtonElement>('.quick-actions .quick-action')!;
+        expect(retry.textContent!.trim()).toBe('Retry');
+        expect(await selectAction(store, ACC, jid, id, '4242:media-photo')).toBe(true);
+        expect(quickPending(store).pending(ACC, jid, id)).toBe('4242:media-photo');
+        row.pendingAction = quickPending(store).pending(ACC, jid, id);
+        await row.updateComplete;
+        const busy = row.shadowRoot!.querySelector<HTMLButtonElement>('.quick-action.busy')!;
+        expect(!!busy.querySelector('.quick-spin') && busy.getAttribute('aria-busy') === 'true').toBe(true);
+        await waitUntil(() => rows.get(id)!.content?.type === 'media');
+        expect(quickPending(store).pending(ACC, jid, id)).toBe('');
+        row.message = rows.get(id)!;
+        row.pendingAction = '';
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.quick-actions')).toBeNull();
+        await backend.stop();
+    });
+
+    it('a refused Retry is a toast with the sender\'s words, the notice as it was', async () => {
+        const { backend, store, jid, id, rows, toasts } = await retryPage(true);
+        await selectAction(store, ACC, jid, id, '4242:media-photo');
+        await waitUntil(() => toasts.length > 0);
+        expect(toasts).toEqual([`Refused: ${RETRY_REFUSED}`]);
+        expect(quickPending(store).pending(ACC, jid, id)).toBe('');
+        expect(rows.get(id)!.content?.type).toBe('text');
+        await backend.stop();
+    });
+});
+
+describe('a correction taking the buttons away', () => {
+    it('leaves the drawn row without them (an Edited row with no actions or responses)', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const jid = '100200300@telegram.another.im';
+        const id = await backend.request<string>('mock', 'retryNotice', { jid });
+        await store.openChat(jid);
+        await waitUntil(() => store.history.state.messages.some((m) => m.id === id && !!m.actions?.length));
+        await store.api.wire.message.select_action({ acc: ACC, chat: jid, message_id: id, id: '4242:media-photo' });
+        await waitUntil(() => store.history.state.messages.some((m) => m.id === id && m.content?.type === 'media'));
+        expect(store.history.state.messages.find((m) => m.id === id)!.actions).toBeUndefined();
         await backend.stop();
     });
 });

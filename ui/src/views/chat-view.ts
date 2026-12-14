@@ -124,7 +124,7 @@ import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { isMuted } from '../state/mute.js';
 import { arrivalStamps, countsUnread, latestArrow, latestArrowStyles, revealIn, topRow } from './feed-follow.js';
-import { opensApp, pressAction, quickPressed, respondingRow } from '../state/quick-responses.js';
+import { opensApp, pressAction, quickPending, quickPressed, respondingRow } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
 import './request-bar.js';
@@ -2258,6 +2258,8 @@ export class AimChatView extends LitElement {
             quickReplies(store).subscribe(bump),
             // The buttons we pressed under received rows (state/quick-responses.ts).
             quickPressed(store).subscribe(bump),
+            // A press of ours waiting for its answer (state/quick-responses.ts).
+            quickPending(store).subscribe(bump),
             // The header's disappearing-messages mark (ephemeral-actions.ts).
             ephemeral(store).subscribe(bump),
             // The People button shows whether the room's people are up.

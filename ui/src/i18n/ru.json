@@ -3820,5 +3820,6 @@
   "Others' pictures, covers and moods; off, none is fetched": "Фото, обложки и настроения других; если выключено, ничего не загружается",
   "Set, hidden": "Задано, скрыто",
   "Changing these can break the app.": "Изменения могут сломать приложение.",
-  "Default: {value}": "По умолчанию: {value}"
+  "Default: {value}": "По умолчанию: {value}",
+  "Refused: {why}": "Отклонено: {why}"
 }

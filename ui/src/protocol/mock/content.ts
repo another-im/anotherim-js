@@ -484,3 +484,54 @@ mockHandler('mock.bot', (_args, ctx) => {
     ctx.state.set(BOT_KEY, true);
     return null;
 });
+
+/*
+ * A gateway's Retry, as any sender may offer one (XEP-0439 on a notice of
+ * a file it could not bridge; tackygram does): `mock retryNotice` {jid?,
+ * fail?} lands, from the gateway contact (Mari Kask unless `jid`), a notice
+ * offering one action, "Retry". Its press (`message select_action`) is
+ * answered after RETRY_MS as such a sender answers: the notice corrected
+ * to the file (`message <Edited>`, the action gone), or with `fail` the
+ * press refused (`message <ActionRefused>` with its words), the notice as
+ * it was. Any other row's press is answered by nobody, as a bot that says
+ * nothing.
+ */
+const RETRY_KEY = 'mock.retryNotice';
+export const RETRY_MS = 1500;
+export const RETRY_NOTICE = '[Photo, 264 KB: could not be bridged; open it in the app it came from]';
+export const RETRY_REFUSED = 'The message is no longer there.';
+
+mockHandler('mock.retryNotice', (args, ctx) => {
+    const jid = String(args.jid ?? TELEGRAM_PEER);
+    const row = base({ id: stanzaId(), from_jid: jid, nick: 'Mari Kask', content: { type: 'text', body: RETRY_NOTICE }, actions: [{ id: '4242:media-photo', label: 'Retry' }] });
+    (ctx.history[jid] ??= []).push(row);
+    ctx.state.set(RETRY_KEY, { ts: row.timestamp, fail: !!args.fail });
+    ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
+    return row.id ?? '';
+});
+
+mockHandler('message.select_action', (args, ctx) => {
+    const jid = chatOf(args);
+    const row = find(ctx, jid, args.timestamp);
+    const retry = ctx.state.get(RETRY_KEY) as { ts: number; fail: boolean } | undefined;
+    if (!row || !retry || retry.ts !== row.timestamp) return null;
+    const id = String(args.id);
+    ctx.later(() => {
+        if (retry.fail) {
+            ctx.emit('message', 'ActionRefused', { acc: ctx.acc, chat: jid, id, message_id: row.id ?? '', condition: 'item-not-found', text: RETRY_REFUSED });
+            return;
+        }
+        // A new row object, as the backend sends one: the old one's actions gone.
+        const { actions: _gone, ...rest } = row;
+        const next: Message = {
+            ...rest,
+            content: { type: 'media', caption: '', attachments: [attachment({ url: '', type: 'image', name: 'photo.jpg', mime: 'image/jpeg', size: 270_336, thumb: swatch('#2b6cb0', '#9ae6b4'), thumb_width: 160, thumb_height: 120 })] },
+            edited: true,
+            edited_ts: nowUs(),
+        };
+        const list = ctx.history[jid] ?? [];
+        list[list.indexOf(row)] = next;
+        edited(ctx, jid, next);
+    }, RETRY_MS);
+    return null;
+});

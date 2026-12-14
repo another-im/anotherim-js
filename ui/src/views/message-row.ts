@@ -1188,6 +1188,35 @@ export class AimMessageRow extends LitElement {
                 background: color-mix(in srgb, currentColor 8%, transparent);
             }
 
+            /* A press waiting for its answer: a small spinner before the label. */
+            .quick-action.busy {
+                cursor: progress;
+            }
+
+            .quick-spin {
+                display: inline-block;
+                width: 0.8em;
+                height: 0.8em;
+                margin-inline-end: 6px;
+                vertical-align: -0.1em;
+                border: 2px solid currentColor;
+                border-inline-end-color: transparent;
+                border-radius: 50%;
+                animation: quick-spin 0.8s linear infinite;
+            }
+
+            @keyframes quick-spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .quick-spin {
+                    animation-duration: 2.4s;
+                }
+            }
+
             /* An older message's responses: its keyboard is gone, a later
                message took it away. */
             .quick-action.stale {
@@ -2307,6 +2336,8 @@ export class AimMessageRow extends LitElement {
     @property({ type: String }) pressed = '';
     /** Under a received row with buttons: the action id we pressed (state/quick-responses.ts `QuickPressed`); '' for none. */
     @property({ type: String }) chosen = '';
+    /** The action of ours pressed under this row and not answered yet (state/quick-responses.ts QuickPending): its button's spinner. */
+    @property({ type: String }) pendingAction = '';
     /** Its responses are the chat's live ones (state/quick-responses.ts `respondingRow`): pressable; otherwise dimmed and disabled. */
     @property({ type: Boolean }) liveResponses = false;
 
@@ -4109,13 +4140,15 @@ export class AimMessageRow extends LitElement {
                 : actions.map((a) => {
                       // A button that opens a web app of the sender's (state/webapps.ts) carries a small mark.
                       const app = marksApp(a, !!m.encryption);
+                      const busy = !!this.pendingAction && this.pendingAction === a.id;
                       return html`<button
                           type="button"
-                          class="quick-action ${app ? 'opens-app' : ''}"
+                          class="quick-action ${app ? 'opens-app' : ''} ${busy ? 'busy' : ''}"
                           title=${app ? `${a.label} — ${t('Opens an app')}` : a.label}
+                          aria-busy=${busy ? 'true' : 'false'}
                           @click=${(e: Event) => this.#quickAction(e, a.id)}
                       >
-                          ${app ? html`<span class="app-mark" aria-hidden="true">${icon('apps', 14)}</span>` : nothing}${a.label}
+                          ${busy ? html`<span class="quick-spin" aria-hidden="true"></span>` : nothing}${app ? html`<span class="app-mark" aria-hidden="true">${icon('apps', 14)}</span>` : nothing}${a.label}
                       </button>`;
                   })}
             ${responses.map((r, i) => {

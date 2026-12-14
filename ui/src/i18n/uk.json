@@ -3820,5 +3820,6 @@
   "Others' pictures, covers and moods; off, none is fetched": "Фото, обкладинки й настрої інших; якщо вимкнено, нічого не завантажується",
   "Set, hidden": "Задано, приховано",
   "Changing these can break the app.": "Зміни можуть зламати застосунок.",
-  "Default: {value}": "Типово: {value}"
+  "Default: {value}": "Типово: {value}",
+  "Refused: {why}": "Відхилено: {why}"
 }

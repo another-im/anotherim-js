@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { keyArgs, type MsgKey } from '../protocol/message-key.js';
+import { eventKey, keyArgs, keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Message, QuickAction, QuickResponse } from '../protocol/model.js';
 import { messageBody } from '../protocol/model.js';
 import { QUICK_PRESSED_KEY } from './local-keys.js';
@@ -33,11 +33,97 @@ import type { Store } from './store.js';
 export async function selectAction(store: Store, acc: string, chat: string, key: MsgKey, id: string): Promise<boolean> {
     try {
         await store.api.wire.message.select_action({ acc, chat, ...keyArgs(key, 'message_id'), id });
-        return true;
     } catch (err) {
         store.ui.toast(t('Could not send: {why}', { why: errorText(err) }), 4000);
         return false;
     }
+    // (a test's bare store has no features)
+    if (typeof store.feature === 'function') quickPending(store).start(acc, chat, key, id);
+    return true;
+}
+
+/** How long a press waits for its answer before its button is pressable again. */
+export const PENDING_MS = 30_000;
+
+/**
+ * The plain row's action pressed and not answered yet, by account, chat and
+ * row key: its button draws a spinner. The
+ * answer ends it: the sender correcting the row (`message <Edited>`, a
+ * gateway's notice corrected to the file its Retry fetched), a new message
+ * from the chat (a bot's reply), the sender refusing the press (`message
+ * <ActionRefused>`, told as a toast with its words), or PENDING_MS with
+ * none. The buttons stay pressable meanwhile (a bot's Refresh pressed
+ * again). Nothing here knows what an action does: any sender's any action.
+ */
+export class QuickPending extends Observable {
+    #pending = new Map<string, { id: string; timer: ReturnType<typeof setTimeout> }>();
+    readonly #waitMs: number;
+
+    constructor(store: Pick<Store, 'backend' | 'ui'> | null, waitMs = PENDING_MS) {
+        super();
+        this.#waitMs = waitMs;
+        if (!store?.backend) return;
+        store.backend.on('message', 'ActionRefused', (a) => {
+            const acc = String(a.acc ?? '');
+            const chat = String(a.chat ?? '');
+            const key = eventKey(a, 'message_id');
+            if (!this.end(acc, chat, key)) return;
+            const why = String(a.text ?? '') || String(a.condition ?? '');
+            store.ui.toast(why ? t('Refused: {why}', { why }) : t('Refused'), 5000);
+        });
+        store.backend.on('message', 'Edited', (a) => {
+            const m = a.message as { id?: string; timestamp?: number } | undefined;
+            this.end(String(a.acc ?? ''), String(a.jid ?? ''), keyOf(m) || eventKey(a));
+        });
+        store.backend.on('message', 'New', (a) => {
+            const m = a.message as { is_outgoing?: boolean } | undefined;
+            if (m && !m.is_outgoing) this.endChat(String(a.acc ?? ''), String(a.jid ?? ''));
+        });
+    }
+
+    /** The action id pressed under row `key` of `chat` and not answered yet, '' for none. */
+    pending(acc: string, chat: string, key: MsgKey): string {
+        return this.#pending.get(pressedKey(acc, chat, key))?.id ?? '';
+    }
+
+    /** `id` pressed under row `key` of `chat`: pending until answered or PENDING_MS. */
+    start(acc: string, chat: string, key: MsgKey, id: string): void {
+        const k = pressedKey(acc, chat, key);
+        const old = this.#pending.get(k);
+        if (old) clearTimeout(old.timer);
+        const timer = setTimeout(() => this.end(acc, chat, key), this.#waitMs);
+        this.#pending.set(k, { id, timer });
+        this.changed();
+    }
+
+    /** Row `key`'s press answered; true when one was pending. */
+    end(acc: string, chat: string, key: MsgKey): boolean {
+        const k = pressedKey(acc, chat, key);
+        const p = this.#pending.get(k);
+        if (!p) return false;
+        clearTimeout(p.timer);
+        this.#pending.delete(k);
+        this.changed();
+        return true;
+    }
+
+    /** Every press pending in `chat` answered (a new message from it). */
+    endChat(acc: string, chat: string): void {
+        const prefix = pressedKey(acc, chat, '');
+        let any = false;
+        for (const [k, p] of this.#pending) {
+            if (!k.startsWith(prefix)) continue;
+            clearTimeout(p.timer);
+            this.#pending.delete(k);
+            any = true;
+        }
+        if (any) this.changed();
+    }
+}
+
+/** The store's one `QuickPending`. */
+export function quickPending(store: Store): QuickPending {
+    return store.feature('quick-pending', (s) => new QuickPending(s));
 }
 
 /** How many pressed rows are remembered (the oldest forgotten first). */

@@ -3586,5 +3586,6 @@
   "Others' pictures, covers and moods; off, none is fetched": "Teiste pildid, kaanepildid ja meeleolud; välja lülitatult ei laadita midagi",
   "Set, hidden": "Määratud, peidetud",
   "Changing these can break the app.": "Muudatused võivad rakenduse rikkuda.",
-  "Default: {value}": "Vaikimisi: {value}"
+  "Default: {value}": "Vaikimisi: {value}",
+  "Refused: {why}": "Keeldutud: {why}"
 }

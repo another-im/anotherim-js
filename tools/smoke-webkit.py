@@ -13410,6 +13410,54 @@ SCREENS += [
     ], '', None, 'night'),
 ]
 
+# A sender's Retry (state/quick-responses.ts QuickPending; tackygram#18,
+# anotherim-js#238): `mock retryNotice` lands the gateway contact's notice of
+# a file it could not bridge with one XEP-0439 action, Retry. Its press waits
+# with a spinner; the mock gateway then corrects the notice to the file
+# (`message <Edited>`), the button gone with the action, or with `fail`
+# refuses it (`message <ActionRefused>`): a toast with its words, the
+# notice and its Retry as they were.
+RETRY_NOTICE_ROW = f"{ROWS}.find((r) => r.message?.content?.body?.includes('could not be bridged'))"
+RETRY_BTN = f"{RETRY_NOTICE_ROW}?.shadowRoot.querySelector('.bubble .quick-actions .quick-action')"
+def RETRY_ON(fail):
+    return [
+        f"anotherim.store.openChat('{TG_PEER}')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"anotherim.backend.request('mock', 'retryNotice', {{ fail: {'true' if fail else 'false'} }})",
+        "",
+    ]
+def retry_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    day = '' if theme == 'night' else ' day'
+    return [
+        (f'chat retry notice{phone}{day}', width, 720, RETRY_ON(False) + [
+            ('the notice offers one button, Retry, inside its bubble', f"(() => {{ const b = {RETRY_BTN}; const r = {RETRY_NOTICE_ROW}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); const x = b?.getBoundingClientRect(); return b?.textContent.trim() === 'Retry' && x.width > 0 && x.left >= r.left - 0.5 && x.right <= r.right + 0.5; }})()"),
+            f"{RETRY_BTN}.click()",
+            ('pressed: a spinner in the button while it waits', f"(() => {{ const b = {RETRY_BTN}; return !!b && b.classList.contains('busy') && b.getAttribute('aria-busy') === 'true' && b.querySelector('.quick-spin')?.getBoundingClientRect().width > 0; }})()"),
+            "",
+            "",
+            "",
+            ('answered: the notice is gone', f"!{RETRY_NOTICE_ROW}"),
+            ('  it is the photo now', f"{ROWS}.some((r) => r.message?.content?.type === 'media' && r.message.content.attachments?.[0]?.name === 'photo.jpg')"),
+            ('  the button gone with its action', f"{ROWS}.every((r) => ![...r.shadowRoot.querySelectorAll('.quick-action')].some((b) => b.textContent.trim() === 'Retry'))"),
+            ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += retry_screens('night') + retry_screens('day') + retry_screens('night', 380)
+SCREENS += [
+    ('chat retry refused', 1100, 720, RETRY_ON(True) + [
+        f"window.__toasts = []; const t = anotherim.store.ui.toast.bind(anotherim.store.ui); anotherim.store.ui.toast = (m, ms) => {{ window.__toasts.push(m); return t(m, ms); }}",
+        f"{RETRY_BTN}.click()",
+        "",
+        "",
+        "",
+        ('refused: a toast with the sender\'s words', "window.__toasts.some((m) => m.includes('The message is no longer there.'))"),
+        ('the notice and its Retry as they were, no spinner', f"(() => {{ const b = {RETRY_BTN}; return !!b && !b.classList.contains('busy') && !b.querySelector('.quick-spin'); }})()"),
+    ], '', None, 'night'),
+]
+
 # Disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)
 # and Keep history on the server (XEP-0441), on the mock's `mock ephemeral`
 # rows in Mira's chat.

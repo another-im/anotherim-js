@@ -6,7 +6,7 @@ import { t } from '../i18n/index.js';
 import { authorOf, namesWithSelf } from '../state/authors.js';
 import { mentionSource, type MentionSource } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
-import { quickPressed } from '../state/quick-responses.js';
+import { quickPending, quickPressed } from '../state/quick-responses.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { gifAutoplay, linkPreviewMode } from '../state/preferences.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
@@ -183,6 +183,7 @@ export function messageRow(
         ?liveResponses=${o.liveResponses ?? false}
         ?queued=${!!store && m.is_outgoing && m.server_status === 'pending' && store.state.connState[acc] !== 'connected'}
         .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(acc, jid, mk) : ''}
+        .pendingAction=${store && !m.is_outgoing && m.actions?.length ? quickPending(store).pending(acc, jid, mk) : ''}
     ></aim-message-row>`;
 }
 

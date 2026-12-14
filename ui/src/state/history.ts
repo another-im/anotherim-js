@@ -1271,6 +1271,11 @@ function merged(was: Message, next: Message): Message {
     // Unread again (libtacky 1.4) is said on the whole row while it holds:
     // the row served without it has been read.
     if (!('unread_again' in next)) delete m.unread_again;
+    // XEP-0439 buttons, absent when none: a correction that takes them
+    // away (a bot's keyboard gone, a gateway's Retry answered) takes them
+    // from the row drawn too.
+    if (!('actions' in next)) delete m.actions;
+    if (!('responses' in next)) delete m.responses;
     return m;
 }
 

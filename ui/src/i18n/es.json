@@ -3697,5 +3697,6 @@
   "Others' pictures, covers and moods; off, none is fetched": "Fotos, portadas y estados de ánimo de otros; desactivado, no se descarga nada",
   "Set, hidden": "Configurado, oculto",
   "Changing these can break the app.": "Cambiarlos puede romper la app.",
-  "Default: {value}": "Por defecto: {value}"
+  "Default: {value}": "Por defecto: {value}",
+  "Refused: {why}": "Rechazado: {why}"
 }

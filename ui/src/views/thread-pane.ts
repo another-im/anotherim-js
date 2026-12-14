@@ -3,7 +3,7 @@ import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenF
 import { readers } from '../state/readers.js';
 import { readEyes } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
-import { opensApp, pressAction, quickPressed } from '../state/quick-responses.js';
+import { opensApp, pressAction, quickPending, quickPressed } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
@@ -341,6 +341,7 @@ export class AimThreadPane extends LitElement {
             readers(store).subscribe(() => this.rev++),
             readEyes(store).subscribe(() => this.rev++),
             quickPressed(store).subscribe(() => this.rev++),
+            quickPending(store).subscribe(() => this.rev++),
             pins(store).subscribe(() => this.rev++),
             hiddenSenders(store).subscribe(() => this.rev++),
             sharedPins(store).subscribe(() => this.rev++),
