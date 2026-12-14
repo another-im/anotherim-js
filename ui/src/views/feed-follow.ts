@@ -1,4 +1,4 @@
-import { mutedBadge } from './badge.js';
+import { countText, mutedBadge } from './badge.js';
 import { css, html, nothing, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from 'lit';
 import { keyOf } from '../protocol/message-key.js';
 import { isNotice, type Message } from '../protocol/model.js';
@@ -98,7 +98,7 @@ export function revealIn(feed: HTMLElement, row: HTMLElement, block: ScrollLogic
 
 /**
  * The round arrow to the newest row, 44 px, what arrived since on its
- * badge ("99+" past ninety-nine): the accent's, or grey in a muted chat,
+ * badge (shortened past 999, countText): the accent's, or grey in a muted chat,
  * as its row's badge in the list and Telegram's arrow have it.
  */
 export function latestArrow(o: { n: number; muted: boolean; back?: boolean; onClick: () => void }): TemplateResult {
@@ -111,7 +111,7 @@ export function latestArrow(o: { n: number; muted: boolean; back?: boolean; onCl
           ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
           : t('Jump to the latest message');
     return html`<button class="latest" title=${label} aria-label=${label} @click=${o.onClick}>
-        ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge ${o.muted ? 'badge--muted' : ''}" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
+        ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge ${o.muted ? 'badge--muted' : ''}" aria-hidden="true">${countText(n)}</span>` : nothing}
     </button>`;
 }
 

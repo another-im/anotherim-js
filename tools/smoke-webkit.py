@@ -16301,7 +16301,7 @@ SCREENS += [
 ]
 
 # The unread badge (badge.ts unreadBadge, the owner 2026-12-14): two muted
-# chats look the same whether one has a mention of us or not ("19" and "99+"
+# chats look the same whether one has a mention of us or not ("19" and "1.2K"
 # differed); the mention is a quiet "@" pill before the count; a loud chat's
 # mention keeps the red badge.
 def BADGE_ITEM(jid, unread, mentions, muted):
@@ -16311,10 +16311,10 @@ def BADGE_ITEM(jid, unread, mentions, muted):
 BADGE_LOOK = "((b) => { const c = getComputedStyle(b); return [c.backgroundColor, c.color, c.opacity, c.fontSize, c.fontWeight, c.height, c.borderRadius].join('|'); })"
 SCREENS += [
     (f'unread badges muted {theme}', 1100, 720, [
-        BADGE_ITEM('quiet1@example.org', 19, 2, True), BADGE_ITEM('quiet2@example.org', 120, 0, True), BADGE_ITEM('loud@example.org', 3, 1, False),
+        BADGE_ITEM('quiet1@example.org', 19, 2, True), BADGE_ITEM('quiet2@example.org', 1234, 0, True), BADGE_ITEM('loud@example.org', 3, 1, False),
         '',
         "window.__b = (jid) => document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot.querySelector(`li[data-jid=\"${jid}\"] .marks`)",
-        ('a muted chat with a mention looks as one without: the same computed style', f"(() => {{ const a = [...window.__b('quiet1@example.org').querySelectorAll('.badge')].at(-1), b = window.__b('quiet2@example.org').querySelector('.badge'); return a.textContent === '19' && b.textContent === '99+' && {BADGE_LOOK}(a) === {BADGE_LOOK}(b); }})()"),
+        ('a muted chat with a mention looks as one without: the same computed style', f"(() => {{ const a = [...window.__b('quiet1@example.org').querySelectorAll('.badge')].at(-1), b = window.__b('quiet2@example.org').querySelector('.badge'); return a.textContent === '19' && b.textContent === '1.2K' && b.title === '1234' && {BADGE_LOOK}(a) === {BADGE_LOOK}(b); }})()"),
         ('its mention a quiet "@" pill before the count, in the muted style', f"(() => {{ const p = [...window.__b('quiet1@example.org').querySelectorAll('.badges .badge')]; const b = window.__b('quiet2@example.org').querySelector('.badge'); return p.length === 2 && p[0].textContent === '@' && getComputedStyle(p[0]).backgroundColor === getComputedStyle(b).backgroundColor && getComputedStyle(p[0]).color === getComputedStyle(b).color; }})()"),
         ('a loud chat\'s mention keeps the red badge', f"(() => {{ const b = window.__b('loud@example.org').querySelector('.badge'); const d = document.createElement('span'); d.style.color = 'var(--negative)'; document.body.append(d); const red = getComputedStyle(d).color; d.remove(); return b.classList.contains('badge--mention') && getComputedStyle(b).backgroundColor === red && !window.__b('loud@example.org').querySelector('.badges'); }})()"),
     ], '', None, theme)

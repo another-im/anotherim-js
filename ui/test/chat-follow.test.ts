@@ -514,13 +514,13 @@ describe('the chat feed follows, holds and counts', () => {
         }
     });
 
-    it('reads "99+" past ninety-nine', async () => {
+    it('reads the exact count past ninety-nine', async () => {
         const p = await page();
         await p.up();
         // Delivered in one go: one render for the lot, and the count is of rows, not renders.
         for (let i = 0; i < 100; i++) void p.arrive();
         await settle();
-        expect(p.badge()).toBe('99+');
+        expect(p.badge()).toBe('100');
         expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 100 new');
         expect(p.el.scrollTop).toBe(500);
         await p.done();
