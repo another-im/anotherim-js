@@ -161,6 +161,28 @@ export class AimContactsSheet extends LitElement {
                 min-width: 0;
             }
 
+            /* The roster's rows in the chat list's metrics (chat-row-styles.ts
+               listScale; the owner, 2026-12-14): its picture, its name and
+               its second line. The rows are "row picker-row" as the
+               picker's are since the UI primitives (2026-12-14), which had
+               left these unstyled, the picture over the name. */
+            .entry .picker-row {
+                min-height: calc(var(--list-face) + 12px);
+            }
+
+            .entry .picker-row .face,
+            .entry .picker-row aim-avatar {
+                --size: var(--list-face);
+            }
+
+            .entry .picker-row .name {
+                font-size: var(--list-name);
+            }
+
+            .entry .picker-row .sub {
+                font-size: var(--list-sub);
+            }
+
             .entry[data-selected] {
                 background: color-mix(in srgb, var(--accent) 10%, transparent);
             }
@@ -649,7 +671,7 @@ export class AimContactsSheet extends LitElement {
         const rooms = this.#shownRooms();
         return html`${searchField({
                 id: 'contacts-search',
-                cls: 'picker-search',
+                cls: 'picker-search search',
                 type: 'text',
                 iconSize: 20,
                 autofocus: true,
@@ -658,7 +680,7 @@ export class AimContactsSheet extends LitElement {
                 onInput: (q) => (this.query = q),
             })}
             ${this.error ? html`<p class="error roster-error" role="alert">${this.error}</p>` : nothing}
-            <ul class="picker-list contact-list">
+            <ul class="picker-list list contact-list">
                 ${this.only === 'rooms'
                     ? nothing
                     : html`${this.#people(q, rows, all, groups, ungrouped, chats)}`}
@@ -800,10 +822,10 @@ export class AimContactsSheet extends LitElement {
         return listRow({
             cls: 'entry contact',
             data: { jid: r.jid, in: group, selected: on ? '' : undefined },
-            rowCls: 'picker-row open',
+            rowCls: 'row picker-row open',
             rowData: { jid: r.jid },
             pressed: this.selecting ? on : undefined,
-            avatar: { acc: this.acc, jid: r.jid, name, size: 40, dot },
+            avatar: { acc: this.acc, jid: r.jid, name, dot },
             title: name,
             sub: statusText(chat?.status ?? '') || r.jid,
             subCls: 'sub',
@@ -823,10 +845,10 @@ export class AimContactsSheet extends LitElement {
         return listRow({
             cls: 'entry room',
             data: { jid: b.jid, selected: on ? '' : undefined },
-            rowCls: 'picker-row open',
+            rowCls: 'row picker-row open',
             rowData: { jid: b.jid },
             pressed: this.selecting ? on : undefined,
-            avatar: { acc: this.acc, jid: b.jid, name, room: true, size: 40 },
+            avatar: { acc: this.acc, jid: b.jid, name, room: true },
             title: name,
             sub: `${b.jid} · ${bookmarkLine(b)}`,
             subCls: 'sub',

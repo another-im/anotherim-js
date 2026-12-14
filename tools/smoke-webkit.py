@@ -1378,7 +1378,18 @@ SCREENS = [
          "const h = px(L.querySelector('.heading strong')), st = px(L.querySelector('.heading .presence')), tab = px(G.querySelector('.tab')), n = px(r.querySelector('.name')), p = px(r.querySelector('.preview')), t = px(r.querySelector('.when')); "
          "const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
          f"return [h, st, tab, n, p, t, Math.round(a)].join() === '{sizes}' && h >= tab + 3 && Math.abs(tab - n) <= 1 && n > p && p > t; }})()"),
+        ("the header's picture a step over a row's on a phone, a row's on a desk; a row is its picture and 6px over and under it",
+         f"(() => {{ const L = {LIST}; const me = L.querySelector('.me .pic').getBoundingClientRect().width; const r = L.querySelector('ul.chats > li:not(.compact) button.row'); const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
+         f"return Math.round(me) === {{'': 40, ' phone': 52}}['{suffix}'] && Math.abs(r.getBoundingClientRect().height - (a + 12)) <= 0.5; }})()"),
     ]) for suffix, width, sizes in (('', 1100, '18,12.5,14,14,13,11.5,40'), (' phone', 412, '21,14,15,15,14,12,46'))],
+    # The roster in the chat list's row metrics (chat-row-styles.ts listScale; the owner, 2026-12-14).
+    *[(f'roster row scale{suffix}', width, 760, [
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        "",
+        ("a contact's row is the chat list's: its picture, its name, its second line and its height",
+         f"(() => {{ const b = {CB}.querySelector('.entry.contact .picker-row'); if (!b) return false; const px = (e) => parseFloat(getComputedStyle(e).fontSize); const a = b.querySelector('aim-avatar').getBoundingClientRect().width; "
+         f"return [Math.round(a), px(b.querySelector('.name')), px(b.querySelector('.sub')), Math.round(b.getBoundingClientRect().height)].join() === '{sizes}' && b.classList.contains('row') && b.querySelector('.name').getBoundingClientRect().left > b.querySelector('aim-avatar').getBoundingClientRect().right; }})()"),
+    ]) for suffix, width, sizes in (('', 1100, '40,14,13,52'), (' phone', 412, '46,15,14,58'))],
     ('room', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{SHELL}.querySelector('aim-chat-view').shadowRoot.querySelectorAll('aim-message-row').length > 0"),
