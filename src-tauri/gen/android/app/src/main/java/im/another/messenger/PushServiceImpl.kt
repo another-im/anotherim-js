@@ -122,7 +122,7 @@ class PushServiceImpl : PushService() {
           return
         }
         Log.i(TAG, "push: read elsewhere, the notice withdrawn (${PushLog.chat(push.acc, push.jid)})")
-        ShellNotifications.readElsewhere(context, push.acc, push.jid)
+        ShellNotifications.readElsewhere(context, push.acc, push.jid, push.t, push.ids)
         return
       }
       if (PushRoute.isRead(content)) {
@@ -228,6 +228,7 @@ class PushServiceImpl : PushService() {
         // Sent quietly: in the shade, on the quiet channel (PushNotices.QUIET_CHANNEL).
         quietChannel = push.silent,
         ids = push.ids,
+        t = push.t,
       )
       if (shown) Log.i(TAG, "push: sealed notice posted (${if (repeat || decision == PushMutes.Decision.SILENT) "quiet" else "alert"}, $who)")
       // No activity and no backend in this process: connect and fetch, and

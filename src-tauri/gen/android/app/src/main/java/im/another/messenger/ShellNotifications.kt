@@ -142,13 +142,20 @@ object ShellNotifications {
     ChatShortcuts.remember(key, icon)
     val now = clock()
     val shade = shade(context, now)
-    // A message a push already rang for (by its ids): its words replace the push's, quietly.
+    // A message a push already rang for (by its ids): its words replace the
+    // push's, quietly, while that notice still shows; one withdrawn as read,
+    // cancelled or swiped away is not put back (the owner's Pixel, rc3: a
+    // message read on the computer came back from the unlock's catch-up).
     val pushed = PushNotices.toldByPush(key, ids)
-    // By its stamp: told of by a push or a sealed notice, or shown already
-    // (a new process's or a rebuilt client's catch-up names no ids).
-    val act = if (pushed) NoticeMarks.Act.QUIET else NoticeMarks.act(NoticeMarks.seen(NoticeMarks.load(context)[key], ts), shade[key])
+    // Read elsewhere, by its ids or by the chat's read point: never posted.
+    val read = PushNotices.wasRead(key, ids)
+    // By its stamp: read, told of by a push or a sealed notice, or shown
+    // already (a new process's or a rebuilt client's catch-up names no ids).
+    val seen = NoticeMarks.seen(NoticeMarks.load(context)[key], ts)
+    val act = NoticeMarks.decide(seen, pushed, read, shade[key])
     if (act == NoticeMarks.Act.SKIP) {
-      Log.i(PushServiceImpl.TAG, "notice: told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
+      if (read || seen == NoticeMarks.Seen.READ) Log.i(PushServiceImpl.TAG, "notice: read elsewhere already, not posted (${PushLog.chat(acc, jid)})")
+      else Log.i(PushServiceImpl.TAG, "notice: told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
       PushNotices.noteTold(key, ids, byPush = false)
       return
     }
@@ -302,11 +309,17 @@ object ShellNotifications {
   @Synchronized
   fun showSealed(
     context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
-    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), t: Long = 0,
   ): Boolean {
     if (!allowed(context)) return false
     NoticeWords.install(context)
     val key = ChatNotices.key(rawKey)
+    // A message the chat was read past already (its push overtaken by the
+    // read's, or replayed): nothing to tell. `t` the push's server time.
+    if (NoticeMarks.seen(NoticeMarks.load(context)[key], t) == NoticeMarks.Seen.READ) {
+      Log.i(PushServiceImpl.TAG, "push: a message read elsewhere already, not shown (${PushLog.chat(acc, jid)})")
+      return false
+    }
     // The live session (or an earlier push) told of this message already
     // (PushNotices.told): nothing to add, whether its notice still shows,
     // was read, or was swiped away.
@@ -380,9 +393,17 @@ object ShellNotifications {
     val key = ChatNotices.key(rawKey)
     val now = clock()
     val shade = shade(context, now)
-    val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
-    // A message a push already rang for: counted, without a second sound.
+    // A message a push already rang for: counted, without a second sound,
+    // over that push's notice while it shows; one read elsewhere, or told
+    // of already (by a push or the live session) whose notice was withdrawn
+    // or swiped away, is not put back.
     val pushed = PushNotices.toldByPush(key, ids)
+    if (PushNotices.wasRead(key, ids) || (shade[key] == null && PushNotices.told(key, ids))) {
+      Log.i(PushServiceImpl.TAG, "notice: a sealed message read or told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
+      PushNotices.noteTold(key, ids, byPush = false)
+      return
+    }
+    val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
     if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
@@ -424,7 +445,10 @@ object ShellNotifications {
       // Below API 26 there are no channels: the priority and setSilent say it.
       .setPriority(if (quietChannel) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
-      .setOnlyAlertOnce(false)
+      // A quiet update (a push's notice given its words, a repeat) must not
+      // buzz: only-alert-once and silent both, so neither the channel nor a
+      // re-post of a notice showing alerts.
+      .setOnlyAlertOnce(silent)
       .setSilent(silent || quietChannel)
       .setContentIntent(tap)
       .setGroup(GROUP)
@@ -545,12 +569,22 @@ object ShellNotifications {
    * chat answered on the desktop), and a
    * summary kept for a push job (PushConnect.Pending) goes with it rather
    * than showing later. Counting starts again from one (SealedNotices).
+   *
+   * The read is kept as the chat's read point: every message told of so far
+   * and the read push's `ids` are read (PushNotices.noteRead), and so is
+   * every message stamped up to `t` (the read push's server time; 0: this
+   * phone's clock now, NoticeMarks.markRead). A catch-up after the unlock
+   * telling one of them again posts nothing (showMessage, showLocked).
    */
-  fun readElsewhere(context: Context, acc: String, chat: String) {
+  fun readElsewhere(context: Context, acc: String, chat: String, t: Long = 0, ids: List<String> = emptyList()) {
     if (acc.isEmpty() || chat.isEmpty()) return
     val key = PushNotices.keyOf(acc, chat)
     withdraw(context, key)
     PushConnect.forget(context, key)
+    val k = ChatNotices.key(key)
+    val now = clock()
+    PushNotices.noteRead(k, ids)
+    NoticeMarks.markRead(context, k, if (t > 0) t else now, now)
   }
 
   /**

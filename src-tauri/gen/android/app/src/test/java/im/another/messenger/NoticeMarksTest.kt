@@ -65,4 +65,34 @@ class NoticeMarksTest {
     assertEquals(null, many["ann@x\u001fc0@x"])
     assertEquals(NoticeMarks.KEPT.toLong() + 1, many["ann@x\u001fc${NoticeMarks.KEPT}@x"]!!.toldAt)
   }
+
+  @Test fun aMessageAtOrBeforeTheReadPointIsReadWhateverElseMarksIt() {
+    var marks = NoticeMarks.told(emptyMap(), key, 100_000)
+    marks = NoticeMarks.read(marks, key, 120_000, 121_000)
+    val m = marks[key]
+    assertEquals(NoticeMarks.Seen.READ, NoticeMarks.seen(m, 90_000))
+    assertEquals(NoticeMarks.Seen.READ, NoticeMarks.seen(m, 120_000))
+    assertEquals(NoticeMarks.Seen.NEW, NoticeMarks.seen(m, 120_001))
+    // forward only, a read of 0 marks nothing, and it goes to text and back
+    assertEquals(120_000L, NoticeMarks.read(marks, key, 50_000, 130_000)[key]!!.readTs)
+    assertEquals(marks, NoticeMarks.read(marks, key, 0, 130_000))
+    assertEquals(marks, NoticeMarks.fromJson(NoticeMarks.toJson(marks)))
+    // marks from before the read point existed read as none
+    assertEquals(0L, NoticeMarks.fromJson("""{"k":{"t":1,"s":2,"u":3}}""")["k"]!!.readTs)
+  }
+
+  @Test fun aPushedMessageIsQuietOnlyOverANoticeStillShowingAndAReadOneNever() {
+    // a push told of it: its words over the push's notice, quietly
+    assertEquals(NoticeMarks.Act.QUIET, NoticeMarks.decide(NoticeMarks.Seen.NEW, true, false, sealed()))
+    // the push's notice withdrawn as read, or swiped away: not put back
+    assertEquals(NoticeMarks.Act.SKIP, NoticeMarks.decide(NoticeMarks.Seen.NEW, true, false, null))
+    assertEquals(NoticeMarks.Act.SKIP, NoticeMarks.decide(NoticeMarks.Seen.SHOWN, true, false, null))
+    // read elsewhere, by its ids or its stamp: never, whatever shows
+    assertEquals(NoticeMarks.Act.SKIP, NoticeMarks.decide(NoticeMarks.Seen.NEW, true, true, sealed()))
+    assertEquals(NoticeMarks.Act.SKIP, NoticeMarks.decide(NoticeMarks.Seen.READ, true, false, sealed()))
+    assertEquals(NoticeMarks.Act.SKIP, NoticeMarks.decide(NoticeMarks.Seen.READ, false, false, null))
+    // nothing pushed: by its stamp as before
+    assertEquals(NoticeMarks.Act.POST, NoticeMarks.decide(NoticeMarks.Seen.NEW, false, false, null))
+    assertEquals(NoticeMarks.Act.QUIET, NoticeMarks.decide(NoticeMarks.Seen.TOLD, false, false, sealed()))
+  }
 }
