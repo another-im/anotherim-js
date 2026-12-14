@@ -14,6 +14,7 @@ import {
     frameInstance,
     instanceId,
     isWebxdc,
+    isXdcFile,
     resolveInApp,
     webxdcScript,
 } from '../src/protocol/webxdc.js';
@@ -193,6 +194,11 @@ describe('the app helpers', () => {
         expect(isWebxdc({ thread: 't' }, { mime: '', name: 'poll.XDC' })).toBe(true);
         expect(isWebxdc({ thread: '' }, { mime: 'application/webxdc+zip', name: 'x.xdc' })).toBe(false);
         expect(isWebxdc({ thread: 't' }, { mime: 'image/png', name: 'x.png' })).toBe(false);
+        // A .xdc with no thread is still a .xdc file: never opened by another app.
+        expect(isXdcFile({ mime: 'application/zip', name: 'poll.xdc' })).toBe(true);
+        expect(isXdcFile({ mime: 'application/webxdc+zip', name: 'x' })).toBe(true);
+        expect(isXdcFile({ mime: 'application/zip', name: 'notes.zip' })).toBe(false);
+        expect(isXdcFile({})).toBe(false);
     });
 
     it('makes one instance per account, chat and app, a room with or without ?join', async () => {

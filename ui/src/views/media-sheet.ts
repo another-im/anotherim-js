@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { rememberEmoji } from '../state/emoji-recents.js';
 import { gifs, type SavedGif } from '../state/gifs.js';
-import { apps, type SavedApp } from '../state/apps.js';
+import { apps, appAccept, type SavedApp } from '../state/apps.js';
 import { errorText } from '../state/observable.js';
 import { askOfflineSend } from '../state/offline-send.js';
 import { registerDialog } from './sheets/registry.js';
@@ -30,9 +30,6 @@ export function lastMediaTab(): MediaTab {
     const v = localGet(MEDIA_TAB_KEY);
     return (TABS as readonly string[]).includes(v ?? '') ? (v as MediaTab) : 'emoji';
 }
-
-/** What an app file is: a webxdc archive. */
-const APP_ACCEPT = '.xdc,application/webxdc+zip';
 
 /** What a GIF file may be: sent as it is, never converted. */
 const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
@@ -375,7 +372,7 @@ export class AimMediaSheet extends LitElement {
         return html`<div class="gifs apps">
             <div class="top">
                 <button class="btn btn--quiet pick" type="button" @click=${this.#chooseApp}>${icon('add', 18)}${t('Add from file…')}</button>
-                <input class="app-file" type="file" accept=${APP_ACCEPT} @change=${this.#pickedApp} />
+                <input class="app-file" type="file" accept=${appAccept()} @change=${this.#pickedApp} />
             </div>
             <div class="panel">
                 ${list.length

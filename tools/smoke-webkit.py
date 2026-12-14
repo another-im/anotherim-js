@@ -15846,6 +15846,8 @@ def webxdc_screens(theme, width=1100):
             f"{OVERLAYS}.querySelector('aim-media-sheet').shadowRoot.querySelector('button[data-tab=apps]').click()",
             "",
             ('the Apps tab lists the saved app: its icon and name', f"(() => {{ const m = {OVERLAYS}.querySelector('aim-media-sheet').shadowRoot; const b = m.querySelector('.app-grid button.app'); return !!b && b.querySelector('.app-name').textContent.trim() === 'Counter' && b.querySelector('img.app-icon')?.naturalWidth === 48 && !!m.querySelector('button.pick'); }})()"),
+            # The desktop's picker filters by suffix: .xdc and its type alone (Android's offers the zip types too, state/apps.ts).
+            ('Add from file… asks for a .xdc', f"{OVERLAYS}.querySelector('aim-media-sheet').shadowRoot.querySelector('input.app-file').accept === '.xdc,application/webxdc+zip'"),
             # An app another device saved whose parts the server lost: its cell shown asks for them (shared fetch), greyed.
             "anotherim.backend.request('mock', 'syncRemote', { acc: 'ann@another.im', key: 'app/' + 'f'.repeat(64), value: JSON.stringify({ name: 'gone.xdc', size: 10, added: 1, key: 'a'.repeat(64), iv: 'b'.repeat(24), parts: ['c'.repeat(64)] }) })",
             "",

@@ -9,7 +9,7 @@ import './sheets/share-contact.js';
 import './sheets/send-location.js';
 import './quick-reply-sheet.js';
 import { pollsAllowed } from './sheets/poll-sheet.js';
-import { apps } from '../state/apps.js';
+import { apps, appAccept } from '../state/apps.js';
 import { isSecret } from '../state/secret-chat.js';
 import { gatewayFor } from '../state/gateway-chat.js';
 import { rowIsMegolm } from '../protocol/megolm.js';
@@ -70,7 +70,7 @@ contribute('attach', 250, ({ acc, chat }, store) => [
             run: () => {
                 const input = document.createElement('input');
                 input.type = 'file';
-                input.accept = '.xdc,application/webxdc+zip';
+                input.accept = appAccept();
                 input.style.display = 'none';
                 input.addEventListener('change', () => {
                     const file = input.files?.[0];

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { APP_MAX_BYTES, APPS_MAX, apps } from '../src/state/apps.js';
+import { APP_ACCEPT, APP_ACCEPT_ANDROID, APP_MAX_BYTES, APPS_MAX, appAccept, apps } from '../src/state/apps.js';
 import { Store } from '../src/state/store.js';
 import { syncStore } from '../src/state/sync.js';
 import { memoryShelfCache, sha256Hex } from '../src/state/synced-shelf.js';
@@ -118,10 +118,38 @@ describe('the saved apps', () => {
         await backend.stop();
     });
 
-    it('refuses a file that is no .xdc', async () => {
-        const { backend, toast, a } = await onMock();
+    it('refuses a file that is no .xdc and that libtacky’s reader refuses', async () => {
+        const { backend, toast, inspect, transfer, a } = await onMock();
+        inspect.mockRejectedValueOnce(new Error('WEBXDC INVALID not an app'));
         await a.addFile(ACC, new File(['x'], 'cat.gif'));
         expect(toast).toHaveBeenLastCalledWith('Could not save the app: An app is a .xdc file.', 5000);
+        expect(transfer.put).not.toHaveBeenCalled();
+        expect(a.list(ACC)).toEqual([]);
+        await backend.stop();
+    });
+
+    it('takes a pick named without .xdc (an Android provider’s) when libtacky’s reader takes it, read once', async () => {
+        const { backend, toast, inspect, a } = await onMock();
+        await a.addFile(ACC, new File(['zip'], 'poll.zip', { type: 'application/zip' }));
+        expect(toast).toHaveBeenLastCalledWith('App saved');
+        expect(inspect).toHaveBeenCalledOnce();
+        expect(a.list(ACC)).toMatchObject([{ name: 'Poll', file: 'poll.zip.xdc' }]);
+        await backend.stop();
+    });
+
+    it('sends a picked file named without .xdc only when libtacky’s reader takes it', async () => {
+        const { backend, toast, inspect, sendApp, a } = await onMock();
+        inspect.mockRejectedValueOnce(new Error('WEBXDC INVALID not an app'));
+        await a.sendFile(ACC, PAVEL, new File(['x'], 'notes.zip'));
+        expect(sendApp).not.toHaveBeenCalled();
+        expect(toast).toHaveBeenLastCalledWith('An app is a .xdc file.', 5000);
+        await a.sendFile(ACC, PAVEL, new File(['zip'], 'poll'));
+        expect(sendApp).toHaveBeenCalledWith({ acc: ACC, jid: PAVEL, path: expect.stringMatching(/-poll\.xdc$/) });
+        // A .xdc by name goes as it is: libtacky reads it when it sends.
+        inspect.mockClear();
+        await a.sendFile(ACC, PAVEL, new File(['zip'], 'Poll.XDC'));
+        expect(inspect).not.toHaveBeenCalled();
+        expect(sendApp).toHaveBeenCalledTimes(2);
         await backend.stop();
     });
 
@@ -144,5 +172,23 @@ describe('the saved apps', () => {
         await a.sendFile(ACC, PAVEL, new File(['zip'], 'poll.xdc'));
         expect(toast).toHaveBeenLastCalledWith('Could not send the app: Apps cannot run in this encrypted chat.', 5000);
         await backend.stop();
+    });
+});
+
+describe('the app file input’s accept', () => {
+    it('is the .xdc and its type on the desktop and in a browser, whose pickers filter by suffix', () => {
+        expect(appAccept(false)).toBe(APP_ACCEPT);
+        expect(APP_ACCEPT.split(',')).toEqual(['.xdc', 'application/webxdc+zip']);
+        // Off the Android shell (this test's page), the desktop one.
+        expect(appAccept()).toBe(APP_ACCEPT);
+    });
+
+    it('on Android offers the types a provider gives a .xdc, never greyed out: the webxdc type first, then the zip ones and the unknown one', () => {
+        expect(appAccept(true)).toBe(APP_ACCEPT_ANDROID);
+        const types = APP_ACCEPT_ANDROID.split(',');
+        // The WebView's intent takes the first as its type: a MIME type, not a suffix.
+        expect(types[0]).toBe('application/webxdc+zip');
+        expect(types).toEqual(expect.arrayContaining(['application/zip', 'application/x-zip-compressed', 'application/x-zip', 'application/octet-stream', '.xdc']));
+        expect(types.filter((x) => !x.startsWith('.')).every((x) => /^[a-z]+\/[a-z0-9.+-]+$/.test(x))).toBe(true);
     });
 });

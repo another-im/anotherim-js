@@ -39,6 +39,8 @@ import { omemoRooms } from '../state/omemo-room.js';
 import { isPm } from '../state/muc-pm.js';
 import { selectedText } from './text-selection.js';
 import { touchWords } from './pointer-words.js';
+import { isXdcFile } from '../protocol/webxdc.js';
+import { apps } from '../state/apps.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -693,8 +695,18 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
  * (`openAttachment`), or to save it. A program the sender named is still never run: the
  * shell keeps it saved and the toast says so (`open.rs`).
  */
-export async function openOrSave(store: Store, a: { url: string; name?: string; mime?: string }): Promise<void> {
+export async function openOrSave(store: Store, a: { url: string; name?: string; mime?: string }, acc = ''): Promise<void> {
     const name = a.name || mtprotoFileName(a.url) || t('file');
+    // A .xdc shared as a plain file (no thread: nothing to run it against):
+    // never to another app (a zip opener would take it), but to the saved
+    // apps, whose Apps tab sends it into a chat as an app. libtacky's
+    // reader refuses there what is not one.
+    if (isXdcFile(a)) {
+        const choice = await store.ui.choose({ title: name, confirm: t('Add to apps'), alternate: t('Save…') });
+        if (choice === 'confirm') await apps(store).saveFromMessage(acc || store.state.activeAccount || '', { url: a.url, name });
+        else if (choice === 'alternate') await saveAttachment(store, { url: a.url, name, mime: a.mime });
+        return;
+    }
     const choice = await store.ui.choose({
         title: name,
         text: t('Open it with the app your system uses for this kind of file, or save it?'),
