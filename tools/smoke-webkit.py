@@ -704,11 +704,10 @@ def ACCT_ROW(acc):
 # switched off: the typed-phrase dialog up (the history switch screens).
 HISTORY_DLG = f"{OVERLAYS}.querySelector('.dialog')"
 HISTORY_ASK = [
-    # History of edits and deletions: Appearance and chats' Advanced fold (PR #178).
+    # History of edits and deletions: Appearance and chats' Behaviour card (the owner, 2026-12-14).
     "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-    f"{PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').click()",
     f"{PREFS}.querySelector('.preserve-history').scrollIntoView()",
-    ('Appearance and chats\' Advanced fold has History of edits and deletions, on', f"{PREFS}.querySelector('.preserve-history').getAttribute('aria-checked') === 'true'"),
+    ('Appearance and chats\' Behaviour card has History of edits and deletions, on', f"!!{PREFS}.querySelector('.card.behaviour .preserve-history') && {PREFS}.querySelector('.preserve-history').getAttribute('aria-checked') === 'true'"),
     f"{PREFS}.querySelector('.preserve-history').click()",
     ('turning it off asks first', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Stop preserving history?'"),
     ('saying all it erases, on every account', f"(() => {{ const t = {HISTORY_DLG}.textContent; return t.includes('for every account') && {HISTORY_DLG}.querySelectorAll('li').length === 3 && t.includes('cannot be undone'); }})()"),
@@ -1030,12 +1029,12 @@ def history_sync_screens():
         for kind, w in (('', 1100), (' phone', 380)):
             sfx = f'{kind}' + ('' if theme == 'night' else ' day')
             out.append((f'history sync card{sfx}', w, 960 if w > 500 else 800, [
-                # Privacy and security, Per-account settings' Devices card (PR #178).
-                "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-                f"{PREFS}.querySelector('.peracc-open').click()",
-                ('the switch is on', f"{PREFS}.querySelector('.card.peracc-devices .history-switch')?.getAttribute('aria-checked') === 'true'"),
-                ('one line on where it stands', f"{PREFS}.querySelector('.card.peracc-devices .history-line')?.textContent.trim() === 'Up to date'"),
-                ('no device has a may-fetch row', f"{PREFS}.querySelector('.card.peracc-devices .history-allow') === null"),
+                # The account's page, its Privacy card (the owner, 2026-12-14: per-account privacy lives with the account).
+                "anotherim.store.ui.open('preferences', { section: 'accounts' })",
+                f"{ACCT_ROW('ann@another.im')}.click()", '',
+                ('the switch is on', f"{PREFS}.querySelector('.card.account-privacy .history-switch')?.getAttribute('aria-checked') === 'true'"),
+                ('one line on where it stands', f"{PREFS}.querySelector('.card.account-privacy .history-line')?.textContent.trim() === 'Up to date'"),
+                ('no device has a may-fetch row', f"{PREFS}.querySelector('.card.account-privacy .history-allow') === null"),
             ], '', None, theme))
     return out
 
@@ -1185,7 +1184,7 @@ NET = "(a) => a.shadowRoot.querySelector('.net')"
 # (views/corner-mark.ts): 0.3 of the picture between 12px and 24px, centred on its
 # edge at 45 degrees, the badge at the top left and the dot at the bottom right.
 # (mark, avatar, 'tl' | 'br') => bool.
-ON_CIRCLE = """((m, a, corner) => { const S = a.getBoundingClientRect(); const b = m.getBoundingClientRect(); const want = Math.min(24, Math.max(10, S.width * 0.27)); const dx = b.left + b.width / 2 - (S.left + S.width / 2); const dy = b.top + b.height / 2 - (S.top + S.height / 2); const side = corner === 'tl' ? dx < 0 && dy < 0 : dx > 0 && dy > 0; return side && Math.abs(Math.abs(dx) - Math.abs(dy)) <= 0.5 && Math.abs(Math.hypot(dx, dy) - S.width / 2) <= 0.75 && Math.abs(b.width - want) <= 0.5 && Math.abs(b.height - want) <= 0.5; })"""
+ON_CIRCLE = """((m, a, corner) => { const S = a.getBoundingClientRect(); const b = m.getBoundingClientRect(); const want = Math.min(24, Math.max(12, S.width * 0.3)); const dx = b.left + b.width / 2 - (S.left + S.width / 2); const dy = b.top + b.height / 2 - (S.top + S.height / 2); const side = corner === 'tl' ? dx < 0 && dy < 0 : dx > 0 && dy > 0; return side && Math.abs(Math.abs(dx) - Math.abs(dy)) <= 0.5 && Math.abs(Math.hypot(dx, dy) - S.width / 2) <= 0.75 && Math.abs(b.width - want) <= 0.5 && Math.abs(b.height - want) <= 0.5; })"""
 def faces_on_circle(root, need_dot=True, need_badge=False):
     """Every .face's badge and dot under `root` on its picture's circle, at least one dot (and badge) seen."""
     return (f"(() => {{ const fs = [...{root}.querySelectorAll('.face')].filter((f) => f.querySelector('aim-avatar')); let dots = 0, nets = 0; "
@@ -2252,7 +2251,7 @@ SCREENS = [
         ('the look on top: Default (picked) and My own, no Theirs; no pickers under Default', f"[...{WPS}.querySelectorAll('[data-group=\"chat-look\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'default*,own' && !{WPS}.querySelector('.accents')"),
         f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
         ('Pattern, Plain and Picture, Pattern picked', f"[...{WPS}.querySelectorAll('[data-group=\"chat-wallpaper\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'pattern*,plain,image'"),
-        ('Auto, the theme\'s own and the seven presets, the theme\'s own picked', f"(() => {{ const s = [...{WPS}.querySelectorAll('.accents [role=radio]')]; return s.length === 9 && s[1].dataset.accent === 'theme' && s[1].getAttribute('aria-checked') === 'true'; }})()"),
+        ('Auto, the theme\'s own and the eight presets, the theme\'s own picked', f"(() => {{ const s = [...{WPS}.querySelectorAll('.accents [role=radio]')]; return s.length === 10 && s[1].dataset.accent === 'theme' && s[1].getAttribute('aria-checked') === 'true'; }})()"),
         ('a preview of three bubbles on the pattern', f"{WPS}.querySelectorAll('.preview .bubble').length === 3 && {WPS}.querySelector('.preview .paper').dataset.kind === 'pattern'"),
         ('Dim, no "Use for all chats" (a workspace\'s Appearance is that), Reset (nothing to reset) and Apply', f"!!{WPS}.querySelector('input.dim') && !{WPS}.querySelector('button.for-all') && {WPS}.querySelector('button.reset').disabled && !!{WPS}.querySelector('button.apply')"),
         f"{WPS}.querySelector('.accents [data-accent=\"theme\"]').focus()",
@@ -2341,14 +2340,14 @@ SCREENS = [
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
         ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
         f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
-        ('My own shows the wallpaper, the accents and Dim', f"!!{WPS}.querySelector('[data-group=\"chat-wallpaper\"]') && {WPS}.querySelectorAll('.accents [role=radio]').length === 9 && !!{WPS}.querySelector('input.dim')"),
+        ('My own shows the wallpaper, the accents and Dim', f"!!{WPS}.querySelector('[data-group=\"chat-wallpaper\"]') && {WPS}.querySelectorAll('.accents [role=radio]').length === 10 && !!{WPS}.querySelector('input.dim')"),
         f"{WPS}.querySelector('.accents [data-accent=\"purple\"]').click()",
         f"{WPS}.querySelector('[data-group=\"chat-wallpaper\"] [data-value=\"plain\"]').click()",
         ('the preview takes them', f"{WPS}.querySelector('.preview').dataset.look === 'own' && {WPS}.querySelector('.preview .paper').dataset.kind === 'plain' && {WPS}.querySelector('.preview').style.getPropertyValue('--chat-accent') !== ''"),
         f"{WPS}.querySelector('button.apply').click()",
         ('Apply closes the sheet', f"!{OVERLAYS}.querySelector('aim-wallpaper-sheet')"),
         ('the chat draws its own plain wallpaper, in its own accent', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'chat' && p.dataset.kind === 'plain' && {SHELL}.querySelector('aim-chat-view').hasAttribute('own-accent'); }})()"),
-        ('set_style carried look own with them', "(() => { const o = anotherim.store.feature('chat-style', () => null).own('ann@another.im', 'nadia@example.org'); return o?.look === 'own' && o.wallpaper === 'plain' && o.accent === '#c5aef5'; })()"),
+        ('set_style carried look own with them', "(() => { const o = anotherim.store.feature('chat-style', () => null).own('ann@another.im', 'nadia@example.org'); return o?.look === 'own' && o.wallpaper === 'plain' && o.accent === '#6d28d9'; })()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
     *[(f'chat look room{suffix}', width, 720, [
         OPEN_ROOM,
@@ -4897,37 +4896,44 @@ SCREENS = [
     # Megolm encryption (on) first.
     *[(f'settings expert secret chats{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"e2e\"]').click()",
-        ('Encryption in other networks, unfolded: Telegram secret chats on, Megolm encryption on (libtacky 1.3.0)', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 2).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Megolm encryption' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true'; }})()"),
+        ('Experimental features, no fold: Telegram secret chats on, Megolm encryption on (libtacky 1.3.0)', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 2).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Megolm encryption' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true'; }})()"),
         ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
     # Advanced settings' Custom CSS (state/custom-css.ts,
-    # state/custom-theme.ts, docs/customization.md): the last section,
-    # after Experimental, with Import CSS, Export CSS and Edit custom CSS;
-    # the editor a form (Reset to defaults and Clear on the left, Cancel
-    # and Save on the right, the dialog footer), nothing applied until
-    # Save; a remote url() taken out and said.
+    # state/custom-theme.ts, docs/customization.md; the owner's final
+    # layout, 2026-12-14): the last two rows of Experimental features, "Use
+    # custom CSS" a switch alone and "Edit custom CSS" a row with its
+    # chevron, opening the editor's page: Reset, Import and Export on the
+    # left, Cancel and Save on the right (the dialog footer), nothing
+    # applied until Save; a remote url() taken out and said, the editor
+    # left open to say it.
     *[(f'settings expert custom css{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        ('the last section is Custom CSS, after Experimental: a note, Import CSS, Export CSS, Edit custom CSS', f"(() => {{ const cs = [...{PREFS}.querySelectorAll('.card')]; const c = cs.at(-1); const t = (s) => c.querySelector(s + ' .title')?.textContent.trim(); return c?.classList.contains('custom-css') && cs.at(-2).classList.contains('experimental') && !!c.querySelector('.custom-css-warning') && t('.custom-css-import') === 'Import CSS' && t('.custom-css-export') === 'Export CSS' && t('.custom-css-edit') === 'Edit custom CSS' && c.querySelector('.custom-css-edit').getAttribute('aria-expanded') === 'false' && !c.querySelector('textarea'); }})()"),
+        ('Experimental features ends with Use custom CSS, a switch alone, on, then Edit custom CSS with its chevron; no section of its own, no warning, no import rows', f"(() => {{ const cs = [...{PREFS}.querySelectorAll('.card')]; const c = cs.at(-1); const rows = [...c.querySelectorAll('.rows > .row')]; const [use, edit] = rows.slice(-2); return c.classList.contains('experimental') && use.querySelector('.title').textContent.trim() === 'Use custom CSS' && use.querySelector('.sub').textContent.trim() === 'With great power comes great responsibility' && use.querySelector('.switch.custom-css-on').getAttribute('aria-checked') === 'true' && !use.querySelector('button:not(.switch)') && edit.matches('button.row.action.custom-css-edit') && edit.querySelector('.title').textContent.trim() === 'Edit custom CSS' && !!edit.querySelector('.trail svg') && !{PREFS}.querySelector('.card.custom-css, .custom-css-warning, .custom-css-import, .custom-css-export, textarea'); }})()"),
+        ('Edit custom CSS hovers as a row does', f"(() => {{ const e = {PREFS}.querySelector('button.custom-css-edit'); return getComputedStyle(e).cursor === 'pointer'; }})()"),
         CSS_OPEN,
-        ('the editor in the monospace face, its bar Reset to defaults and Clear left (a row of their own on a phone), Cancel and Save right, Save primary and off while unchanged', f"(() => {{ const a = {CSS_FIELD}; const f = {PREFS}.querySelector('.css-foot'); const b = [...f.querySelectorAll('button')]; const r = (x) => x.getBoundingClientRect(); const [d, c, x, sv] = b; return /mono/i.test(getComputedStyle(a).fontFamily) && b.map((e) => e.textContent.trim()).join() === 'Reset to defaults,Clear,Cancel,Save' && (Math.abs(r(d).top - r(x).top) < 1 ? r(c).right < r(x).left - 16 : r(c).bottom <= r(x).top && Math.abs(r(c).top - r(d).top) < 1) && r(c).left > r(d).right && r(sv).left > r(x).right && Math.abs(r(sv).right - r(a).right) <= 1 && Math.abs(r(d).left - r(a).left) <= 1 && sv.disabled && getComputedStyle(sv).backgroundColor !== getComputedStyle(x).backgroundColor; }})()"),
+        ('the editor in the monospace face, its bar Reset, Import and Export left (a row of their own on a phone), Cancel and Save right, Save primary and off while unchanged', f"(() => {{ const a = {CSS_FIELD}; const f = {PREFS}.querySelector('.css-foot'); const b = [...f.querySelectorAll('button')]; const r = (x) => x.getBoundingClientRect(); const [d, i, e, x, sv] = b; return /mono/i.test(getComputedStyle(a).fontFamily) && b.map((y) => y.textContent.trim()).join() === 'Reset,Import,Export,Cancel,Save' && (Math.abs(r(d).top - r(x).top) < 1 ? r(e).right < r(x).left - 16 : r(e).bottom <= r(x).top && Math.abs(r(e).top - r(d).top) < 1) && r(i).left > r(d).right && r(e).left > r(i).right && r(sv).left > r(x).right && Math.abs(r(sv).right - r(a).right) <= 1 && Math.abs(r(d).left - r(a).left) <= 1 && sv.disabled && getComputedStyle(sv).backgroundColor !== getComputedStyle(x).backgroundColor; }})()"),
         CSS_TYPE(CSS_SAMPLE)[0],
         ('typed, not yet applied', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
         CSS_TYPE(CSS_SAMPLE)[1],
-        ('saved: the remote url() is taken out and said, the rest applied, the editor closed', f"(() => {{ const n = {PREFS}.querySelector('.custom-css-removed'); return !!n && n.textContent.trim() === 'Removed (loads from the network): https://tracker.example/p.png' && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px' && !{CSS_FIELD}; }})()"),
-        CSS_OPEN,
+        ('saved: the remote url() is taken out and said, the rest applied, the editor left open to say it', f"(() => {{ const n = {PREFS}.querySelector('.custom-css-removed'); return !!n && n.textContent.trim() === 'Removed (loads from the network): https://tracker.example/p.png' && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px' && !!{CSS_FIELD}; }})()"),
         f"{PREFS}.querySelector('.css-foot').scrollIntoView({{ block: 'end' }})",
         ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1) && {CSS_FIELD}.getBoundingClientRect().right <= innerWidth + 1 && [...{PREFS}.querySelectorAll('.css-foot button')].every((b) => b.getBoundingClientRect().right <= innerWidth + 1)"),
+        f"{PREFS}.querySelector('button.css-cancel').click()", '',
+        ('Cancel goes back to Experimental features, the saved text kept', f"!{CSS_FIELD} && !!{PREFS}.querySelector('button.custom-css-edit') && localStorage.getItem('anotherim.custom-css').includes('--radius-bubble')"),
+        f"{PREFS}.querySelector('.switch.custom-css-on').click()", '',
+        ('Use custom CSS off: the text kept, nothing applied', f"{PREFS}.querySelector('.switch.custom-css-on').getAttribute('aria-checked') === 'false' && localStorage.getItem('anotherim.custom-css').includes('--radius-bubble') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
+        f"{PREFS}.querySelector('.switch.custom-css-on').click()", '',
+        ('on again: applied again', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'"),
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
-    # The editor's Reset and Clear change only its text; Cancel leaves what
-    # is in force; the commented default theme saved changes nothing on the
-    # screen: every token on the page and a row, a bubble and the header
-    # drawn as before.
+    # The editor's Reset changes only its text, with no confirm; Cancel
+    # leaves what is in force; the commented default theme saved changes
+    # nothing on the screen: every token on the page and a row, a bubble
+    # and the header drawn as before.
     *[(f'custom css default theme{suffix}', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),
@@ -4935,37 +4941,36 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
         CSS_OPEN,
         f"{PREFS}.querySelector('button.css-default').click()",
-        ('Reset to defaults fills the editor with the commented default theme, nothing applied, no confirm', f"{CSS_FIELD}.value.startsWith('/* another.im theme v1; name: Default;') && {CSS_FIELD}.value.includes('--radius-bubble') && !localStorage.getItem('anotherim.custom-css') && !anotherim.store.ui.state.dialog"),
-        f"{PREFS}.querySelector('button.css-clear').click()",
-        ('Clear empties the editor only, no confirm', f"{CSS_FIELD}.value === '' && !localStorage.getItem('anotherim.custom-css') && !anotherim.store.ui.state.dialog"),
+        ('Reset fills the editor with the commented default theme, nothing applied, no confirm', f"{CSS_FIELD}.value.startsWith('/* another.im theme v1; name: Default;') && {CSS_FIELD}.value.includes('--radius-bubble') && !localStorage.getItem('anotherim.custom-css') && !anotherim.store.ui.state.dialog"),
+        f"{PREFS}.querySelector('button.css-cancel').click()", '',
+        ('Cancel drops it: nothing kept', f"!{CSS_FIELD} && !localStorage.getItem('anotherim.custom-css')"),
+        CSS_OPEN,
         f"{PREFS}.querySelector('button.css-default').click()",
         f"{PREFS}.querySelector('button.css-save').click()",
         ('saved, kept', "localStorage.getItem('anotherim.custom-css')?.startsWith('/* another.im theme v1; name: Default;')"),
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         ('the default theme changes nothing: every token, a bubble, the header and a row as before', "window.__look() === window.__before"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # Export CSS, then Import CSS of that file (state/custom-theme.ts): the
-    # file named <name>.another-theme.css with its header line; a file
-    # without it refused; the import confirmed, in force, and undone once.
+    # Export, then Import of that file, in the editor (state/custom-theme.ts):
+    # the file named <name>.another-theme.css with its header line; a file
+    # without it refused and said; an import fills the editor, Save applies it.
     ('custom css export import', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
         CSS_OPEN,
-        *CSS_TYPE(':root { --radius-bubble: 14px; }'),
-        ('saved', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'"),
+        CSS_TYPE(':root { --radius-bubble: 14px; }')[0],
         "anotherim.store.ui.prompt = async () => 'Smoke blue'; anotherim.store.saveBytes = async (n, b) => { window.__theme = { n, t: new TextDecoder().decode(b) }; return n; }",
-        f"{PREFS}.querySelector('button.custom-css-export').click()",
-        ('exported as smoke-blue.another-theme.css, the header line first, then the CSS', "!!window.__theme && window.__theme.n === 'smoke-blue.another-theme.css' && /^\\/\\* another\\.im theme v1; name: Smoke blue; app: [^*]+\\*\\/\\n:root \\{ --radius-bubble: 14px; \\}$/.test(window.__theme.t)"),
+        f"{PREFS}.querySelector('button.css-export').click()",
+        ('exported as smoke-blue.another-theme.css, the header line first, then the editor\'s CSS', "!!window.__theme && window.__theme.n === 'smoke-blue.another-theme.css' && /^\\/\\* another\\.im theme v1; name: Smoke blue; app: [^*]+\\*\\/\\n:root \\{ --radius-bubble: 14px; \\}$/.test(window.__theme.t)"),
+        f"{PREFS}.querySelector('button.css-cancel').click()", '',
+        ('nothing applied by the export', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px' && !localStorage.getItem('anotherim.custom-css')"),
         CSS_OPEN,
-        f"{PREFS}.querySelector('button.css-clear').click()",
-        f"{PREFS}.querySelector('button.css-save').click()",
-        ('cleared', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
-        "window.__toasts = []; const t0 = anotherim.store.ui.toast.bind(anotherim.store.ui); anotherim.store.ui.toast = (m, ...r) => { window.__toasts.push(m); return t0(m, ...r); }; anotherim.store.ui.confirm = async () => true",
+        "window.__toasts = []; const t0 = anotherim.store.ui.toast.bind(anotherim.store.ui); anotherim.store.ui.toast = (m, ...r) => { window.__toasts.push(m); return t0(m, ...r); }",
         f"(() => {{ const i = {PREFS}.querySelector('input.theme-file'); const d = new DataTransfer(); d.items.add(new File([':root {{ --radius-bubble: 20px; }}'], 'x.css', {{ type: 'text/css' }})); i.files = d.files; i.dispatchEvent(new Event('change')); }})()",
-        ('a file without the header is refused and said', "window.__toasts.includes('Not an another.im theme') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
+        ('a file without the header is refused and said, the editor left as it was', f"window.__toasts.includes('Not an another.im theme') && {CSS_FIELD}.value === ''"),
         f"(() => {{ const i = {PREFS}.querySelector('input.theme-file'); const d = new DataTransfer(); d.items.add(new File([window.__theme.t], window.__theme.n, {{ type: 'text/css' }})); i.files = d.files; i.dispatchEvent(new Event('change')); }})()",
-        ('imported: in force, and Undo import offered', f"getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px' && !!{PREFS}.querySelector('button.custom-css-undo')"),
-        f"{PREFS}.querySelector('button.custom-css-undo').click()",
-        ('undone once: back to empty, no second undo', f"getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px' && !localStorage.getItem('anotherim.custom-css') && !{PREFS}.querySelector('button.custom-css-undo')"),
+        ('imported into the editor, not yet in force', f"{CSS_FIELD}.value === window.__theme.t && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '8px'"),
+        f"{PREFS}.querySelector('button.css-save').click()", '',
+        ('saved: in force, kept', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px' && localStorage.getItem('anotherim.custom-css') === window.__theme.t"),
     ], '', None, 'night'),
     *[(f'custom css applied{suffix}', width, 720, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
@@ -5729,14 +5734,12 @@ SCREENS = [
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode')"),
-        ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
+        ('Appearance\'s first card headed Interface, not the page title again, and no picture rows on the pattern', f"{PREFS}.querySelector('.appearance > header h3')?.textContent.trim().startsWith('Interface') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, text formatting and stickers shown among it, on Appearance (Appearance is how things look, Behaviour what they do).
-        ('Appearance and chats: the Appearance card, then Display (the multi window interface, avatars in forwards, network badges, Saved messages), Messages (sending, threads, formatting, stickers, GIF autoplay), Advanced folded', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Appearance,Display,Messages,Advanced' && sw('.pane .card.chat-look') === 'workspaces-on,forward-avatars,network-badges,saved-messages' && sw('.pane .card.chats.behaviour') === 'use-threads,message-styling,show-stickers,gif-autoplay' && {PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').getAttribute('aria-expanded') === 'false'; }})()"),
-        ('nothing of the Advanced fold drawn while it is folded', f"!{PREFS}.querySelector('.pane .send-offline, .pane .status-dots, .pane .preserve-history')"),
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').click()",
-        ('unfolded: status dots, the contact\'s time, the side panel, send while offline, Legacy mentions in MUC, the history of edits', f"[...{PREFS}.querySelectorAll('.pane .card.adv-look .switch')].map((x) => x.classList[1]).join() === 'status-dots,contact-time-in-chat,send-offline,muc-legacy-mentions,preserve-history'"),
-        # The accent is the account's, on its page; Appearance has none.
-        ('no accent row on Appearance', f"!{PREFS}.querySelector('aim-theme-picker, .card.appearance [data-accent]')"),
+        # Two cards under grey headings (the owner, 2026-12-14): Interface, the accent first, then Behaviour, sending first; no folds.
+        ('Appearance and chats: Interface, then Behaviour, no folds; their switches in the owner\'s order', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Interface,Behaviour' && !{PREFS}.querySelector('.pane .fold-head') && sw('.pane .card.appearance') === 'depth,workspaces-on,status-dots,network-badges,contact-time-in-chat,message-styling' && sw('.pane .card.behaviour') === 'use-threads,send-offline,muc-legacy-mentions,preserve-history,autofetch-stickers,gif-autoplay'; }})()"),
+        ('Interface opens with Accent colour; Behaviour with Sending a message, then Threads; GIF autoplay right after Sticker auto-download', f"(() => {{ const t = (sel) => [...{PREFS}.querySelectorAll(sel + ' .rows > .row .title')].map((x) => x.textContent.trim()); const i = t('.pane .card.appearance'); const b = t('.pane .card.behaviour'); return i[0] === 'Accent colour' && b[0] === 'Sending a message' && b[1] === 'Threads' && b.indexOf('GIF autoplay') === b.indexOf('Sticker auto-download') + 1; }})()"),
+        ('no forward avatars, Saved messages or side panel switch, no Show stickers as pictures', f"!{PREFS}.querySelector('.pane .forward-avatars, .pane .saved-messages, .pane [data-group=\"dialog-mode\"], .pane .show-stickers')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"system\"]').click()",
         ('System picked follows the system', "localStorage.getItem('anotherim.theme') === 'system'"),
@@ -5745,20 +5748,19 @@ SCREENS = [
         ('Auto-download from mutual contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
         # Data and storage: Network, then (a browser
         # keeps no cache) Encryption and Backup.
-        ('Data and storage is the Media, Transfer and backup cards, then Advanced', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Media,Transfer and backup,Advanced' && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files, .db-encryption')"),
+        ('Data and storage is Attachments (Send files directly last), then Transfer and backup', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Attachments,Transfer and backup' && [...{PREFS}.querySelectorAll('.pane .card.attachments .rows > .row .title')].at(-1).textContent.trim() === 'Send files directly' && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files, .db-encryption')"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 46); }})()"),
         # The browser's plaintext store holds Attachments encryption off.
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         # Privacy: the privacy rules, then History.
-        ('Privacy and security: Unknown users, what the people you talk to see, what sites and servers see, then Encryption and the per-account settings', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Unknown users,What the people you talk to see,What sites and servers see,Encryption,Per-account settings' && !!{PREFS}.querySelector('.card.database .db-encryption') && !{PREFS}.querySelector('.pane .preserve-history')"),
+        ('Privacy and security: Unknown users, what the people you talk to see, what sites and servers see, then Encryption; the per-account settings on the account\'s page', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Unknown users,What the people you talk to see,What sites and servers see,Encryption' && !{PREFS}.querySelector('.peracc-open') && !!{PREFS}.querySelector('.card.database .db-encryption') && !{PREFS}.querySelector('.pane .preserve-history')"),
         ('Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"log\"]').click()",
-        ('Advanced settings: Tools, Encryption in other networks, Log and Custom CSS, each a fold, no version card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Advanced settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Tools,Encryption in other networks,Log,Custom CSS' && {PREFS}.querySelector('.logs select[data-group=\"log-level\"]').value === 'warning'"),
-        ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
+        ('Advanced settings: Logs and debug, then Experimental features, no folds, no version card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Advanced settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Logs and debug,Experimental features' && !{PREFS}.querySelector('.pane .fold-head') && {PREFS}.querySelector('.logs select[data-group=\"log-level\"]').value === 'warning'"),
+        ('no log file in a browser (Enable logging held on, nothing to open or send), and no certificates card', f"{PREFS}.querySelector('.log-file') === null && ({PREFS}.querySelector('.switch.log-to-file') === null || {PREFS}.querySelector('.switch.log-to-file').disabled) && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category.
-        ('the dialog names seven categories down its left (no System without a tray), each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 7 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 7 && [...{PREFS}.querySelectorAll('.side .nav-item.category .label')].map((l) => l.textContent.trim()).join() === 'Accounts,Privacy and security,Notifications and calls,Appearance and chats,Data and storage,Advanced settings,Licenses' && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts'"),
+        ('the dialog names seven categories down its left (no System without a tray), each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 7 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 7 && [...{PREFS}.querySelectorAll('.side .nav-item.category .label')].map((l) => l.textContent.trim()).join() === 'Accounts,Privacy and security,Notifications and calls,Appearance and chats,Data and storage,Advanced settings,About' && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts'"),
         ('Accounts lists each account with its picture and dot, then Add an account', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.pane .card.accounts .rows > *')]; const a = rows.filter((r) => r.classList.contains('account-row')); return a.length >= 1 && a.every((r) => !!r.querySelector('aim-avatar') && !!r.querySelector('.dot')) && rows.at(-1).classList.contains('add-account') && rows.at(-1).textContent.includes('Add an account'); }})()"),
         # The version lines in the side's bottom left corner; Expert settings last of the categories.
         ('the version lines sit in the bottom left corner of the side, two lines: anotherim-js … (web) and on libtacky … (Web wasm32), "on" dim, the rest in the primary colour', f"(() => {{ const f = {PREFS}.querySelector('.side > .version-foot'); const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const r = f?.getBoundingClientRect(); const b = f ? [...f.querySelectorAll(':scope > .line')] : []; const l = b.map((x) => x.textContent.replace(/\\s+/g, ' ').trim()); return !!f && l.length === 2 && /^anotherim-js \\S+ \\(web\\)$/.test(l[0]) && !/\\+\\d/.test(l[0]) && /^on libtacky \\S+ \\(Web wasm32\\)$/.test(l[1]) && s.bottom - r.bottom <= 40 && r.left - s.left <= 24 && f.querySelectorAll('.dim').length === 1 && getComputedStyle(f.querySelector('.dim')).color !== getComputedStyle(b[1]).color && getComputedStyle(b[0]).color === getComputedStyle(b[1]).color; }})()"),
@@ -5777,7 +5779,7 @@ SCREENS = [
         ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"notifications\"]').click()",
         # Calls and notifications, one page: the call devices, then the notifications.
-        ('Notifications and calls: the Notifications card, the Calls card (the devices and a check of the microphone and the camera), then Advanced', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Notifications and calls' && !!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Notifications,Calls,Advanced'"),
+        ('Notifications and calls: the Notifications card, the rarer rows in it, then the Calls card (the devices and a check of the microphone and the camera); no Advanced fold', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Notifications and calls' && !!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Notifications,Calls' && !!{PREFS}.querySelector('.card.notices select[data-group=notify-throttle]')"),
         ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
         f"{PREFS}.querySelector('aim-device-test[kind=\"camera\"]').shadowRoot.querySelector('.start').click()",
         "",
@@ -6011,13 +6013,13 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.database .file-never-plain').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # "If the upload fails, send directly" on Data and storage's Network
-    # card (libtacky's file_direct_fallback, unset is on): no subtitle.
+    # "If the upload fails, send directly" (libtacky's file_direct_fallback,
+    # unset is on) last on Privacy and security's "What sites and servers
+    # see" (the owner, 2026-12-14): it is about who sees our IP address.
     ('settings direct fallback', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"data\"]').click()",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.file-direct-fallback').scrollIntoView()",
-        ('in Data and storage\'s Advanced fold after "Send files directly"', f"(() => {{ const t = [...{PREFS}.querySelectorAll('.card.adv-data .row.toggle .title')].map((x) => x.textContent.trim()); return t.join('|') === 'Send files directly|If the upload fails, send directly'; }})()"),
+        ('last on Privacy and security\'s "What sites and servers see", not on Data and storage', f"(() => {{ const c = {PREFS}.querySelector('.card.privacy.sites'); const rows = [...c.querySelectorAll('.rows > .row')]; return rows.at(-1).contains(c.querySelector('.file-direct-fallback')) && rows.at(-1).querySelector('.title').textContent.trim() === 'If the upload fails, send directly'; }})()"),
         ('on while unset, with its one line', f"{PREFS}.querySelector('.file-direct-fallback').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').querySelector('.title').textContent.trim() === 'If the upload fails, send directly' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').textContent.includes('they may see your IP address')"),
         f"{PREFS}.querySelector('.file-direct-fallback').click()",
         "",
@@ -6025,34 +6027,33 @@ SCREENS = [
         f"{PREFS}.querySelector('.file-direct-fallback').click()",
         "",
         ('on again writes 1', f"anotherim.store.settings.get('file_direct_fallback') === '1'"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })", "",
+        ('not on Data and storage any more', f"!!{PREFS}.querySelector('.card.attachments') && !{PREFS}.querySelector('.file-direct-fallback')"),
     ]),
     ('settings direct fallback phone', 360, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"data\"]').click()",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.file-direct-fallback').scrollIntoView()",
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.file-direct-fallback').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # "Send files directly" (file_transfer_p2p, off) in Data and storage's
-    # Advanced fold; settings search finds it there.
+    # "Send files directly" (file_transfer_p2p, off) last on Data and
+    # storage's Attachments card (the owner, 2026-12-14); settings search finds it there.
     ('settings expert direct files', 1100, 760, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"data\"]').click()",
-        f"{PREFS}.querySelector('.adv-data .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
-        ('first in Data and storage\'s Advanced fold, off, with its warning', f"(() => {{ const c = {PREFS}.querySelector('.card.adv-data'); const t = [...c.querySelectorAll('.row.toggle .title')].map((x) => x.textContent.trim()); const r = c.querySelector('.file-transfer-p2p').closest('.row'); return t[0] === 'Send files directly' && r.textContent.includes('May break normal file sending.') && c.querySelector('.file-transfer-p2p').getAttribute('aria-checked') === 'false'; }})()"),
-        f"{PREFS}.querySelector('.adv-data .file-transfer-p2p').click()",
+        f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
+        ('last on Data and storage\'s Attachments card, off, with its warning', f"(() => {{ const c = {PREFS}.querySelector('.card.attachments'); const rows = [...c.querySelectorAll('.rows > .row')]; const r = c.querySelector('.file-transfer-p2p').closest('.row'); return rows.at(-1) === r && r.querySelector('.title').textContent.trim() === 'Send files directly' && r.textContent.includes('May break normal file sending.') && c.querySelector('.file-transfer-p2p').getAttribute('aria-checked') === 'false'; }})()"),
+        f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').click()",
         "",
-        ('on writes 1', f"{PREFS}.querySelector('.adv-data .file-transfer-p2p').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('file_transfer_p2p') === '1'"),
-        f"{PREFS}.querySelector('.adv-data .file-transfer-p2p').click()",
+        ('on writes 1', f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('file_transfer_p2p') === '1'"),
+        f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').click()",
         "",
         ('off again writes 0', f"anotherim.store.settings.get('file_transfer_p2p') === '0'"),
     ]),
     ('settings expert direct files phone', 360, 720, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"data\"]').click()",
-        f"{PREFS}.querySelector('.adv-data .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
+        f"{PREFS}.querySelector('.card.attachments .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
         "",
-        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.adv-data .file-transfer-p2p').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.card.attachments .file-transfer-p2p').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
     ('settings search direct files', 1440, 960, [
         "anotherim.store.ui.open('preferences')",
@@ -6082,9 +6083,9 @@ SCREENS = [
     # Privacy's History card, "Let the server delete retracted messages" (libtacky's
     # account setting retract_hint, unset is on).
     ('settings retract hint', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'accounts' })",
         "",
-        f"{PREFS}.querySelector('.peracc-open').click()",
+        f"{ACCT_ROW('ann@another.im')}.click()", '',
         "",
         f"{PREFS}.querySelector('.card.history .retract-hint').scrollIntoView({{ block: 'center' }})",
         ('on while unset, with its words', f"{PREFS}.querySelector('.card.history .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.card.history .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.card.history .retract-hint').closest('.row').textContent.includes('deletes it from its archive')"),
@@ -6096,8 +6097,8 @@ SCREENS = [
         ('on again', f"{PREFS}.querySelector('.card.history .retract-hint').getAttribute('aria-checked') === 'true'"),
     ]),
     ('settings retract hint phone', 360, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-        f"{PREFS}.querySelector('.peracc-open').click()",
+        "anotherim.store.ui.open('preferences', { section: 'accounts' })",
+        f"{ACCT_ROW('ann@another.im')}.click()", '',
         "",
         "",
         f"{PREFS}.querySelector('.card.history .retract-hint').scrollIntoView({{ block: 'center' }})",
@@ -6164,15 +6165,15 @@ def settings_shots(pages):
                 # Data and storage with the apps' sent-file copies (`?uploads`): the cache rows on Storage.
                 *([('Cache limit and Clear cache on Storage', f"[...{PREFS}.querySelectorAll('.cache .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
                 # Appearance and chats' Messages card has "GIF autoplay", off by default.
-                *([('Appearance and chats has GIF autoplay, off', f"(() => {{ const r = {PREFS}.querySelector('.chats.behaviour .gif-autoplay'); return !!r && r.getAttribute('aria-checked') === 'false' && r.getAttribute('aria-label') === 'GIF autoplay'; }})()")] if page == 'appearance' else []),
+                *([('Appearance and chats has GIF autoplay, off, on Behaviour', f"(() => {{ const r = {PREFS}.querySelector('.card.behaviour .gif-autoplay'); return !!r && r.getAttribute('aria-checked') === 'false' && r.getAttribute('aria-label') === 'GIF autoplay'; }})()")] if page == 'appearance' else []),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
-        # Appearance without an accent row:
-        # the accent is the account's, picked on its page.
-        out.append((f'appearance no accent row{suffix}', 1440, 960, [
+        # The accent row back on Interface, first (the owner, 2026-12-14): the
+        # account in front's swatches, as its page has them; no theme picker of its own.
+        out.append((f'appearance accent row{suffix}', 1440, 960, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
             ('the theme row is there', f"!!{PREFS}.querySelector('.card.appearance .seg[data-group=\"theme\"]')"),
-            ('no accent picker, no accent swatch, no Accent colour heading', f"!{PREFS}.querySelector('aim-theme-picker, .card.appearance [data-accent]') && !{PREFS}.querySelector('.card.appearance').textContent.includes('Accent colour')"),
+            ("Interface's first row is Accent colour, the account's eight swatches, no theme picker", f"(() => {{ const r = {PREFS}.querySelector('.card.appearance .rows').firstElementChild; return r.classList.contains('interface-accent') && r.querySelector('.title').textContent.trim() === 'Accent colour' && r.querySelectorAll('.colors button[data-color]').length === 8 && !{PREFS}.querySelector('aim-theme-picker'); }})()"),
         ], '&tray', None, theme))
         # The phone's list, and a page of it.
         out.append((f'settings phone list{suffix}', 400, 860, [
@@ -6200,9 +6201,8 @@ for _theme in ('night', 'day'):
         _phone = ' phone' if _w < 500 else ''
         SCREENS.append((f'settings expert page{_phone} {_theme}', _w, _h, [
             "anotherim.store.ui.open('preferences', { section: 'expert' })",
-            ('the page is Advanced settings: Tools, Encryption in other networks, Log, Custom CSS, each a fold, no version card', f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading')) === 'Advanced settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Tools,Encryption in other networks,Log,Custom CSS' && [...{PREFS}.querySelectorAll('.card')].every((c) => c.classList.contains('fold')) && !{PREFS}.querySelector('.version-info, .copy-version')"),
-            f"{PREFS}.querySelector('button.fold-head[data-fold=\"log\"]').click()",
-            ('the log level, with no log file in a browser', f"!!{PREFS}.querySelector('.card.logs select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),
+            ('the page is Advanced settings: Logs and debug, then Experimental features, no folds, no version card', f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading')) === 'Advanced settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Logs and debug,Experimental features' && !{PREFS}.querySelector('.fold-head') && !{PREFS}.querySelector('.version-info, .copy-version')"),
+            ('the log level, Enable logging held on in a browser with its reason, no log file to open or send', f"(() => {{ const sw = {PREFS}.querySelector('.card.logs .switch.log-to-file'); return !!{PREFS}.querySelector('.card.logs select[data-group=\"log-level\"]') && !!sw && sw.disabled && sw.getAttribute('aria-checked') === 'true' && sw.closest('.row').querySelector('.sub').textContent.trim() === 'Always on in a browser: the log is its console.' && !{PREFS}.querySelector('.log-file'); }})()"),
             ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&tray', None, _theme))
 
@@ -6250,35 +6250,40 @@ for _theme in ('night', 'day'):
         ('open again for the picture', f"!!{VFOOT}.querySelector('.tip.app')"),
     ], '&tray', None, _theme))
 
-# Settings, Licenses, after Expert settings below a
-# line: the app's licence and libtacky's, every component grouped by licence
-# (ui/public/licenses, tools/licenses.py), a group opened, a text in place
-# with Back; desktop and phone, Night and Day.
+# Settings, About (it was Licenses; the owner, 2026-12-14), after Advanced
+# settings: the Version card, then Licenses -- the app's and libtacky's,
+# each a line on its terms, and "Open source components" with their count,
+# a page of its own: every component grouped by licence (ui/public/licenses,
+# tools/licenses.py), a group opened, All notices last; a text in place
+# with Back. Desktop and phone, Night and Day.
 LIC_TITLE = f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading'))"
 LIC_FITS = f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"
 for _theme in ('night', 'day'):
     for _w, _h in ((1440, 960), (360, 800)):
         _phone = ' phone' if _w < 500 else ''
         _open = ["anotherim.store.ui.open('preferences', { section: 'licenses' })"]
-        _loaded = ('the components grouped by licence once the list is read, the largest first', f"{PREFS}.querySelectorAll('.license-group').length > 5 && /^\\d+ components$/.test({PREFS}.querySelector('.license-group .sub').textContent.trim())")
+        _components = [*_open, '', f"{PREFS}.querySelector('.license-components').click()", '']
+        _loaded = ('the components grouped by licence once the list is read', f"{PREFS}.querySelectorAll('.licenses-components .license-group').length > 5 && /^\\d+ components?$/.test({PREFS}.querySelector('.license-group .sub').textContent.trim())")
         SCREENS.append((f'settings licenses{_phone} {_theme}', _w, _h, [
             *_open,
-            ('the page is Licenses: the plain words, the app under the MPL 2.0, libtacky under the GPL 3.0 or later', f"{LIC_TITLE} === 'Licenses' && {PREFS}.querySelector('.licenses-own .desc').textContent.includes('anotherim-js is free software under the MPL 2.0') && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'MPL-2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'GPL-3.0-or-later'"),
+            ('the page is About: Version, then Licenses -- the app under the MPL 2.0, libtacky under the GPL 3.0 or later, the open source components counted', f"{LIC_TITLE} === 'About' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version,Licenses' && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'Free software under the MPL 2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'Free software under the GPL 3.0 or later' && /^\\d+ open source components? (is|are) used in this project$/.test({PREFS}.querySelector('.license-components .sub')?.textContent.trim() ?? '') && !{PREFS}.querySelector('.licenses-own .desc')"),
+            ('the two version rows, each with its copy button', f"{PREFS}.querySelectorAll('.about-build .version-row').length === 2 && {PREFS}.querySelectorAll('.about-build .version-copy').length === 2"),
+            f"{PREFS}.querySelector('.license-components').click()", '',
             _loaded,
-            ('All notices last', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices')"),
+            ('All notices last, a way back to About', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices') && !!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back'))"),
             ('nothing wider than the window', LIC_FITS),
         ], '&tray', None, _theme))
         SCREENS.append((f'settings licenses group{_phone} {_theme}', _w, _h, [
-            *_open,
+            *_components,
             _loaded,
             f"{PREFS}.querySelector('.license-group').click()",
-            ('a group opens to its components with their versions and its licence texts', f"(() => {{ const b = {PREFS}.querySelector('.license-group-body'); return !!b && /\\S+ \\d/.test(b.querySelector('.license-names').textContent) && b.querySelectorAll('.license-view').length >= 1 && {PREFS}.querySelector('.license-group').getAttribute('aria-expanded') === 'true'; }})()"),
+            ('a group opens to its components, each named once, and its licence texts', f"(() => {{ const b = {PREFS}.querySelector('.license-group-body'); if (!b) return false; const n = b.querySelector('.license-names').textContent.split(', ').map((x) => x.trim()).filter(Boolean); return n.length > 0 && new Set(n).size === n.length && b.querySelectorAll('.license-view').length >= 1 && {PREFS}.querySelector('.license-group').getAttribute('aria-expanded') === 'true'; }})()"),
             ('nothing wider than the window', LIC_FITS),
         ], '&tray', None, _theme))
         SCREENS.append((f'settings licenses text{_phone} {_theme}', _w, _h, [
             *_open,
             f"{PREFS}.querySelector('.license-app').click()",
-            ('the licence text in place of the cards, a way back to Licenses', f"!!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back')) && ({PREFS}.querySelector('.license-text')?.textContent ?? '').startsWith('Mozilla Public License Version 2.0') && !{PREFS}.querySelector('.license-group')"),
+            ('the licence text in place of the cards, a way back to About', f"!!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back')) && ({PREFS}.querySelector('.license-text')?.textContent ?? '').startsWith('Mozilla Public License Version 2.0') && !{PREFS}.querySelector('.license-group')"),
             ('the text wraps inside the window', f"(() => {{ const t = {PREFS}.querySelector('.license-text'); return t.getBoundingClientRect().right <= innerWidth + 1 && t.scrollWidth <= t.clientWidth + 1; }})()"),
             f"({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back')).click()",
             ('Back is the list again', f"!{PREFS}.querySelector('.license-text') && !!{PREFS}.querySelector('.license-app')"),
@@ -6396,11 +6401,11 @@ SCREENS += [
         ('Notification sound, Room notifications while the app is closed, the delivery warning, in that order, and nothing else', f"(() => {{ const rows = [...{NOTICES}.querySelectorAll('.card.notices .rows > .row')].filter((r) => r.querySelector('.title')); return rows.map((r) => r.querySelector('.title').textContent.trim()).slice(0, 2).join('|') === 'Notification sound|Room notifications while the app is closed' && rows.length === 3 && rows[2].classList.contains('delivery'); }})()"),
         ('Sound says the rising pair', f"{NOTICES}.querySelector('.notify-sound').textContent.includes('Rising pair')"),
         ('no This device, no While the window is closed, no distributor card; the delivery warning a row of its own', f"!{PREFS}.querySelector('.card.desktop, .card.closed, .card.alerts, .delivery-card') && !!{PREFS}.querySelector('.card.notices .row.delivery') && !{NOTICES}.textContent.includes('New messages are announced')"),
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"notify\"]').click()",
-        ('Advanced: Filter notifications on the server, then Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {PREFS}.querySelector('.card.adv-notify select[data-group=notify-throttle]'); return !!{PREFS}.querySelector('.card.adv-notify .server-mute-lists') && s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('No more than one notification in the chosen time.'); }})()"),
+        # The rarer rows in the Notifications card itself since 2026-12-14 (no Advanced fold).
+        ('in the card: Filter notifications on the server, then Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {PREFS}.querySelector('.card.notices select[data-group=notify-throttle]'); return !!{PREFS}.querySelector('.card.notices .server-mute-lists') && !{PREFS}.querySelector('button.fold-head[data-fold=\"notify\"]') && s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('No more than one notification in the chosen time.'); }})()"),
         f"(() => {{ const s = {PREFS}.querySelector('select[data-group=notify-throttle]'); s.value = '30'; s.dispatchEvent(new Event('change')); }})()",
         ('a pick is kept', "anotherim.store.settings.get('notify_throttle') === '30'"),
-        ('the select sits on the row, inside the card', f"(() => {{ const s = {PREFS}.querySelector('select[data-group=notify-throttle]').getBoundingClientRect(); const c = {PREFS}.querySelector('.card.adv-notify').getBoundingClientRect(); return s.width > 0 && s.right <= c.right && s.left >= c.left; }})()"),
+        ('the select sits on the row, inside the card', f"(() => {{ const s = {PREFS}.querySelector('select[data-group=notify-throttle]').getBoundingClientRect(); const c = {PREFS}.querySelector('.card.notices').getBoundingClientRect(); return s.width > 0 && s.right <= c.right && s.left >= c.left; }})()"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'system' })",
         ('System: off, with no distributor, Stay connected says why in one line', f"{STAY}.closest('.row').textContent.includes('messages arrive only while the window is open')"),
     ], '&tray', None, theme)
@@ -6609,8 +6614,7 @@ SCREENS += [
         ('the icon off', f"{TRAY_ICON}.getAttribute('aria-checked') === 'false'"),
         ('greys "Stay connected when closed", saying where the icon is turned on', f"{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false' && {STAY}.closest('.row').textContent.includes('Tray icon')"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"notify\"]').click()",
-        ('"Filter notifications on the server" is in Notifications and calls\' Advanced fold', f"!!{PREFS}.querySelector('.card.adv-notify .server-mute-lists')"),
+        ('"Filter notifications on the server" is in Notifications and calls\' Notifications card', f"!!{PREFS}.querySelector('.card.notices .server-mute-lists')"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('no tray or muted-chats rows on Appearance', f"!{PREFS}.querySelector('.tray-icon, .server-mute-lists')"),
     ], '&tray', None, 'day'),
@@ -7056,7 +7060,7 @@ def account_screens(theme):
             "anotherim.store.ui.closeMenu()",
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            ('Appearance and chats, Display: Use multi window interface, off, first; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.chat-look .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use multi window interface') && k[0] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
+            ('Appearance and chats, Interface: Use multi window interface, off, right after Visual effects; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use multi window interface') && k[k.indexOf('depth') + 1] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
             f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
             ('on: the switch shows on, still Chats alone (nothing made by itself)', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).enabled && anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats'"),
@@ -7094,7 +7098,7 @@ def account_screens(theme):
         ], '', None, theme),
         (f'settings search stickers {theme}', 1440, 960, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-            ('Appearance and chats keeps Show stickers as pictures (its Messages card), not the packs', f"!!{PREFS}.querySelector('.card.chats.behaviour .show-stickers') && !{PREFS}.querySelector('.sticker-packs')"),
+            ('Appearance and chats has Sticker auto-download on Behaviour, no Show stickers as pictures, not the packs', f"!!{PREFS}.querySelector('.card.behaviour .autofetch-stickers') && !{PREFS}.querySelector('.show-stickers') && !{PREFS}.querySelector('.sticker-packs')"),
             # The field comes out with the glass beside the title (the user, 2026-11-30).
             f"{PREFS}.querySelector('.search-toggle').click()",
             f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'stickers'; i.dispatchEvent(new Event('input')); }})()",
@@ -7435,9 +7439,11 @@ SCREENS += [
 # Desktop and phone, Night and Day.
 SELF_LI = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
 # The account menu's way to the chat with ourselves, right after My profile:
-# "Chat with myself" with a speech bubble while Appearance's "Show self
-# contact as Saved messages" is off, "Saved messages" with a bookmark on.
-# The self contact screens below are the switch off; it is on by default.
+# "Saved messages" with a bookmark. Appearance's "Show self contact as Saved
+# messages" switch went (the owner, 2026-12-14; a CSS snippet in
+# docs/customization.md hides the name instead): the self contact screens
+# below store the old switch's off first, and the chat is Saved messages all
+# the same, the stale value ignored.
 SAVED_OFF = "anotherim.store.settings.set('saved_messages', '0')"
 def SELF_ENTRY_CHECK(label, glyph):
     return (f'{label} in the drawer right after My profile, with its glyph', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')]; const k = b.map((x) => x.textContent.trim()); return k.indexOf('{label}') === k.indexOf('My profile') + 1 && b[k.indexOf('{label}')].querySelector('[data-icon]').dataset.icon === '{glyph}'; }})()")
@@ -7446,7 +7452,7 @@ MY_PROFILE = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', j
 # My profile's Sessions card (own-sessions.ts).
 SESS = f"{CI}.querySelector('aim-own-sessions').shadowRoot"
 def self_contact_screens(theme):
-    no_saved = ('no "Saved messages" in the list or the chat', f"!{LIST}.textContent.includes('Saved messages') && !{CHAT}.textContent.includes('Saved messages')")
+    no_saved = ('"Saved messages" in the list and the chat, the old switch\'s off ignored', f"{LIST}.textContent.includes('Saved messages') && {CHAT}.textContent.includes('Saved messages')")
     profile_checks = [
         ('My profile: Saved messages, My OMEMO keys, Link new device', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1] + ':' + x.textContent.trim()).join() === 'message:Saved messages,encryption:My OMEMO keys,link-device:Link new device'"),
         ('Sessions lists our devices, this one first and marked "This device", the only one so marked', f"(() => {{ const d = [...{SESS}.querySelectorAll('li.session')]; return d.length >= 2 && d[0].classList.contains('here') && d[0].querySelector('.here-chip')?.textContent.trim() === 'This device' && d.filter((x) => x.querySelector('.here-chip')).length === 1; }})()"),
@@ -7454,7 +7460,7 @@ def self_contact_screens(theme):
         ('the tiles fit the width', f"{CI}.querySelector('.tiles').getBoundingClientRect().right <= innerWidth + 0.5"),
     ]
     header_checks = [
-        ('the header is ours: our name, our status under it (no last seen), our address in its title, our picture, no bookmark', f"(() => {{ const h = {CHAT}.querySelector('header'); const l = h.querySelector('.subject.self-line'); return h.querySelector('.name').textContent.trim() !== 'Saved messages' && !!l && l.textContent.trim().length > 0 && !l.textContent.includes('Last seen') && l.title === 'ann@another.im' && !h.querySelector('.self-address') && !h.querySelector('aim-avatar').mark; }})()"),
+        ('the header is Saved messages: the bookmark for a face, our status under it (no last seen), our address in its title', f"(() => {{ const h = {CHAT}.querySelector('header'); const l = h.querySelector('.subject.self-line'); return h.querySelector('.name').textContent.trim() === 'Saved messages' && !!l && l.textContent.trim().length > 0 && !l.textContent.includes('Last seen') && l.title === 'ann@another.im' && !h.querySelector('.self-address') && h.querySelector('aim-avatar').mark === 'bookmark'; }})()"),
     ]
     return [
         (f'self contact profile {theme}', 1100, 720, [
@@ -7473,7 +7479,7 @@ def self_contact_screens(theme):
             "",
             "",
             ('Open chat opened the chat with ourselves and closed the page', f"anotherim.store.state.openChat === 'ann@another.im' && !{OVERLAYS}.querySelector('aim-contact-info')"),
-            ('the list row is ours: our name, no bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark; }})()"),
+            ('the list row is Saved messages, with the bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() === 'Saved messages' && l.querySelector('aim-avatar').mark === 'bookmark'; }})()"),
             *header_checks,
             no_saved,
             # Never a stranger's, "ask first" or not: the server always delivers it.
@@ -7497,7 +7503,7 @@ def self_contact_screens(theme):
             SAVED_OFF,
             OPEN_DRAWER,
             "",
-            SELF_ENTRY_CHECK('Chat with myself', 'chatBubble'),
+            SELF_ENTRY_CHECK('Saved messages', 'bookmark'),
         ], '', None, theme),
         (f'self contact profile phone {theme}', 360, 720, [
             MY_PROFILE,
@@ -7521,13 +7527,13 @@ def self_contact_screens(theme):
             "anotherim.store.api.messageSend('ann@another.im', 'ann@another.im', 'A note to myself')",
             "",
             "",
-            ('the row is ours, among the chats, with no bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark && l.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
+            ('the row is Saved messages, among the chats, with the bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() === 'Saved messages' && l.querySelector('aim-avatar').mark === 'bookmark' && l.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
         ], '', None, theme),
         (f'self contact menu phone {theme}', 360, 720, [
             SAVED_OFF,
             OPEN_DRAWER,
             "",
-            SELF_ENTRY_CHECK('Chat with myself', 'chatBubble'),
+            SELF_ENTRY_CHECK('Saved messages', 'bookmark'),
             ('the drawer stays on screen', f"(() => {{ const r = {DRAWER}.querySelector('nav').getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }})()"),
         ], '', None, theme),
     ]
@@ -7561,15 +7567,11 @@ SELF_ROW_MENU = f"(() => {{ const b = {SELF_LI}.querySelector('button.row'); con
 NOT_ABOUT_OTHERS = ('nothing about another person: no Block…, Notifications, Start call, secret chat, Add to contacts, Rename…, Remove…', f"!{OVERLAYS}.querySelector('.menu') ? false : ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => /^(Block…|Notifications|Mute…|Unmute|Start call|Start secret chat|Add to contacts|Rename…|Remove…)/.test(b.textContent.trim()))")
 def saved_messages_screens(theme):
     out = [
+        # The switch went (the owner, 2026-12-14): nowhere in Settings, nor found by its search.
         (f'saved messages setting {theme}', 1100, 720, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            f"{PREFS}.querySelector('.saved-messages').scrollIntoView({{ block: 'center' }})",
-            "",
-            ('"Show self contact as Saved messages" on Display, on by default, saying what off is', f"(() => {{ const s = {PREFS}.querySelector('.chat-look .saved-messages'); return !!s && s.getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('saved_messages', '') === '' && s.closest('.row').querySelector('.title').textContent === 'Show self contact as Saved messages' && s.closest('.row').textContent.includes('Off, it looks like an ordinary contact with your name'); }})()"),
-            f"{PREFS}.querySelector('.saved-messages').click()",
-            "",
-            ('off: kept', f"anotherim.store.settings.get('saved_messages') === '0' && {PREFS}.querySelector('.saved-messages').getAttribute('aria-checked') === 'false'"),
+            ('no "Show self contact as Saved messages" switch on Appearance and chats', f"!{PREFS}.querySelector('.saved-messages') && !{PREFS}.textContent.includes('Show self contact as Saved messages')"),
         ], '', None, theme),
     ]
     for name, w in (('', 1100), (' phone', 380)):
@@ -7603,11 +7605,11 @@ def saved_messages_screens(theme):
                 SAVED_OFF,
                 SELF_NOTE,
                 "",
-                ('the list row is ours, no Saved messages', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark && !{LIST}.textContent.includes('Saved messages'); }})()"),
+                ('the list row is Saved messages, the old switch\'s off ignored', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() === 'Saved messages' && l.querySelector('aim-avatar').mark === 'bookmark'; }})()"),
                 SELF_ROW_MENU,
                 "",
                 ('the groups: Pin chat | Select | Clear history… (no Show in window: Workspaces off; Refresh avatar is on My profile\'s More, PR #184)', f"/^(Pin|Unpin) chat\\|Select\\|Clear history…$/.test({MENU_GROUPS})"),
-                ("the menu's head is our name, not Saved messages", f"{OVERLAYS}.querySelector('.menu-title strong').textContent.trim() === 'ann'"),
+                ("the menu's head says Saved messages", f"{OVERLAYS}.querySelector('.menu-title strong').textContent.trim() === 'Saved messages'"),
                 NOT_ABOUT_OTHERS,
                 MENU_INSIDE,
             ], '', None, theme),
@@ -9222,8 +9224,9 @@ def network_badge_screens(theme, width=1100):
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.
             f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === 'pavel@another.im' ? {{ ...c, presence: 'available' }} : c); }})()",
-            ('a 1px ring of one colour on the dot and the badge, lighter than the surface on Night and darker on Day',
-             f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar'))]; if (els.some((e) => !e)) return false; const cs = els.map((e) => getComputedStyle(e)); const lum = (c) => c.match(/\\d+/g).slice(0, 3).reduce((a, b) => a + +b, 0); const ring = cs[0].borderTopColor; const surface = getComputedStyle({SHELL}.querySelector('aim-chat-list')).backgroundColor; return cs.every((c) => c.borderTopWidth === '1px' && c.borderTopStyle === 'solid' && c.borderTopColor === ring) && ring !== surface && ({json.dumps(theme == 'night')} ? lum(ring) > lum(surface) : lum(ring) < lum(surface)); }})()"),
+            # The ring (corner-mark.ts, design v3's kit): the surface's own colour cut round the mark, 1 to 1.5px, the same on both.
+            ('one thin ring of the surface\'s colour round the dot and the badge, the same on both',
+             f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar'))]; if (els.some((e) => !e)) return false; const sh = els.map((e) => getComputedStyle(e).boxShadow); const m = sh.map((x) => /(rgba?\\([^)]*\\)) 0px 0px 0px ([\\d.]+)px$/.exec(x.trim())); const p = document.createElement('span'); p.style.color = 'var(--surface)'; f.appendChild(p); const surface = getComputedStyle(p).color; p.remove(); return m.every((x) => !!x && +x[2] >= 1 && +x[2] <= 1.5) && sh[0] === sh[1] && m[0][1] === surface; }})()"),
             ("the dot and the badge are one box, mirrored corners", f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const d0 = f.querySelector('.dot').getBoundingClientRect(); const r0 = f.querySelector('aim-avatar').getBoundingClientRect(); const d = [d0.width, d0.height, r0.right - d0.right, r0.bottom - d0.bottom]; const ta = ({TG_FACE}).querySelector('aim-avatar'); const n0 = ({NET})(ta).getBoundingClientRect(); const r1 = ta.getBoundingClientRect(); const n = [n0.width, n0.height, n0.left - r1.left, n0.top - r1.top]; return d.every((v, i) => Math.abs(v - n[i]) <= 0.5); }})()"),
         ], '', None, theme),
         # Our own dot in Extended away's and Free to chat's colours, as Set status draws them, not grey and red; on the drawer's head, on its picture.
@@ -9261,10 +9264,8 @@ def network_badge_screens(theme, width=1100):
         (f'network badge setting {theme}', width, 720, [
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            f"{PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').click()",
-            "",
-            # A switch each for the dots and the badges.
-            ('a switch each, "Network badges" on Display and "Status dots" in the Advanced fold, both on', f"(() => {{ const d = {PREFS}.querySelector('.adv-look .status-dots'); const n = {PREFS}.querySelector('.chat-look .network-badges'); if (!d || !n) return false; return d.getAttribute('aria-checked') === 'true' && n.getAttribute('aria-checked') === 'true' && d.closest('.row').querySelector('.title').textContent === 'Status dots' && n.closest('.row').querySelector('.title').textContent === 'Network badges'; }})()"),
+            # A switch each for the dots and the badges, on Interface, the badges right after the dots (the owner, 2026-12-14).
+            ('a switch each, "Status dots" then "Network badges" on Interface, both on', f"(() => {{ const d = {PREFS}.querySelector('.card.appearance .status-dots'); const n = {PREFS}.querySelector('.card.appearance .network-badges'); if (!d || d.closest('.row').nextElementSibling !== n?.closest('.row')) return false; if (!d || !n) return false; return d.getAttribute('aria-checked') === 'true' && n.getAttribute('aria-checked') === 'true' && d.closest('.row').querySelector('.title').textContent === 'Status dots' && n.closest('.row').querySelector('.title').textContent === 'Network badges'; }})()"),
             f"{PREFS}.querySelector('.network-badges').scrollIntoView({{ block: 'center' }})",
             "",
             f"{PREFS}.querySelector('.network-badges').click()",
@@ -9987,12 +9988,11 @@ SCREENS += [
     *[(f'settings chats send offline {_w} {_t}', _w, 960 if _w > 500 else 800, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
         "",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').click()",
-        ('the switch in Appearance and chats\' Advanced fold, off, titled Send while offline', f"(() => {{ const sw = {PREFS}.querySelector('.adv-look .switch.send-offline'); const row = sw?.closest('.row'); return !!sw && sw.getAttribute('aria-checked') === 'false' && row.querySelector('.title').textContent.trim() === 'Send while offline' && row.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
-        f"{PREFS}.querySelector('.adv-look .switch.send-offline').scrollIntoView({{ block: 'center' }})",
-        f"{PREFS}.querySelector('.adv-look .switch.send-offline').click()",
+        ('the switch on Behaviour, with the message-sending rows, off, titled Send while offline', f"(() => {{ const sw = {PREFS}.querySelector('.card.behaviour .switch.send-offline'); const row = sw?.closest('.row'); return !!sw && sw.getAttribute('aria-checked') === 'false' && row.querySelector('.title').textContent.trim() === 'Send while offline' && row.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
+        f"{PREFS}.querySelector('.card.behaviour .switch.send-offline').scrollIntoView({{ block: 'center' }})",
+        f"{PREFS}.querySelector('.card.behaviour .switch.send-offline').click()",
         "",
-        ('a tap turns it on', f"{PREFS}.querySelector('.adv-look .switch.send-offline').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('send_offline') === '1'"),
+        ('a tap turns it on', f"{PREFS}.querySelector('.card.behaviour .switch.send-offline').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('send_offline') === '1'"),
     ], '&tray', None, _t) for _w in (1440, 360) for _t in ('night', 'day')],
 ]
 
@@ -12788,10 +12788,9 @@ SCREENS += sticker_screens('night') + sticker_screens('day')
 # pictures too.
 SCREENS += [
     (f'settings chats stickers{suffix}', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'storage' })",
-        # On Behaviour (Show stickers, how one is drawn, is on Appearance). Found by its label, not its place:
-        # the card's order (the workspace switches first) is the 'preferences' screen's to check.
-        ('Sticker auto-download on Data and storage\'s Media card, one switch, on; no Everyone, no choice of whose', f"(() => {{ const b = {PREFS}.querySelector('.card.attachments .autofetch-stickers'); const row = b?.closest('.row'); if (!b) return false; return !{PREFS}.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.querySelector('.title').textContent.trim() === 'Sticker auto-download' && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        # On Behaviour (the owner, 2026-12-14), saying whose: "From your contacts, as their pictures are".
+        ('Sticker auto-download on Appearance and chats\' Behaviour card, one switch, on, from contacts; no Everyone, no choice of whose', f"(() => {{ const b = {PREFS}.querySelector('.card.behaviour .autofetch-stickers'); if (b?.closest('.row').querySelector('.sub')?.textContent.trim() !== 'From your contacts, as their pictures are') return false; const row = b?.closest('.row'); if (!b) return false; return !{PREFS}.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.querySelector('.title').textContent.trim() === 'Sticker auto-download' && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
         f"{PREFS}.querySelector('.autofetch-stickers').scrollIntoView({{ block: 'center' }})",
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
@@ -13238,13 +13237,13 @@ def x9_screens(theme, width=1100):
             ('the dialog is inside the window', IN_WINDOW.format(f"{OVERLAYS}.querySelector('.dialog')")),
         ], '', None, theme),
         (f'x9 server history {theme}{phone}', width, 720, [
-            "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+            "anotherim.store.ui.open('preferences', { section: 'accounts' })",
             "",
-            f"{PREFS}.querySelector('.peracc-open').click()",
+            f"{ACCT_ROW('ann@another.im')}.click()", '',
             "",
             "void 0",
             "",
-            ('Keep history on the server: on, in Per-account settings\' Profile and server card, before Let the server delete retracted messages', f"(() => {{ const sw = {PREFS}.querySelector('.history .switch.server-history'); const rows = [...{PREFS}.querySelectorAll('.history .row')]; const i = rows.findIndex((r) => r.contains(sw)); return !!sw && sw.getAttribute('aria-checked') === 'true' && rows[i + 1]?.querySelector('.switch.retract-hint') !== null; }})()"),
+            ('Keep history on the server: on, in the account page\'s Privacy card, before Let the server delete retracted messages', f"(() => {{ const sw = {PREFS}.querySelector('.history .switch.server-history'); const rows = [...{PREFS}.querySelectorAll('.history .row')]; const i = rows.findIndex((r) => r.contains(sw)); return !!sw && sw.getAttribute('aria-checked') === 'true' && rows[i + 1]?.querySelector('.switch.retract-hint') !== null; }})()"),
             f"{PREFS}.querySelector('.history .switch.server-history').click()",
             "",
             ('a click turns it off', f"{PREFS}.querySelector('.history .switch.server-history').getAttribute('aria-checked') === 'false'"),
@@ -13625,15 +13624,23 @@ CARD_OF = "((el) => el.shadowRoot.querySelector('aim-sheet').shadowRoot.querySel
 CARD_POPUP = "((card) => { const r = card.getBoundingClientRect(); return r.width > 200 && r.width < innerWidth - 40 && r.left > 0; })"
 DIALOG_MODE_ROW = f"{PREFS}.querySelector('.card.adv-look [data-group=\"dialog-mode\"]')"
 SCREENS += [
-    ('dialog mode setting', 1100, 720, [
+    # The Side panel setting went (the owner, 2026-12-14): CSS decides,
+    # `:root { --side-panel: overlay; }` in Custom CSS (docs/customization.md)
+    # putting the details over the chat where they would stand beside it.
+    ('dialog mode setting', 1280, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        f"{PREFS}.querySelector('button.fold-head[data-fold=\"look\"]').click()",
-        f"{DIALOG_MODE_ROW}.scrollIntoView()",
-        ('"Side panel" in Appearance and chats\' Advanced fold: Auto, Always, Never, Auto picked', f"(() => {{ const g = {DIALOG_MODE_ROW}; return !!g && [...g.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Auto|Always|Never' && g.querySelector('[data-value=\"auto\"]').getAttribute('aria-checked') === 'true'; }})()"),
-        ('the old details switch is gone', f"!{PREFS}.querySelector('.switch.details-pane') && !{PREFS}.querySelector('.switch.room-members')"),
-        f"{DIALOG_MODE_ROW}.querySelector('[data-value=\"modal\"]').click()",
         '',
-        ('Never (popups) picked is stored', "anotherim.store.settings.get('dialog_mode') === 'modal'"),
+        ('no "Side panel" row anywhere in Appearance and chats', f"!{DIALOG_MODE_ROW} && !{PREFS}.textContent.includes('Side panel')"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'expert' })",
+        '',
+        CSS_OPEN,
+        *CSS_TYPE(':root { --side-panel: overlay; }'),
+        ('saved', "localStorage.getItem('anotherim.custom-css') === ':root { --side-panel: overlay; }'"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        OPEN_PAVEL,
+        f"{CHAT}.querySelector('header .who-button').click()",
+        '',
+        ('--side-panel: overlay puts the contact page over the chat, a sheet, not the column', f"!{SHELL}.querySelector('aim-chat-view > aside.details aim-contact-info[inline]') && !!{OVERLAYS}.querySelector('aim-contact-info')"),
     ]),
     ('dialog mode auto 1280', 1280, 720, [
         OPEN_ROOM,
@@ -14695,8 +14702,8 @@ def look_screens(theme, sfx):
                 f"{ACCT_COLOR}.querySelector('[data-color=purple]').click()",
                 "",
                 # One palette for the accent and the account's colour, Blue first.
-                ('the accents: Blue first, then the six other presets, purple picked', f"(() => {{ const b = [...{ACCT_COLOR}.querySelectorAll('.colors button')]; return b.length === 7 && b[0].dataset.color === 'blue' && {ACCT_COLOR}.querySelector('[data-color=purple]').getAttribute('aria-pressed') === 'true' && {ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'false'; }})()"),
-                ('the account is purple now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.color === '#c5aef5'"),
+                ('the accents: Blue first, then the seven other presets (graphite last), purple picked', f"(() => {{ const b = [...{ACCT_COLOR}.querySelectorAll('.colors button')]; return b.length === 8 && b[7].dataset.color === 'graphite' && b[0].dataset.color === 'blue' && {ACCT_COLOR}.querySelector('[data-color=purple]').getAttribute('aria-pressed') === 'true' && {ACCT_COLOR}.querySelector('[data-color=blue]').getAttribute('aria-pressed') === 'false'; }})()"),
+                ('the account is purple now', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.color === '#6d28d9'"),
             ], '', None, theme),
             # A second account with no colour chosen: a default of its own here (local, never written).
             (f'account colour default{ph}{sfx}', w, 860, [
@@ -14752,7 +14759,7 @@ def look_screens(theme, sfx):
                 "anotherim.store.ui.open('preferences', { section: 'appearance' })",
                 "",
                 "",
-                ('"This window uses its own theme", Edit on it, first in Appearance', f"(() => {{ const r = {PREFS}.querySelector('.card.appearance .rows > .ws-theme'); return !!r && r.textContent.includes('This window uses its own theme') && r.querySelector('.trail .btn').textContent.trim() === 'Edit' && r === {PREFS}.querySelector('.card.appearance .rows').firstElementChild; }})()"),
+                ('"This window uses its own theme", Edit on it, first after the accent in Appearance', f"(() => {{ const r = {PREFS}.querySelector('.card.appearance .rows > .ws-theme'); return !!r && r.textContent.includes('This window uses its own theme') && r.querySelector('.trail .btn').textContent.trim() === 'Edit' && r.previousElementSibling?.classList.contains('interface-accent') && r.previousElementSibling === {PREFS}.querySelector('.card.appearance .rows').firstElementChild; }})()"),
             ], '', None, theme),
             (f'appearance workspace theme edit{ph}{sfx}', w, 760, [
                 "anotherim.store.feature('tags').save({ name: 'Studio', filter: { symbol: '✎', theme: 'dark' } }).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
@@ -14796,7 +14803,7 @@ def look_screens(theme, sfx):
                 "anotherim.store.ui.open('account', { acc: 'ann@another.im', card: 'account-appearance' })",
                 "",
                 "",
-                ('the head, then Appearance: the accents, the background, the publish switch', f"(() => {{ const c = {ACCT_COLOR}; const look = c.querySelector('.card.account-appearance'); return !!{ACCT_HEAD}.querySelector('.head.account-name') && look?.querySelector('h3')?.textContent.trim() === 'Appearance' && look.querySelectorAll('.colors button').length === 7 && [...look.querySelectorAll('[data-group=account-background] [data-value]')].map((b) => b.dataset.value).join() === 'pattern,plain,image,none' && !!look.querySelector('button.switch.publish-appearance'); }})()"),
+                ('the head, then Appearance: the accents, the background, the publish switch', f"(() => {{ const c = {ACCT_COLOR}; const look = c.querySelector('.card.account-appearance'); return !!{ACCT_HEAD}.querySelector('.head.account-name') && look?.querySelector('h3')?.textContent.trim() === 'Appearance' && look.querySelectorAll('.colors button').length === 8 && [...look.querySelectorAll('[data-group=account-background] [data-value]')].map((b) => b.dataset.value).join() === 'pattern,plain,image,none' && !!look.querySelector('button.switch.publish-appearance'); }})()"),
                 ('Publish appearance is off by default, one short line under it', f"(() => {{ const b = {ACCT_COLOR}.querySelector('button.switch.publish-appearance'); return b.getAttribute('aria-checked') === 'false' && b.closest('.row').textContent.includes('Contacts see your accent and background.'); }})()"),
                 "(() => { window.__ps = []; const r = anotherim.backend.request.bind(anotherim.backend); anotherim.backend.request = (m, f, a) => { if (m === 'shared') window.__ps.push(f); return r(m, f, a); }; })()",
                 f"{ACCT_COLOR}.querySelector('[data-group=account-background] [data-value=plain]').click()",
@@ -14846,7 +14853,7 @@ def ws_look_screens(theme, sfx):
                 f"{WS_LOOK}.querySelector('.ws-shape [data-value=rounded]').click()",
                 f"{WS_LOOK}.querySelector('[data-accent=purple]').click()",
                 "",
-                ('Appearance: Theme, the accents, Avatars, Chat wallpaper; Default first in each', f"(() => {{ const r = {WS_LOOK}; return r.querySelector('.ws-theme [role=radio]').dataset.value === '' && r.querySelectorAll('.accents button').length === 8 && r.querySelector('.ws-shape [data-value=rounded]').getAttribute('aria-checked') === 'true' && !!r.querySelector('.ws-wallpaper select'); }})()"),
+                ('Appearance: Theme, the accents, Avatars, Chat wallpaper; Default first in each', f"(() => {{ const r = {WS_LOOK}; return r.querySelector('.ws-theme [role=radio]').dataset.value === '' && r.querySelectorAll('.accents button').length === 9 && r.querySelector('.ws-shape [data-value=rounded]').getAttribute('aria-checked') === 'true' && !!r.querySelector('.ws-wallpaper select'); }})()"),
                 ('nothing sideways', f"(() => {{ const b = {WSED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
             ], '', None, theme),
             (f'workspace appearance in force{ph}{sfx}', w, 760, [
@@ -15964,7 +15971,8 @@ SCREENS += [
     (f'accent {name} {theme}', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })", '',
         f"{PREFS}.querySelector('.interface-accent [data-color=\"{name}\"]').click()", '',
-        (f'{name}: the fill is the preset, the words on it white', f"(() => {{ const cs = getComputedStyle(document.documentElement); return cs.getPropertyValue('--accent-fill').trim() === '{ACCENT_HEX[name]}' && cs.getPropertyValue('--text-on-accent').trim() === '#ffffff' && {PREFS}.querySelector('.interface-accent [data-color=\"{name}\"]').getAttribute('aria-pressed') === 'true'; }})()"),
+        # Blue is the account's default: the theme's own blue (theme.css), nothing written over it.
+        (f'{name}: the fill is the preset, the words on it white', f"(() => {{ const cs = getComputedStyle(document.documentElement); const fill = cs.getPropertyValue('--accent-fill').trim(); return ({'!document.documentElement.style.getPropertyValue(\"--accent-fill\")' if name == 'blue' else f"fill === '{ACCENT_HEX[name]}'"}) && cs.getPropertyValue('--text-on-accent').trim() === '#ffffff' && {PREFS}.querySelector('.interface-accent [data-color=\"{name}\"]').getAttribute('aria-pressed') === 'true'; }})()"),
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         OPEN_PAVEL, '',
         ('messages drawn', f"{ROWS}.length > 0"),

@@ -52,10 +52,15 @@ export class AimFingerprint extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* As wide as its place and never wider, whatever the key: the
+               key's own width must not size the place it is measured in
+               (#layout picks the columns from the width it is given). */
             :host {
                 display: block;
+                width: 100%;
                 min-width: 0;
                 max-width: 100%;
+                contain: inline-size;
             }
 
             .caption {

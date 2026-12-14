@@ -129,7 +129,8 @@ describe('the badge on <aim-avatar>', () => {
         // Centred on the round picture's edge at 45 degrees: (1 - 1/sqrt 2) / 2 of it in from the corner.
         expect(box).toMatch(/--corner-mark-offset: calc\(var\(--size, var\(--avatar, 40px\)\) \* 0\.1464 - var\(--corner-mark-size\) \/ 2\)/);
         expect(box).toMatch(/position: absolute/);
-        expect(box).toMatch(/box-shadow: 0 0 0 var\(--corner-ring\) var\(--ring\)/);
+        // The cut-out ring last, under a mark's own inner ring (--mark-inset, Extended away's).
+        expect(box).toMatch(/box-shadow: var\(--mark-inset, 0 0 transparent\), 0 0 0 var\(--corner-ring\) var\(--ring\)/);
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
         const net = /\.net \{([^}]*)\}/.exec(css)![1]!;
         expect(net).toContain(box.trim());

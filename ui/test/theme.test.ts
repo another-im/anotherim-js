@@ -205,7 +205,7 @@ describe('theme', () => {
         const ring = 'box-shadow: 0 0 0 var(--ring-width) var(--ring);';
         const views = join(root, 'views');
         // The dot and the badge take theirs from the one corner-mark box.
-        expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain('box-shadow: 0 0 0 var(--corner-ring) var(--ring);');
+        expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain('box-shadow: var(--mark-inset, 0 0 transparent), 0 0 0 var(--corner-ring) var(--ring);');
         expect(readFileSync(join(views, 'chat-row-styles.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'avatar.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'chat-list.ts'), 'utf8').split(ring).length - 1).toBe(1);
