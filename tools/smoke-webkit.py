@@ -858,6 +858,16 @@ COARSE_ON = ("(() => { const css = []; for (const sh of document.styleSheets) { 
 COARSE_MEDIA = ("((m) => { if (!window.__coarseRules) { window.__coarseRules = []; for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } "
                 "for (const r of rules) if (r.media && /pointer:\\s*coarse/.test(r.media.mediaText)) window.__coarseRules.push(r); } } "
                 "for (const r of window.__coarseRules) r.media.mediaText = m; return window.__coarseRules.length > 0; })")
+# Make the page's matchMedia answer as a phone's touch screen (true: coarse,
+# no fine pointer beside it, pointer-words.ts `touchWords`) or a desktop's
+# mouse (false), whatever the Broadway display says; None puts it back.
+def pointer_as(touch):
+    if touch is None:
+        return "if (window.__realMM) { window.matchMedia = window.__realMM; delete window.__realMM; }"
+    t = 'true' if touch else 'false'
+    return ("(() => { const real = window.__realMM || window.matchMedia.bind(window); window.__realMM = real; "
+            f"window.matchMedia = (q) => {{ const r = real(q); const m = /any-pointer:\\s*fine/.test(q) ? !{t} : /pointer:\\s*coarse/.test(q) ? {t} : r.matches; "
+            "return { matches: m, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }; }; })()")
 # An element's computed user-select, under either of its names.
 USER_SELECT = "((el) => { const cs = getComputedStyle(el); return cs.getPropertyValue('-webkit-user-select') || cs.getPropertyValue('user-select'); })"
 
@@ -2498,6 +2508,28 @@ SCREENS = [
     # Copy, "Copy selection"; they stay selected while it is up and after it
     # goes, by Esc, by a real click beside it or by an item. Esc with words
     # selected drops them alone, the chat stays.
+    # Select text in the first menu (the owner, 2026-12-14: two clicks, no
+    # detour through Select): on a phone it stands right before Copy text and
+    # opens the words' own sheet, picked whole; with a mouse, whose bubble
+    # picks its words in place, it is not there.
+    *[(f'message menu select text{suffix}', w, 720, [
+        pointer_as(touch),
+        OPEN_PAVEL,
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'text', body: 'hold these words to pick' } } })",
+        "",
+        f"window.__row = () => {ROWS}.find((r) => r.message?.content?.body === 'hold these words to pick')",
+        "getSelection().removeAllRanges(); window.__row().shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: Math.min(innerWidth - 40, 300), clientY: 420 }))",
+        ('the first menu is up, nothing picked', "!!anotherim.store.ui.state.menu && !anotherim.store.feature('selection').count"),
+        *([
+            ('it has Select text right before Copy text, and Select', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.indexOf('Select text') >= 0 && t.indexOf('Copy text') === t.indexOf('Select text') + 1 && t.includes('Select'); }})()"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Select text').click()",
+            ('Select text opens the words picked whole, the menu gone', "(() => { const sh = anotherim.store.ui.state.sheets.at(-1); return !anotherim.store.ui.state.menu && sh?.kind === 'message-text' && sh.props.text === 'hold these words to pick' && !anotherim.store.feature('selection').count; })()"),
+        ] if touch else [
+            ('it has Copy text and no Select text: the mouse picks the words in place', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy text') && !t.includes('Select text'); }})()"),
+            "anotherim.store.ui.closeMenu()",
+        ]),
+        pointer_as(None),
+    ]) for w, touch, suffix in ((360, True, ' phone'), (1100, False, ''))],
     ('message menu keeps the selection', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'text', body: 'pick these words out' } } })",
@@ -2759,6 +2791,7 @@ SCREENS = [
     # outright here, then switched off for the mouse's own selection and back
     # on.
     ('touch selection', 1100, 720, [
+        pointer_as(True),
         OPEN_PAVEL,
         ('the touch rules are found and applied as on a phone', COARSE_ON),
         ('a chat list row selects nothing', f"{USER_SELECT}({LIST}.querySelector('li button.row .name')) === 'none'"),
@@ -2769,15 +2802,16 @@ SCREENS = [
         # menu's Select starts selection mode, where a long press is still the
         # menu of the message pressed.
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        ("a long press opens the bubble's menu, with Select but no Select text yet, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && !t.includes('Select text') && t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
+        ("a long press opens the bubble's menu, with Select and Select text right before Copy text, nothing picked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Select') && t.indexOf('Select text') >= 0 && t.indexOf('Copy text') === t.indexOf('Select text') + 1 && t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
         ('and its release leaves the menu open, still nothing picked', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2 && !anotherim.store.feature('selection').count"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Select').click()",
         ('Select picks the message and closes the menu', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-3).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        ('in selection mode a long press on another message opens its menu, without Select text for that unpicked one', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.length >= 2 && !t.includes('Select text') && anotherim.store.feature('selection').count === 1; }})()"),
+        ('in selection mode a long press on another message opens its menu, Select text in it once', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.length >= 2 && t.filter((x) => x === 'Select text').length === 1 && anotherim.store.feature('selection').count === 1; }})()"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
         "anotherim.store.ui.closeMenu(); anotherim.store.feature('selection').clear()",
+        pointer_as(None),
         "document.getElementById('smoke-coarse').remove()",
         ('with a mouse a bubble is selectable as before', f"{COARSE_MEDIA}('not all') && {USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) !== 'none'"),
         ('and a chat list row too', f"{USER_SELECT}({LIST}.querySelector('li button.row .name')) !== 'none' && {COARSE_MEDIA}('(pointer: coarse)')"),
@@ -10877,7 +10911,7 @@ def local_delete_screens(theme, w=1100):
 SCREENS += [s for _t in ('night', 'day') for _w in (1100, 380) for s in local_delete_screens(_t, _w)]
 
 # The message menu's one order: on our own message Reply, Forward…,
-# Edit, Copy text, Pin…, Select; Edit history, View XML; one Delete… last,
+# Edit, (on a phone Select text,) Copy text, Pin…, Select; Edit history, View XML; one Delete… last,
 # past a divider (once two red deletes one above the other, interop batch 1),
 # which asks "Delete for everyone" or "Delete on this device"; Pin… opens Pin
 # for me / Pin for both in the menu's place with Back. A message that did not
@@ -10900,9 +10934,12 @@ def message_menu_screens(theme):
             OWN_MENU,
             '',
         ]
+        # A phone's menu has Select text right before Copy text; a mouse's has none.
+        sel = 'Select text,' if kind else ''
         out.append((f'message menu own{kind} {theme}', w, h, [
+            *([] if kind else [MOUSE_POINTER]),
             *start,
-            ('one order: Reply … Select | View XML | Delete…', f"/^Reply,(Reply in thread,)?Forward…,Edit,Copy text,Pin…,Select\\|(Edit history,)?View XML\\|Delete…$/.test({MENU_GROUPS})"),
+            (f'one order: Reply … {sel.replace(",", ", ")}Copy text … Select | View XML | Delete…', f"/^Reply,(Reply in thread,)?Forward…,Edit,{sel}Copy text,Pin…,Select\\|(Edit history,)?View XML\\|Delete…$/.test({MENU_GROUPS})"),
             ('Delete… red and alone, no Delete locally', f"(() => {{ const n = {MENU_ITEMS}; return n.at(-1).classList.contains('danger') && !n.some((b) => b.textContent.trim() === 'Delete locally'); }})()"),
             MENU_INSIDE,
         ], '', None, theme))
@@ -10977,6 +11014,7 @@ def message_menu_screens(theme):
             ('the dialog inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }})()"),
         ], '', None, theme))
         out.append((f'message menu failed{kind} {theme}', w, h, [
+            MOUSE_POINTER,
             *start[:4],
             f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); const k = {OWN_LAST}.message.id; v.messages = v.messages.map((m) => m.id === k ? {{ ...m, server_status: 'failed', encryption: 'omemo', fail_reason: 'encrypt' }} : m); }})()",
             '',
