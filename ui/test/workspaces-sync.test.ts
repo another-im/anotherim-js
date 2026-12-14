@@ -217,6 +217,46 @@ describe("the records sync across the account's devices (the owner, 2026-12-14)"
         await b.backend.stop();
     });
 
+    it('two devices with different orders write the same text: no write answers a write (r140rc3 review)', async () => {
+        const a = await world();
+        const b = await world();
+        await tags(a.store).setEnabled(true);
+        await tags(b.store).setEnabled(true);
+        const wa = await tags(a.store).save({ name: 'Work', filter: { symbol: '⚙' } });
+        const wb = await tags(b.store).save({ name: 'Home', filter: { symbol: '⌂' } });
+        await relay(a, b);
+        await waitUntil(() => !!tags(b.store).record(wa.id));
+        await relay(b, a);
+        await waitUntil(() => !!tags(a.store).record(wb.id));
+        const text = (x: { store: Store }) => syncStore(x.store).get(ACC, WORKSPACES_KEY)?.value;
+        await waitUntil(() => text(a) === text(b));
+        // Each keeps its own order, its own workspace before the other's.
+        expect(names(a.store).indexOf('Work')).toBeLessThan(names(a.store).indexOf('Home'));
+        expect(names(b.store).indexOf('Home')).toBeLessThan(names(b.store).indexOf('Work'));
+        const put = [vi.spyOn(syncStore(a.store), 'put'), vi.spyOn(syncStore(b.store), 'put')];
+        await relay(a, b);
+        await relay(b, a);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(put[0]).not.toHaveBeenCalled();
+        expect(put[1]).not.toHaveBeenCalled();
+        await a.backend.stop();
+        await b.backend.stop();
+    });
+
+    it("a device whose switch was never set stays off when another device's workspace arrives (r140rc3 review)", async () => {
+        const desk = await world();
+        await tags(desk.store).setEnabled(true);
+        const w = await tags(desk.store).save({ name: 'Work', filter: { symbol: '⚙' } });
+        const phone = await world();
+        expect(tags(phone.store).enabled).toBe(false);
+        await relay(desk, phone);
+        await waitUntil(() => !!tags(phone.store).record(w.id));
+        expect(tags(phone.store).enabled).toBe(false);
+        expect(workspaces(phone.store).current).toBeNull();
+        await desk.backend.stop();
+        await phone.backend.stop();
+    });
+
     it("a phone with workspaces on shows the synced ones; with them off it keeps them, shows none, and deletes none", async () => {
         const desk = await world();
         await tags(desk.store).setEnabled(true);

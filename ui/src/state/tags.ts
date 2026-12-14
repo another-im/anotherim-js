@@ -153,6 +153,11 @@ export class Tags extends Observable {
         delete v.enabled_ts;
         if ('enabled' in mine) v.enabled = mine.enabled;
         if (mine.enabled_ts) v.enabled_ts = mine.enabled_ts;
+        // Never set here: another device's records must not flip it (0.9's rule reads the records), so it is set as it stood.
+        else if (userMade(v) !== userMade(mine)) {
+            v.enabled = userMade(mine);
+            v.enabled_ts = fresh(v);
+        }
         if (canon(v) !== canon(mine)) this.#write({ ...this.#saved, value: v }, false);
         this.#push();
     }
@@ -775,10 +780,10 @@ function normValue(key: string, value: unknown): unknown {
     }
 }
 
-/** The records as the accounts' copies hold them: this device's switch left out. */
+/** The records as the accounts' copies hold them: this device's switch left out, and its order (by id, so two devices write the same text). */
 function published(v: WsValue): WsValue {
     const { enabled: _e, enabled_ts: _t, ...rest } = v;
-    return rest as WsValue;
+    return { ...rest, workspaces: [...v.workspaces].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)) } as WsValue;
 }
 
 /**
