@@ -21,7 +21,9 @@ import {
 import { readFrameMessage, readToChrome, readToMain } from '../src/apphost/protocol.js';
 import { androidLink, directLink, directSession, fileParts, tauriLink, type AppHostLink, type AppHostSpec } from '../src/state/apphost-link.js';
 import { Bucket, WebxdcHost, iconUrl } from '../src/state/webxdc.js';
-import { appCards, cardKey } from '../src/state/webxdc-cards.js';
+import { appCards, cardKey, instanceKey } from '../src/state/webxdc-cards.js';
+import { keyOf } from '../src/protocol/message-key.js';
+import { sharedTwice } from '../src/state/store.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/rows/webxdc-card.js';
 import type { AimWebxdcCard } from '../src/views/rows/webxdc-card.js';
@@ -639,10 +641,159 @@ describe('the controller', () => {
         const { store, m, a, appId } = await onMock();
         const host = new WebxdcHost(store, fakeLink().link);
         await host.describe(ACC, PAVEL, m, a);
-        expect(appCards.get(cardKey(ACC, PAVEL, appId))).toMatchObject({ state: 'ready', name: 'Counter', summary: 'Count: 3', info: 'ann counted to 3' });
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, keyOf(m)))).toMatchObject({ state: 'ready', name: 'Counter', summary: 'Count: 3', info: 'ann counted to 3' });
         vi.spyOn(store.backend, 'request').mockRejectedValueOnce(new Error('WEBXDC NOT_DOWNLOADED'));
         await host.describe(ACC, PAVEL, { ...m, thread: 'other' }, a);
-        expect(appCards.get(cardKey(ACC, PAVEL, 'other'))).toMatchObject({ state: 'failed', error: expect.stringContaining('NOT_DOWNLOADED') });
+        expect(appCards.get(cardKey(ACC, PAVEL, 'other', keyOf(m)))).toMatchObject({ state: 'failed', error: expect.stringContaining('NOT_DOWNLOADED') });
+    });
+});
+
+describe('the app per message (libtacky#85)', () => {
+    /** The host's subscriptions caught, to say what the backend would. */
+    function caught(store: Store) {
+        const handlers = new Map<string, Array<(a: Record<string, unknown>) => void>>();
+        const on = store.backend.on.bind(store.backend);
+        vi.spyOn(store.backend, 'on').mockImplementation(((mod: string | null, name: string | null, fn: (a: Record<string, unknown>) => void) => {
+            const k = `${mod}/${name}`;
+            handlers.set(k, [...(handlers.get(k) ?? []), fn]);
+            return on(mod, name, fn as never);
+        }) as typeof store.backend.on);
+        return (ev: string, args: Record<string, unknown>) => {
+            for (const fn of handlers.get(ev) ?? []) fn(args);
+        };
+    }
+
+    it('keys a card per message and names the message: a later .xdc of the thread says no app, never the first one’s name', async () => {
+        const { store, m, a, appId, calls } = await onMock();
+        const host = new WebxdcHost(store, fakeLink().link);
+        const later = { ...m, id: 'later-1', timestamp: m.timestamp + 10 } as Message;
+        await host.describe(ACC, PAVEL, m, a);
+        vi.spyOn(store.backend, 'request').mockRejectedValueOnce(new Error('webxdc describe: no app: that message is not the app (WEBXDC NO_APP)'));
+        await host.describe(ACC, PAVEL, later, a);
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, keyOf(m)))).toMatchObject({ state: 'ready', name: 'Counter' });
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, 'later-1'))).toMatchObject({ state: 'none', name: '', icon: '' });
+        if (m.id) expect(calls.find((c) => c[1] === 'describe')![2]).toMatchObject({ id: m.id });
+    });
+
+    it('draws a no-app card with one short line and nothing to open', async () => {
+        const msg = {
+            id: 'x-2', timestamp: 7, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, from_jid: PAVEL, thread: 'app-y',
+            content: media('', [attachment({ url: 'https://x/y.xdc', name: 'y.xdc', mime: 'application/webxdc+zip', size: 10, downloaded: true })]),
+        } as Message;
+        appCards.set(cardKey(ACC, PAVEL, 'app-y', 'x-2'), { state: 'none', name: '', icon: '', source: '', document: '', summary: '', info: '', opening: false, error: '' });
+        const el = document.createElement('aim-webxdc-card') as AimWebxdcCard;
+        el.message = msg;
+        el.attachment = msg.content!.attachments![0]!;
+        el.acc = ACC;
+        el.chat = PAVEL;
+        el.transfer = 'done';
+        document.body.append(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('button.open')).toBeNull();
+        expect(root.querySelector('button.save')).toBeNull();
+        expect(root.querySelector('.line.none')!.textContent!.trim()).toBe('This app cannot be opened here.');
+        expect(root.querySelector('.title')!.textContent!.trim()).toBe('y');
+    });
+
+    it('describes the instance’s cards anew on <Edited> of a widget row, and closes an app libtacky no longer serves', async () => {
+        const { store, m, a, appId } = await onMock();
+        const fire = caught(store);
+        const f = fakeLink();
+        const host = new WebxdcHost(store, f.link);
+        await host.describe(ACC, PAVEL, m, a);
+        await host.open(ACC, PAVEL, m, a);
+        expect(host.running).toBe(1);
+        const told: string[] = [];
+        appCards.subscribe((k) => told.push(k));
+        fire('message/Edited', { acc: ACC, jid: PAVEL, message: { ...m } });
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, keyOf(m)))).toBeUndefined();
+        expect(told).toContain(cardKey(ACC, PAVEL, appId, keyOf(m)));
+        // Still served: the app stays open.
+        await new Promise((r) => setTimeout(r, 20));
+        expect(host.running).toBe(1);
+        vi.spyOn(store.backend, 'request').mockRejectedValue(new Error('webxdc: no app (WEBXDC NO_APP)'));
+        fire('message/Edited', { acc: ACC, jid: PAVEL, message: { ...m } });
+        await waitUntil(() => host.running === 0);
+    });
+
+    it('on a retraction forgets that message’s card and closes the app it opened, and leaves the other cards', async () => {
+        const { store, m, a, appId } = await onMock();
+        const fire = caught(store);
+        const host = new WebxdcHost(store, fakeLink().link);
+        await host.open(ACC, PAVEL, m, a);
+        const other = 'other-9';
+        const card = { icon: '', source: '', document: '', summary: '', info: '', opening: false, error: '' };
+        appCards.set(cardKey(ACC, PAVEL, appId, keyOf(m)), { ...card, state: 'ready', name: 'Counter' });
+        appCards.set(cardKey(ACC, PAVEL, appId, other), { ...card, state: 'none', name: '' });
+        fire('message/Retracted', { acc: ACC, jid: PAVEL, id: other });
+        expect(host.running).toBe(1);
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, other))).toBeUndefined();
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, keyOf(m)))).toMatchObject({ state: 'ready' });
+        fire('message/Retracted', { acc: ACC, jid: PAVEL, ...(m.id ? { id: m.id } : { timestamp: m.timestamp }) });
+        expect(host.running).toBe(0);
+        expect(appCards.keysOf(instanceKey(ACC, PAVEL, appId))).toEqual([]);
+    });
+
+    it('closes a chat’s running apps only when its encryption really changes', async () => {
+        const { store, m, a } = await onMock();
+        const fire = caught(store);
+        const host = new WebxdcHost(store, fakeLink().link);
+        await host.open(ACC, PAVEL, m, a);
+        expect(host.running).toBe(1);
+        fire('omemo/Enabled', { acc: ACC, jid: 'someone@else.example', value: true });
+        fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: true });
+        // Set again to what it was (a repeated set, another device's choice): nothing closes.
+        fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: true });
+        expect(host.running).toBe(1);
+        fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: false });
+        expect(host.running).toBe(0);
+    });
+
+    it('in a browser tab asks without the bytes first, hands over only the served message’s, and keeps them per card', async () => {
+        const { store, m, a, appId, calls } = await onMock();
+        Object.defineProperty(store.backend, 'browser', { configurable: true, get: () => true });
+        const bytes = vi.spyOn(store, 'attachmentBytes').mockResolvedValue(new Uint8Array([1, 2, 3]));
+        const request = store.backend.request;
+        let refusing = true;
+        vi.spyOn(store.backend, 'request').mockImplementation(((mod: string, n: string, args?: Args) => {
+            if (mod === 'webxdc' && n === 'describe' && !args?.data && !args?.path) {
+                calls.push([mod, n, args ?? {}]);
+                return Promise.reject(new Error(refusing ? 'webxdc describe: no app (WEBXDC NO_APP)' : 'webxdc describe: not downloaded (WEBXDC NOT_DOWNLOADED)'));
+            }
+            return (request as (m: string, n: string, a?: Args) => Promise<unknown>)(mod, n, args);
+        }) as typeof store.backend.request);
+        const clear = { ...m, id: 'clear-1' } as Message;
+        await new WebxdcHost(store, fakeLink().link).describe(ACC, PAVEL, clear, a);
+        expect(bytes).not.toHaveBeenCalled();
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, 'clear-1'))).toMatchObject({ state: 'none' });
+        refusing = false;
+        const host = new WebxdcHost(store, fakeLink().link);
+        await host.describe(ACC, PAVEL, m, a).catch(() => undefined);
+        await host.describe(ACC, PAVEL, { ...m, id: 'other-2' } as Message, a).catch(() => undefined);
+        // One fetch of the bytes per card, not one per url.
+        expect(bytes).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('automatic fetches (libtacky#85)', () => {
+    const msgOf = (atts: ReturnType<typeof attachment>[], thread = '') =>
+        ({ timestamp: 1, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, thread, content: media('', atts) }) as Message;
+
+    it('never fetches by itself a url a message offers twice under different media types, or also as an app', () => {
+        const pic = attachment({ url: 'aescbc://up/x', name: 'x.png', mime: 'image/png' });
+        const app = attachment({ url: 'aescbc://up/x', name: 'x.xdc', mime: 'application/webxdc+zip' });
+        expect(sharedTwice(msgOf([pic, app], 'T'), pic)).toBe(true);
+        const other = attachment({ url: 'aescbc://up/x', name: 'x.jpg', mime: 'image/jpeg' });
+        expect(sharedTwice(msgOf([pic, other]), pic)).toBe(true);
+    });
+
+    it('still fetches a plain picture, a sticker’s and an album’s pictures', () => {
+        const pic = attachment({ url: 'https://up/a.png', name: 'a.png', mime: 'image/png' });
+        const pic2 = attachment({ url: 'https://up/b.png', name: 'b.png', mime: 'image/png' });
+        expect(sharedTwice(msgOf([pic]), pic)).toBe(false);
+        expect(sharedTwice(msgOf([pic, pic2]), pic)).toBe(false);
+        expect(sharedTwice(msgOf([pic, { ...pic }]), pic)).toBe(false);
     });
 });
 
@@ -785,7 +936,7 @@ describe('the card', () => {
     it('once here asks to be described, then draws the app and opens on a tap', async () => {
         const { el, root, actions } = await card('done');
         expect(actions).toContainEqual(expect.objectContaining({ action: 'app-describe' }));
-        appCards.set(cardKey(ACC, PAVEL, 'app-x'), {
+        appCards.set(cardKey(ACC, PAVEL, 'app-x', '@5'), {
             state: 'ready',
             name: 'Counter',
             icon: 'data:image/png;base64,iVBO',

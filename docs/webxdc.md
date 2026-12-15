@@ -13,7 +13,19 @@ instance, the realtime data. This client draws it and runs it sealed.
 - **The card** (`ui/src/views/rows/webxdc-card.ts`): the app's icon,
   name, document and summary and the last update's line. An app not on
   this device yet shows Download; nothing ever runs by itself. Open runs
-  it; Save app keeps it for the Media sheet's Apps tab.
+  it; Save app keeps it for the Media sheet's Apps tab. A card is its
+  message's: `describe` names the message (`id`), and libtacky answers
+  only for the widget its instance serves, so a later .xdc of the same
+  thread, or one that came in the clear into an encrypted chat, shows
+  "This app cannot be opened here." and no Open (libtacky#85). An instance's
+  cards are described anew on a widget row's `message <Edited>` (libtacky
+  sends one whenever the app it serves changes, a retraction's included); a
+  retracted message's card and the app it opened go; a chat's running apps
+  close when its OMEMO setting really changes (not on a repeated
+  `<Enabled>`), and one whose message is no app any more closes. A browser tab asks without the bytes
+  first and hands over only the served message's (kept per card); a url a
+  message offers twice under different media types is never fetched by
+  itself.
 - **The controller** (`ui/src/state/webxdc.ts`): reads the app's files
   out of libtacky (64 MiB and 2000 files at most), adds our own
   `webxdc.js` and hands them to a chrome; then moves updates, realtime

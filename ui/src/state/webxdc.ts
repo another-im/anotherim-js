@@ -7,7 +7,10 @@ import type { WebxdcApp } from '../protocol/generated/api.js';
 import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type UpdateIn } from '../apphost/protocol.js';
 import { ATTACHED_UNSUPPORTED, platformLink, type AppFile, type AppHostLink, type AppHostSpec } from './apphost-link.js';
 import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneModel, type PaneRect } from './apphost-pane.js';
-import { appCards, cardKey } from './webxdc-cards.js';
+import { appCards, cardKey, instanceKey } from './webxdc-cards.js';
+import { eventKey, keyOf } from '../protocol/message-key.js';
+import { wireBool } from '../protocol/coerce.js';
+import { omemoChats } from './omemo-chat.js';
 import { askToOpen, platformOpener } from './links.js';
 import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
@@ -49,6 +52,10 @@ interface Session {
     acc: string;
     chat: string;
     appId: string;
+    /** The message whose card opened it (`Message.id`, '' for none): asked again when its instance's app may have changed. */
+    msgId: string;
+    /** That message's key (`keyOf`): its retraction closes the app. */
+    msgKey: string;
     app: WebxdcApp;
     icon: string;
     sender: string;
@@ -131,7 +138,11 @@ export class WebxdcHost {
     #store: Store;
     #link: AppHostLink;
     #sessions = new Map<string, Session>();
-    /** Where libtacky reads an archive it does not hold (a browser tab's attachments), by url. */
+    /**
+     * Where libtacky reads an archive it does not hold (a browser tab's
+     * attachments), by card (`cardKey`: the instance and the message), never
+     * by url alone: the same url under another message is another card.
+     */
     #sources = new Map<string, Promise<ArchiveSource>>();
 
     #now: () => number;
@@ -155,6 +166,78 @@ export class WebxdcHost {
         });
         store.backend.on('webxdc', 'Update', (args) => this.#onUpdate(args));
         store.backend.on('webxdc', 'Realtime', (args) => this.#onRealtime(args));
+        // The app an instance serves may change (libtacky tells its widget
+        // rows again as <Edited>: its origin moved, its widget retracted), so
+        // may whether a chat takes a clear widget (its encryption): its cards
+        // are described anew, and an app whose message is no app now closes.
+        store.backend.on('message', 'Edited', (args) => {
+            const m = args.message as unknown as Message | undefined;
+            if (m?.thread) this.#appChanged(String(args.acc ?? ''), String(args.jid ?? ''), m.thread);
+        });
+        // A retracted widget's own card and app go; libtacky tells the
+        // instance's other widget rows as <Edited> (above) when the app it
+        // serves changes with it.
+        store.backend.on('message', 'Retracted', (args) => this.#retracted(String(args.acc ?? ''), String(args.jid ?? ''), eventKey(args)));
+        store.backend.on('omemo', 'Enabled', (args) => this.#encryptionSet(String(args.acc ?? ''), String(args.jid ?? ''), wireBool(args.value)));
+    }
+
+    /** Whether each chat a card or app was drawn in had OMEMO on then, by `acc|chat`: what <Enabled> is compared with. */
+    #encrypted = new Map<string, boolean>();
+
+    /** The chat's OMEMO as the store holds it, noted when a card or app of it is drawn. */
+    #noteEncryption(acc: string, chat: string): void {
+        const st = omemoChats(this.#store).get(acc, chat);
+        if (st.known) this.#encrypted.set(instanceKey(acc, chat, ''), st.enabled);
+    }
+
+    /**
+     * omemo <Enabled>: it comes on every set_enabled and for a choice another
+     * device of ours made, so only a value other than the one held is a change.
+     */
+    #encryptionSet(acc: string, chat: string, on: boolean): void {
+        if (!acc || !chat) return;
+        const k = instanceKey(acc, chat, '');
+        const was = this.#encrypted.get(k);
+        this.#encrypted.set(k, on);
+        if (was === undefined || was === on) return;
+        this.#encryptionChanged(acc, chat);
+    }
+
+    /** A row retracted: its card forgotten, and an app it opened closed. */
+    #retracted(acc: string, chat: string, msg: string): void {
+        if (!acc || !chat || !msg) return;
+        appCards.dropMessage(instanceKey(acc, chat, '').replace(/\|$/, ''), msg);
+        for (const s of [...this.#sessions.values()]) {
+            if (s.acc === acc && chatKey(s.chat) === chatKey(chat) && s.msgKey === msg) this.#close(s);
+        }
+    }
+
+    /**
+     * An instance's app (or, with no `appId`, any of the chat's) may be
+     * another now: its cards forgotten, each drawn again asks afresh, and a
+     * running app whose message libtacky no longer serves is closed.
+     */
+    #appChanged(acc: string, chat: string, appId = ''): void {
+        if (!acc || !chat) return;
+        appCards.drop(appId ? instanceKey(acc, chat, appId) : instanceKey(acc, chat, '').replace(/\|$/, ''));
+        for (const s of [...this.#sessions.values()]) {
+            if (s.acc !== acc || chatKey(s.chat) !== chatKey(chat) || (appId && s.appId !== appId)) continue;
+            this.#store.api.wire.webxdc
+                .describe({ acc, jid: s.chat, app_id: s.appId, ...(s.msgId ? { id: s.msgId } : {}) })
+                .catch((err: unknown) => {
+                    if (isNoApp(err)) this.#close(s);
+                });
+        }
+    }
+
+    /**
+     * A chat's encryption changed: whether a clear widget is an app there
+     * changed with it. Its running apps close and its cards are described anew.
+     */
+    #encryptionChanged(acc: string, chat: string): void {
+        if (!acc || !chat) return;
+        for (const s of [...this.#sessions.values()]) if (s.acc === acc && chatKey(s.chat) === chatKey(chat)) this.#close(s);
+        appCards.drop(instanceKey(acc, chat, '').replace(/\|$/, ''));
     }
 
     /** The open sessions' count, for the tests. */
@@ -167,9 +250,9 @@ export class WebxdcHost {
      * downloads), else the page's (a browser tab), put into the backend's
      * files when it has them, else handed over whole.
      */
-    #source(a: Attachment): Promise<ArchiveSource> {
+    #source(key: string, a: Attachment): Promise<ArchiveSource> {
         if (!this.#store.backend.browser) return Promise.resolve({});
-        let p = this.#sources.get(a.url);
+        let p = this.#sources.get(key);
         if (!p) {
             p = (async (): Promise<ArchiveSource> => {
                 const bytes = await this.#store.attachmentBytes(a.url);
@@ -177,8 +260,8 @@ export class WebxdcHost {
                 if (files) return { path: await writeFile(files, 'xfer', a.name || 'app.xdc', new Blob([bytes as BlobPart])) };
                 return { data: bytesToBase64(bytes) };
             })();
-            p.catch(() => this.#sources.delete(a.url));
-            this.#sources.set(a.url, p);
+            p.catch(() => this.#sources.delete(key));
+            this.#sources.set(key, p);
         }
         return p;
     }
@@ -187,13 +270,13 @@ export class WebxdcHost {
     async describe(acc: string, chat: string, m: Message, a: Attachment, again = false): Promise<void> {
         const appId = m.thread ?? '';
         if (!appId) return;
-        const key = cardKey(acc, chat, appId);
+        const key = cardKey(acc, chat, appId, keyOf(m));
+        this.#noteEncryption(acc, chat);
         const had = appCards.get(key);
         if (had && !again && had.state !== 'failed') return;
         if (!had) appCards.patch(key, { state: 'reading', name: '', error: '' });
         try {
-            const src = await this.#source(a);
-            const app = await this.#describe(acc, chat, appId, src);
+            const { app } = await this.#describeFor(acc, chat, appId, m, a);
             const info = await this.#lastInfo(acc, chat, appId, Number(app.max_serial) || 0);
             appCards.patch(key, {
                 state: 'ready',
@@ -206,12 +289,32 @@ export class WebxdcHost {
                 error: '',
             });
         } catch (err) {
-            appCards.patch(key, { state: 'failed', error: errorText(err) });
+            if (isNoApp(err)) appCards.set(key, { ...NO_APP_CARD });
+            else appCards.patch(key, { state: 'failed', error: errorText(err) });
         }
     }
 
-    #describe(acc: string, chat: string, appId: string, src: ArchiveSource): Promise<WebxdcApp> {
-        return this.#store.api.wire.webxdc.describe({ acc, jid: chat, app_id: appId, ...src });
+    #describe(acc: string, chat: string, appId: string, src: ArchiveSource, id = ''): Promise<WebxdcApp> {
+        return this.#store.api.wire.webxdc.describe({ acc, jid: chat, app_id: appId, ...(id ? { id } : {}), ...src });
+    }
+
+    /**
+     * Describe message `m`'s app (libtacky answers `no app` unless `m` is
+     * the widget its instance serves). A browser tab asks first without the
+     * bytes: only a message libtacky took for the app, whose file it does
+     * not hold (`not downloaded`), gets its bytes handed over -- never a
+     * clear row's in an encrypted chat, nor a later .xdc's of the thread.
+     */
+    async #describeFor(acc: string, chat: string, appId: string, m: Message, a: Attachment): Promise<{ app: WebxdcApp; src: ArchiveSource }> {
+        const id = m.id ?? '';
+        if (!this.#store.backend.browser) return { app: await this.#describe(acc, chat, appId, {}, id), src: {} };
+        try {
+            return { app: await this.#describe(acc, chat, appId, {}, id), src: {} };
+        } catch (err) {
+            if (!/NOT_DOWNLOADED|not downloaded/.test(errorText(err))) throw err;
+        }
+        const src = await this.#source(cardKey(acc, chat, appId, keyOf(m)), a);
+        return { app: await this.#describe(acc, chat, appId, src, id), src };
     }
 
     /**
@@ -219,13 +322,13 @@ export class WebxdcHost {
      * in memory; one gone from there (`not loaded`) is described again and
      * the file asked once more.
      */
-    async #file(acc: string, chat: string, appId: string, name: string, src: ArchiveSource): Promise<string> {
-        const ask = () => this.#store.api.wire.webxdc.file({ acc, jid: chat, app_id: appId, name, ...src });
+    async #file(acc: string, chat: string, appId: string, name: string, src: ArchiveSource, id = ''): Promise<string> {
+        const ask = () => this.#store.api.wire.webxdc.file({ acc, jid: chat, app_id: appId, name, ...(id ? { id } : {}), ...src });
         try {
             return await ask();
         } catch (err) {
             if (!/not loaded|NOT_LOADED/.test(errorText(err))) throw err;
-            await this.#describe(acc, chat, appId, src);
+            await this.#describe(acc, chat, appId, src, id);
             return ask();
         }
     }
@@ -250,7 +353,8 @@ export class WebxdcHost {
     async open(acc: string, chat: string, m: Message, a: Attachment): Promise<void> {
         const appId = m.thread ?? '';
         if (!appId) return;
-        const key = cardKey(acc, chat, appId);
+        const key = cardKey(acc, chat, appId, keyOf(m));
+        this.#noteEncryption(acc, chat);
         let instance: string;
         try {
             instance = await instanceId(acc, chat, appId);
@@ -267,15 +371,14 @@ export class WebxdcHost {
         if (appCards.get(key)?.opening) return;
         appCards.patch(key, { opening: true, error: '' });
         try {
-            const src = await this.#source(a);
-            const app = await this.#describe(acc, chat, appId, src);
+            const { app, src } = await this.#describeFor(acc, chat, appId, m, a);
             const entries = (app.files ?? []).filter((f) => f && typeof f.name === 'string' && f.name !== 'webxdc.js');
             const total = entries.reduce((n, f) => n + (Number(f.size) || 0), 0);
             if (entries.length > MAX_APP_FILES || total > MAX_APP_BYTES) throw new Error(t('This app is too large to open.'));
             if (!entries.some((f) => f.name === 'index.html')) throw new Error(t('This app has no start page.'));
             const files: AppFile[] = [];
             for (const f of entries) {
-                files.push({ name: f.name, mime: mimeOf(f.name), data: await this.#file(acc, chat, appId, f.name, src) });
+                files.push({ name: f.name, mime: mimeOf(f.name), data: await this.#file(acc, chat, appId, f.name, src, m.id ?? '') });
             }
             const direct = this.#link.kind === 'direct';
             const script = webxdcScript({
@@ -297,6 +400,8 @@ export class WebxdcHost {
                 acc,
                 chat,
                 appId,
+                msgId: m.id ?? '',
+                msgKey: keyOf(m),
                 app: { ...app, name },
                 icon: iconUrl(app),
                 sender: this.#senderOf(acc, chat, m),
@@ -317,6 +422,11 @@ export class WebxdcHost {
                 throw err;
             }
         } catch (err) {
+            if (isNoApp(err)) {
+                // Not this instance's app (any more): the card says so, nothing opens.
+                appCards.set(key, { ...NO_APP_CARD });
+                return;
+            }
             const why = errorText(err);
             appCards.patch(key, { error: why });
             this.#store.ui.toast(t('Could not open the app: {why}', { why }), 5000);
@@ -701,8 +811,8 @@ export class WebxdcHost {
         const acc = String(args.acc ?? '');
         const chat = String(args.jid ?? '');
         const appId = String(args.app_id ?? '');
-        const key = cardKey(acc, chat, appId);
-        if (appCards.get(key)?.state !== 'ready') return;
+        const key = instanceKey(acc, chat, appId);
+        if (!appCards.keysOf(key).some((k) => appCards.get(k)?.state === 'ready')) return;
         clearTimeout(this.#refresh.get(key));
         this.#refresh.set(
             key,
@@ -714,7 +824,6 @@ export class WebxdcHost {
     }
 
     async #refreshCard(acc: string, chat: string, appId: string): Promise<void> {
-        const key = cardKey(acc, chat, appId);
         try {
             const list = (await this.#store.api.wire.webxdc.updates({ acc, jid: chat, app_id: appId, since: 0 })) ?? [];
             let doc = '';
@@ -725,8 +834,12 @@ export class WebxdcHost {
                 if (u.summary) summary = u.summary;
                 if (u.info) info = u.info;
             }
-            const old = appCards.get(key);
-            appCards.patch(key, { document: doc || old?.document || '', summary: summary || old?.summary || '', info: info || old?.info || '' });
+            // Only the card libtacky serves the app on is ready; the others say no app.
+            for (const key of appCards.keysOf(instanceKey(acc, chat, appId))) {
+                const old = appCards.get(key);
+                if (old?.state !== 'ready') continue;
+                appCards.patch(key, { document: doc || old.document || '', summary: summary || old.summary || '', info: info || old.info || '' });
+            }
         } catch {
             // The card keeps what it had.
         }
@@ -738,6 +851,14 @@ export class WebxdcHost {
         for (const s of this.#matching(args)) if (s.joined) this.#send(s, { t: 'realtime', data });
     }
 }
+
+/** libtacky's `no app`: the message is no app of its instance (another widget is, or none). */
+export function isNoApp(err: unknown): boolean {
+    return /WEBXDC NO_APP|no app/.test(errorText(err));
+}
+
+/** What a card that is no app shows: nothing of any app, not openable. */
+const NO_APP_CARD = { state: 'none', name: '', icon: '', source: '', document: '', summary: '', info: '', opening: false, error: '' } as const;
 
 /** A browser tab's app storage (`anotherim.xdc.<instance>`), all of it. */
 export function forgetTabStorage(): void {

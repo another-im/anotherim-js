@@ -3,11 +3,16 @@
  * apart from the store so a row can read it: the app's name and icon from
  * `webxdc describe`, its document and summary, the last update's info line,
  * and whether it is being opened. Filled by the controller (state/webxdc.ts)
- * when a card asks; keyed by account, chat and app id (`cardKey`).
+ * when a card asks; keyed by account, chat, app id and the message
+ * (`cardKey`): libtacky answers a message's describe only when that message
+ * is the widget its instance serves (`no app` for a later .xdc of the
+ * thread, or a clear one in an encrypted chat), so one row's preview never
+ * sits on another's card.
  */
 
 export interface AppCardInfo {
-    state: 'reading' | 'ready' | 'failed';
+    /** `none`: libtacky says the message is no app of its instance -- not openable. */
+    state: 'reading' | 'ready' | 'failed' | 'none';
     name: string;
     /** A data: URL, '' for none. */
     icon: string;
@@ -22,8 +27,14 @@ export interface AppCardInfo {
     error: string;
 }
 
-export function cardKey(acc: string, chat: string, appId: string): string {
+/** The instance's part of a card's key: account, chat (a room without `?join`), app id. */
+export function instanceKey(acc: string, chat: string, appId: string): string {
     return `${acc}|${chat.replace(/\?join$/, '')}|${appId}`;
+}
+
+/** A card's key: its instance and its message (`keyOf`). */
+export function cardKey(acc: string, chat: string, appId: string, msg: string): string {
+    return `${instanceKey(acc, chat, appId)}|${msg}`;
 }
 
 class AppCards {
@@ -48,6 +59,28 @@ class AppCards {
     subscribe(fn: (key: string) => void): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
+    }
+
+    /** The keys of every card of an instance (`instanceKey`). */
+    keysOf(instance: string): string[] {
+        return [...this.#infos.keys()].filter((k) => k.startsWith(`${instance}|`));
+    }
+
+    /**
+     * Forget cards, each told: a card drawn again asks to be described anew.
+     * `prefix` is an instance's key, or an account and chat (`acc|chat`).
+     */
+    drop(prefix: string): void {
+        const gone = [...this.#infos.keys()].filter((k) => k.startsWith(`${prefix}|`));
+        for (const k of gone) this.#infos.delete(k);
+        for (const k of gone) for (const fn of [...this.#listeners]) fn(k);
+    }
+
+    /** Forget the cards of one message (`msg`, its key) in an account's chat (`acc|chat`), each told. */
+    dropMessage(chat: string, msg: string): void {
+        const gone = [...this.#infos.keys()].filter((k) => k.startsWith(`${chat}|`) && k.endsWith(`|${msg}`));
+        for (const k of gone) this.#infos.delete(k);
+        for (const k of gone) for (const fn of [...this.#listeners]) fn(k);
     }
 
     clear(): void {

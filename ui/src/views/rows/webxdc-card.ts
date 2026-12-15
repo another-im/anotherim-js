@@ -16,7 +16,10 @@ import '../apphost-pane.js';
  * here yet offers Download first -- the attachment's own fetch, never
  * started by the card itself -- and nothing runs until the reader taps
  * Open. What the card knows comes from `webxdc describe` through
- * state/webxdc-cards.ts, asked for once the file is here.
+ * state/webxdc-cards.ts, asked for once the file is here, for this message
+ * alone: a message libtacky says is no app of its instance (a later .xdc
+ * of the thread, a clear one in an encrypted chat) shows the file's name,
+ * one short line, and nothing to open.
  */
 @customElement('aim-webxdc-card')
 export class AimWebxdcCard extends LitElement {
@@ -62,7 +65,7 @@ export class AimWebxdcCard extends LitElement {
     }
 
     #key(): string {
-        return cardKey(this.acc, this.chat, this.message?.thread ?? '');
+        return cardKey(this.acc, this.chat, this.message?.thread ?? '', keyOf(this.message));
     }
 
     /** Whether the app's bytes are on this device. */
@@ -85,6 +88,7 @@ export class AimWebxdcCard extends LitElement {
         if (!m || !a) return nothing;
         const info: AppCardInfo | undefined = appCards.get(this.#key());
         const here = this.#here();
+        const none = info?.state === 'none';
         const name = info?.name || a.name.replace(/\.xdc$/i, '') || t('App');
         const lines = [info?.document, info?.summary].filter((x): x is string => !!x);
         const key = keyOf(m);
@@ -95,11 +99,14 @@ export class AimWebxdcCard extends LitElement {
                     ${lines.length ? html`<span class="line doc">${lines.join(' · ')}</span>` : nothing}
                     ${info?.info ? html`<span class="line info">${info.info}</span>` : nothing}
                     ${!here ? html`<span class="line">${t('App')} · ${shortSize(a.size)}</span>` : nothing}
+                    ${none ? html`<span class="line none">${t('This app cannot be opened here.')}</span>` : nothing}
                     ${info?.error ? html`<span class="line error">${info.error}</span>` : nothing}
                 </div>
             </div>
             <div class="actions">
-                ${here
+                ${none
+                    ? nothing
+                    : here
                     ? html`<button
                               class="act open"
                               type="button"

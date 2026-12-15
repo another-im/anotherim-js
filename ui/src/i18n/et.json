@@ -200,6 +200,7 @@
   "Apps": "Rakendused",
   "Apps cannot be sent from here.": "Siit ei saa rakendusi saata.",
   "Apps cannot run in this encrypted chat.": "Selles krüpteeritud vestluses rakendused ei tööta.",
+  "This app cannot be opened here.": "Seda rakendust siin avada ei saa.",
   "App…": "Rakendus…",
   "As the state's sign-in stated it. Your contacts see this name.": "Nii, nagu riiklik sisselogimine selle esitas. Sinu kontaktid näevad seda nime.",
   "Ask a question": "Esita küsimus",

@@ -9796,6 +9796,8 @@ export type WebxdcDescribeArgs = {
     app_id: string;
     /** The .xdc's bytes, from a host that keeps them itself (the browser build): read instead of the widget's file and kept for `file`. */
     data?: Base64;
+    /** Since 1.4.0. The message whose card asks (Message.id): answered only when that message is the widget the instance serves, else `no app` (a later .xdc naming the same thread, or one that came in the clear into an encrypted chat, is not the instance's app). With `data` or `path` the host's bytes are taken as that message's file. */
+    id?: string;
     /** The chat, as send_app takes it. */
     jid: Jid;
     /** The .xdc on disk, read instead of the widget's file. */
@@ -9809,6 +9811,8 @@ export type WebxdcFileArgs = {
     app_id: string;
     /** The .xdc's bytes, from a host that keeps them itself (the browser build): read instead of the widget's file and kept for `file`. */
     data?: Base64;
+    /** Since 1.4.0. The message whose card asks (Message.id): answered only when that message is the widget the instance serves, else `no app` (a later .xdc naming the same thread, or one that came in the clear into an encrypted chat, is not the instance's app). With `data` or `path` the host's bytes are taken as that message's file. */
+    id?: string;
     /** The chat, as send_app takes it. */
     jid: Jid;
     /** The file's name in the archive (WebxdcFile.name); one leading / is dropped. */
