@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { openOrSave } from '../src/views/chat-actions.js';
+import { apps } from '../src/state/apps.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { flush } from './fake-transport.js';
@@ -112,6 +113,44 @@ describe('openOrSave', () => {
         await done;
         expect(save).not.toHaveBeenCalled();
         expect(opened_).toHaveLength(1);
+        await backend.stop();
+    });
+
+    it('a .xdc shared as a plain file (no thread) is never handed to another app: Add to apps keeps it, Save… saves it', async () => {
+        const { backend, store, overlays } = await opened();
+        const opened_: string[] = [];
+        const host = {
+            put: async () => '',
+            scratch: async () => '',
+            take: async () => new Uint8Array(),
+            save: async () => '',
+            open: async (path: string) => void opened_.push(path),
+        };
+        vi.spyOn(store.backend, 'files', 'get').mockReturnValue(host);
+        const save = vi.spyOn(store, 'saveAttachment').mockResolvedValue('/home/ann/Downloads/poll.xdc');
+        const keep = vi.spyOn(apps(store), 'saveFromMessage').mockResolvedValue();
+        vi.spyOn(store.ui, 'toast').mockImplementation(() => {});
+        // A plain share from a bot: no thread, a zip type, the .xdc name.
+        const file = { url: 'https://x/poll.xdc', name: 'poll.xdc', mime: 'application/zip' };
+
+        let done = openOrSave(store, file, 'ann@another.im');
+        await drawn(overlays);
+        const labels = [...overlays.shadowRoot!.querySelectorAll('.dialog .buttons button')].map((b) => b.textContent?.trim());
+        expect(labels).toEqual(['Cancel', 'Save…', 'Add to apps']);
+        button(overlays, '.dialog button[type=submit]')!.click();
+        await done;
+        await flush();
+        expect(keep).toHaveBeenCalledWith('ann@another.im', { url: 'https://x/poll.xdc', name: 'poll.xdc' });
+        expect(save).not.toHaveBeenCalled();
+        expect(opened_).toEqual([]);
+
+        done = openOrSave(store, { url: 'https://x/a', name: 'app', mime: 'application/webxdc+zip' }, 'ann@another.im');
+        await drawn(overlays);
+        button(overlays, '.dialog .alternate')!.click();
+        await done;
+        expect(save).toHaveBeenLastCalledWith('https://x/a', 'app', 'application/webxdc+zip');
+        expect(opened_).toEqual([]);
+        expect(keep).toHaveBeenCalledOnce();
         await backend.stop();
     });
 });

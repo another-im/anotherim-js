@@ -3,11 +3,12 @@ import { Observable, errorText } from './observable.js';
 import { ITEM_MAX_BYTES, ShelfTooLarge, SyncedShelf, idbShelfCache, memoryShelfCache, pepTransfer, refusalLine, type ShelfCache, type ShelfEntry, type ShelfKind, type ShelfTransfer } from './synced-shelf.js';
 import { writeFile } from '../protocol/transport.js';
 import type { WebxdcArchive } from '../protocol/generated/api.js';
-import { WEBXDC_MIME } from '../protocol/webxdc.js';
+import { MAX_APP_BYTES, WEBXDC_MIME } from '../protocol/webxdc.js';
 import { toBase64 } from '../protocol/bytes.js';
 import { iconUrl, refusalText } from './webxdc.js';
 import { t } from '../i18n/index.js';
 import { madeRoom } from './gifs.js';
+import { androidFiles } from './android-files.js';
 
 /*
  * The apps the user saved, for the Media sheet's Apps tab (DESIGN §5 of
@@ -69,6 +70,28 @@ export const APP_MAX_BYTES = ITEM_MAX_BYTES;
 
 /** An `app/<sha256>` entry (sync-0.md §7.1). */
 export type AppEntry = ShelfEntry;
+
+/** What a file input asking for an app offers: a .xdc, by its name or its type. */
+export const APP_ACCEPT = `.xdc,${WEBXDC_MIME}`;
+
+/**
+ * The same on Android, whose picker knows types alone: the WebView keeps
+ * the types of `accept` and drops a suffix it has no type for (.xdc has
+ * none), and a provider types a .xdc by what it guesses, a zip or nothing
+ * (application/octet-stream). So the zip types and the unknown one are
+ * offered too, and the pick is checked after (`isPickedApp`).
+ */
+export const APP_ACCEPT_ANDROID = [WEBXDC_MIME, 'application/zip', 'application/x-zip-compressed', 'application/x-zip', 'application/octet-stream', '.xdc'].join(',');
+
+/** The `accept` of an app's file input here. */
+export function appAccept(android = androidFiles() !== null): string {
+    return android ? APP_ACCEPT_ANDROID : APP_ACCEPT;
+}
+
+/** A file name that says it is an app. */
+export function isXdcName(name: string): boolean {
+    return /\.xdc$/i.test(name);
+}
 
 /** A file name ending .xdc. */
 function xdcName(name: string): string {
@@ -161,11 +184,31 @@ class Apps extends Observable implements AppStore {
 
     async addFile(acc: string, file: File): Promise<void> {
         try {
-            if (!/\.xdc$/i.test(file.name)) throw new Error(t('An app is a .xdc file.'));
-            await this.#add(acc, new Blob([file], { type: WEBXDC_MIME }), xdcName(file.name));
+            const blob = new Blob([file], { type: WEBXDC_MIME });
+            if (!(await this.#isApp(acc, file.name, blob))) throw new Error(t('An app is a .xdc file.'));
+            await this.#add(acc, blob, xdcName(file.name));
             this.#store.ui.toast(t('App saved'));
         } catch (err) {
             this.#refused(err);
+        }
+    }
+
+    /**
+     * A picked file is taken for an app when its name ends .xdc (libtacky
+     * reads it later all the same), else when libtacky's reader takes the
+     * archive (`webxdc inspect`, which refuses what is not an app): an
+     * Android picker may name a pick without its suffix, and lets any zip
+     * through (APP_ACCEPT_ANDROID).
+     */
+    async #isApp(acc: string, name: string, blob: Blob): Promise<boolean> {
+        if (isXdcName(name)) return true;
+        // Past what any app may unpack to: no app, and not read whole to find out.
+        if (blob.size > MAX_APP_BYTES) return false;
+        try {
+            inspected.set(blob, await inspect(this.#store, acc, blob, xdcName(name)));
+            return true;
+        } catch {
+            return false;
         }
     }
 
@@ -178,7 +221,7 @@ class Apps extends Observable implements AppStore {
     async #add(acc: string, blob: Blob, file: string): Promise<void> {
         if (blob.size > APP_MAX_BYTES) throw new ShelfTooLarge();
         // libtacky's reader first: what it refuses (no archive, no index.html) is not kept.
-        inspected.set(blob, await inspect(this.#store, acc, blob, file));
+        if (!inspected.has(blob)) inspected.set(blob, await inspect(this.#store, acc, blob, file));
         await this.#shelf.save(acc, blob, { name: file });
     }
 
@@ -200,6 +243,10 @@ class Apps extends Observable implements AppStore {
         const files = this.#store.backend.files;
         if (!files) {
             this.#store.ui.toast(t('Apps cannot be sent from here.'), 5000);
+            return;
+        }
+        if (!(await this.#isApp(acc, file.name, file))) {
+            this.#store.ui.toast(t('An app is a .xdc file.'), 5000);
             return;
         }
         try {

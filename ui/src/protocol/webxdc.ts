@@ -39,6 +39,15 @@ export const MAX_STORAGE = 512 * 1024;
  */
 export function isWebxdc(m: Pick<Message, 'thread'> | null | undefined, a: Pick<Attachment, 'mime' | 'name'>): boolean {
     if (!m?.thread) return false;
+    return isXdcFile(a);
+}
+
+/**
+ * Whether a file is a .xdc (by type or name), in a thread or not. One
+ * shared as a plain file is never handed to another app to open: it is
+ * offered to the saved apps instead (chat-actions.ts `openOrSave`).
+ */
+export function isXdcFile(a: { mime?: string; name?: string }): boolean {
     return a.mime === WEBXDC_MIME || /\.xdc$/i.test(a.name ?? '');
 }
 

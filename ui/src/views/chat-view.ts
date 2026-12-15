@@ -3248,7 +3248,7 @@ export class AimChatView extends LitElement {
                                 if (this.store) void saveAttachment(this.store, e.detail);
                             }}
                             @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
-                                if (this.store) void openOrSave(this.store, e.detail);
+                                if (this.store) void openOrSave(this.store, e.detail, this.acc);
                             }}
                             @accept-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.acceptTransfer(e.detail.key)}
                             @decline-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.declineTransfer(e.detail.key)}
@@ -3281,7 +3281,7 @@ export class AimChatView extends LitElement {
                           if (this.store) void saveAttachment(this.store, e.detail);
                       }}
                       @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
-                          if (this.store) void openOrSave(this.store, e.detail);
+                          if (this.store) void openOrSave(this.store, e.detail, this.acc);
                       }}
                       @pointerdown=${this.#toThread}
                       @focusin=${this.#toThread}
