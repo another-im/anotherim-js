@@ -25,9 +25,10 @@ drop, the open chat's light and accent bar. Settings › Appearance ›
 Depth (`state/depth.ts`) sets `data-depth="off"` on <html>, which sets
 `--fx` to 0. On by default, as the design shows it.
 
-The chat wallpaper's pattern is the kit's tile (`styles/wallpaper-pattern.png`,
-its alpha the drawing): Night white ink at 4.5% on #1f1f1f, Day the accent
-at 6% on #e8eefb (`--wallpaper-share`), drawn once per palette
+The chat wallpaper's pattern is 0.9's doodle tile (`styles/wallpaper-pattern.png`,
+its alpha the drawing; the kit's redrawn tile was the default for a day and is
+back to 0.9's since 2026-12-15): Night white ink at 8% on #242424, Day the accent
+at 8% on #e8eefb (`--wallpaper-share`), drawn once per palette
 (`state/wallpaper-tile.ts`), shipped with the app.
 
 ## Names

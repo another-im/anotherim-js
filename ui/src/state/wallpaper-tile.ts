@@ -16,8 +16,8 @@ import pattern from '../styles/wallpaper-pattern.png';
 /** The tile's edge in CSS pixels: the drawing's own size. */
 export const TILE = 600;
 
-/** The ink's share over the fill where the theme names none (theme.css --wallpaper-share: Night 4.5%, Day 6%, design dialogs-1214 v3). */
-export const TILE_OPACITY = 0.06;
+/** The ink's share over the fill where the theme names none (theme.css --wallpaper-share: 8% Night and Day, as 0.9 drew it). */
+export const TILE_OPACITY = 0.08;
 
 /** The theme's ink share, read off the page's root. */
 function share(): number {

@@ -82,7 +82,7 @@
 /*     --text-selection: #8ab4f8; */
 /*     --text-selection-text: #121212; */
 /*     --menu-hover: #2a2a2a; */
-/*     --wallpaper-fill: #1f1f1f; */
+/*     --wallpaper-fill: #242424; */
 /*     --wallpaper-ink: #ffffff; */
 /*     --bubble-danger: #5a1f22; */
 /*     --bubble-danger-text: #ffe1e1; */
@@ -178,7 +178,7 @@
 /* } */
 
 /* html[data-theme="night"] { */
-/*     --wallpaper-share: 0.045; */
+/*     --wallpaper-share: 0.08; */
 /*     --typing-share: 72%; */
 /*     --typing-toward: #ffffff; */
 /*     --recent-words-share: 100%; */
@@ -186,7 +186,7 @@
 
 /* html[data-theme="day"] { */
 /*     --scrim: rgb(20 24 32 / calc(0.36 - var(--fx) * 0.12)); */
-/*     --wallpaper-share: 0.06; */
+/*     --wallpaper-share: 0.08; */
 /*     --typing-share: 90%; */
 /*     --typing-toward: var(--text-primary); */
 /*     --recent-words-share: 75%; */

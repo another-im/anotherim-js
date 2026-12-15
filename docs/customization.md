@@ -411,9 +411,9 @@ the sources.
 | `--typing-ink` | — | — | typing-dots |
 | `--typing-share` | `72%` | `90%` | typing-dots |
 | `--typing-toward` | `#ffffff` | `var(--text-primary)` | typing-dots |
-| `--wallpaper-fill` | `#1f1f1f` | `#e8eefb` | chat-preview, chat-view |
+| `--wallpaper-fill` | `#242424` | `#e8eefb` | chat-preview, chat-view |
 | `--wallpaper-ink` | `#ffffff` | `#2c6bed` | — |
-| `--wallpaper-share` | `0.045` | `0.06` | — |
+| `--wallpaper-share` | `0.08` | `0.08` | — |
 | `--warning` | `#f0b04b` | `#d98c00` | bookmark-pages, call-strip-styles, call-view, chat-row-styles +19 |
 | `--window-outline` | `color-mix(in srgb, var(--text-primary) 7%, tr…` | `color-mix(in srgb, var(--text-primary) 7%, tr…` | app |
 | `--window-radius` | `12px` | `12px` | app |

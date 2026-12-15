@@ -66,7 +66,7 @@ const OLD_OCEAN = {
 /** Day's own ground and wallpaper, and the lighter message field, under the chat side's ocean bubbles. */
 const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--field': '#f4f7fb', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
 /** Twilight's (its accent #5b8def a shade lighter in 0.7.9, to 4.5:1 as a link on the incoming bubble, buttons filled with --accent-fill), but for the incoming bubble and the message field a step darker (the user, 2026-10-12: "inputbar and inbound bubble should be A BIT darker"). */
-const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#6091ef', '--wallpaper-fill': '#1f1f1f' }; // the wallpaper's ground the kit's #1f1f1f since 2026-12-14 (design dialogs-1214 v3)
+const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#6091ef', '--wallpaper-fill': '#242424' }; // the wallpaper's ground 0.9's #242424 again since 2026-12-15
 
 /**
  * Every `--token:` declared anywhere -- the stylesheets, and the components
