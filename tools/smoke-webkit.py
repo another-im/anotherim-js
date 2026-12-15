@@ -7683,8 +7683,12 @@ SCREENS += [
         "",
         ('some are on screen', f"{FL_IN_VIEW}.length >= 1 && {FL_IN_VIEW}.length < {FL_N}"),
         "window.__flSeen = " + FL_IN_VIEW,
+        # Timed from their own first request, not from the tap: on a loaded
+        # machine the chat itself can take seconds to open. Waited on while
+        # one of them is still coming.
         ('the ones on screen are drawn in about one file\'s time (3 s), not after the others',
-         f"window.__flSeen.every((u) => window.__flDone[u]) && Math.max(...window.__flSeen.map((u) => window.__flDone[u])) - window.__flOpen < 5500"),
+         "window.__flSeen.every((u) => window.__flDone[u]) && Math.max(...window.__flSeen.map((u) => window.__flDone[u])) - Math.min(...window.__flGets.filter((g) => window.__flSeen.includes(g.u)).map((g) => g.t)) < 5500",
+         "window.__flSeen.some((u) => !window.__flDone[u])"),
         # At most one row off screen started early: the one at the scroller's
         # edge, partly in view while the chat was still settling at the bottom.
         ('nothing else off screen started while they came',
@@ -7692,7 +7696,8 @@ SCREENS += [
          "const early = off.filter((g) => g.t < last - 50); const first = window.__flGets.slice(0, seen.length + early.length).map((g) => g.u); "
          "return (early.length <= 1 && seen.every((u) => first.includes(u))) || (() => { throw new Error(JSON.stringify({ seen: seen.map((u) => u.slice(-22)), gets: window.__flGets.map((g) => [g.u.slice(-22), Math.round(g.t - window.__flOpen)]), done: Object.fromEntries(Object.entries(window.__flDone).map(([k, v]) => [k.slice(-22), Math.round(v - window.__flOpen)])) })); })(); })()"),
         ('then the rest, every one fetched once',
-         f"window.__flUrls.every((u) => window.__flDone[u]) && window.__flGets.length === {FL_N} && new Set(window.__flGets.map((g) => g.u)).size === {FL_N}"),
+         f"window.__flUrls.every((u) => window.__flDone[u]) && window.__flGets.length === {FL_N} && new Set(window.__flGets.map((g) => g.u)).size === {FL_N}",
+         "window.__flUrls.some((u) => !window.__flDone[u])"),
         "clearInterval(window.__flWatch)",
         # The rows off screen draw theirs when scrolled to (loading=lazy): for the closing probe, now.
         f"{ROWS}.filter((r) => /^fl-/.test(r.message?.own_id || '')).forEach((r) => {{ const i = r.shadowRoot?.querySelector('img.shot'); if (i) i.loading = 'eager'; }})",
