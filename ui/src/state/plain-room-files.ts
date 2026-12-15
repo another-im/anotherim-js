@@ -4,18 +4,22 @@ import { rowIsMegolm } from '../protocol/megolm.js';
 import { sameChat } from '../protocol/model.js';
 import { plainTargets } from './forward.js';
 import { gatewayChats } from './gateway-chat.js';
-import { confirmPlainSend, neverPlainFiles } from './preferences.js';
+import { neverPlainFiles } from './preferences.js';
 import { isSecretChatJid } from './secret-chat.js';
 import type { Store } from './store.js';
 
 /*
- * Files sent into a chat that is not end-to-end encrypted (libtacky issue
- * #79; rooms first, one-to-one chats by the owner's ruling of 2026-12-11). With "Encrypt files before sending" on (`neverPlainFiles`, libtacky's
- * file_never_plain) every upload is an `aesgcm://` share, but in a room
- * without OMEMO its url, key and all, goes in a plain message: the server
- * (and a room's members) read the file anyway. So the user is asked first,
- * once for the whole send, as a forward into such a chat is asked
- * (state/forward.ts `confirmPlainForward`): Cancel or Send unencrypted.
+ * Files sent into a chat whose message goes in the clear (libtacky issue
+ * #79; rooms first, one-to-one chats by the owner's ruling of 2026-12-11).
+ * Such a file goes up in the clear, an https link beside the message
+ * (libtacky 1.4.0: an upload is encrypted exactly when its message is;
+ * through 1.4.0-rc4 it went as an `aesgcm://` link whose key rode in the
+ * clear beside it). With "Always encrypt files before sending" on
+ * (`neverPlainFiles`, the default) the user is asked first, once for the
+ * whole send, as a forward into such a chat is (state/forward.ts
+ * `confirmPlainForward`): Cancel keeps the tray and the words, "Send
+ * unencrypted" sends them in the clear. Off, nothing is asked. Words alone
+ * are never asked about (the owner, 2026-12-15).
  *
  * Not asked: a secret chat (OTR or Telegram, its own encryption) and a
  * gateway's contact (a Telegram chat is never end-to-end encrypted, and
@@ -24,11 +28,11 @@ import type { Store } from './store.js';
 
 /**
  * Whether `count` files may go into `jid` now: true at once where nothing
- * is to ask (the setting off, confirm_plain_send off, a Matrix chat's Megolm, a chat under OMEMO, a
+ * is to ask (the setting off, a Matrix chat's Megolm, a chat under OMEMO, a
  * secret chat, a gateway's contact), else the question's answer.
  */
 export async function askPlainRoomFiles(store: Store, acc: string, jid: string, count: number): Promise<boolean> {
-    if (count < 1 || !neverPlainFiles(store.settings) || !confirmPlainSend(store.settings)) return true;
+    if (count < 1 || !neverPlainFiles(store.settings)) return true;
     const row = store.state.chats.find((c) => sameChat(c, acc, jid));
     if (!jid || (row && rowIsMegolm(row)) || isSecretChatJid(store.state.chats, acc, jid)) return true;
     const room = !!row?.groupchat;

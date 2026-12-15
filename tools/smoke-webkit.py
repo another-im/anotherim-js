@@ -3029,6 +3029,30 @@ SCREENS = [
         ('the queued file sits over the field', f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelectorAll('.tray .tile').length === 1"),
         ('the padlock is drawn for a 1:1, in the header', f"!!{LOCK} && !{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
     ]),
+    # Files into a chat whose message goes in the clear (Reed has no OMEMO in
+    # the mock): with "Always encrypt files before sending" on (unset) Send
+    # asks once for the whole tray; Cancel keeps the tray and the words.
+    # Off, they go unasked (the owner, 2026-12-15).
+    ('plain chat files ask', 1100, 720, [
+        "anotherim.store.openChat('reed@example.net')",
+        f"{DRAFTS}.attach('ann@another.im', 'reed@example.net', [new File(['x'], 'plan.pdf', {{type: 'application/pdf'}}), new File(['y'], 'route.pdf', {{type: 'application/pdf'}})])",
+        "",
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.value = 'the trip'; a.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('two tiles in the tray and the caption', f"{COMPOSER}.querySelectorAll('.tray .tile').length === 2 && {COMPOSER}.querySelector('textarea').value === 'the trip'"),
+        f"{COMPOSER}.querySelector('.send').click()",
+        "",
+        ('asked once for both: Send unencrypted or Cancel, Cancel with the focus', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Send these files unencrypted?' && d.querySelector('p').textContent.includes('is not end-to-end encrypted: the files can be read by the server.') && d.querySelector('button[type=submit]').textContent.trim() === 'Send unencrypted' && {OVERLAYS}.activeElement === d.querySelector('.cancel'); }})()"),
+        ('everything in the question is inside its box', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const r = d.getBoundingClientRect(); return [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.bottom <= r.bottom + 0.5; }}); }})()"),
+        f"{OVERLAYS}.querySelector('.dialog .cancel').click()",
+        "",
+        ('Cancel sends nothing and keeps the tray and the words', f"!{OVERLAYS}.querySelector('.dialog') && {COMPOSER}.querySelectorAll('.tray .tile').length === 2 && {COMPOSER}.querySelector('textarea').value === 'the trip'"),
+        "anotherim.store.settings.set('file_never_plain', '0')",
+        f"{COMPOSER}.querySelector('.send').click()",
+        "",
+        ('with the setting off they go unasked', f"!{OVERLAYS}.querySelector('.dialog') && {COMPOSER}.querySelectorAll('.tray .tile').length === 0"),
+        "anotherim.store.settings.set('file_never_plain', '')",
+    ]),
     # A file goes up the moment it lands in the tray (state/staging.ts, as
     # anotherim-swift does): its tile shows a ring
     # while it goes, Send stays live, and a failed one offers its retry.
@@ -3134,7 +3158,7 @@ SCREENS = [
         f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"reed@example.net\"]').click()",
         f"{sheet('aim-chat-picker')}.querySelector('.picker-action').click()",
         "",
-        ('the question names the chat and what happens to the file', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Send this file unencrypted?' && d.querySelector('p').textContent.includes('Reed is not end-to-end encrypted: the server can read the file\\'s key.'); }})()"),
+        ('the question names the chat and what happens to the file', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Send this file unencrypted?' && d.querySelector('p').textContent.includes('Reed is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.'); }})()"),
         ('Cancel and Send unencrypted, Cancel with the focus', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return d.querySelector('button[type=submit]').textContent.trim() === 'Send unencrypted' && !!d.querySelector('.cancel') && {OVERLAYS}.activeElement === d.querySelector('.cancel'); }})()"),
         ('everything in the question is inside its box', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const r = d.getBoundingClientRect(); return [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.bottom <= r.bottom + 0.5; }}); }})()"),
         ('the picker waits under it, Reed still ticked', f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"reed@example.net\"]').getAttribute('aria-pressed') === 'true'"),
@@ -6410,12 +6434,12 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # Privacy and security's Encryption card, "Encrypt files before sending" (libtacky's
-    # file_never_plain, unset is on): one short line under it.
+    # Privacy and security's Encryption card, "Always encrypt files before
+    # sending" (file_never_plain, unset is on): one short line under it.
     ('settings never plain', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.database .file-never-plain').scrollIntoView()",
-        ('on while unset, with its one line', f"{PREFS}.querySelector('.database .file-never-plain').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('Encrypt files before sending') && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('The server keeps none in the clear')"),
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.database .file-never-plain').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('Always encrypt files before sending') && {PREFS}.querySelector('.database .file-never-plain').closest('.row').textContent.includes('Ask before sending a file in the clear')"),
         f"{PREFS}.querySelector('.database .file-never-plain').click()",
         "",
         ('off writes 0', f"{PREFS}.querySelector('.database .file-never-plain').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('file_never_plain') === '0'"),

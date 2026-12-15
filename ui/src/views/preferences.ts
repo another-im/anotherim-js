@@ -1136,7 +1136,7 @@ export class AimPreferences extends LitElement {
                         card({ title: t('Attachments'), mark: onDevice(), cls: 'attachments network' }, [...(AUTOLOAD_BY_KIND ? [...this.#autoloadRows(p), net[1]] : [net[0], net[1]]), net[2], net[3], this.#experimentalRows(p)[2]]),
                         this.#cache(),
                         this.#backup(),
-                        this.#seeAlso([{ label: t('Encrypt files before sending'), section: 'privacy', row: '.file-never-plain', where: t('Privacy and security') }]),
+                        this.#seeAlso([{ label: t('Always encrypt files before sending'), section: 'privacy', row: '.file-never-plain', where: t('Privacy and security') }]),
                     ];
                 },
             },
@@ -2690,15 +2690,16 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * libtacky's file_never_plain, on by default: every file uploaded
-     * is encrypted (XEP-0454), in chats without OMEMO and in groups too, so
-     * the server keeps none in the clear. Honest about what it is: without
-     * OMEMO the key travels in the message itself.
+     * "Always encrypt files before sending" (file_never_plain), on by
+     * default: a file into a chat whose message goes in the clear is asked
+     * first, "Send unencrypted" sending it as a plain https upload
+     * (state/plain-room-files.ts); off, it goes so unasked. A file in an
+     * end-to-end encrypted chat is encrypted inside its message either way.
      */
     #neverPlainRow() {
         return toggleRow({
-            title: t('Encrypt files before sending'),
-            subtitle: t('The server keeps none in the clear'),
+            title: t('Always encrypt files before sending'),
+            subtitle: t('Ask before sending a file in the clear'),
             checked: neverPlainFiles(this.store.settings),
             cls: 'file-never-plain',
             onChange: (on) => this.store.settings.set(FILE_NEVER_PLAIN, on ? '1' : '0'),

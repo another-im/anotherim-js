@@ -5,7 +5,6 @@ import type { Store } from './store.js';
 import {
     ATTACHMENTS_HELD,
     CHATLIST_SORT,
-    CONFIRM_PLAIN_SEND,
     DEFAULTS,
     DIALOG_MODE,
     ENTER_MODE,
@@ -104,7 +103,6 @@ const APP_TYPES: Readonly<Record<string, Omit<RawSpec, 'key' | 'def'>>> = {
     [LOG_LEVEL]: enumOf('verbose', 'debug', 'info', 'warning', 'error'),
     [STORE_PLAIN]: { type: 'bool', readonly: true },
     [ATTACHMENTS_HELD]: { type: 'bool', readonly: true },
-    [CONFIRM_PLAIN_SEND]: { type: 'bool', doc: 'Ask before a file or forward goes out unencrypted; off sends it unasked.' },
 };
 
 /** An app default's type, where APP_TYPES says nothing: a switch, a count, else words. */

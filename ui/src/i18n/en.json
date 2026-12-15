@@ -170,6 +170,7 @@
   "Always download files": "",
   "Always download from": "",
   "Always download from {name}": "",
+  "Always encrypt files before sending": "",
   "Amber": "",
   "An admin can publish packs, or import them from Telegram.": "",
   "An app is a .xdc file.": "",
@@ -204,6 +205,7 @@
   "App…": "",
   "As the state's sign-in stated it. Your contacts see this name.": "",
   "Ask a question": "",
+  "Ask before sending a file in the clear": "",
   "Ask for presence": "",
   "Ask the contact to trust this device in their app.": "",
   "Ask the room's admin to make it members-only and non-anonymous.": "",
@@ -724,7 +726,6 @@
   "Enable logging": "",
   "Enabled": "",
   "Encrypt": "",
-  "Encrypt files before sending": "",
   "Encrypt it again with this device's key?": "",
   "Encrypt received files on disk": "",
   "Encrypt this chat": "",
@@ -2156,10 +2157,6 @@
     "one": "Some chats you picked are not end-to-end encrypted: the file is uploaded again unencrypted there.",
     "other": "Some chats you picked are not end-to-end encrypted: the files are uploaded again unencrypted there."
   },
-  "Some chats you picked are not end-to-end encrypted: the server can read the file's key.": {
-    "one": "Some chats you picked are not end-to-end encrypted: the server can read the file's key.",
-    "other": "Some chats you picked are not end-to-end encrypted: the server can read the files' keys."
-  },
   "Some member lists could not be read: only members seen here are encrypted to.": "",
   "Some servers, including ejabberd, refuse these characters: {chars}": "",
   "Someone": "",
@@ -2450,7 +2447,6 @@
   "The server did not delete the account: {reason}": "",
   "The server does not accept this nickname. Try one without emoji.": "",
   "The server has no SASL2": "",
-  "The server keeps none in the clear": "",
   "The server needs SASL2": "",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" in the account settings.": "",
   "The server needs SASL2. Turn on \"Modern sign-in protocol\" under Advanced settings.": "",
@@ -3190,10 +3186,6 @@
   "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.": {
     "one": "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.",
     "other": "{chat} is not end-to-end encrypted: the files are re-uploaded unencrypted, readable by the server."
-  },
-  "{chat} is not end-to-end encrypted: the server can read the file's key.": {
-    "one": "{chat} is not end-to-end encrypted: the server can read the file's key.",
-    "other": "{chat} is not end-to-end encrypted: the server can read the files' keys."
   },
   "{device} loses its keys and gets no new encrypted messages. If still in use, it adds itself back.": "",
   "{device} wants to send you a file": "",

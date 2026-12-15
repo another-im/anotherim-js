@@ -774,7 +774,7 @@
   "Enable logging": "Activar registro",
   "Enabled": "Activado",
   "Encrypt": "Cifrar",
-  "Encrypt files before sending": "Cifrar los archivos antes de enviarlos",
+  "Always encrypt files before sending": "Cifrar siempre los archivos antes de enviarlos",
   "Encrypt received files on disk": "Cifrar en el disco los archivos recibidos",
   "Encrypt this chat": "Cifrar este chat",
   "Encrypt this chat (Matrix)": "Cifrar este chat (Matrix)",
@@ -2162,11 +2162,6 @@
     "many": "Algunos chats elegidos no están cifrados de extremo a extremo: ahí los archivos se suben de nuevo sin cifrar.",
     "other": "Algunos chats elegidos no están cifrados de extremo a extremo: ahí los archivos se suben de nuevo sin cifrar."
   },
-  "Some chats you picked are not end-to-end encrypted: the server can read the file's key.": {
-    "one": "Algunos chats elegidos no tienen cifrado de extremo a extremo: el servidor puede leer la clave del archivo.",
-    "many": "Algunos chats elegidos no tienen cifrado de extremo a extremo: el servidor puede leer las claves de los archivos.",
-    "other": "Algunos chats elegidos no tienen cifrado de extremo a extremo: el servidor puede leer las claves de los archivos."
-  },
   "Some member lists could not be read: only members seen here are encrypted to.": "No se pudieron leer todas las listas de miembros: solo se cifra para los vistos aquí.",
   "Some servers, including ejabberd, refuse these characters: {chars}": "Algunos servidores, como ejabberd, rechazan estos caracteres: {chars}",
   "Someone": "Alguien",
@@ -2268,7 +2263,7 @@
   "The other device didn't answer": "El otro dispositivo no respondió",
   "The other side may see your IP": "La otra parte puede ver tu IP",
   "The other side sees you typing": "La otra parte ve que escribes",
-  "The server keeps none in the clear": "El servidor no guarda ninguno en claro",
+  "Ask before sending a file in the clear": "Preguntar antes de enviar un archivo sin cifrar",
   "Their local time over the message box": "Su hora local sobre el cuadro de mensaje",
   "Theme, wallpaper, scale, chats": "Tema, fondo, escala, chats",
   "Theme, wallpaper, scale, language, chats": "Tema, fondo, escala, idioma, chats",
@@ -3181,11 +3176,6 @@
     "one": "{chat} no está cifrado de extremo a extremo: el archivo se sube de nuevo sin cifrar y el servidor puede leerlo.",
     "many": "{chat} no está cifrado de extremo a extremo: los archivos se suben de nuevo sin cifrar y el servidor puede leerlos.",
     "other": "{chat} no está cifrado de extremo a extremo: los archivos se suben de nuevo sin cifrar y el servidor puede leerlos."
-  },
-  "{chat} is not end-to-end encrypted: the server can read the file's key.": {
-    "one": "{chat} no está cifrado de extremo a extremo: el servidor puede leer la clave del archivo.",
-    "many": "{chat} no está cifrado de extremo a extremo: el servidor puede leer las claves de los archivos.",
-    "other": "{chat} no está cifrado de extremo a extremo: el servidor puede leer las claves de los archivos."
   },
   "{device} loses its keys and gets no new encrypted messages. If still in use, it adds itself back.": "{device} pierde sus claves y no recibe más mensajes cifrados. Si sigue en uso, vuelve solo.",
   "{device} · {trust}": "{device} · {trust}",
