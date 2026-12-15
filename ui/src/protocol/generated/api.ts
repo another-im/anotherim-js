@@ -11330,7 +11330,7 @@ export type MeetingsRetractedEvent = {
     jid: Jid;
 };
 
-/** Since 1.4.0 (https://ns.another.im/keyboard/1, docs/protocol/keyboard-1.md). The sender of a message answered a press of ours (`message select_action`) with words to show for it (a bot's toast or alert over a gateway): a message from where the press went (the contact, or the room's occupant it went to under the same nick) with <answer action/> naming the pressed action, within 5 minutes of the press. It is not stored: no row, no unread. Told once a press; an answer naming no press of ours still pending is an ordinary message. */
+/** Since 1.4.0 (https://ns.another.im/keyboard/1, docs/protocol/keyboard-1.md). The sender of a message answered a press of ours (`message select_action`) with words to show for it (a bot's toast or alert over a gateway): a message from where the press went (the contact, or the room's occupant it went to under the same nick, still the same occupant by its occupant id or presence) with <answer action/> naming the pressed action, within 5 minutes of the press. It is not stored: no row, no unread. Told once a press, and the same answer delivered again is dropped; an answer naming no press of ours still pending is an ordinary message. */
 export type MessageActionAnsweredEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -11338,6 +11338,8 @@ export type MessageActionAnsweredEvent = {
     alert: boolean;
     /** The chat of the message with the button (a room's chat for a room's). */
     chat: Jid;
+    /** Who answered: the contact's JID, or the occupant's room/nick; a host names it beside the words, so they never pass for its own. */
+    from: string;
     /** The action's id (QuickAction.id). */
     id: string;
     /** The message's id (Message.id). */
@@ -14853,7 +14855,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, by correcting the one with the buttons, or (since 1.4.0, keyboard/1's <answer/>) with words told as message <ActionAnswered>. Since 1.4.0 a room's message is pressed too: the press goes to its sender, room/nick under the nick the row came with, as a XEP-0045 private message (type chat, with the muc#user <x/>), never to the room; a room's refusal (nobody under that nick now) is message <ActionRefused>. Before 1.4.0 a room's chat was refused. Errors, sending nothing, for a message not stored, a room's message naming no occupant, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
+    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, by correcting the one with the buttons, or (since 1.4.0, keyboard/1's <answer/>) with words told as message <ActionAnswered>. Since 1.4.0 a room's message is pressed too: the press goes to its sender, room/nick under the nick the row came with, as a XEP-0045 private message (type chat, with the muc#user <x/>), never to the room; the press is refused (an error, nothing sent) when nobody holds that nick now, or its holder is not the row's sender: another occupant id than the row's (XEP-0421), or, in a room that gave the row none, an occupant who came in after the row; a room's refusal is message <ActionRefused>. Before 1.4.0 a room's chat was refused. Errors, sending nothing, for a message not stored, a room's message naming no occupant, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
     select_action<T = string>(args: MessageSelectActionArgs): Promise<T> {
         return this.#backend.request<T>('message', 'select_action', args);
     }
