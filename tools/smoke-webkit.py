@@ -15179,6 +15179,28 @@ SCREENS += workspace_screens('night', '') + workspace_screens('day', ' day')
 # SPEC-2 of 2026-12-14): the four states with two accounts on a desk
 # (the mock's windows stand-in, `?windows`), then a phone, which has no
 # rail and, with workspaces on, All chats above the accounts in the drawer.
+# Settings, Interface: on a desk Tabbed interface right after Use system
+# fonts and before Use workspaces; on a phone (no windows) no Tabbed
+# interface. Every switch there has its one short line (the owner,
+# 2026-12-15).
+IFACE_SWITCHES = f"[...{PREFS}.querySelectorAll('.card.appearance .switch')]"
+IFACE_KEYS = f"{IFACE_SWITCHES}.map((x) => x.classList[1])"
+IFACE_ALL_SUBTITLED = f"{IFACE_SWITCHES}.length > 3 && {IFACE_SWITCHES}.every((x) => !!x.closest('.row').querySelector('.text .sub')?.textContent.trim())"
+SCREENS += [
+    ('settings interface rows desk', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        "",
+        ('Tabbed interface between Use system fonts and Use workspaces, "Accounts and workspaces as tabs" under it', f"(() => {{ const k = {IFACE_KEYS}; const i = k.indexOf('tabs-on'); return i > 0 && k[i - 1] === 'system-font' && k[i + 1] === 'workspaces-on' && {PREFS}.querySelector('.switch.tabs-on').closest('.row').querySelector('.sub').textContent.trim() === 'Accounts and workspaces as tabs'; }})()"),
+        ('every switch in Interface has its subtitle', IFACE_ALL_SUBTITLED),
+    ], '&windows', None, 'day'),
+    ('settings interface rows phone', 380, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        "",
+        ('no Tabbed interface on a phone; Use workspaces right after Use system fonts', f"(() => {{ const k = {IFACE_KEYS}; return !k.includes('tabs-on') && k[k.indexOf('system-font') + 1] === 'workspaces-on'; }})()"),
+        ('every switch in Interface has its subtitle', IFACE_ALL_SUBTITLED),
+    ], '', None, 'day'),
+]
+
 TABS_ON = "anotherim.store.settings.set('ui_tabs', '1')"
 TAB_NAMES = f"[...{WS_TILES}].map((b) => b.querySelector('.label').textContent).join('|')"
 ALL_ANNS = "anotherim.store.feature('workspaces').current === null && anotherim.store.state.activeAccount === 'ann@another.im'"

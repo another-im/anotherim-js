@@ -1957,6 +1957,7 @@ export class AimPreferences extends LitElement {
                 canOpenWindows()
                     ? toggleRow({
                           title: t('Tabbed interface'),
+                          subtitle: t('Accounts and workspaces as tabs'),
                           checked: workspaces(this.store).tabbed,
                           cls: 'tabs-on',
                           onChange: (on) => this.store.settings.set(TABS, on ? '1' : '0'),
@@ -1964,6 +1965,7 @@ export class AimPreferences extends LitElement {
                     : nothing,
                 toggleRow({
                     title: t('Use workspaces'),
+                    subtitle: t('Sort chats into separate views'),
                     // Found by what the rail and its windows were called too, in English and the reader's language (#210).
                     keywords: `workspace workspaces window windows dock docked ${t('workspace window dock')}`,
                     checked: workspaces(this.store).enabled,
