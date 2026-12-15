@@ -838,6 +838,22 @@ DRAFTS = "anotherim.store.feature('drafts')"
 REQUEST_BAR = f"{CHAT}.querySelector('aim-request-bar').shadowRoot"
 HITS = f"{LIST}.querySelector('aim-message-hits').shadowRoot"
 COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+
+
+def tray_pic(name, fill):
+    """One picture into Pavel's tray, a 1600x1000 PNG of `fill` named `name`."""
+    return ("(async () => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); "
+            f"g.fillStyle = '{fill}'; g.fillRect(0, 0, 1600, 1000); const png = await new Promise((r) => c.toBlob(r, 'image/png')); "
+            f"anotherim.store.feature('drafts').attach('ann@another.im', 'pavel@another.im', [new File([png], '{name}', {{ type: 'image/png' }})]); }})()")
+
+
+def tray_tap(at):
+    """A tap on the middle of tray tile `at`: whatever is drawn there takes it."""
+    return (f"(() => {{ const root = {COMPOSER}; const t = root.querySelectorAll('.tray .tile')[{at}]; const r = t.getBoundingClientRect(); "
+            "const x = r.left + r.width / 2, y = r.top + r.height / 2; const e = root.elementFromPoint(x, y); "
+            "const at = { pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, bubbles: true, composed: true, clientX: x, clientY: y }; "
+            "e.dispatchEvent(new PointerEvent('pointerdown', at)); e.dispatchEvent(new PointerEvent('pointerup', at)); e.dispatchEvent(new MouseEvent('click', at)); })()")
+
 # The OMEMO padlock, in the chat header before the call button.
 LOCK = f"{CHAT}.querySelector('header .tool.lock')"
 # A tap on it, and a right click at its corner (what a long press does).
@@ -3016,6 +3032,24 @@ SCREENS = [
         TRAY_FILES,
         ('a failed tile offers to upload it again, saying why', f"(() => {{ const b = [...{COMPOSER}.querySelectorAll('.tray .tile button.up')]; return b.length === 2 && b[0].title.startsWith('Upload trip.png again: file exceeds server limit') && !!b[0].querySelector('svg'); }})()"),
     ], '&uploads&stagefail', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'))],
+    # A picture in the tray opens in the media viewer before Send (the owner,
+    # 0.10.0-rc4: "I can't tap the picture I uploaded myself while writing a
+    # message"), the tap going through the upload ring: one picture alone,
+    # then two as an album on the one tapped.
+    *[(f'tray picture opens{suffix}', w, 720, [
+        OPEN_PAVEL,
+        tray_pic('one.png', '#3a7bd5'),
+        ('the picture is a button on its tile, under its upload ring', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.length === 1 && !!t[0].querySelector('button.view img') && !!t[0].querySelector('span.up[role=progressbar]'); }})()"),
+        tray_tap(0),
+        ('a tap on its middle opens the viewer on it, alone, drawn', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items.length === 1 && s.props.index === 0 && !!i && i.naturalWidth === 1600; }})()"),
+        ('nothing to save or forward: it is not sent yet', f"!{sheet('aim-media-viewer')}.querySelector('.tool.save, .tool.forward')"),
+        "anotherim.store.ui.closeKind('media-viewer')",
+        tray_pic('two.png', '#2a9d8f'),
+        ('two tiles in the tray', f"{COMPOSER}.querySelectorAll('.tray .tile button.view').length === 2"),
+        tray_tap(1),
+        ('a tap on the second opens both as an album, on the second', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items.map((x) => x.name).join() === 'one.png,two.png' && s.props.index === 1 && !!i && i.naturalWidth === 1600 && i.alt === 'two.png'; }})()"),
+        ('nothing was sent', "!anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => a.name === 'one.png' || a.name === 'two.png'))"),
+    ], '&uploads&stagehold', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",
@@ -6107,6 +6141,7 @@ SCREENS = [
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
+        ('each glyph bare in the accent, no grey square behind it, the words beside it', f"(() => {{ const c = [...{PREFS}.querySelectorAll('.category')]; return c.length === 7 && c.every((r) => {{ const g = r.querySelector('.glyph'); const cs = getComputedStyle(g); const probe = document.createElement('i'); probe.style.color = 'var(--accent)'; r.append(probe); const want = getComputedStyle(probe).color; probe.remove(); const gb = g.getBoundingClientRect(); const tb = r.querySelector('.title').getBoundingClientRect(); return (cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === 'transparent') && cs.color === want && gb.width <= 24.5 && tb.left > gb.right && tb.left - gb.right <= 20; }}); }})()"),
         ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
         ('the version lines under the list, two lines inside the window, one line each; Licenses last of the categories, no line above it', f"(() => {{ const f = {PREFS}.querySelector('.categories + .version-foot'); const l = f ? [...f.querySelectorAll(':scope > .line')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()) : []; return !!f && l.length === 2 && /^anotherim-js /.test(l[0]) && /^on libtacky /.test(l[1]) && f.getBoundingClientRect().right <= innerWidth + 0.5 && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'licenses' && {PREFS}.querySelector('.category[data-section=\"licenses\"]').previousElementSibling.dataset.section === 'expert' && !{PREFS}.querySelector('.categories hr'); }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",

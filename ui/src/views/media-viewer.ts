@@ -8,6 +8,7 @@ import { attachmentMediaKind, isAnimation, messageAttachments, sameChat } from '
 import { inlineThumb } from '../protocol/thumbs.js';
 import { androidShell } from '../state/android-shell.js';
 import { safeBlobType } from '../state/attachments.js';
+import type { QueuedFile } from '../state/drafts.js';
 import { soundingOf, voicePlayback } from '../state/voice-playback.js';
 import { forwardProps } from '../state/forward.js';
 import { isMtproto } from '../state/mtproto.js';
@@ -148,6 +149,28 @@ export function pagingOrder<T extends ViewerItem>(items: readonly T[], at: numbe
         items: [...items.slice(0, start), ...items.slice(at, end + 1), ...items.slice(start, at), ...items.slice(end + 1)],
         index: start,
     };
+}
+
+/**
+ * A picture the page holds itself, a tray tile's (`QueuedFile.preview`: an
+ * object URL, or a shared file's data: picture): shown as it is, never
+ * fetched, nothing to save -- the file is the reader's own and not sent yet.
+ */
+export function pageLocal(item: Pick<ViewerItem, 'url'>): boolean {
+    return item.url.startsWith('blob:') || item.url.startsWith('data:');
+}
+
+/**
+ * A tap on a picture in a composer's tray, before Send: the viewer on it,
+ * the tray's pictures an album in the tray's order. Files with no picture
+ * (a document, a video) are not in it.
+ */
+export function viewTray(store: Store, tray: readonly QueuedFile[], id: string): void {
+    const items: ViewerItem[] = tray
+        .filter((f) => !!f.preview)
+        .map((f) => ({ key: `tray:${f.id}`, url: f.preview, mime: f.mime, name: f.name, kind: 'image', author: '', ts: 0, poster: '', duration: 0, size: f.size }));
+    const at = items.findIndex((i) => i.key === `tray:${id}`);
+    if (at >= 0) openMediaViewer(store, items, at);
 }
 
 /** Open the viewer on `items[index]`, in place of one already open; `from`: where that video goes on from. */
@@ -890,6 +913,10 @@ export class AimMediaViewer extends LitElement {
             this.failed = { ...this.failed, [item.key]: 'show' };
             return;
         }
+        if (pageLocal(item)) {
+            this.srcs = { ...this.srcs, [item.key]: item.url };
+            return;
+        }
         if (this.#waiting(item)) {
             this.#preview(item);
             return;
@@ -1257,7 +1284,8 @@ export class AimMediaViewer extends LitElement {
      * Android shell without that bridge, whose `file_save` writes into the
      * app's private storage, where the reader would never find it.
      */
-    get #canSave(): boolean {
+    #canSave(item: ViewerItem): boolean {
+        if (pageLocal(item)) return false;
         return !androidShell() || this.store.canShareFiles;
     }
 
@@ -1319,7 +1347,7 @@ export class AimMediaViewer extends LitElement {
             y: e.clientY,
             items: [
                 { label: t('Copy image'), icon: 'contentCopy', run: () => void this.#copy(item) },
-                this.#canSave ? { label: t('Save'), icon: 'save', run: () => void this.#save(item) } : null,
+                this.#canSave(item) ? { label: t('Save'), icon: 'save', run: () => void this.#save(item) } : null,
             ],
         });
     }
@@ -1429,7 +1457,7 @@ export class AimMediaViewer extends LitElement {
                                   ${icon('contentCopy', 18)}<span class="sr-only">${t('Copy image')}</span>
                               </button>`
                             : nothing}
-                        ${item && this.#canSave
+                        ${item && this.#canSave(item)
                             ? html`<button class="tool save" title=${t('Save')} @click=${() => void this.#save(item)}>
                                   ${icon('save', 18)}<span class="sr-only">${t('Save')}</span>
                               </button>`
@@ -1447,7 +1475,7 @@ export class AimMediaViewer extends LitElement {
                 ${icon('attachFile', 40)}
                 <span>${t('This file cannot be shown here.')}</span>
                 ${this.why[item.key] ? html`<span class="why">${this.why[item.key]}</span>` : nothing}
-                ${this.#canSave ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
+                ${this.#canSave(item) ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
                 ${this.#canForward(item) ? html`<button class="btn forward" @click=${() => this.#forward(item)}>${t('Forward…')}</button>` : nothing}
             </div>`;
         }

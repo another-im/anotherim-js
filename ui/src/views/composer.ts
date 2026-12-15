@@ -818,7 +818,7 @@ export class AimComposer extends LitElement {
                 background: var(--menu-hover);
             }
 
-            /* Not an album: tacky attaches one file to a message, so three here are three rows. */
+            /* The files waiting for Send, a tile each. */
             .tray {
                 display: flex;
                 gap: 8px;
@@ -843,6 +843,16 @@ export class AimComposer extends LitElement {
                 gap: 2px;
                 padding: 4px;
                 color: var(--text-dim);
+            }
+
+            /* A picture's tile opens it in the viewer, the tray's pictures an album. */
+            .tile .view {
+                position: absolute;
+                inset: 0;
+                padding: 0;
+                border: 0;
+                background: none;
+                cursor: zoom-in;
             }
 
             .tile img {
@@ -884,6 +894,11 @@ export class AimComposer extends LitElement {
                 border: 0;
                 background: rgb(0 0 0 / 35%);
                 color: #fff;
+            }
+
+            /* The ring only shows: a tap through it opens the picture. */
+            .tile span.up {
+                pointer-events: none;
             }
 
             .tile button.up {
@@ -2015,7 +2030,16 @@ export class AimComposer extends LitElement {
             ${this.tray.map(
                 (f) => html`<div class="tile" title=${f.name}>
                     ${f.preview
-                        ? html`<img src=${f.preview} alt=${f.name} />`
+                        ? html`<button
+                              class="view"
+                              type="button"
+                              title=${t('Open picture')}
+                              @pointerdown=${this.#keepCaret}
+                              @mousedown=${this.#keepCaret}
+                              @click=${() => this.#fire('view-tray', { id: f.id })}
+                          >
+                              <img src=${f.preview} alt=${f.name} />
+                          </button>`
                         : html`${icon('attachFile', 20)}<span class="name">${f.name}</span>`}
                     ${this.#tileUpload(f)}
                     <button

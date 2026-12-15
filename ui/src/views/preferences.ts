@@ -354,9 +354,9 @@ export class AimPreferences extends LitElement {
                 background: var(--field);
             }
 
-            /* The category list: a row per page, its glyph in a small
-               square ahead of the words, the chevron after -- the one shape
-               Telegram's settings list has, in this page's own rows. */
+            /* The category list: a row per page, its glyph ahead of the
+               words -- a bare accent outline, no square behind it -- and the
+               chevron after. */
             .row.category,
             .row.add-account {
                 gap: var(--row-gap);
@@ -367,10 +367,8 @@ export class AimPreferences extends LitElement {
                 flex: 0 0 auto;
                 display: grid;
                 place-items: center;
-                width: 32px;
-                height: 32px;
-                border-radius: var(--radius-control);
-                background: var(--field);
+                width: 24px;
+                height: 24px;
                 color: var(--accent);
             }
 
