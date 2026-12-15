@@ -17,6 +17,7 @@ import { quickOf } from './quick-replies.js';
 import { mockAnonymous } from './guests.js';
 import { MOCK_CEB_MESSAGES, checkMockCebPassword, readMockCebHeader } from './conversations.js';
 import { wireBool } from '../coerce.js';
+import { toBase64 } from '../bytes.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
 
 /**
@@ -1455,6 +1456,19 @@ export class MockTransport implements Transport {
             case 'file.uncache':
                 this.#thumbs.delete(`${acc}\n${String(args.url ?? '')}`);
                 return null;
+            // Our own file, read or written out where it was sent from
+            // (`file read -path`, `file export -path`): the outbox here.
+            // Any other is the feature handlers' (a secret chat's file).
+            case 'file.read': {
+                const own = this.#xfer.get(String(args.path ?? ''));
+                return own ? toBase64(own) : UNIMPLEMENTED;
+            }
+            case 'file.export': {
+                const own = this.#xfer.get(String(args.path ?? ''));
+                if (!own) return UNIMPLEMENTED;
+                this.#xfer.set(String(args.to ?? ''), own.slice());
+                return '';
+            }
             case 'file.describe': {
                 // Only what a path asks: whether the file is still there.
                 const path = String(args.path ?? '');

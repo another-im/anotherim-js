@@ -21,7 +21,7 @@ import { TackyApi, threadArgs, type AlbumShare, type SendOptions, type ThreadSen
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { language, t } from '../i18n/index.js';
-import { Attachments, tickSchedule } from './attachments.js';
+import { Attachments, localUrl, tickSchedule } from './attachments.js';
 import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
 import { androidFiles, byPath, openBytes, saveToDownloads, shareBytes } from './android-files.js';
@@ -1950,6 +1950,19 @@ export class Store {
         });
     }
 
+    /**
+     * A file of ours with no url, lent at `local` (`localUrl`): a tray
+     * tile's, for the viewer, Open and Save… to read as any attachment.
+     */
+    lendFile(local: string, plain: Blob, card = false): void {
+        this.#attachments.lend(local, { plain }, card);
+    }
+
+    /** A lent file given back (`lendFile`): sent, or taken out of its tray. */
+    unlendFile(local: string): void {
+        this.#attachments.unlend(local);
+    }
+
     /** The full-size image behind an attachment, for opening or saving. */
     openAttachment(url: string, mime = ''): Promise<string> {
         return this.#attachments.full(url, mime);
@@ -2316,6 +2329,8 @@ export class Store {
     #pendingRow(chat: string, file: File, caption = '', thread = this.#sends.get(file)?.thread ?? ''): string {
         const id = `up-${++this.#uploadSeq}`;
         this.#uploadFiles.set(id, file);
+        // Tapped while it goes up, it opens as it will once sent (`localUrl`).
+        if (!heldOf(file)) this.#attachments.lend(localUrl('up', id), { plain: file }, !/^(image|audio|video)\//i.test(file.type));
         const pending: PendingUpload = {
             id,
             chat,
@@ -2495,6 +2510,7 @@ export class Store {
         const going = this.#state.uploads.find((u) => u.id === id);
         if (!going) return;
         this.#uploadFiles.delete(id);
+        this.#attachments.unlend(localUrl('up', id));
         this.#previews.delete(id);
         if (going.preview && !this.#lent.has(id)) URL.revokeObjectURL(going.preview);
         this.#lent.delete(id);
@@ -2517,6 +2533,12 @@ export class Store {
      */
     #fetchInline(m: Message): void {
         for (const a of messageAttachments(m)) {
+            // Our own file sent by path, before its url lands: lent under
+            // its path's address, so a tap reads it there as it will once sent.
+            if (!a.url && m.is_outgoing && a.path && !(a.p2p === true || a.p2p === 1)) {
+                this.#attachments.lend(localUrl('path', a.path), { path: a.path }, drawnAsCard(a, m));
+                continue;
+            }
             // Pictures and video notes, under the policy.
             if (!a.url) continue;
             // Our own file sent by path, whatever it is: the viewer, Open
@@ -2524,8 +2546,10 @@ export class Store {
             if (m.is_outgoing && a.path) this.#attachments.notePath(a.url, a.path);
             // A file drawn as a card: shown as here when a Download in an
             // earlier visit or run left its bytes in the cache.
-            if (a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a) && !isVideo(a) && !isAudio(a) && !m.sticker) {
-                if (!(m.is_outgoing && a.path)) this.#attachments.held(a.url, a.size);
+            if (drawnAsCard(a, m)) {
+                // Ours by its path is here: Open or Save… reads it there.
+                if (m.is_outgoing && a.path) this.#attachments.here(a.url, a.size, a.path);
+                else this.#attachments.held(a.url, a.size);
                 continue;
             }
             if (a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) continue;
@@ -3316,4 +3340,9 @@ function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfe
 /** What `shareExtras` makes of a file's bytes, as the shell made it for one it holds (held-file.ts). */
 function heldExtras(h: HeldFile): { thumb: WireThumb | null; durationMs: number } {
     return { thumb: h.thumb ?? null, durationMs: h.durationMs };
+}
+
+/** A file a row draws as a card: not a picture, a clip, a sound, a circle or a sticker. */
+function drawnAsCard(a: Attachment, m: Message): boolean {
+    return a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a) && !isVideo(a) && !isAudio(a) && !m.sticker;
 }

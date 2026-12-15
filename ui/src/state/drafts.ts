@@ -11,6 +11,7 @@ import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
 import { heldOf } from './held-file.js';
+import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
 import { accChatKey } from './per-account.js';
 
@@ -465,9 +466,19 @@ export function queueFiles(files: Iterable<File>, nextId: () => string): QueuedF
     return add;
 }
 
+/**
+ * Whether a tray tile opens on a tap (views/file-tap.ts `tapTray`): any file
+ * with its bytes in the page; a share the Android shell holds has none
+ * here, and only its picture (the shell's own) can be shown.
+ */
+export function trayTappable(f: QueuedFile): boolean {
+    return !heldOf(f.file) || f.preview.startsWith('data:');
+}
+
 /** A tile taken out of a tray: its picture let go, its early upload stopped and never sent. */
 export function dropQueued(store: Store, q: QueuedFile): void {
     if (q.preview.startsWith('blob:')) URL.revokeObjectURL(q.preview);
+    store.unlendFile(localUrl('tray', q.id));
     store.unstageFile(q.id);
 }
 
@@ -496,7 +507,10 @@ export function sendQueued(
     } else if (files.length) {
         store.sendFile(files, plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts });
     }
-    for (const f of tray) if (f.preview.startsWith('blob:')) URL.revokeObjectURL(f.preview);
+    for (const f of tray) {
+        if (f.preview.startsWith('blob:')) URL.revokeObjectURL(f.preview);
+        store.unlendFile(localUrl('tray', f.id));
+    }
     // Send took what went up (`Store.sendFile`, `sendAlbum`).
     for (const f of tray) store.unstageFile(f.id);
 }

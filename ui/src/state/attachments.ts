@@ -204,6 +204,30 @@ function fetchable(url: string): boolean {
 }
 
 /**
+ * The address of a file of ours with no url (yet): a tray tile's
+ * (`local:tray:<id>`), a pending upload's (`local:up:<id>`), a file sent by
+ * path before its url lands (`local:path:<path>`). Only what the page lent
+ * (`Attachments.lend`) reads anything: a message quoting such an address
+ * itself is never followed.
+ */
+export function localUrl(kind: 'tray' | 'up' | 'path', id: string): string {
+    return `local:${kind}:${kind === 'path' ? encodeURIComponent(id) : id}`;
+}
+
+export function isLocalUrl(url: string): boolean {
+    return url.startsWith('local:');
+}
+
+/**
+ * Where a file of ours is read before its url lands: sent by path (not a
+ * direct one), its path's address (`localUrl`); '' for any other.
+ */
+export function ownLocalUrl(m: { is_outgoing?: boolean } | null | undefined, a: { url: string; path?: string; p2p?: boolean | number }): string {
+    if (a.url || !m?.is_outgoing || !a.path || a.p2p === true || a.p2p === 1) return '';
+    return localUrl('path', a.path);
+}
+
+/**
  * A file that came straight from the contact's device (JINGLE-FT.md §1):
  * `p2p:<sha-256>/<name>`. Nothing to GET -- the bytes are in the backend's
  * store, read through `file read`, and already decrypted there when they
@@ -399,6 +423,14 @@ export class Attachments {
      * about where bytes are, so it outlives `release`.
      */
     #paths = new Map<string, string>();
+    /**
+     * Files of ours not sent yet or still going up, lent by the page under a
+     * `local:` address (`localUrl`): a tray tile's, a pending upload's. The
+     * viewer, Open, Save… and the row's players read them as they read any
+     * attachment. Not memory a chat switch frees: the tray outlives one.
+     * Given back with `unlend`.
+     */
+    #lent = new Map<string, Blob>();
     /*
      * The thumbnails drawn for images live in `#cache` (memory, across
      * chats) and each is kept in the account's store too (`file
@@ -589,6 +621,60 @@ export class Attachments {
     }
 
     /**
+     * A file of ours with no url yet, at `local`'s address (`localUrl`): its
+     * bytes, or where the backend has it (`path`). Read like any attachment
+     * from then on; a card's (`card`) is here at once, as a fetched one is.
+     */
+    lend(local: string, src: { plain?: Blob; path?: string }, card = false): void {
+        if (!isLocalUrl(local)) return;
+        if (src.plain) this.#lent.set(local, src.plain);
+        if (src.path) this.#paths.set(local, src.path);
+        if (card) this.here(local, src.plain?.size ?? 0, src.plain ? '' : (src.path ?? ''));
+    }
+
+    /** A lent file given back (sent, removed from the tray): its address reads nothing any more. */
+    unlend(local: string): void {
+        if (!this.#lent.delete(local) && !this.#paths.delete(local)) return;
+        const t = this.#state.get(local);
+        if (t) {
+            this.#letSrcGo(t.src);
+            this.#letPosterGo(t.poster ?? '');
+            this.#state.delete(local);
+        }
+    }
+
+    /** Whether `url` is a lent file of ours (`lend`): read, never fetched. */
+    #isLent(url: string): boolean {
+        return isLocalUrl(url) && (this.#lent.has(url) || this.#paths.has(url));
+    }
+
+    /**
+     * A card's file of ours, on this device (lent, or at `path` while the
+     * backend says it is still there): `done`, as a fetched one is, so the
+     * card offers Open or Save… and not a Download of our own file. One
+     * whose copy is gone stays as it was: fetched from its url like any.
+     */
+    here(url: string, size = 0, path = ''): void {
+        if (!url || this.#state.has(url)) return;
+        const done = () => {
+            if (this.#state.has(url)) return;
+            this.#set(url, { state: 'done', loaded: size, total: size, src: '', width: 0, height: 0, error: '' });
+        };
+        if (!path) {
+            done();
+            return;
+        }
+        const acc = this.#account();
+        if (!acc) return;
+        void this.#api
+            .fileOnDisk(acc, path)
+            .catch(() => false)
+            .then((yes) => {
+                if (yes) done();
+            });
+    }
+
+    /**
      * The size the message gave for a file (SIMS `<size>`, the row's
      * `size`), when it gave one: only to say, when an encrypted share does
      * not decrypt, whether what arrived was the length it should have been
@@ -666,7 +752,7 @@ export class Attachments {
         // the url to `p2p:` once the contact's device has it, and the sender
         // reads the file where it was sent from.
         if (opts.path) this.#paths.set(url, opts.path);
-        if (!direct && !secret && !fetchable(url)) {
+        if (!direct && !secret && !fetchable(url) && !this.#isLent(url)) {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
         }
@@ -867,7 +953,7 @@ export class Attachments {
      * there was one. Asked once per url per chat visit (`#notKept`).
      */
     async #askKept(url: string): Promise<boolean> {
-        if (this.#notKept.has(url) || !this.#account()) return false;
+        if (this.#notKept.has(url) || !this.#account() || isLocalUrl(url)) return false;
         let got: Awaited<ReturnType<TackyApi['fileThumbnail']>> = null;
         try {
             // A store that does not answer in time is a store without one:
@@ -910,7 +996,8 @@ export class Attachments {
 
     /** A thumbnail just drawn from the original: kept in the account's store (the cache has it already). */
     #keepThumb(url: string, thumb: Thumb): void {
-        if (thumb.original || !(thumb.blob instanceof Blob)) return;
+        // A lent file's address is the page's alone: nothing to keep under it.
+        if (thumb.original || !(thumb.blob instanceof Blob) || isLocalUrl(url)) return;
         this.#notKept.delete(url);
         const acc = this.#account();
         if (!acc) return;
@@ -1526,7 +1613,7 @@ export class Attachments {
         const files = this.#files;
         if (!files) return null;
         const acc = this.#account();
-        const local = this.#local.get(url);
+        const local = this.#local.get(url) ?? this.#lent.get(url);
         if (local) return writeFile(files, 'xfer', name, local);
         const own = this.#paths.get(url);
         if (own) {
@@ -2013,6 +2100,8 @@ export class Attachments {
      * file is no longer there, and the caller fetches as for anyone's.
      */
     async #ownBytes(url: string): Promise<Uint8Array | null> {
+        const lent = this.#lent.get(url);
+        if (lent) return new Uint8Array(await lent.arrayBuffer());
         const path = this.#paths.get(url);
         if (!path) return null;
         try {
