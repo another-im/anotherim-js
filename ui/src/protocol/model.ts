@@ -10,7 +10,7 @@
 import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
-import type { BackupFormat, ConnState, KeyboardButton, KeyboardRow, LinkMetadata, MatrixChatEntry, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
+import type { BackupFormat, ConnState, LinkMetadata, MatrixChatEntry, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -290,16 +290,10 @@ export interface Message {
      * newest received message only.
      */
     responses?: QuickResponse[];
-    /**
-     * keyboard/1 (libtacky 1.4.0): how the sender lays its buttons out,
-     * rows of buttons naming `actions` by id or link buttons (http/https)
-     * in their place (state/quick-responses.ts `keyboardRows`).
-     */
-    keyboard?: KeyboardRow[];
 }
 
 /** A hidden link (`link`, with `href`) or a spoiler over a body, code points from `begin` to `end` (exclusive). */
-export type { Span, Poll, LinkMetadata, QuickAction, QuickResponse, KeyboardRow, KeyboardButton };
+export type { Span, Poll, LinkMetadata, QuickAction, QuickResponse };
 
 /**
  * One XEP-0201 thread of a chat, as `message threads` lists them: newest

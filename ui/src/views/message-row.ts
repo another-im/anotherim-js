@@ -29,7 +29,7 @@ import { isWebxdc } from '../protocol/webxdc.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
-import { chosenAction, keyboardRows, marksApp, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
+import { chosenAction, marksApp, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
@@ -1192,31 +1192,6 @@ export class AimMessageRow extends LitElement {
 
             .quick-action:hover {
                 background: color-mix(in srgb, currentColor 16%, transparent);
-            }
-
-            /* A keyboard laid out in rows (keyboard/1): each row one line,
-               its buttons sharing it evenly, as Telegram draws one. */
-            .quick-actions.rows {
-                flex-direction: column;
-                flex-wrap: nowrap;
-            }
-            .quick-row {
-                display: flex;
-                gap: 4px;
-            }
-            .quick-row > .quick-action {
-                flex: 1 1 0;
-            }
-            /* A link button: an anchor drawn as a button, a small arrow after its label. */
-            a.quick-action {
-                display: inline-block;
-                box-sizing: border-box;
-                text-align: center;
-                text-decoration: none;
-            }
-            .quick-link-mark {
-                margin-inline-start: 4px;
-                opacity: 0.7;
             }
 
             /* Our own offer: shown as sent, not pressed by us. */
@@ -4303,8 +4278,7 @@ export class AimMessageRow extends LitElement {
         if (m.is_outgoing) return this.#ownOffer(m);
         const actions = rowActions(m, this.showNick);
         const responses = rowResponses(m, this.showNick);
-        const rows = keyboardRows(m, actions);
-        if (!actions.length && !responses.length && !rows?.length) return nothing;
+        if (!actions.length && !responses.length) return nothing;
         const chosen = actions.length ? chosenAction(m, actions, this.chosen) : null;
         const live = this.liveResponses;
         const actionButton = (a: QuickAction) => {
@@ -4322,25 +4296,6 @@ export class AimMessageRow extends LitElement {
                 ${busy ? html`<span class="quick-spin" aria-hidden="true"></span>` : nothing}${app ? html`<span class="app-mark" aria-hidden="true">${icon('apps', 14)}</span>` : nothing}${a.label}
             </button>`;
         };
-        // A link button: an anchor, so the link guard (state/links.ts) asks
-        // before it leaves the app, the address in the question, as a link
-        // in the words does; it sends nothing.
-        const linkButton = (url: string, label: string) =>
-            html`<a class="quick-action quick-link" href=${url} title=${url} target="_blank" rel="noopener noreferrer" data-ask=""
-                >${label}<span class="quick-link-mark" aria-hidden="true">↗</span></a
-            >`;
-        if (rows) {
-            // An encrypted row's choice: its chip in place of the action
-            // buttons, the link buttons kept in their rows.
-            const shown = chosen ? rows.map((r) => r.filter((b) => b.kind === 'link')).filter((r) => r.length) : rows;
-            return html`<div class="quick-actions rows">
-                ${chosen ? html`<span class="quick-chosen" title=${chosen.label}>✓ ${chosen.label || chosen.id}</span>` : nothing}
-                ${shown.map(
-                    (r) => html`<div class="quick-row">${r.map((b) => (b.kind === 'action' ? actionButton(b.action) : linkButton(b.url, b.label)))}</div>`,
-                )}
-                ${responses.length ? html`<div class="quick-row">${this.#responseButtons(m, responses, live)}</div>` : nothing}
-            </div>`;
-        }
         return html`<div class="quick-actions">
             ${chosen
                 ? html`<span class="quick-chosen" title=${chosen.label}>✓ ${chosen.label || chosen.id}</span>`

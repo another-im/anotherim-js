@@ -25,12 +25,11 @@ import type { Store } from './store.js';
  * come from the wire, so nothing here needs words of its own but the
  * refusal.
  *
- * Since libtacky 1.4.0: a room's plain row draws its actions too (a bot in
+ * Since libtacky 1.4.0 a room's plain row draws its actions too (a bot in
  * a gateway's group; the press is a private message to that occupant,
- * never the room), never its responses; a `keyboard` (keyboard/1) lays
- * the buttons out in rows with link buttons in place (`keyboardRows`),
- * links that ask before they leave the app; and the sender's answer to a
- * press (`message <ActionAnswered>`, a bot's toast or alert) is a toast.
+ * never the room), never its responses; the bot's answer is an ordinary
+ * message. Nothing but XEP-0439: the actions are one wrapping strip in the
+ * order sent (a keyboard's rows one after another).
  */
 
 /**
@@ -66,7 +65,7 @@ export class QuickPending extends Observable {
     #pending = new Map<string, { id: string; timer: ReturnType<typeof setTimeout> }>();
     readonly #waitMs: number;
 
-    constructor(store: (Pick<Store, 'backend' | 'ui'> & Partial<Pick<Store, 'state'>>) | null, waitMs = PENDING_MS) {
+    constructor(store: Pick<Store, 'backend' | 'ui'> | null, waitMs = PENDING_MS) {
         super();
         this.#waitMs = waitMs;
         if (!store?.backend) return;
@@ -77,19 +76,6 @@ export class QuickPending extends Observable {
             if (!this.end(acc, chat, key)) return;
             const why = String(a.text ?? '') || String(a.condition ?? '');
             store.ui.toast(why ? t('Refused: {why}', { why }) : t('Refused'), 5000);
-        });
-        // The sender's words for a press of ours (keyboard/1's <answer/>, a
-        // bot's toast or alert): told under the sender's name, so they never
-        // pass for the app's own notice; the press answered. An alert stays
-        // up longer; nothing here has a dialog of one button.
-        store.backend.on('message', 'ActionAnswered', (a) => {
-            const acc = String(a.acc ?? '');
-            const chat = String(a.chat ?? '');
-            this.end(acc, chat, eventKey(a, 'message_id'));
-            const text = String(a.text ?? '');
-            if (!text) return;
-            const who = answerSender(store, acc, chat, String(a.from ?? ''));
-            store.ui.toast(t('{who}: {text}', { who, text }), a.alert ? 10_000 : 4000);
         });
         store.backend.on('message', 'Edited', (a) => {
             const m = a.message as { id?: string; timestamp?: number } | undefined;
@@ -139,21 +125,6 @@ export class QuickPending extends Observable {
         }
         if (any) this.changed();
     }
-}
-
-/**
- * Who answered a press (`message <ActionAnswered>` `from`): a room
- * occupant's nick, else the contact's name in the chat list, else its
- * address without the domain.
- */
-export function answerSender(store: Partial<Pick<Store, 'state'>>, acc: string, chat: string, from: string): string {
-    if (chat.endsWith('?join')) {
-        const slash = from.indexOf('/');
-        if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
-    }
-    const bare = (from || chat).split('/')[0]!;
-    const row = store.state?.chats?.find((c) => c.acc === acc && c.jid === bare);
-    return row?.name || bare.split('@')[0] || bare;
 }
 
 /** The store's one `QuickPending`. */
@@ -284,54 +255,6 @@ export function rowActions(m: Message, room = false): QuickAction[] {
     if (m.is_outgoing || m.retracted) return [];
     if (room && m.encryption) return [];
     return m.actions ?? [];
-}
-
-/** One button of a keyboard row as drawn: an action of the row, or a link. */
-export type KeyButton = { kind: 'action'; action: QuickAction } | { kind: 'link'; url: string; label: string };
-
-/** A link button's url as drawn: http or https with a host and no userinfo, else ''. */
-export function linkButtonUrl(url: string | undefined): string {
-    if (!url || url.length > 2048 || /[\s\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(url)) return '';
-    try {
-        const u = new URL(url);
-        if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.host || u.username || u.password) return '';
-        return url;
-    } catch {
-        return '';
-    }
-}
-
-/**
- * The rows a row's buttons are drawn in, from its `keyboard` (keyboard/1):
- * each row its buttons in order, an action named by id among `actions`
- * (`rowActions`'s, so none in a place they are not drawn), a link button
- * whose url passes `linkButtonUrl`; the actions the keyboard names
- * nowhere a last row. Null when the row gives no keyboard: the actions
- * are then one wrapping strip, as before.
- */
-export function keyboardRows(m: Pick<Message, 'keyboard' | 'is_outgoing' | 'retracted'>, actions: readonly QuickAction[]): KeyButton[][] | null {
-    if (!m.keyboard?.length || m.is_outgoing || m.retracted) return null;
-    const byId = new Map(actions.map((a) => [a.id, a] as const));
-    const used = new Set<string>();
-    const rows: KeyButton[][] = [];
-    for (const row of m.keyboard) {
-        const out: KeyButton[] = [];
-        for (const b of row.buttons ?? []) {
-            if (b.action) {
-                const a = byId.get(b.action);
-                if (!a || used.has(a.id)) continue;
-                used.add(a.id);
-                out.push({ kind: 'action', action: a });
-            } else {
-                const url = linkButtonUrl(b.url);
-                if (url) out.push({ kind: 'link', url, label: b.label || url });
-            }
-        }
-        if (out.length) rows.push(out);
-    }
-    const rest = actions.filter((a) => !used.has(a.id)).map((action): KeyButton => ({ kind: 'action', action }));
-    if (rest.length) rows.push(rest);
-    return rows;
 }
 
 /** What pressing `id` of an encrypted row `m` sends: the action's label, else its id. */
