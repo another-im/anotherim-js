@@ -742,6 +742,17 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
+            /* The shield a pixel down from the line's middle: the 14px
+               outline stands taller than the time's figures, and centred on
+               the line box it read high beside them (the owner, 2026-12-15,
+               on a sticker's pill). A pixel down its top meets the
+               figures' top and its middle sits just under theirs; the line
+               keeps its height. */
+            .meta .omemo {
+                position: relative;
+                top: 1px;
+            }
+
             /* A bubble not to be trusted at a glance: a key the user
                refused, or words in the clear in an encrypted chat. Red,
                ours or theirs, with the words, the meta line and the marks
@@ -860,7 +871,11 @@ export class AimMessageRow extends LitElement {
                 right: 6px;
                 bottom: 6px;
                 margin: 0;
-                padding: 1px 7px;
+                /* Half a pixel more above than below: the time's figures sit
+                   half a pixel above the middle of their line box, so the
+                   pill's middle is theirs (the owner, 2026-12-15: the time
+                   stood high in the pill). The pill's height is as before. */
+                padding: 1.5px 7px 0.5px;
                 border-radius: 10px;
                 background: color-mix(in srgb, var(--accent-fill) 90%, transparent);
                 width: max-content;
