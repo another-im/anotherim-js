@@ -466,7 +466,10 @@ export class Notifications {
                 });
                 return;
             }
-            const room = !!row?.groupchat;
+            // A room whose row has not come yet (rows arrive batched, and an
+            // account's list is read after it connects) is told by its chat,
+            // `room?join`: a room's notice, led by the nick, never a stranger's 1:1.
+            const room = row ? !!row.groupchat : jid.endsWith('?join');
             // Someone the reader hid in this room (state/hidden-senders.ts): no notice, a mention neither.
             if (room && fromHidden(this.#store, acc, jid, this.#rowOf(acc, jid, Number(args.timestamp), row) ?? { is_outgoing: false, nick, live: true })) return;
             // A name its person chose and nobody vouched for comes with the
@@ -480,7 +483,7 @@ export class Notifications {
                 ? chatTitle(this.#store, acc, row)
                 : !room && nick
                   ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
-                  : jid;
+                  : roomOf(jid);
             // A 1:1 action from someone tacky knows no name for reads with
             // their local part, not their address (meLocalName).
             // A spoiler (XEP-0382, `spoiler`): libtacky's body is its hint,
