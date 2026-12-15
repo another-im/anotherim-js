@@ -376,9 +376,11 @@ object AppHosts {
     }
   }
 
-  /** A file of the app's UI as Tauri serves it (`apphost.html`, its scripts): null when there is none. */
-  external fun chromeAsset(path: String): ByteArray?
-
-  /** That file's policy with `frame-src` narrowed to `frames`; "" for none. */
-  external fun chromeCsp(path: String, frames: String): String
+  /**
+   * A file of the app's UI as Tauri serves it (`apphost.html`, its scripts)
+   * and its policy with `frame-src` narrowed to `frames` ("" for none), from
+   * one read, as `[ByteArray, String]`: null when there is none. One read,
+   * because each read of a page gets fresh style nonces in both (#245).
+   */
+  external fun chromeFile(path: String, frames: String): Array<Any>?
 }

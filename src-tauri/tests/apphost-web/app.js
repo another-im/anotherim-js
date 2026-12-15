@@ -13,6 +13,15 @@
     }
   };
   const settle = (p) => p.then((v) => 'ok:' + v, (e) => 'err:' + (e && e.name));
+  // Laid out from --tg-viewport-height as a mini app is (#245): the custom
+  // properties set from viewport_changed as telegram-web-app.js sets them.
+  let stable = null;
+  const sheet = document.createElement('div');
+  sheet.style.cssText = 'position:absolute;left:0;top:0;width:1px;height:var(--tg-viewport-height, 0px);visibility:hidden';
+  const sheetStable = sheet.cloneNode();
+  sheetStable.style.height = 'var(--tg-viewport-stable-height, 0px)';
+  document.documentElement.append(sheet, sheetStable);
+  const tgVar = (name, px) => document.documentElement.style.setProperty('--tg-' + name, px + 'px');
   addEventListener('message', (ev) => {
     if (ev.source !== parent || typeof ev.data !== 'string') return;
     let m;
@@ -22,16 +31,33 @@
       return;
     }
     got[m.eventType] = m.eventData || {};
+    if (m.eventType === 'viewport_changed' && m.eventData && m.eventData.height) {
+      tgVar('viewport-height', m.eventData.height);
+      if (m.eventData.is_state_stable) {
+        stable = m.eventData;
+        tgVar('viewport-stable-height', m.eventData.height);
+      }
+    }
     if (m.eventType === 'main_button_pressed' && mode === 'friendly') {
-      send({
-        mode,
-        pressed: true,
-        theme: got.theme_changed && got.theme_changed.theme_params ? got.theme_changed.theme_params.bg_color : '',
-        keys: got.theme_changed && got.theme_changed.theme_params ? Object.keys(got.theme_changed.theme_params).length : 0,
-        viewport: got.viewport_changed || null,
-        safe: !!got.safe_area_changed,
-        version: new URLSearchParams(location.hash.slice(1)).get('tgWebAppVersion'),
-      });
+      // Our button bar came with the button: wait for the size it left to be told stable (two seconds at most).
+      let tries = 0;
+      const t = setInterval(() => {
+        if (!(stable && Math.abs(stable.height - innerHeight) <= 1) && ++tries < 40) return;
+        clearInterval(t);
+        send({
+          mode,
+          pressed: true,
+          theme: got.theme_changed && got.theme_changed.theme_params ? got.theme_changed.theme_params.bg_color : '',
+          keys: got.theme_changed && got.theme_changed.theme_params ? Object.keys(got.theme_changed.theme_params).length : 0,
+          viewport: got.viewport_changed || null,
+          stable,
+          inner: innerHeight,
+          laid: sheet.getBoundingClientRect().height,
+          laid_stable: sheetStable.getBoundingClientRect().height,
+          safe: !!got.safe_area_changed,
+          version: new URLSearchParams(location.hash.slice(1)).get('tgWebAppVersion'),
+        });
+      }, 50);
     }
   });
   if (mode === 'friendly') {

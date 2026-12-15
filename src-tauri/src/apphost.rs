@@ -964,9 +964,9 @@ pub(crate) fn serve(caller: &str, request: &tauri::http::Request<Vec<u8>>) -> ta
 mod android {
     use jni::JNIEnv;
     use jni::objects::{JObject, JString};
-    use jni::sys::{jbyteArray, jstring};
+    use jni::sys::jobjectArray;
 
-    use crate::jni_util::{ret, string};
+    use crate::jni_util::string;
 
     fn asset(path: String) -> Option<tauri::Asset> {
         // The chrome's own page and its scripts, styles and pictures: never
@@ -975,22 +975,32 @@ mod android {
         crate::app::app_handle()?.asset_resolver().get(path)
     }
 
-    /// `AppHosts.chromeAsset(path)`: the file's bytes, or null.
+    /// `AppHosts.chromeFile(path, frames)`: the file's bytes and its policy
+    /// with `frame-src` narrowed to `frames` ("" for a file with none), as
+    /// `[byte[], String]`; null when there is no such file.
+    ///
+    /// Both from ONE read of the bundle: Tauri gives every read of an HTML
+    /// file fresh nonces, written into its `<style>` elements and into the
+    /// policy that allows them, so the bytes of one read under the policy of
+    /// another have every inline style refused -- apphost.html's own layout
+    /// lost, the app's frame at a frame's 150 px default (#245).
     #[unsafe(no_mangle)]
-    pub extern "system" fn Java_im_another_messenger_AppHosts_chromeAsset(mut env: JNIEnv, _this: JObject, path: JString) -> jbyteArray {
-        let path = string(&mut env, &path);
-        match asset(path) {
-            Some(a) => env.byte_array_from_slice(a.bytes()).map(|b| b.into_raw()).unwrap_or(std::ptr::null_mut()),
-            None => std::ptr::null_mut(),
-        }
+    pub extern "system" fn Java_im_another_messenger_AppHosts_chromeFile(mut env: JNIEnv, _this: JObject, path: JString, frames: JString) -> jobjectArray {
+        let (path, frames) = (string(&mut env, &path), string(&mut env, &frames));
+        let Some(a) = asset(path) else {
+            return std::ptr::null_mut();
+        };
+        let csp = a.csp_header().map(|c| crate::apphost_logic::chrome_csp(c, &frames)).unwrap_or_default();
+        pair(&mut env, a.bytes(), &csp).unwrap_or(std::ptr::null_mut())
     }
 
-    /// `AppHosts.chromeCsp(path, frames)`: the file's policy with its
-    /// `frame-src` narrowed to `frames`; "" for a file with none.
-    #[unsafe(no_mangle)]
-    pub extern "system" fn Java_im_another_messenger_AppHosts_chromeCsp(mut env: JNIEnv, _this: JObject, path: JString, frames: JString) -> jstring {
-        let (path, frames) = (string(&mut env, &path), string(&mut env, &frames));
-        let csp = asset(path).and_then(|a| a.csp_header().map(|c| crate::apphost_logic::chrome_csp(c, &frames))).unwrap_or_default();
-        ret(&env, csp)
+    /// `[bytes, text]` as a Java `Object[]`.
+    fn pair(env: &mut JNIEnv, bytes: &[u8], text: &str) -> jni::errors::Result<jobjectArray> {
+        let b = env.byte_array_from_slice(bytes)?;
+        let t = env.new_string(text)?;
+        let out = env.new_object_array(2, "java/lang/Object", JObject::null())?;
+        env.set_object_array_element(&out, 0, b)?;
+        env.set_object_array_element(&out, 1, t)?;
+        Ok(out.into_raw())
     }
 }

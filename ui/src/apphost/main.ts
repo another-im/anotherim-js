@@ -67,7 +67,23 @@ function tauri(): NativeLink | null {
     };
 }
 
+/**
+ * The page's own layout, apphost.html's <style>, set from here as well: a
+ * policy that refuses that element (Android served the page under another
+ * read's style nonce, #245) must not leave the chrome its content's height
+ * and the app's frame the 150 px a frame has by default.
+ */
+function fillWindow(doc: Document): void {
+    for (const el of [doc.documentElement, doc.body]) {
+        el.style.margin = '0';
+        el.style.height = '100%';
+        el.style.overflow = 'hidden';
+    }
+    doc.body.style.display = 'flex';
+}
+
 async function boot(): Promise<void> {
+    fillWindow(document);
     const q = new URLSearchParams(location.search);
     const native = android() ?? tauri();
     const chrome = document.createElement('aim-apphost-chrome') as AimApphostChrome;
