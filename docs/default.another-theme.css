@@ -260,7 +260,7 @@
 /*     --z-dialog: 40; */
 /*     --font: "Fira Sans", -webkit-system-font, "Segoe UI Variable Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"; */
 /*     --font-narrow: "Fira Sans Condensed", "Roboto Condensed", "Ubuntu Condensed", "Arial Narrow", var(--font); */
-/*     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace; */
+/*     --font-mono: "Fira Mono", ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace; */
 /*     --font-size: 14px; */
 /*     --font-size-small: 12px; */
 /*     --font-size-tiny: 11px; */
@@ -274,6 +274,7 @@
 /* :root[data-font='system'] { */
 /*     --font: -webkit-system-font, "Segoe UI Variable Text", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "DejaVu Sans", "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"; */
 /*     --font-narrow: var(--font); */
+/*     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace; */
 /* } */
 
 /* -- Visual effects off (Settings > Appearance): no shadows, highlights or animations. */
