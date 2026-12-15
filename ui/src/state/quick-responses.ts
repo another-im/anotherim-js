@@ -24,6 +24,13 @@ import type { Store } from './store.js';
  * message, and nothing stops the reader typing something else. The labels
  * come from the wire, so nothing here needs words of its own but the
  * refusal.
+ *
+ * Since libtacky 1.4.0: a room's plain row draws its actions too (a bot in
+ * a gateway's group; the press is a private message to that occupant,
+ * never the room), never its responses; a `keyboard` (keyboard/1) lays
+ * the buttons out in rows with link buttons in place (`keyboardRows`),
+ * links that ask before they leave the app; and the sender's answer to a
+ * press (`message <ActionAnswered>`, a bot's toast or alert) is a toast.
  */
 
 /**
@@ -59,7 +66,7 @@ export class QuickPending extends Observable {
     #pending = new Map<string, { id: string; timer: ReturnType<typeof setTimeout> }>();
     readonly #waitMs: number;
 
-    constructor(store: Pick<Store, 'backend' | 'ui'> | null, waitMs = PENDING_MS) {
+    constructor(store: (Pick<Store, 'backend' | 'ui'> & Partial<Pick<Store, 'state'>>) | null, waitMs = PENDING_MS) {
         super();
         this.#waitMs = waitMs;
         if (!store?.backend) return;
@@ -70,6 +77,19 @@ export class QuickPending extends Observable {
             if (!this.end(acc, chat, key)) return;
             const why = String(a.text ?? '') || String(a.condition ?? '');
             store.ui.toast(why ? t('Refused: {why}', { why }) : t('Refused'), 5000);
+        });
+        // The sender's words for a press of ours (keyboard/1's <answer/>, a
+        // bot's toast or alert): told under the sender's name, so they never
+        // pass for the app's own notice; the press answered. An alert stays
+        // up longer; nothing here has a dialog of one button.
+        store.backend.on('message', 'ActionAnswered', (a) => {
+            const acc = String(a.acc ?? '');
+            const chat = String(a.chat ?? '');
+            this.end(acc, chat, eventKey(a, 'message_id'));
+            const text = String(a.text ?? '');
+            if (!text) return;
+            const who = answerSender(store, acc, chat, String(a.from ?? ''));
+            store.ui.toast(t('{who}: {text}', { who, text }), a.alert ? 10_000 : 4000);
         });
         store.backend.on('message', 'Edited', (a) => {
             const m = a.message as { id?: string; timestamp?: number } | undefined;
@@ -119,6 +139,21 @@ export class QuickPending extends Observable {
         }
         if (any) this.changed();
     }
+}
+
+/**
+ * Who answered a press (`message <ActionAnswered>` `from`): a room
+ * occupant's nick, else the contact's name in the chat list, else its
+ * address without the domain.
+ */
+export function answerSender(store: Partial<Pick<Store, 'state'>>, acc: string, chat: string, from: string): string {
+    if (chat.endsWith('?join')) {
+        const slash = from.indexOf('/');
+        if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
+    }
+    const bare = (from || chat).split('/')[0]!;
+    const row = store.state?.chats?.find((c) => c.acc === acc && c.jid === bare);
+    return row?.name || bare.split('@')[0] || bare;
 }
 
 /** The store's one `QuickPending`. */
@@ -237,14 +272,66 @@ export function rowResponses(m: Message, room = false): QuickResponse[] {
 }
 
 /**
- * The actions a row draws as buttons: none on our own or a retracted one,
- * and none in a room (`room`), where libtacky refuses the press and any
- * occupant could draw buttons under their words. An encrypted row's are
- * drawn too: their press is an ordinary message (`pressAction`).
+ * The actions a row draws as buttons: none on our own or a retracted one.
+ * An encrypted row's are drawn too in a 1:1 chat: their press is an
+ * ordinary message (`pressAction`). In a room (`room`, libtacky 1.4.0) a
+ * plain row's alone (a bot in a gateway's group): its press is a private
+ * message to the occupant who offered it (libtacky's select_action), so it
+ * reaches nobody else; an encrypted room row's would be its label posted
+ * to every member, and is not drawn.
  */
 export function rowActions(m: Message, room = false): QuickAction[] {
-    if (room || m.is_outgoing || m.retracted) return [];
+    if (m.is_outgoing || m.retracted) return [];
+    if (room && m.encryption) return [];
     return m.actions ?? [];
+}
+
+/** One button of a keyboard row as drawn: an action of the row, or a link. */
+export type KeyButton = { kind: 'action'; action: QuickAction } | { kind: 'link'; url: string; label: string };
+
+/** A link button's url as drawn: http or https with a host and no userinfo, else ''. */
+export function linkButtonUrl(url: string | undefined): string {
+    if (!url || url.length > 2048 || /[\s\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u.test(url)) return '';
+    try {
+        const u = new URL(url);
+        if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.host || u.username || u.password) return '';
+        return url;
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * The rows a row's buttons are drawn in, from its `keyboard` (keyboard/1):
+ * each row its buttons in order, an action named by id among `actions`
+ * (`rowActions`'s, so none in a place they are not drawn), a link button
+ * whose url passes `linkButtonUrl`; the actions the keyboard names
+ * nowhere a last row. Null when the row gives no keyboard: the actions
+ * are then one wrapping strip, as before.
+ */
+export function keyboardRows(m: Pick<Message, 'keyboard' | 'is_outgoing' | 'retracted'>, actions: readonly QuickAction[]): KeyButton[][] | null {
+    if (!m.keyboard?.length || m.is_outgoing || m.retracted) return null;
+    const byId = new Map(actions.map((a) => [a.id, a] as const));
+    const used = new Set<string>();
+    const rows: KeyButton[][] = [];
+    for (const row of m.keyboard) {
+        const out: KeyButton[] = [];
+        for (const b of row.buttons ?? []) {
+            if (b.action) {
+                const a = byId.get(b.action);
+                if (!a || used.has(a.id)) continue;
+                used.add(a.id);
+                out.push({ kind: 'action', action: a });
+            } else {
+                const url = linkButtonUrl(b.url);
+                if (url) out.push({ kind: 'link', url, label: b.label || url });
+            }
+        }
+        if (out.length) rows.push(out);
+    }
+    const rest = actions.filter((a) => !used.has(a.id)).map((action): KeyButton => ({ kind: 'action', action }));
+    if (rest.length) rows.push(rest);
+    return rows;
 }
 
 /** What pressing `id` of an encrypted row `m` sends: the action's label, else its id. */
@@ -320,7 +407,8 @@ export function shownValue(r: QuickResponse): string {
  * whose press stays the ordinary one.
  */
 export async function opensApp(store: Store, acc: string, chat: string, b: { app?: boolean; app_ref?: string } | undefined, encrypted: boolean): Promise<boolean> {
-    if (!b?.app || !b.app_ref || encrypted) return false;
+    // A room's buttons open no app (libtacky asks only a 1:1 bot).
+    if (!b?.app || !b.app_ref || encrypted || chat.endsWith('?join')) return false;
     const row = store.state.chats.find((c) => c.acc === acc && c.jid === chat);
     const { webapps } = await import('./webapps.js');
     await webapps(store).open({ acc, chat, title: row?.name || chat, ref: b.app_ref });
