@@ -131,6 +131,9 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             ...(params.has('browser') ? { browser: true } : {}),
             // `?offline`: no network from the start, the store's world alone, until `conn set_online 1`.
             ...(params.has('offline') ? { offline: true } : {}),
+            // `?nativecalls`: `calls status` answered as the desktop app's webrtc backend does, so a call in an
+            // engine without a peer connection offers the Camera and Share screen (off: Mute and Hang up, as before).
+            ...(params.has('nativecalls') ? { nativeCalls: true } : {}),
             // `?sso`: an organisation's broker named (`sso_broker_url`), the page's own stand-in for it (main below).
             ...(params.has('sso') || params.has('storeplain')
                 ? {

@@ -346,11 +346,14 @@ export class MockTransport implements Transport {
             offline?: boolean;
             /** Requests refused on demand (`?fail=`, mock/fail.ts): `module.method[:reason]`, comma-separated. */
             fail?: string;
+            /** `calls status` answered (`?nativecalls`): see `nativeCalls` below. */
+            nativeCalls?: boolean;
         } = {},
     ) {
         if (options.fail) parseFailures(options.fail, this.failures);
         this.#twins = !!options.twins;
         this.#offline = !!options.offline;
+        this.nativeCalls = !!options.nativeCalls;
         this.storeUpgrade = options.storeUpgrade ?? '';
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
@@ -377,6 +380,15 @@ export class MockTransport implements Transport {
         this.#emit('storage', 'MigrationComplete', {});
     }
 
+    /**
+     * `calls status` is answered (`?nativecalls`). Off, it is the method no
+     * handler knows, as it was: the client takes that for an older backend
+     * and a call in an engine with no peer connection of its own (WebKitGTK)
+     * stays Mute and Hang up, which is what the smoke checks of the call
+     * views expect. On, the answer is the desktop app's in-process webrtc
+     * backend, so such a call offers the Camera and Share screen.
+     */
+    nativeCalls = false;
     /** The network is down (`offline`, or `conn set_online 0` since): see the option. */
     #offline = false;
     /** What waits for the network: confirmations of sends, answers only the server has. */
@@ -1937,6 +1949,7 @@ export class MockTransport implements Transport {
             // own), else the in-process webrtc backend of the desktop app,
             // which captures a screen.
             case 'calls.status': {
+                if (!this.nativeCalls) return UNIMPLEMENTED;
                 const native = !hasWebRtc();
                 return {
                     media: this.#call('media', 'status', {}) as JsonValue,

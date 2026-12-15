@@ -76,9 +76,21 @@ const ASKED = [
 
 describe('what the app asks', () => {
     it.each(ASKED)('answers %s', async (name) => {
-        rig = await mockRig();
+        rig = await mockRig(name === 'calls.status' ? { nativeCalls: true } : {});
         const [module, method] = name.split('.') as [string, string];
         expect(await answer(module, method)).not.toMatch(/unimplemented method/);
+    });
+});
+
+describe('calls status', () => {
+    it('is the method no handler knows unless asked for (`?nativecalls`): a call in WebKitGTK stays Mute and Hang up', async () => {
+        rig = await mockRig();
+        expect(await answer('calls', 'status')).toMatch(/unimplemented method calls\.status/);
+    });
+
+    it('with it, answers as the in-process webrtc backend, which captures a screen', async () => {
+        rig = await mockRig({ nativeCalls: true });
+        expect(JSON.parse(await answer('calls', 'status'))).toMatchObject({ backends: expect.any(Object), screen: expect.any(Boolean) });
     });
 });
 
@@ -186,7 +198,7 @@ describe('the network', () => {
 
 describe('calls', () => {
     it('says what calls run on, and adds our video to an audio call as the native engine does', async () => {
-        rig = await mockRig();
+        rig = await mockRig({ nativeCalls: true });
         // No RTCPeerConnection here: the desktop app's in-process webrtc backend, which shares a screen.
         await expect(rig.call('calls', 'status', { acc })).resolves.toMatchObject({ media: { backend: 'webrtc' }, backends: { webrtc: 'open' }, screen: true });
         const sid = await rig.call<string>('calls', 'start', { acc, to: PAVEL, video: 0 });
