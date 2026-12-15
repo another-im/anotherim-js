@@ -18,6 +18,7 @@ import type {
 } from '../protocol/model.js';
 import { isAnimation, isAudio, isVideo, listsRoom, messageAttachments, roomOf, sameChat, storageGating, withoutRoomShadows } from '../protocol/model.js';
 import { TackyApi, threadArgs, type AlbumShare, type SendOptions, type ThreadSend } from '../protocol/api.js';
+import { isWebxdc } from '../protocol/webxdc.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { language, t } from '../i18n/index.js';
@@ -2553,6 +2554,10 @@ export class Store {
                 continue;
             }
             if (a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) continue;
+            // One file offered twice under different media types (a picture
+            // and a WebXDC app, XEP-0447): fetched on a tap only, never by
+            // itself, so an app never lands on disk unasked.
+            if (sharedTwice(m, a)) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
                 // A sticker's picture under stickers' own choice (Settings,
@@ -3345,4 +3350,16 @@ function heldExtras(h: HeldFile): { thumb: WireThumb | null; durationMs: number 
 /** A file a row draws as a card: not a picture, a clip, a sound, a circle or a sticker. */
 function drawnAsCard(a: Attachment, m: Message): boolean {
     return a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a) && !isVideo(a) && !isAudio(a) && !m.sticker;
+}
+
+/**
+ * Whether message `m` offers `a`'s url again under another media type, or
+ * as a WebXDC app (`isWebxdc`): such a file is no picture to fetch by itself.
+ */
+export function sharedTwice(m: Message, a: Attachment): boolean {
+    for (const o of messageAttachments(m)) {
+        if (o === a || o.url !== a.url) continue;
+        if (isWebxdc(m, o) || (o.mime || '').toLowerCase() !== (a.mime || '').toLowerCase()) return true;
+    }
+    return false;
 }
