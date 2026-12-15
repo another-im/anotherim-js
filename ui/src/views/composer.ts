@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
-import type { QueuedFile } from '../state/drafts.js';
+import { trayTappable, type QueuedFile } from '../state/drafts.js';
 import type { StageView } from '../state/staging.js';
 import type { SendHold } from '../state/offline-send.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
@@ -818,7 +818,11 @@ export class AimComposer extends LitElement {
                 color: var(--text-dim);
             }
 
-            /* A picture's tile opens it in the viewer, the tray's pictures an album. */
+            /*
+             * A tile opens its file as the same file in a message would: a
+             * picture, a video or a sound in the viewer (the tray's an album),
+             * any other file Open or Save… (views/file-tap.ts).
+             */
             .tile .view {
                 position: absolute;
                 inset: 0;
@@ -826,6 +830,17 @@ export class AimComposer extends LitElement {
                 border: 0;
                 background: none;
                 cursor: zoom-in;
+            }
+
+            .tile .view--file {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 2px;
+                padding: 4px;
+                color: inherit;
+                cursor: pointer;
             }
 
             .tile img {
@@ -869,7 +884,7 @@ export class AimComposer extends LitElement {
                 color: #fff;
             }
 
-            /* The ring only shows: a tap through it opens the picture. */
+            /* The ring only shows: a tap through it opens the file. */
             .tile span.up {
                 pointer-events: none;
             }
@@ -1990,16 +2005,16 @@ export class AimComposer extends LitElement {
         return html`<div class="tray">
             ${this.tray.map(
                 (f) => html`<div class="tile" title=${f.name}>
-                    ${f.preview
+                    ${trayTappable(f)
                         ? html`<button
-                              class="view"
+                              class=${f.preview ? 'view' : 'view view--file'}
                               type="button"
-                              title=${t('Open picture')}
+                              title=${t('Open')}
                               @pointerdown=${this.#keepCaret}
                               @mousedown=${this.#keepCaret}
                               @click=${() => this.#fire('view-tray', { id: f.id })}
                           >
-                              <img src=${f.preview} alt=${f.name} />
+                              ${f.preview ? html`<img src=${f.preview} alt=${f.name} />` : html`${icon('attachFile', 20)}<span class="name">${f.name}</span>`}
                           </button>`
                         : html`${icon('attachFile', 20)}<span class="name">${f.name}</span>`}
                     ${this.#tileUpload(f)}

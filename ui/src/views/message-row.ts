@@ -1,10 +1,10 @@
-import { LitElement, css, html, nothing, svg } from 'lit';
+import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import { backEdgeTakes, closeEdgeTakes, innerSidewaysGesture } from './swipe-close.js';
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAnimation, isAudio, isCard, isReply, isSpoiler, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
+import { attachmentMediaKind, isAnimation, isAudio, isCard, isReply, isSpoiler, isVideo, isVoiceNote, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, spoilerWord, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import type { AimVoiceNote } from './voice-note.js';
@@ -24,6 +24,7 @@ import './rows/location-card.js';
 import './rows/contact-card.js';
 import './rows/poll-card.js';
 import './rows/webxdc-card.js';
+import { cardEvent } from './rows/card-styles.js';
 import { isWebxdc } from '../protocol/webxdc.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
@@ -42,7 +43,7 @@ import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import { ephemeralLabel } from '../state/ephemeral.js';
 import { ttlLabel, ttlLeft } from '../state/mtproto.js';
-import { mtprotoFileName } from '../state/attachments.js';
+import { localUrl, mtprotoFileName, ownLocalUrl } from '../state/attachments.js';
 import { type TrustOffer } from './trust-sender.js';
 import './avatar.js';
 import { modules } from '../build-config.js';
@@ -1881,6 +1882,15 @@ export class AimMessageRow extends LitElement {
                 place-items: center;
                 border-radius: var(--radius-control);
                 background: rgb(0 0 0 / 22%);
+                /* Only the ring takes a tap: one beside it opens the picture under. */
+                pointer-events: none;
+            }
+            .shot-frame .veil > * {
+                pointer-events: auto;
+            }
+            .clip--open,
+            .attachment--open {
+                cursor: pointer;
             }
             /* The ring (transfer-ring.ts) in the middle of a clip's box, over its poster. */
             .clip--moving {
@@ -3335,8 +3345,10 @@ export class AimMessageRow extends LitElement {
      * through `state/attachments.ts`, and what is bound is an object URL.
      */
     /** `sticker`: the row is one, and this is its name, the picture's alt. */
-    #attachment(a: Attachment, at = 0, sticker = '') {
-        const d = this.direct;
+    #attachment(a: Attachment, at = 0, sticker = '', lent = false): TemplateResult | typeof nothing {
+        // A file of ours read where it was sent from (`#localFile`): drawn
+        // and tapped as any other, its upload's card behind it.
+        const d = lent ? undefined : this.direct;
         // The backend's own upload of our file, as it goes: the card with
         // its progress. Failed or not begun, the file as we have it, and
         // the failed line under the bubble says why.
@@ -3350,6 +3362,8 @@ export class AimMessageRow extends LitElement {
                 // A picture goes up as a picture, with its progress over it;
                 // a clip as its poster's box, anything else as its card.
                 const shot = a.type === 'image' ? this.#ownShot(a) : null;
+                // A tap opens it as it will open once sent (`#tapOwn`).
+                const open = this.#ownOpener(a);
                 if (!shot) {
                     const poster = inlineThumb(a.thumb);
                     return this.#movingFile(
@@ -3365,11 +3379,12 @@ export class AimMessageRow extends LitElement {
                         'active',
                         cancel,
                         restart,
+                        open,
                     );
                 }
-                return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, cancel, undefined, restart);
+                return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, cancel, undefined, restart, open);
             }
-            if (d.state !== 'done') return this.#localFile(a);
+            if (d.state !== 'done') return this.#localFile(a, at, sticker);
         }
         // A direct transfer in progress, or one that ended without a file:
         // the card says where it stands (JINGLE-FT.md §5).
@@ -3396,7 +3411,7 @@ export class AimMessageRow extends LitElement {
         // Our own file not uploaded (yet): nothing to fetch, it is here. A
         // url still empty with no path is a share the page uploaded itself,
         // between the backend storing its row and the url landing on it.
-        if (!a.url && this.message?.is_outgoing) return this.#localFile(a);
+        if (!a.url && this.message?.is_outgoing) return this.#localFile(a, at, sticker);
         // Announced before its source (XEP-0447 with no <sources/>:
         // anotherim-desktop's album, a Telegram album through the gateway):
         // a tile from what the announcement said, until the source arrives
@@ -3477,18 +3492,31 @@ export class AimMessageRow extends LitElement {
      * picture is the thumbnail made when it was sent, else a card; the
      * status under the bubble says the rest.
      */
-    #localFile(a: Attachment) {
+    #localFile(a: Attachment, at = 0, sticker = ''): TemplateResult | typeof nothing {
         const thumb = inlineThumb(a.thumb);
+        const url = ownLocalUrl(this.message, a);
         const shot = a.type === 'image' ? this.#ownShot(a) : null;
         if (shot) {
+            const open = url ? () => this.#tapOwn({ ...a, url }) : null;
             return html`<img
                 class="shot"
                 src=${shot.src}
                 alt=${a.name || t('Attached image')}
                 style=${shotBox(...ownSize(a, shot))}
                 decoding="async"
+                title=${open ? t('Open') : nothing}
+                tabindex=${open ? '0' : nothing}
+                @click=${() => open?.()}
+                @keydown=${(e: KeyboardEvent) => {
+                    if (!open || (e.key !== 'Enter' && e.key !== ' ')) return;
+                    e.preventDefault();
+                    open();
+                }}
             />`;
         }
+        // Read where it was sent from (`localUrl`): drawn and tapped as the
+        // same file received is, a sound played, a clip fetched and played.
+        if (url) return this.#attachment({ ...a, url }, at, sticker, true);
         if (a.kind === 'video_note') {
             return html`<div class="player player--round">
                 <aim-video-note .poster=${thumb || ''} .duration=${a.duration ?? 0} state="local"></aim-video-note>
@@ -3499,6 +3527,36 @@ export class AimMessageRow extends LitElement {
             <span class="grow">${a.name || t('File')}</span>
             <span class="dim">${size(a.size)}</span>
         </div>`;
+    }
+
+    /**
+     * A file of ours tapped while it goes up (`url`: where it is read,
+     * `localUrl`): what a tap on the same file sent and here does -- a
+     * picture, a clip or a sound in the viewer, an app of a thread opened,
+     * any other file Open or Save….
+     */
+    #tapOwn(a: Attachment) {
+        const kind = attachmentMediaKind(a);
+        if (kind !== 'file') {
+            giveUp();
+            this.#view(a, kind);
+            return;
+        }
+        if (this.message && isWebxdc(this.message, a)) {
+            cardEvent(this, keyOf(this.message), { action: 'app-open' });
+            return;
+        }
+        this.#fire('choose-attachment', { url: a.url, name: a.name, mime: a.mime });
+    }
+
+    /** The tap of a file of ours going up by path, or null where it has none yet. */
+    #ownOpener(a: Attachment): ((e: Event) => void) | null {
+        const url = ownLocalUrl(this.message, a);
+        if (!url) return null;
+        return (e: Event) => {
+            if (ringButton(e)) return;
+            this.#tapOwn({ ...a, url });
+        };
     }
 
     /** A share this device cannot open (`Attachment.unreadable`): its name and size, and why, nothing to tap. */
@@ -3995,9 +4053,18 @@ export class AimMessageRow extends LitElement {
         cancel: () => void,
         retry?: () => void,
         restart?: () => void,
+        open: ((e: Event) => void) | null = null,
     ) {
         return html`<div class="shot-frame">
-            <img class="shot shot--sending" src=${shot.src} alt=${name} style=${shotBox(shot.width, shot.height)} decoding="async" />
+            <img
+                class="shot shot--sending"
+                src=${shot.src}
+                alt=${name}
+                style=${shotBox(shot.width, shot.height)}
+                decoding="async"
+                title=${open ? t('Open') : nothing}
+                @click=${(e: Event) => open?.(e)}
+            />
             <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart)}</div>
         </div>`;
     }
@@ -4040,15 +4107,21 @@ export class AimMessageRow extends LitElement {
         state: 'active' | 'failed',
         cancel: (() => void) | undefined,
         retry: (() => void) | undefined,
+        open: ((e: Event) => void) | null = null,
     ) {
         if (f.mime.startsWith('video/')) {
-            return html`<div class="clip clip--idle clip--moving" style=${clipBox(f.width ?? 0, f.height ?? 0)} data-testid="moving-clip">
+            return html`<div
+                class=${open ? 'clip clip--idle clip--moving clip--open' : 'clip clip--idle clip--moving'}
+                style=${clipBox(f.width ?? 0, f.height ?? 0)}
+                data-testid="moving-clip"
+                @click=${(e: Event) => open?.(e)}
+            >
                 ${f.poster ? html`<img class="under" src=${f.poster} alt="" decoding="async" />` : nothing}
                 <span class="moving">${this.#ring(progress, state, cancel, retry)}</span>
                 ${f.name ? html`<span class="clip-name">${f.name}</span>` : nothing}
             </div>`;
         }
-        return html`<div class="attachment attachment--moving" data-testid="moving-file">
+        return html`<div class=${open ? 'attachment attachment--moving attachment--open' : 'attachment attachment--moving'} data-testid="moving-file" @click=${(e: Event) => open?.(e)}>
             ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`)}
         </div>`;
     }
@@ -4080,11 +4153,17 @@ export class AimMessageRow extends LitElement {
         // A stalled one's ring starts it over (`restart-upload`); a failed one's retries.
         const again = u.error ? retry : () => this.#fire('restart-upload', { id: u.id });
         const state = u.error ? 'failed' : 'active';
+        // A tap opens it as it will open once sent, read from the page's own copy (`localUrl`).
+        const own = { url: localUrl('up', u.id), path: '', type: picture ? 'image' : '', name: u.name, size: u.size, mime: u.mime, thumb: '', thumb_width: 0, thumb_height: 0 };
+        const open = (e: Event) => {
+            if (ringButton(e)) return;
+            this.#tapOwn(own);
+        };
         return html`<div class="row row--own" data-testid="message" data-direction="out" data-status=${u.error ? 'failed' : 'sending'}>
             <div class="bubble" part="bubble bubble-out" data-testid="message-bubble">
                 ${shot
-                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again)
-                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again)}
+                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open)
+                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open)}
                 ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
                 ${u.error
                     ? html`<div class="failed-line upload-failed" data-testid="upload-failed">
@@ -5092,6 +5171,11 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-message-row': AimMessageRow;
     }
+}
+
+/** A tap on a button of a file's ring (cancel, retry, start over): the ring's, not the file's. */
+function ringButton(e: Event): boolean {
+    return e.composedPath().some((n) => n instanceof HTMLButtonElement);
 }
 
 /** Our own file the backend was to upload, still only on its path (no url, not a direct one). */

@@ -854,6 +854,19 @@ def tray_tap(at):
             "const at = { pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, bubbles: true, composed: true, clientX: x, clientY: y }; "
             "e.dispatchEvent(new PointerEvent('pointerdown', at)); e.dispatchEvent(new PointerEvent('pointerup', at)); e.dispatchEvent(new MouseEvent('click', at)); })()")
 
+# The four kinds for the tray: a picture, a video, a PDF and a .xdc.
+KIND_FILES = ("const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 1600, 1000); "
+              "const png = await new Promise((r) => c.toBlob(r, 'image/png')); const clip = await (await fetch('/media-samples/h264-aac.mp4')).blob(); "
+              "const files = [new File([png], 'one.png', { type: 'image/png' }), new File([clip], 'trip.mp4', { type: 'video/mp4' }), "
+              "new File([new Uint8Array(2048).fill(7)], 'report.pdf', { type: 'application/pdf' }), new File([new Uint8Array(512).fill(3)], 'poll.xdc', { type: 'application/zip' })];")
+TRAY_KINDS = f"(async () => {{ {KIND_FILES} anotherim.store.feature('drafts').attach('ann@another.im', 'pavel@another.im', files); }})()"
+SENT_KINDS = (f"window.__sentKinds = false; (async () => {{ {KIND_FILES} anotherim.store.sendAlbum(files.slice(0, 2), '', '', []); "
+              "anotherim.store.sendFile([files[2]]); anotherim.store.sendFile([files[3]]); window.__sentKinds = true; })()")
+SENT_ROW = lambda name: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === '{name}'))?.shadowRoot"
+# A tap on a sent file's card: its name once here, its card while it goes up.
+SENT_TAP_FILE = lambda name: f"(() => {{ const r = {SENT_ROW(name)}; const b = r.querySelector('.attachment button.name') ?? r.querySelector('.attachment--moving .moving-name') ?? r.querySelector('.attachment--moving'); b.click(); }})()"
+SENT_TAP_CLIP = f"(() => {{ const r = {SENT_ROW('trip.mp4')}; (r.querySelector('.clip--moving') ?? r.querySelector('button.clip--idle') ?? r.querySelector('.clip')).click(); }})()"
+
 # The OMEMO padlock, in the chat header before the call button.
 LOCK = f"{CHAT}.querySelector('header .tool.lock')"
 # A tap on it, and a right click at its corner (what a long press does).
@@ -2892,7 +2905,7 @@ SCREENS = [
         ('the picture is a button on its tile, under its upload ring', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.length === 1 && !!t[0].querySelector('button.view img') && !!t[0].querySelector('span.up[role=progressbar]'); }})()"),
         tray_tap(0),
         ('a tap on its middle opens the viewer on it, alone, drawn', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items.length === 1 && s.props.index === 0 && !!i && i.naturalWidth === 1600; }})()"),
-        ('nothing to save or forward: it is not sent yet', f"!{sheet('aim-media-viewer')}.querySelector('.tool.save, .tool.forward')"),
+        ('Save as for a received picture, nothing to forward: it is not sent yet', f"!!{sheet('aim-media-viewer')}.querySelector('.tool.save') && !{sheet('aim-media-viewer')}.querySelector('.tool.forward')"),
         "anotherim.store.ui.closeKind('media-viewer')",
         tray_pic('two.png', '#2a9d8f'),
         ('two tiles in the tray', f"{COMPOSER}.querySelectorAll('.tray .tile button.view').length === 2"),
@@ -2900,6 +2913,54 @@ SCREENS = [
         ('a tap on the second opens both as an album, on the second', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items.map((x) => x.name).join() === 'one.png,two.png' && s.props.index === 1 && !!i && i.naturalWidth === 1600 && i.alt === 'two.png'; }})()"),
         ('nothing was sent', "!anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => a.name === 'one.png' || a.name === 'two.png'))"),
     ], '&uploads&stagehold', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
+    # Every kind of file in the tray opens on a tap as the same file in a
+    # message does (the owner, 0.10.0-rc5): a picture and a video as an album
+    # in tray order, the video playing; a PDF the Open or Save… question; a
+    # .xdc Add to apps or Save…, never another app.
+    *[(f'tray tap kinds{suffix}', w, 720, [
+        OPEN_PAVEL,
+        TRAY_KINDS,
+        ('four tiles, each a button', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.length === 4 && t.every((x) => !!x.querySelector('button.view')); }})()"),
+        tray_tap(0),
+        ('the picture opens with the video as an album, on the picture', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items.map((x) => x.name).join() === 'one.png,trip.mp4' && s.props.index === 0 && !!i && i.naturalWidth === 1600; }})()"),
+        "anotherim.store.ui.closeKind('media-viewer')",
+        tray_tap(1),
+        ('the video opens in the same album, playing', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const v = {sheet('aim-media-viewer')}?.querySelector('video'); return s?.kind === 'media-viewer' && s.props.index === 1 && !!v && v.src.startsWith('blob:') && v.autoplay; }})()"),
+        "anotherim.store.ui.closeKind('media-viewer')",
+        tray_tap(2),
+        ('the PDF asks Open or Save…, as a received one', "(() => { const d = anotherim.store.ui.state.dialog; return d?.title === 'report.pdf' && d.confirm === 'Open' && d.alternate === 'Save…'; })()"),
+        "anotherim.store.ui.cancelDialog()",
+        tray_tap(3),
+        ('the .xdc offers Add to apps or Save…, never another app', "(() => { const d = anotherim.store.ui.state.dialog; return d?.title === 'poll.xdc' && d.confirm === 'Add to apps' && d.alternate === 'Save…'; })()"),
+        "anotherim.store.ui.cancelDialog()",
+        ('nothing was sent', "!anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => ['one.png', 'trip.mp4', 'report.pdf', 'poll.xdc'].includes(a.name)))"),
+    ], '&uploads&stagehold', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' phone', 380, 'day'))],
+    # The same kinds sent: tapped in our own bubble as a received one is,
+    # while each goes up (held at 9%: read where it was sent from) and once
+    # its url is in.
+    *[(f'tray tap kinds sent{suffix}', w, 720, [
+        OPEN_PAVEL,
+        SENT_KINDS,
+        ('sent: an album of a picture and a video, a PDF, a .xdc', 'window.__sentKinds === true'),
+        ('each in its bubble', f"['one.png', 'trip.mp4', 'report.pdf', 'poll.xdc'].every((n) => !!{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === n)))"),
+        f"{SENT_ROW('one.png')}.querySelector('img.shot').click()",
+        ('the sent picture opens with its album\'s video, on the picture', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items[s.props.index]?.name === 'one.png' && s.props.items.some((x) => x.name === 'trip.mp4') && !!i && i.naturalWidth > 0; }})()"),
+        "anotherim.store.ui.closeKind('media-viewer')",
+        SENT_TAP_FILE('report.pdf'),
+        ('the sent PDF asks Open or Save…', "(() => { const d = anotherim.store.ui.state.dialog; return d?.title === 'report.pdf' && d.confirm === 'Open' && d.alternate === 'Save…'; })()"),
+        "anotherim.store.ui.cancelDialog()",
+        SENT_TAP_FILE('poll.xdc'),
+        ('the sent .xdc offers Add to apps or Save…', "(() => { const d = anotherim.store.ui.state.dialog; return d?.title === 'poll.xdc' && d.confirm === 'Add to apps' && d.alternate === 'Save…'; })()"),
+        "anotherim.store.ui.cancelDialog()",
+        SENT_TAP_CLIP,
+        ('the sent video plays, in the viewer while it goes up, in its bubble once sent', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); if (s?.kind === 'media-viewer') return s.props.items[s.props.index]?.name === 'trip.mp4' && !!{sheet('aim-media-viewer')}?.querySelector('video'); return !!{SENT_ROW('trip.mp4')}?.querySelector('video'); }})()"),
+        "anotherim.store.ui.closeKind('media-viewer')",
+    ], query, None, theme) for suffix, w, query, theme in (
+        (' going up', 1100, '&uploads&uploadhold', 'night'),
+        (' going up phone', 380, '&uploads&uploadhold', 'day'),
+        ('', 1100, '&uploads', 'night'),
+        (' phone', 380, '&uploads', 'day'),
+    )],
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",
