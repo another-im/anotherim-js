@@ -687,10 +687,11 @@ export class AimMessageRow extends LitElement {
 
             /* The marks in the meta line: the pin monochrome, in the meta
                line's own colour (the user, 2026-10-05: "We need it to be
-               monochrome"); the encryption mark a 16px shield in its trust's
-               colour (shield.ts, agreed with the user 2026-10-12), a button
-               that spells itself out, and for a refused key opens the
-               chat's Encryption information. */
+               monochrome"); the encryption mark a 14px outline shield, the
+               owner's redrawn one (shield.ts; round-notes/omemo-1215), in
+               the line's colour or its trust's (below), a button that spells
+               itself out, and for a refused key opens the chat's Encryption
+               information. */
             .meta .omemo,
             .meta .pinned,
             .meta .silent {
@@ -737,6 +738,7 @@ export class AimMessageRow extends LitElement {
                 border: 0;
                 padding: 0;
                 font: inherit;
+                color: inherit;
                 cursor: pointer;
             }
 
@@ -871,12 +873,6 @@ export class AimMessageRow extends LitElement {
                 transition: opacity 0.12s ease;
             }
 
-            /* A verified shield on the pill is the pill's words' colour, its
-               check cut in the accent: in the accent itself it vanished. */
-            .row .bubble--sticker .meta .shield--verified {
-                color: var(--text-on-accent);
-            }
-
             .bubble--sticker:hover .meta,
             .bubble--sticker:focus-within .meta {
                 opacity: 1;
@@ -968,12 +964,19 @@ export class AimMessageRow extends LitElement {
                 --shield-cut: var(--bubble-out);
             }
 
-            /* Our own bubble re-points the accent to its words; a verified
-               shield takes the read ticks' accent-ish colour, made to read
-               on it in every palette (theme.css --receipt), or the theme's
-               own pick for it (Day: --own-shield, a calmer shade). */
-            .row--own .meta .shield--verified {
-                color: var(--own-shield, var(--receipt));
+            /* The shield's colour in the meta line, as the owner's design
+               has it (round-notes/omemo-1215, theme.css): verified, the
+               line's own dim colour, as the time beside it -- on our own
+               bubble and a sticker's pill too, whatever the trust; a key
+               not verified on someone else's bubble the warning colour,
+               leant toward the words' colour where the theme says
+               (--shield-warn-share), and a refused one red (shieldStyles). */
+            .meta .shield--verified {
+                color: inherit;
+            }
+
+            .row:not(.row--own) .bubble:not(.bubble--sticker) .meta :is(.shield--trusted, .shield--unchecked) {
+                color: color-mix(in srgb, var(--warning) var(--shield-warn-share, 100%), var(--text-primary));
             }
 
             /* The ticks: sent one check, delivered and read the pair, all in
@@ -992,9 +995,9 @@ export class AimMessageRow extends LitElement {
 
             /* "Read up to here", one eye on the last read message: in
                our meta line's group, right before the shield, or where the
-               shield would be in a chat without one. The shield's size, fill, edge and cut
-               (shield.ts \`readEye\`), in the meta line's colour or
-               \`--receipt\` beside a verified shield, at half its strength.
+               shield would be in a chat without one. Filled, its edge and its
+               pupil's cut as the old solid shield's (shield.ts \`readEye\`), in
+               the meta line's colour, as the shield beside it, at half its strength.
                In the line's flow: the row's height never changes for it, and
                the bubble widens only where the meta line is already its
                widest part. */
@@ -1009,10 +1012,6 @@ export class AimMessageRow extends LitElement {
             .meta .read-count {
                 margin-inline-start: 2px;
                 font-variant-numeric: tabular-nums;
-            }
-
-            .row--own .meta .read-eye--verified {
-                color: var(--receipt);
             }
 
             /* Someone else's message (a room's: a 1:1 shows the eye on
@@ -4573,11 +4572,11 @@ export class AimMessageRow extends LitElement {
      * a mark when it is encrypted, nothing when it is not -- the chat's
      * padlock and its notice say how a chat goes.
      *
-     * The OMEMO mark in the meta line: a 16px shield (shield.ts). Its mark is the trust --
+     * The OMEMO mark in the meta line: a 14px shield (shield.ts). Its mark is the trust --
      * a check for a key the user verified, "!" for one trusted without
-     * checking, "x" for one refused -- and its fill the OMEMO version of
-     * this very row (`omemo_profiles`): solid for OMEMO 2, an outline for
-     * 0.3 alone. An incoming row is judged by its sender's key
+     * checking, "x" for one refused -- and its `data-fill` the OMEMO
+     * version of this very row (`omemo_profiles`), OMEMO 2 or 0.3 alone,
+     * drawn alike as an outline. An incoming row is judged by its sender's key
      * (`senderTrust`, which the chat view looks up by `sender_fp`), and
      * by libtacky's `untrusted_sender` only while the list does not hold
      * the key (shield.ts `incomingTrust`); our own by the weakest of every
@@ -4607,7 +4606,7 @@ export class AimMessageRow extends LitElement {
             @pointercancel=${this.#cancelShieldPress}
             @pointermove=${this.#onShieldMove}
         >
-            ${shield(trust, shieldFill(m.omemo_profiles), 16)}
+            ${shield(trust, shieldFill(m.omemo_profiles), 14)}
         </button>`;
     }
 
@@ -4619,15 +4618,14 @@ export class AimMessageRow extends LitElement {
      */
     #handedMark() {
         const label = t('Handed over by your other device');
-        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(16)}</span>`;
+        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(14)}</span>`;
     }
 
     /**
-     * A Matrix row's shield (matrix-e2ee-design.md §5): the same 16px
+     * A Matrix row's shield (matrix-e2ee-design.md §5): the same 14px
      * shield, its mark the sending device's trust (`senderTrust`, which the
      * chat view finds by the device's Ed25519 key, `sender_fp`) -- the
-     * check verified, "!" not verified, "x" blocked -- solid only when
-     * verified; our own row's the chat's. A tap asks the chat view for the
+     * check verified, "!" not verified, "x" blocked; our own row's the chat's. A tap asks the chat view for the
      * shield's menu as an OMEMO row's does, with the key under the line
      * and no trust items (those are the Encryption information window's).
      */
@@ -4655,7 +4653,7 @@ export class AimMessageRow extends LitElement {
                 });
             }}
         >
-            ${shield(matrixShieldTrust(word), matrixShieldFill(word), 16)}
+            ${shield(matrixShieldTrust(word), matrixShieldFill(word), 14)}
         </button>`;
     }
 
@@ -4880,8 +4878,8 @@ export class AimMessageRow extends LitElement {
 
     /**
      * The eye: under any message someone read, the
-     * eye and how many -- a room's readers, a 1:1 peer's "1". The shield's drawing in
-     * its colour (`--receipt` beside a verified one), at half strength,
+     * eye and how many -- a room's readers, a 1:1 peer's "1". Filled, in the
+     * meta line's colour as the shield, at half strength,
      * right before it. A hover with a mouse shows a few of them
      * (`#seenCard`), a click or a tap lists them all (the chat view's
      * "Read by N" list, as the menu's "N views" opens).

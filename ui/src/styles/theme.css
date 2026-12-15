@@ -273,20 +273,21 @@
     --chat-nick-c: 0.1;
 }
 
-/* The shields (views/shield.ts) are drawn in their own colour alone, edge
-   and fill, in both themes: Day's darker edge (the user, 2026-10-12) made
-   an OMEMO 2 shield a dark navy blot at 9.7:1 on the white bubble (the
-   owner, 2026-12-12: "make it like the night theme by contrast and
-   meaning"). Night's verified shield stands 4.5:1 off its bubble, 0.82 of
-   the meta line's dim words; Day's fill alone stands 4.5:1 too (0.85 of
-   them), so no theme sets `--shield-edge` now. On our own pale blue
-   bubble Day's verified shield took the read ticks' deep #2c6aa6, the
-   darker of the two at 4.5:1 (0.92 of that bubble's dim words): it takes
-   the chat side's accent there instead, 3.6:1 (0.73 of them; 3:1 is a
-   graphic's due), the incoming shield's own colour. Night keeps the ticks'
-   white on its accent-filled bubble. */
+/* The shields (views/shield.ts): an outline in the place's colour, as the
+   owner's design redrew them (round-notes/omemo-1215; the owner,
+   2026-12-15: the solid shield "stands out badly" on Night). In a
+   bubble's meta line a verified shield, and every one on our own bubble,
+   is the line's own dim colour, as the time and the ticks beside it; a
+   key not verified on someone else's bubble is the warning colour,
+   `--shield-warn-share` of it toward the words' colour: Night's own amber
+   (7.3:1 on its bubble), Day's chat amber leant to 4.4:1 on the white
+   bubble (the design's #a86a00 is 4.6:1). */
+html[data-theme="night"] {
+    --shield-warn-share: 100%;
+}
+
 html[data-theme="day"] {
-    --own-shield: var(--chat-accent);
+    --shield-warn-share: 65%;
 }
 
 /* The words of a passing state, apart from the palette as the locks below

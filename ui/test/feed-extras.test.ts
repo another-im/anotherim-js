@@ -82,7 +82,7 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.meta .tick--read svg.tick')).not.toBeNull();
         expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
         expect(eye.tagName).toBe('BUTTON');
-        // The shield's drawing: 16px, filled, edged in --shield-edge, the pupil cut in --shield-cut.
+        // The eye's drawing: 16px, filled, edged in --shield-edge, the pupil cut in --shield-cut.
         const svg = eye.querySelector('svg[data-icon="eye"]')!;
         expect(svg.getAttribute('width')).toBe('16');
         expect(svg.getAttribute('stroke-width')).toBe('2');
@@ -97,7 +97,7 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.read-eye')).toBeNull();
     });
 
-    it("takes the colour of the row's shield: --receipt beside a verified one", async () => {
+    it("marks the eye beside a verified shield, which is the meta line's colour as the eye", async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read', encryption: 'omemo' });
         el.senderTrust = 'verified';
@@ -121,9 +121,9 @@ describe('the delivery ticks', () => {
         expect(flat).not.toContain('receipt-edge');
         expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); }');
         expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
-        expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
+        expect(flat).not.toContain('.read-eye--verified {');
         expect(flat).not.toContain('.row > .read-eye');
-        expect(flat).toContain('.row--own .meta .shield--verified { color: var(--own-shield, var(--receipt)); }');
+        expect(flat).toContain('.meta .shield--verified { color: inherit; }');
     });
 
     it('is an ellipsis while on its way, and no tick at all', async () => {

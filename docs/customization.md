@@ -181,7 +181,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-238 properties.
+243 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -259,7 +259,7 @@ the sources.
 | `--corner-mark-offset` | — | — | avatar, chat-list, chat-row-styles |
 | `--corner-mark-ratio` | `0.3` | `0.3` | corner-mark |
 | `--corner-mark-size` | — | — | corner-mark |
-| `--corner-ring` | — | — | chat-row-styles, corner-mark |
+| `--corner-ring` | — | — | corner-mark |
 | `--cover` | — | — | contact-info, drawer, profile-editor |
 | `--csd-bar` | — | — | chat-view |
 | `--csd-grip` | — | — | window-controls |
@@ -269,7 +269,6 @@ the sources.
 | `--details-width` | — | — | dialogs, attached-columns |
 | `--dim` | — | — | chrome |
 | `--divider` | — | — | workspace-rail |
-| `--dot-hole` | — | — | chat-row-styles |
 | `--drawer-width` | — | — | drawer |
 | `--dx` | — | — | chat-list |
 | `--edge` | — | — | window-controls |
@@ -285,7 +284,7 @@ the sources.
 | `--fingerprint-l` | `68%` | `35%` | fingerprint, own-sessions |
 | `--fingerprint-s` | `55%` | `60%` | fingerprint, own-sessions |
 | `--fingerprint-size` | — | — | fingerprint |
-| `--font` | `-webkit-system-font, "Segoe UI Variable Text"…` | `-webkit-system-font, "Segoe UI Variable Text"…` | chrome, app, shared-styles |
+| `--font` | `-webkit-system-font, "Segoe UI Variable Text"…` | `-webkit-system-font, "Segoe UI Variable Text"…` | chrome, app, avatar, shared-styles |
 | `--font-emoji` | — | — | emoji-picker |
 | `--font-mono` | `ui-monospace, "Cascadia Code", "Source Code P…` | `ui-monospace, "Cascadia Code", "Source Code P…` | call-view, certificate-prompt, command-sheet, device-verify +15 |
 | `--font-narrow` | `var(--font)` | `var(--font)` | chat-list |
@@ -296,7 +295,7 @@ the sources.
 | `--font-size-tiny` | `11px` | `11px` | badge, bubble-styles, call-log-row, call-view +21 |
 | `--font-symbols` | — | — | chat-list, drawer, workspace-editor-sheet, workspace-rail |
 | `--footer-height` | `51px` | `51px` | composer, sheet |
-| `--fx` | `0` | `0` | badge, bubble-styles, chat-list, primitives +2 |
+| `--fx` | `0` | `0` | avatar, badge, bubble-styles, chat-list +3 |
 | `--gap` | — | — | account-color-card, account-page |
 | `--gutter` | `16px` | `16px` | account-page, add-account, app-shell, bubble-styles +30 |
 | `--h` | — | — | fingerprint, own-sessions |
@@ -316,7 +315,15 @@ the sources.
 | `--lift` | — | — | composer |
 | `--line` | — | — | chrome |
 | `--line-height` | `1.45` | `1.45` | chat-view, shared-styles |
-| `--list-gutter` | `12px` | `12px` | blocked-strangers-card, calls-sheet, chat-list, chat-row-styles +8 |
+| `--list-face` | — | — | chat-list, contacts-sheet |
+| `--list-gutter` | `12px` | `12px` | blocked-strangers-card, calls-sheet, chat-list, chat-row-styles +9 |
+| `--list-head-face` | — | — | chat-list |
+| `--list-head-name` | — | — | chat-list |
+| `--list-head-status` | — | — | chat-list |
+| `--list-name` | — | — | chat-list, contacts-sheet |
+| `--list-sub` | — | — | chat-list, contacts-sheet |
+| `--list-tab` | — | — | group-bar |
+| `--list-time` | — | — | chat-list |
 | `--list-width` | `320px` | `320px` | chat-list, drawer |
 | `--lock-manual` | `#22c365` | `#15793f` | secret-lock |
 | `--lock-matrix` | `#0dbd8b` | `#0dbd8b` | secret-lock |
@@ -324,29 +331,26 @@ the sources.
 | `--lock-smp` | `#4290f0` | `#1167d0` | secret-lock |
 | `--lock-telegram` | `#6091ef` | `#2c6bed` | secret-lock |
 | `--lock-unverified` | `#f9b806` | `#8b6704` | chat-view, secret-lock |
-| `--mark-inset` | — | — | corner-mark |
 | `--members-width` | — | — | attached-columns |
 | `--mention-dim` | — | — | message-row |
 | `--menu-hover` | `#2a2a2a` | `#f0f0f0` | account-select, audio-level-row, call-log-row, call-window-view +44 |
 | `--more-pad` | — | — | list-row |
-| `--negative` | `#f26d6d` | `#d93025` | account-fields, audio-level-row, backend-notice, badge +53 |
+| `--negative` | `#f26d6d` | `#d93025` | chat-actions, account-fields, audio-level-row, backend-notice +54 |
 | `--net` | — | — | address-tag, avatar, network-marks |
 | `--nick-c` | `0.12` | `0.1` | chat-list, hats, list-row, message-row +1 |
 | `--nick-l` | `73%` | `50%` | chat-list, hats, list-row, message-row +1 |
 | `--note-size` | — | — | video-note |
-| `--on-accent` | — | — | settings-rows |
 | `--on-c` | — | — | account-color-card |
 | `--on-swatch` | — | — | wallpaper-sheet |
-| `--own-shield` | — | `var(--chat-accent)` | message-row |
-| `--pad` | — | — | sheet |
+| `--pad` | — | — | contacts-sheet, sheet |
 | `--page-wall` | — | — | contact-info |
 | `--pick` | `color-mix(in srgb, var(--accent) 14%, transpa…` | `color-mix(in srgb, var(--accent) 14%, transpa…` | chat-list, contact-info, primitives |
 | `--pick-fill` | — | — | message-row |
 | `--pick-ink` | — | — | message-row |
-| `--positive` | `#4ec27b` | `#28874e` | account-fields, call-buttons, call-log-row, call-strip-styles +25 |
-| `--presence-chat` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | chat-row-styles, contact-info, muc-details, overlays +2 |
-| `--presence-recent` | `color-mix(in srgb, var(--positive) 50%, var(-…` | `color-mix(in srgb, var(--positive) 50%, var(-…` | chat-row-styles, contact-info, overlays, preferences +1 |
-| `--presence-xa` | `color-mix(in srgb, var(--warning) 50%, var(--…` | `color-mix(in srgb, var(--warning) 50%, var(--…` | chat-row-styles, contact-info, muc-details, overlays +2 |
+| `--positive` | `#4ec27b` | `#28874e` | chat-actions, account-fields, call-buttons, call-log-row +26 |
+| `--presence-chat` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | chat-actions, chat-row-styles, overlays, preferences +1 |
+| `--presence-recent` | `color-mix(in srgb, var(--positive) 50%, var(-…` | `color-mix(in srgb, var(--positive) 50%, var(-…` | chat-row-styles, overlays, preferences, profile-head |
+| `--presence-xa` | `color-mix(in srgb, var(--warning) 50%, var(--…` | `color-mix(in srgb, var(--warning) 50%, var(--…` | chat-actions, chat-row-styles, overlays, preferences +1 |
 | `--preview-ground` | — | — | chat-preview |
 | `--preview-top` | — | — | chat-preview |
 | `--pull` | — | — | chat-list, message-row |
@@ -365,7 +369,7 @@ the sources.
 | `--recent-words-share` | `100%` | `75%` | chat-row-styles, profile-head |
 | `--reveal-dx` | — | — | chat-list |
 | `--reveal-w` | — | — | chat-list |
-| `--ring` | `var(--surface)` | `var(--surface)` | chat-list, chat-row-styles, corner-mark, overlays |
+| `--ring` | `var(--surface)` | `var(--surface)` | chat-list, corner-mark, overlays |
 | `--ring-width` | `1px` | `1px` | chat-list |
 | `--row-gap` | `14px` | `14px` | drawer, preferences, primitives |
 | `--row-height` | `48px` | `48px` | drawer, form-styles, preferences, primitives |
@@ -376,7 +380,7 @@ the sources.
 | `--selection` | `#2e2e2e` | `#e9e9e9` | chat-list, column-divider, emoji-picker, hats +9 |
 | `--self-aspect` | — | — | call-view |
 | `--set-in` | — | — | mux-voice |
-| `--shadow-raised` | `0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%))` | `0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%))` | backend-notice, call-notice, captcha-notice, chat-view +8 |
+| `--shadow-raised` | `0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%))` | `0 1px 3px rgb(0 0 0 / calc(var(--fx) * 18%))` | backend-notice, call-notice, captcha-notice, chat-view +7 |
 | `--shadow-sheet` | `0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%))` | `0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%))` | add-account, call-view, call-window-view, chat-list +7 |
 | `--sheet-body` | — | — | sheet |
 | `--sheet-height` | — | — | sheet |
@@ -385,16 +389,17 @@ the sources.
 | `--sheet-x-top` | — | — | sheet |
 | `--shield-cut` | — | — | shield |
 | `--shield-edge` | — | — | shield |
+| `--shield-warn-share` | `100%` | `65%` | message-row |
 | `--shot-blur` | — | — | message-row |
 | `--side-panel` | — | — | — |
 | `--sidebar-bg` | — | — | chat-list |
 | `--sidebar-read` | — | — | chat-list |
 | `--size` | — | — | avatar, corner-mark |
-| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +54 |
+| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +53 |
 | `--surface-raised` | — | — | chat-list |
 | `--swatch` | — | — | wallpaper-sheet |
 | `--tabs` | — | — | device-verify |
-| `--text-dim` | `#a3a3a3` | `#696969` | app, account-color-card, account-fields, account-page +125 |
+| `--text-dim` | `#a3a3a3` | `#696969` | chat-actions, app, account-color-card, account-fields +126 |
 | `--text-on-accent` | `#ffffff` | `#ffffff` | badge, call-view, chat-list, chat-preview +14 |
 | `--text-on-negative` | `#121212` | `#ffffff` | badge, call-buttons, call-strip-styles, call-window-view +5 |
 | `--text-primary` | `#e9e9e9` | `#1b1b1b` | app, account-select, audio-level-row, badge +79 |
@@ -414,7 +419,7 @@ the sources.
 | `--wallpaper-fill` | `#242424` | `#e8eefb` | chat-preview, chat-view |
 | `--wallpaper-ink` | `#ffffff` | `#2c6bed` | — |
 | `--wallpaper-share` | `0.08` | `0.08` | — |
-| `--warning` | `#f0b04b` | `#d98c00` | bookmark-pages, call-strip-styles, call-view, chat-row-styles +19 |
+| `--warning` | `#f0b04b` | `#d98c00` | chat-actions, bookmark-pages, call-strip-styles, call-view +19 |
 | `--window-outline` | `color-mix(in srgb, var(--text-primary) 7%, tr…` | `color-mix(in srgb, var(--text-primary) 7%, tr…` | app |
 | `--window-radius` | `12px` | `12px` | app |
 | `--ws-rail` | — | — | workspace-rail |
