@@ -7,7 +7,7 @@ import type { DirectTransfer } from '../src/state/direct-transfers.js';
 import type { PendingUpload } from '../src/state/uploads.js';
 import '../src/views/message-row.js';
 import { inRing } from './ring-helper.js';
-import { clipBox, SHOT_MIN, SHOT_MIN_HEIGHT, shotBox, type AimMessageRow } from '../src/views/message-row.js';
+import { clipBox, mediaLed, SHOT_MIN, SHOT_MIN_HEIGHT, shotBox, type AimMessageRow } from '../src/views/message-row.js';
 
 /*
  * The media bubbles keep their size (2026-10-02).
@@ -164,8 +164,9 @@ describe('one picture with a caption keeps its own box', () => {
 /*
  * Tall and narrow pictures (the owner, 2026-12-03, over a phone screenshot
  * sent with a caption): "a small picture in a big dark frame, the bubble much
- * wider than it". The box is the picture's own shape at the 320-pixel cap,
- * at the bubble's start (the Android app's look, the owner's reference); a
+ * wider than it". The box is the picture's own shape at the 320-pixel cap
+ * (centred on its blurred copy where the bubble is wider: see "a media
+ * bubble follows its media" below); a
  * caption makes the bubble 220 wide at least and wraps inside it; a 1:6
  * strip is SHOT_MIN wide, a 6:1 panorama SHOT_MIN_HEIGHT tall, both cropped
  * to fill rather than letterboxed; the viewer shows the picture whole.
@@ -304,5 +305,65 @@ describe('one encryption mark for every kind of message', () => {
             expect(sealed.shadowRoot!.querySelector('.meta .omemo'), kind).not.toBeNull();
             sealed.remove();
         }
+    });
+});
+
+/*
+ * The bubble is its media's width (the owner, 0.10.0-rc4, over a phone
+ * screenshot under a long reply quote: "something seems off with the
+ * proportions of either the bubble or the preview"). A bubble of one picture
+ * or clip, or an album, is `.bubble--media`: the nick, a forward's header and
+ * the quote are cut at the media's width as the caption wraps at it, 220px
+ * at least; a picture narrower than the bubble is centred on a blurred copy
+ * of itself rather than left at the start of an empty bubble.
+ */
+describe('a media bubble follows its media', () => {
+    const css = () => (customElements.get('aim-message-row') as unknown as typeof AimMessageRow).elementStyles.map((s) => (s as CSSStyleSheet & { cssText: string }).cssText ?? '').join('\n');
+    const pic = (over: Partial<Message> = {}, content: Message['content'] = shotShare()) =>
+        draw((el) => {
+            el.message = msg({ is_outgoing: false, content, ...over });
+            el.transfers = { [URL_]: transfer('done', { width: 1080, height: 2340 }) };
+        });
+
+    it('which rows are led by their media: a picture, a clip, an album; not a file, a sticker or words', () => {
+        const att = (a: Partial<Attachment>) => ({ url: URL_, name: 'x', mime: '', size: 1, path: '', thumb: '', thumb_width: 0, thumb_height: 0, type: 'file', ...a }) as Attachment;
+        const of = (...atts: Attachment[]) => msg({ content: { type: 'media', caption: '', attachments: atts } as Message['content'] });
+        expect(mediaLed(of(att({ type: 'image', mime: 'image/png' })))).toBe(true);
+        expect(mediaLed(of(att({ type: 'file', mime: 'video/mp4' })))).toBe(true);
+        expect(mediaLed(of(att({ type: 'image', mime: 'image/png' }), att({ type: 'image', mime: 'image/jpeg' })))).toBe(true);
+        expect(mediaLed(of(att({ type: 'file', mime: 'application/pdf' })))).toBe(false);
+        expect(mediaLed(of(att({ type: 'image', mime: 'image/png' }), att({ type: 'file', mime: 'application/pdf' })))).toBe(false);
+        expect(mediaLed(of(att({ type: 'file', mime: 'video/mp4', kind: 'video_note' } as Partial<Attachment>)))).toBe(false);
+        expect(mediaLed({ ...of(att({ type: 'image', mime: 'image/webp' })), sticker: true })).toBe(false);
+        expect(mediaLed(msg({}))).toBe(false);
+    });
+
+    it('a phone screenshot is 320px high at most, its width from its shape', () => {
+        const box = shotBox(1080, 2340);
+        const w = Number(/width: ([\d.]+)px/.exec(box)![1]);
+        const [rw, rh] = /aspect-ratio: (\d+) \/ (\d+)/.exec(box)!.slice(1).map(Number) as [number, number];
+        expect(w / (rw / rh)).toBeLessThanOrEqual(320);
+        expect(w / (rw / rh)).toBeGreaterThan(300);
+        expect(Math.abs(rw / rh - 1080 / 2340)).toBeLessThan(0.02);
+    });
+
+    it('its bubble is marked, a file\'s is not', async () => {
+        const row = await pic({ reply_body: 'a long line quoted from far up the room, far wider than the picture', reply_author_jid: 'mira@example.org' });
+        expect(row.shadowRoot!.querySelector('.bubble')!.classList.contains('bubble--media')).toBe(true);
+        const file = await pic({}, share({ url: URL_, mime: 'application/pdf', name: 'plan.pdf', size: 9 }));
+        expect(file.shadowRoot!.querySelector('.bubble')!.classList.contains('bubble--media')).toBe(false);
+    });
+
+    it('the fetched picture carries its blurred copy, shown only where the bubble is wider than it', async () => {
+        const row = await pic();
+        const halo = row.shadowRoot!.querySelector<HTMLElement>('.shot-frame > .halo')!;
+        expect(halo.getAttribute('style')).toContain('blob:copy');
+        expect(css()).toMatch(/\.shot-frame > \.halo\s*\{\s*display: none;/);
+        expect(css()).toMatch(/\.bubble--media \.shot-frame > \.halo\s*\{\s*display: block;/);
+    });
+
+    it('the nick, a forward and the quote add nothing to its width; with them it is 220px at least', () => {
+        expect(css()).toMatch(/\.bubble--media > \.nick,\s*\.bubble--media > \.forwarded,\s*\.bubble--media > \.quote\s*\{\s*width: 0;\s*min-width: 100%;/);
+        expect(css()).toMatch(/\.bubble--media:has\(> \.nick, > \.forwarded, > \.quote\)\s*\{\s*min-width: min\(220px, 100%\)/);
     });
 });

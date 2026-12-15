@@ -101,9 +101,13 @@ export const chipStyles = css`
         white-space: nowrap;
     }
 
+    /* The accent as a fill under white words (--text-on-accent, 4.5:1 in
+       every scheme, Night and Day: state/accent.ts readableAccent). The
+       accent as words on its own wash read under 4.5:1 in some (the owner,
+       rc4: Room details' count and Owner chips). */
     .chip.acc {
-        background: var(--pick);
-        color: var(--accent);
+        background: var(--accent-fill);
+        color: var(--text-on-accent);
     }
 `;
 
