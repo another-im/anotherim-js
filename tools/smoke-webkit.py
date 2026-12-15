@@ -1456,6 +1456,22 @@ def wrap_screens():
     return out
 
 
+# The browser's notices stood in for (notify-matrix smoke screens): granted,
+# each notice recorded in window.__notices, no service worker to show them,
+# and the window held as focused.
+NOTICE_STUB = ("(() => { window.__notices = []; class N { constructor(t, o) { window.__notices.push({ title: t, tag: o.tag, body: o.body }); } close() {} } "
+               "N.permission = 'granted'; N.requestPermission = async () => 'granted'; "
+               "Object.defineProperty(window, 'Notification', { value: N, configurable: true, writable: true }); "
+               "if (navigator.serviceWorker) Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => undefined, configurable: true }); "
+               "document.hasFocus = () => true; })()")
+
+
+def ROOM_LEVEL(acc, muted, notify):
+    """The mock room's row as the list says it: muted or not, and its level."""
+    return ("{ const c = anotherim.store.state.chats.find((c) => c.jid === 'tacky@conference.another.im'); "
+            f"anotherim.backend.notify('mock', 'emit', {{ module: 'chatlist', name: 'Item', args: {{ acc: '{acc}', item: {{ ...c, muted: {muted}, muted_until: {'\'never\'' if muted else '\'\''}, notify: '{notify}' }} }} }}); }}")
+
+
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -2348,6 +2364,45 @@ SCREENS = [
         "anotherim.store.send('on my way')",
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
     ]),
+    # A message in a chat other than the one open notifies, the window in
+    # front too (a Windows 10 tester, 2026-12-16: "no notification for a
+    # neighbouring chat, or for my other account, while the client is
+    # open"); the chat on screen stays quiet. The browser's Notification is
+    # stood in for (granted, recording each notice), the window held as
+    # focused; the notices are WebNotifier's here, the same decision as the
+    # desktop shell's (state/notifications.ts, ui/test/notify-matrix.test.ts).
+    *[(f'notice for another chat while focused on a 1:1 - {what}', 1100, 720, [
+        *(TWO_ACCOUNTS if acc != 'ann@another.im' else []),
+        NOTICE_STUB,
+        "anotherim.store.openChat('pavel@another.im')",
+        ('the 1:1 is open, the window focused', f"anotherim.store.state.openChat === 'pavel@another.im' && document.hasFocus() && !!{CHAT}?.querySelector('.scroll')"),
+        # The open chat's own message: no notice (libtacky is looking, and the page keeps quiet).
+        "anotherim.backend.notify('mock', 'incoming', {})",
+        f"anotherim.backend.notify('mock', 'emit', {{ module: 'notify', name: 'Notify', args: {{ acc: 'ann@another.im', jid: 'pavel@another.im', nick: 'Pavel', body: 'on screen', unread: 1, mention: 0 }} }})",
+        *steps,
+    ]) for what, acc, steps in (
+        ('a 1:1 on the same account', 'ann@another.im', [
+            "anotherim.backend.notify('mock', 'emit', { module: 'notify', name: 'Notify', args: { acc: 'ann@another.im', jid: 'nadia@example.org', nick: 'Nadia', body: 'over here', unread: 1, mention: 0 } })",
+            ('one notice, for the other chat, none for the chat on screen', "window.__notices.length === 1 && window.__notices[0].body === 'over here' && window.__notices[0].tag.endsWith('nadia@example.org')"),
+        ]),
+        ('a room on the same account on every message then mentions only', 'ann@another.im', [
+            ROOM_LEVEL('ann@another.im', 0, 'all'),
+            "anotherim.backend.notify('mock', 'emit', { module: 'notify', name: 'Notify', args: { acc: 'ann@another.im', jid: 'tacky@conference.another.im', nick: 'reed', body: 'all hands', unread: 1, mention: 0 } })",
+            ('the room\'s message is told, led by the nick', "window.__notices.length === 1 && window.__notices[0].body === 'reed: all hands' && window.__notices[0].tag.endsWith('tacky@conference.another.im')"),
+            ROOM_LEVEL('ann@another.im', 1, 'mentions'),
+            "anotherim.backend.notify('mock', 'emit', { module: 'notify', name: 'Notify', args: { acc: 'ann@another.im', jid: 'tacky@conference.another.im', nick: 'reed', body: 'quiet now', unread: 2, mention: 0 } })",
+            "anotherim.backend.notify('mock', 'emit', { module: 'notify', name: 'Notify', args: { acc: 'ann@another.im', jid: 'tacky@conference.another.im', nick: 'reed', body: 'ann: you', unread: 3, mention: 1 } })",
+            ('mentions only: the mention is told, the plain message not', "window.__notices.length === 2 && window.__notices[1].body === 'reed: ann: you'"),
+        ]),
+        ('a 1:1 on the other account', 'bob@work.example', [
+            "anotherim.backend.notify('mock', 'emit', { module: 'notify', name: 'Notify', args: { acc: 'bob@work.example', jid: 'pavel@another.im', nick: 'Pavel', body: 'to work', unread: 1, mention: 0 } })",
+            ('the other account\'s chat with the same contact is told, under its own account', "window.__notices.length === 1 && window.__notices[0].body === 'to work' && window.__notices[0].tag.startsWith('bob@work.example')"),
+        ]),
+        ('a room on the other account', 'bob@work.example', [
+            "anotherim.backend.notify('mock', 'emit', { module: 'notify', name: 'Notify', args: { acc: 'bob@work.example', jid: 'lobby@rooms.work.example?join', nick: 'boss', body: 'bob: standup', unread: 1, mention: 1 } })",
+            ('the other account\'s room mention is told', "window.__notices.length === 1 && window.__notices[0].body === 'boss: bob: standup' && window.__notices[0].tag.startsWith('bob@work.example')"),
+        ]),
+    )],
     # The arrow's count goes down as the reader scrolls through what
     # arrived (the tester, 0.10.0-rc1: "29" stood still all the way down a
     # busy room): thirty messages land while the reader is up in the

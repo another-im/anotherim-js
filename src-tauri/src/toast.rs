@@ -235,17 +235,26 @@ pub struct State {
     pub enabled: Option<bool>,
 }
 
-/// The rule: no sound and no banner while the user is busy
-/// (a full-screen app, a game, a presentation, quiet hours), no sound
-/// while Do Not Disturb or Focus assist holds notices back or the app's
-/// notifications are turned off. Under Do Not Disturb the banner is left
-/// to Windows, which lets it through when the app is on the priority list.
-/// The screen locked or the user away (`NOT_PRESENT`) holds nothing back.
+/// The rule: no sound while the user is busy (a full-screen app, a game, a
+/// presentation, quiet hours, a store app in front), while Do Not Disturb or
+/// Focus assist holds notices back, or while the app's notifications are
+/// turned off. The banner is held back only for an exclusive full-screen
+/// Direct3D app and for presentation mode, the two the person cannot miss
+/// being in; for the rest it is left to Windows, whose Focus assist has
+/// its own rules for full screen, games and quiet hours and lets an app on
+/// the priority list through. `BUSY` and `APP` are guesses Windows makes
+/// from the window in front: a maximised window under an auto-hidden
+/// taskbar covers the screen and reads as busy, our own window included,
+/// and a banner held back on them went to the Action Center unseen while
+/// the window was open (a Windows 10 tester, 2026-12-16: no notice for
+/// another chat or another account until the window was minimised). The
+/// screen locked or the user away (`NOT_PRESENT`) holds nothing back.
 pub fn quiet(state: State) -> Quiet {
     let busy = matches!(state.quns, Some(quns::BUSY | quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE | quns::QUIET_TIME | quns::APP));
+    let away_from_banners = matches!(state.quns, Some(quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE));
     let held = state.mode.is_some_and(|m| m != MODE_UNRESTRICTED);
     let off = state.enabled == Some(false);
-    Quiet { sound: !(busy || held || off), popup: !busy }
+    Quiet { sound: !(busy || held || off), popup: !away_from_banners }
 }
 
 /// Whether `ToastNotifier::Setting` (as its number) says the app's toasts
@@ -369,10 +378,23 @@ mod tests {
     }
 
     #[test]
-    fn busy_is_silent_and_listed_only() {
-        for q in [quns::BUSY, quns::RUNNING_D3D_FULL_SCREEN, quns::PRESENTATION_MODE, quns::QUIET_TIME, quns::APP] {
+    fn a_game_or_a_presentation_is_silent_and_listed_only() {
+        for q in [quns::RUNNING_D3D_FULL_SCREEN, quns::PRESENTATION_MODE] {
             assert_eq!(quiet(State { quns: Some(q), ..State::default() }), Quiet { sound: false, popup: false }, "quns {q}");
         }
+    }
+
+    #[test]
+    fn busy_by_windows_guess_is_silent_and_the_banner_left_to_windows() {
+        // BUSY: a maximised window under an auto-hidden taskbar, ours
+        // included; APP: a store app in front; QUIET_TIME: Windows' own.
+        // The banner of a message in another chat or another account
+        // must still pop while the window is open (2026-12-16).
+        for q in [quns::BUSY, quns::QUIET_TIME, quns::APP] {
+            assert_eq!(quiet(State { quns: Some(q), ..State::default() }), Quiet { sound: false, popup: true }, "quns {q}");
+        }
+        // Focus assist on top of it: still Windows' to hold the banner.
+        assert_eq!(quiet(State { quns: Some(quns::BUSY), mode: Some(1), enabled: Some(true) }), Quiet { sound: false, popup: true });
     }
 
     #[test]
