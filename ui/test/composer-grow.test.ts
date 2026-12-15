@@ -133,7 +133,7 @@ describe('a long message in the composer', () => {
  * The box stood a line taller than its words (#242, 0.10.0-rc4): the words
  * went in while Fira Sans' Cyrillic subset was still loading, were measured
  * in the system's wider face, and nothing measured again once Fira came in.
- * Nor when Prefer system fonts swapped the face under the words.
+ * Nor when Use system fonts swapped the face under the words.
  */
 describe('the composer measures again when the face changes', () => {
     afterEach(() => {
@@ -164,7 +164,7 @@ describe('the composer measures again when the face changes', () => {
         expect(a.parentElement!.style.height).toBe('62px');
     });
 
-    it('when Prefer system fonts swaps the face', async () => {
+    it('when Use system fonts swaps the face', async () => {
         viewport(900);
         const c = await composer();
         const a = area(c);

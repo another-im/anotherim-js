@@ -181,7 +181,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-243 properties.
+244 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -311,6 +311,7 @@ the sources.
 | `--icon-button` | `32px` | `32px` | connection-notice, shared-styles |
 | `--initial-lift` | — | — | avatar |
 | `--k` | — | — | chat-list |
+| `--letters-two` | `0.3` | `0.3` | avatar |
 | `--level` | — | — | composer |
 | `--lift` | — | — | composer |
 | `--line` | — | — | chrome |
@@ -337,8 +338,8 @@ the sources.
 | `--more-pad` | — | — | list-row |
 | `--negative` | `#f26d6d` | `#d93025` | chat-actions, account-fields, audio-level-row, backend-notice +54 |
 | `--net` | — | — | address-tag, avatar, network-marks |
-| `--nick-c` | `0.12` | `0.1` | chat-list, hats, list-row, message-row +1 |
-| `--nick-l` | `73%` | `50%` | chat-list, hats, list-row, message-row +1 |
+| `--nick-c` | `0.12` | `0.1` | hats, list-row, message-row, room-hats |
+| `--nick-l` | `73%` | `50%` | hats, list-row, message-row, room-hats |
 | `--note-size` | — | — | video-note |
 | `--on-c` | — | — | account-color-card |
 | `--on-swatch` | — | — | wallpaper-sheet |
@@ -364,7 +365,7 @@ the sources.
 | `--radius-sheet` | `8px` | `8px` | add-account, call-view, call-window-view, overlays +1 |
 | `--reaction-ring` | — | — | message-row |
 | `--read-eye-opacity` | — | — | message-row |
-| `--receipt` | `#ffffff` | `#ffffff` | chat-preview, message-row |
+| `--receipt` | `#ffffff` | `#ffffff` | chat-preview |
 | `--receipt-edge` | `#1d4fc4` | `#1d4fc4` | — |
 | `--recent-words-share` | `100%` | `75%` | chat-row-styles, profile-head |
 | `--reveal-dx` | — | — | chat-list |
@@ -407,8 +408,8 @@ the sources.
 | `--text-selection-text` | `#121212` | `#ffffff` | app, shared-styles |
 | `--text-xs` | — | — | transfer-ring |
 | `--thread-width` | — | — | thread-pane |
-| `--tint` | — | — | avatar, chat-list, contact-info, list-row +2 |
-| `--tint-h` | — | — | chat-list, list-row, message-row |
+| `--tint` | — | — | avatar, contact-info, list-row, message-row +1 |
+| `--tint-h` | — | — | list-row, message-row |
 | `--tint-hue` | — | — | avatar |
 | `--tone` | — | — | contact-info |
 | `--tool-button` | `28px` | `28px` | shared-styles |

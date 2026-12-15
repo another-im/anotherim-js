@@ -106,7 +106,7 @@ export class AimAvatar extends LitElement {
                 color: #fff;
                 /* The letters (the owner, 2026-12-14, the latest mockup): the
                    interface's face at 600, 0.4 of the face, two letters
-                   ("A.K.", "B C") 0.34 so they fit the circle. */
+                   ("A.K.", "B C") 0.34 so they fit the circle (0.3 in the system's face). */
                 font-family: var(--font);
                 font-weight: 600;
                 font-size: calc(var(--size, var(--avatar)) * 0.4);
@@ -126,8 +126,11 @@ export class AimAvatar extends LitElement {
                 background: hsl(var(--tint-hue) 42% 40%);
             }
 
+            /* 0.34 in Fira Sans; the system's faces run wider (DejaVu Sans
+               Bold's "M.K." 0.85 of the circle at 0.34), so Use system fonts
+               sets --letters-two to 0.3 (theme.css). */
             .shape--two {
-                font-size: calc(var(--size, var(--avatar)) * 0.34);
+                font-size: calc(var(--size, var(--avatar)) * var(--letters-two, 0.34));
                 letter-spacing: -0.02em;
             }
 

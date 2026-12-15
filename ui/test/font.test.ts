@@ -61,7 +61,7 @@ describe('the interface face', () => {
         expect(font.slice(at('sans-serif') + 1)).toEqual(['Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji']);
     });
 
-    it('Prefer system fonts swaps in the system chain as it was before Fira Sans, the narrow face too: one rule on <html>', () => {
+    it('Use system fonts swaps in the system chain as it was before Fira Sans, the narrow face too: one rule on <html>', () => {
         const rule = theme.match(/:root\[data-font='system'\]\s*{([^}]*)}/)?.[1] ?? '';
         const sys = rule.match(/--font:\s*([^;]+);/)?.[1].split(',').map((n) => n.trim().replace(/^"(.*)"$/, '$1')) ?? [];
         expect(sys).toEqual(font.slice(1));
@@ -77,7 +77,7 @@ describe('the interface face', () => {
         expect(mono).toEqual(['Fira Mono', 'ui-monospace', 'Cascadia Code', 'Source Code Pro', 'Menlo', 'monospace']);
     });
 
-    it('Prefer system fonts gives the monospace text the system chain alone, as before Fira Mono', () => {
+    it('Use system fonts gives the monospace text the system chain alone, as before Fira Mono', () => {
         const rule = theme.match(/:root\[data-font='system'\]\s*{([^}]*)}/)?.[1] ?? '';
         const sys = rule.match(/--font-mono:\s*([^;]+);/)?.[1].split(',').map((n) => n.trim().replace(/^"(.*)"$/, '$1')) ?? [];
         expect(sys).toEqual(families('--font-mono').slice(1));

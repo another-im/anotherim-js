@@ -742,15 +742,15 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
-            /* The shield a pixel down from the line's middle: the 14px
+            /* The shield two pixels down from the line's middle: the 14px
                outline stands taller than the time's figures, and centred on
                the line box it read high beside them (the owner, 2026-12-15,
-               on a sticker's pill). A pixel down its top meets the
-               figures' top and its middle sits just under theirs; the line
-               keeps its height. */
+               on a sticker's pill; then "can go even lower"). Two pixels
+               down its top is under the figures' top and its middle some
+               2.4px under theirs; the line keeps its height. */
             .meta .omemo {
                 position: relative;
-                top: 1px;
+                top: 2px;
             }
 
             /* A bubble not to be trusted at a glance: a key the user

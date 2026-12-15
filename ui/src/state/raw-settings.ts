@@ -205,7 +205,7 @@ function deviceEntries(): RawEntry[] {
         row(SCALE_ID, { type: 'int', min: SCALE_MIN, max: SCALE_MAX }, String(defaultScale()), String(currentScale())),
         row(THEME_ID, enumOf('system', 'night', 'day'), 'system', followsSystem() ? 'system' : pickedTheme()),
         row(LANGUAGE_ID, enumOf('system', ...SUPPORTED), 'system', storedLanguage() ?? 'system'),
-        row(SYSTEM_FONT_ID, { type: 'bool', doc: 'The system\'s own face for the bundled Fira Sans (Interface, Prefer system fonts).' }, '0', systemFontOn() ? '1' : '0'),
+        row(SYSTEM_FONT_ID, { type: 'bool', doc: 'The system\'s own face, or with 0 the bundled Fira Sans (Interface, Use system fonts).' }, '1', systemFontOn() ? '1' : '0'),
     ];
 }
 
