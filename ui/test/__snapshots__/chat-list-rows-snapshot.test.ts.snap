@@ -47,7 +47,7 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
           <span class="from">
             "#dev"
           "·"
-          <span class="lead nick">
+          <span class="lead">
             "mira:"
           "Tagging after lunch."
         <span class="marks">
@@ -119,7 +119,7 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
           "Sep 18"
       <span class="line">
         <span class="preview">
-          <span class="lead nick">
+          <span class="lead">
             "pavel:"
           "ann is spiking it. Asyncify is the fallback."
         <span class="marks">
@@ -1584,7 +1584,7 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
           "Sep 18"
       <span class="line">
         <span class="preview">
-          <span class="lead nick">
+          <span class="lead">
             "pavel:"
           "ann is spiking it. Asyncify is the fallback."
         <span class="marks">
@@ -1764,7 +1764,7 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
           "Sep 18"
       <span class="line">
         <span class="preview">
-          <span class="lead nick">
+          <span class="lead">
             "pavel:"
           "ann is spiking it. Asyncify is the fallback."
         <span class="marks">
@@ -1954,7 +1954,7 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
           "Sep 18"
       <span class="line">
         <span class="preview">
-          <span class="lead nick">
+          <span class="lead">
             "pavel:"
           "ann is spiking it. Asyncify is the fallback."
         <span class="marks">

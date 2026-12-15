@@ -76,7 +76,6 @@ import { ListSwipe, revealWidth, neighbourTab, SCROLL_REST_MS, type RowTarget } 
 import { pageShift, TabPager } from './tab-pager.js';
 import { WheelSwipe } from './wheel-swipe.js';
 import { pinEntry } from './contacts.js';
-import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
@@ -1501,21 +1500,12 @@ export class AimChatList extends LitElement {
                 padding-block: 3px;
             }
 
-            /* Ahead of the words: "Me:" in the words' own colour, a
-               room-mate's nick in its XEP-0392 hue at the theme's nick
-               lightness (as over a message), then the media kind's glyph. */
+            /* Ahead of the words: "Me:" or a room-mate's nick, both in one
+               plain colour (the owner, 2026-12-15: nicks are coloured only
+               in the chat and the members list), then the media kind's
+               glyph. */
             .preview .lead {
                 color: var(--text-primary);
-            }
-
-            .preview .lead.nick {
-                color: var(--tint, var(--text-dim));
-            }
-
-            @supports (color: oklch(50% 0.1 0)) {
-                .preview .lead.nick.hued {
-                    color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
-                }
             }
 
             /* A contact request's row (state/requests.ts): what it is
@@ -1942,8 +1932,6 @@ export class AimChatList extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        // A room-mate's nick ahead of a room's preview is in its XEP-0392 hue.
-        watchTints(this);
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
         this.#offListSearch ??= addListSearch(this);
         this.#offPageLayer ??= onRootLayer(this.#pageBack, () => !!this.#page);
@@ -2139,7 +2127,6 @@ export class AimChatList extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        unwatchTints(this);
         this.#watchVoice(new Set());
         this.#holdBar('');
         this.#offListSearch?.();
@@ -3402,9 +3389,6 @@ export class AimChatList extends LitElement {
         // keeps it out of last_message; an older backend did not).
         const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc)) : { lead: '', forwarded: false, kind: '' as PreviewKind, words: '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
-        // A room-mate's lead, by their nick's colour; ours ("Me:") is plain.
-        const leadNick = parts.lead && c.groupchat && !c.last_message?.is_outgoing ? c.last_message?.nick || (c.last_message?.from_jid ?? '').split('/')[1] || '' : '';
-        const leadStyle = leadNick ? nickStyle(tintOfNick(leadNick)) : '';
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
         const local = this.store ? drafts(this.store).get(acc, c.jid) : null;
@@ -3587,7 +3571,7 @@ export class AimChatList extends LitElement {
                                   ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
                                   : hasPreview
                                     ? html`${from ? html`<span class="from">${from}</span> · ` : ''}${parts.lead
-                                          ? html`<span class="lead ${leadNick ? 'nick' : ''} ${leadStyle.includes('--tint-h') ? 'hued' : ''}" style=${leadStyle || nothing}>${parts.lead}</span> `
+                                          ? html`<span class="lead">${parts.lead}</span> `
                                           : ''}${parts.forwarded
                                           ? html`<span class="media forwarded" title=${t('Forwarded')}>${icon('forward', 14)}</span>`
                                           : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`

@@ -1462,6 +1462,8 @@ SCREENS = [
         ('every person round, every room round too', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; const r = (x) => getComputedStyle(x.shadowRoot.querySelector('.shape')).borderRadius; const rooms = a.filter((x) => x.hasAttribute('room')); return a.length >= 4 && rooms.length >= 1 && rooms.every((x) => r(x) === '50%') && a.filter((x) => !x.hasAttribute('room')).every((x) => r(x) === '50%'); }})()"),
         # Every glyph of the chat's kind left of its name.
         ('every room, private message and lock glyph is left of its name', f"(() => {{ const g = [...{LIST}.querySelectorAll('li .title > .room-glyph, li .title > .kind-lock')]; return g.length >= 3 && g.every((e) => e.getBoundingClientRect().right <= e.parentElement.querySelector('.name').getBoundingClientRect().left); }})()"),
+        # "Me:" and a room-mate's nick ahead of a preview: one plain colour and weight, no nick colour (the owner, 2026-12-15).
+        ('every lead ahead of a preview, "Me:" or a nick, in one plain colour and weight', f"(() => {{ const l = [...{LIST}.querySelectorAll('.preview .lead')]; const k = (x) => getComputedStyle(x).color + ' ' + getComputedStyle(x).fontWeight; return l.length >= 2 && l.some((x) => x.textContent.trim() !== 'Me:') && l.every((x) => k(x) === k(l[0]) && !x.getAttribute('style')); }})()"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
