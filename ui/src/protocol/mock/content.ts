@@ -31,12 +31,29 @@ function base(over: Partial<Message> & Pick<Message, 'content'>): Message {
     };
 }
 
-/** An outgoing row stored and told, as libtacky's sends answer: its stamp. */
+/**
+ * An outgoing row stored and told, as libtacky's sends answer: its stamp.
+ * Inside the OMEMO envelope where the chat encrypts (send_contact,
+ * send_location: "inside the OMEMO envelope in an encrypted chat"), and the
+ * chat's row carrying it, as chatlist.tcl re-emits a chat on a new message.
+ */
 function sendRow(ctx: MockContext, jid: string, content: MessageContent, extra: Partial<Message> = {}): number {
-    const row = base({ is_outgoing: true, server_status: '', own_id: stanzaId(), from_jid: ctx.acc || ACC, content, ...extra });
+    const sealed: Partial<Message> = ctx.encrypts?.(jid) ? { encryption: 'omemo', omemo_profiles: ['v2'] } : {};
+    const row = base({ is_outgoing: true, server_status: '', own_id: stanzaId(), from_jid: ctx.acc || ACC, content, ...sealed, ...extra });
     (ctx.history[jid] ??= []).push(row);
     ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
+    newTail(ctx, jid, row);
     return row.timestamp;
+}
+
+/** The chat's row with a new newest message, re-emitted (chatlist.tcl OnNewMessage); a closed chat comes back. */
+function newTail(ctx: MockContext, jid: string, row: Message): void {
+    const chat = ctx.chats.find((c) => c.jid.replace(/\?join$/, '') === jid);
+    if (!chat || (chat.last_message && chat.last_message.timestamp > row.timestamp)) return;
+    chat.last_message = row;
+    chat.last_activity = row.timestamp;
+    chat.closed = false;
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
 }
 
 function chatOf(args: Record<string, unknown>): string {
@@ -436,6 +453,9 @@ mockHandler('mock.content', (args, ctx) => {
     }
     // The history is paged by stamp: kept in order, as the store keeps it.
     list.sort((a, b) => a.timestamp - b.timestamp);
+    // The newest of them is the chat's last message now (a service line never is: never the chat's preview).
+    const newest = rows.filter((r) => r.content?.type !== 'service').reduce<Message | undefined>((a, r) => (!a || r.timestamp > a.timestamp ? r : a), undefined);
+    if (newest) newTail(ctx, jid, newest);
     if (args.bot) ctx.state.set(BOT_KEY, true);
     // `fill`: the album's sources come, as anotherim-desktop's source
     // attachments fill the row (`message <Edited>`).

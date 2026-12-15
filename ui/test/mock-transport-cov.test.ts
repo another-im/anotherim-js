@@ -263,7 +263,8 @@ describe('calls without WebRTC in the page', () => {
         const sid = await rig.call<string>('calls', 'start', { acc, to: PAVEL });
         await rig.call('calls', 'reject', { acc, sid });
         await rig.after(2000);
-        expect(names()).toEqual(['Outgoing', 'Ended', 'Ringing']);
+        // Nor rings it after it ended: no <Ringing> for a call that is over (a card would ring again).
+        expect(names()).toEqual(['Outgoing', 'Ended']);
         const before = rig.events.length;
         for (const method of ['accept', 'hangup', 'local_description', 'local_candidate', 'media_state', 'media_failed']) {
             await expect(rig.call('calls', method, { acc, sid: 'tk-nobody', state: 'failed' })).resolves.toBeNull();

@@ -196,6 +196,18 @@ export function mockAddRoom(ctx: MockContext, jid: string, r: MockRoom): void {
 }
 
 /**
+ * A room joined by its bookmark that the mock has no people for (an
+ * invitation's, one typed in): the room as the service would have it then,
+ * with us in it as a participant, so `is_joined`, `people` and the rest
+ * answer as for a room we are in. A room the mock knows is left as it is.
+ */
+export function mockJoinedRoom(ctx: MockContext, jid: string): void {
+    const bare = bareRoom(jid);
+    if (room(ctx, bare)) return;
+    mockAddRoom(ctx, bare, { subject: '', occupants: [{ nick: ME, jid: ctx.acc, role: 'participant', affiliation: 'none', show: '', status: '' }] });
+}
+
+/**
  * The members of a room another corner of the mock hosts (mockAddRoom): a
  * MUX channel's, which is an OMEMO room (members-only, non-anonymous,
  * 2026-11-28). Null for a room it does not host.
@@ -209,29 +221,45 @@ export function mockAddedRoomMembers(ctx: MockContext, jid: string): string[] | 
         .sort();
 }
 
-/** What an owner-moderator may do to this one (`muc.tcl` WithCaps / OccupantCaps, from ann's owner standing). */
-function withCaps(o: Row): Occupant {
+/**
+ * What we may do to this one (`muc.tcl` WithCaps / OccupantCaps), from our
+ * own standing in the room, `mine` (ann owns `tacky`, so there it is an
+ * owner-moderator's): a moderator's role verbs (XEP-0045 §8), an admin's
+ * membership and bans of those below them (§9), an owner's every
+ * affiliation (§10). A plain participant or member may do none of it.
+ */
+function withCaps(o: Row, mine?: Row): Occupant {
     const self = o.nick === ME;
-    const other = !self && o.affiliation !== 'owner';
-    const real = !self && !!o.jid;
     const affiliation = o.affiliation ?? 'none';
+    const owner = (mine?.affiliation ?? 'owner') === 'owner';
+    const admin = owner || mine?.affiliation === 'admin';
+    const moderator = (mine?.role ?? 'moderator') === 'moderator';
+    // Those an admin who is no owner may not touch: the admins and owners.
+    const below = owner || (affiliation !== 'admin' && affiliation !== 'owner');
+    const other = !self && affiliation !== 'owner';
+    const real = !self && !!o.jid;
     return {
         ...o,
         caps: {
-            kick: other && affiliation !== 'admin',
-            ban: other && real,
-            make_moderator: !self && o.role !== 'moderator',
-            revoke_moderator: !self && o.role === 'moderator' && affiliation !== 'admin' && affiliation !== 'owner',
-            grant_voice: !self && o.role === 'visitor',
-            revoke_voice: !self && o.role === 'participant',
-            grant_membership: real && affiliation === 'none',
-            revoke_membership: real && affiliation === 'member',
-            make_member: real && (affiliation === 'admin' || affiliation === 'owner'),
-            make_admin: real && affiliation !== 'admin',
-            make_owner: real && affiliation !== 'owner',
+            kick: moderator && other && affiliation !== 'admin',
+            ban: admin && below && other && real,
+            make_moderator: admin && below && !self && o.role !== 'moderator',
+            revoke_moderator: admin && !self && o.role === 'moderator' && affiliation !== 'admin' && affiliation !== 'owner',
+            grant_voice: moderator && !self && o.role === 'visitor',
+            revoke_voice: moderator && !self && o.role === 'participant' && below,
+            grant_membership: admin && real && affiliation === 'none',
+            revoke_membership: admin && real && affiliation === 'member',
+            make_member: owner && real && (affiliation === 'admin' || affiliation === 'owner'),
+            make_admin: owner && real && affiliation !== 'admin',
+            make_owner: owner && real && affiliation !== 'owner',
             unsubscribe: false,
         },
     };
+}
+
+/** Our own row in a room the mock hosts, whose standing the caps above are worked out from. */
+function ownRow(ctx: MockContext, jid: string): Row | undefined {
+    return room(ctx, jid)?.occupants.find((x) => x.nick === ME);
 }
 
 /**
@@ -239,9 +267,11 @@ function withCaps(o: Row): Occupant {
  * affiliation verbs by their real JID, no role verb, and Unsubscribe for a
  * subscriber the room names by JID.
  */
-function absentCaps(o: Row): Occupant['caps'] {
-    const caps = withCaps({ ...o, role: 'none' }).caps;
+function absentCaps(o: Row, mine?: Row): Occupant['caps'] {
+    const caps = withCaps({ ...o, role: 'none' }, mine).caps;
     const real = !!o.jid;
+    const owner = (mine?.affiliation ?? 'owner') === 'owner';
+    const admin = owner || mine?.affiliation === 'admin';
     return {
         ...caps,
         kick: false,
@@ -249,8 +279,8 @@ function absentCaps(o: Row): Occupant['caps'] {
         revoke_moderator: false,
         grant_voice: false,
         revoke_voice: false,
-        ban: real && o.affiliation !== 'owner',
-        unsubscribe: real && !!o.subscribed,
+        ban: admin && real && o.affiliation !== 'owner' && (owner || o.affiliation !== 'admin'),
+        unsubscribe: admin && real && !!o.subscribed,
     };
 }
 
@@ -270,7 +300,7 @@ mockHandler('muc.my_role', (_args, ctx) => mockOwnOccupant(ctx, ctx.jid)?.role ?
 mockHandler('muc.my_affiliation', (_args, ctx) => mockOwnOccupant(ctx, ctx.jid)?.affiliation ?? '');
 mockHandler('muc.get_subject', (_args, ctx) => (joined(ctx, ctx.jid) ? (room(ctx, ctx.jid)?.subject ?? '') : ''));
 mockHandler('muc.occupants', (_args, ctx) =>
-    joined(ctx, ctx.jid) ? ((room(ctx, ctx.jid)?.occupants ?? []).map(withCaps) as unknown as JsonValue) : [],
+    joined(ctx, ctx.jid) ? ((room(ctx, ctx.jid)?.occupants ?? []).map((o) => withCaps(o, ownRow(ctx, ctx.jid))) as unknown as JsonValue) : [],
 );
 
 const GROUP_RANK: Record<string, number> = { moderator: 0, participant: 1, visitor: 2, other: 3 };
@@ -287,7 +317,7 @@ mockHandler('muc.people', (_args, ctx) => {
     const here = r.occupants.map((o) => {
         const role = o.role ?? '';
         const group = ['moderator', 'participant', 'visitor'].includes(role) ? role : 'other';
-        return { ...withCaps(o), jid: o.jid ?? '', key: o.jid || `nick:${o.nick}`, occupant: `${bare}/${o.nick}`, present: true, self: o.nick === ME, group };
+        return { ...withCaps(o, ownRow(ctx, bare)), jid: o.jid ?? '', key: o.jid || `nick:${o.nick}`, occupant: `${bare}/${o.nick}`, present: true, self: o.nick === ME, group };
     });
     here.sort((a, b) => GROUP_RANK[a.group]! - GROUP_RANK[b.group]! || a.nick.toLowerCase().localeCompare(b.nick.toLowerCase()));
     const seen = new Set(here.map((p) => p.jid).filter(Boolean));
@@ -302,7 +332,7 @@ mockHandler('muc.people', (_args, ctx) => {
         .map((a) => ({
             ...a,
             jid: a.jid ?? '',
-            caps: absentCaps(a),
+            caps: absentCaps(a, ownRow(ctx, bare)),
             key: a.jid || (a.occupant_id ? `occ:${a.occupant_id}` : `nick:${a.nick}`),
             occupant: '',
             present: false,
@@ -319,7 +349,7 @@ mockHandler('muc.people', (_args, ctx) => {
 
 /** Tell the page about one row, as a presence would, and that the people moved. */
 function presence(ctx: MockContext, jid: string, o: Row): void {
-    ctx.emit('muc', 'Presence', { acc: ctx.acc, jid, nick: o.nick, occupant: withCaps(o) as unknown as JsonValue });
+    ctx.emit('muc', 'Presence', { acc: ctx.acc, jid, nick: o.nick, occupant: withCaps(o, ownRow(ctx, jid)) as unknown as JsonValue });
     ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid });
 }
 
@@ -431,7 +461,14 @@ function find(ctx: MockContext, args: Record<string, unknown>): Row {
     return o;
 }
 
+/** The room's refusal of a verb our standing does not give (a participant's kick, a member's ban). */
+function mayOnly(ctx: MockContext, ok: (mine: Row) => boolean): void {
+    const mine = ownRow(ctx, ctx.jid);
+    if (mine && !ok(mine)) throw new Error('forbidden: you may not do that in this room');
+}
+
 mockHandler('muc.kick', (args, ctx) => {
+    mayOnly(ctx, (m) => m.role === 'moderator');
     const o = find(ctx, args);
     if (o.affiliation === 'owner') throw new Error('not-allowed: an owner cannot be kicked');
     ctx.later(() => gone(ctx, ctx.jid, o.nick), 200);
@@ -439,6 +476,9 @@ mockHandler('muc.kick', (args, ctx) => {
 });
 
 mockHandler('muc.role', (args, ctx) => {
+    // Voice is a moderator's to give; moderation an admin's or owner's (XEP-0045 §8.6, §9.6).
+    const moderation = args.role === 'moderator' || (args.role === 'participant' && find(ctx, args).role === 'moderator');
+    mayOnly(ctx, (m) => (moderation ? m.affiliation === 'owner' || m.affiliation === 'admin' : m.role === 'moderator'));
     const o = find(ctx, args);
     o.role = String(args.role ?? o.role);
     ctx.later(() => presence(ctx, ctx.jid, o), 200);
@@ -541,7 +581,8 @@ function ejabberdForm(name: string): MockField[] {
             options: opts(['moderator', 'Moderator'], ['participant', 'Participant'], ['visitor', 'Visitor']),
         },
         { var: 'muc#roomconfig_membersonly', type: 'boolean', label: 'Make room members-only', value: ['1'] },
-        { var: 'muc#roomconfig_moderatedroom', type: 'boolean', label: 'Make room moderated', value: ['1'] },
+        // Off, as the room's disco#info says it (muc#roomconfig_moderatedroom read by `room_info`, unmoderated until its owner says otherwise).
+        { var: 'muc#roomconfig_moderatedroom', type: 'boolean', label: 'Make room moderated', value: ['0'] },
         { var: 'muc#roomconfig_members_by_default', type: 'boolean', label: 'Default users as participants', value: ['1'] },
         { var: 'muc#roomconfig_changesubject', type: 'boolean', label: 'Allow users to change the subject', value: ['0'] },
         {
@@ -674,6 +715,8 @@ mockHandler('muc.get_list', (args, ctx) => {
 mockHandler('muc.affiliation', (args, ctx) => {
     const target = String(args.target ?? '').split('/')[0]!;
     const affiliation = String(args.affiliation ?? '');
+    // Membership and bans are an admin's; admin and owner an owner's (XEP-0045 §9, §10).
+    mayOnly(ctx, (m) => m.affiliation === 'owner' || (m.affiliation === 'admin' && affiliation !== 'admin' && affiliation !== 'owner'));
     const r = room(ctx, ctx.jid);
     if (r && target) {
         r.outcasts = (r.outcasts ?? []).filter((b) => b.jid !== target);
@@ -695,6 +738,9 @@ mockHandler('muc.affiliation', (args, ctx) => {
     const o = find(ctx, args);
     if (affiliation === 'outcast') {
         if (r && o.jid && !target) r.outcasts = [...(r.outcasts ?? []).filter((b) => b.jid !== o.jid), { jid: o.jid, ...(args.reason ? { reason: String(args.reason) } : {}) }];
+        // The room's answer comes once the ban is in force: an affiliation
+        // list read on it no longer has them, though their leaving is told after.
+        o.affiliation = 'outcast';
         ctx.later(() => gone(ctx, ctx.jid, o.nick), 200);
     } else {
         o.affiliation = affiliation;
@@ -941,6 +987,8 @@ mockHandler('muc.join', (args, ctx) => {
             if (f.var === 'muc#roomconfig_membersonly') return { ...f, value: ['0'] };
             if (f.var === 'muc#roomconfig_whois') return { ...f, value: ['moderators'] };
             if (f.var === 'muc#roomconfig_allow_subscription') return { ...f, value: ['0'] };
+            // A fresh room takes ejabberd's default_room_options: moderated.
+            if (f.var === 'muc#roomconfig_moderatedroom') return { ...f, value: ['1'] };
             return f;
         });
         configs(ctx).set(jid, form);

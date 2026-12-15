@@ -74,6 +74,8 @@ interface MockMuxRoom {
     subs?: Map<string, MuxSubscription>;
     /** Its voice channels whose chat is off (`voice-chat` 0, mux-voice-0 §12; `another`'s Stage); every other has one. */
     chatOff?: Set<string>;
+    /** Made here (`mux create`): its one member is us until someone joins. */
+    created?: boolean;
 }
 
 function channel(jid: string, name: string, position: number, category: string, kind: MuxChannel['kind'] = 'text'): MuxChannel {
@@ -281,7 +283,8 @@ function channelRow(ctx: MockContext, room: string, r: MockMuxRoom, c: MuxChanne
         subject: '',
         occupants: [
             { nick: 'ann', jid: 'ann@another.im', role: r.me === 'member' ? 'participant' : 'moderator', affiliation: r.me || 'none', show: '', status: '' },
-            { nick: 'pavel', jid: 'pavel@another.im', role: 'moderator', affiliation: 'admin', show: '', status: '' },
+            // Pavel admins the world's rooms; a room made here has us alone.
+            ...(r.created ? [] : [{ nick: 'pavel', jid: 'pavel@another.im', role: 'moderator', affiliation: 'admin', show: '', status: '' }]),
         ],
     });
     return row;
@@ -403,6 +406,7 @@ mockHandler('mux.create', (args, ctx) => {
         },
         channels,
         me: 'owner',
+        created: true,
         overwrites: new Map(),
         ...(args.guests !== undefined || meeting ? { guests: args.guests === true || (args.guests === undefined && meeting) } : {}),
     };
@@ -838,6 +842,8 @@ mockHandler('mux.participants', (args, ctx) => {
         { occupant_id: 'occ-lena', nick: 'lena', affiliation: 'member', jid: 'lena@example.org', online: false, hats: [{ uri: `urn:uuid:${room}-hat-tr`, title: 'Translator', hue: 40 }] },
         { occupant_id: 'occ-guest', nick: 'Visitor 7f3a', affiliation: 'none', online: true, hats: [] },
     ];
+    // A room just made has no one in it but us, as its `members` 1 says.
+    if (r.created) all.splice(1);
     const max = Number(args.max ?? 0) || all.length;
     const from = args.after ? all.findIndex((p) => p.occupant_id === String(args.after)) + 1 : 0;
     const page = all.slice(from, from + max);

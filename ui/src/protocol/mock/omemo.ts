@@ -238,6 +238,20 @@ mockHandler('omemo.trust', (args, ctx) => {
         jid: ctx.jid,
         trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue,
     });
+    // As omemo.tcl's EmitTrustList: each room the member is in reads the
+    // decision too -- its list (the same key there, by the member's JID or
+    // the room's own seed) and its <RoomStatus>, whose counts moved.
+    for (const room of ctx.jid === ctx.acc ? [] : (ctx.memberRooms?.(ctx.jid) ?? [])) {
+        const theirs = listFor(ctx, room);
+        for (const r of theirs) {
+            if ((!r.jid || r.jid === ctx.jid) && r.device === row.device && r.fingerprint === row.fingerprint && r.trust !== 'compromised') {
+                r.trust = row.trust;
+                r.verified = row.verified;
+            }
+        }
+        ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: room, trustList: theirs.map((r) => ({ ...r })) as unknown as JsonValue });
+        ctx.roomStatusTold?.(room);
+    }
 });
 
 /*

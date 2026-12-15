@@ -1,4 +1,4 @@
-import { eventIds, giveIds, giveStanzaIds, idsToStamps, rowId, stanzaId } from './ids.js';
+import { eventIds, giveChatIds, giveIds, giveStanzaIds, idsToStamps, rowId, stanzaId } from './ids.js';
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import { mockExpiry } from './ephemeral.js';
 import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
@@ -544,6 +544,7 @@ export class MockTransport implements Transport {
             }
             if (this.#failed(module, method, args, token)) return;
             giveIds(this.#history);
+            giveChatIds(this.#chats, this.#history);
             giveStanzaIds(this.#history);
             idsToStamps(module, method, args, this.#history);
             // What a feature's corner of the world does first, before the switch's own answer ("calls.accept:before").
@@ -637,7 +638,30 @@ export class MockTransport implements Transport {
             reenable: (a) => {
                 if (this.#enabled.has(a)) this.#call('account', 'enable', { acc: a });
             },
+            memberRooms: (jid) =>
+                this.#chats
+                    .filter((c) => c.groupchat)
+                    .map((c) => bare(c.jid))
+                    .filter((room, i, all) => all.indexOf(room) === i && (this.#roomMembers(room) ?? []).includes(bare(jid))),
+            roomStatusTold: (room) => {
+                const a = String(args.acc ?? ACCOUNT);
+                if (this.#isRoom(room)) this.#emit('omemo', 'RoomStatus', { acc: a, jid: bare(room), status: this.#roomStatus(a, room) });
+            },
+            encrypts: (jid) => this.#encrypts(jid),
         };
+    }
+
+    /**
+     * Whether a row we send into the chat is stored OMEMO-encrypted
+     * (Message.encryption `omemo`): the chat's OMEMO on (`#omemoOn`), and
+     * not a gateway's contact or room, whose network carries no OMEMO.
+     */
+    #encrypts(jid: string): boolean {
+        // A full JID is a secret chat's or a room's private message: their own way, not this.
+        if (jid.includes('/')) return false;
+        const domain = bare(jid).split('@')[1] ?? '';
+        if (mockGatewayRoom(bare(jid)) || domain.startsWith('telegram.') || domain.startsWith('matrix.')) return false;
+        return this.#omemoOn(bare(jid));
     }
 
     /*
@@ -2019,7 +2043,8 @@ export class MockTransport implements Transport {
                 const video = args.video === 1 || args.video === '1' || args.video === true;
                 this.#calls.set(sid, { sid, acc, peer: to, video, pc: null, state: 'proposed' });
                 this.#emit('calls', 'Outgoing', { acc, sid, to, video });
-                this.#later(() => this.#emit('calls', 'Ringing', { acc, sid }), 700);
+                // Hung up before the peer's device rang: no <Ringing> for a call that is over.
+                this.#later(() => this.#calls.has(sid) && this.#emit('calls', 'Ringing', { acc, sid }), 700);
                 this.#later(() => {
                     if (!this.#calls.has(sid)) return;
                     this.#emit('calls', 'MediaOpen', { acc, sid, role: 'offer', video, ice_servers: [] });
@@ -2308,6 +2333,7 @@ export class MockTransport implements Transport {
         row.server_status = 'uploading';
         row.fail_reason = '';
         this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'uploading', fail_reason: '' });
+        this.#tailTold(jid, row);
         const update = (state: string, loaded: number) =>
             this.#emit('file', 'Update', {
                 acc: ACCOUNT, id: ts, direction: 'upload', state, loaded, total, url: '', localpath: att?.path ?? '',
@@ -2347,6 +2373,8 @@ export class MockTransport implements Transport {
             server_status: 'pending',
             own_id: stanzaId(),
             content,
+            // Stored as it goes out: OMEMO in a chat that encrypts (Message.encryption).
+            ...(this.#encrypts(jid) ? { encryption: 'omemo', omemo_profiles: ['v2'] } : {}),
             ...extra,
         };
         (this.#history[jid] ??= []).push(row);
@@ -2385,11 +2413,25 @@ export class MockTransport implements Transport {
                 server_status: '',
                 ...(row.server_id ? { server_id: row.server_id } : {}),
             });
+            this.#tailTold(jid, row);
         }, 350);
         this.#later(() => {
             row.remote_status = 'delivered';
             this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp, remote_status: 'delivered' });
+            this.#tailTold(jid, row);
         }, 1200);
+    }
+
+    /**
+     * A change to the chat's newest row is a change to its list row:
+     * chatlist.tcl re-emits the chat on the tail's <Status> and <Confirmed>
+     * (OnTailChanged, OnTailConfirmed), so its tick follows the bubble's.
+     */
+    #tailTold(jid: string, row: Message): void {
+        const chat = this.#chats.find((c) => bare(c.jid) === bare(jid));
+        if (!chat || chat.last_message?.timestamp !== row.timestamp) return;
+        chat.last_message = row;
+        this.#emit('chatlist', 'Item', { acc: ACCOUNT, item: chat as unknown as JsonValue });
     }
 
     /** What came while the main tier was closed, kept sealed until it opens. */
@@ -2600,6 +2642,7 @@ export class MockTransport implements Transport {
         // hold in place, and an event carrying that same object would reach
         // a view as "unchanged", where a real backend's never is.
         giveIds(this.#history);
+        giveChatIds(this.#chats, this.#history);
         eventIds(module, name, args, this.#history);
         if (module === 'calls') this.#callMoved(name, args);
         this.#send(['event', module, name, structuredClone(args)]);

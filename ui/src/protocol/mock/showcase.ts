@@ -427,6 +427,8 @@ export function useShowcase(): void {
         [JONAS]: ['available', ''],
         [KAITO]: ['available', ''],
         [TOMAS]: ['away', ''],
+        // Away, as his chat-list row says (`presence: 'away'`), so his header and card say it too.
+        [ERIK]: ['away', ''],
     };
     const presence = findMockHandler('presence.get');
     mockHandler('presence.get', (args, ctx) => {

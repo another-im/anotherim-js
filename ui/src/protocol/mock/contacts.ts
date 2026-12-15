@@ -6,7 +6,7 @@ import { mockHandler, mockStartup, mockWorld, type MockContext } from './handler
 import { ROSTER } from './fixtures.js';
 import { parseXmppUri } from '../xmpp-uri.js';
 import { mockAskCaptcha, mockCaptchaRoom } from './captcha.js';
-import { MOCK_PASSWORD_ROOM, MOCK_ROOM_PASSWORD } from './rooms.js';
+import { MOCK_PASSWORD_ROOM, MOCK_ROOM_PASSWORD, mockJoinedRoom } from './rooms.js';
 import { wireBool } from '../coerce.js';
 import { mockAnonymous } from './guests.js';
 
@@ -53,7 +53,13 @@ function drop(ctx: MockContext, chat: ChatEntry): void {
  * changed is re-emitted, an unpin included -- the rows behind it move up.
  */
 function pins(ctx: MockContext): string[] {
-    return (ctx.state.get('chatlist_pinned') as string[] | undefined) ?? [];
+    const kept = ctx.state.get('chatlist_pinned') as string[] | undefined;
+    if (kept) return kept;
+    // Before the first change, the pins the world's rows carry, in their places.
+    return ctx.chats
+        .filter((c) => (c.pinned ?? 0) > 0)
+        .sort((a, b) => (a.pinned ?? 0) - (b.pinned ?? 0))
+        .map((c) => c.jid);
 }
 
 function setPins(ctx: MockContext, next: string[]): void {
@@ -165,11 +171,24 @@ mockHandler('roster.add', (args, ctx) => {
     chat.subscription = chat.subscription === 'from' ? 'from' : 'none';
     chat.ask = 'subscribe';
     publish(ctx, chat);
+    // The server's roster push: the item in the roster `roster get` answers,
+    // told as roster.tcl tells it (<Changed>), which a contacts list reads.
+    const roster = mockRoster(ctx);
+    let item = roster.find((r) => r.jid === jid);
+    if (!item) roster.push((item = { jid, approved: false, groups: [] }));
+    if (args.name) item.name = String(args.name);
+    item.subscription = chat.subscription;
+    item.ask = 'subscribe';
+    ctx.emit('roster', 'Changed', { acc: ctx.acc, action: 'add', jid });
     const asked = chat;
+    const pushed = item;
     ctx.later(() => {
         asked.subscription = asked.subscription === 'from' ? 'both' : 'to';
         asked.ask = '';
         publish(ctx, asked);
+        pushed.subscription = asked.subscription;
+        pushed.ask = '';
+        ctx.emit('roster', 'Changed', { acc: ctx.acc, action: 'update', jid });
     }, 2000);
 });
 
@@ -214,7 +233,15 @@ mockHandler('roster.item', (args, ctx) => {
 });
 
 mockHandler('roster.remove', (args, ctx) => {
-    const chat = ctx.chats.find((c) => c.jid === String(args.jid ?? ''));
+    const jid = String(args.jid ?? '');
+    // The server's push of the removal: gone from the roster `roster get` answers.
+    const roster = mockRoster(ctx);
+    const at = roster.findIndex((r) => r.jid === jid);
+    if (at >= 0) {
+        roster.splice(at, 1);
+        ctx.emit('roster', 'Changed', { acc: ctx.acc, action: 'remove', jid });
+    }
+    const chat = ctx.chats.find((c) => c.jid === jid);
     if (!chat) return;
     // History outlives the roster item: the chat stays, as a free one.
     if (ctx.history[chat.jid]?.length) {
@@ -267,6 +294,8 @@ mockHandler('bookmarks.item', (args, ctx) => {
         }
         else ctx.later(() => {
             joined.room_state = 'joined';
+            // In it now, a room the mock had no people for included (an invitation's).
+            mockJoinedRoom(ctx, bare);
             publish(ctx, joined);
             ctx.emit('muc', 'Joined', { acc: ctx.acc, jid: joined.jid.replace(/\?join$/, '') });
             ctx.emit('bookmarks', 'RoomState', { acc: ctx.acc, jid: joined.jid.replace(/\?join$/, ''), state: 'joined', reason: '' });
@@ -359,8 +388,18 @@ mockHandler('bookmarks.force_join', (args, ctx) => {
     return null;
 });
 
+/*
+ * As bookmarks.tcl's `remove`, whose -leave is 1 unless asked otherwise: a
+ * room we are in or joining is left first (`muc <Left>`), then the bookmark
+ * and its row go.
+ */
 mockHandler('bookmarks.remove', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
+    const leave = args.leave !== 0 && args.leave !== false && args.leave !== '0';
+    if (room && leave && (room.room_state === 'joined' || room.room_state === 'joining')) {
+        room.room_state = 'idle';
+        ctx.emit('muc', 'Left', { acc: ctx.acc, jid: room.jid.replace(/\?join$/, '') });
+    }
     if (room) drop(ctx, room);
     ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'remove', jid: String(args.jid ?? '').replace(/\?join$/, '') });
     return null;

@@ -545,7 +545,9 @@ mockHandler('matrix.verify_user', (args, ctx) => {
     const device = String(args.device ?? '');
     const txn = `mocktxn${w.nextTxn++}`;
     w.sas.set(txn, { mxid, device, ours: true });
-    ctx.later(() => sasEmit(ctx, txn, 'ready', { device: device || 'BOBPHONE01' }), 400);
+    // The device of theirs that answers: the one asked, else their first (Bob's phone, Dave's only one).
+    const answers = device || w.devices.get(mxid)?.[0]?.device_id || 'BOBPHONE01';
+    ctx.later(() => sasEmit(ctx, txn, 'ready', { device: answers }), 400);
     ctx.later(() => toKeys(ctx, txn, 'ready'), 400);
     return { txn, mxid, device, stage: 'requested', emoji: [], decimal: [], reason: '' };
 });
@@ -577,15 +579,21 @@ mockHandler('matrix.sas_match', (args, ctx) => {
     return '';
 });
 
+/** A verification ended: told once, and the stages still on their way never come (sasEmit finds no session). */
+function sasEnd(ctx: MockContext, txn: string, reason: string): void {
+    ctx.later(() => {
+        sasEmit(ctx, txn, 'cancelled', { reason });
+        matrixWorld(ctx).sas.delete(txn);
+    });
+}
+
 mockHandler('matrix.sas_mismatch', (args, ctx) => {
-    const txn = String(args.txn ?? '');
-    ctx.later(() => sasEmit(ctx, txn, 'cancelled', { reason: 'm.mismatched_sas' }));
+    sasEnd(ctx, String(args.txn ?? ''), 'm.mismatched_sas');
     return '';
 });
 
 mockHandler('matrix.sas_cancel', (args, ctx) => {
-    const txn = String(args.txn ?? '');
-    ctx.later(() => sasEmit(ctx, txn, 'cancelled', { reason: 'm.user' }));
+    sasEnd(ctx, String(args.txn ?? ''), 'm.user');
     return '';
 });
 

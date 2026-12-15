@@ -37,6 +37,12 @@ export interface MockContext {
     account?(acc: string): 'none' | 'disabled' | 'enabled';
     /** An enabled account built again and connected, as `account enable` does after an answer that changes how it dials. */
     reenable?(acc: string): void;
+    /** The rooms in the list whose OMEMO members (`room_status`) include `jid`. */
+    memberRooms?(jid: string): string[];
+    /** `omemo <RoomStatus>` for a room, as libtacky tells it when what it counts moved. */
+    roomStatusTold?(room: string): void;
+    /** Whether a send to the chat goes out OMEMO-encrypted (`omemo is_enabled`; never through a gateway). */
+    encrypts?(jid: string): boolean;
 }
 
 export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void;

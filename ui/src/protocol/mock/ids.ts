@@ -78,6 +78,21 @@ export function giveIds(history: Record<string, Message[]>): void {
     }
 }
 
+/**
+ * Each chat row's `last_message` with the id of the stored row it is, as
+ * libtacky's ChatEntry carries the whole Message: a copy made before the
+ * history was given ids (a world's fixtures cloned apart) would have none,
+ * and a row named by it (Mark read from the list) would name nothing.
+ */
+export function giveChatIds(chats: ReadonlyArray<{ jid: string; last_message?: Message }>, history: Record<string, Message[]>): void {
+    for (const c of chats) {
+        const m = c.last_message;
+        if (!m || typeof m !== 'object' || m.id) continue;
+        const stored = (history[c.jid.replace(/\?join$/, '')] ?? []).find((r) => r.timestamp === m.timestamp);
+        m.id = stored ? rowId(stored) : mockId(m.timestamp);
+    }
+}
+
 /** The methods whose `-id` names a chat row (libtacky: never a `-timestamp`). */
 const BY_ID = new Set([
     'message.edit',
