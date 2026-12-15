@@ -20,6 +20,7 @@ import { wireBool } from '../coerce.js';
 import { toBase64 } from '../bytes.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
 import { mockCertRefusesConnect } from './certificates.js';
+import { failureFor, mockFailRequest, parseFailures, refuseJoin, type MockFailures } from './fail.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -304,6 +305,12 @@ export class MockTransport implements Transport {
      */
     storeUpgrade: '' | 'run' | 'hold' = '';
 
+    /**
+     * The requests refused on demand, `module.method` (or `module.*`) to
+     * the reason (mock/fail.ts): `?fail=` at boot, `mock.fail` since.
+     */
+    readonly failures: MockFailures = new Map();
+
     /** The transfer folder's paths, for a test that wants it empty. */
     get xferPaths(): string[] {
         return [...this.#xfer.keys()];
@@ -337,8 +344,11 @@ export class MockTransport implements Transport {
              * what only the server answers waits (`#whileOffline`).
              */
             offline?: boolean;
+            /** Requests refused on demand (`?fail=`, mock/fail.ts): `module.method[:reason]`, comma-separated. */
+            fail?: string;
         } = {},
     ) {
+        if (options.fail) parseFailures(options.fail, this.failures);
         this.#twins = !!options.twins;
         this.#offline = !!options.offline;
         this.storeUpgrade = options.storeUpgrade ?? '';
@@ -515,6 +525,12 @@ export class MockTransport implements Transport {
     #dispatch(module: string, method: string, args: Args, token: number | undefined): void {
         try {
             if (this.#whileOffline(module, method, args, token)) return;
+            if (module === 'mock' && method === 'fail') {
+                const rules = mockFailRequest(this.failures, args);
+                if (token !== undefined) this.#send(['result', token, rules]);
+                return;
+            }
+            if (this.#failed(module, method, args, token)) return;
             giveIds(this.#history);
             giveStanzaIds(this.#history);
             idsToStamps(module, method, args, this.#history);
@@ -559,6 +575,38 @@ export class MockTransport implements Transport {
             if (token !== undefined) this.#send(['error', token, message]);
             else console.error(`mock backend: ${module}.${method} threw`, err);
         }
+    }
+
+    /**
+     * A request a `?fail=` rule names, refused as libtacky refuses it
+     * (mock/fail.ts): an error frame with the rule's reason; a room join
+     * refused on the room's row as well, a moment later, as the room's
+     * answer comes. True when the rule took the call.
+     */
+    #failed(module: string, method: string, args: Args, token: number | undefined): boolean {
+        const reason = failureFor(this.failures, module, method);
+        if (reason === undefined) return false;
+        const name = `${module}.${method}`;
+        const ctx = this.#context(module, args);
+        if (name === 'bookmarks.item' && (args.autojoin === 1 || args.autojoin === true)) {
+            // The bookmark is kept, its join refused: libtacky stores it, then hears the room.
+            findMockHandler(name)?.({ ...args, autojoin: undefined } as Args, ctx);
+            const row = this.#chats.find((c) => c.groupchat && bare(c.jid) === bare(String(args.jid ?? '')));
+            if (row) {
+                row.autojoin = true;
+                row.room_state = 'joining';
+                this.#emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+            }
+            this.#later(() => refuseJoin(ctx, name, args, reason), 300);
+            if (token !== undefined) this.#send(['result', token, null]);
+            return true;
+        }
+        if (name === 'bookmarks.force_join' || name === 'muc.join') {
+            this.#later(() => refuseJoin(ctx, name, args, reason), 300);
+        }
+        if (token !== undefined) this.#send(['error', token, reason]);
+        else console.warn(`mock backend: ${name} not carried out: ?fail= names it (${reason})`);
+        return true;
     }
 
     #context(module: string, args: Args): MockContext {
@@ -791,6 +839,37 @@ export class MockTransport implements Transport {
             case 'mock.uploadFails': {
                 this.uploadFailure = String(args.why ?? 'the upload service refused it');
                 if (jid) this.#featureState.set(`p2p:${jid}`, args.device ? `${bare(jid)}/${String(args.device)}` : '');
+                return null;
+            }
+            /*
+             * An account held in one connection phase (`state`: connecting,
+             * authenticating, binding, waiting, offline, conn-error, ...) and
+             * left there, as a server that answers slowly leaves it, with
+             * `route` (tor, i2p, proxy; else direct) as its row's columns:
+             * the rail's and the drawer's "authenticating via Tor…". An
+             * account the mock has not got is added and enabled first, its
+             * route stored before `<Added>` so the page reads it with the row.
+             *
+             *     anotherim.backend.request('mock', 'connPhase', { acc: 'tor@another.im', state: 'binding', route: 'tor' })
+             */
+            case 'mock.connPhase': {
+                const state = String(args.state ?? 'connecting');
+                const route = String(args.route ?? '');
+                const routed = { proxy: route === 'proxy' ? 'socks5://127.0.0.1:1080' : '', tor: route === 'tor', i2p: route === 'i2p' };
+                if (route && route !== 'direct') this.#routes.set(acc, routed);
+                else if (route === 'direct') this.#routes.delete(acc);
+                this.#featureState.set(`conn:${acc}`, state);
+                if (!this.#accounts.has(acc)) {
+                    this.#accounts.add(acc);
+                    this.#passwords.set(acc, 'pw');
+                    this.#emit('account', 'Added', { acc });
+                }
+                if (!this.#enabled.has(acc)) {
+                    this.#enabled.add(acc);
+                    this.#emit('account', 'Enabled', { acc });
+                }
+                this.#emit('conn', 'State', { acc, state });
+                if (state === 'conn-error') this.#emit('conn', 'ConnError', { acc, message: String(args.message ?? 'connection refused') });
                 return null;
             }
             case 'mock.backlog': {

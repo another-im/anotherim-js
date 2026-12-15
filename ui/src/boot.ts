@@ -132,7 +132,20 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             // `?offline`: no network from the start, the store's world alone, until `conn set_online 1`.
             ...(params.has('offline') ? { offline: true } : {}),
             // `?sso`: an organisation's broker named (`sso_broker_url`), the page's own stand-in for it (main below).
-            ...(params.has('sso') ? { settings: { sso_broker_url: (await import('./protocol/mock/sso-broker.js')).MOCK_BROKER_URL } } : {}),
+            ...(params.has('sso') || params.has('storeplain')
+                ? {
+                      settings: {
+                          ...(params.has('sso') ? { sso_broker_url: (await import('./protocol/mock/sso-broker.js')).MOCK_BROKER_URL } : {}),
+                          ...(params.has('storeplain') ? { store_plain: '1' } : {}),
+                      },
+                  }
+                : {}),
+            // `?fail=module.method[:reason][,…]`: those requests refused as libtacky refuses them
+            // (mock/fail.ts), e.g. `?fail=polls.send:forbidden,muc.invite`; `mock.fail` adds more later.
+            ...(params.get('fail') ? { fail: params.get('fail')! } : {}),
+            // `?found`: this start found the plaintext store where an encrypted one was (`storage <FoundPlaintext>`);
+            // with `?storeplain` the user had turned database encryption off (`store_plain` 1), so the app asks.
+            ...(params.has('found') ? { foundPlaintext: true } : {}),
         });
         // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
         if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';

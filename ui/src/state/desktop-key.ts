@@ -690,7 +690,10 @@ export async function healAfterRecovery(store: Store): Promise<boolean> {
  * (`?keyring=linux`, `macos`, `macos-keychain`, `windows`, `windows-plain`
  * or `none`, boot.ts): the keys kept in memory, the platform's presence key
  * as its probe would answer, so the gate and Preferences can be worked on,
- * and smoke-checked, outside the desktop app.
+ * and smoke-checked, outside the desktop app. `noanswer` is a Linux keyring
+ * that never answers (the shell's `keyring-no-answer`, a Secret Service
+ * that is not running); `slow` one that answers each key command after
+ * 2.5 s, as one waiting behind its own unlock window does.
  */
 export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>; os: DesktopOs } {
     const os: DesktopOs = kind.startsWith('macos') ? 'macos' : kind.startsWith('windows') ? 'windows' : 'linux';
@@ -703,10 +706,14 @@ export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>
     };
     const presence = probes[kind] ?? NO_PRESENCE;
     const keyring = kind !== 'none';
+    const noAnswer = kind === 'noanswer';
+    const slow = kind === 'slow';
     const prompted = presence.hardware || presence.kind === 'keychain-acl';
     const kept: Record<string, string | null> = { k1: null, k2: null };
     const fresh = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
     const invoke = async (cmd: string, args?: Record<string, unknown>): Promise<unknown> => {
+        if (noAnswer && /^device_key_(create|read)$/.test(cmd)) throw new Error('keyring-no-answer');
+        if (slow && cmd.startsWith('device_key_') && cmd !== 'device_key_probe') await new Promise((r) => setTimeout(r, 2500));
         switch (cmd) {
             case 'device_key_probe':
                 return keyring;
