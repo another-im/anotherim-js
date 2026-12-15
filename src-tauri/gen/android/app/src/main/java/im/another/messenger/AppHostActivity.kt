@@ -20,6 +20,8 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
@@ -147,6 +149,18 @@ class AppHostActivity : ComponentActivity() {
     }
     wv.setDownloadListener { url, _, _, _, _ -> Log.w(TAG, "${e.label} asked to download $url: refused") }
     setContentView(wv)
+    // Edge to edge (the rule for an app targeting Android 16): as the main
+    // activity's, the content is padded off the status bar, the navigation
+    // bar, the cutout and the keyboard, so the chrome's header is not under
+    // the clock and the keyboard shrinks the app's frame, which tells a web
+    // app its smaller viewport (telegram-bridge.ts, #245).
+    ViewCompat.setOnApplyWindowInsetsListener(findViewById<android.view.View>(android.R.id.content)) { v, insets ->
+      val b = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+      )
+      v.setPadding(b.left, b.top, b.right, b.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() = finish()
     })
@@ -203,10 +217,12 @@ class AppHostActivity : ComponentActivity() {
       if (url.scheme == "https" && url.host == AppHosts.CHROME_HOST && url.port == -1) {
         if (method != "GET" && method != "HEAD") return status(405)
         val path = AppHosts.cleanName(url.path ?: "") ?: return status(404)
-        val bytes = AppHosts.chromeAsset(path) ?: return status(404)
         val frames = if (e.kind == "xdc") AppHosts.instanceOrigin(e.instance) else "https:"
+        // The bytes and the policy of one read: their style nonces must match.
+        val file = AppHosts.chromeFile(path, frames) ?: return status(404)
+        val bytes = file[0] as ByteArray
+        val csp = file[1] as String
         val headers = HashMap<String, String>()
-        val csp = AppHosts.chromeCsp(path, frames)
         if (csp.isNotEmpty()) headers["Content-Security-Policy"] = csp
         headers["X-Content-Type-Options"] = "nosniff"
         return response(AppHosts.mimeFor(path, ""), bytes, headers)

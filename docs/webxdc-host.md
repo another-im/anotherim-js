@@ -192,7 +192,8 @@ What the client does with one is in docs/webapps.md. On the shell's side:
   and `window.__anotherAppHostClosed(label)`.
 - Each app gets its own activity and WebView. The chrome loads at
   `https://apphost.localhost/apphost.html`, served from the Rust side's UI
-  bundle over JNI (`AppHosts.chromeAsset`/`chromeCsp`). The xdc files are at
+  bundle over JNI (`AppHosts.chromeFile`: the bytes and the policy of one
+  read, whose style nonces must match). The xdc files are at
   `https://<instance>.xdc.localhost/`.
 - The chrome's only link is `AppHostNative`, a web message listener
   restricted to the chrome's origin. There is no `addJavascriptInterface`.
