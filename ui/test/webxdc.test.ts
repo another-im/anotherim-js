@@ -651,13 +651,16 @@ describe('the controller', () => {
 describe('the app per message (libtacky#85)', () => {
     /** The host's subscriptions caught, to say what the backend would. */
     function caught(store: Store) {
-        const handlers = new Map<string, (a: Record<string, unknown>) => void>();
+        const handlers = new Map<string, Array<(a: Record<string, unknown>) => void>>();
         const on = store.backend.on.bind(store.backend);
         vi.spyOn(store.backend, 'on').mockImplementation(((mod: string | null, name: string | null, fn: (a: Record<string, unknown>) => void) => {
-            handlers.set(`${mod}/${name}`, fn);
+            const k = `${mod}/${name}`;
+            handlers.set(k, [...(handlers.get(k) ?? []), fn]);
             return on(mod, name, fn as never);
         }) as typeof store.backend.on);
-        return (ev: string, args: Record<string, unknown>) => handlers.get(ev)!(args);
+        return (ev: string, args: Record<string, unknown>) => {
+            for (const fn of handlers.get(ev) ?? []) fn(args);
+        };
     }
 
     it('keys a card per message and names the message: a later .xdc of the thread says no app, never the first one’s name', async () => {
@@ -693,7 +696,7 @@ describe('the app per message (libtacky#85)', () => {
         expect(root.querySelector('.title')!.textContent!.trim()).toBe('y');
     });
 
-    it('describes the cards anew on <Edited> of a widget row and on a retraction, and closes an app libtacky no longer serves', async () => {
+    it('describes the instance’s cards anew on <Edited> of a widget row, and closes an app libtacky no longer serves', async () => {
         const { store, m, a, appId } = await onMock();
         const fire = caught(store);
         const f = fakeLink();
@@ -709,22 +712,41 @@ describe('the app per message (libtacky#85)', () => {
         // Still served: the app stays open.
         await new Promise((r) => setTimeout(r, 20));
         expect(host.running).toBe(1);
-        await host.describe(ACC, PAVEL, m, a);
         vi.spyOn(store.backend, 'request').mockRejectedValue(new Error('webxdc: no app (WEBXDC NO_APP)'));
-        fire('message/Retracted', { acc: ACC, jid: PAVEL, timestamp: m.timestamp });
-        expect(appCards.keysOf(instanceKey(ACC, PAVEL, appId))).toEqual([]);
+        fire('message/Edited', { acc: ACC, jid: PAVEL, message: { ...m } });
         await waitUntil(() => host.running === 0);
     });
 
-    it('closes a chat’s running apps when its encryption changes', async () => {
+    it('on a retraction forgets that message’s card and closes the app it opened, and leaves the other cards', async () => {
+        const { store, m, a, appId } = await onMock();
+        const fire = caught(store);
+        const host = new WebxdcHost(store, fakeLink().link);
+        await host.open(ACC, PAVEL, m, a);
+        const other = 'other-9';
+        const card = { icon: '', source: '', document: '', summary: '', info: '', opening: false, error: '' };
+        appCards.set(cardKey(ACC, PAVEL, appId, keyOf(m)), { ...card, state: 'ready', name: 'Counter' });
+        appCards.set(cardKey(ACC, PAVEL, appId, other), { ...card, state: 'none', name: '' });
+        fire('message/Retracted', { acc: ACC, jid: PAVEL, id: other });
+        expect(host.running).toBe(1);
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, other))).toBeUndefined();
+        expect(appCards.get(cardKey(ACC, PAVEL, appId, keyOf(m)))).toMatchObject({ state: 'ready' });
+        fire('message/Retracted', { acc: ACC, jid: PAVEL, ...(m.id ? { id: m.id } : { timestamp: m.timestamp }) });
+        expect(host.running).toBe(0);
+        expect(appCards.keysOf(instanceKey(ACC, PAVEL, appId))).toEqual([]);
+    });
+
+    it('closes a chat’s running apps only when its encryption really changes', async () => {
         const { store, m, a } = await onMock();
         const fire = caught(store);
         const host = new WebxdcHost(store, fakeLink().link);
         await host.open(ACC, PAVEL, m, a);
         expect(host.running).toBe(1);
         fire('omemo/Enabled', { acc: ACC, jid: 'someone@else.example', value: true });
-        expect(host.running).toBe(1);
         fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: true });
+        // Set again to what it was (a repeated set, another device's choice): nothing closes.
+        fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: true });
+        expect(host.running).toBe(1);
+        fire('omemo/Enabled', { acc: ACC, jid: PAVEL, value: false });
         expect(host.running).toBe(0);
     });
 

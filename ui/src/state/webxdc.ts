@@ -8,7 +8,9 @@ import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type Updat
 import { ATTACHED_UNSUPPORTED, platformLink, type AppFile, type AppHostLink, type AppHostSpec } from './apphost-link.js';
 import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneModel, type PaneRect } from './apphost-pane.js';
 import { appCards, cardKey, instanceKey } from './webxdc-cards.js';
-import { keyOf } from '../protocol/message-key.js';
+import { eventKey, keyOf } from '../protocol/message-key.js';
+import { wireBool } from '../protocol/coerce.js';
+import { omemoChats } from './omemo-chat.js';
 import { askToOpen, platformOpener } from './links.js';
 import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
@@ -52,6 +54,8 @@ interface Session {
     appId: string;
     /** The message whose card opened it (`Message.id`, '' for none): asked again when its instance's app may have changed. */
     msgId: string;
+    /** That message's key (`keyOf`): its retraction closes the app. */
+    msgKey: string;
     app: WebxdcApp;
     icon: string;
     sender: string;
@@ -170,8 +174,42 @@ export class WebxdcHost {
             const m = args.message as unknown as Message | undefined;
             if (m?.thread) this.#appChanged(String(args.acc ?? ''), String(args.jid ?? ''), m.thread);
         });
-        store.backend.on('message', 'Retracted', (args) => this.#appChanged(String(args.acc ?? ''), String(args.jid ?? '')));
-        store.backend.on('omemo', 'Enabled', (args) => this.#encryptionChanged(String(args.acc ?? ''), String(args.jid ?? '')));
+        // A retracted widget's own card and app go; libtacky tells the
+        // instance's other widget rows as <Edited> (above) when the app it
+        // serves changes with it.
+        store.backend.on('message', 'Retracted', (args) => this.#retracted(String(args.acc ?? ''), String(args.jid ?? ''), eventKey(args)));
+        store.backend.on('omemo', 'Enabled', (args) => this.#encryptionSet(String(args.acc ?? ''), String(args.jid ?? ''), wireBool(args.value)));
+    }
+
+    /** Whether each chat a card or app was drawn in had OMEMO on then, by `acc|chat`: what <Enabled> is compared with. */
+    #encrypted = new Map<string, boolean>();
+
+    /** The chat's OMEMO as the store holds it, noted when a card or app of it is drawn. */
+    #noteEncryption(acc: string, chat: string): void {
+        const st = omemoChats(this.#store).get(acc, chat);
+        if (st.known) this.#encrypted.set(instanceKey(acc, chat, ''), st.enabled);
+    }
+
+    /**
+     * omemo <Enabled>: it comes on every set_enabled and for a choice another
+     * device of ours made, so only a value other than the one held is a change.
+     */
+    #encryptionSet(acc: string, chat: string, on: boolean): void {
+        if (!acc || !chat) return;
+        const k = instanceKey(acc, chat, '');
+        const was = this.#encrypted.get(k);
+        this.#encrypted.set(k, on);
+        if (was === undefined || was === on) return;
+        this.#encryptionChanged(acc, chat);
+    }
+
+    /** A row retracted: its card forgotten, and an app it opened closed. */
+    #retracted(acc: string, chat: string, msg: string): void {
+        if (!acc || !chat || !msg) return;
+        appCards.dropMessage(instanceKey(acc, chat, '').replace(/\|$/, ''), msg);
+        for (const s of [...this.#sessions.values()]) {
+            if (s.acc === acc && chatKey(s.chat) === chatKey(chat) && s.msgKey === msg) this.#close(s);
+        }
     }
 
     /**
@@ -233,6 +271,7 @@ export class WebxdcHost {
         const appId = m.thread ?? '';
         if (!appId) return;
         const key = cardKey(acc, chat, appId, keyOf(m));
+        this.#noteEncryption(acc, chat);
         const had = appCards.get(key);
         if (had && !again && had.state !== 'failed') return;
         if (!had) appCards.patch(key, { state: 'reading', name: '', error: '' });
@@ -315,6 +354,7 @@ export class WebxdcHost {
         const appId = m.thread ?? '';
         if (!appId) return;
         const key = cardKey(acc, chat, appId, keyOf(m));
+        this.#noteEncryption(acc, chat);
         let instance: string;
         try {
             instance = await instanceId(acc, chat, appId);
@@ -361,6 +401,7 @@ export class WebxdcHost {
                 chat,
                 appId,
                 msgId: m.id ?? '',
+                msgKey: keyOf(m),
                 app: { ...app, name },
                 icon: iconUrl(app),
                 sender: this.#senderOf(acc, chat, m),

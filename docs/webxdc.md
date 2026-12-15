@@ -17,10 +17,12 @@ instance, the realtime data. This client draws it and runs it sealed.
   message's: `describe` names the message (`id`), and libtacky answers
   only for the widget its instance serves, so a later .xdc of the same
   thread, or one that came in the clear into an encrypted chat, shows
-  "This app cannot be opened here." and no Open (libtacky#85). Cards are
-  described anew on a widget row's `message <Edited>` and on a retraction;
-  a chat's running apps close when its encryption changes, and one whose
-  message is no app any more closes. A browser tab asks without the bytes
+  "This app cannot be opened here." and no Open (libtacky#85). An instance's
+  cards are described anew on a widget row's `message <Edited>` (libtacky
+  sends one whenever the app it serves changes, a retraction's included); a
+  retracted message's card and the app it opened go; a chat's running apps
+  close when its OMEMO setting really changes (not on a repeated
+  `<Enabled>`), and one whose message is no app any more closes. A browser tab asks without the bytes
   first and hands over only the served message's (kept per card); a url a
   message offers twice under different media types is never fetched by
   itself.

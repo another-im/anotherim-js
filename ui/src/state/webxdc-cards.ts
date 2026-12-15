@@ -76,6 +76,13 @@ class AppCards {
         for (const k of gone) for (const fn of [...this.#listeners]) fn(k);
     }
 
+    /** Forget the cards of one message (`msg`, its key) in an account's chat (`acc|chat`), each told. */
+    dropMessage(chat: string, msg: string): void {
+        const gone = [...this.#infos.keys()].filter((k) => k.startsWith(`${chat}|`) && k.endsWith(`|${msg}`));
+        for (const k of gone) this.#infos.delete(k);
+        for (const k of gone) for (const fn of [...this.#listeners]) fn(k);
+    }
+
     clear(): void {
         this.#infos.clear();
     }
