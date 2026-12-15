@@ -5,7 +5,7 @@ import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { Message } from '../src/protocol/model.js';
 import { forgetLocal, QUICK_PRESSED_KEY } from '../src/state/local-keys.js';
-import { actionText, chosenAction, pressAction, QuickPending, quickPending, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
+import { actionText, chosenAction, keyboardRows, linkButtonUrl, pressAction, QuickPending, quickPending, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
 import { RETRY_NOTICE, RETRY_REFUSED } from '../src/protocol/mock/content.js';
 import { Store } from '../src/state/store.js';
 import { webapps } from '../src/state/webapps.js';
@@ -75,8 +75,8 @@ describe('which buttons and chips are offered', () => {
         expect(rowActions(msg({ actions: KEYBOARD, is_outgoing: true }))).toEqual([]);
         expect(rowActions(msg({ actions: KEYBOARD, retracted: true }))).toEqual([]);
         expect(rowActions(msg({}))).toEqual([]);
-        // In a room any occupant could draw buttons, and libtacky refuses the press there.
-        expect(rowActions(msg({ actions: KEYBOARD }), true)).toEqual([]);
+        // In a room a plain row's are drawn (libtacky 1.4.0 presses them with a private message to the occupant).
+        expect(rowActions(msg({ actions: KEYBOARD }), true)).toEqual(KEYBOARD);
         // An encrypted row's are drawn: its press is an ordinary message (pressAction).
         expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo' }))).toEqual(KEYBOARD);
         expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo', retracted: true }))).toEqual([]);
@@ -662,5 +662,112 @@ describe('a correction taking the buttons away', () => {
         await waitUntil(() => store.history.state.messages.some((m) => m.id === id && m.content?.type === 'media'));
         expect(store.history.state.messages.find((m) => m.id === id)!.actions).toBeUndefined();
         await backend.stop();
+    });
+});
+
+describe('a keyboard laid out in rows (keyboard/1)', () => {
+    const KB = [
+        { buttons: [{ action: '55:WWVz' }, { action: '55:Tm8' }] },
+        { buttons: [{ url: 'https://example.org/docs', label: 'Docs' }] },
+    ];
+
+    it('lays the actions out in the keyboard\'s rows, links in place, the actions it names nowhere a last row', () => {
+        const actions = [...KEYBOARD, { id: 'extra', label: 'More' }];
+        const rows = keyboardRows(msg({ actions, keyboard: KB }), actions)!;
+        expect(rows.map((r) => r.map((b) => (b.kind === 'action' ? b.action.id : b.url)))).toEqual([
+            ['55:WWVz', '55:Tm8'],
+            ['https://example.org/docs'],
+            ['extra'],
+        ]);
+        // No keyboard: the flat strip, as before.
+        expect(keyboardRows(msg({ actions }), actions)).toBeNull();
+        // Our own or a retracted row: none.
+        expect(keyboardRows(msg({ actions, keyboard: KB, is_outgoing: true }), actions)).toBeNull();
+    });
+
+    it('drops a button naming no drawn action, an action named twice, and links that are not plain http(s)', () => {
+        const kb = [
+            { buttons: [{ action: '55:WWVz' }, { action: '55:WWVz' }, { action: 'ghost' }] },
+            { buttons: [{ url: 'javascript:alert(1)', label: 'JS' }, { url: 'https://good.example@evil.example/', label: 'Spoof' }, { url: 'tg://resolve?domain=x', label: 'TG' }] },
+        ];
+        const rows = keyboardRows(msg({ actions: KEYBOARD, keyboard: kb }), KEYBOARD)!;
+        expect(rows.map((r) => r.map((b) => (b.kind === 'action' ? b.action.id : b.url)))).toEqual([['55:WWVz'], ['55:Tm8']]);
+        expect(linkButtonUrl('https://example.org/a?b=1')).toBe('https://example.org/a?b=1');
+        expect(linkButtonUrl('http://example.org')).toBe('http://example.org');
+        expect(linkButtonUrl('https://exa mple.org')).toBe('');
+        expect(linkButtonUrl('https://u:p@example.org')).toBe('');
+        expect(linkButtonUrl('data:text/html,hi')).toBe('');
+        expect(linkButtonUrl(undefined)).toBe('');
+    });
+
+    it('a room\'s encrypted row draws no actions, so its keyboard keeps the links alone', () => {
+        const m = msg({ actions: KEYBOARD, keyboard: KB, encryption: 'omemo' });
+        const rows = keyboardRows(m, rowActions(m, true))!;
+        expect(rows.map((r) => r.map((b) => b.kind))).toEqual([['link']]);
+    });
+
+    async function draw(m: Message, room = false): Promise<AimMessageRow> {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = m;
+        el.avatarAcc = ACC;
+        el.showNick = room;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    it('draws one line a row, link buttons as asking links, and asks for an action\'s press', async () => {
+        const el = await draw(msg({ timestamp: 90, actions: KEYBOARD, keyboard: KB }));
+        const rows = [...el.shadowRoot!.querySelectorAll('.quick-actions.rows .quick-row')];
+        expect(rows.map((r) => [...r.querySelectorAll('.quick-action')].map((b) => b.textContent!.replace('↗', '').trim()))).toEqual([['Yes', 'No'], ['Docs']]);
+        const link = rows[1]!.querySelector<HTMLAnchorElement>('a.quick-link')!;
+        expect(link.getAttribute('href')).toBe('https://example.org/docs');
+        expect(link.hasAttribute('data-ask')).toBe(true);
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+        const asked: unknown[] = [];
+        el.addEventListener('quick-action', (e) => asked.push((e as CustomEvent).detail));
+        rows[0]!.querySelectorAll<HTMLButtonElement>('button.quick-action')[1]!.click();
+        expect(asked).toEqual([{ key: '@90', id: '55:Tm8' }]);
+    });
+
+    it('draws a room bot\'s buttons in rows, and none for a room\'s encrypted row but its links', async () => {
+        const el = await draw(msg({ timestamp: 91, from_jid: 'g@gw.example/QuizBot', actions: KEYBOARD, keyboard: KB }), true);
+        expect(el.shadowRoot!.querySelectorAll('button.quick-action')).toHaveLength(2);
+        const enc = await draw(msg({ timestamp: 92, actions: KEYBOARD, keyboard: KB, encryption: 'omemo' }), true);
+        expect(enc.shadowRoot!.querySelectorAll('button.quick-action')).toHaveLength(0);
+        expect(enc.shadowRoot!.querySelectorAll('a.quick-link')).toHaveLength(1);
+    });
+
+    it('a correction\'s new keyboard replaces the rows, and one without buttons removes them', async () => {
+        const el = await draw(msg({ timestamp: 93, actions: KEYBOARD, keyboard: KB }));
+        el.message = msg({ timestamp: 93, actions: [{ id: 'd', label: 'Done' }], keyboard: [{ buttons: [{ action: 'd' }] }] });
+        await el.updateComplete;
+        expect([...el.shadowRoot!.querySelectorAll('.quick-action')].map((b) => b.textContent!.trim())).toEqual(['Done']);
+        el.message = msg({ timestamp: 93 });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.quick-actions')).toBeNull();
+    });
+});
+
+describe('the sender\'s answer to a press (keyboard/1)', () => {
+    it('ends the press and tells its words, longer for an alert, nothing for none', () => {
+        const handlers = new Map<string, Array<(a: Record<string, unknown>) => void>>();
+        const toasts: Array<[string, number]> = [];
+        const store = {
+            backend: { on: (m: string, n: string, fn: (a: Record<string, unknown>) => void) => void (handlers.get(`${m}.${n}`) ?? handlers.set(`${m}.${n}`, []).get(`${m}.${n}`)!).push(fn) },
+            ui: { toast: (text: string, ms: number) => toasts.push([text, ms]) },
+        };
+        const emit = (a: Record<string, unknown>) => (handlers.get('message.ActionAnswered') ?? []).forEach((fn) => fn(a));
+        const ROOM = 'g@gw.example?join';
+        const p = new QuickPending(store as never, 60_000);
+        p.start(ACC, ROOM, 'r1', '4711:eWVz');
+        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: 'You voted Yes', alert: false });
+        expect(p.pending(ACC, ROOM, 'r1')).toBe('');
+        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: 'Are you sure?', alert: true });
+        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: '', alert: false });
+        expect(toasts).toEqual([
+            ['You voted Yes', 4000],
+            ['Are you sure?', 10_000],
+        ]);
     });
 });
