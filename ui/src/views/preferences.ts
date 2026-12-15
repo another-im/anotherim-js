@@ -2642,10 +2642,11 @@ export class AimPreferences extends LitElement {
         });
     }
 
-    /** Prefer system fonts (state/system-font.ts): the system's own face for the bundled Fira Sans. */
+    /** Use system fonts (state/system-font.ts): the system's own face, on by default; off, the bundled Fira Sans. */
     #systemFontRow() {
         return toggleRow({
-            title: t('Prefer system fonts'),
+            title: t('Use system fonts'),
+            subtitle: t('May cause visual glitches if disabled'),
             checked: systemFontOn(),
             cls: 'system-font',
             onChange: (on) => {

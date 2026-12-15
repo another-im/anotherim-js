@@ -1561,7 +1561,7 @@ export class AimComposer extends LitElement {
             });
             this.#widthWatch.observe(this);
         }
-        // Prefer system fonts swaps the face: the words re-flow without an
+        // Use system fonts swaps the face: the words re-flow without an
         // edit or a resize, so measure again (a face that arrives late is
         // #fit's own to wait for).
         if (typeof MutationObserver !== 'undefined') {

@@ -1421,9 +1421,9 @@ WRAP_WORDS = 'какого вероятность что мы тебя тест�
 
 def wrap_screens():
     """The field and its chips' layer wrap alike: a mention at the start, in
-    the middle and across a line's end, in Fira Sans (the Cyrillic subset
-    still loading when the words go in) and with Prefer system fonts, at a
-    desk's width and a phone's."""
+    the middle and across a line's end, in the system's face (Use system
+    fonts, the default) and in Fira Sans (the Cyrillic subset still loading
+    when the words go in), at a desk's width and a phone's."""
     # '@re' at the start, after a few words, or where its pick no longer
     # fits the field's first line and goes down to the next.
     lead = {
@@ -1434,10 +1434,10 @@ def wrap_screens():
     }
     out = []
     for where, prefix in lead.items():
-        for font in ('', ' system font'):
+        for font in ('', ' fira'):
             for kind, w in (('', 1100), (' phone', 380)):
                 out.append((f'composer wrap after a mention {where}{font}{kind}', w, 720, [
-                    *(["document.documentElement.dataset.font = 'system'"] if font else []),
+                    *(["delete document.documentElement.dataset.font"] if font else []),
                     OPEN_ROOM,
                     f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); const p = {prefix}; a.value = p + '@re'; a.setSelectionRange(a.value.length, a.value.length); a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
                     "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
@@ -7517,7 +7517,7 @@ def account_screens(theme):
             "anotherim.store.ui.closeMenu()",
             "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
-            ('Appearance and chats, Interface: Use workspaces, off, right after Visual effects and Prefer system fonts (no Tabbed interface where there is one window); no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use workspaces') && k[k.indexOf('depth') + 1] === 'system-font' && k[k.indexOf('depth') + 2] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
+            ('Appearance and chats, Interface: Use workspaces, off, right after Visual effects and Use system fonts (no Tabbed interface where there is one window); no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use workspaces') && k[k.indexOf('depth') + 1] === 'system-font' && k[k.indexOf('depth') + 2] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
             f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
             ('on: the switch shows on, still Chats alone (nothing made by itself)', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).enabled && anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'All chats'"),
@@ -8438,11 +8438,12 @@ SCREENS += shield_screens('night') + shield_screens('day')
 
 # The shield on the time's line: its drawing's middle 1 to 3px under the
 # middle of the time's figures (baseline to figure top; 2px down, some 2.4px
-# under in Fira Sans), its top not above the figures', on a text bubble and
+# under), its top not above the figures', on a text bubble and
 # on a sticker's pill, his and ours; and the figures in the pill's middle
 # (the owner, 2026-12-15: the 14px outline shield stood high beside the
 # time, then "can go even lower"; the time high in the pill). In Night and Day, at
-# a desktop's width and a phone's, in Fira Sans and with Prefer system fonts.
+# a desktop's width and a phone's, with Use system fonts (the default) and in
+# Fira Sans.
 ALIGN_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-align'; "
     "const add = (n, over) => { const r = document.createElement('aim-message-row'); "
@@ -8473,11 +8474,11 @@ ALIGN_OF = ("((r) => { const meta = r.shadowRoot.querySelector('.meta'); const s
 def shield_align_screens(theme):
     out = []
     for kind, w in (('', 1100), (' phone', 380)):
-        for font in ('', ' system font'):
+        for font in ('', ' fira'):
             out.append((f'shield on the time line{kind}{font} {theme}', w, 720, [
                 OPEN_PAVEL,
                 "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-                *(["document.documentElement.dataset.font = 'system'"] if font else []),
+                *(["delete document.documentElement.dataset.font"] if font else []),
                 "document.fonts.load('11px \"Fira Sans\"')",
                 ALIGN_ROWS,
                 ('four rows: his words, ours, his sticker and ours, each with its shield and its time', f"(() => {{ const r = {ALIGNED}; return r.length === 4 && r.every((x) => !!x.shadowRoot.querySelector('.meta .omemo svg.shield')) && !!r[2].shadowRoot.querySelector('.bubble--sticker') && !!r[3].shadowRoot.querySelector('.bubble--sticker'); }})()"),
@@ -11970,7 +11971,7 @@ TOP_BAR_FIT = (f"(() => {{ const h = {CHAT}.querySelector('header'); const r = h
 # tools (narrow, Search leaves the bar for the details menu and then the
 # picture goes); a voice note and a logged call inside their bubbles; and
 # the composer's field wide enough for its placeholder's first words.
-# "Pavel" is some 36px in Fira Sans (the interface's face since 2026-12-14): 30px at least, not crushed.
+# "Pavel" is some 36px in Fira Sans, about as wide in the system's face: 30px at least, not crushed.
 HEADER_NAME_SHOWN = (f"(() => {{ const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1; const h = {CHAT}.querySelector('header'); const n = h.querySelector('.who .name').getBoundingClientRect(); const w = h.querySelector('.who').getBoundingClientRect(); "
                      "return n.width / z >= 30 && w.width / z >= 60 && w.right <= h.querySelector('.tools').getBoundingClientRect().left + 0.5; })()")
 # Search leaves the bar only for a phone at 125 % or more; it is in the
@@ -14168,11 +14169,17 @@ def drawn_like(family_js, face):
 
 
 if GTK_FACE:
-    # Since 2026-12-14 the bundled Fira Sans leads the list (the owner); the
-    # system's own chain behind it still reaches GTK's face.
+    # Use system fonts, on by default since 2026-12-15 (the owner): the
+    # system's own chain, reaching GTK's face. Off, the bundled Fira Sans
+    # leads the list, the same chain behind it.
     SCREENS.append(('system font', 1100, 720, [
         _set_gtk_font,
         OPEN_PAVEL,
+        ('by default (Use system fonts on) a message, a chat list row and the top bar name: -webkit-system-font first, then system-ui, no Fira Sans',
+         f"document.documentElement.dataset.font === 'system' && [{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^-webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
+        (f"and drawn in GTK's face ({GTK_FACE}), not the default sans ({DEFAULT_SANS})",
+         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)} && !{drawn_like('getComputedStyle(el).fontFamily', DEFAULT_SANS)})"),
+        "delete document.documentElement.dataset.font",
         "document.fonts.load('16px \"Fira Sans\"')",
         ('a message, a chat list row and the top bar name: Fira Sans first, then -webkit-system-font, then system-ui',
          f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^\"?Fira Sans\"?, -webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
@@ -14196,20 +14203,21 @@ def inked_like(family_js, face):
             f"return ink({family_js}) === ink({json.dumps(json.dumps(face))}); }})()")
 
 
-# Code, the XML console, fingerprints and logs in the bundled Fira Mono (the
-# owner, 2026-12-15), the system's monospace chain behind it; Prefer system
-# fonts (data-font="system" on <html>) gives them that chain alone.
+# Code, the XML console, fingerprints and logs in the system's monospace
+# chain alone with Use system fonts on (data-font="system" on <html>, the
+# default since 2026-12-15); off, in the bundled Fira Mono (the owner,
+# 2026-12-15), that chain behind it.
 MONO_SPAN = f"{MARKUP_ROW}.shadowRoot.querySelector('.s-mono:not(.marker)')"
 SCREENS.append(('mono font', 1100, 720, [
     OPEN_PAVEL,
     "document.fonts.load('16px \"Fira Mono\"')",
-    ('code in a message: Fira Mono first, then the system monospace chain',
-     f"/^\"?Fira Mono\"?, ui-monospace, \"?Cascadia Code\"?,/.test(getComputedStyle({MONO_SPAN}).fontFamily)"),
-    ('and drawn in Fira Mono', inked_like(f'getComputedStyle({MONO_SPAN}).fontFamily', 'Fira Mono')),
-    "document.documentElement.dataset.font = 'system'",
-    ('Prefer system fonts: the system monospace chain alone, not Fira Mono',
+    ('by default (Use system fonts on): the system monospace chain alone, not Fira Mono',
      f"/^ui-monospace, \"?Cascadia Code\"?,/.test(getComputedStyle({MONO_SPAN}).fontFamily) && !{inked_like(f'getComputedStyle({MONO_SPAN}).fontFamily', 'Fira Mono')}"),
     "delete document.documentElement.dataset.font",
+    "document.fonts.load('16px \"Fira Mono\"')",
+    ('Use system fonts off: code in a message in Fira Mono first, then the system monospace chain',
+     f"/^\"?Fira Mono\"?, ui-monospace, \"?Cascadia Code\"?,/.test(getComputedStyle({MONO_SPAN}).fontFamily)"),
+    ('and drawn in Fira Mono', inked_like(f'getComputedStyle({MONO_SPAN}).fontFamily', 'Fira Mono')),
 ]))
 
 

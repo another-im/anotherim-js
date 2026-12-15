@@ -35,16 +35,21 @@ describe('the raw settings editor', () => {
         expect(filterRaw(rawEntries(store), 'THREAD').map((e) => e.id)).toEqual(['thread_auto_open', 'use_threads']);
     });
 
-    it('writes Prefer system fonts on this device: data-font="system" on <html>, the default putting Fira Sans back', async () => {
+    it('writes Use system fonts on this device: on by default (data-font="system" on <html>), 0 for the bundled Fira Sans, the default putting the system face back', async () => {
         const { store, transport } = await setup();
-        expect(entry(store, 'system_font')).toMatchObject({ scope: 'device', type: 'bool', def: '0', value: '0', modified: false });
+        expect(entry(store, 'system_font')).toMatchObject({ scope: 'device', type: 'bool', def: '1', value: '1', modified: false });
         expect(setRaw(store, entry(store, 'system_font'), '2')).toBe(false);
-        expect(setRaw(store, entry(store, 'system_font'), '1')).toBe(true);
-        expect(document.documentElement.dataset.font).toBe('system');
-        expect(entry(store, 'system_font')).toMatchObject({ value: '1', modified: true });
-        expect(setRaw(store, entry(store, 'system_font'), null)).toBe(true);
+        expect(setRaw(store, entry(store, 'system_font'), '0')).toBe(true);
         expect(document.documentElement.dataset.font).toBeUndefined();
+        expect(localStorage.getItem('anotherim.system-font')).toBe('0');
+        expect(entry(store, 'system_font')).toMatchObject({ value: '0', modified: true });
+        expect(setRaw(store, entry(store, 'system_font'), null)).toBe(true);
+        expect(document.documentElement.dataset.font).toBe('system');
         expect(localStorage.getItem('anotherim.system-font')).toBeNull();
+        // An explicit on kept from before the default changed stays on.
+        localStorage.setItem('anotherim.system-font', '1');
+        expect(entry(store, 'system_font')).toMatchObject({ value: '1', modified: false });
+        localStorage.removeItem('anotherim.system-font');
         expect(sets(transport)).toEqual([]);
     });
 

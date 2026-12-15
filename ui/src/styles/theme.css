@@ -452,9 +452,9 @@ html[data-theme="day"] {
     --z-dialog: 40;
 
     /* Fira Sans, shipped with the app (styles/app.css, public/fonts/), the
-       interface's face on every platform since the owner's 2026-12-14
-       ruling (the design's face, the header, the tabs and the list one
-       family); before 2026-12-14 the system's own. Behind it, while it
+       design's face (the header, the tabs and the list one family): the
+       interface's with Use system fonts off. On, the default since
+       2026-12-15, the rule on :root[data-font='system'] below drops it. Behind it, while it
        loads (and for a script it has no cut for), the system's own face, one
        list, each engine stopping at the first name it has:
        - WebKitGTK (the Linux desktop app): -webkit-system-font, the GTK
@@ -502,7 +502,7 @@ html[data-theme="day"] {
     --shadow-sheet: 0 8px 32px rgb(0 0 0 / calc(var(--fx) * 28%));
 }
 
-/* Prefer system fonts (state/system-font.ts): the system's own chains, as
+/* Use system fonts (state/system-font.ts): the system's own chains, as
    before 2026-12-14, for the bundled faces, the list header's name and the
    monospace face too. */
 :root[data-font='system'] {
@@ -512,6 +512,8 @@ html[data-theme="day"] {
         "Segoe UI Emoji", "Noto Color Emoji";
     --font-narrow: var(--font);
     --font-mono: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, monospace;
+    /* A two-letter face's letters (views/avatar.ts): the system's faces run wider than Fira Sans. */
+    --letters-two: 0.3;
 }
 
 :root[data-depth='off'] {
