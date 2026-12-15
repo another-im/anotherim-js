@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { CONFIRM_PLAIN_SEND, FILE_NEVER_PLAIN } from '../src/state/preferences.js';
+import { CONFIRM_PLAIN_SEND, FILE_NEVER_PLAIN, migrateConfirmPlainSend, preferences } from '../src/state/preferences.js';
 import { confirmPlainForward } from '../src/state/forward.js';
 import { askPlainRoomFiles } from '../src/state/plain-room-files.js';
 import type { AimComposer } from '../src/views/composer.js';
@@ -11,10 +11,12 @@ import '../src/views/composer.js';
 import { flush } from './fake-transport.js';
 
 /*
- * libtacky issue #79 (the owner, 2026-12-11): with "Encrypt files before
- * sending" on, a file sent into a room or a one-to-one chat without OMEMO goes as an aesgcm://
- * url whose key rides in the clear, so the user is asked first, as a
- * forward into such a chat is: Cancel or Send unencrypted.
+ * libtacky issue #79 (the owner, 2026-12-11, and his design of 2026-12-15):
+ * with "Always encrypt files before sending" on, a file sent into a room or
+ * a one-to-one chat whose message goes in the clear is asked first, as a
+ * forward into such a chat is: Cancel or Send unencrypted, which sends it
+ * as a plain https upload. Off, nothing is asked. Words alone never are.
+ * The raw `confirm_plain_send` is folded into that one setting.
  */
 
 const ACC = 'ann@another.im';
@@ -96,7 +98,7 @@ describe('askPlainRoomFiles', () => {
         expect(confirm).not.toHaveBeenCalled();
     });
 
-    it('does not ask with "Encrypt files before sending" off', async () => {
+    it('does not ask with "Always encrypt files before sending" off', async () => {
         const store = await seeded();
         store.settings.set(FILE_NEVER_PLAIN, '0');
         const state = omemo(store, false);
@@ -107,10 +109,10 @@ describe('askPlainRoomFiles', () => {
     });
 });
 
-describe('confirm_plain_send (raw settings editor only)', () => {
+describe('"Always encrypt files before sending" (file_never_plain) is the one switch', () => {
     const target = { jid: ROOM, name: 'tacky', groupchat: true };
 
-    it('asks by default, for a file and for a forward', async () => {
+    it('asks by default, for a file and for a forward, which says the file goes up unencrypted', async () => {
         const store = await seeded();
         omemo(store, false);
         const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
@@ -118,16 +120,52 @@ describe('confirm_plain_send (raw settings editor only)', () => {
         expect(await confirmPlainForward(store, [target], 1)).toBe(false);
         expect(confirm).toHaveBeenCalledTimes(2);
         expect(confirm.mock.calls[1]![0].title).toBe('Send this file unencrypted?');
+        expect(confirm.mock.calls[1]![0].text).toBe('tacky is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.');
+        expect(confirm.mock.calls[1]![0].confirm).toBe('Send unencrypted');
     });
 
-    it('at false sends as chosen, unasked, for a file and for a forward', async () => {
+    it('off sends unasked, for a file and for a forward', async () => {
         const store = await seeded();
-        store.settings.set(CONFIRM_PLAIN_SEND, '0');
+        store.settings.set(FILE_NEVER_PLAIN, '0');
         omemo(store, false);
         const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
         expect(await askPlainRoomFiles(store, ACC, ROOM, 2)).toBe(true);
         expect(await confirmPlainForward(store, [target], 2)).toBe(true);
         expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('a stored confirm_plain_send no longer matters once read, and is moved into it: 0 turns the question off, 1 keeps it on', async () => {
+        const store = await seeded();
+        omemo(store, false);
+        store.settings.set(CONFIRM_PLAIN_SEND, '0');
+        migrateConfirmPlainSend(store);
+        expect(store.settings.get(FILE_NEVER_PLAIN)).toBe('0');
+        expect(store.settings.get(CONFIRM_PLAIN_SEND)).toBe('');
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 1)).toBe(true);
+        expect(confirm).not.toHaveBeenCalled();
+
+        store.settings.set(CONFIRM_PLAIN_SEND, '1');
+        migrateConfirmPlainSend(store);
+        expect(store.settings.get(FILE_NEVER_PLAIN)).toBe('1');
+        expect(store.settings.get(CONFIRM_PLAIN_SEND)).toBe('');
+        expect(await askPlainRoomFiles(store, ACC, ROOM, 1)).toBe(false);
+        expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('an unset confirm_plain_send leaves the setting as it was', async () => {
+        const store = await seeded();
+        store.settings.set(FILE_NEVER_PLAIN, '0');
+        migrateConfirmPlainSend(store);
+        expect(store.settings.get(FILE_NEVER_PLAIN)).toBe('0');
+    });
+
+    it('the store moves it when it opens (Preferences.refresh)', async () => {
+        const store = await seeded();
+        store.settings.set(CONFIRM_PLAIN_SEND, '0');
+        await preferences(store).refresh();
+        expect(store.settings.get(FILE_NEVER_PLAIN)).toBe('0');
+        expect(store.settings.get(CONFIRM_PLAIN_SEND)).toBe('');
     });
 });
 

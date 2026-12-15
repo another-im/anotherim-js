@@ -229,10 +229,8 @@ export async function uploadOnly(
      * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for
      * a file the backend uploads itself (`shareExtras`): which of it goes
      * where is libtacky's call. Inside an OMEMO 2 envelope the whole
-     * thumbnail rides sealed; beside a share `file_never_plain` encrypted in
-     * a chat without it, only the tiny PNG goes in the clear, next to the
-     * aesgcm:// url whose key is in the clear there anyway; beside an OMEMO
-     * 0.3 ciphertext none does.
+     * thumbnail rides sealed; in a chat in the clear the share is plain and
+     * carries it; beside an OMEMO 0.3 ciphertext none does.
      */
     let thumb: WireThumb | null = null;
     let durationMs = 0;

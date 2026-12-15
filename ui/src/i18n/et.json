@@ -761,7 +761,7 @@
   "Enable logging": "Luba logimine",
   "Enabled": "Sees",
   "Encrypt": "Krüpteeri",
-  "Encrypt files before sending": "Krüpteeri failid enne saatmist",
+  "Always encrypt files before sending": "Krüpteeri failid alati enne saatmist",
   "Encrypt received files on disk": "Krüpteeri vastuvõetud failid kettal",
   "Encrypt this chat": "Krüpteeri see vestlus",
   "Encrypt this chat (Matrix)": "Krüpteeri see vestlus (Matrix)",
@@ -2128,10 +2128,6 @@
     "one": "Osa valitud vestlusi pole otsast otsani krüpteeritud: sinna laaditakse fail uuesti üles krüptimata.",
     "other": "Osa valitud vestlusi pole otsast otsani krüpteeritud: sinna laaditakse failid uuesti üles krüptimata."
   },
-  "Some chats you picked are not end-to-end encrypted: the server can read the file's key.": {
-    "one": "Mõni valitud vestlus pole otspunktkrüpteeritud: server saab lugeda faili võtit.",
-    "other": "Mõni valitud vestlus pole otspunktkrüpteeritud: server saab lugeda failide võtmeid."
-  },
   "Some member lists could not be read: only members seen here are encrypted to.": "Osa liikmeloendeid ei saanud lugeda: krüpteeritakse ainult siin nähtud liikmetele.",
   "Some servers, including ejabberd, refuse these characters: {chars}": "Mõni server, sh ejabberd, ei luba neid märke: {chars}",
   "Someone": "Keegi",
@@ -2231,7 +2227,7 @@
   "The other device didn't answer": "Teine seade ei vastanud",
   "The other side may see your IP": "Teine pool võib näha sinu IP-d",
   "The other side sees you typing": "Teine pool näeb, et sa kirjutad",
-  "The server keeps none in the clear": "Server ei hoia neid avatekstina",
+  "Ask before sending a file in the clear": "Küsi enne faili krüpteerimata saatmist",
   "Their local time over the message box": "Kohalik aeg sõnumivälja kohal",
   "Theme, wallpaper, scale, chats": "Teema, taustapilt, suurendus, vestlused",
   "Theme, wallpaper, scale, language, chats": "Teema, taustapilt, suurendus, keel, vestlused",
@@ -3132,10 +3128,6 @@
   "{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.": {
     "one": "{chat} pole otsast otsani krüpteeritud: fail laaditakse uuesti üles krüptimata ja server saab seda lugeda.",
     "other": "{chat} pole otsast otsani krüpteeritud: failid laaditakse uuesti üles krüptimata ja server saab neid lugeda."
-  },
-  "{chat} is not end-to-end encrypted: the server can read the file's key.": {
-    "one": "Vestlus {chat} pole otspunktkrüpteeritud: server saab lugeda faili võtit.",
-    "other": "Vestlus {chat} pole otspunktkrüpteeritud: server saab lugeda failide võtmeid."
   },
   "{device} loses its keys and gets no new encrypted messages. If still in use, it adds itself back.": "{device} kaotab võtmed ega saa enam uusi krüpteeritud sõnumeid. Kui see on veel kasutusel, lisab see end tagasi.",
   "{device} · {trust}": "{device} · {trust}",

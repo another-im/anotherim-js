@@ -687,7 +687,7 @@ describe('the preferences sheet', () => {
         await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('0'), WAIT);
     });
 
-    it('offers "Encrypt files before sending" on Privacy and security\'s Encryption card: on while unset (libtacky 1.2.9), one short line, and the switch writes 0 and 1', async () => {
+    it('offers "Always encrypt files before sending" on Privacy and security\'s Encryption card: on while unset, one short line, and the switch writes 0 and 1', async () => {
         const { store, overlays } = await opened();
         expect(neverPlainFiles({ get: (_k, d) => d ?? '' })).toBe(true);
         expect(neverPlainFiles({ get: () => '0' })).toBe(false);
@@ -699,8 +699,8 @@ describe('the preferences sheet', () => {
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.card.database button.switch.file-never-plain')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         const words = sw().closest('.row')!.textContent!;
-        expect(words).toContain('Encrypt files before sending');
-        expect(words).toContain('The server keeps none in the clear');
+        expect(words).toContain('Always encrypt files before sending');
+        expect(words).toContain('Ask before sending a file in the clear');
         sw().click();
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
@@ -1666,7 +1666,7 @@ describe('Data and storage', () => {
         expect(rows('database').slice(0, 2)).toEqual(['Database encryption', 'Encrypt received files on disk']);
         // The received files' switch depends on the database's: a step in.
         expect(root.querySelector('.database .attachments-encryption')!.closest('.child')).toBeTruthy();
-        expect(rows('database').slice(-2)).toEqual(['Encrypt files before sending', 'Send file metadata in the clear']);
+        expect(rows('database').slice(-2)).toEqual(['Always encrypt files before sending', 'Send file metadata in the clear']);
         // The card is just its rows: no sub-headings in it (2026-12-14).
         expect(root.querySelector('.database .sec.sublabel')).toBeNull();
         await backend.stop();

@@ -5,7 +5,7 @@ import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
 import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
-import { confirmPlainSend, neverPlainFiles } from './preferences.js';
+import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
 import { shownJid } from '../protocol/jid.js';
 import { bareJid } from '../views/jid.js';
@@ -21,7 +21,8 @@ import { wireBool } from '../protocol/coerce.js';
  * clear libtacky uploads the file again unencrypted (`message forward`,
  * from our own file or the decrypted download) and sends that as an
  * ordinary file. The server can read it then, so the user is asked first,
- * once for everything being forwarded.
+ * once for everything being forwarded, while "Always encrypt files before
+ * sending" is on.
  */
 
 /**
@@ -98,26 +99,10 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
  * messages carry an encrypted file.
  */
 export function confirmPlainForward(store: Store, plain: ForwardTarget[], files: number): Promise<boolean> {
-    // confirm_plain_send off (raw settings editor only): sent as chosen, unasked.
-    if (!confirmPlainSend(store.settings)) return Promise.resolve(true);
+    // "Always encrypt files before sending" off: sent unasked, in the clear.
+    if (!neverPlainFiles(store.settings)) return Promise.resolve(true);
     const one = plain.length === 1 ? plain[0]! : null;
-    // "Never send files unencrypted" (on by default): the
-    // file goes up again encrypted, its key in the message.
-    const sealed = neverPlainFiles(store.settings);
-    const text = sealed
-        ? one
-            ? tn(
-                  "{chat} is not end-to-end encrypted: the server can read the file's key.",
-                  "{chat} is not end-to-end encrypted: the server can read the files' keys.",
-                  files,
-                  { chat: one.name || shownJid(one.jid) },
-              )
-            : tn(
-                  "Some chats you picked are not end-to-end encrypted: the server can read the file's key.",
-                  "Some chats you picked are not end-to-end encrypted: the server can read the files' keys.",
-                  files,
-              )
-        : one
+    const text = one
         ? tn(
               '{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.',
               '{chat} is not end-to-end encrypted: the files are re-uploaded unencrypted, readable by the server.',

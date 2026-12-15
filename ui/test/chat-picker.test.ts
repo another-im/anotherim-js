@@ -321,8 +321,8 @@ describe('the forward picker with a file that came encrypted', () => {
         expect(confirm).toHaveBeenCalledTimes(1);
         const ask = confirm.mock.calls[0]![0];
         expect(ask.title).toBe('Send this file unencrypted?');
-        // "Never send files unencrypted" on (the default): stored encrypted, its key readable.
-        expect(ask.text).toBe("Mira is not end-to-end encrypted: the server can read the file's key.");
+        // "Always encrypt files before sending" on (the default): asked; it goes up again in the clear.
+        expect(ask.text).toBe('Mira is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.');
         expect(ask.confirm).toBe('Send unencrypted');
         expect(forward).not.toHaveBeenCalled();
         expect(closed()).toBe(0);
@@ -367,7 +367,7 @@ describe('the forward picker with a file that came encrypted', () => {
         expect(confirm).toHaveBeenCalledTimes(1);
         const ask = confirm.mock.calls[0]![0];
         expect(ask.title).toBe('Send these files unencrypted?');
-        expect(ask.text).toBe("Some chats you picked are not end-to-end encrypted: the server can read the files' keys.");
+        expect(ask.text).toBe('Some chats you picked are not end-to-end encrypted: the files are uploaded again unencrypted there.');
         expect(forward.mock.calls).toEqual([
             [ACC, PAVEL, '@1234', ACC],
             [ACC, PAVEL, '@5678', ACC],

@@ -39,7 +39,7 @@ export const WIRE_MAX_BYTES = 65536;
  * The long side of the tiny PNG beside the wire thumbnail: Telegram's
  * stripped-thumbnail size, which a receiver draws blurred at the bubble's
  * size before the picture is in. libtacky takes up to 64 px and 8 KiB
- * (`thumb_png_parts`), but sends one in the clear beside a `file_never_plain`
+ * (`thumb_png_parts`), but sends one in the clear beside an `aesgcm://`
  * share only at 32 px and 2 KiB at most (`thumb_tiny_parts`), so one tiny PNG
  * serves Dino (interop #66) and that share alike.
  */
@@ -82,8 +82,8 @@ export interface WireThumb {
      * A second, tiny `data:image/png;base64,...` of the same picture (32 px,
      * about a kilobyte), for `send_file -thumb-png`, or '' for none. libtacky
      * names it first in the share (Dino 0.5 draws only a PNG `data:`
-     * thumbnail, interop #66), and it is the only thumbnail a
-     * `file_never_plain` share in the clear carries.
+     * thumbnail, interop #66), and it is the only thumbnail an
+     * `aesgcm://` share in the clear carries.
      */
     png?: string;
 }

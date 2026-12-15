@@ -123,9 +123,15 @@ export const FILE_TRANSFER_P2P = 'file_transfer_p2p';
  */
 export const FILE_DIRECT_FALLBACK = 'file_direct_fallback';
 /**
- * libtacky's `file_never_plain`: on (unset or `1`, the default) every
- * file uploaded is encrypted (XEP-0454), in chats without OMEMO too, so the
- * server keeps no file in the clear; `0` uploads in the clear there.
+ * "Always encrypt files before sending" (the key libtacky's
+ * `file_never_plain` was, read by the app alone since libtacky 1.4.0): on
+ * (unset or `1`, the default) a file, an album, a voice or video message
+ * going into a chat whose message goes in the clear is asked first ("Send
+ * these files unencrypted?", state/plain-room-files.ts; a forward of an
+ * encrypted file likewise, state/forward.ts); `0` sends it unasked. Either
+ * way such a file goes up in the clear (https, XEP-0066 OOB), never as an
+ * `aesgcm://` link whose key would ride in the clear beside it; a file in
+ * an end-to-end encrypted chat goes up encrypted inside its message.
  */
 export const FILE_NEVER_PLAIN = 'file_never_plain';
 
@@ -135,21 +141,28 @@ export function directFallback(settings: { get(key: string, dflt?: string): stri
 }
 
 /**
- * Whether a send that goes out unencrypted is asked first ("Send this file
- * unencrypted?", the forward's "Send unencrypted"); unset is on. Off only
- * from the raw settings editor: no Settings row. What is encrypted stays
- * the same either way, only the question is skipped.
+ * The retired raw setting `confirm_plain_send` (0.10.0 betas: whether such
+ * a send was asked first), folded into FILE_NEVER_PLAIN
+ * (`migrateConfirmPlainSend`).
  */
 export const CONFIRM_PLAIN_SEND = 'confirm_plain_send';
 
-/** Whether a plain send is asked first (unset is on). */
-export function confirmPlainSend(settings: { get(key: string, dflt?: string): string }): boolean {
-    return settings.get(CONFIRM_PLAIN_SEND, '1') !== '0';
-}
-
-/** Whether every upload is encrypted (unset is on). */
+/** Whether a file going out in the clear is asked first (unset is on). */
 export function neverPlainFiles(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(FILE_NEVER_PLAIN, '1') !== '0';
+}
+
+/**
+ * A stored `confirm_plain_send` moved into FILE_NEVER_PLAIN, once, and
+ * cleared: `1` keeps the question on, `0` (the person turned it off) turns
+ * it off. Unset leaves FILE_NEVER_PLAIN as it was.
+ */
+export function migrateConfirmPlainSend(store: Store): void {
+    const { settings } = store;
+    const old = settings.get(CONFIRM_PLAIN_SEND);
+    if (old === '') return;
+    settings.set(FILE_NEVER_PLAIN, old === '0' ? '0' : '1');
+    settings.set(CONFIRM_PLAIN_SEND, '');
 }
 /**
  * The retired "Avatars beside messages" switch: read once, so a store that
@@ -384,7 +397,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_TRANSFER_P2P]: '0',
     [FILE_DIRECT_FALLBACK]: '1',
     [FILE_NEVER_PLAIN]: '1',
-    [CONFIRM_PLAIN_SEND]: '1',
     [PROFILE_STYLES]: '1',
     [GIF_AUTOPLAY]: '0',
     [MESSAGE_STYLING]: '1',
@@ -496,8 +508,9 @@ export class Preferences extends Observable {
     async refresh(): Promise<void> {
         const { settings } = this.#store;
         // The reaction bar's extras are drawn with a menu, which waits for nothing.
-        await settings.load([...KEYS, REACTION_EXTRAS, CHAT_AVATARS]);
+        await settings.load([...KEYS, REACTION_EXTRAS, CHAT_AVATARS, CONFIRM_PLAIN_SEND]);
         migrateNetworkBadges(this.#store);
+        migrateConfirmPlainSend(this.#store);
         // The side panel's setting is gone (2026-12-14): a stored pick is dropped, custom CSS decides (--side-panel).
         if (settings.get(DIALOG_MODE)) settings.set(DIALOG_MODE, '');
         migrateProfileStyles(this.#store);
