@@ -8653,7 +8653,8 @@ def tall_screens(theme):
             ('ten rows drawn, each picture decoded', f"[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => !!{TALL}(n)?.shadowRoot.querySelector('img.shot')) && [1, 2, 3, 4, 5, 6, 7, 8, 9].every((n) => [...{TALL}(n).shadowRoot.querySelectorAll('img.shot')].every((i) => i.complete && i.naturalWidth > 0))"),
             ('every picture and every caption inside its bubble, no word out of it', f"[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => {{ const {{ s, b, imgs, cap, capEl }} = {TALL_PARTS}({TALL}(n)); return imgs.every((i) => i.left >= b.left - 0.5 && i.right <= b.right + 0.5) && (!cap || (cap.left >= b.left - 0.5 && cap.right <= b.right + 0.5 && capEl.scrollWidth <= capEl.clientWidth + 1)); }})"),
             ('a single picture alone fills its bubble edge to edge, no frame beside it', f"[2, 4, 6, 7, 8].every((n) => {{ const {{ b, img }} = {TALL_PARTS}({TALL}(n)); return Math.abs(b.width - 20 - img.width) <= 1; }})"),
-            ('over a caption it keeps its own width at the bubble\'s start, the bubble wider for the words', f"[1, 3, 10].every((n) => {{ const {{ b, img, cap }} = {TALL_PARTS}({TALL}(n)); return Math.abs(img.left - b.left - 10) <= 1 && Math.abs(img.width - 144) <= 1 && b.width >= 219 && Math.abs(cap.width - (b.width - 20)) <= 1; }})"),
+            # Centred on its blurred copy, which fills the bubble's width (the owner, 0.10.0-rc4: never a thin picture at the start of a wide bubble).
+            ('over a caption it keeps its own width, centred on its blurred copy across the bubble, the bubble wider for the words', f"[1, 3, 10].every((n) => {{ const {{ s, b, img, cap }} = {TALL_PARTS}({TALL}(n)); const f = s.querySelector('.shot-frame').getBoundingClientRect(); return Math.abs(f.width - (b.width - 20)) <= 1 && Math.abs((img.left - f.left) - (f.right - img.right)) <= 1 && Math.abs(img.width - 144) <= 1 && b.width >= 219 && Math.abs(cap.width - (b.width - 20)) <= 1; }})"),
             ('the wide one with a caption is as wide as the bubble', f"(() => {{ const {{ b, img }} = {TALL_PARTS}({TALL}(5)); return Math.abs(b.width - 20 - img.width) <= 1; }})()"),
             ('a narrow picture not fetched yet: its download is the icon alone, inside the picture', f"(() => {{ const s = {TALL}(10).shadowRoot; const p = s.querySelector('.fetch-badge'); const i = s.querySelector('img.shot').getBoundingClientRect(); const r = p.getBoundingClientRect(); return !!p && !p.querySelector('span') && r.left >= i.left && r.right <= i.right; }})()"),
             ('cropped to fill, never letterboxed', f"[1, 2, 3, 4, 5, 6, 7, 8].every((n) => getComputedStyle({TALL}(n).shadowRoot.querySelector('img.shot')).objectFit === 'cover')"),
@@ -13033,6 +13034,47 @@ def caption_checks():
 SCREENS.extend((f'picture caption{suffix}', width, 900, [CAPTION_ROWS, *caption_checks()], '', None, theme)
                for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 360), ('day', ' phone day', 360)))
 
+# A picture's bubble is the picture's width (the owner, rc4: a phone
+# screenshot stood thin at the start of a bubble a long reply quote had
+# widened). A room-mate's portrait screenshot under their nick and a quote
+# much wider than it, with a caption: the quote and the nick are cut at the
+# picture's width, the bubble 220px at least, and where it is wider than the
+# picture the picture is centred on a blurred copy of itself, its height
+# kept. A landscape one with a short quote keeps its own box; a lone narrow
+# picture with no nick or words (a chat with one person) is its own width.
+MEDIAB_QUOTE = 'GLaDOS: tell me about rc4 for the one on Openfire, the long version with every detail please'
+MEDIAB_ROWS = (
+    "const pic = (w, h, c) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, w, h); return k.toDataURL('image/png'); }; "
+    "const box = document.createElement('div'); box.id = 'smoke-mediab'; "
+    "box.style.cssText = 'position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: auto; z-index: 99; padding: 8px 0; background: var(--surface, #fff)'; "
+    "const row = (n, w, h, c, caption, quote) => { const url = `https://example.org/upload/mb${n}.png`; const r = document.createElement('aim-message-row'); "
+    "  r.showNick = n < 3; r.showAvatar = true; r.avatarJid = 'discuss@conference.another.im/og9jcr2gy'; r.avatarNick = 'og9jcr2gy'; "
+    "  r.message = { timestamp: n, is_outgoing: false, from_jid: 'discuss@conference.another.im/og9jcr2gy', nick: 'og9jcr2gy', body: '', server_status: '', "
+    "    ...(quote ? { reply_body: quote, reply_author_jid: 'kontradmiral' } : {}), "
+    "    content: { type: 'media', caption, attachments: [{ type: 'image', url, name: `mb${n}.png`, mime: 'image/png', size: 4, path: '', thumb_width: w, thumb_height: h }] } }; "
+    "  r.transfers = { [url]: { state: 'done', loaded: 4, total: 4, src: pic(w, h, c), width: w, height: h, error: '' } }; return r; }; "
+    f"box.append(row(1, 1080, 2340, '#3a7bd5', 'did not sync', '{MEDIAB_QUOTE}'), row(2, 1600, 1000, '#d53a7b', 'Short', 'ok'), row(3, 1080, 2340, '#7bd53a', '', '')); "
+    "document.body.append(box)"
+)
+MEDIAB_ROW = lambda i: f"document.querySelectorAll('#smoke-mediab aim-message-row')[{i}].shadowRoot"
+def mediab_checks():
+    rect = lambda i, sel: f"{MEDIAB_ROW(i)}.querySelector('{sel}').getBoundingClientRect()"
+    return [
+        ('every picture drew', "[...document.querySelectorAll('#smoke-mediab aim-message-row')].every((e) => [...e.shadowRoot.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth > 0))"),
+        ('a media bubble is marked so', f"[0, 1, 2].every((i) => {MEDIAB_ROW('i')}.querySelector('.bubble').classList.contains('bubble--media'))"),
+        ('the portrait screenshot keeps its shape and a sane height: 320px tall at most', f"(() => {{ const i = {rect(0, 'img.shot')}; return i.height <= 321 && i.height >= 300 && Math.abs(i.width / i.height - 1080 / 2340) < 0.02; }})()"),
+        ('the long quote does not widen the bubble: 220px at most, past the picture', f"(() => {{ const b = {rect(0, '.bubble')}; return b.width <= 221 + 0.5; }})()"),
+        ('the quote is cut at the bubble\'s width, with an ellipsis', f"(() => {{ const r = {MEDIAB_ROW(0)}; const q = r.querySelector('.quote').getBoundingClientRect(); const b = r.querySelector('.bubble').getBoundingClientRect(); const w = r.querySelector('.quote .what'); return q.right <= b.right + 0.5 && w.scrollWidth > w.clientWidth && getComputedStyle(w).textOverflow === 'ellipsis'; }})()"),
+        ('the picture fills the bubble\'s width: its frame edge to edge, the picture in the middle, nothing empty beside it', f"(() => {{ const r = {MEDIAB_ROW(0)}; const f = r.querySelector('.shot-frame').getBoundingClientRect(); const c = r.querySelector('.body--caption').getBoundingClientRect(); const i = r.querySelector('img.shot').getBoundingClientRect(); return Math.abs(f.left - c.left) < 1.5 && Math.abs(f.right - c.right) < 1.5 && Math.abs((i.left - f.left) - (f.right - i.right)) < 1.5 && Math.abs(f.height - i.height) < 1.5; }})()"),
+        ('the sides are the picture blurred, not the bubble\'s fill', f"(() => {{ const h = {MEDIAB_ROW(0)}.querySelector('.shot-frame > .halo'); return !!h && getComputedStyle(h).display !== 'none' && /blur\\(/.test(getComputedStyle(h).filter) && /url\\(/.test(getComputedStyle(h).backgroundImage); }})()"),
+        ('a landscape picture with a short quote: its own box, the bubble its width', f"(() => {{ const i = {rect(1, 'img.shot')}; const f = {rect(1, '.shot-frame')}; const b = {rect(1, '.bubble')}; return i.width >= Math.min(300, b.width - 21) && Math.abs(i.width / i.height - 1.6) < 0.02 && Math.abs(f.width - i.width) < 1.5; }})()"),
+        ('a lone narrow picture with no words: the bubble hugs it', f"(() => {{ const i = {rect(2, 'img.shot')}; const b = {rect(2, '.bubble')}; return b.width - i.width <= 24 && !{MEDIAB_ROW(2)}.querySelector('.quote, .body--caption'); }})()"),
+        ('every bubble inside the window', "[...document.querySelectorAll('#smoke-mediab aim-message-row')].every((e) => { const b = e.shadowRoot.querySelector('.bubble').getBoundingClientRect(); return b.left >= -0.5 && b.right <= innerWidth + 0.5; })"),
+        ('nothing scrolls sideways', "(() => { const b = document.getElementById('smoke-mediab'); return b.scrollWidth <= b.clientWidth + 1; })()"),
+    ]
+SCREENS.extend((f'media bubble proportions{suffix}', width, 900, [MEDIAB_ROWS, *mediab_checks()], '', None, theme)
+               for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 360)))
+
 # A Telegram GIF through the gateway: the mock's Telegram chat has one
 # (fixtures.ts, IMG_5649.MOV, video/mp4, kind `animation` as libtacky reads
 # https://ns.another.im/animation/0). The page's XHR is a stand-in that serves it the
@@ -16661,6 +16703,32 @@ SCREENS += [
         OPEN_PAVEL, '',
         ('messages drawn', f"{ROWS}.length > 0"),
         *([('our own bubble filled with it, white words', f"(() => {{ const own = {ROWS}.find((r) => r.shadowRoot.querySelector('.row--own .bubble')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).color === 'rgb(255, 255, 255)'; }})()")] if theme == 'night' else []),
+    ], '', None, theme)
+    for name in ACCENT_NAMES for theme in ('night', 'day')
+]
+
+# Room details' accent chips -- the count of who is here under the address
+# and your Owner beside your role -- read 4.5:1 and more in every accent
+# scheme, Night and Day (the owner, rc4: dark accent words on an accent
+# wash). Each colour as painted: the chip's fill over the first opaque
+# ground under it.
+CHIP_CONTRAST = ("(() => { const r = " + sheet('aim-muc-details') + "; "
+                 "const k = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); "
+                 "const px = (c, under) => { k.clearRect(0, 0, 1, 1); if (under) { k.fillStyle = under; k.fillRect(0, 0, 1, 1); } k.fillStyle = c; k.fillRect(0, 0, 1, 1); return [...k.getImageData(0, 0, 1, 1).data].slice(0, 3); }; "
+                 "const lum = (c) => { const [a, b, d] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * a + 0.7152 * b + 0.0722 * d; }; "
+                 "const clear = (c) => c === 'transparent' || /rgba\\(.*, 0\\)$/.test(c); "
+                 "const ground = (el) => { for (let e = el.parentElement || el.getRootNode().host; e; e = e.parentElement || e.getRootNode().host) { const c = getComputedStyle(e).backgroundColor; if (!clear(c)) return c; } return getComputedStyle(document.body).backgroundColor; }; "
+                 "const ratio = (el) => { const g = ground(el); const bg = getComputedStyle(el).backgroundColor; const under = 'rgb(' + px(g).join(',') + ')'; const fill = clear(bg) ? px(g) : px(bg, under); const ink = px(getComputedStyle(el).color, 'rgb(' + fill.join(',') + ')'); const x = lum(ink), y = lum(fill); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }; "
+                 "const chips = [r.querySelector('.chip--count'), r.querySelector('.my-affiliation'), r.querySelector('.my-role')]; "
+                 "window.__chipRatios = chips.map((c) => c ? ratio(c).toFixed(2) : 'none'); "
+                 "return chips.every((c) => !!c && ratio(c) >= 4.5); })()")
+SCREENS += [
+    (f'room details chips {name} {theme}', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })", '',
+        f"{PREFS}.querySelector('.interface-accent [data-color=\"{name}\"]').click()", '',
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })", '',
+        (f'{name}: the count, Owner and the role chips read 4.5:1 and more', CHIP_CONTRAST),
     ], '', None, theme)
     for name in ACCENT_NAMES for theme in ('night', 'day')
 ]

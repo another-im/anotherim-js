@@ -1691,7 +1691,11 @@ export class AimMessageRow extends LitElement {
                 object-fit: cover;
                 filter: blur(var(--shot-blur, 10px));
             }
+            .shot-frame > .halo {
+                display: none;
+            }
             .shot-frame--veiled > .halo {
+                display: block;
                 position: absolute;
                 inset: 0;
                 z-index: -1;
@@ -1856,6 +1860,55 @@ export class AimMessageRow extends LitElement {
                WebKit, and the words ran out of the bubble. */
             .bubble:has(.body--caption) {
                 min-width: min(220px, 100%);
+            }
+
+            /*
+             * A bubble of one picture or clip, or an album (\`mediaLed\`), is
+             * the media's width, as the messengers draw it (the owner, rc4: a
+             * phone screenshot stood thin at the start of a bubble a long
+             * reply quote had made wide). The sender's name, a forward's
+             * header and a reply's quote are cut at that width, as the
+             * caption wraps at it; with any of them the bubble is 220px at
+             * least, so they stay readable over a tall narrow picture.
+             */
+            .bubble--media > .nick,
+            .bubble--media > .forwarded,
+            .bubble--media > .quote {
+                width: 0;
+                min-width: 100%;
+            }
+            .bubble--media:has(> .nick, > .forwarded, > .quote) {
+                min-width: min(220px, 100%);
+            }
+            /* Where the bubble is still wider than the picture (that floor,
+               a row of reactions), the picture fills its width: centred, its
+               height kept, on a blurred and dimmed copy of itself, as
+               Telegram fills the sides -- never a thin picture at the start
+               of an empty bubble. A clip or a placeholder is centred. */
+            .bubble--media .shot-frame {
+                width: auto;
+                overflow: hidden;
+                isolation: isolate;
+                border-radius: var(--radius-control);
+            }
+            .bubble--media .shot-frame > .shot,
+            .bubble--media .clip,
+            .bubble--media .shot--waiting {
+                margin-inline: auto;
+            }
+            .bubble--media .shot-frame > .halo {
+                display: block;
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                background-size: cover;
+                background-position: center;
+                filter: blur(var(--shot-blur, 10px));
+                transform: scale(1.2);
+                pointer-events: none;
+            }
+            .bubble--media .shot-frame:not(.shot-frame--veiled) > .halo {
+                filter: blur(16px) brightness(0.7);
             }
 
             /*
@@ -2629,6 +2682,7 @@ export class AimMessageRow extends LitElement {
         // A sticker's lone time pill sits on its picture, not on the bubble
         // a quote above it can make wider than the picture.
         const pinned = !!sticker && !shared && !danger;
+        const media = !sticker && !m.retracted && mediaLed(m);
         return html`<div
             class="row ${own ? 'row--own' : ''}"
             data-testid="message"
@@ -2639,7 +2693,7 @@ export class AimMessageRow extends LitElement {
             <div
                 data-testid="message-bubble"
                 part=${own ? 'bubble bubble-out' : 'bubble bubble-in'}
-                class="bubble ${danger ? 'bubble--danger' : ''} ${(m.mentions_me && !m.is_outgoing) || this.again ? 'bubble--mention' : ''} ${this.again ? 'bubble--again' : ''} ${sticker ? 'bubble--sticker' : ''} ${reactions ? 'has-reactions' : ''}"
+                class="bubble ${danger ? 'bubble--danger' : ''} ${(m.mentions_me && !m.is_outgoing) || this.again ? 'bubble--mention' : ''} ${this.again ? 'bubble--again' : ''} ${sticker ? 'bubble--sticker' : ''} ${media ? 'bubble--media' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
@@ -3856,7 +3910,7 @@ export class AimMessageRow extends LitElement {
             // never tears the <img> down and a picture already on screen
             // does not blink to the bubble's fill while a new element decodes.
             return html`<div class=${veiled ? 'shot-frame shot-frame--fetch shot-frame--veiled' : 'shot-frame shot-frame--fetch'} data-media-url=${tr?.state === 'done' ? nothing : a.url}>
-                ${img}${veiled ? html`<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>` : nothing}${tr?.state === 'active' ? html`<div class="veil veil--fetch">${this.#ring(tr, 'active', ...this.#fetchActions(a))}</div>` : veiled ? this.#fetchBadge(a, tr, ratio) : nothing}${this.#trustPill(tr, false)}
+                ${img}<span class="halo" aria-hidden="true" style=${`background-image: url("${shown}")`}></span>${tr?.state === 'active' ? html`<div class="veil veil--fetch">${this.#ring(tr, 'active', ...this.#fetchActions(a))}</div>` : veiled ? this.#fetchBadge(a, tr, ratio) : nothing}${this.#trustPill(tr, false)}
             </div>`;
         }
         if (tr?.state === 'active') {
@@ -4908,6 +4962,19 @@ function tick(count: 1 | 2) {
 export function isAlbum(m: Message): boolean {
     const atts = messageAttachments(m);
     return atts.length >= 2 && atts.every(inGrid);
+}
+
+/**
+ * Whether a row's bubble is its media's: one picture or clip, or an album
+ * of them, which then gives the bubble its width (`.bubble--media`) -- the
+ * sender's name, a forward's header, a reply's quote and the caption are
+ * cut or wrapped at it rather than widening the bubble past the picture.
+ * Not a sticker (drawn bare), a note, a sound or a file.
+ */
+export function mediaLed(m: Message): boolean {
+    if (m.content?.type !== 'media' || m.sticker) return false;
+    const atts = messageAttachments(m);
+    return atts.length > 0 && atts.every(inGrid);
 }
 
 /** A picture or a clip (not a note): what an album's grid takes. */
