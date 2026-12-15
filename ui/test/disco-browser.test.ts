@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { serviceOf } from '../src/state/gateways.js';
-import { identityLine, identityText, identityWords, isOwnNode, serviceWords, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
+import { FILTER_FROM, foldText, identityLine, identityText, identityWords, isOwnNode, itemMatches, serviceWords, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
 import type { AimCommandSheet } from '../src/views/command-sheet.js';
 import '../src/views/command-sheet.js';
 import '../src/views/overlays.js';
@@ -67,7 +67,7 @@ describe('Service discovery', () => {
         const el = overlays.shadowRoot!.querySelector('aim-disco-browser') as AimDiscoBrowser & Shadowed;
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelector('.intro')!.textContent).toContain('What your server offers');
+        expect(root.querySelector('.intro')!.textContent).toBe("Your server's services. Tap one to look inside.");
         // Where it is: the server's address, in a field to edit; no name over it, no Back.
         expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('another.im');
         expect(root.querySelector('.here')).toBeNull();
@@ -295,6 +295,81 @@ describe('Service discovery', () => {
         await el.updateComplete;
         expect(el.here.jid).toBe('another.im');
         expect(target.value).toBe('another.im');
+    });
+
+    it('filters by name and address, any case, marks and compatibility forms folded', () => {
+        expect(foldText('ТЕЛЕГРАМ Ёлка Tõnu Ｔｅｓｔ')).toBe('телеграм елка tonu test');
+        const item = { jid: '-1001003268324@telegram.another.im', name: 'Канал Newочём' };
+        expect(itemMatches(item, '')).toBe(true);
+        expect(itemMatches(item, '   ')).toBe(true);
+        expect(itemMatches(item, 'канал')).toBe(true);
+        expect(itemMatches(item, 'NEWОЧЕМ')).toBe(true);
+        expect(itemMatches(item, ' 1001003268 ')).toBe(true);
+        expect(itemMatches(item, 'TELEGRAM.ANOTHER')).toBe(true);
+        expect(itemMatches(item, 'freebsd')).toBe(false);
+        expect(itemMatches({ jid: 'upload.another.im', name: '' }, 'file', 'File upload')).toBe(true);
+        expect(itemMatches({ jid: 'x@y', name: undefined as unknown as string }, 'x@')).toBe(true);
+    });
+
+    it('filters a long list of items as typed, counting them, without asking again; Esc empties it before the sheet', async () => {
+        const { transport, el, root } = await overFake();
+        const names = ['Т—Ж', 'Telegram Info', 'Russian Business', 'StartAndroid', 'Канал Newочём', 'Pavel Durov', 'Blender_ru: вопрос-ответ.', 'freebsd_ru', 'Грокс', 'Код.ру', 'Типичный программист', 'Mobile Development'];
+        expect(names.length).toBeGreaterThan(FILTER_FROM);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [], forms: [] });
+        transport.answer('disco', 'items', names.map((name, i) => ({ jid: `-10010${i}@telegram.another.im`, name, node: '' })));
+        await flush();
+        await el.updateComplete;
+        const input = root.querySelector<HTMLInputElement>('#disco-filter')!;
+        expect(input.placeholder).toBe('Filter by name or address');
+        expect(root.querySelector('.filter > .icon')).not.toBeNull();
+        expect(root.querySelector('.filter .count, .filter .clear')).toBeNull();
+        expect(texts(root, '.row.item .title')).toHaveLength(names.length);
+        const type = async (q: string) => {
+            input.value = q;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        };
+        await type('RU');
+        expect(texts(root, '.row.item .title')).toEqual(['Russian Business', 'Blender_ru: вопрос-ответ.', 'freebsd_ru']);
+        expect(root.querySelector('.filter .count')!.textContent).toBe(`3 of ${names.length}`);
+        await type('РУ');
+        expect(texts(root, '.row.item .title')).toEqual(['Код.ру']);
+        await type('-100104@');
+        expect(texts(root, '.row.item .title')).toEqual(['Канал Newочём']);
+        await type('nothing like it');
+        expect(texts(root, '.row.item .title')).toEqual([]);
+        expect(root.querySelector('.no-match')!.textContent).toBe('Nothing matches.');
+        // The cross empties it.
+        root.querySelector<HTMLButtonElement>('.filter .clear')!.click();
+        await el.updateComplete;
+        expect(input.value).toBe('');
+        expect(texts(root, '.row.item .title')).toHaveLength(names.length);
+        // Esc empties it first, kept from the sheet; on an empty field it is the sheet's.
+        await type('durov');
+        expect(texts(root, '.row.item .title')).toEqual(['Pavel Durov']);
+        const esc = () => {
+            const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+            input.dispatchEvent(e);
+            return e;
+        };
+        expect(esc().defaultPrevented).toBe(true);
+        await el.updateComplete;
+        expect(input.value).toBe('');
+        expect(texts(root, '.row.item .title')).toHaveLength(names.length);
+        expect(esc().defaultPrevented).toBe(false);
+        // Filtering never asked the gateway again.
+        expect(transport.calls('disco', 'items')).toHaveLength(1);
+        expect(transport.calls('disco', 'info')).toHaveLength(1);
+    });
+
+    it('keeps a short list without a filter', async () => {
+        const { transport, el, root } = await overFake();
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [], forms: [] });
+        transport.answer('disco', 'items', [{ jid: 'conference.another.im', name: 'Rooms', node: '' }]);
+        await flush();
+        await el.updateComplete;
+        expect(texts(root, '.row.item .title')).toEqual(['Rooms']);
+        expect(root.querySelector('#disco-filter')).toBeNull();
     });
 
     it('has words for the common identities and falls back to the raw kind', () => {
