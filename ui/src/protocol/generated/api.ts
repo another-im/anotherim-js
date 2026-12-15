@@ -1294,6 +1294,21 @@ export type Invite = {
     token: string;
 };
 
+/** One button of a message's keyboard (Message.keyboard, since 1.4.0): exactly one of `action` (naming a QuickAction of the message, drawn with its label and pressed with `message select_action`) and `url` (a link button, with `label`: an http or https url of at most 2048 characters, no userinfo, opened as a link is; pressing it sends nothing). Other fields may arrive, as strings. */
+export type KeyboardButton = {
+    /** The id of the message's action (QuickAction.id) in this place. */
+    action?: string;
+    /** With `url`: what the link button shows, cleaned and cut to 64 characters as an action's label; the url when the sender gave none. */
+    label?: string;
+    /** A link button's url. */
+    url?: string;
+};
+
+/** One row of a message's keyboard (Message.keyboard, since 1.4.0): at most 8 buttons, at most 16 rows and 100 buttons in all. Other fields may arrive, as strings. */
+export type KeyboardRow = {
+    buttons: KeyboardButton[];
+};
+
 /** A XEP-0012 Last Activity answer (roster last_activity, since 1.1.5). */
 export type LastActivity = {
     /** How many seconds ago the entity was last online (a bare JID), has been idle (a full JID) or up (a server); 0 when one of a contact's resources is online now. */
@@ -1610,7 +1625,7 @@ export const MentionKindValues = ['user', 'everyone', 'role', 'affiliation', 'ha
 
 /** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Since 1.2.0 a row is named by its `id`: opaque, unique within the account, given when the row is stored and the same for as long as it lives. Its `timestamp` is when it was said and the chat's order, but not its identity: the store moves it a microsecond to keep two rows of a chat apart, a send of ours moves to the server's stamp when it is confirmed, and an archive copy settles onto the row it duplicates. Every method that names a message takes `-id` (the older `-timestamp` is deprecated and goes in 1.3), and every event that names one carries its `id`, so a host keys its rows by `id` and never has to follow a stamp. Other fields may arrive, as strings. */
 export type Message = {
-    /** Since 1.1.7 (XEP-0439 Quick Responses): the actions the message offers, in the order sent (a bot keyboard's rows one after another), for buttons under it; any message's, not only the newest one's, may be pressed (`message select_action`). The fallback lines naming them (XEP-0428 for urn:xmpp:tmp:quick-response) are not in the body. A correction from the sender replaces them, one with none takes them away; one changing only these keeps no revision and leaves the row unmarked as edited. Since 1.3.0 also on a message of ours sent with them (`message send -actions`), for drawing them as a reader does; ours are never pressed here (select_action refuses our own), and a peer's press is message <ActionSelected>. Absent when none, on a tombstone, and in a room's chat. */
+    /** Since 1.1.7 (XEP-0439 Quick Responses): the actions the message offers, in the order sent (a bot keyboard's rows one after another), for buttons under it; any message's, not only the newest one's, may be pressed (`message select_action`). The fallback lines naming them (XEP-0428 for urn:xmpp:tmp:quick-response) are not in the body. A correction from the sender replaces them, one with none takes them away; one changing only these keeps no revision and leaves the row unmarked as edited. Since 1.3.0 also on a message of ours sent with them (`message send -actions`), for drawing them as a reader does; ours are never pressed here (select_action refuses our own), and a peer's press is message <ActionSelected>. Absent when none and on a tombstone. Since 1.4.0 also on a plain message from an occupant of a room's chat (a bot in a gateway's group), pressed with a private message to that occupant (select_action); before, never in a room's chat. */
     actions?: QuickAction[];
     /** Since 1.2.0. Beside `caption_ts`: the id (Message.id) of the caption's own row, what `message edit -id` and `message retract -id` take to change or remove the caption. */
     caption_id?: string;
@@ -1648,6 +1663,8 @@ export type Message = {
     id?: string;
     is_outgoing: boolean;
     jid?: Jid;
+    /** Since 1.4.0 (https://ns.another.im/keyboard/1, docs/protocol/keyboard-1.md): how the sender lays its buttons out, rows in order, each a list of KeyboardButton: one naming one of `actions` by id, or a link button (an http or https url and its label) drawn in its place. Actions it names nowhere are drawn after the rows. The fallback lines of its link buttons (XEP-0428 for that namespace) are not in the body when every link button was taken. Replaced by the sender's corrections as `actions` are. Absent when the message gave none, on a tombstone, and on a message of ours. */
+    keyboard?: KeyboardRow[];
     /** Since 1.1.6 (XEP-0511 Link Metadata): previews of the links in the body as the sender attached them, at most 4, in the order sent; on our own row the one we attached. Absent when none, on a tombstone and while the setting `link_previews` is `never`. Kept as the message first came: a correction leaves them. Not to be confused with `links`. */
     link_metadata?: LinkMetadata[];
     links?: string[];
@@ -1689,7 +1706,7 @@ export type Message = {
     reply_to_id?: string;
     /** The stamp of the message this one answers (XEP-0461); `reply_to_id` is its id. */
     reply_to_ts: TimestampUs;
-    /** Since 1.1.7 (XEP-0439 Quick Responses): the replies the message suggests, in the order sent. XEP-0439 has a client offer them for the chat's most recent received message with text only, which is the host's to pick; choosing one sends its value with `message send`. The fallback lines naming them are not in the body. Replaced by the sender's corrections as `actions` are. Since 1.3.0 also on a message of ours sent with them (`message send -responses`). Absent when none, on a tombstone, and in a room's chat. */
+    /** Since 1.1.7 (XEP-0439 Quick Responses): the replies the message suggests, in the order sent. XEP-0439 has a client offer them for the chat's most recent received message with text only, which is the host's to pick; choosing one sends its value with `message send`. The fallback lines naming them are not in the body. Replaced by the sender's corrections as `actions` are. Since 1.3.0 also on a message of ours sent with them (`message send -responses`). Absent when none, on a tombstone, and in a room's chat (choosing one would post to every member). */
     responses?: QuickResponse[];
     /** Since 1.2.6. The reason a room's moderator gave for retracting the message (XEP-0425), as <Retracted> -reason told, kept beside `moderated_by`. Absent when none was given, on every row that is no moderated tombstone, and on one stored before 1.2.6. */
     retract_reason?: string;
@@ -6558,7 +6575,7 @@ export type MessageSearchArgs = {
 export type MessageSelectActionArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat's JID: a contact's bare JID, or a room occupant's for a private message. */
+    /** The chat's JID: a contact's bare JID, a room occupant's for a private message, or (since 1.4.0) a room's chat. */
     chat: Jid;
     /** The action's id, one of the message's QuickAction.id. */
     id: string;
@@ -11313,6 +11330,22 @@ export type MeetingsRetractedEvent = {
     jid: Jid;
 };
 
+/** Since 1.4.0 (https://ns.another.im/keyboard/1, docs/protocol/keyboard-1.md). The sender of a message answered a press of ours (`message select_action`) with words to show for it (a bot's toast or alert over a gateway): a message from where the press went (the contact, or the room's occupant it went to under the same nick) with <answer action/> naming the pressed action, within 5 minutes of the press. It is not stored: no row, no unread. Told once a press; an answer naming no press of ours still pending is an ordinary message. */
+export type MessageActionAnsweredEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** True when the sender asks for the words to be shown so they must be dismissed (a dialog), false for a passing notice. */
+    alert: boolean;
+    /** The chat of the message with the button (a room's chat for a room's). */
+    chat: Jid;
+    /** The action's id (QuickAction.id). */
+    id: string;
+    /** The message's id (Message.id). */
+    message_id: string;
+    /** The answer's words (its body), cleaned of control characters, at most 1024 characters; empty when it said none. */
+    text: string;
+};
+
 /** Since 1.4.0 (XEP-0439). The sender of a message refused a press of ours (`message select_action`): its error bounce naming the press, from the chat it went to (a gateway that could not do what the action asks: a file gone at the source, a fetch failing again). Told once a press; the newest 64 presses are remembered for it, in memory only. */
 export type MessageActionRefusedEvent = {
     /** The account the event is about. */
@@ -12942,6 +12975,7 @@ export interface TackyEvents {
     'meetings.Answered': MeetingsAnsweredEvent;
     'meetings.Invited': MeetingsInvitedEvent;
     'meetings.Retracted': MeetingsRetractedEvent;
+    'message.ActionAnswered': MessageActionAnsweredEvent;
     'message.ActionRefused': MessageActionRefusedEvent;
     'message.ActionSelected': MessageActionSelectedEvent;
     'message.Blocked': MessageBlockedEvent;
@@ -14819,7 +14853,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, or by correcting the one with the buttons. Errors, sending nothing, for a room's chat, a message not stored, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
+    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, by correcting the one with the buttons, or (since 1.4.0, keyboard/1's <answer/>) with words told as message <ActionAnswered>. Since 1.4.0 a room's message is pressed too: the press goes to its sender, room/nick under the nick the row came with, as a XEP-0045 private message (type chat, with the muc#user <x/>), never to the room; a room's refusal (nobody under that nick now) is message <ActionRefused>. Before 1.4.0 a room's chat was refused. Errors, sending nothing, for a message not stored, a room's message naming no occupant, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
     select_action<T = string>(args: MessageSelectActionArgs): Promise<T> {
         return this.#backend.request<T>('message', 'select_action', args);
     }
