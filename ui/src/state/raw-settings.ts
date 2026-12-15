@@ -8,6 +8,7 @@ import {
     DEFAULTS,
     DIALOG_MODE,
     ENTER_MODE,
+    FILE_NEVER_PLAIN,
     LOG_LEVEL,
     NOTIFY_SOUND_NAME,
     NOTIFY_THROTTLE,
@@ -103,6 +104,8 @@ const APP_TYPES: Readonly<Record<string, Omit<RawSpec, 'key' | 'def'>>> = {
     [LOG_LEVEL]: enumOf('verbose', 'debug', 'info', 'warning', 'error'),
     [STORE_PLAIN]: { type: 'bool', readonly: true },
     [ATTACHMENTS_HELD]: { type: 'bool', readonly: true },
+    // The app's own since libtacky 1.4.0 dropped it; Privacy's "Always encrypt files before sending" sets it.
+    [FILE_NEVER_PLAIN]: { type: 'bool', readonly: true },
 };
 
 /** An app default's type, where APP_TYPES says nothing: a switch, a count, else words. */
