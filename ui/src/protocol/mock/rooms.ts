@@ -628,8 +628,19 @@ mockHandler('muc.set_config', (args, ctx) => {
         chat.name = name;
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     }
+    // The room's notice of it (status 104), and the description libtacky asks again after one.
+    ctx.later(() => {
+        ctx.emit('muc', 'ConfigChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid), codes: [104] });
+        roomInfoTold(ctx, bareRoom(ctx.jid));
+    }, 100);
     return '';
 });
+
+/** `<RoomInfo>`: what `room_info` answers now, as libtacky tells it on joining and after a configuration change. */
+function roomInfoTold(ctx: MockContext, jid: string): void {
+    const info = findMockHandler('muc.room_info')?.({ acc: ctx.acc, jid }, { ...ctx, jid });
+    ctx.emit('muc', 'RoomInfo', { acc: ctx.acc, jid, info: (info ?? {}) as JsonValue });
+}
 
 /**
  * An affiliation list as libtacky's `get_list` answers it ({jid nick role
@@ -671,14 +682,14 @@ mockHandler('muc.affiliation', (args, ctx) => {
         if (was) {
             if (affiliation === 'outcast' || (affiliation === 'none' && !was.subscribed)) r.away = r.away!.filter((a) => a !== was);
             else was.affiliation = affiliation;
-            ctx.later(() => ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid) }), 100);
+            ctx.later(() => affiliationNotice(ctx, target, affiliation), 100);
             return '';
         }
     }
     if (target && r && !r.occupants.some((x) => x.jid === target)) {
         if (affiliation === 'outcast') absent(ctx, ctx.jid).delete(target);
         else absent(ctx, ctx.jid).set(target, affiliation);
-        ctx.later(() => ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid) }), 100);
+        ctx.later(() => affiliationNotice(ctx, target, affiliation), 100);
         return '';
     }
     const o = find(ctx, args);
@@ -691,6 +702,13 @@ mockHandler('muc.affiliation', (args, ctx) => {
     }
     return '';
 });
+
+/** Someone not in the room given an affiliation: the room says so in a notice from its bare JID (`<AffiliationChanged>`), and the people move. */
+function affiliationNotice(ctx: MockContext, target: string, affiliation: string): void {
+    const jid = bareRoom(ctx.jid);
+    ctx.emit('muc', 'AffiliationChanged', { acc: ctx.acc, jid, target, affiliation });
+    ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid });
+}
 
 /*
  * As libtacky does it: the room's end told once, with the venue and
@@ -720,7 +738,20 @@ mockHandler('muc.subject', (args, ctx) => {
     ctx.emit('muc', 'Subject', { acc: ctx.acc, jid: ctx.jid, nick: ME, subject: r.subject });
 });
 
-mockHandler('muc.invite', () => undefined);
+/*
+ * A mediated invitation goes through the room, which lets its owners and
+ * admins invite, and anyone else only where its configuration allows
+ * (ejabberd's allowinvites, off by default): refused, the room's error
+ * comes back as `<InviteFailed>`, in ejabberd's words.
+ */
+mockHandler('muc.invite', (args, ctx) => {
+    const jid = bareRoom(ctx.jid);
+    const mine = mockOwnOccupant(ctx, jid)?.affiliation ?? 'none';
+    const cfg = configs(ctx).get(jid);
+    if (!room(ctx, jid) || mine === 'owner' || mine === 'admin' || (cfg && configValue(cfg, 'muc#roomconfig_allowinvites') === '1')) return undefined;
+    ctx.later(() => ctx.emit('muc', 'InviteFailed', { acc: ctx.acc, jid, to: String(args.to ?? ''), error: 'not-allowed', text: 'Invitations are not allowed in this conference' }), 200);
+    return undefined;
+});
 mockHandler('muc.direct_invite', () => undefined);
 mockHandler('muc.decline', () => undefined);
 
@@ -934,6 +965,7 @@ mockHandler('muc.join', (args, ctx) => {
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     ctx.emit('muc', 'Joined', { acc: ctx.acc, jid, nick });
     if (fresh) ctx.emit('muc', 'RoomCreated', { acc: ctx.acc, jid });
+    ctx.later(() => roomInfoTold(ctx, jid), 50);
     return { jid, nick };
 });
 
@@ -1100,6 +1132,29 @@ mockHandler('mock.roomMembership', (args, ctx) => {
         };
         (ctx.history[room] ??= []).push(message);
         ctx.emit('message', 'New', { acc: ctx.acc, jid: room, message: message as unknown as JsonValue });
+    });
+    return null;
+});
+
+/*
+ * Not a tacky call: an invitation to a room arrives (`muc <Invite>`, a
+ * mediated one through the room, or with `direct` XEP-0249's): the
+ * design room from Mira by default; `jid`, `from`, `reason`, `password`
+ * as the invitation carries them.
+ *
+ *     anotherim.backend.notify('mock', 'roomInvite', { jid: 'design@conference.another.im', from: 'mira@example.org' })
+ */
+mockHandler('mock.roomInvite', (args, ctx) => {
+    const jid = ctx.jid || 'design@conference.another.im';
+    const from = String(args.from ?? 'mira@example.org');
+    ctx.emit('muc', 'Invite', {
+        acc: ctx.acc,
+        jid,
+        from,
+        reason: String(args.reason ?? 'The redesign crew'),
+        password: String(args.password ?? ''),
+        continue: '',
+        request: false,
     });
     return null;
 });

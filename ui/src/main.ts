@@ -70,6 +70,14 @@ async function start(): Promise<void> {
         await startCallWindow();
         return;
     }
+    // The same window on the mock (`?view=call&backend=mock`), owner and
+    // window in this one page (protocol/mock/call-window.ts); only in a
+    // build that carries the mock.
+    if ((import.meta.env.DEV || import.meta.env.VITE_MOCK === '1') && params.get('view') === 'call' && chosenBackend(params, false) === 'mock') {
+        const { startMockCallWindow } = await import('./protocol/mock/call-window.js');
+        await startMockCallWindow(params);
+        return;
+    }
     const { main } = await import('./boot.js');
     startMark('views');
     await main();

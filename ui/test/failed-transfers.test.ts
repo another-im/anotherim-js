@@ -163,7 +163,8 @@ describe('an upload that failed, where the backend uploads (the desktop and Andr
         await again.drawn();
         const el = again.rowOf(ts)!;
         expect(el.message!.server_status).toBe('failed');
-        expect(text(el)).toContain('Upload failed');
+        // The upload's own words, kept on the row as libtacky's FailUpload keeps them.
+        expect(text(el)).toContain('Your server takes no file uploads');
         button(el, 'Retry')!.click();
 
         expect(again.notifies.filter(([m, n]) => m === 'message' && n === 'retry_upload')).toEqual([

@@ -349,6 +349,34 @@ mockHandler('file.read', (args, ctx) => {
 });
 
 mockHandler('mock.mtprotoOffer', (_args, ctx) => offer(ctx));
+
+/*
+ * The peer's app took a screenshot of the secret chat (`chat`, the ready
+ * one by default): the notice row libtacky stores (`mtproto_screenshot`
+ * by `peer`), then `<Screenshot>`.
+ *
+ *     anotherim.backend.notify('mock', 'mtprotoScreenshot', {})
+ */
+mockHandler('mock.mtprotoScreenshot', (args, ctx) => {
+    const chat = String(args.chat ?? SECRET_CHAT);
+    const id = stanzaId();
+    const row: Message = {
+        timestamp: nowUs(),
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        from_jid: chat,
+        own_id: id,
+        content: { type: 'mtproto_screenshot', by: 'peer' },
+    };
+    (ctx.history[chat] ??= []).push(row);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid: chat, message: row as unknown as JsonValue });
+    ctx.emit('mtproto', 'Screenshot', { acc: ctx.acc, chat, ids: [id] });
+    return null;
+});
 mockHandler('mock.mtprotoTyping', (args, ctx) => ctx.emit('mtproto', 'Typing', { acc: ctx.acc, chat: String(args.chat ?? SECRET_CHAT) }));
 mockHandler('mock.mtprotoNudge', (args, ctx) => ctx.emit('mtproto', 'Nudge', { acc: ctx.acc, chat: String(args.chat ?? SECRET_CHAT) }));
 

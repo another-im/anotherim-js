@@ -76,6 +76,11 @@ mockHandler('groupcall.leave', (args, ctx) => {
     const call = mockCalls(ctx).get(room);
     if (call) {
         mockCalls(ctx).delete(room);
+        for (const leg of legs(call)) {
+            const left: Record<string, JsonValue> = { ...leg, reason: 'left' };
+            delete left.video;
+            ctx.emit('groupcall', 'PeerLeft', left);
+        }
         ctx.emit('groupcall', 'State', groupState(call, 'ended'));
         ctx.emit('groupcall', 'Left', { acc: call.acc, jid: room, reason: 'left' });
     }
@@ -113,6 +118,12 @@ const MOCK_PEOPLE: Array<[string, string]> = [
     ['Dmytro', 'dmytro@another.im'],
     ['Sofia', 'sofia@example.org'],
 ];
+
+/** A Muji call's legs as `groupcall <PeerJoined>` names them; a MatrixRTC call has none (its server is the one peer). */
+function legs(call: MockGroupCall): Array<Record<string, JsonValue>> {
+    if (call.kind) return [];
+    return MOCK_PEOPLE.slice(0, call.n).map(([nick, peer], i) => ({ acc: call.acc, jid: call.jid, kind: '', nick, peer, sid: `tk-mock-leg-${i + 1}`, video: i % 2 === 0 }));
+}
 
 type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean; share?: number; watching?: boolean; deafened?: boolean; listenOff?: string[] };
 
@@ -184,6 +195,13 @@ mockHandler('mock.groupCall', (args, ctx) => {
     if (call.kind === 'matrixrtc' && args.share !== undefined && Number(args.share) < n) call.share = Number(args.share);
     mockCalls(ctx).set(chat, call);
     ctx.emit('groupcall', 'State', groupState(call));
+    // A Muji call's legs, one per participant: the sid each one's `calls` events carry.
+    for (const leg of legs(call)) ctx.emit('groupcall', 'PeerJoined', { ...leg, video: !!leg.video });
+    // Who speaks: the first participant, the rest and we silent (a speaking indicator's tile).
+    if (n > 0) {
+        const levels = (groupState(call).participants as Array<Record<string, JsonValue>>).map((p, i) => ({ nick: p.nick!, jid: p.jid!, level: i === 0 ? 0.62 : 0 }));
+        ctx.emit('groupcall', 'AudioLevels', { acc: ctx.acc, jid: chat, ...(call.kind ? { kind: call.kind } : {}), levels, self: 0 });
+    }
     if (call.share !== undefined) {
         const nick = `@${MOCK_PEOPLE[call.share]![0].toLowerCase()}:matrix.example`;
         ctx.emit('groupcall', 'ScreenShare', { acc: ctx.acc, jid: chat, kind: 'matrixrtc', nick, peer: MOCK_PEOPLE[call.share]![1], self: false, sid: `${nick}:DEV${call.share + 1}`, enabled: true });
@@ -198,8 +216,11 @@ mockHandler('mock.groupCall', (args, ctx) => {
 mockHandler('groupcall.set_video', (args, ctx) => {
     const call = mockCalls(ctx).get(String(args.jid ?? ''));
     if (!call) throw new Error('item-not-found: not in that call');
+    const was = call.camera;
     call.camera = args.on === true || args.on === 1 || args.on === '1';
     ctx.emit('groupcall', 'State', groupState(call));
+    // Our self-view for the whole call comes up with the camera (the frame stream <State>'s preview names).
+    if (call.camera && !was) ctx.emit('groupcall', 'VideoPreview', { acc: call.acc, jid: call.jid, chat: call.chat, id: '', name: 'mock-self-grid' });
     return '';
 });
 

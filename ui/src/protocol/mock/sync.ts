@@ -70,12 +70,14 @@ interface SyncState {
     /** `mock.sharedFull {once}`: the refusal comes once, then there is room again. */
     sharedOnce: boolean;
     sharedUnsupported: boolean;
+    /** `mock.syncRefused`: the server's refusal of the store's next publish, '' for none. */
+    refuse: string;
 }
 
 function st(ctx: Pick<MockContext, 'state'>): SyncState {
     let s = ctx.state.get('sync') as SyncState | undefined;
     if (!s) {
-        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), lazy: new Set(), asked: [], sharedRoom: -1, sharedOnce: false, sharedUnsupported: false };
+        s = { clock: Date.now() * 1000, store: new Map(), shared: new Map(), blobs: new Map(), noStorage: true, uploadMax: 0, seq: 0, held: new Set(), lazy: new Set(), asked: [], sharedRoom: -1, sharedOnce: false, sharedUnsupported: false, refuse: '' };
         ctx.state.set('sync', s);
     }
     return s;
@@ -180,6 +182,26 @@ function itemOut(s: SyncState, jid: string, key: string, it: MockSharedItem | un
 
 // -- sync ------------------------------------------------------------------
 
+/*
+ * The store published after a change here. The mock's server keeps it,
+ * unless `mock.syncRefused` said it would refuse the next one: then
+ * `<Failed>` with the condition, the entries staying here, as libtacky's.
+ *
+ *     anotherim.backend.notify('mock', 'syncRefused', { reason: 'resource-constraint' })
+ */
+function published(ctx: MockContext): void {
+    const s = st(ctx);
+    if (!s.refuse) return;
+    const reason = s.refuse;
+    s.refuse = '';
+    ctx.later(() => ctx.emit('sync', 'Failed', { acc: ctx.acc, reason }), 30);
+}
+
+mockHandler('mock.syncRefused', (args, ctx) => {
+    st(ctx).refuse = String(args.reason ?? 'resource-constraint');
+    return null;
+});
+
 mockHandler('sync.set', (args, ctx) => {
     const ns = String(args.ns ?? '');
     const key = String(args.key ?? '');
@@ -194,6 +216,7 @@ mockHandler('sync.set', (args, ctx) => {
     const e = { value, ts: tick(s), deleted: false };
     m.set(k, e);
     ctx.emit('sync', 'Changed', { acc: ctx.acc, ns, key, value, deleted: false, ts: e.ts, remote: false });
+    published(ctx);
     return entryOut(ns, key, e);
 });
 
@@ -216,6 +239,7 @@ mockHandler('sync.delete', (args, ctx) => {
     const e = { value: '', ts: tick(s), deleted: true };
     m.set(k, e);
     ctx.emit('sync', 'Changed', { acc: ctx.acc, ns, key, value: '', deleted: true, ts: e.ts, remote: false });
+    published(ctx);
     return entryOut(ns, key, e);
 });
 

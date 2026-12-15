@@ -165,6 +165,12 @@ function find(s: StickerState, uri: string): StickerPack | undefined {
     return [...s.held, ...s.catalogue, ...s.elsewhere].find((p) => p.id === id);
 }
 
+/*
+ * `held` by the pack's id, as stickers.tcl's HeldVerified has it: a held
+ * pack changed here (`add_files`, `remove`) is republished under a new id,
+ * so the catalogue's copy it came from reads as not held any more, and
+ * can be imported again beside it -- libtacky's answer too.
+ */
 function shown(s: StickerState, p: StickerPack, uri: string): JsonValue {
     return { ...p, uri, held: s.held.some((h) => h.id === p.id) } as unknown as JsonValue;
 }
@@ -227,11 +233,110 @@ mockHandler('stickers.create_pack', (args, ctx) => {
     const s = world(ctx);
     const files = Array.isArray(args.files) ? (args.files as Array<Record<string, JsonValue>>) : [];
     if (!files.length) throw new Error('create_pack: give -files');
+    // How far the uploads are (<CreateProgress>): once the files are read, then after each; the answer follows the last.
+    const name = String(args.name ?? '').trim();
+    for (let done = 0; done <= files.length; done++) ctx.emit('stickers', 'CreateProgress', { acc: ctx.acc, done, total: files.length, name });
     const id = `made-${nowUs()}`;
     const p = pack(id, String(args.name ?? ''), String(args.summary ?? ''), (i) => HUES[(i + 2) % HUES.length]!, files.map((f) => [String(f.name ?? '') || String(f.path ?? '').replace(/^.*\//, '').replace(/\.[^.]*$/, '')]));
     s.held.push(p);
     void prime().then(() => changed(ctx));
     return id;
+});
+
+/** libtacky's MaxCreateFiles and MaxStickerBytes. */
+const MAX_FILES = 120;
+const MAX_BYTES = 4 * 1024 * 1024;
+
+/** stickers.tcl `ReadImage`: the file at `path` read and checked as a sticker, in its words. */
+function readImage(ctx: MockContext, path: string, who: string): Uint8Array {
+    const bytes = ctx.file?.(path);
+    if (!bytes) throw new Error(`${who}: cannot read "${path}"`);
+    if (!bytes.length) throw new Error(`${who}: "${path}" is empty`);
+    if (bytes.length > MAX_BYTES) throw new Error(`${who}: "${path}" is ${bytes.length} bytes, a sticker at most ${MAX_BYTES}`);
+    const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+    const image =
+        (bytes[0] === 0x89 && ascii(1, 4) === 'PNG') ||
+        (bytes[0] === 0xff && bytes[1] === 0xd8) ||
+        ascii(0, 4) === 'GIF8' ||
+        (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') ||
+        (ascii(4, 8) === 'ftyp' && /^avi[fs]$/.test(ascii(8, 12)));
+    if (!image) throw new Error(`${who}: "${path}" is not an image a sticker can be (PNG, WebP, GIF, JPEG or AVIF)`);
+    return bytes;
+}
+
+let repacks = 0;
+
+/** A held pack changed: its hash, so its id, is new; it keeps its place in the list. */
+function republish(s: StickerState, p: StickerPack, stickers: Sticker[]): StickerPack {
+    const next = { ...p, id: `${p.id.replace(/~\d+$/, '')}~${++repacks}`, stickers };
+    s.held = s.held.map((h) => (h === p ? next : h));
+    return next;
+}
+
+/** One of the account's packs by its id, for a change; stickers.tcl's refusal for any other. */
+function heldPack(s: StickerState, id: string, who: string): StickerPack {
+    const p = s.held.find((x) => x.id === id);
+    if (!p) throw new Error(`${who}: no sticker pack "${id}"`);
+    return p;
+}
+
+/*
+ * Pictures on the host added to one of the account's packs in one
+ * republish (stickers.tcl `add_files`): every file checked before anything
+ * goes up, each named by its file, the same picture twice (or one already
+ * in the pack) once; "My stickers" made when no pack is named and there is
+ * none. Answers each file's sticker id and the pack's new id.
+ */
+mockHandler('stickers.add_files', (args, ctx) => {
+    const who = 'stickers add_files';
+    if (args.name !== undefined) throw new Error(`${who}: -name names one sticker (add's); each file here is named by its file`);
+    const paths = Array.isArray(args.paths) ? args.paths.map(String) : [];
+    if (paths.length < 1 || paths.length > MAX_FILES) throw new Error(`${who}: ${paths.length} files, 1 to ${MAX_FILES}`);
+    const s = world(ctx);
+    const packId = String(args.pack_id ?? '');
+    let pack = packId ? heldPack(s, packId, who) : s.held.find((p) => p.name === 'My stickers');
+    const read = paths.map((p) => {
+        if (!p) throw new Error(`${who}: an empty path in -paths`);
+        return readImage(ctx, p, who);
+    });
+    if (!pack) {
+        pack = { id: `mine-${nowUs()}`, name: 'My stickers', summary: '', stickers: [] };
+        s.held.push(pack);
+    }
+    const stickers = [...pack.stickers];
+    const ids = read.map((bytes, i) => {
+        let h = 0;
+        for (const b of bytes) h = (h * 31 + b) >>> 0;
+        const hash = `sha-256:mock-${h.toString(16)}-${bytes.length}`;
+        const had = stickers.find((x) => x.hash === hash);
+        if (had) return had.id;
+        const id = `added-${nowUs()}-${i}`;
+        const name = paths[i]!.replace(/^.*\//, '').replace(/\.[^.]*$/, '');
+        stickers.push({ id, hash, mime: 'image/webp', name, url: face(HUES[(stickers.length + 4) % HUES.length]!, stickers.length % 4, `https://stickers.mock.another.im/${encodeURIComponent(id)}.png`) });
+        return id;
+    });
+    const changes = stickers.length !== pack.stickers.length;
+    const now = changes ? republish(s, pack, stickers) : pack;
+    if (changes) void prime().then(() => changed(ctx));
+    return { ids, pack_id: now.id };
+});
+
+/*
+ * One sticker out of one of the account's packs: the pack published again
+ * under a new id, which is the answer. A pack keeps one sticker at least;
+ * its last goes with the pack (`remove_pack`).
+ */
+mockHandler('stickers.remove', (args, ctx) => {
+    const who = 'stickers remove';
+    const s = world(ctx);
+    const packId = String(args.pack_id ?? '');
+    const stickerId = String(args.sticker_id ?? '');
+    const p = heldPack(s, packId, who);
+    if (!p.stickers.some((x) => x.id === stickerId)) throw new Error(`${who}: the sticker pack "${packId}" has no sticker "${stickerId}"`);
+    if (p.stickers.length === 1) throw new Error(`${who}: "${stickerId}" is the last sticker of the pack "${packId}"; remove the pack with remove_pack`);
+    const next = republish(s, p, p.stickers.filter((x) => x.id !== stickerId));
+    changed(ctx);
+    return { pack_id: next.id };
 });
 
 mockHandler('stickers.send', (args, ctx) => {

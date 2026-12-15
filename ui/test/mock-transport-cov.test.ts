@@ -158,7 +158,8 @@ describe('messages', () => {
         // The upload starts on the mock's next task.
         await rig.after(1);
         expect(rig.seen('file', 'Update')).toEqual([expect.objectContaining({ id: ts, state: 'failed', error: 'file not readable', localpath: '/xfer/gone.png' })]);
-        expect(rig.seen('message', 'Status')).toEqual([{ acc, jid: PAVEL, timestamp: ts, id: mockId(ts), server_status: 'failed' }]);
+        // message.tcl FailUpload's words: no `direct`, the file being gone from this device.
+        expect(rig.seen('message', 'Status')).toEqual([{ acc, jid: PAVEL, timestamp: ts, id: mockId(ts), server_status: 'failed', fail_reason: 'upload', error: 'file not readable' }]);
     });
 
     it('forgets a thumbnail once uncached', async () => {

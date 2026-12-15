@@ -1,11 +1,13 @@
 import type { JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
 import { messageBody } from '../model.js';
-import { ACCOUNT, ROSTER, nowUs } from './fixtures.js';
+import { ACCOUNT, ROSTER, attachment, nowUs } from './fixtures.js';
+import { MOCK_LINK_PREVIEWS, TRAIL_URL } from './link-previews.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { rowId } from './ids.js';
 import { mockAnonymous } from './guests.js';
 import { mockThreadTitle, mockThreadUnread } from './room-threads.js';
+import { mockRoster } from './contacts.js';
 
 /*
  * The chat page's methods, answered the way tacky answers them far enough to
@@ -259,6 +261,36 @@ mockHandler('message.edit', (args, ctx) => {
     return null;
 });
 
+/*
+ * Not a tacky call: our last correction in `jid` (or the row at
+ * `timestamp`) comes back refused by the server or the room (libtacky
+ * 1.2.9): the row is back to what it said before it (`<Edited>`), then
+ * `<EditRefused>`, so the host says the edit was not sent.
+ *
+ *     anotherim.backend.notify('mock', 'editRefused', { jid: 'pavel@another.im' })
+ */
+mockHandler('mock.editRefused', (args, ctx) => {
+    const rows = ctx.history[ctx.jid] ?? [];
+    const m = args.timestamp !== undefined ? row(ctx, args.timestamp) : rows.filter((x) => x.is_outgoing && x.edited).at(-1);
+    if (!m || !m.content || m.content.type !== 'text') throw new Error(`mock.editRefused: no correction of ours in ${ctx.jid}`);
+    const all = ctx.state.get('revisions') as Map<string, JsonValue[]> | undefined;
+    const kept = all?.get(`${ctx.jid} ${m.timestamp}`) as Array<{ body: string; kind: string; timestamp: number }> | undefined;
+    const before = kept && kept.length >= 2 ? kept[kept.length - 2]! : undefined;
+    if (before) {
+        kept!.pop();
+        m.content = { ...m.content, body: before.body };
+        m.edited = before.kind === 'edit';
+        m.edited_ts = m.edited ? before.timestamp : 0;
+        if (kept!.length < 2) {
+            all!.delete(`${ctx.jid} ${m.timestamp}`);
+            delete m.has_history;
+        }
+    }
+    ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, message: m as unknown as JsonValue });
+    ctx.emit('message', 'EditRefused', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, condition: 'not-acceptable', error: String(args.error ?? 'The message is too old to be corrected') });
+    return null;
+});
+
 /**
  * `mock.peerEdit {jid, find, body, at?, unread_again?}`: the peer corrects
  * its message holding `find` to `body` (XEP-0308), stamped `at`
@@ -475,14 +507,14 @@ mockHandler('message.delete_files', (args, ctx) => {
     return places.size;
 });
 
-/** Everyone who wrote here, by the name tacky would resolve: roster name, else nick. */
+/** Everyone who wrote here, by the name tacky would resolve: roster name (as `roster item` left it), else nick. */
 mockHandler('author.get', (args, ctx) => {
     const chat = String(args.chat ?? '');
     const out: Record<string, string> = {};
     for (const m of ctx.history[chat] ?? []) {
         if (!m.from_jid) continue;
         const bare = m.from_jid.split('/')[0]!;
-        const roster = ROSTER.find((r) => r.jid === bare && !m.from_jid!.includes('/'));
+        const roster = mockRoster(ctx).find((r) => r.jid === bare && !m.from_jid!.includes('/'));
         out[m.from_jid] = roster?.name || m.nick || m.from_jid.split('/')[1] || m.from_jid;
     }
     return out;
@@ -690,5 +722,91 @@ mockHandler('message.pull', (args, ctx) => {
     const newest = rows(ctx, jid).at(-1);
     const thread = newest?.thread && newest.thread_root_ts ? newest.thread : '';
     ctx.emit('message', 'Tail', { acc: ctx.acc, jid, timestamp: newest?.timestamp ?? '', thread });
+    return null;
+});
+
+/** An incoming row in `jid`, `over` over a plain one, told as `message <New>` (`mock message`'s, for the named requests below). */
+function arrives(ctx: MockContext, jid: string, over: Partial<Message>): Message {
+    const row: Message = {
+        timestamp: nowUs(),
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        from_jid: jid,
+        content: { type: 'text', body: '' },
+        ...over,
+    };
+    (ctx.history[jid] ??= []).push(row);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
+    return row;
+}
+
+/*
+ * Not a tacky call: the notice a 1.3 beta left in a store when MLS came on
+ * and what waited for its scheduler was cancelled (messagestore.tcl
+ * `schedule_cancelled`; nothing writes one now, an older store keeps
+ * them), `count` of them, in Pavel's chat unless `jid` names another.
+ *
+ *     anotherim.backend.notify('mock', 'scheduleCancelled', { count: 2 })
+ */
+mockHandler('mock.scheduleCancelled', (args, ctx) => {
+    arrives(ctx, ctx.jid || 'pavel@another.im', { content: { type: 'schedule_cancelled', count: Number(args.count) || 1 } });
+    return null;
+});
+
+/*
+ * Not a tacky call: a message with a link and the preview its sender
+ * attached (XEP-0511, mock/link-previews.ts' lake trail), from Pavel unless
+ * `jid` names another chat.
+ *
+ *     anotherim.backend.notify('mock', 'linkPreview', {})
+ */
+mockHandler('mock.linkPreview', (_args, ctx) => {
+    const meta = MOCK_LINK_PREVIEWS[TRAIL_URL]!;
+    arrives(ctx, ctx.jid || 'pavel@another.im', { encryption: 'omemo', content: { type: 'text', body: `This one, Saturday? ${TRAIL_URL}` }, link_metadata: [meta] });
+    return null;
+});
+
+/*
+ * Not a tacky call: a round video message (`video_note`), Pavel's, or our
+ * own with `out` 1, in his chat unless `jid` names another. Its file is at a
+ * URL that is never fetched: the row and its circle, not the playing.
+ *
+ *     anotherim.backend.notify('mock', 'videoNote', { out: 0 })
+ */
+mockHandler('mock.videoNote', (args, ctx) => {
+    const jid = ctx.jid || 'pavel@another.im';
+    const out = args.out === true || args.out === 1 || args.out === '1';
+    arrives(ctx, jid, {
+        is_outgoing: out,
+        from_jid: out ? '' : jid,
+        server_status: out ? 'received' : '',
+        encryption: 'omemo',
+        content: {
+            type: 'media',
+            caption: '',
+            attachments: [attachment({ type: 'video', kind: 'video_note', url: `https://upload.another.im/note/${out ? 'ours' : 'theirs'}-${nowUs()}.mp4`, name: 'video-note.mp4', mime: 'video/mp4', size: 400_000, duration: 9000 })],
+        },
+    });
+    return null;
+});
+
+/*
+ * Not a tacky call: a picture from someone who is not a mutual contact
+ * (Reed, who sees our presence and asks to be seen, by default; `jid`),
+ * unencrypted: left for a tap rather than fetched, with the offer to
+ * download from them always (state/trusted-senders.ts).
+ *
+ *     anotherim.backend.notify('mock', 'pictureFrom', { jid: 'reed@example.net' })
+ */
+mockHandler('mock.pictureFrom', (_args, ctx) => {
+    const jid = ctx.jid || 'reed@example.net';
+    arrives(ctx, jid, {
+        encryption: 'none',
+        content: { type: 'media', caption: '', attachments: [attachment({ type: 'image', url: `https://upload.example.net/garden-${nowUs()}.png`, name: 'garden.png', mime: 'image/png', size: 40_000, thumb_width: 64, thumb_height: 48 })] },
+    });
     return null;
 });

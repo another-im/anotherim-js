@@ -131,6 +131,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
             ...(params.has('browser') ? { browser: true } : {}),
             // `?offline`: no network from the start, the store's world alone, until `conn set_online 1`.
             ...(params.has('offline') ? { offline: true } : {}),
+            // `?sso`: an organisation's broker named (`sso_broker_url`), the page's own stand-in for it (main below).
+            ...(params.has('sso') ? { settings: { sso_broker_url: (await import('./protocol/mock/sso-broker.js')).MOCK_BROKER_URL } } : {}),
         });
         // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
         if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';
@@ -291,6 +293,28 @@ export async function main(): Promise<void> {
     // "Start with the system"; with several push apps (`?pushapps=ask|error`):
     // the push app's pick.
     const mockPage = !(transport instanceof TauriTransport || transport instanceof WorkerTransport);
+    // Only a build that carries the mock has these stand-ins (a release drops the branches).
+    const mockBuild = import.meta.env.DEV || import.meta.env.VITE_MOCK === '1';
+    // The mock with a stand-in for the push channel (`?push=on`, `error`,
+    // `hold`, `none`; `ask` and `denied` for the notices' permission),
+    // where WebKitGTK has no PushManager: the account's push row in each
+    // state it can show (mock/push-env.ts), the server's App Server listed
+    // for all but `none`.
+    if (mockBuild && mockPage && params.has('push')) {
+        const { mockPushEnv } = await import('./protocol/mock/push-env.js');
+        const mode = params.get('push') || 'on';
+        store.feature('push', (st) => new Push(st, mockPushEnv(mode)));
+        if (mode !== 'none') backend.notify('mock', 'pushService', {});
+    }
+    // The mock with the SSO broker in the page (`?sso`, `?sso=cancel`,
+    // `?sso=hold`): the organisation's sign-in from the welcome screen to
+    // the account and its profile setup, with no broker to leave for
+    // (mock/sso-broker.ts mockSsoHost). Given before the store opens, which
+    // makes the sign-in with the page's own host otherwise.
+    if (mockBuild && mockPage && params.has('sso')) {
+        const [{ ssoLogin }, { mockSsoHost }] = await Promise.all([import('./state/sso.js'), import('./protocol/mock/sso-broker.js')]);
+        ssoLogin(store, mockSsoHost(params.get('sso') ?? ''));
+    }
     const deliveryEnv =
         mockPage && params.has('gms')
             ? mockGmsDeliveryEnv(params.get('gms') === 'chosen')
@@ -466,6 +490,22 @@ export async function main(): Promise<void> {
     if (inTauri && !android) installInsertEmoji(store, windowListen);
     // What another app shares from its share sheet: the Android app's alone (state/share-in.ts).
     if (!beside && android) installShareIn(store, android);
+    // The mock as a shell whose backend dials for itself (`?sockets`): the
+    // account's connection route and its certificate answers, which only
+    // the desktop and Android shells have (state/route.ts routesByBrowser,
+    // state/certificates.ts), test `__TAURI_INTERNALS__`, so a stand-in
+    // for it is set here, after every choice above was taken for the page
+    // it is. Its `invoke` refuses each command, so what else now asks the
+    // shell (the title's badge, the log's file) fails as it would in a
+    // shell without that command, with a warning; its keyring too, which
+    // the store then asks about, unless `?keyring` stands in for it.
+    if (mockBuild && mockPage && params.has('sockets') && !('__TAURI_INTERNALS__' in globalThis)) {
+        const refuse = (cmd: string) => Promise.reject(new Error(`the mock's ?sockets stands in for no shell command (${cmd})`));
+        Object.defineProperty(globalThis, '__TAURI_INTERNALS__', {
+            value: { invoke: refuse, transformCallback: () => 0, metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } } },
+            configurable: true,
+        });
+    }
 
     await backend.start();
     startMark('backend');

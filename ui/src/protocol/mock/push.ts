@@ -1,4 +1,5 @@
-import { mockHandler } from './handlers.js';
+import type { JsonValue } from '../frames.js';
+import { mockHandler, type MockContext } from './handlers.js';
 
 /*
  * tacky's push module, as far as the dev page reaches it: targets are kept
@@ -70,3 +71,65 @@ mockHandler('push.set_public_target', (args, ctx) => {
     ctx.state.set(`push:${ctx.acc}`, list);
     return '';
 });
+
+/*
+ * another.im's App Server (apushd) with its Web Push module, for the push
+ * row's screens: `mock pushService` has the domain list it, and
+ * mock/people.ts then answers for it as for the domain's other services
+ * -- in the service sweep (`search services`), its disco#info, and its
+ * key command (`adhoc execute` on `https://ns.another.im/push/webpush/0#key`),
+ * which hands out a VAPID key: the steps `Push.register` takes before it
+ * subscribes. Off until asked, so the fixture's services stay what the
+ * tests count; `?push` asks for it (boot.ts, with mock/push-env.ts).
+ *
+ *     anotherim.backend.notify('mock', 'pushService', {})
+ */
+export const MOCK_PUSH_SERVICE = 'push.another.im';
+const WEBPUSH = 'https://ns.another.im/push/webpush/0';
+export const MOCK_PUSH_KEY_COMMAND = `${WEBPUSH}#key`;
+
+/** A P-256 point's 65 bytes in base64url, as apushd's key command gives its VAPID key. */
+const VAPID = btoa(String.fromCharCode(4, ...Array.from({ length: 64 }, (_, i) => (i * 37 + 11) & 0xff)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+/** The App Server as the service sweep lists it. */
+export const MOCK_PUSH_ENTRY = {
+    jid: MOCK_PUSH_SERVICE,
+    name: 'Push',
+    category: 'pubsub',
+    type: 'push',
+    features: [WEBPUSH, 'http://jabber.org/protocol/commands'],
+    identities: [{ category: 'pubsub', type: 'push', name: 'apushd' }],
+};
+
+/** Whether `mock pushService` has the domain list the App Server. */
+export function mockPushListed(ctx: Pick<MockContext, 'state'>): boolean {
+    return ctx.state.get('push:listed') === true;
+}
+
+mockHandler('mock.pushService', (_args, ctx) => {
+    ctx.state.set('push:listed', true);
+    return null;
+});
+
+/** The key command's answer (apushd's `#key`): the VAPID key and the module to name in `pushModule`. */
+export function mockPushKeyStage(): JsonValue {
+    return {
+        status: 'completed',
+        sessionid: '',
+        node: MOCK_PUSH_KEY_COMMAND,
+        actions: [],
+        default: '',
+        notes: [],
+        form: {
+            type: 'result',
+            fields: [
+                { var: 'vapid-public-key', type: 'text-single', value: [VAPID] },
+                { var: 'push-module', type: 'text-single', value: ['webpush'] },
+            ],
+        },
+        media: {},
+    };
+}

@@ -1,3 +1,4 @@
+import type { SsoHost } from '../../state/sso.js';
 import { AVATARS } from './fixtures.js';
 
 /**
@@ -146,5 +147,51 @@ function page(content: string): BrokerReply {
 ${content}
 <style>a{color:#eee}a.go{display:inline-block;padding:.8rem 1.4rem;border-radius:2rem;background:#eee;color:#00294c;font-weight:bold;text-decoration:none}</style>
 </body>`,
+    };
+}
+
+/** Where the mock page's broker stand-in says it lives (`?sso`): never dialled, `mockSsoHost` answers for it. */
+export const MOCK_BROKER_URL = 'https://sso.mock.another.im';
+
+/**
+ * The same broker inside the page, for a build with no dev server to
+ * answer `/mock-sso/` (the mock build the smokes and the UI crawl load):
+ * `?sso` (boot.ts) gives the sign-in this host in the place of the
+ * redirect host and names MOCK_BROKER_URL in the `sso_broker_url`
+ * setting, so the welcome screen offers the organisation's sign-in. The
+ * host is the desktop's loopback host in its shape -- the page stays, the
+ * way back comes as the URL the browser returned to -- and the browser's
+ * part is `MockBroker`'s: its authorize page is read and its "Sign in as
+ * Mari Maasikas" taken, the token traded with it. `?sso=cancel` takes the
+ * page's Cancel instead (the broker's `user_cancel`); `?sso=hold` never
+ * comes back, the sign-in left waiting for the browser.
+ */
+export function mockSsoHost(mode: string): SsoHost {
+    const broker = new MockBroker();
+    const ask = async (method: string, url: string, body: string): Promise<BrokerReply> => {
+        // The broker's two endpoints, under whatever base path it is named with.
+        const u = new URL(url);
+        const at = u.pathname.lastIndexOf('/v1/');
+        const reply = await broker.handle(method, at < 0 ? u.pathname : u.pathname.slice(at), u.searchParams, body);
+        return reply ?? { status: 404, type: 'text/plain', body: 'not found' };
+    };
+    return {
+        async prepare() {
+            return 'http://127.0.0.1:47613/sso';
+        },
+        async open(url) {
+            if (mode === 'hold') return new Promise<string | null>(() => undefined);
+            const page = await ask('GET', url, '');
+            const links = [...page.body.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+            const back = mode === 'cancel' ? links[1] : links[0];
+            if (!back) throw new Error(`the broker answered ${page.status}: ${page.body}`);
+            return back;
+        },
+        async show() {},
+        cancel() {},
+        async post(url, body) {
+            const r = await ask('POST', url, body);
+            return { status: r.status, text: r.body };
+        },
     };
 }

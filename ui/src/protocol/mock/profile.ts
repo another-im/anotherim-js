@@ -1,5 +1,5 @@
 import type { JsonValue } from '../frames.js';
-import type { ChatEntry } from '../model.js';
+import type { ChatEntry, Message } from '../model.js';
 import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 import { nowUs, TELEGRAM_PEER } from './fixtures.js';
 import { BOT_CARD, mockBot } from './content.js';
@@ -199,6 +199,10 @@ mockHandler('mock.vcardChanged', (args, ctx) => {
     return null;
 });
 
+/*
+ * Our vcard-temp name written (vcard.tcl set_name): once the server has it,
+ * `vcard <Update>`, the account's own card changed.
+ */
 mockHandler('vcard.set_name', (args, ctx) => {
     ctx.state.set(`vcard:${ctx.acc}`, {
         ...(card(ctx) ?? {}),
@@ -207,6 +211,7 @@ mockHandler('vcard.set_name', (args, ctx) => {
         family: String(args.family ?? ''),
         nickname: String(args.nickname ?? ''),
     });
+    ctx.later(() => ctx.emit('vcard', 'Update', { acc: ctx.acc }), 10);
     return {};
 });
 
@@ -215,6 +220,7 @@ mockHandler('vcard.clear_name', (_args, ctx) => {
     for (const k of ['fn', 'given', 'family', 'nickname']) delete c[k];
     if (Object.keys(c).length) ctx.state.set(`vcard:${ctx.acc}`, c);
     else ctx.state.delete(`vcard:${ctx.acc}`);
+    ctx.later(() => ctx.emit('vcard', 'Update', { acc: ctx.acc }), 10);
     return {};
 });
 
@@ -277,6 +283,42 @@ mockHandler('mock.stranger', (args, ctx) => {
     const jid = typeof args.jid === 'string' && args.jid ? args.jid : undefined;
     const name = typeof args.name === 'string' && args.name ? args.name : undefined;
     addStranger(ctx, jid, name);
+    return null;
+});
+
+/*
+ * A stranger writes a 1:1 message: what tacky does with it under
+ * "Messages from strangers" (libtacky's `messages_from_strangers`, MEDIA.md
+ * §5.4). Off, the default, it is dropped unread and told as `message
+ * <Blocked>` with reason `stranger`; on, it is kept in a chat of its own.
+ *
+ *     anotherim.backend.notify('mock', 'strangerWrites', { jid: 'spam@example.com' })
+ */
+mockHandler('mock.strangerWrites', (args, ctx) => {
+    const jid = String(args.jid ?? 'kadri.kask@another.im');
+    const allowed = (ctx.settings.get(`${ctx.acc}\u001fmessages_from_strangers`) ?? ctx.settings.get('messages_from_strangers')) === '1';
+    if (!allowed) {
+        ctx.emit('message', 'Blocked', { acc: ctx.acc, from: `${jid}/phone`, reason: 'stranger' });
+        return null;
+    }
+    const chat = addStranger(ctx, jid, String(args.name ?? '') || undefined);
+    const row: Message = {
+        timestamp: nowUs(),
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        from_jid: jid,
+        content: { type: 'text', body: String(args.body ?? 'Hi, is this the duck pond?') },
+    };
+    (ctx.history[jid] ??= []).push(row);
+    chat.last_activity = row.timestamp;
+    chat.last_message = row;
+    chat.unread += 1;
+    ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     return null;
 });
 
