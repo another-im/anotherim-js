@@ -7,7 +7,7 @@ import { openRoom } from '../state/bookmarks.js';
 import { chatActions, joinErrorText } from '../state/chat-actions.js';
 import { RoomCreator, expectTypedJoin, localFromName, validLocal, type CreateState } from '../state/create-room.js';
 import { mux } from '../state/mux.js';
-import { RoomDiscovery, domainRoomService, ownRoomService, probeRoom, rememberService, rememberedServices, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
+import { RoomDiscovery, domainRoomService, ownRoomServices, probeRoom, rememberService, rememberedServices, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
 import { roomFollow } from '../state/room-follow.js';
 import { errorText } from '../state/observable.js';
 import { classify } from '../state/deep-link.js';
@@ -300,6 +300,8 @@ export class AimRoomSheet extends LitElement {
     @state() private picked = '';
     /** The account's own classic room service, once disco said ('' none); null while asking. */
     @state() private own: string | null = null;
+    /** Every room service of the account's server, `own` first and gateways after (ownRoomServices). */
+    @state() private owned: string[] = [];
     @state() private remembered: string[] = [];
     @state() private found!: DiscoveryState;
     @state() private error = '';
@@ -395,8 +397,11 @@ export class AimRoomSheet extends LitElement {
         if (this.mode === 'join') this.#discovery.requestDefaultNick();
         this.remembered = rememberedServices(acc);
         this.own = null;
-        void ownRoomService(this.store.backend, acc).then((s) => {
-            if (gen === this.#gen && this.isConnected) this.own = s;
+        this.owned = [];
+        void ownRoomServices(this.store.backend, acc).then((list) => {
+            if (gen !== this.#gen || !this.isConnected) return;
+            this.owned = list;
+            this.own = list[0] ?? '';
         });
     }
 
@@ -408,10 +413,11 @@ export class AimRoomSheet extends LitElement {
         return this.#mux().some((s) => s.jid.toLowerCase() === service);
     }
 
-    /** The services offered: MUX first, then the classic one, then (Join) the others used, latest first. */
+    /** The services offered: MUX first, then the classic one, then (Join) the server's other room services and gateways, then the others used, latest first. */
     get #services(): string[] {
-        const m = this.#mux().filter((s) => this.mode === 'join' || s.may_create !== false);
-        return [...new Set([...m.map((s) => s.jid.toLowerCase()), this.own ?? '', ...(this.mode === 'join' ? this.remembered : [])].filter(Boolean))];
+        const join = this.mode === 'join';
+        const m = this.#mux().filter((s) => join || s.may_create !== false);
+        return [...new Set([...m.map((s) => s.jid.toLowerCase()), this.own ?? '', ...(join ? [...this.owned, ...this.remembered] : [])].filter(Boolean))];
     }
 
     get #service(): string {
@@ -960,7 +966,7 @@ export class AimRoomSheet extends LitElement {
         const service = jid.slice(jid.indexOf('@') + 1);
         // Only a service known to be one becomes a chip: a user domain joined at as typed is no room service.
         const confirmed = this.#isService(service) || (this.probed?.jid === jid && this.probed.room);
-        if (this.own !== null && service !== this.own && confirmed) rememberService(acc, service);
+        if (this.own !== null && !this.owned.includes(service) && confirmed) rememberService(acc, service);
         const row = store.state.chats.find((c) => c.jid === `${jid}?join` && chatAcc(c, acc) === acc);
         if (link) {
             chatActions(store)

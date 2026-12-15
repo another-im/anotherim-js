@@ -136,8 +136,8 @@ describe('Service discovery', () => {
         expect(root.querySelector('.here')!.textContent).toBe('Telegram');
         expect(root.querySelector('.items h3')!.textContent).toBe('Items');
         expect(root.querySelector('.card.gateways')).toBeNull();
-        expect(root.querySelector('.identity .who')!.textContent).toBe('Telegram transport');
-        expect(root.querySelector('.identity')!.getAttribute('title')).toBe('gateway/telegram');
+        expect(root.querySelector('.identity .who')!.textContent).toBe('Telegram transport, Group chats · Telegram');
+        expect(root.querySelector('.identity')!.getAttribute('title')).toBe('gateway/telegram, conference/text');
         root.querySelector<HTMLButtonElement>('.commands-open')!.click();
         await el.updateComplete;
         await vi.waitFor(() => expect(texts(root, '.row.command .title')).toContain('Telegram status'), WAIT);

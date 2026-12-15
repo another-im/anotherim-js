@@ -17,6 +17,11 @@ const LISTED: Record<string, Array<{ jid: string; name: string; occupants: numbe
         { jid: 'tcl@conference.another.im', name: 'Tcl 9 and friends', occupants: 0 },
         { jid: 'quiet@conference.another.im', name: '', occupants: 1 },
     ],
+    // The Telegram gateway's chats and channels: a room service of the own server (people.ts).
+    'telegram.another.im': [
+        { jid: '-1001003307527@telegram.another.im', name: 'Telegram Info', occupants: 0 },
+        { jid: '-1001004325579@telegram.another.im', name: 'Tallinn cyclists', occupants: 0 },
+    ],
     // Another server's rooms, for Join room's "Rooms on another server":
     // example.org lists its room service in its disco#items (people.ts).
     'conference.example.org': [
