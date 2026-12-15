@@ -973,10 +973,12 @@ def join_room_screens():
                 open_it,
                 listed,
                 advanced,
-                ('the services as chips, MUX first and chosen', f"{chips} === 'mux.another.im*|conference.another.im'"),
+                ('the services as chips, MUX first and chosen, the Telegram gateway after the MUC', f"{chips} === 'mux.another.im*|conference.another.im|telegram.another.im'"),
                 ('nickname, password and another server', f"!!{jr}.querySelector('#join-room-nick') && !!{jr}.querySelector('#join-room-password') && !!{jr}.querySelector('#join-room-server')"),
                 f"[...{jr}.querySelectorAll('.chip-service')][1].click()",
                 ('the classic service listed', f"{rows}.join('|') === 'Discuss another.im|tacky|The duck pond|Tcl 9 and friends|quiet@conference.another.im'"),
+                f"[...{jr}.querySelectorAll('.chip-service')][2].click()",
+                ("the gateway's chats listed", f"{rows}.join('|') === 'discuss|Telegram Info|Tallinn cyclists'"),
                 ('inside the sheet', fits),
             ], '', None, theme))
             out.append((f'join room nick chars{sfx}', w, 720, [
@@ -996,7 +998,7 @@ def join_room_screens():
                 type_into(jr, '#join-room-server', 'example.org'),
                 f"{jr}.querySelector('form.other').requestSubmit()",
                 ("its room service is found from the domain and its rooms listed", f"{rows}.join('|') === 'discuss|Example lobby|The club'"),
-                ('a chip of its own, pressed', f"{chips} === 'mux.another.im|conference.another.im|conference.example.org*'"),
+                ('a chip of its own, pressed', f"{chips} === 'mux.another.im|conference.another.im|telegram.another.im|conference.example.org*'"),
                 ('remembered for this account', "JSON.parse(localStorage.getItem('anotherim.roomServices') ?? '{}')['ann@another.im']?.[0] === 'conference.example.org'"),
                 ('inside the sheet', fits),
             ], '', None, theme))
