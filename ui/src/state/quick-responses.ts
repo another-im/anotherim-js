@@ -66,7 +66,7 @@ export class QuickPending extends Observable {
     #pending = new Map<string, { id: string; timer: ReturnType<typeof setTimeout> }>();
     readonly #waitMs: number;
 
-    constructor(store: Pick<Store, 'backend' | 'ui'> | null, waitMs = PENDING_MS) {
+    constructor(store: (Pick<Store, 'backend' | 'ui'> & Partial<Pick<Store, 'state'>>) | null, waitMs = PENDING_MS) {
         super();
         this.#waitMs = waitMs;
         if (!store?.backend) return;
@@ -79,14 +79,17 @@ export class QuickPending extends Observable {
             store.ui.toast(why ? t('Refused: {why}', { why }) : t('Refused'), 5000);
         });
         // The sender's words for a press of ours (keyboard/1's <answer/>, a
-        // bot's toast or alert): told, the press answered. An alert stays
+        // bot's toast or alert): told under the sender's name, so they never
+        // pass for the app's own notice; the press answered. An alert stays
         // up longer; nothing here has a dialog of one button.
         store.backend.on('message', 'ActionAnswered', (a) => {
             const acc = String(a.acc ?? '');
             const chat = String(a.chat ?? '');
             this.end(acc, chat, eventKey(a, 'message_id'));
             const text = String(a.text ?? '');
-            if (text) store.ui.toast(text, a.alert ? 10_000 : 4000);
+            if (!text) return;
+            const who = answerSender(store, acc, chat, String(a.from ?? ''));
+            store.ui.toast(t('{who}: {text}', { who, text }), a.alert ? 10_000 : 4000);
         });
         store.backend.on('message', 'Edited', (a) => {
             const m = a.message as { id?: string; timestamp?: number } | undefined;
@@ -136,6 +139,21 @@ export class QuickPending extends Observable {
         }
         if (any) this.changed();
     }
+}
+
+/**
+ * Who answered a press (`message <ActionAnswered>` `from`): a room
+ * occupant's nick, else the contact's name in the chat list, else its
+ * address without the domain.
+ */
+export function answerSender(store: Partial<Pick<Store, 'state'>>, acc: string, chat: string, from: string): string {
+    if (chat.endsWith('?join')) {
+        const slash = from.indexOf('/');
+        if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
+    }
+    const bare = (from || chat).split('/')[0]!;
+    const row = store.state?.chats?.find((c) => c.acc === acc && c.jid === bare);
+    return row?.name || bare.split('@')[0] || bare;
 }
 
 /** The store's one `QuickPending`. */
@@ -389,7 +407,8 @@ export function shownValue(r: QuickResponse): string {
  * whose press stays the ordinary one.
  */
 export async function opensApp(store: Store, acc: string, chat: string, b: { app?: boolean; app_ref?: string } | undefined, encrypted: boolean): Promise<boolean> {
-    if (!b?.app || !b.app_ref || encrypted) return false;
+    // A room's buttons open no app (libtacky asks only a 1:1 bot).
+    if (!b?.app || !b.app_ref || encrypted || chat.endsWith('?join')) return false;
     const row = store.state.chats.find((c) => c.acc === acc && c.jid === chat);
     const { webapps } = await import('./webapps.js');
     await webapps(store).open({ acc, chat, title: row?.name || chat, ref: b.app_ref });

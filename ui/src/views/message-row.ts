@@ -4295,7 +4295,8 @@ export class AimMessageRow extends LitElement {
         const live = this.liveResponses;
         const actionButton = (a: QuickAction) => {
             // A button that opens a web app of the sender's (state/webapps.ts) carries a small mark.
-            const app = marksApp(a, !!m.encryption);
+            // (none in a room: libtacky opens a room bot's page for nobody)
+            const app = marksApp(a, !!m.encryption || this.showNick);
             const busy = !!this.pendingAction && this.pendingAction === a.id;
             return html`<button
                 type="button"

@@ -5,7 +5,7 @@ import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { Message } from '../src/protocol/model.js';
 import { forgetLocal, QUICK_PRESSED_KEY } from '../src/state/local-keys.js';
-import { actionText, chosenAction, keyboardRows, linkButtonUrl, pressAction, QuickPending, quickPending, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
+import { actionText, answerSender, chosenAction, keyboardRows, linkButtonUrl, pressAction, QuickPending, quickPending, QuickPressed, quickPressed, respondingRow, rowActions, rowResponses, selectAction, shownValue } from '../src/state/quick-responses.js';
 import { RETRY_NOTICE, RETRY_REFUSED } from '../src/protocol/mock/content.js';
 import { Store } from '../src/state/store.js';
 import { webapps } from '../src/state/webapps.js';
@@ -733,6 +733,9 @@ describe('a keyboard laid out in rows (keyboard/1)', () => {
     it('draws a room bot\'s buttons in rows, and none for a room\'s encrypted row but its links', async () => {
         const el = await draw(msg({ timestamp: 91, from_jid: 'g@gw.example/QuizBot', actions: KEYBOARD, keyboard: KB }), true);
         expect(el.shadowRoot!.querySelectorAll('button.quick-action')).toHaveLength(2);
+        // A web app mark draws nothing in a room.
+        const app = await draw(msg({ timestamp: 94, actions: [{ id: '5:app-0', label: 'Shop', app: true, app_ref: 'r' }] }), true);
+        expect(app.shadowRoot!.querySelector('.opens-app')).toBeNull();
         const enc = await draw(msg({ timestamp: 92, actions: KEYBOARD, keyboard: KB, encryption: 'omemo' }), true);
         expect(enc.shadowRoot!.querySelectorAll('button.quick-action')).toHaveLength(0);
         expect(enc.shadowRoot!.querySelectorAll('a.quick-link')).toHaveLength(1);
@@ -761,13 +764,17 @@ describe('the sender\'s answer to a press (keyboard/1)', () => {
         const ROOM = 'g@gw.example?join';
         const p = new QuickPending(store as never, 60_000);
         p.start(ACC, ROOM, 'r1', '4711:eWVz');
-        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: 'You voted Yes', alert: false });
+        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: 'You voted Yes', alert: false, from: 'g@gw.example/QuizBot' });
         expect(p.pending(ACC, ROOM, 'r1')).toBe('');
-        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: 'Are you sure?', alert: true });
-        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: '', alert: false });
+        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: 'Are you sure?', alert: true, from: 'g@gw.example/QuizBot' });
+        emit({ acc: ACC, chat: ROOM, message_id: 'r1', id: '4711:eWVz', text: '', alert: false, from: 'g@gw.example/QuizBot' });
+        // A 1:1 bot's: its name in the chat list, else its address's local part.
+        emit({ acc: ACC, chat: 'bot@gw.example', message_id: 'r2', id: 'x', text: 'Noted', alert: false, from: 'bot@gw.example' });
         expect(toasts).toEqual([
-            ['You voted Yes', 4000],
-            ['Are you sure?', 10_000],
+            ['QuizBot: You voted Yes', 4000],
+            ['QuizBot: Are you sure?', 10_000],
+            ['bot: Noted', 4000],
         ]);
+        expect(answerSender({ state: { chats: [{ acc: ACC, jid: 'bot@gw.example', name: 'Quiz Bot' }] } } as never, ACC, 'bot@gw.example', 'bot@gw.example/tg')).toBe('Quiz Bot');
     });
 });
