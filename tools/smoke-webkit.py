@@ -8436,6 +8436,59 @@ def shield_screens(theme):
 
 SCREENS += shield_screens('night') + shield_screens('day')
 
+# The shield on the time's line: its drawing's middle on the
+# middle of the time's figures (baseline to figure top) or up to 1.5px under
+# it, its top not above the figures', on a text bubble and on a sticker's
+# pill, his and ours; and the figures in the pill's middle (the owner,
+# 2026-12-15: the 14px outline shield stood high beside the time, the time
+# high in the pill). In Night and Day, at
+# a desktop's width and a phone's, in Fira Sans and with Prefer system fonts.
+ALIGN_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-align'; "
+    "const add = (n, over) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9100 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05a1', content: { type: 'text', body: 'See you at eight' }, ...over }; "
+    "r.senderTrust = 'verified'; box.append(r); }; "
+    "const sticker = { sticker: true, content: { type: 'media', caption: '\\u{1f43b}', attachments: [{ type: 'video', url: 'https://another.im/s/bear.webm', name: 'bear.webm', mime: 'video/webm', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }; "
+    "const ours = { is_outgoing: true, from_jid: '', server_status: '', remote_status: 'read' }; "
+    "add(1, {}); add(2, ours); add(3, sticker); add(4, { ...sticker, ...ours }); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; "
+    # The pills shown for the picture, as a hover shows them.
+    "requestAnimationFrame(() => box.querySelectorAll('aim-message-row').forEach((r) => { const m = r.shadowRoot.querySelector('.bubble--sticker .meta'); if (m) m.style.opacity = '1'; })); })()"
+)
+ALIGNED = f"[...{CHAT}.querySelectorAll('#smoke-align aim-message-row')]"
+# A row's shield (its drawing's middle and top), its time's figures (middle
+# and top) and its meta line's middle, in CSS pixels down the page: the
+# figures from the time's baseline up by the digits' height in its own
+# font, measured on a canvas.
+ALIGN_OF = ("((r) => { const meta = r.shadowRoot.querySelector('.meta'); const svg = meta.querySelector('.omemo svg.shield'); "
+            "const p = svg.querySelector('path').getBoundingClientRect(); "
+            "const t = [...meta.querySelectorAll(':scope > span')].find((s) => /^\\d{1,2}:\\d{2}/.test(s.textContent.trim())); "
+            "const z = document.createElement('span'); z.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; t.append(z); "
+            "const base = z.getBoundingClientRect().bottom; z.remove(); "
+            "const g = document.createElement('canvas').getContext('2d'); g.font = getComputedStyle(t).font; const asc = g.measureText('0123456789').actualBoundingBoxAscent; "
+            "const m = meta.getBoundingClientRect(); "
+            "return { shield: (p.top + p.bottom) / 2, sTop: p.top, time: base - asc / 2, dTop: base - asc, pill: (m.top + m.bottom) / 2 }; })")
+
+
+def shield_align_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        for font in ('', ' system font'):
+            out.append((f'shield on the time line{kind}{font} {theme}', w, 720, [
+                OPEN_PAVEL,
+                "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+                *(["document.documentElement.dataset.font = 'system'"] if font else []),
+                "document.fonts.load('11px \"Fira Sans\"')",
+                ALIGN_ROWS,
+                ('four rows: his words, ours, his sticker and ours, each with its shield and its time', f"(() => {{ const r = {ALIGNED}; return r.length === 4 && r.every((x) => !!x.shadowRoot.querySelector('.meta .omemo svg.shield')) && !!r[2].shadowRoot.querySelector('.bubble--sticker') && !!r[3].shadowRoot.querySelector('.bubble--sticker'); }})()"),
+                ("the shield's middle on the time's figures' or up to 1.5px under it, its top not above theirs, on words and on a sticker, his and ours", f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return a.shield - a.time >= 0 && a.shield - a.time <= 1.5 && a.sTop >= a.dTop - 0.25; }})"),
+                ("a sticker's pill: the time's figures in its middle, within a pixel", f"{ALIGNED}.slice(2).every((r) => {{ const a = {ALIGN_OF}(r); return Math.abs(a.pill - a.time) <= 1; }})"),
+            ], '', None, theme))
+    return out
+
+
+SCREENS += shield_align_screens('night') + shield_align_screens('day')
+
 # Our own row's shield on an account that kept every reinstall's device: the
 # mock gives our account thirteen more undecided devices (fourteen with the Qt
 # one) and Pavel seven more with his verified key only trusted now, so blind
