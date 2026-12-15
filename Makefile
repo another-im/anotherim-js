@@ -7,7 +7,7 @@ NPM    ?= $(if $(wildcard /usr/share/nodejs/npm/bin/npm-cli.js),node /usr/share/
 CARGO  ?= cargo
 PYTHON ?= python3
 NODE   ?= node
-# The tools that open a WebSocket (web-smoke, bench-store, scale-smoke) need
+# The tools that open a WebSocket (web-smoke, bench-store, scale-smoke, webapp-viewport-smoke) need
 # node's global one: built in from 22, behind --experimental-websocket on 20
 # (Debian trixie's, the container's). Added only when node lacks it.
 NODE_WS = $(NODE)$(if $(shell $(NODE) -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' 2>/dev/null && echo y),, --experimental-websocket)
@@ -299,7 +299,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke webapp-viewport-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -790,6 +790,12 @@ webkit-smoke: build-mock
 ## screenshots: the README's pictures, the mock's showcase world in WebKitGTK, into docs/screenshots (SHOTS_ONLY=file.png,...)
 screenshots: build-mock
 	$(PYTHON) tools/screenshots.py $(MOCKDIST)
+
+## webapp-viewport-smoke: a gateway's web app in the UI's real chrome, Chromium on a phone's window as the
+##   Android shell runs it, laid out from Telegram's --tg-viewport-height; the window shrunk too (#245,
+##   tools/smoke-webapp-viewport.mjs; CHROME=..., chromium in the image)
+webapp-viewport-smoke: $(UI_MODULES)
+	CHROME=$(CHROME) $(NODE_WS) tools/smoke-webapp-viewport.mjs
 
 ## media-smoke: record a voice message and play tools/media-samples in WebKitGTK
 ##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)

@@ -386,15 +386,16 @@ export class AimApphostChrome extends LitElement {
         const f = this.iframe;
         if (!f) return { width: 0, height: 0 };
         const r = f.getBoundingClientRect();
-        let top = r.top;
-        let bottom = r.bottom;
+        const box = f.clientHeight || r.height;
+        let height = box;
         const vv = window.visualViewport;
         // Pinch zoom moves the visual viewport too; only the unzoomed one says where the keyboard is.
         if (vv && Math.abs(vv.scale - 1) < 0.01) {
-            top = Math.max(top, vv.offsetTop);
-            bottom = Math.min(bottom, vv.offsetTop + vv.height);
+            const seen = Math.min(r.bottom, vv.offsetTop + vv.height) - Math.max(r.top, vv.offsetTop);
+            // A visual viewport that misses the frame altogether says nothing true (a display with no real size): the box it is.
+            if (seen > 0) height = Math.min(box, seen);
         }
-        return { width: f.clientWidth || r.width, height: Math.max(0, Math.min(bottom - top, f.clientHeight || r.height)) };
+        return { width: f.clientWidth || r.width, height };
     }
 
     /** The web app's frame origin, '' when it has none. */
