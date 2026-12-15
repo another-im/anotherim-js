@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.10.0~rc5" date="2026-12-15" type="development">
+      <description>
+        <p>
+          another.im 0.10.0-rc5, built on libtacky 1.4.0-rc4: one type scale for
+          the chat list, header and contacts, initials on letter avatars,
+          Select text in the first message menu, .xdc apps on Android, and
+          files in the message field's tray that open as received ones do.
+        </p>
+      </description>
+    </release>
     <release version="0.10.0~rc4" date="2026-12-14" type="development">
       <description>
         <p>

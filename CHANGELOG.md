@@ -6,6 +6,35 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.0-rc5 — 2026-12-15
+
+Built on libtacky 1.4.0-rc4 (d15183699). The fifth release candidate of the
+0.10 line.
+
+- Chat list: one clear type order, the account name the largest; the
+  chat list, its header and the roster share one scale (a 46 px picture
+  on a phone); the rows of Contacts and Bookmarks are laid out again,
+  edge to edge with the picture level with the name (#243).
+- Letter avatars: a person's two words as "A.K.", a room's as "B C",
+  in bigger letters with some depth.
+- The message menu has "Select text" right before "Copy text" on a touch
+  screen, without picking the message first.
+- Android: a .xdc can be picked when adding an app. A .xdc shared as a
+  plain file offers "Add to apps" and "Save…" instead of "Open".
+- The message field no longer grows an empty line with the caret on it
+  after a mention (#242).
+- Code, the XML console, fingerprints and logs use Fira Mono, unless
+  "Prefer system fonts" is on.
+- Settings icons have no grey tile under them.
+- A file in the message field's tray, or in a message of yours, opens on
+  a tap as the same kind received does: pictures, videos and sounds in
+  the viewer (the tray's as an album), a document with Open or Save…, a
+  .xdc with Add to apps or Save….
+- A bubble with a picture or clip follows the media's width: the nick,
+  a forward's header and a quote are cut to it, and a narrow picture in a
+  wider bubble is centred on a blurred copy of itself. The "N here" and
+  Owner chips in Room details are readable in every theme.
+
 ## 0.10.0-rc4 — 2026-12-14
 
 Built on libtacky 1.4.0-rc4 (d15183699). The fourth release candidate of the
