@@ -1294,21 +1294,6 @@ export type Invite = {
     token: string;
 };
 
-/** One button of a message's keyboard (Message.keyboard, since 1.4.0): exactly one of `action` (naming a QuickAction of the message, drawn with its label and pressed with `message select_action`) and `url` (a link button, with `label`: an http or https url of at most 2048 characters, no userinfo, opened as a link is; pressing it sends nothing). Other fields may arrive, as strings. */
-export type KeyboardButton = {
-    /** The id of the message's action (QuickAction.id) in this place. */
-    action?: string;
-    /** With `url`: what the link button shows, cleaned and cut to 64 characters as an action's label; the url when the sender gave none. */
-    label?: string;
-    /** A link button's url. */
-    url?: string;
-};
-
-/** One row of a message's keyboard (Message.keyboard, since 1.4.0): at most 8 buttons, at most 16 rows and 100 buttons in all. Other fields may arrive, as strings. */
-export type KeyboardRow = {
-    buttons: KeyboardButton[];
-};
-
 /** A XEP-0012 Last Activity answer (roster last_activity, since 1.1.5). */
 export type LastActivity = {
     /** How many seconds ago the entity was last online (a bare JID), has been idle (a full JID) or up (a server); 0 when one of a contact's resources is online now. */
@@ -1663,8 +1648,6 @@ export type Message = {
     id?: string;
     is_outgoing: boolean;
     jid?: Jid;
-    /** Since 1.4.0 (https://ns.another.im/keyboard/1, docs/protocol/keyboard-1.md): how the sender lays its buttons out, rows in order, each a list of KeyboardButton: one naming one of `actions` by id, or a link button (an http or https url and its label) drawn in its place. Actions it names nowhere are drawn after the rows. The fallback lines of its link buttons (XEP-0428 for that namespace) are not in the body when every link button was taken. Replaced by the sender's corrections as `actions` are. Absent when the message gave none, on a tombstone, and on a message of ours. */
-    keyboard?: KeyboardRow[];
     /** Since 1.1.6 (XEP-0511 Link Metadata): previews of the links in the body as the sender attached them, at most 4, in the order sent; on our own row the one we attached. Absent when none, on a tombstone and while the setting `link_previews` is `never`. Kept as the message first came: a correction leaves them. Not to be confused with `links`. */
     link_metadata?: LinkMetadata[];
     links?: string[];
@@ -11334,24 +11317,6 @@ export type MeetingsRetractedEvent = {
     jid: Jid;
 };
 
-/** Since 1.4.0 (https://ns.another.im/keyboard/1, docs/protocol/keyboard-1.md). The sender of a message answered a press of ours (`message select_action`) with words to show for it (a bot's toast or alert over a gateway): a message from where the press went (the contact, or the room's occupant it went to under the same nick, still the same occupant by its occupant id or presence) with <answer action/> naming the pressed action, within 5 minutes of the press. It is not stored: no row, no unread. Told once a press, and the same answer delivered again is dropped; an answer naming no press of ours still pending is an ordinary message. */
-export type MessageActionAnsweredEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** True when the sender asks for the words to be shown so they must be dismissed (a dialog), false for a passing notice. */
-    alert: boolean;
-    /** The chat of the message with the button (a room's chat for a room's). */
-    chat: Jid;
-    /** Who answered: the contact's JID, or the occupant's room/nick; a host names it beside the words, so they never pass for its own. */
-    from: string;
-    /** The action's id (QuickAction.id). */
-    id: string;
-    /** The message's id (Message.id). */
-    message_id: string;
-    /** The answer's words (its body), cleaned of control characters, at most 1024 characters; empty when it said none. */
-    text: string;
-};
-
 /** Since 1.4.0 (XEP-0439). The sender of a message refused a press of ours (`message select_action`): its error bounce naming the press, from the chat it went to (a gateway that could not do what the action asks: a file gone at the source, a fetch failing again). Told once a press; the newest 64 presses are remembered for it, in memory only. */
 export type MessageActionRefusedEvent = {
     /** The account the event is about. */
@@ -12981,7 +12946,6 @@ export interface TackyEvents {
     'meetings.Answered': MeetingsAnsweredEvent;
     'meetings.Invited': MeetingsInvitedEvent;
     'meetings.Retracted': MeetingsRetractedEvent;
-    'message.ActionAnswered': MessageActionAnsweredEvent;
     'message.ActionRefused': MessageActionRefusedEvent;
     'message.ActionSelected': MessageActionSelectedEvent;
     'message.Blocked': MessageBlockedEvent;
@@ -14859,7 +14823,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, by correcting the one with the buttons, or (since 1.4.0, keyboard/1's <answer/>) with words told as message <ActionAnswered>. Since 1.4.0 a room's message is pressed too: the press goes to its sender, room/nick under the nick the row came with, as a XEP-0045 private message (type chat, with the muc#user <x/>), never to the room; the press is refused (an error, nothing sent) when nobody holds that nick now, or its holder is not the row's sender: another occupant id than the row's (XEP-0421), or, in a room that gave the row none, an occupant who came in after the row; a room's refusal is message <ActionRefused>. Before 1.4.0 a room's chat was refused. Errors, sending nothing, for a message not stored, a room's message naming no occupant, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
+    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, by correcting the one with the buttons. Since 1.4.0 a room's message is pressed too: the press goes to its sender, room/nick under the nick the row came with, as a XEP-0045 private message (type chat, with the muc#user <x/>), never to the room; the press is refused (an error, nothing sent) when nobody holds that nick now, or its holder is not the row's sender: another occupant id than the row's (XEP-0421), or, in a room that gave the row none, an occupant who came in after the row; a room's refusal is message <ActionRefused>. The sender's answer is an ordinary message (in a room, a private one from the occupant). Before 1.4.0 a room's chat was refused. Errors, sending nothing, for a message not stored, a room's message naming no occupant, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
     select_action<T = string>(args: MessageSelectActionArgs): Promise<T> {
         return this.#backend.request<T>('message', 'select_action', args);
     }
