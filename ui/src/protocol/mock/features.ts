@@ -38,5 +38,8 @@ import './verify.js';
 import './sync.js';
 import './webxdc.js';
 import './webapps.js';
+import './certificates.js';
 
 import 'virtual:optional-mocks';
+import './row-states.js';
+import './notices.js';

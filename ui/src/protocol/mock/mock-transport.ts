@@ -8,7 +8,7 @@ import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
-import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
+import { mockLinkVerified, mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
@@ -19,6 +19,8 @@ import { MOCK_CEB_MESSAGES, checkMockCebPassword, readMockCebHeader } from './co
 import { wireBool } from '../coerce.js';
 import { toBase64 } from '../bytes.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
+import { mockCertRefusesConnect } from './certificates.js';
+import { failureFor, mockFailRequest, parseFailures, refuseJoin, type MockFailures } from './fail.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -303,6 +305,12 @@ export class MockTransport implements Transport {
      */
     storeUpgrade: '' | 'run' | 'hold' = '';
 
+    /**
+     * The requests refused on demand, `module.method` (or `module.*`) to
+     * the reason (mock/fail.ts): `?fail=` at boot, `mock.fail` since.
+     */
+    readonly failures: MockFailures = new Map();
+
     /** The transfer folder's paths, for a test that wants it empty. */
     get xferPaths(): string[] {
         return [...this.#xfer.keys()];
@@ -336,11 +344,16 @@ export class MockTransport implements Transport {
              * what only the server answers waits (`#whileOffline`).
              */
             offline?: boolean;
+            /** Requests refused on demand (`?fail=`, mock/fail.ts): `module.method[:reason]`, comma-separated. */
+            fail?: string;
+            /** `calls status` answered (`?nativecalls`): see `nativeCalls` below. */
+            nativeCalls?: boolean;
         } = {},
     ) {
+        if (options.fail) parseFailures(options.fail, this.failures);
         this.#twins = !!options.twins;
-        this.#offlineMode = !!options.offline;
-        this.#offline = this.#offlineMode;
+        this.#offline = !!options.offline;
+        this.nativeCalls = !!options.nativeCalls;
         this.storeUpgrade = options.storeUpgrade ?? '';
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
@@ -367,9 +380,16 @@ export class MockTransport implements Transport {
         this.#emit('storage', 'MigrationComplete', {});
     }
 
-    /** Started with `offline`: `conn set_online` moves the network. */
-    #offlineMode = false;
-    /** The network is down (`offline`): see the option. */
+    /**
+     * `calls status` is answered (`?nativecalls`). Off, it is the method no
+     * handler knows, as it was: the client takes that for an older backend
+     * and a call in an engine with no peer connection of its own (WebKitGTK)
+     * stays Mute and Hang up, which is what the smoke checks of the call
+     * views expect. On, the answer is the desktop app's in-process webrtc
+     * backend, so such a call offers the Camera and Share screen.
+     */
+    nativeCalls = false;
+    /** The network is down (`offline`, or `conn set_online 0` since): see the option. */
     #offline = false;
     /** What waits for the network: confirmations of sends, answers only the server has. */
     #held: Array<() => void> = [];
@@ -381,9 +401,13 @@ export class MockTransport implements Transport {
      * stored and stays pending; `mam fulltext_supported` waits for a
      * session; `message search` is the store's (`both`) or fails at once
      * (`remote`). True when the call was answered (or held) here.
+     *
+     * The host's word on the network (`conn set_online`, LIVENESS.md §9)
+     * moves it, whichever way the mock started: 0 takes every enabled
+     * account to `offline`, 1 brings them back.
      */
     #whileOffline(module: string, method: string, args: Args, token: number | undefined): boolean {
-        if (module === 'conn' && method === 'set_online' && this.#offlineMode) {
+        if (module === 'conn' && method === 'set_online') {
             const on = wireBool(args.online);
             if (on && this.#offline) this.#goOnline();
             if (!on && !this.#offline) this.#goOffline();
@@ -447,6 +471,11 @@ export class MockTransport implements Transport {
         // With `storeUpgrade`, the store's one-time work comes first, the
         // account's start after it (its client is being built meanwhile).
         const upgradeMs = this.storeUpgrade ? 4 * 300 : 0;
+        // A plaintext store found where an encrypted one was (libtacky 1.3.5):
+        // the keyrings moved aside, and said so once at start.
+        if (this.#foundPlaintext && this.#storageStatus === 'plaintext') {
+            this.#later(() => this.#emit('storage', 'FoundPlaintext', { keyrings: ['keyring.aim.found-plaintext'] }));
+        }
         for (const acc of this.#storageStatus === 'locked' ? [] : this.#accounts) {
             this.#later(() => this.#emit('account', 'Added', { acc }));
             if (this.storeUpgrade) {
@@ -476,6 +505,8 @@ export class MockTransport implements Transport {
             this.#later(() => {
                 if (!this.#enabled.has(acc)) return;
                 this.#emit('conn', 'State', { acc, state: 'connected' });
+                // Once a run, as `#goOnline` asks: a network back later starts nothing again.
+                this.#startedUp.add(acc);
                 for (const fn of mockStartups()) fn(this.#context('', { acc }));
             }, upgradeMs + 400);
         }
@@ -506,6 +537,12 @@ export class MockTransport implements Transport {
     #dispatch(module: string, method: string, args: Args, token: number | undefined): void {
         try {
             if (this.#whileOffline(module, method, args, token)) return;
+            if (module === 'mock' && method === 'fail') {
+                const rules = mockFailRequest(this.failures, args);
+                if (token !== undefined) this.#send(['result', token, rules]);
+                return;
+            }
+            if (this.#failed(module, method, args, token)) return;
             giveIds(this.#history);
             giveStanzaIds(this.#history);
             idsToStamps(module, method, args, this.#history);
@@ -552,6 +589,38 @@ export class MockTransport implements Transport {
         }
     }
 
+    /**
+     * A request a `?fail=` rule names, refused as libtacky refuses it
+     * (mock/fail.ts): an error frame with the rule's reason; a room join
+     * refused on the room's row as well, a moment later, as the room's
+     * answer comes. True when the rule took the call.
+     */
+    #failed(module: string, method: string, args: Args, token: number | undefined): boolean {
+        const reason = failureFor(this.failures, module, method);
+        if (reason === undefined) return false;
+        const name = `${module}.${method}`;
+        const ctx = this.#context(module, args);
+        if (name === 'bookmarks.item' && (args.autojoin === 1 || args.autojoin === true)) {
+            // The bookmark is kept, its join refused: libtacky stores it, then hears the room.
+            findMockHandler(name)?.({ ...args, autojoin: undefined } as Args, ctx);
+            const row = this.#chats.find((c) => c.groupchat && bare(c.jid) === bare(String(args.jid ?? '')));
+            if (row) {
+                row.autojoin = true;
+                row.room_state = 'joining';
+                this.#emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+            }
+            this.#later(() => refuseJoin(ctx, name, args, reason), 300);
+            if (token !== undefined) this.#send(['result', token, null]);
+            return true;
+        }
+        if (name === 'bookmarks.force_join' || name === 'muc.join') {
+            this.#later(() => refuseJoin(ctx, name, args, reason), 300);
+        }
+        if (token !== undefined) this.#send(['error', token, reason]);
+        else console.warn(`mock backend: ${name} not carried out: ?fail= names it (${reason})`);
+        return true;
+    }
+
     #context(module: string, args: Args): MockContext {
         return {
             acc: String(args.acc ?? ACCOUNT),
@@ -564,6 +633,10 @@ export class MockTransport implements Transport {
             later: (fn, ms) => this.#later(fn, ms),
             scripted: this.#autoScript,
             file: (path) => this.#xfer.get(path),
+            account: (a) => (!this.#accounts.has(a) ? 'none' : this.#enabled.has(a) ? 'enabled' : 'disabled'),
+            reenable: (a) => {
+                if (this.#enabled.has(a)) this.#call('account', 'enable', { acc: a });
+            },
         };
     }
 
@@ -617,6 +690,8 @@ export class MockTransport implements Transport {
         this.#accounts.add(acc);
         this.#passwords.delete(acc);
         this.#storeAccountFields(acc, { websocket_url: uri.params.ws ?? '' });
+        // The link's OMEMO check runs once the account is up (`#connectLater`).
+        this.#featureState.set(`linked:${acc}`, true);
         this.#emit('account', 'Added', { acc });
         return acc;
     }
@@ -763,6 +838,52 @@ export class MockTransport implements Transport {
                 // the console, asks for one when it wants one.
                 this.#incoming();
                 return null;
+            /*
+             * The next uploads the backend makes fail in `why`'s words (the
+             * upload service's refusal), until asked again with `why` ''; with
+             * `direct` a contact's device (`jid`/`device`) takes files
+             * straight, as `message.p2p_target` names it, so the failure
+             * offers to send it there (with "If the upload fails, send
+             * directly" off) or does by itself. Under `?uploads`.
+             *
+             *     anotherim.backend.notify('mock', 'uploadFails', { why: 'the upload service refused it', jid: 'pavel@another.im', device: 'phone' })
+             */
+            case 'mock.uploadFails': {
+                this.uploadFailure = String(args.why ?? 'the upload service refused it');
+                if (jid) this.#featureState.set(`p2p:${jid}`, args.device ? `${bare(jid)}/${String(args.device)}` : '');
+                return null;
+            }
+            /*
+             * An account held in one connection phase (`state`: connecting,
+             * authenticating, binding, waiting, offline, conn-error, ...) and
+             * left there, as a server that answers slowly leaves it, with
+             * `route` (tor, i2p, proxy; else direct) as its row's columns:
+             * the rail's and the drawer's "authenticating via Tor…". An
+             * account the mock has not got is added and enabled first, its
+             * route stored before `<Added>` so the page reads it with the row.
+             *
+             *     anotherim.backend.request('mock', 'connPhase', { acc: 'tor@another.im', state: 'binding', route: 'tor' })
+             */
+            case 'mock.connPhase': {
+                const state = String(args.state ?? 'connecting');
+                const route = String(args.route ?? '');
+                const routed = { proxy: route === 'proxy' ? 'socks5://127.0.0.1:1080' : '', tor: route === 'tor', i2p: route === 'i2p' };
+                if (route && route !== 'direct') this.#routes.set(acc, routed);
+                else if (route === 'direct') this.#routes.delete(acc);
+                this.#featureState.set(`conn:${acc}`, state);
+                if (!this.#accounts.has(acc)) {
+                    this.#accounts.add(acc);
+                    this.#passwords.set(acc, 'pw');
+                    this.#emit('account', 'Added', { acc });
+                }
+                if (!this.#enabled.has(acc)) {
+                    this.#enabled.add(acc);
+                    this.#emit('account', 'Enabled', { acc });
+                }
+                this.#emit('conn', 'State', { acc, state });
+                if (state === 'conn-error') this.#emit('conn', 'ConnError', { acc, message: String(args.message ?? 'connection refused') });
+                return null;
+            }
             case 'mock.backlog': {
                 // `count` older rows put under a chat's history, a minute
                 // apart before its oldest: a long read for the window's
@@ -888,7 +1009,7 @@ export class MockTransport implements Transport {
                     }, 300);
                     return null;
                 }
-                this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
+                this.#connectLater(acc, 500);
                 return null;
             case 'account.disable':
                 this.#disconnected.delete(acc);
@@ -916,10 +1037,26 @@ export class MockTransport implements Transport {
                 if (!this.#enabled.has(acc)) throw new Error(`account connect: ${acc} is disabled; enable it first`);
                 if (this.#disconnected.delete(acc)) this.#emit('account', 'Connected', { acc });
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
-                this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
+                this.#connectLater(acc, 500);
                 return '';
             case 'account.disconnected':
                 return this.#disconnected.has(acc);
+            /*
+             * XEP-0077's change, which the mock server grants: the new
+             * password stored on success. The current one, when given, must
+             * be the stored one, as the short stream libtacky signs in with
+             * for it finds out (1.3.0-rc5).
+             */
+            case 'account.change_password': {
+                if (!this.#accounts.has(acc)) throw new Error(`Account doesn't exist: ${acc}`);
+                const next = String(args.password ?? '');
+                if (!next) throw new Error('account change_password: -password is required');
+                if ('old_password' in args && String(args.old_password ?? '') !== (this.#passwords.get(acc) ?? '')) {
+                    throw new Error('The current password is not correct');
+                }
+                this.#passwords.set(acc, next);
+                return '';
+            }
 
             case 'storage.status':
                 // A bare string, as `storage.tcl` returns it: `plaintext`,
@@ -938,13 +1075,25 @@ export class MockTransport implements Transport {
                     autolock: 0,
                     autolockVerified: true,
                     split: this.#split,
-                    tier: this.#storageStatus === 'unlocked' ? 'main' : 'none',
+                    tier: this.#storageStatus === 'unlocked' ? 'main' : this.#storageStatus === 'call' ? 'call' : 'none',
                     mainSlots,
                     mainHardware: [],
                     ...(plain && this.#foundPlaintext ? { foundPlaintext: true } : {}),
                 };
             }
             case 'storage.unlock':
+                // From `call` (close_main), a main-tier secret opens the main tier again.
+                if (this.#storageStatus === 'call') {
+                    const main = 'mainKey' in args ? String(args.mainKey) === this.#mainKey && !!this.#mainKey : String(args.passphrase ?? '') === 'hunter2' || (!!this.#passphrase && String(args.passphrase ?? '') === this.#passphrase);
+                    if (!main) throw new Error('mainKey' in args ? 'incorrect key' : 'incorrect passphrase');
+                    this.#closeMainWaits = false;
+                    this.#storageStatus = 'unlocked';
+                    this.#emit('storage', 'Unlocked', {});
+                    this.#later(() => this.#fileSealed(), 50);
+                    return null;
+                }
+                // Any unlock calls off a close that waits.
+                this.#closeMainWaits = false;
                 if (this.#storageStatus !== 'locked') throw new Error('storage is not locked');
                 if ('key' in args) {
                     // The device slot, as storage.tcl's: 32 bytes, and only the one set.
@@ -1011,9 +1160,30 @@ export class MockTransport implements Transport {
                 this.#mainKey = String(args.mainKey ?? '');
                 this.#emit('storage', 'Split', {});
                 return null;
+            /*
+             * The main tier closed again, the call tier kept (storage.tcl
+             * close_main): `call`, and `<Locked> -reason main`. Not while a
+             * call is up or ringing: answered `pending call`, and the close
+             * comes by itself once none is, unless called off (`-cancel 1`,
+             * or an unlock).
+             */
+            case 'storage.close_main': {
+                if (wireBool(args.cancel)) {
+                    this.#closeMainWaits = false;
+                    return { closed: this.#storageStatus === 'call', pending: '' };
+                }
+                if (this.#storageStatus === 'call') {
+                    this.#closeMainWaits = false;
+                    return { closed: true, pending: '' };
+                }
+                if (this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
+                if (!this.#split) throw new Error('storage is not split');
+                return this.#tryCloseMain();
+            }
             case 'storage.destroy':
                 // Every account and key gone; a fresh plaintext store.
                 if (this.#storageStatus === 'plaintext') throw new Error('storage is plaintext');
+                this.#closeMainWaits = false;
                 for (const acc of [...this.#accounts]) this.#emit('conn', 'State', { acc, state: 'disconnected' });
                 this.#accounts.clear();
                 this.#enabled.clear();
@@ -1183,7 +1353,14 @@ export class MockTransport implements Transport {
             case 'roster.get':
                 // The fixture, or this transport's copy once roster item changed it (mock/contacts.ts).
                 return ((this.#featureState.get('roster') as RosterItem[] | undefined) ?? ROSTER) as unknown as JsonValue;
+            // A fetch of the whole roster: every success stores it anew, which
+            // roster.tcl tells as `<Changed> -action clear` and chatlist.tcl
+            // as `<Changed>`, the list to be read again.
             case 'roster.request':
+                this.#later(() => {
+                    this.#emit('roster', 'Changed', { acc, action: 'clear', jid: '' });
+                    this.#emit('chatlist', 'Changed', { acc });
+                }, 30);
                 return null;
             case 'bookmarks.get':
                 // As tacky answers it: the bare room, and its derived join state (bookmarks.tcl RoomState).
@@ -1422,6 +1599,37 @@ export class MockTransport implements Transport {
                 this.#hostUpload(jid, row);
                 return null;
             }
+            /*
+             * Our failed file sent to the contact's device instead (the
+             * answer to a failed `<Status>` with `direct` 1), refused in
+             * message.tcl's words for anything else. The mock's contacts have
+             * no device to take it unless a test names one
+             * (`message.p2p_target`).
+             */
+            case 'message.send_direct': {
+                const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
+                if (!row || !row.is_outgoing || row.server_status !== 'failed' || row.content?.type !== 'media') {
+                    throw new Error(`send_direct: no failed file at ${String(args.timestamp ?? '')}`);
+                }
+                const atts = row.content.attachments ?? [];
+                if (atts.length !== 1) throw new Error('send_direct: an album goes by upload only');
+                const path = atts[0]!.path ?? '';
+                if (!path || !this.#xfer.has(path)) throw new Error('send_direct: the file is not on this device');
+                const target = this.#directTarget(jid, this.#xfer.get(path)!.length);
+                if (!target) throw new Error(`send_direct: no device of ${bare(jid)} can take the file directly now`);
+                this.#sendDirect(jid, row, target);
+                return row.timestamp;
+            }
+            case 'file.export': {
+                // Save as: our own file copied from its path; anything else
+                // must be on disk, which no fetched file of the mock is.
+                const to = String(args.to ?? '');
+                if (!to) throw new Error('file export: -to is required');
+                const bytes = this.#xfer.get(String(args.path ?? ''));
+                if (!bytes) throw new Error('file is not on disk');
+                this.#xfer.set(to, bytes.slice());
+                return 'ok';
+            }
             case 'message.pending_uploads': {
                 // Our rows still only on this device, with their paths.
                 const out: Array<Record<string, JsonValue>> = [];
@@ -1532,8 +1740,13 @@ export class MockTransport implements Transport {
                     const again = chat.unread_again ?? 0;
                     chat.unread = again;
                     chat.unread_mentions = again;
+                    // Read here, the user's own unread mark goes with it (chatlist mark_unread).
+                    delete chat.marked_unread;
                     this.#emit('chatlist', 'Item', { acc, item: chat as unknown as JsonValue });
                 }
+                // The watermark moved (AdvanceOwnRead), or a row read again was
+                // (ReadAgain): `<OwnRead>`, and a notice of the chat's can go.
+                if (Number(args.timestamp) > 0) this.#emit('message', 'OwnRead', { acc, jid, timestamp: Number(args.timestamp) });
                 return null;
             }
             case 'message.retract': {
@@ -1587,7 +1800,13 @@ export class MockTransport implements Transport {
                 // An account's own setting (`-acc`, libtacky's account scope) apart from the installation's.
                 return this.#settings.get(settingKey(args)) ?? '';
             case 'setting.get_many':
-                return Object.fromEntries(((args.keys as string[] | undefined) ?? []).map((k) => [k, this.#settings.get(String(k)) ?? '']));
+                // An account's own values with `-acc`, as `get` reads them.
+                return Object.fromEntries(((args.keys as string[] | undefined) ?? []).map((k) => [k, this.#settings.get(settingKey({ acc: args.acc, key: k })) ?? '']));
+            case 'setting.list': {
+                // The installation's keys, or with `-acc` that account's (setting.tcl `list`).
+                const prefix = args.acc ? `${String(args.acc)}\u001f` : '';
+                return [...this.#settings.keys()].filter((k) => (prefix ? k.startsWith(prefix) : !k.includes('\u001f'))).map((k) => k.slice(prefix.length));
+            }
             case 'setting.set':
                 this.#settings.set(settingKey(args), String(args.value ?? ''));
                 // tacky's history switch: off keeps nothing and erases what was kept.
@@ -1643,8 +1862,27 @@ export class MockTransport implements Transport {
             case 'omemo.prepare_chat':
                 return null;
 
+            // The host's network changed: a session waiting to retry dials
+            // now (the mock's one such is at `down.example`, which fails
+            // again), a connected one is probed and stays.
+            case 'conn.network_changed':
+                for (const a of this.#enabled) {
+                    if ((args.acc === undefined || args.acc === a) && this.#featureState.has(`connError:${a}`)) this.#connectLater(a, 300);
+                }
+                return null;
+            // XEP-0352's active or inactive, remembered for the accounts
+            // built later as libtacky remembers it; the mock's server sends
+            // the same whichever it is.
+            case 'conn.set_active':
+                this.#featureState.set('csi-active', wireBool(args.active));
+                return null;
             case 'conn.pull':
-                if (args.event === 'ConnError') return null;
+                // The last connection failure, re-emitted when there was one.
+                if (String(args.event ?? '').replace(/[<>]/g, '') === 'ConnError') {
+                    const message = this.#featureState.get(`connError:${acc}`);
+                    if (typeof message === 'string') this.#emit('conn', 'ConnError', { acc, message });
+                    return null;
+                }
                 this.#emit('conn', 'State', {
                     acc,
                     // An anonymous account says where its sign-in is (refused, or not yet in).
@@ -1680,13 +1918,106 @@ export class MockTransport implements Transport {
              * hear yourself: the honest most a backend stand-in can do, and
              * enough to exercise every line of `state/calls.ts`.
              */
+            // The calls the mock holds as calls.tcl `list` gives them: a
+            // ring or a session in its state, nothing over. The rings of
+            // `mock incomingCall` are not the mock's own and are not here.
             case 'calls.list':
-                return [] as JsonValue;
+                return [...this.#calls.values()]
+                    .filter((c) => c.acc === acc)
+                    .map((c) => ({
+                        sid: c.sid,
+                        peer: bare(c.peer),
+                        direction: c.incoming ? 'incoming' : 'outgoing',
+                        state: c.state ?? (c.incoming ? 'ringing' : 'proposed'),
+                        peer_ringing: !!c.peerRinging,
+                        group: '',
+                        video_local: c.video || !!c.videoLocal,
+                        video_remote: c.video,
+                        held: false,
+                        audio_muted: false,
+                        video_muted: false,
+                        peer_held: false,
+                        peer_audio_muted: false,
+                        peer_video_muted: false,
+                        encryption: c.state === 'active' ? 'omemo' : 'none',
+                        omemo_trust: c.state === 'active' ? 'undecided' : '',
+                        gateway: '',
+                        sas_committed: true,
+                    })) as unknown as JsonValue;
+            // What calls run on: the page's peer connection where there is
+            // one to hold (no screen of the backend's: the page shares its
+            // own), else the in-process webrtc backend of the desktop app,
+            // which captures a screen.
+            case 'calls.status': {
+                if (!this.nativeCalls) return UNIMPLEMENTED;
+                const native = !hasWebRtc();
+                return {
+                    media: this.#call('media', 'status', {}) as JsonValue,
+                    backends: native ? { webrtc: 'open' } : { remote: 'open' },
+                    screen: native,
+                };
+            }
+            /*
+             * The camera on or off (a Jingle <mute/> for the peer), and
+             * `-source` what it sends. On an audio call of the in-process
+             * backend, on adds a video content: the peer of the mock takes
+             * it (`<Renegotiated>`), and our self-view comes up as a frame
+             * stream, as the native engine's does (`<VideoPreview>`).
+             */
+            case 'calls.set_video': {
+                const source = String(args.source ?? '');
+                if (source !== '' && source !== 'camera' && source !== 'screen') throw new Error('set_video: -source must be camera or screen');
+                if (source === 'screen' && hasWebRtc()) throw new Error('set_video: -source screen is for an in-process media backend; the host shares its own screen');
+                const sid = String(args.sid ?? '');
+                const call = this.#calls.get(sid);
+                if (!call) return '';
+                const on = wireBool(args.on);
+                if (on && !hasWebRtc() && !call.videoLocal) {
+                    call.videoLocal = true;
+                    this.#later(() => {
+                        if (!this.#calls.has(sid)) return;
+                        this.#emit('calls', 'Renegotiated', { acc, sid, video_local: true, video_remote: call.video });
+                        this.#emit('calls', 'VideoPreview', { acc, sid, direction: 'preview', name: `mock-self-${sid}` });
+                    }, 300);
+                }
+                return '';
+            }
+            // XEP-0507's category on our video content: the screen, or the camera again.
+            case 'calls.set_screen_share': {
+                const sid = String(args.sid ?? '');
+                const call = this.#calls.get(sid);
+                if (!call) throw new Error(`set_screen_share: no such call ${sid}`);
+                if (!call.video && !call.videoLocal) throw new Error(`set_screen_share: call ${sid} has no video`);
+                const on = wireBool(args.enabled);
+                if (!!call.screen === on) return '';
+                call.screen = on;
+                this.#emit('calls', 'ScreenShare', { acc, sid, jid: acc, enabled: on });
+                return '';
+            }
+            /*
+             * The page's peer connection telling the backend what it sees
+             * (the remote media backend): a received track, the audio
+             * levels, its data channel. libtacky hands them to the pc's
+             * owner; the mock's loopback peer needs none of them.
+             */
+            case 'calls.media_track':
+                if (!args.track || (args.kind !== 'audio' && args.kind !== 'video')) throw new Error('media_track: -track and -kind audio|video required');
+                return '';
+            case 'calls.audio_level':
+            case 'calls.data_state':
+            case 'calls.data_message':
+            case 'calls.data_low':
+                return '';
             case 'calls.start': {
-                const sid = `tk-mock-${++this.#callSeq}`;
                 const to = String(args.to ?? '');
+                if (!to) throw new Error('start: -to required');
+                // calls.tcl Blocked: ICE's UDP cannot go through the SOCKS5
+                // tunnel of an account routed by a proxy, Tor or I2P, so the
+                // call is refused before anyone is rung, in its words.
+                if (this.#routes.has(acc)) throw new Error("start: calls are unavailable while the account's connections go through a proxy");
+                const sid = `tk-mock-${++this.#callSeq}`;
                 const video = args.video === 1 || args.video === '1' || args.video === true;
-                this.#calls.set(sid, { sid, acc, peer: to, video, pc: null });
+                this.#calls.set(sid, { sid, acc, peer: to, video, pc: null, state: 'proposed' });
                 this.#emit('calls', 'Outgoing', { acc, sid, to, video });
                 this.#later(() => this.#emit('calls', 'Ringing', { acc, sid }), 700);
                 this.#later(() => {
@@ -1758,6 +2089,63 @@ export class MockTransport implements Transport {
     }
 
     // -- the moving parts ----------------------------------------------
+
+    /** A `close_main` waits for the calls to end (storage.tcl's CloseMainTimer). */
+    #closeMainWaits = false;
+
+    /** The main tier closed now, or, while a call is up or ringing, once none is. */
+    #tryCloseMain(): JsonValue {
+        if (this.#calls.size) {
+            if (!this.#closeMainWaits) {
+                this.#closeMainWaits = true;
+                this.#closeMainCheck();
+            }
+            return { closed: false, pending: 'call' };
+        }
+        this.#closeMainWaits = false;
+        this.#storageStatus = 'call';
+        this.#emit('storage', 'Locked', { reason: 'main' });
+        return { closed: true, pending: '' };
+    }
+
+    #closeMainCheck(): void {
+        this.#later(() => {
+            if (!this.#closeMainWaits) return;
+            if (this.#storageStatus !== 'unlocked' || !this.#split) this.#closeMainWaits = false;
+            else if (this.#calls.size) this.#closeMainCheck();
+            else this.#tryCloseMain();
+        }, 1000);
+    }
+
+    /**
+     * A connect's end, `ms` on: the session up, as the mock's servers let
+     * it be, but for two that do not. `selfsigned.example` shows a
+     * certificate nothing vouches for (mock/certificates.ts): refused, told,
+     * the connect failed as libtacky's fails. `down.example` never answers:
+     * `conn <ConnError>`, which the session would retry by itself, and the
+     * state stays `connecting`.
+     */
+    #connectLater(acc: string, ms: number): void {
+        this.#later(() => {
+            this.#featureState.delete(`connError:${acc}`);
+            if (mockCertRefusesConnect(this.#context('account', { acc }), acc)) {
+                this.#featureState.set(`conn:${acc}`, 'disconnected');
+                this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                return;
+            }
+            if (/(^|[@.])down\.example$/.test(acc)) {
+                const message = 'timed out waiting for the server';
+                this.#featureState.set(`conn:${acc}`, 'connecting');
+                this.#featureState.set(`connError:${acc}`, message);
+                this.#emit('conn', 'ConnError', { acc, message });
+                return;
+            }
+            this.#featureState.delete(`conn:${acc}`);
+            this.#emit('conn', 'State', { acc, state: 'connected' });
+            // Signed in with a device link: the showing device's key, proven, verified (omemolink.tcl).
+            if (this.#featureState.delete(`linked:${acc}`)) this.#later(() => mockLinkVerified(this.#context('omemo', { acc }), 'scanned'), 200);
+        }, ms);
+    }
 
     /**
      * The backend's own upload of a row's file (`file upload` under
@@ -1843,8 +2231,7 @@ export class MockTransport implements Transport {
         this.#later(() => {
             if (atts.some((a) => !a.url && !this.#xfer.has(a.path))) {
                 update('failed', { error: 'file not readable' });
-                row.server_status = 'failed';
-                this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'failed' });
+                this.#uploadFailed(jid, row, 'file not readable', {});
                 return;
             }
             update('active');
@@ -1858,8 +2245,15 @@ export class MockTransport implements Transport {
                 const why = this.uploadFailure || (mockSelfChat(ACCOUNT, jid) && mockNoPersonalStorage(this.#context('file', {})) ? NO_PERSONAL_STORAGE : '');
                 if (why) {
                     update('failed', { error: why });
-                    row.server_status = 'failed';
-                    this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'failed' });
+                    // A single file still here can go to the contact's device instead (libtacky
+                    // OnUploadDone): by itself under file_direct_fallback, the default, else asked.
+                    const size = atts.length === 1 ? (this.#xfer.get(att.path)?.length ?? -1) : -1;
+                    const target = size >= 0 ? this.#directTarget(jid, size) : null;
+                    if (target && this.#settings.get('file_direct_fallback') !== '0') {
+                        this.#sendDirect(jid, row, target);
+                        return;
+                    }
+                    this.#uploadFailed(jid, row, why, size >= 0 && target !== null ? { direct: target ? 1 : 0 } : {});
                     return;
                 }
                 for (const a of atts) if (!a.url) a.url = `${origin()}/mock-upload/${encodeURIComponent(a.name)}`;
@@ -1879,6 +2273,52 @@ export class MockTransport implements Transport {
                 }, 50);
             }, 30);
         });
+    }
+
+    /**
+     * Who of the chat's contact could take a file straight (libtacky
+     * DirectOffer): the device `message.p2p_target` names, '' for a contact
+     * none of whose devices can now, null where nobody is asked -- a room,
+     * oneself, a gateway's user, someone not in the roster.
+     */
+    #directTarget(jid: string, size: number): string | null {
+        if (this.#isRoom(jid) || bare(jid) === ACCOUNT || /@(telegram|matrix)\.another\.im$/.test(jid)) return null;
+        if (this.#chats.find((c) => c.jid === jid)?.source !== 'roster') return null;
+        const named = findMockHandler('message.p2p_target')?.({ acc: ACCOUNT, chat: jid, size }, this.#context('message', { chat: jid }));
+        return typeof named === 'string' ? named : '';
+    }
+
+    /** message.tcl FailUpload: the row failed, its `<Status>` with the upload's words and, where asked, `direct`. */
+    #uploadFailed(jid: string, row: Message, why: string, direct: Record<string, JsonValue>): void {
+        row.server_status = 'failed';
+        row.fail_reason = 'upload';
+        row.error = why;
+        this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: row.timestamp, server_status: 'failed', fail_reason: 'upload', error: why, ...direct });
+    }
+
+    /**
+     * The row's file to the contact's device (JINGLE-FT.md): `uploading`
+     * again, the transfer's `file <Update>`s under the row's stamp, then
+     * the row sent as any direct file's is.
+     */
+    #sendDirect(jid: string, row: Message, peer: string): void {
+        const ts = row.timestamp;
+        const att = row.content?.attachments?.[0];
+        const total = this.#xfer.get(att?.path ?? '')?.length ?? 0;
+        row.server_status = 'uploading';
+        row.fail_reason = '';
+        this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'uploading', fail_reason: '' });
+        const update = (state: string, loaded: number) =>
+            this.#emit('file', 'Update', {
+                acc: ACCOUNT, id: ts, direction: 'upload', state, loaded, total, url: '', localpath: att?.path ?? '',
+                encrypted: 0, error: '', verified: 0, transport: 'p2p', peer, message: 0,
+            });
+        this.#later(() => update('active', 0), 30);
+        this.#later(() => {
+            update('done', total);
+            delete row.error;
+            this.#confirmLater(jid, row);
+        }, 60);
     }
 
     /** Accept an outgoing message the way the real one does: pending, then confirmed. */
@@ -1952,6 +2392,18 @@ export class MockTransport implements Transport {
         }, 1200);
     }
 
+    /** What came while the main tier was closed, kept sealed until it opens. */
+    #sealed: Array<[string, Message]> = [];
+
+    /** The main tier open again: what the call tier kept sealed filed into the history, as the next full client does. */
+    #fileSealed(): void {
+        for (const [jid, row] of this.#sealed.splice(0)) {
+            (this.#history[jid] ??= []).push(row);
+            this.#touch(jid, row, 1);
+            this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
+        }
+    }
+
     /** One scripted inbound message, so the unread path is exercised on its own. */
     #incoming(): void {
         const jid = 'pavel@another.im';
@@ -1974,6 +2426,14 @@ export class MockTransport implements Transport {
             // came to throw in a browser and nowhere else.
             content: { type: 'text', body: 'The storage crate, mostly -- rusqlite is unconditional.' },
         };
+        // The main tier closed (close_main): the call tier keeps it sealed
+        // and says who wrote, never what (`notify <Sealed>`); it is filed
+        // into the history when the main tier opens again.
+        if (this.#storageStatus === 'call') {
+            this.#sealed.push([jid, row]);
+            this.#emit('notify', 'Sealed', { acc: ACCOUNT, chat: jid, id: stanzaId(), kind: 'chat', nick: 'Pavel', encrypted: true, silent: false, server_id: '', timestamp });
+            return;
+        }
         (this.#history[jid] ??= []).push(row);
         this.#touch(jid, row, 1);
         this.#emit('message', 'New', { acc: ACCOUNT, jid, message: row as unknown as JsonValue });
@@ -1989,7 +2449,7 @@ export class MockTransport implements Transport {
     #incomingCall(): void {
         const sid = `tk-mock-${++this.#callSeq}`;
         const peer = 'pavel@another.im';
-        this.#calls.set(sid, { sid, acc: ACCOUNT, peer, video: false, pc: null });
+        this.#calls.set(sid, { sid, acc: ACCOUNT, peer, video: false, pc: null, incoming: true, state: 'ringing' });
         this.#emit('calls', 'Incoming', { acc: ACCOUNT, sid, from: peer, video: false });
     }
 
@@ -2037,7 +2497,14 @@ export class MockTransport implements Transport {
         try {
             const pc = call.pc ?? this.#loopbackPc(call);
             await pc.setRemoteDescription({ type: type as RTCSdpType, sdp });
-            if (type !== 'offer') return;
+            if (type !== 'offer') {
+                call.negotiated = true;
+                return;
+            }
+            // An offer once the session is up is the page adding (or taking
+            // away) video: answered, and `<Renegotiated>` says what the call
+            // carries now, the loopback peer sending back what it gets.
+            const again = !!call.negotiated;
             // Echo: whatever arrives on a transceiver goes back out on it.
             for (const t of pc.getTransceivers()) {
                 t.direction = 'sendrecv';
@@ -2046,6 +2513,12 @@ export class MockTransport implements Transport {
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             this.#emit('calls', 'MediaRemote', { acc, sid, type: 'answer', sdp: pc.localDescription?.sdp ?? '' });
+            call.negotiated = true;
+            if (again) {
+                const video = /^m=video [1-9]/m.test(sdp);
+                call.videoLocal = video;
+                this.#emit('calls', 'Renegotiated', { acc, sid, video_local: video, video_remote: video });
+            }
         } catch (err) {
             console.warn('mock backend: loopback peer failed', err);
             this.#calls.delete(sid);
@@ -2128,7 +2601,21 @@ export class MockTransport implements Transport {
         // a view as "unchanged", where a real backend's never is.
         giveIds(this.#history);
         eventIds(module, name, args, this.#history);
+        if (module === 'calls') this.#callMoved(name, args);
         this.#send(['event', module, name, structuredClone(args)]);
+    }
+
+    /** A call of the mock's own as its events move it, for `calls list` (calls.tcl's states). */
+    #callMoved(name: string, args: Record<string, JsonValue>): void {
+        const call = this.#calls.get(String(args.sid ?? ''));
+        if (!call) return;
+        // Over, however it came to be told (a `mock callEvent` too): nothing to list, nothing to answer.
+        if (name === 'Ended' || name === 'Failed') {
+            this.#calls.delete(call.sid);
+            call.pc?.close();
+        } else if (name === 'Ringing') call.peerRinging = true;
+        else if (name === 'MediaOpen' && call.state !== 'active') call.state = 'connecting';
+        else if (name === 'Active') call.state = 'active';
     }
 
     #send(frame: InboundFrame): void {
@@ -2148,10 +2635,11 @@ const UNIMPLEMENTED = Symbol('unimplemented');
 
 /**
  * Whether a file would go straight to the contact's device (JINGLE-FT.md
- * §3.2). The mock has no peer, so nobody's; a test that wants the direct
- * path registers its own answer over this one.
+ * §3.2). The mock has no peer, so nobody's unless `mock uploadFails` named
+ * one; a test that wants the direct path may register its own answer over
+ * this one.
  */
-mockHandler('message.p2p_target', () => '');
+mockHandler('message.p2p_target', (args, ctx) => String(ctx.state.get(`p2p:${String(args.chat ?? '')}`) ?? ''));
 
 /**
  * What the mock writes for a backup: enough to inspect, refuse and restore.
@@ -2175,6 +2663,18 @@ interface MockCall {
     peer: string;
     video: boolean;
     pc: RTCPeerConnection | null;
+    /** A video content we send on was added since (`set_video`, or the page's offer). */
+    videoLocal?: boolean;
+    /** Our video content is marked as the screen (`set_screen_share`). */
+    screen?: boolean;
+    /** The session's first offer and answer are through: an offer after is a renegotiation. */
+    negotiated?: boolean;
+    /** Rung at us, rather than ours. */
+    incoming?: boolean;
+    /** calls.tcl's state: `proposed` or `ringing`, then `connecting`, `active`. */
+    state?: string;
+    /** The peer's device rings (`<Ringing>`). */
+    peerRinging?: boolean;
 }
 
 function hasWebRtc(): boolean {

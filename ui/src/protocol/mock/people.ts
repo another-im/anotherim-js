@@ -4,6 +4,7 @@ import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
 import { findMockHandler, mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
 import { MOCK_OTHER_DOMAIN, MOCK_OTHER_SERVICE, mockRoomExists } from './rooms.js';
 import { plausibleDomain } from '../../views/jid.js';
+import { MOCK_PUSH_ENTRY, MOCK_PUSH_KEY_COMMAND, MOCK_PUSH_SERVICE, mockPushKeyStage, mockPushListed } from './push.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
@@ -87,10 +88,23 @@ export function addMockService(s: MockService): MockService[] {
     return SERVICES;
 }
 
-mockHandler('search.services', () => SERVICES as unknown as JsonValue);
+/*
+ * The list, with the App Server once `mock pushService` has the domain list
+ * it (mock/push.ts). `-refresh 1` sweeps the server again and says what it
+ * found (`search <Services>`), which a caller with nothing it wants in the
+ * list waits for.
+ */
+mockHandler('search.services', (args, ctx) => {
+    const list = mockPushListed(ctx) ? [...SERVICES, MOCK_PUSH_ENTRY] : SERVICES;
+    if (args.refresh === true || args.refresh === 1 || args.refresh === '1') {
+        ctx.later(() => ctx.emit('search', 'Services', { acc: ctx.acc, services: list as unknown as JsonValue }), 20);
+    }
+    return list as unknown as JsonValue;
+});
 
 mockHandler('disco.info', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
+    if (jid === MOCK_PUSH_SERVICE && mockPushListed(ctx)) return { identities: MOCK_PUSH_ENTRY.identities, features: MOCK_PUSH_ENTRY.features };
     if (mockBot(ctx, jid)) return { identities: [{ category: 'client', type: 'bot', name: 'Tallinn Weather' }], features: [COMMANDS] };
     if (jid === DOMAIN) {
         return {
@@ -510,6 +524,11 @@ mockHandler('adhoc.execute', (args, ctx) => {
     if (args.sessionid && !String(args.sessionid).startsWith('mock-')) throw new Error('The session is not known (bad-sessionid)');
 
     if (jid === DOMAIN) return serverCommand(node, action, values, stage, completed);
+    // apushd's key command (mock/push.ts), once the domain lists it.
+    if (jid === MOCK_PUSH_SERVICE && mockPushListed(ctx)) {
+        if (node !== MOCK_PUSH_KEY_COMMAND) throw new Error('No such command (item-not-found)');
+        return mockPushKeyStage();
+    }
     // The bot's page commands and its /commands, done at once (mock/content.ts).
     if (mockBot(ctx, jid)) return completed('info', node.startsWith('bot:') ? `Sent /${node.slice(4)}` : 'Done.');
     if (jid === `pavel@${DOMAIN}` || jid === `pavel@${DOMAIN}/desk`) {

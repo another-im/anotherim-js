@@ -240,6 +240,40 @@ mockHandler('omemo.trust', (args, ctx) => {
     });
 });
 
+/*
+ * A device link's OMEMO check (omemolink.tcl), on either side: the device
+ * that signed in with the QR code proved its key with the code's secret,
+ * so each is verified for the other without comparing fingerprints --
+ * `<LinkVerified>`, then the trust list, the device in it verified -- or the
+ * key our server serves for it is not the one the link vouched for,
+ * `<LinkVerifyFailed>` with `key_mismatch`, nothing verified. The scanning
+ * side's comes when its account first connects (mock-transport's
+ * add_from_uri); the showing side's on demand, once the other device has
+ * signed in:
+ *
+ *     anotherim.backend.notify('mock', 'linkScanned', {})            // verified
+ *     anotherim.backend.notify('mock', 'linkScanned', { fail: 1 })   // key_mismatch
+ */
+export function mockLinkVerified(ctx: MockContext, role: 'shown' | 'scanned', fail = false): void {
+    const device = role === 'shown' ? 731_002 : 731_001;
+    if (fail) {
+        ctx.emit('omemo', 'LinkVerifyFailed', { acc: ctx.acc, device, reason: 'key_mismatch', role });
+        return;
+    }
+    const fingerprint = `05${device.toString(16).padStart(8, '0')}`.padEnd(66, 'a7');
+    const rows = listFor(ctx, ctx.acc);
+    const row = rows.find((r) => r.device === device);
+    if (row) Object.assign(row, { trust: 'trusted', verified: true });
+    else rows.push({ device, active: true, trust: 'trusted', verified: true, fingerprint, last_active: ago(0), profiles: ['v2'] } as OmemoTrust);
+    ctx.emit('omemo', 'LinkVerified', { acc: ctx.acc, device, fingerprint, role });
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid: ctx.acc, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+}
+
+mockHandler('mock.linkScanned', (args, ctx) => {
+    mockLinkVerified(ctx, 'shown', args.fail === true || args.fail === 1 || args.fail === '1');
+    return null;
+});
+
 /**
  * A device's new key taken (`omemo accept_identity`): pinned, the device
  * undecided again (untrusted stays so). Refused for a device of our own,
@@ -451,5 +485,52 @@ mockHandler('mock.roomLeftOut', (args, ctx) => {
     (ctx.history[room] ??= []).push(message);
     ctx.emit('message', 'New', { acc: ctx.acc, jid: room, message: message as unknown as JsonValue });
     ctx.emit('omemo', 'MembersUnreachable', { acc: ctx.acc, jid: room, sent, members: members as unknown as JsonValue });
+    return null;
+});
+
+/*
+ * Not a tacky call: a contact signs in on a new device (Pavel by default,
+ * `jid`; `device` its id): its key comes undecided into their list, the
+ * list is told again, and `<NewDevice>` asks, as tacky asks where a
+ * device of that contact is verified (Pavel's phone is). `mock
+ * ownNewDevice` is the same for a device of our own.
+ *
+ *     anotherim.backend.notify('mock', 'contactNewDevice', { jid: 'pavel@another.im' })
+ */
+mockHandler('mock.contactNewDevice', (args, ctx) => {
+    const jid = ctx.jid || 'pavel@another.im';
+    const device = Number(args.device) || 4242001;
+    const fingerprint = `05${device.toString(16).padStart(8, '0')}`.padEnd(66, 'b3');
+    const rows = listFor(ctx, jid);
+    if (!rows.some((r) => r.device === device)) rows.push({ device, active: true, trust: 'undecided', fingerprint, label: 'Monocles on the tablet', last_active: ago(0), profiles: ['v2'] } as OmemoTrust);
+    ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+    ctx.emit('omemo', 'NewDevice', { acc: ctx.acc, jid, device, fingerprint, profiles: ['v2'], own: false });
+    return null;
+});
+
+/*
+ * Not a tacky call: a contact's device on OMEMO 0.3 alone starts a
+ * session with us (Pavel's phone, 1837462, by default; `jid`, `device`):
+ * the notice row tacky keeps in the chat for it (messagestore.tcl
+ * `omemo_session`, `in`).
+ *
+ *     anotherim.backend.notify('mock', 'omemoSession', { jid: 'pavel@another.im' })
+ */
+mockHandler('mock.omemoSession', (args, ctx) => {
+    const jid = ctx.jid || 'pavel@another.im';
+    const device = Number(args.device) || (listFor(ctx, jid).find((r) => r.active && (r.profiles ?? ['legacy']).includes('legacy'))?.device ?? 1837462);
+    const row: Message = {
+        timestamp: Date.now() * 1000,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        from_jid: jid,
+        content: { type: 'omemo_session', jid, device, direction: 'in', profile: 'legacy' },
+    };
+    (ctx.history[jid] ??= []).push(row);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
     return null;
 });

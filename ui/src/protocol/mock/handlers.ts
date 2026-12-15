@@ -33,6 +33,10 @@ export interface MockContext {
     scripted: boolean;
     /** The bytes the page left at a transfer path (`files.put`), or undefined. */
     file?(path: string): Uint8Array | undefined;
+    /** Whether the mock has the account, and whether it is enabled: what libtacky's `Require` and `Row` read. */
+    account?(acc: string): 'none' | 'disabled' | 'enabled';
+    /** An enabled account built again and connected, as `account enable` does after an answer that changes how it dials. */
+    reenable?(acc: string): void;
 }
 
 export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void;

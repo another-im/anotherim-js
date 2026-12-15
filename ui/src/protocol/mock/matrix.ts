@@ -24,7 +24,9 @@ import { addMockService, MATRIX_SERVICE } from './people.js';
  *     anotherim.backend.notify('mock', 'matrixKeyChanged', {})  // Bob's phone claims a new key
  *     anotherim.backend.notify('mock', 'matrixWithheld', {})    // Bob's app withheld a key
  *
+ *     anotherim.backend.notify('mock', 'matrixNewDevice', {})   // Carol, verified, signs in on a tablet
  *     anotherim.backend.notify('mock', 'megolmChat', {})        // megolm/0 with Pavel, no gateway
+ *     anotherim.backend.notify('mock', 'megolmMessage', {})     // Pavel writes in Megolm while his chat is OMEMO's
  *
  * megolm/0 between XMPP accounts (`megolmChat`): Pavel of another.im has a
  * Megolm device, his phone, bound to his OMEMO device 1837462 (both ways:
@@ -82,6 +84,10 @@ interface MatrixWorld {
     sas: Map<string, { mxid: string; device: string; ours: boolean }>;
     nextTxn: number;
     added: boolean;
+    /** "chat device": the room key held back from it in that chat, told (`<KeyWithheld>`). */
+    withheld: Set<string>;
+    /** `<MegolmOffer>` told for Pavel's chat. */
+    offered?: boolean;
 }
 
 function device(mxid: string, id: string, name: string, trust: MatrixTrust, ssk = true): MatrixDevice {
@@ -123,6 +129,7 @@ export function matrixWorld(ctx: Pick<MockContext, 'state'>): MatrixWorld {
             sas: new Map(),
             nextTxn: 1,
             added: false,
+            withheld: new Set(),
         };
         ctx.state.set('matrix', w);
     }
@@ -355,9 +362,74 @@ function modeWorld(ctx: Pick<MockContext, 'state'>): { mode: boolean; device: bo
 
 mockHandler('mock.megolmMode', (args, ctx) => {
     const w = modeWorld(ctx);
+    const had = w.device;
     if (typeof args.mode === 'boolean') w.mode = args.mode;
     if (typeof args.device === 'boolean') w.device = args.device;
+    // This device's keys made, registered and cross-signed: libtacky's <OwnKeysReady>.
+    if (w.device && !had) ctx.emit('matrix', 'OwnKeysReady', { acc: ctx.acc });
     return null;
+});
+
+/*
+ * A Megolm message from Pavel in his chat while it is OMEMO's (megolm-0
+ * §5.1): read and shown, the chat kept OMEMO, and `<MegolmOffer>` once,
+ * for the host to offer the switch (`set_encrypted`). His world first, as
+ * `megolmChat` makes it.
+ */
+mockHandler('mock.megolmMessage', (args, ctx) => {
+    const w = matrixWorld(ctx);
+    if (!w.rooms.has(MEGOLM_PEER)) findMockHandler('mock.megolmChat')?.({}, ctx);
+    const row = msg({
+        timestamp: nowUs(),
+        is_outgoing: false,
+        from_jid: MEGOLM_PEER,
+        content: { type: 'text', body: String(args.body ?? 'Sent from my Megolm phone.') },
+        encryption: 'matrix',
+        sender_fp: (w.devices.get(MEGOLM_PEER_MXID) ?? [])[0]?.ed25519 ?? '',
+    });
+    (ctx.history[MEGOLM_PEER] ??= []).push(row);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid: MEGOLM_PEER, message: row as unknown as JsonValue });
+    if (!w.rooms.get(MEGOLM_PEER)?.encrypted && !w.offered) {
+        w.offered = true;
+        ctx.emit('matrix', 'MegolmOffer', { acc: ctx.acc, jid: MEGOLM_PEER, sender: MEGOLM_PEER });
+    }
+    return null;
+});
+
+/*
+ * Carol, whom the user verified, signs in on a new device (`device`,
+ * CAROLTABLET by default), unverified: <NewDevice>. The next send in a
+ * chat she is in gives it no room key (`message.send:before` below).
+ */
+mockHandler('mock.matrixNewDevice', (args, ctx) => {
+    const w = matrixWorld(ctx);
+    const mxid = String(args.mxid ?? '@carol:matrix.org');
+    const id = String(args.device ?? 'CAROLTABLET');
+    const list = w.devices.get(mxid) ?? [];
+    if (!list.some((d) => d.device_id === id)) w.devices.set(mxid, [...list, device(mxid, id, 'Element (iPad)', 'unverified')]);
+    ctx.emit('matrix', 'NewDevice', { acc: ctx.acc, mxid, device: id });
+    for (const jid of chatsOf(w, mxid)) ctx.emit('matrix', 'Members', { acc: ctx.acc, jid });
+    return null;
+});
+
+/*
+ * A send in an encrypted Matrix chat gives the room key to no device of a
+ * verified user that is not verified itself: `<KeyWithheld>`, once per
+ * device and chat (libtacky tells it once per outbound session).
+ */
+mockHandler('message.send:before', (_args, ctx) => {
+    const w = ctx.state.get('matrix') as MatrixWorld | undefined;
+    if (!w) return;
+    const jid = bare(ctx.jid);
+    const room = w.rooms.get(jid);
+    if (!room?.encrypted) return;
+    for (const mxid of room.members) {
+        if (!w.verifiedUsers.has(mxid) && mxid !== MATRIX_OWN) continue;
+        const devices = (w.devices.get(mxid) ?? []).filter((d) => d.trust !== 'verified' && !d.gone && !w.withheld.has(`${jid} ${d.device_id}`)).map((d) => d.device_id);
+        if (!devices.length) continue;
+        for (const d of devices) w.withheld.add(`${jid} ${d}`);
+        ctx.emit('matrix', 'KeyWithheld', { acc: ctx.acc, jid, mxid, devices });
+    }
 });
 
 const discoInfo = findMockHandler('disco.info');

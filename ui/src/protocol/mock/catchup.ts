@@ -275,3 +275,15 @@ mockHandler('mock.catchupBurst', (args: Args, ctx: MockContext) => {
     emit('message', 'CatchupStarted', { acc, jid: '' });
     setTimeout(page, 0);
 });
+
+/*
+ * Not a tacky call: a failure the backend reports with nothing to answer
+ * (`error <Background>`, client.tcl's background error), in `message`'s
+ * words, for the notice over the top of the page.
+ *
+ *     anotherim.backend.notify('mock', 'backendNotice', { message: 'stream management: resumption failed' })
+ */
+mockHandler('mock.backendNotice', (args: Args, ctx: MockContext) => {
+    ctx.emit('error', 'Background', { message: String(args.message ?? 'stream management: resumption failed'), errorinfo: '' });
+    return null;
+});

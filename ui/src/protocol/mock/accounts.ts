@@ -233,3 +233,30 @@ const LEGACY_FORM: DataForm = {
 /** A small striped PNG standing in for a CAPTCHA (the word is "quack"). */
 export const CAPTCHA_PNG =
     'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAeklEQVR42u2ZyQ0AIAjAHMcRndg1dAUTbmwT/+0PYQwAAMjCXvO8vpLS6WI05EMiNMXdQyzlzSM85M0iPOVNIkoHRMirRUTKq0QQEBmQQV4UQQABBBBAAAEEME4wjRYPKP8j41P/62qFzVzb3WiL7XSb+0CLCw0AgIgL4GPkqbYdKvsAAAAASUVORK5CYII=';
+
+/*
+ * Not a tacky call: the server refuses the account's sign-in (connection.tcl
+ * `conn <AuthError>`), the session down after it. `message` the server's
+ * words; `code` one of libtacky's (CERT_PINNED_ONLY, DOWNGRADE_REFUSED,
+ * SASL2_REQUIRED, ...) or none for a plain refusal; `relink` 1 for a
+ * device link's token refused with no password to fall back on, which
+ * only linking the device again can mend; `replaced` 1 for a session
+ * another one took over.
+ *
+ *     anotherim.backend.notify('mock', 'authError', {})
+ *     anotherim.backend.notify('mock', 'authError', { relink: 1, message: 'invalid-token' })
+ */
+mockHandler('mock.authError', (args, ctx) => {
+    const on = (v: unknown) => v === true || v === 1 || v === '1';
+    const acc = ctx.acc;
+    ctx.state.set(`conn:${acc}`, 'disconnected');
+    ctx.emit('conn', 'AuthError', {
+        acc,
+        message: String(args.message ?? 'not-authorized'),
+        relink: on(args.relink),
+        replaced: on(args.replaced),
+        code: String(args.code ?? ''),
+    });
+    ctx.emit('conn', 'State', { acc, state: 'disconnected' });
+    return null;
+});

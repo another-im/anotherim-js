@@ -125,6 +125,28 @@ mockHandler('chatlist.reopen', (args, ctx) => {
     return '';
 });
 
+/*
+ * The user's own unread mark (chatlist.tcl `mark_unread`): the row comes
+ * again with `marked_unread`, `unread` keeping the real count. A mark needs
+ * a row, as a pin does; taking away one that is not there changes nothing.
+ * Reading the chat here takes it away too (mock-transport's mark_own_read).
+ */
+mockHandler('chatlist.mark_unread', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    if (args.on === undefined || args.on === null || args.on === '') throw new Error('chatlist mark_unread needs -on, a boolean');
+    const on = wireBool(args.on);
+    const chat = ctx.chats.find((c) => c.jid === jid);
+    if (!chat) {
+        if (on) throw new Error(`no such chat: ${jid}`);
+        return '';
+    }
+    if (!!chat.marked_unread === on) return '';
+    if (on) chat.marked_unread = true;
+    else delete chat.marked_unread;
+    publish(ctx, chat);
+    return '';
+});
+
 mockHandler('roster.add', (args, ctx) => {
     const jid = String(args.jid ?? '');
     let chat = ctx.chats.find((c) => c.jid === jid);
@@ -181,6 +203,10 @@ mockHandler('roster.item', (args, ctx) => {
     if ('name' in args) {
         chat.name = String(args.name ?? '');
         if (chat.name) chat.name_source = 'roster';
+        // Their name over their messages follows (author.tcl resolves the roster name first).
+        if (chat.name && (ctx.history[jid] ?? []).some((m) => m.from_jid === jid)) {
+            ctx.emit('author', 'Changed', { acc: ctx.acc, chat: jid, from: jid, name: chat.name });
+        }
     }
     // The row carries the roster item's groups, as chatlist.tcl's does.
     if (Array.isArray(args.groups) && item) chat.groups = [...item.groups];
@@ -407,6 +433,33 @@ mockHandler('roster.approve', (args, ctx) =>
         chat.subscription = back || sub === 'to' || sub === 'both' ? 'both' : 'from';
     }),
 );
+
+/*
+ * Our request to see theirs (RFC 6121 3.1): the server's roster push says
+ * it is asked (a contact with no item gets one), and here, as with `add`,
+ * the other side grants it two seconds later.
+ */
+mockHandler('roster.subscribe', (args, ctx) => {
+    const jid = String(args.jid ?? '').split('/')[0]!;
+    if (!jid) return;
+    let chat = ctx.chats.find((c) => c.jid === jid && !c.groupchat);
+    if (!chat) {
+        chat = blank(jid, { source: 'roster', subscription: 'none' });
+        ctx.chats.push(chat);
+    }
+    const sub = chat.subscription ?? 'none';
+    if (sub === 'to' || sub === 'both') return;
+    chat.source = 'roster';
+    chat.ask = 'subscribe';
+    publish(ctx, chat);
+    const asked = chat;
+    ctx.later(() => {
+        if (asked.ask !== 'subscribe') return;
+        asked.subscription = asked.subscription === 'from' ? 'both' : 'to';
+        asked.ask = '';
+        publish(ctx, asked);
+    }, 2000);
+});
 
 mockHandler('roster.deny', (args, ctx) =>
     subscriptionEdit(ctx, String(args.jid ?? ''), (chat, sub) => {
