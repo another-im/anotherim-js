@@ -17,7 +17,7 @@ import {
     withBridgeVersion,
 } from '../src/protocol/webapp.js';
 import { instanceId } from '../src/protocol/webxdc.js';
-import { DECLINED_EVENTS, TelegramBridge, readPopup, tgLink, type BridgeHost } from '../src/apphost/telegram-bridge.js';
+import { DECLINED_EVENTS, TelegramBridge, VIEWPORT_SETTLE_MS, readPopup, tgLink, type BridgeHost } from '../src/apphost/telegram-bridge.js';
 import { readToChrome, readToMain } from '../src/apphost/protocol.js';
 import { directLink, directSession, type AppHostLink, type AppHostSpec } from '../src/state/apphost-link.js';
 import { consentedBots, grantConsent, hasConsent } from '../src/state/webapp-consent.js';
@@ -122,13 +122,14 @@ describe('the pure parts', () => {
 
 // -- the bridge -----------------------------------------------------------------
 
-function bridge(opts: { data?: boolean; now?: () => number } = {}) {
+function bridge(opts: { data?: boolean; now?: () => number; size?: { width: number; height: number } } = {}) {
     const frame: Array<{ eventType: string; eventData?: Record<string, unknown> }> = [];
+    const size = opts.size ?? { width: 400.4, height: 600.6 };
     const host = {
         toFrame: vi.fn((t: string) => frame.push(JSON.parse(t))),
         buttons: vi.fn(),
         popup: vi.fn(),
-        viewport: () => ({ width: 400.4, height: 600.6 }),
+        viewport: () => ({ ...size }),
         link: vi.fn(),
         data: vi.fn(),
         close: vi.fn(),
@@ -138,7 +139,7 @@ function bridge(opts: { data?: boolean; now?: () => number } = {}) {
     const b = new TelegramBridge(host, { data: opts.data ?? false, theme: DEFAULT_THEME, ...(opts.now ? { now: opts.now } : {}) });
     const ev = (eventType: string, eventData?: unknown) => b.receive(JSON.stringify(eventData === undefined ? { eventType } : { eventType, eventData }));
     const last = () => frame.at(-1);
-    return { b, host, frame, ev, last };
+    return { b, host, frame, ev, last, size };
 }
 
 describe('the Telegram bridge', () => {
@@ -158,6 +159,89 @@ describe('the Telegram bridge', () => {
         expect(last()!.eventType).toBe('viewport_changed');
         ev('web_app_request_content_safe_area');
         expect(last()!.eventType).toBe('content_safe_area_changed');
+    });
+
+    describe('the viewport (#245)', () => {
+        afterEach(() => vi.useRealTimers());
+        const viewports = (frame: Array<{ eventType: string; eventData?: Record<string, unknown> }>) =>
+            frame.filter((f) => f.eventType === 'viewport_changed').map((f) => f.eventData);
+
+        it('tells no height before the frame is laid out, then the real one, moving and then stable', () => {
+            vi.useFakeTimers();
+            const { b, frame, ev, size } = bridge({ size: { width: 0, height: 0 } });
+            ev('iframe_ready', { reload_supported: true });
+            ev('web_app_request_viewport');
+            // telegram-web-app.js ignores a height of 0: none is sent, and the page keeps waiting.
+            expect(viewports(frame)).toEqual([]);
+            Object.assign(size, { width: 411, height: 846.4 });
+            b.resized();
+            expect(viewports(frame)).toEqual([{ height: 846, width: 411, is_expanded: true, is_state_stable: false }]);
+            vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+            expect(viewports(frame)).toEqual([
+                { height: 846, width: 411, is_expanded: true, is_state_stable: false },
+                { height: 846, width: 411, is_expanded: true, is_state_stable: true },
+            ]);
+            b.dispose();
+        });
+
+        it('answers expand and every request with the full sheet, even when nothing changed', () => {
+            const { frame, ev } = bridge({ size: { width: 411, height: 846 } });
+            ev('web_app_expand');
+            ev('web_app_expand');
+            ev('web_app_request_viewport');
+            expect(viewports(frame)).toEqual(Array(3).fill({ height: 846, width: 411, is_expanded: true, is_state_stable: true }));
+        });
+
+        it('tells the keyboard and a rotation as they move, the settled size as stable, and an unchanged size never again', () => {
+            vi.useFakeTimers();
+            const { b, frame, ev, size } = bridge({ size: { width: 411, height: 846 } });
+            ev('iframe_ready', { reload_supported: true });
+            frame.length = 0;
+            // A resize that changes nothing (a re-layout of the chrome): not told.
+            b.resized();
+            vi.advanceTimersByTime(VIEWPORT_SETTLE_MS * 2);
+            expect(viewports(frame)).toEqual([]);
+            // The keyboard slides in over three frames of its animation.
+            for (const h of [800, 650, 520]) {
+                size.height = h;
+                b.resized();
+                vi.advanceTimersByTime(16);
+            }
+            expect(viewports(frame).map((v) => [v!.height, v!.is_state_stable])).toEqual([
+                [800, false],
+                [650, false],
+                [520, false],
+            ]);
+            vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+            expect(viewports(frame).at(-1)).toEqual({ height: 520, width: 411, is_expanded: true, is_state_stable: true });
+            // It goes away; then a rotation.
+            frame.length = 0;
+            size.height = 846;
+            b.resized();
+            vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+            Object.assign(size, { width: 846, height: 411 });
+            b.resized();
+            vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+            expect(viewports(frame).map((v) => [v!.width, v!.height, v!.is_state_stable])).toEqual([
+                [411, 846, false],
+                [411, 846, true],
+                [846, 411, false],
+                [846, 411, true],
+            ]);
+        });
+
+        it('a request answered while the size moves cancels the pending settle', () => {
+            vi.useFakeTimers();
+            const { b, frame, ev, size } = bridge({ size: { width: 411, height: 846 } });
+            size.height = 700;
+            b.resized();
+            ev('web_app_expand');
+            vi.advanceTimersByTime(VIEWPORT_SETTLE_MS * 2);
+            expect(viewports(frame).map((v) => [v!.height, v!.is_state_stable])).toEqual([
+                [700, false],
+                [700, true],
+            ]);
+        });
     });
 
     it('tells the theme again when ours changes', () => {
@@ -412,6 +496,69 @@ describe('the chrome with a web app', () => {
         expect(posted.some((p) => JSON.parse(p).t === 'close')).toBe(false);
         c.shadowRoot!.querySelector<HTMLButtonElement>('button.close-anyway')!.click();
         expect(posted.some((p) => JSON.parse(p).t === 'close')).toBe(true);
+    });
+
+    it('tells the frame’s visible size: its box, less what the keyboard covers, on a resize of the window or of the visual viewport (#245)', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        // The visual viewport, there before the chrome listens to it.
+        const heard = new Set<() => void>();
+        const vv = {
+            scale: 1,
+            offsetTop: 0,
+            height: 890,
+            width: 411,
+            addEventListener: (_t: string, fn: () => void) => heard.add(fn),
+            removeEventListener: (_t: string, fn: () => void) => heard.delete(fn),
+        };
+        const vvResize = () => heard.forEach((fn) => fn());
+        const had = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+        Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+        try {
+            const { iframe } = await chrome('https://shop.example/app');
+            expect(heard.size).toBe(1);
+            const f = iframe()!;
+            const win = f.contentWindow!;
+            const sent: Array<Record<string, unknown>> = [];
+            vi.spyOn(win, 'postMessage').mockImplementation((m: unknown) => {
+                const o = JSON.parse(String(m)) as { eventType: string; eventData: Record<string, unknown> };
+                if (o.eventType === 'viewport_changed') sent.push(o.eventData);
+            });
+            // The frame under our 44 px header, to the bottom of an 890 px window.
+            const box = { top: 44, bottom: 890, height: 846, width: 411 };
+            vi.spyOn(f, 'getBoundingClientRect').mockImplementation(() => ({ ...box, left: 0, right: box.width, x: 0, y: box.top, toJSON: () => ({}) }) as DOMRect);
+            Object.defineProperty(f, 'clientHeight', { configurable: true, get: () => box.height });
+            Object.defineProperty(f, 'clientWidth', { configurable: true, get: () => box.width });
+            {
+                const from = (eventType: string) => window.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ eventType }), source: win, origin: 'https://shop.example' }));
+                from('iframe_ready');
+                expect(sent.at(-1)).toEqual({ height: 846, width: 411, is_expanded: true, is_state_stable: true });
+                // The keyboard (300 px) over an edge-to-edge window: the window keeps its size, the visual viewport shrinks.
+                vv.height = 590;
+                vvResize();
+                expect(sent.at(-1)).toEqual({ height: 546, width: 411, is_expanded: true, is_state_stable: false });
+                vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+                expect(sent.at(-1)).toEqual({ height: 546, width: 411, is_expanded: true, is_state_stable: true });
+                // Gone again, then the window itself resizes (a rotation).
+                vv.height = 890;
+                window.dispatchEvent(new Event('resize'));
+                vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+                expect(sent.at(-1)).toEqual({ height: 846, width: 411, is_expanded: true, is_state_stable: true });
+                Object.assign(box, { bottom: 411, height: 367, width: 890 });
+                vv.height = 411;
+                window.dispatchEvent(new Event('resize'));
+                vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+                expect(sent.at(-1)).toEqual({ height: 367, width: 890, is_expanded: true, is_state_stable: true });
+                // A pinch zoom says nothing of the keyboard.
+                Object.assign(vv, { scale: 2, height: 200 });
+                vvResize();
+                vi.advanceTimersByTime(VIEWPORT_SETTLE_MS);
+                expect(sent.at(-1)).toEqual({ height: 367, width: 890, is_expanded: true, is_state_stable: true });
+            }
+        } finally {
+            if (had) Object.defineProperty(window, 'visualViewport', had);
+            else delete (window as { visualViewport?: unknown }).visualViewport;
+            vi.useRealTimers();
+        }
     });
 
     it('a browser tab: our relay page framed, the app’s address handed to it alone', async () => {

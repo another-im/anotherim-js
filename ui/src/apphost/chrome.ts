@@ -263,6 +263,7 @@ export class AimApphostChrome extends LitElement {
     @state() private askClose = false;
     #bridge: TelegramBridge | null = null;
     #resize: ResizeObserver | null = null;
+    #observed: HTMLIFrameElement | null = null;
 
     @state() private name = '';
     @state() private icon = '';
@@ -342,9 +343,14 @@ export class AimApphostChrome extends LitElement {
         }
     };
 
+    /** A web app's visible size may have moved: the window resized or rotated, the keyboard came or went. */
+    #onResize = () => this.#bridge?.resized();
+
     override connectedCallback(): void {
         super.connectedCallback();
         window.addEventListener('message', this.#onMessage);
+        window.addEventListener('resize', this.#onResize);
+        window.visualViewport?.addEventListener('resize', this.#onResize);
         this.addEventListener('keydown', this.#onKey);
         this.#post({ t: 'ready' });
     }
@@ -352,19 +358,43 @@ export class AimApphostChrome extends LitElement {
     override disconnectedCallback(): void {
         super.disconnectedCallback();
         window.removeEventListener('message', this.#onMessage);
+        window.removeEventListener('resize', this.#onResize);
+        window.visualViewport?.removeEventListener('resize', this.#onResize);
         this.removeEventListener('keydown', this.#onKey);
         this.#resize?.disconnect();
         this.#resize = null;
+        this.#observed = null;
+        this.#bridge?.dispose();
     }
 
     override updated(): void {
         const f = this.iframe;
-        if (this.kind !== 'web' || !f || typeof ResizeObserver === 'undefined') return;
-        if (!this.#resize) {
-            this.#resize = new ResizeObserver(() => this.#bridge?.sendViewport());
-        }
+        if (this.kind !== 'web' || !f || f === this.#observed || typeof ResizeObserver === 'undefined') return;
+        // The frame's own size: our button bar, the window, the keyboard where it resizes the window.
+        this.#resize ??= new ResizeObserver(() => this.#bridge?.resized());
         this.#resize.disconnect();
         this.#resize.observe(f);
+        this.#observed = f;
+    }
+
+    /**
+     * The frame's visible size in CSS px: its box, less any of it the
+     * keyboard covers where the keyboard does not resize the window (the
+     * visual viewport shrinks instead: Android's edge-to-edge windows).
+     */
+    #frameViewport(): { width: number; height: number } {
+        const f = this.iframe;
+        if (!f) return { width: 0, height: 0 };
+        const r = f.getBoundingClientRect();
+        let top = r.top;
+        let bottom = r.bottom;
+        const vv = window.visualViewport;
+        // Pinch zoom moves the visual viewport too; only the unzoomed one says where the keyboard is.
+        if (vv && Math.abs(vv.scale - 1) < 0.01) {
+            top = Math.max(top, vv.offsetTop);
+            bottom = Math.min(bottom, vv.offsetTop + vv.height);
+        }
+        return { width: f.clientWidth || r.width, height: Math.max(0, Math.min(bottom - top, f.clientHeight || r.height)) };
     }
 
     /** The web app's frame origin, '' when it has none. */
@@ -401,8 +431,7 @@ export class AimApphostChrome extends LitElement {
                 },
                 buttons: (b) => (this.webButtons = b),
                 popup: (p) => (this.popup = p),
-                // The frame's layout size in CSS px.
-                viewport: () => ({ width: this.iframe?.clientWidth ?? 0, height: this.iframe?.clientHeight ?? 0 }),
+                viewport: () => this.#frameViewport(),
                 link: (url) => this.#post({ t: 'link', url }),
                 data: (data) => this.#post({ t: 'web-data', data }),
                 close: () => this.#post({ t: 'close' }),

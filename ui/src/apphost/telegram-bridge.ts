@@ -56,7 +56,7 @@ export interface BridgeHost {
     buttons(b: WebButtons): void;
     /** Show our popup; answer with `popupClosed`. */
     popup(p: WebPopup): void;
-    /** The page's size in CSS px. */
+    /** The page's visible size in CSS px (its frame, less what the keyboard covers); 0 before it is laid out. */
     viewport(): { width: number; height: number };
     /** An address out (http/https), for the main page to ask about. */
     link(url: string): void;
@@ -84,6 +84,14 @@ const POPUP_WINDOW_MS = 3000;
 const POPUP_MAX = 3;
 /** Links out: one a second. */
 const LINK_EVERY_MS = 1000;
+/** A size that has held this long is told stable (a keyboard's or a rotation's animation is over). */
+export const VIEWPORT_SETTLE_MS = 150;
+
+interface Viewport {
+    height: number;
+    width: number;
+    stable: boolean;
+}
 
 const hidden = (): WebButton => ({ visible: false, active: true, progress: false, text: '', color: '', textColor: '' });
 
@@ -213,6 +221,9 @@ export class TelegramBridge {
     #confirm = false;
     /** After the data went: nothing more is taken from the page. */
     #done = false;
+    /** The viewport last told, and the wait for a moving one to settle. */
+    #told: Viewport | null = null;
+    #settle: ReturnType<typeof setTimeout> | null = null;
 
     constructor(host: BridgeHost, opts: BridgeOptions) {
         this.#host = host;
@@ -360,11 +371,68 @@ export class TelegramBridge {
         this.#send('content_safe_area_changed', zero);
     }
 
-    /** The page's size, told again (a resize, an expand). */
-    sendViewport(): void {
+    /** The visible size in whole CSS px; null while the frame has no height (not laid out yet). */
+    #measure(): { height: number; width: number } | null {
         const { width, height } = this.#host.viewport();
         const px = (n: number) => (Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
-        this.#send('viewport_changed', { height: px(height), width: px(width), is_expanded: true, is_state_stable: true });
+        const h = px(height);
+        return h > 0 ? { height: h, width: px(width) } : null;
+    }
+
+    /**
+     * Telegram's `viewport_changed`. The sheet is always the whole frame, so
+     * `is_expanded` is always true; telegram-web-app.js takes `height` for
+     * `viewportHeight` and `--tg-viewport-height`, and a stable one for
+     * `viewportStableHeight` and `--tg-viewport-stable-height` too. It
+     * ignores a height of 0, so none is ever sent.
+     */
+    #tell(v: Viewport): void {
+        this.#told = v;
+        this.#send('viewport_changed', { height: v.height, width: v.width, is_expanded: true, is_state_stable: v.stable });
+    }
+
+    /**
+     * The page's size, told as it is now and stable: the answer to the
+     * frame's first word, `web_app_request_viewport` and `web_app_expand`,
+     * sent even when it is what was told last. Before the frame is laid out
+     * there is nothing to tell; `resized` tells it once there is.
+     */
+    sendViewport(): void {
+        this.#cancelSettle();
+        const m = this.#measure();
+        if (m) this.#tell({ ...m, stable: true });
+    }
+
+    /**
+     * The frame's visible size may have changed (the frame resized, the
+     * window rotated, the keyboard came or went, our button bar showed): a
+     * new size is told at once as moving, and again as stable once it has
+     * held VIEWPORT_SETTLE_MS. An unchanged one is not told again.
+     */
+    resized(): void {
+        const m = this.#measure();
+        if (!m) return;
+        const t = this.#told;
+        if (!t || t.height !== m.height || t.width !== m.width) this.#tell({ ...m, stable: false });
+        this.#cancelSettle();
+        this.#settle = setTimeout(() => {
+            this.#settle = null;
+            const now = this.#measure();
+            if (!now) return;
+            const last = this.#told;
+            if (last && last.stable && last.height === now.height && last.width === now.width) return;
+            this.#tell({ ...now, stable: true });
+        }, VIEWPORT_SETTLE_MS);
+    }
+
+    #cancelSettle(): void {
+        if (this.#settle !== null) clearTimeout(this.#settle);
+        this.#settle = null;
+    }
+
+    /** The chrome is going: no settle left to fire. */
+    dispose(): void {
+        this.#cancelSettle();
     }
 
     /** Our colours changed. */

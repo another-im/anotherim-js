@@ -626,6 +626,17 @@ fn apphost_web(cx: &Ctx, main: &WebviewWindow, messages: &Receiver<Value>, close
     assert_eq!(got["theme"], "#123456");
     assert_eq!(got["keys"], 15);
     assert!(got["viewport"]["height"].as_f64().unwrap_or(0.0) > 0.0, "{got}");
+    // #245: the page lays out from --tg-viewport-height and fills its frame,
+    // the frame fills the window under our header and bar (never a frame's
+    // 150 px default), and the stable size is the frame's own.
+    let px = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let inner = px(&got["inner"]);
+    assert!(inner > 300.0, "the frame is {inner} px tall: {got}");
+    assert_eq!(got["viewport"]["is_expanded"], true, "{got}");
+    assert_eq!(got["stable"]["is_state_stable"], true, "{got}");
+    assert!((px(&got["stable"]["height"]) - inner).abs() <= 1.0, "stable height vs the frame: {got}");
+    assert!((px(&got["laid"]) - px(&got["viewport"]["height"])).abs() <= 1.0, "--tg-viewport-height: {got}");
+    assert!((px(&got["laid_stable"]) - inner).abs() <= 1.0, "--tg-viewport-stable-height: {got}");
     assert_eq!(got["safe"], true);
     assert_eq!(got["version"], "8.0");
     // The chrome's frame: the design's sandbox, no referrer, no permissions.
