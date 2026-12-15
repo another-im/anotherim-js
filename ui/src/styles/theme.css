@@ -100,9 +100,9 @@
  *
  * The last two are the chat wallpaper's (`views/chat-view.ts`): the pattern
  * is one drawing tiled in `--wallpaper-ink` at a low opacity over
- * `--wallpaper-fill` (the owner's redrawn tile of 2026-12-14, design
- * dialogs-1214 v3): Night white ink at 4.5% on #1f1f1f, Day the accent's
- * ink at 6% on #e8eefb; `--wallpaper-share` is the ink's share.
+ * `--wallpaper-fill`: 0.9's doodle tile, back as the default since
+ * 2026-12-15 (the owner's ask): Night white ink at 8% on #242424, Day the
+ * accent's ink at 8% on #e8eefb; `--wallpaper-share` is the ink's share.
  */
 
 :where(:root),
@@ -177,7 +177,7 @@
     --text-selection: #8ab4f8;
     --text-selection-text: #121212;
     --menu-hover: #2a2a2a;
-    --wallpaper-fill: #1f1f1f;
+    --wallpaper-fill: #242424;
     --wallpaper-ink: #ffffff;
     --bubble-danger: #5a1f22;
     --bubble-danger-text: #ffe1e1;
@@ -300,7 +300,7 @@ html[data-theme="day"] {
    dot keeps the mix: 3:1 is a graphic's due). The owner, 2026-12-12:
    "typing and online a bit more contrast". */
 html[data-theme="night"] {
-    --wallpaper-share: 0.045;
+    --wallpaper-share: 0.08;
     --typing-share: 72%;
     --typing-toward: #ffffff;
     --recent-words-share: 100%;
@@ -308,7 +308,7 @@ html[data-theme="night"] {
 
 html[data-theme="day"] {
     --scrim: rgb(20 24 32 / calc(0.36 - var(--fx) * 0.12));
-    --wallpaper-share: 0.06;
+    --wallpaper-share: 0.08;
     --typing-share: 90%;
     --typing-toward: var(--text-primary);
     --recent-words-share: 75%;
