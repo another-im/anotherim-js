@@ -52,13 +52,14 @@ export const bubbleStyles = css`
         padding: 7px 10px 5px;
         border-radius: var(--radius-bubble);
         background-color: var(--bubble-in);
-        /* Depth (kit.css .b.in, scaled by --fx): a highlight on top, a soft drop under it,
-           at about half the kit's strength (the owner, 2026-12-15: "too volumetric"). */
+        /* Depth (kit.css .b.in, scaled by --fx): a highlight on top, a soft drop under it.
+           The highlight and the gradient at about half the kit's strength, the shadows at
+           two thirds of it (the owner, 2026-12-15: "too volumetric", then "shadows 1.5x less"). */
         background-image: linear-gradient(180deg, rgb(255 255 255 / calc(var(--fx) * 1%)), transparent 60%);
         box-shadow:
             inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 4%)),
-            0 calc(var(--fx) * 1px) calc(var(--fx) * 2px) rgb(0 0 0 / calc(var(--fx) * 13%)),
-            0 calc(var(--fx) * 2px) calc(var(--fx) * 7px) rgb(0 0 0 / calc(var(--fx) * 6%));
+            0 calc(var(--fx) * 1px) calc(var(--fx) * 2px) rgb(0 0 0 / calc(var(--fx) * 17%)),
+            0 calc(var(--fx) * 2px) calc(var(--fx) * 7px) rgb(0 0 0 / calc(var(--fx) * 8%));
         overflow-wrap: anywhere;
     }
 
@@ -71,8 +72,8 @@ export const bubbleStyles = css`
         background-image: linear-gradient(180deg, rgb(255 255 255 / calc(var(--fx) * 3%)), transparent 50%, rgb(0 0 40 / calc(var(--fx) * 2.5%)));
         box-shadow:
             inset 0 1px 0 rgb(255 255 255 / calc(var(--fx) * 7%)),
-            0 calc(var(--fx) * 1px) calc(var(--fx) * 2px) rgb(0 0 0 / calc(var(--fx) * 13%)),
-            0 calc(var(--fx) * 2px) calc(var(--fx) * 8px) color-mix(in srgb, var(--bubble-out) calc(var(--fx) * 8%), transparent);
+            0 calc(var(--fx) * 1px) calc(var(--fx) * 2px) rgb(0 0 0 / calc(var(--fx) * 17%)),
+            0 calc(var(--fx) * 3px) calc(var(--fx) * 8px) color-mix(in srgb, var(--bubble-out) calc(var(--fx) * 11%), transparent);
         color: var(--bubble-out-text);
         --text-primary: var(--bubble-out-text);
         --text-dim: var(--bubble-out-dim);
