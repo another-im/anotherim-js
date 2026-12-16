@@ -1022,18 +1022,18 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            /* Who read it: the eye, in the meta line's group -- on ours its
-               start, before the ticks; on someone else's its end, after the
-               shield. An outline of the shield's family (shield.ts
-               \`readEye\`), in the meta line's colour and strength, as the
-               shield beside it (the owner, 2026-12-16: one icon family).
+            /* Who read it: the eye and its count, in the meta line's group --
+               on ours its start, before the shield; on someone else's its
+               end, after the shield. An outline of the shield's family
+               (shield.ts \`readEye\`; the owner, 2026-12-16), in the meta
+               line's colour at half its strength, the count with it.
                In the line's flow: the row's height never changes for it, and
                the bubble widens only where the meta line is already its
                widest part. */
             .meta .read-eye {
                 display: inline-flex;
                 align-items: center;
-                opacity: var(--read-eye-opacity, 1);
+                opacity: var(--read-eye-opacity, 0.5);
             }
 
             /* How many read it, right after the eye: the meta line's own small figures, the eye's
