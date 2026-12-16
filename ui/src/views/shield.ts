@@ -303,15 +303,6 @@ export function readEye(size = META_EYE): SVGTemplateResult {
 
 /** The trust colours, for any view that draws a shield; an unchecked one has none of its own. */
 export const shieldStyles = css`
-    /* The edge's shade, mixed here where the mark's own colour is known
-       (a currentColor in a property set on the page's root would be the
-       root's): Day's darker (theme.css --shield-edge-share); with no share
-       (Night) the property is invalid and the edge is the colour itself. */
-    svg.shield,
-    svg.eye {
-        --shield-edge: color-mix(in srgb, currentColor var(--shield-edge-share), #000);
-    }
-
     .shield--verified {
         color: var(--accent);
     }
