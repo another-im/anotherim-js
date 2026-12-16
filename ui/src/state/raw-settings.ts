@@ -18,6 +18,7 @@ import {
 } from './preferences.js';
 import { NOTICE_SOUNDS } from './notifications.js';
 import { RETRACT_HINT, retractHint } from './retract-hint.js';
+import { PRIVACY_KEYS, privacyChoices, type PrivacyChoices, type PrivacyKey } from './privacy-choices.js';
 import { SCALE_MAX, SCALE_MIN, chooseScale, currentScale, defaultScale, scaleNamed } from './scale.js';
 import { chooseTheme, followSystem, followsSystem, pickedTheme } from './theme.js';
 import { setSystemFont, systemFontOn } from './system-font.js';
@@ -220,13 +221,31 @@ function storedEntry(s: RawSpec, scope: 'installation' | 'account', stored: stri
     return { ...s, scope, ...at, id, value: stored, modified: stored !== s.def };
 }
 
+const PRIVACY_SET = new Set<string>(PRIVACY_KEYS);
+
+/**
+ * An account's privacy choice (libtacky issue #88): the value in force is
+ * `setting privacy_status`'s, never the account's raw "" read as the schema
+ * default (an unset key may be the installation's value); "" while unread.
+ * Modified when the account holds a value of its own.
+ */
+function privacyEntry(s: RawSpec, acc: string, privacy: PrivacyChoices): RawEntry {
+    const st = privacy.status(acc);
+    const key = s.key as PrivacyKey;
+    const value = st ? (st.values[key] ? '1' : '0') : '';
+    return { ...s, scope: 'account', acc, id: `${s.key} ${acc}`, value, modified: st?.sources[key] === 'account' };
+}
+
 /** Every row, as it stands now: this device's, the installation's, each account's. `table` is for a test. */
 export function rawEntries(store: Store, table: readonly SettingMeta[] = SETTINGS): RawEntry[] {
     const { settings } = store;
     const inst = installationSpecs(table).map((s) => storedEntry(s, 'installation', settings.get(s.key, s.def)));
     const accSpecs = librarySpecs('account', table);
     const held = accountSettings(store);
-    const acc = store.state.accounts.flatMap((a) => accSpecs.map((s) => storedEntry(s, 'account', held.get(a, s.key, s.def), a)));
+    const privacy = privacyChoices(store);
+    const acc = store.state.accounts.flatMap((a) =>
+        accSpecs.map((s) => (PRIVACY_SET.has(s.key) ? privacyEntry(s, a, privacy) : storedEntry(s, 'account', held.get(a, s.key, s.def), a))),
+    );
     return [...deviceEntries(), ...inst, ...acc];
 }
 
