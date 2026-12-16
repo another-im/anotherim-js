@@ -1486,24 +1486,52 @@ SCREENS = [
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
     # The list's type in one clear order (the owner, 2026-12-14, on rc4):
-    # the account name the largest, the tabs about a chat's name, then the
-    # preview, then the time; a phone 21/14 over 15, 15, 14, 12 by a 46px
-    # picture, a desk 18/12.5 over 14, 14, 13, 11.5 by the 40px one.
+    # the account name the largest, the tabs a chat's name's size in the
+    # regular weight (2026-12-16), then the preview, then the time; the
+    # account's header the chat header's one set (theme.css --head-*: a 44px
+    # picture, 16/13), over a phone's 15, 15, 14, 12 by a 46px picture and a
+    # desk's 14, 14, 13, 11.5 by the 40px one.
     *[(f'chat list type scale{suffix}', width, 760, [
         ('the account name over the tabs, the tabs about a name, then the preview, then the time; the sizes and the picture as set',
          f"(() => {{ const L = {LIST}; const G = L.querySelector('aim-group-bar').shadowRoot; const px = (e) => parseFloat(getComputedStyle(e).fontSize); "
          "const r = L.querySelector('ul.chats > li:not(.compact) button.row'); "
          "const h = px(L.querySelector('.heading strong')), st = px(L.querySelector('.heading .presence')), tab = px(G.querySelector('.tab')), n = px(r.querySelector('.name')), p = px(r.querySelector('.preview')), t = px(r.querySelector('.when')); "
          "const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
-         f"return [h, st, tab, n, p, t, Math.round(a)].join() === '{sizes}' && h >= tab + 3 && Math.abs(tab - n) <= 1 && n > p && p > t; }})()"),
+         f"return [h, st, tab, n, p, t, Math.round(a)].join() === '{sizes}' && h > tab && tab === n && n > p && p > t; }})()"),
+        ("the tabs regular, a chat's name bold",
+         f"(() => {{ const G = {LIST}.querySelector('aim-group-bar').shadowRoot; const tabs = [...G.querySelectorAll('.tab')]; const n = {LIST}.querySelector('ul.chats > li:not(.compact) button.row .name'); "
+         "return tabs.length >= 2 && tabs.every((x) => getComputedStyle(x).fontWeight === '400') && Number(getComputedStyle(n).fontWeight) >= 600; })()"),
         # A letter face (the owner, 2026-12-14): a person's two words as "A.K.", a room's as "B C", inside the circle, 600, with the mockup's depth.
         ("every two-word letter face's letters are inside four fifths of the circle; a letter face is 600 with an inset depth",
          f"(() => {{ const s = [...{LIST}.querySelectorAll('li aim-avatar')].map((x) => x.shadowRoot.querySelector('.shape--letters')).filter(Boolean); const two = s.filter((x) => x.classList.contains('shape--two')); "
          "return s.length >= 1 && s.every((x) => getComputedStyle(x).fontWeight === '600' && getComputedStyle(x).boxShadow.includes('inset')) && two.every((x) => /^(\\S\\.\\S\\.|\\S \\S)$/.test(x.querySelector('.ini--full').textContent) && x.querySelector('.ini--full').getBoundingClientRect().width <= x.getBoundingClientRect().width * 0.8); })()"),
-        ("the header's picture a step over a row's on a phone, a row's on a desk; a row is its picture and 6px over and under it",
+        ("the header's picture the chat header's 44px, 4px under the bar's top as there; a row is its picture and 6px over and under it",
          f"(() => {{ const L = {LIST}; const me = L.querySelector('.me .pic').getBoundingClientRect().width; const r = L.querySelector('ul.chats > li:not(.compact) button.row'); const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
-         f"return Math.round(me) === {{'': 40, ' phone': 52}}['{suffix}'] && Math.abs(r.getBoundingClientRect().height - (a + 12)) <= 0.5; }})()"),
-    ]) for suffix, width, sizes in (('', 1100, '18,12.5,14,14,13,11.5,40'), (' phone', 412, '21,14,15,15,14,12,46'))],
+         "const lift = L.querySelector('.me .pic').getBoundingClientRect().top - L.querySelector('header').getBoundingClientRect().top; "
+         "return Math.round(me) === 44 && Math.abs(lift - 4) <= 0.5 && Math.abs(r.getBoundingClientRect().height - (a + 12)) <= 0.5; })()"),
+    ]) for suffix, width, sizes in (('', 1100, '16,13,14,14,13,11.5,40'), (' phone', 412, '16,13,15,15,14,12,46'))],
+    # The two headers that name someone, one set (theme.css --head-*; the
+    # owner, 2026-12-16): the chat list's, our account's picture, name and
+    # status, and the open chat's, the contact's -- the same picture (44px),
+    # the same name (16px, 600, the condensed face, the system's own under
+    # Use system fonts) and the same status line (13px), each bar
+    # --header-height, on a desk side by side and on a phone one after the
+    # other; with Use system fonts on (the default) and off (Fira Sans
+    # Condensed).
+    *[(f'headers one set{suffix}{font}', width, 760, [
+        *(["delete document.documentElement.dataset.font", "document.fonts.load('16px \"Fira Sans Condensed\"')"] if font else []),
+        "window.__listHead = (() => { const L = " + LIST + "; const f = (e) => { const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.fontFamily].join('|'); }; "
+        "return { face: Math.round(L.querySelector('.me .pic').getBoundingClientRect().width), name: f(L.querySelector('.heading strong')), status: getComputedStyle(L.querySelector('.heading .presence')).fontSize, lift: L.querySelector('.me .pic').getBoundingClientRect().top - L.querySelector('header').getBoundingClientRect().top }; })()",
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ("the chat header: a 44px picture, a 16px name and a 13px status line, as the account's in the chat list",
+         f"(() => {{ const h = {CHAT}.querySelector('header'); const f = (e) => {{ const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.fontFamily].join('|'); }}; const l = window.__listHead; "
+         "const face = Math.round(h.querySelector('.who-button > aim-avatar').getBoundingClientRect().width); const name = f(h.querySelector('.who .name')); const status = getComputedStyle(h.querySelector('.who .under .subject')).fontSize; "
+         "return face === 44 && l.face === 44 && name === l.name && name.startsWith('16px|600|') && status === '13px' && l.status === '13px'; })()"),
+        ("the chat's bar the panes' height, both pictures 4px under their bar's top", f"(() => {{ const want = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')); const h = {CHAT}.querySelector('header').getBoundingClientRect(); const lift = {CHAT}.querySelector('.who-button > aim-avatar').getBoundingClientRect().top - h.top; return Math.abs(h.height - want) <= 0.5 && Math.abs(lift - 4) <= 0.5 && Math.abs(window.__listHead.lift - 4) <= 0.5; }})()"),
+        (("the name in Fira Sans Condensed" if font else "the name in the system's own face"),
+         f"(() => {{ const fam = getComputedStyle({CHAT}.querySelector('header .who .name')).fontFamily; return {'/^"?Fira Sans Condensed"?,/.test(fam)' if font else '!fam.includes(' + repr('Fira') + ')'}; }})()"),
+    ]) for suffix, width in (('', 1100), (' phone', 412)) for font in ('', ' fira')],
     # The roster in the chat list's row metrics (chat-row-styles.ts listScale; the owner, 2026-12-14).
     *[(f'roster row scale{suffix}', width, 760, [
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
@@ -14497,10 +14525,11 @@ if GTK_FACE:
          f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)} && !{drawn_like('getComputedStyle(el).fontFamily', DEFAULT_SANS)})"),
         "delete document.documentElement.dataset.font",
         "document.fonts.load('16px \"Fira Sans\"')",
-        ('a message, a chat list row and the top bar name: Fira Sans first, then -webkit-system-font, then system-ui',
-         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^\"?Fira Sans\"?, -webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
-        (f"a message, a row's name and the top bar's name are drawn in Fira Sans, not in GTK's face ({GTK_FACE})",
-         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)})"),
+        "document.fonts.load('16px \"Fira Sans Condensed\"')",
+        ('a message and a chat list row: Fira Sans first, then -webkit-system-font, then system-ui; the top bar name (the headers\' one set, theme.css --head-name-font) Fira Sans Condensed, then the same chain',
+         f"[{BUBBLE}, {LIST_NAME}].every((el) => /^\"?Fira Sans\"?, -webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily)) && /^\"?Fira Sans Condensed\"?, .*\"?Fira Sans\"?, -webkit-system-font,/.test(getComputedStyle({TOP_NAME}).fontFamily)"),
+        (f"a message and a row's name are drawn in Fira Sans, the top bar's name in Fira Sans Condensed, not in GTK's face ({GTK_FACE})",
+         f"[{BUBBLE}, {LIST_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)}) && (() => {{ const el = {TOP_NAME}; return {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans Condensed')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)}; }})()"),
         (f"behind Fira Sans the chain is GTK's face ({GTK_FACE}), not the default sans ({DEFAULT_SANS})",
          f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', DEFAULT_SANS)}"),
         _restore_gtk_font,

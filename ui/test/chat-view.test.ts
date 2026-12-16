@@ -2334,8 +2334,8 @@ describe('<aim-chat-view> opening a chat', () => {
         const rule = /\.who-button \{([^}]*)\}/.exec(text)![1]!;
         expect(rule).toMatch(/flex: 1;/);
         expect(rule).not.toMatch(/--csd-flex/);
-        // The header's 6px padding less this reach is the strip above and below.
-        expect(rule).toMatch(/margin: -2px -6px;/);
+        // The header's 4px padding less this reach is the strip above and below.
+        expect(rule).toMatch(/margin: -1px -6px;/);
     });
 
     /*

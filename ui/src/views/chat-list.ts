@@ -284,11 +284,12 @@ export class AimChatList extends LitElement {
 
             /* The account, "Chats" and the compose tool on one row at the
                chat header's height, the search field under it. */
-            /* 6px over and under the title line, as the chat's header has
-               it, so the two are one height while the search is put away. */
+            /* 4px over and under the title line, as the chat's header has
+               it round the same picture (theme.css --head-face), so the two
+               are one height while the search is put away. */
             header {
                 min-height: var(--header-height);
-                padding: 6px var(--list-gutter);
+                padding: 4px var(--list-gutter);
                 border-bottom: var(--hairline-width) solid var(--hairline);
             }
 
@@ -335,9 +336,9 @@ export class AimChatList extends LitElement {
             .me {
                 flex: 1;
                 min-width: 0;
-                /* The account's picture's height (listScale's header picture), no
-                   more: the desk's 40 px in the 53 px of the chat header's bar. */
-                min-height: var(--list-head-face);
+                /* The account's picture's height (theme.css --head-face), no
+                   more: the chat header's picture, in the bar's 53 px. */
+                min-height: var(--head-face);
                 display: flex;
                 align-items: center;
                 gap: 10px;
@@ -380,9 +381,9 @@ export class AimChatList extends LitElement {
             /* One account: our
                picture with its dot leads the title button; the dot the
                one corner mark (corner-mark.ts) on the list's header
-               picture (chat-row-styles.ts listScale: a step over a row's). */
+               picture (theme.css --head-face, the chat header's). */
             .me .pic {
-                --size: var(--list-head-face);
+                --size: var(--head-face);
                 position: relative;
                 flex: 0 0 auto;
                 display: flex;
@@ -391,13 +392,13 @@ export class AimChatList extends LitElement {
 
             /* A workspace's symbol on its colour, the rail's tile at the header picture's size. */
             .me .pic.glyph {
-                width: var(--list-head-face);
-                height: var(--list-head-face);
+                width: var(--head-face);
+                height: var(--head-face);
                 border-radius: 11px;
                 place-items: center;
                 display: grid;
                 line-height: 1;
-                font-size: calc(var(--list-head-face) * 0.53);
+                font-size: calc(var(--head-face) * 0.53);
                 font-family: var(--font-symbols);
                 font-variant-emoji: text;
                 color: var(--hue);
@@ -464,11 +465,12 @@ export class AimChatList extends LitElement {
             }
 
             .heading strong {
-                /* The condensed face: a JID-length name fits beside the buttons;
-                   the top step of the list's one scale (below). */
-                font-family: var(--font-narrow);
+                /* The chat header's name (theme.css --head-*: one set for
+                   both headers), the condensed face: a JID-length name fits
+                   beside the buttons. */
+                font-family: var(--head-name-font);
                 font-weight: 600;
-                font-size: var(--list-head-name);
+                font-size: var(--head-name);
                 line-height: 1.15;
                 white-space: nowrap;
                 overflow: hidden;
@@ -505,7 +507,7 @@ export class AimChatList extends LitElement {
             .heading .presence {
                 min-width: 0;
                 color: var(--text-dim);
-                font-size: var(--list-head-status);
+                font-size: var(--head-status);
                 line-height: 1.3;
                 white-space: nowrap;
                 overflow: hidden;

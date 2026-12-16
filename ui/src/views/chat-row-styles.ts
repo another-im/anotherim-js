@@ -112,18 +112,18 @@ export const presenceDotStyles = css`
  * The list's one scale (the owner, 2026-12-14, on 0.10.0-rc4: the avatars,
  * the header and the rows of the chat list and the roster one system). The
  * row's picture sets the rest: the row is the picture and 6 px over and
- * under it, the name and the second line sized to sit by it; the header's
- * picture and name one clear step over a row's, the tabs a row's name.
+ * under it, the name and the second line sized to sit by it; the tabs a
+ * row's name. The header over the list is the chat header's, one set for
+ * both (theme.css --head-face, --head-name, --head-status; the owner,
+ * 2026-12-16).
  *
- *            picture  name  second line  time  | header picture  name  status | tabs
- *   desk       40      14       13       11.5  |      40          18    12.5  |  14
- *   phone      46      15       14       12    |      52          21    14    |  15
+ *            picture  name  second line  time  | tabs
+ *   desk       40      14       13       11.5  |  14
+ *   phone      46      15       14       12    |  15
  *
- * The phone's 46 is 0.9's 40 and rc4's 52 halfway; the desk's header
- * picture stays a row's, the list's header being the chat header's height.
- * Read by the chat list (chat-list.ts, group-bar.ts) and the roster
- * (contacts-sheet.ts); custom properties only, so a list that does not read
- * them is as it was.
+ * The phone's 46 is 0.9's 40 and rc4's 52 halfway. Read by the chat list
+ * (chat-list.ts, group-bar.ts) and the roster (contacts-sheet.ts); custom
+ * properties only, so a list that does not read them is as it was.
  */
 export const listScale = css`
     :host {
@@ -131,9 +131,6 @@ export const listScale = css`
         --list-name: 14px;
         --list-sub: 13px;
         --list-time: 11.5px;
-        --list-head-face: 40px;
-        --list-head-name: 18px;
-        --list-head-status: 12.5px;
         --list-tab: 14px;
     }
 
@@ -143,9 +140,6 @@ export const listScale = css`
             --list-name: 15px;
             --list-sub: 14px;
             --list-time: 12px;
-            --list-head-face: 52px;
-            --list-head-name: 21px;
-            --list-head-status: 14px;
             --list-tab: 15px;
         }
     }
