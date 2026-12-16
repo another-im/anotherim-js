@@ -21,6 +21,10 @@ new words: the end-to-end tests find controls by their English labels.
 - Security: the log no longer keeps a late reply or an unreadable frame
   from the backend whole (message text, names), only its kind, nor a
   call's TURN usernames and credentials.
+- Security: a chat or contact link asks first ("Open a chat with …?",
+  "Add … as a contact?") before the app checks the address, which tells
+  its server who followed the link; chats and contacts you already have
+  open as before.
 
 ## 0.10.0-rc6 — 2026-12-16
 
