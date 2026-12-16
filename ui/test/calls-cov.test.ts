@@ -176,7 +176,20 @@ describe("a file's data channel", () => {
         eng.handle('MediaOpen', { acc: ACC, sid: 'f2', data: true, role: 'offer', ice_servers: SERVERS as never });
         expect(FakePc.made).toHaveLength(1);
         expect(FakePc.made[0]!.config.iceServers).toEqual([]);
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('transferring without them'), 'WebRTC is off', SERVERS);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('transferring without them'), 'WebRTC is off', '1 server (stun:stun.example.test)');
+    });
+
+    it('never says a TURN server\'s username or credential in the console (AUD-J B-3)', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { eng } = await engine();
+        refuse = 1;
+        const turn = [
+            { urls: ['turn:turn.example.test:3478?transport=udp', 'turns:turn.example.test:5349'], username: '1767000000:ann', credential: 'S3CRET-CRED' },
+            { urls: 'stun:[2001:db8::1]:3478' },
+        ];
+        eng.handle('MediaOpen', { acc: ACC, sid: 'f3', data: true, role: 'offer', ice_servers: turn as never });
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('without them'), 'WebRTC is off', '2 servers (turn:turn.example.test, turns:turn.example.test, stun:[2001:db8::1])');
+        expect(JSON.stringify(warn.mock.calls)).not.toMatch(/S3CRET|1767000000|ann|3478|transport/);
     });
 
     it('fails the transfer when the channel cannot be made, closing the pc', async () => {
