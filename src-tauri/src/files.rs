@@ -67,10 +67,35 @@ use crate::dropped::Dropped;
 use crate::ipc_body::{self, Body};
 use crate::open::{Saved, clean, split_ext};
 
+/// The transfer folder: this process's own run folder (xfer_runs.rs, C3-1),
+/// made new and held by its lock while the process lives, under this
+/// store's `xfer/` (`profile::subdir`, as the outbox): two instances never
+/// number scratch paths in one folder nor take each other's files.
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(XFER);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    Ok(dir)
+    static RUN: std::sync::OnceLock<Result<crate::xfer_runs::Run, String>> = std::sync::OnceLock::new();
+    let root = xfer_root(app)?;
+    RUN.get_or_init(|| crate::xfer_runs::start(&root, |p| std::fs::create_dir_all(p), |p| std::fs::create_dir(p)).map_err(|e| format!("{}: {e}", root.display())))
+        .as_ref()
+        .map(|run| run.dir.clone())
+        .map_err(Clone::clone)
+}
+
+/// This store's transfer folders' folder, the run folders under it.
+fn xfer_root(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(crate::profile::subdir(&app.path().app_cache_dir().map_err(|e| e.to_string())?).join(XFER))
+}
+
+/// How old a file an older build left directly in `xfer/` (before run
+/// folders) must be before the start removes it (xfer_runs.rs `sweep`).
+const LOOSE_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// At start: the run folders of instances no longer running go, what a
+/// killed run left in them (a plain backup being restored, a decrypted
+/// download) with them; a live instance's stay (xfer_runs.rs, C3-1).
+pub fn sweep_xfer(app: &AppHandle) {
+    if let Ok(root) = xfer_root(app) {
+        crate::xfer_runs::sweep(&root, LOOSE_AGE, std::time::SystemTime::now());
+    }
 }
 
 /// Whether anything is at `p`, a link to nothing included (`exists`

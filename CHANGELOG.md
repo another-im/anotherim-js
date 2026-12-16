@@ -30,6 +30,8 @@ new words: the end-to-end tests find controls by their English labels.
   notice, nor share another chat's Reply.
 - Security, Android: with the app not opened since a boot or a push, a
   message's notice is still sealed when the phone locks.
+- Fixed: two instances running at once (a profile beside the default) no
+  longer download into one file.
 
 ## 0.10.0-rc6 — 2026-12-16
 

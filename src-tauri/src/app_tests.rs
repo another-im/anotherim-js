@@ -813,12 +813,17 @@ fn files(cx: &Ctx) {
     let app = &cx.app;
     let main = cx.main();
     let raw = |b: &[u8]| InvokeBody::Raw(b.to_vec());
-    let xfer = app.path().app_cache_dir().unwrap().join("xfer");
+    let xfer_root = app.path().app_cache_dir().unwrap().join("xfer");
 
     // file_put: the bytes where the backend can open them, never over another file.
     let put = |name: &[u8], body: InvokeBody| invoke_raw(&main, "file_put", body, &[("x-name", hv(name))]);
     let first = put(b"note one.txt", raw(b"hello")).unwrap().json();
     let first = std::path::PathBuf::from(first.as_str().unwrap());
+    // In this process's own run folder (xfer_runs.rs, C3-1), held by its lock.
+    let xfer = first.parent().unwrap().to_path_buf();
+    assert_eq!(xfer.parent(), Some(xfer_root.as_path()));
+    assert!(xfer.file_name().unwrap().to_string_lossy().starts_with(&format!("run-{}-", std::process::id())), "{}", xfer.display());
+    assert!(xfer.join(".lock").exists());
     assert_eq!(first, xfer.join("note one.txt"));
     assert_eq!(std::fs::read(&first).unwrap(), b"hello");
     let second = std::path::PathBuf::from(put(b"note one.txt", raw(b"again")).unwrap().json().as_str().unwrap());
