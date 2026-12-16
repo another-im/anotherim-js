@@ -2610,6 +2610,41 @@ fn the_page(cx: &Ctx) {
     assert_eq!(probe[2][2], json!("media"), "the app's own page may record: {probe}");
     assert_eq!(probe[2][3], json!("denied"), "any other permission is left to WebKit, which refuses it: {probe}");
 
+    // N-4: the video scheme answers the windows that draw a call alone; the
+    // app's own page in any other webview (an XML console's label, one the
+    // shell knows nothing of) is refused before a stream is looked up, so
+    // not the 404 that the page window gets.
+    for label in [crate::console_windows::label_for("zed@example.org"), "stranger".to_owned()] {
+        let (a, l) = (cx.app.clone(), label.clone());
+        on_main(&cx.app, move || tauri::WebviewWindowBuilder::new(&a, l, tauri::WebviewUrl::App("index.html".into())).build().map(|_| ()).unwrap());
+        let w = cx.app.get_webview_window(&label).unwrap();
+        let title = || {
+            let (tx, rx) = channel();
+            w.with_webview(move |wv| {
+                use webkit2gtk::WebViewExt;
+                let _ = tx.send(WebViewExt::title(&wv.inner()).map(|t| t.to_string()).unwrap_or_default());
+            })
+            .unwrap();
+            rx.recv_timeout(WAIT).unwrap()
+        };
+        let end = Instant::now() + WAIT;
+        let seen = loop {
+            let t = title();
+            if let Some(v) = t.strip_prefix("video:") {
+                break v.to_owned();
+            }
+            assert!(Instant::now() < end, "{label}: no answer to the video probe");
+            w.eval(
+                r#"if (location.protocol === 'tauri:' && !window.__videoProbe) { window.__videoProbe = 1;
+                    fetch('tackyvideo://localhost/nostream').then((r) => r.status, (e) => 'fetch: ' + e.name).then((v) => { document.title = 'video:' + v; }); }"#,
+            )
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        assert_ne!(seen, "404", "{label}: the video scheme answered a window that draws no call");
+        w.destroy().unwrap();
+    }
+
     let before = main.url().unwrap();
     main.navigate("https://example.org/".parse().unwrap()).unwrap();
     std::thread::sleep(Duration::from_millis(500));

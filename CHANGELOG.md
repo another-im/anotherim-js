@@ -14,6 +14,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Fixed, Android: a call answered on a locked phone shows over the lock
   screen only once the messages are known to be locked; until then, or
   when the app gives no answer, the call goes on behind the lock screen.
+- Security: a web app or WebXDC app can no longer ask for a call's video
+  (only the app's own windows and call windows get it).
 
 ## 0.10.0-rc6 — 2026-12-16
 

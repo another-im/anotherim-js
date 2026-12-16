@@ -152,6 +152,16 @@ pub(crate) fn tracing() -> bool {
 /// The running backend, once the app has one.
 struct Backend(Mutex<Option<Tacky>>);
 
+/// Whether webview `label` may read the native engine's video (the
+/// `tackyvideo` scheme): the page windows (`main`, `main-N`; on Android
+/// the one), which draw a call in the page, and the call windows
+/// (`call-N`). Never an app window (`app-N`: a webxdc app or a gateway's
+/// web app, in a window or attached in the page), an XML console, or
+/// anything else.
+pub(crate) fn plays_video(label: &str) -> bool {
+    page_windows::is_page(label) || call_windows::is_call_label(label)
+}
+
 /// Stop the backend, if one runs: `Tacky::drop` is `tacky_destroy`, which
 /// runs `taco destroy` -- the stores closed, every stream closed politely.
 ///
@@ -1693,8 +1703,21 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         // The native engine's video for the page (video_frames.rs): each
         // request on a thread of its own, since it may wait for a frame.
         // Only the backend's own streams, in its frame directory, are
-        // dialled; only the app's own page may read the answer.
+        // dialled; only the app's own page may read the answer, and only
+        // the windows that draw a call ask (`plays_video`): any other
+        // webview -- an app window's webxdc or web app, an XML console --
+        // is refused before a thread is spent on it.
         .register_asynchronous_uri_scheme_protocol("tackyvideo", |ctx, request, responder| {
+            if !plays_video(ctx.webview_label()) {
+                responder.respond(
+                    tauri::http::Response::builder()
+                        .status(403)
+                        .header("Cache-Control", "no-store")
+                        .body(Vec::new())
+                        .unwrap_or_default(),
+                );
+                return;
+            }
             let path = request.uri().path().to_owned();
             let query = request.uri().query().map(str::to_owned);
             let origin = request.headers().get("Origin").and_then(|v| v.to_str().ok()).map(str::to_owned);
