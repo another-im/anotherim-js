@@ -82,12 +82,13 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.meta .tick--read svg.tick')).not.toBeNull();
         expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
         expect(eye.tagName).toBe('BUTTON');
-        // The eye's drawing, the shield's family: 14px, an outline at the shield's stroke, the pupil a ring.
+        // The eye's drawing, the shield's family: a 15px box, so its ink is as tall as the 12px
+        // shield's; an outline at the shield's 1px stroke (1.6 of its 24 units), the pupil a ring.
         const svg = eye.querySelector('svg[data-icon="eye"]')!;
-        expect(svg.getAttribute('width')).toBe('14');
-        expect(svg.getAttribute('height')).toBe('14');
+        expect(svg.getAttribute('width')).toBe('15');
+        expect(svg.getAttribute('height')).toBe('15');
         expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
-        expect(svg.getAttribute('stroke-width')).toBe('2');
+        expect(svg.getAttribute('stroke-width')).toBe('1.6');
         expect(svg.getAttribute('fill')).toBe('none');
         expect(svg.querySelector('path')!.hasAttribute('fill')).toBe(false);
         expect(svg.querySelector('circle')!.hasAttribute('style')).toBe(false);
@@ -141,7 +142,10 @@ describe('the delivery ticks', () => {
         expect(flat).not.toContain('receipt-edge');
         expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 1); }');
         // The shield and the eye on one middle.
-        expect(flat).toContain('.meta .omemo svg, .meta .read-eye svg { display: block; position: relative; top: var(--meta-mark-drop, 1px); }');
+        expect(flat).toContain('.meta .omemo svg, .meta .read-eye svg { display: block; }');
+        // The words trimmed to their figures, so the line's centring is theirs.
+        expect(flat).toContain('.meta > span, .meta > .edited, .meta .read-count { text-box: trim-both cap alphabetic; }');
+        expect(flat).not.toContain('meta-mark-drop');
         expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
         expect(flat).not.toContain('.read-eye--verified {');
         expect(flat).not.toContain('.row > .read-eye');

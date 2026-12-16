@@ -134,7 +134,8 @@ describe('<aim-message-row> for the chat page', () => {
             await el.updateComplete;
             const m = el.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
             const sh = m.querySelector('svg.shield')!;
-            expect(sh.getAttribute('width')).toBe('14');
+            // 12px: its ink the time's figures' height and a little over (the owner, 2026-12-16).
+            expect(sh.getAttribute('width')).toBe('12');
             expect(m.querySelector('svg[data-icon=lock]')).toBeNull();
             // The owner's redrawn shield (round-notes/omemo-1215): an outline, nothing filled.
             expect(sh.querySelector('path')!.getAttribute('d')).toBe('M12 3.2l6.8 2.6v5.3c0 4.4-2.9 7.7-6.8 9.5-3.9-1.8-6.8-5.1-6.8-9.5V5.8z');

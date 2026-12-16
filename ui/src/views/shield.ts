@@ -258,13 +258,24 @@ export function handedShield(size = 16): SVGTemplateResult {
 const EYE = (icons.eye[0] as ['path', { d: string }])[1].d;
 
 /**
- * The read eye, of the shield's family (the owner, 2026-12-16: the two
- * beside each other in the meta line did not match): Lucide's eye as an
- * outline in currentColor, its pupil a ring, on the shield's 24px grid at
- * the shield's size and stroke, so the two have one box, one stroke and one
- * middle. What colour it is, its place says (message-row.ts `.read-eye`).
+ * The meta line's marks, one family on the time's figures (the owner,
+ * 2026-12-16): the shield in a 12px box, its outline some 9.7px of ink,
+ * the figures' height and a little over; the eye, a wide and low drawing,
+ * in a 15px box, so its ink is as tall as the shield's (10px) and reads
+ * the same size; both at the same 1px stroke (`META_STROKE`).
  */
-export function readEye(size = 14): SVGTemplateResult {
+export const META_SHIELD = 12;
+export const META_EYE = 15;
+export const META_STROKE = 1;
+
+/**
+ * The read eye, of the shield's family: Lucide's eye as an outline in
+ * currentColor, its pupil a ring, on the shield's 24px grid; `stroke` the
+ * line's width in CSS pixels whatever the size (the shield's at its own
+ * size by default), so the two draw one weight. What colour it is, its
+ * place says (message-row.ts `.read-eye`).
+ */
+export function readEye(size = META_EYE, stroke = (strokeFor(META_SHIELD) * META_SHIELD) / 24): SVGTemplateResult {
     return svg`<svg
         class="eye"
         data-icon="eye"
@@ -275,11 +286,12 @@ export function readEye(size = 14): SVGTemplateResult {
         focusable="false"
         fill="none"
         stroke="currentColor"
-        stroke-width=${strokeFor(size)}
+        stroke-width=${+((stroke * 24) / size).toFixed(3)}
         stroke-linecap="round"
         stroke-linejoin="round"
     ><path d=${EYE}></path><circle cx="12" cy="12" r="3"></circle></svg>`;
 }
+
 /** The trust colours, for any view that draws a shield; an unchecked one has none of its own. */
 export const shieldStyles = css`
     .shield--verified {
