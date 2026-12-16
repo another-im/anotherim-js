@@ -97,6 +97,25 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.read-eye')).toBeNull();
     });
 
+    it("someone else's meta line mirrors ours: the time first, then the shield, the eye last", async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = msg({ is_outgoing: false, from_jid: 'pavel@another.im', encryption: 'omemo' });
+        el.senderTrust = 'verified';
+        el.seenCount = 2;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const meta = el.shadowRoot!.querySelector('.meta')!;
+        const kinds = [...meta.children].map((c) => (c.classList.contains('time') ? 'time' : c.classList.contains('omemo') ? 'shield' : c.classList.contains('read-eye') ? 'eye' : c.className));
+        expect(kinds).toEqual(['time', 'shield', 'eye']);
+        // And ours, the same message sent: the eye, the ticks, the shield, the time.
+        el.message = msg({ remote_status: 'read', encryption: 'omemo' });
+        await el.updateComplete;
+        const own = [...el.shadowRoot!.querySelector('.meta')!.children].map((c) =>
+            c.classList.contains('time') ? 'time' : c.classList.contains('omemo') ? 'shield' : c.classList.contains('read-eye') ? 'eye' : c.className.startsWith('tick') ? 'ticks' : c.className,
+        );
+        expect(own).toEqual(['eye', 'ticks', 'shield', 'time']);
+    });
+
     it("marks the eye beside a verified shield, which is the meta line's colour as the eye", async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read', encryption: 'omemo' });
@@ -107,8 +126,8 @@ describe('the delivery ticks', () => {
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.classList.contains('read-eye--verified')).toBe(true);
         expect(el.shadowRoot!.querySelector('.meta .shield--verified')).not.toBeNull();
-        // Right before the shield, in the meta line's group (the user, 2026-10-27).
-        expect(eye.nextElementSibling!.classList.contains('omemo')).toBe(true);
+        // In the meta line's group, the ticks between it and the shield (the owner, 2026-12-16).
+        expect(eye.nextElementSibling!.nextElementSibling!.classList.contains('omemo')).toBe(true);
         el.senderTrust = 'trusted';
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.read-eye')!.classList.contains('read-eye--verified')).toBe(false);

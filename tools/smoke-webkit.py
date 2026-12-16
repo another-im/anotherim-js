@@ -8906,6 +8906,78 @@ def reaction_screens(theme):
 
 SCREENS += reaction_screens('night') + reaction_screens('day')
 
+# The meta line mirrored between the sides (the owner, 2026-12-16): on ours,
+# at the bubble's end, the eye, the ticks, the shield, then the time at the
+# very end, our reactions at the line's start; on someone else's, at the
+# bubble's start, the time, the shield, then the eye, their reactions at the
+# line's end. On words, words with reactions, a sticker's pill (on the
+# picture's end for ours, its start for theirs), an album and a thread's
+# root (ours the footer first, theirs the statuses first), his and ours, the
+# eye and the shield on one middle within half a pixel; at a desktop's width,
+# a phone's, and a phone right to left, where it mirrors logically.
+META_ORDER_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-meta-order'; "
+    "const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); }; "
+    "const photo = (url) => ({ type: 'image', url, name: 'shot.png', mime: 'image/png', size: 90000, path: '', thumb: pic(160, 120), thumb_width: 160, thumb_height: 120 }); "
+    "const done = (urls) => Object.fromEntries(urls.map((u) => [u, { state: 'done', loaded: 9, total: 9, src: pic(320, 240), width: 320, height: 240, error: '' }])); "
+    "const sticker = { sticker: true, content: { type: 'media', caption: '\\u{1f43b}', attachments: [{ type: 'video', url: 'https://another.im/s/bear.webm', name: 'bear.webm', mime: 'video/webm', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }; "
+    "const album = (k) => ({ content: { type: 'media', caption: '', attachments: [photo(`https://another.im/f/${k}1.png`), photo(`https://another.im/f/${k}2.png`)] } }); "
+    "const ours = { is_outgoing: true, from_jid: '', server_status: '', remote_status: 'read' }; "
+    "const react = { reactions: { '\\u{1f44d}': { reactors: ['r1@another.im', 'r2@another.im'], mine: false } } }; "
+    "const add = (n, over, set = () => {}) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9500 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', remote_status: '', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05a1', content: { type: 'text', body: 'See you at eight, by the old mill' }, ...over }; "
+    "r.senderTrust = 'verified'; r.seenCount = 2; set(r); box.append(r); }; "
+    "add(0, {}); add(1, ours); add(2, react); add(3, { ...ours, ...react }); add(4, sticker); add(5, { ...sticker, ...ours }); "
+    "add(6, album('a'), (r) => { r.transfers = done(['https://another.im/f/a1.png', 'https://another.im/f/a2.png']); }); "
+    "add(7, { ...album('b'), ...ours }, (r) => { r.transfers = done(['https://another.im/f/b1.png', 'https://another.im/f/b2.png']); }); "
+    "const foot = (r) => { r.threadFooter = { count: 2, lastTs: Date.now() * 1000, repliers: [{ jid: 'r1@another.im', name: 'R1' }] }; }; "
+    "add(8, {}, foot); add(9, ours, foot); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; "
+    "requestAnimationFrame(() => box.querySelectorAll('aim-message-row').forEach((r) => { const m = r.shadowRoot.querySelector('.bubble--sticker .meta'); if (m) m.style.opacity = '1'; })); })()"
+)
+META_ORDERED = f"[...{CHAT}.querySelectorAll('#smoke-meta-order aim-message-row')]"
+# A row's meta line as the reader meets it, start to end (the page's direction): eye, ticks, shield, time.
+META_ORDER_OF = ("((r) => { const m = r.shadowRoot.querySelector('.meta'); const rtl = getComputedStyle(m).direction === 'rtl'; "
+                 "const at = (sel) => { const e = m.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return rtl ? -b.right : b.left; }; "
+                 "return [['eye', at(':scope > .read-eye')], ['ticks', at(':scope > [class^=tick]')], ['shield', at(':scope > .omemo')], ['time', at(':scope > .time')]]"
+                 ".filter(([, x]) => x !== null).sort((a, b) => a[1] - b[1]).map(([n]) => n).join(); })")
+# How far the time line's outer item sits from the box it ends (ours) or starts (theirs) in, the
+# picture for a sticker, the bubble else; and the reactions' pill from the other edge.
+META_EDGE_OF = ("((r) => { const s = r.shadowRoot; const own = r.message.is_outgoing; const m = s.querySelector('.meta'); const rtl = getComputedStyle(m).direction === 'rtl'; "
+                "const box = (s.querySelector('.bubble--sticker .sticker-pic') ?? s.querySelector('.bubble')).getBoundingClientRect(); const t = s.querySelector('.meta > .time').getBoundingClientRect(); "
+                "const endGap = (x) => rtl ? x.left - box.left : box.right - x.right; const startGap = (x) => rtl ? box.right - x.right : x.left - box.left; "
+                "const p = s.querySelector('.reaction-foot .reaction')?.getBoundingClientRect(); "
+                "return { meta: own ? endGap(t) : startGap(t), pill: p ? (own ? startGap(p) : endGap(p)) : null }; })")
+
+
+def meta_order_screens(theme):
+    out = []
+    for kind, w, rtl in (('', 1100, False), (' phone', 360, False), (' phone rtl', 360, True)):
+        out.append((f'meta order{kind} {theme}', w, 1900, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            *(["document.documentElement.dir = 'rtl'"] if rtl else []),
+            META_ORDER_ROWS,
+            ('ten rows: words, words with reactions, a sticker, an album and a thread\'s root, his and ours, each with its eye, shield and time',
+             f"(() => {{ const r = {META_ORDERED}; return r.length === 10 && r.every((x) => !!x.shadowRoot.querySelector('.meta .read-eye') && !!x.shadowRoot.querySelector('.meta .omemo') && !!x.shadowRoot.querySelector('.meta > .time')) && !!r[4].shadowRoot.querySelector('.bubble--sticker') && !!r[6].shadowRoot.querySelector('.album') && !!r[8].shadowRoot.querySelector('.thread-foot'); }})()"),
+            ('ours: the eye, the ticks, the shield, then the time' + (' (right to left)' if rtl else ''),
+             f"{META_ORDERED}.filter((r) => r.message.is_outgoing).every((r) => {META_ORDER_OF}(r) === 'eye,ticks,shield,time')"),
+            ('theirs mirrored: the time, the shield, then the eye' + (' (right to left)' if rtl else ''),
+             f"{META_ORDERED}.filter((r) => !r.message.is_outgoing).every((r) => {META_ORDER_OF}(r) === 'time,shield,eye')"),
+            ("ours at the bubble's (a sticker's picture's) end, theirs at its start, the time the outer item",
+             f"{META_ORDERED}.every((r) => {{ const e = {META_EDGE_OF}(r); return e.meta >= 0 && e.meta <= 14; }})"),
+            ("reactions at the other edge: ours at the line's start, theirs at its end",
+             f"[2, 3].every((i) => {{ const e = {META_EDGE_OF}({META_ORDERED}[i]); return e.pill !== null && e.pill >= 0 && e.pill <= 14; }})"),
+            ("a thread's root: ours the footer then the statuses, theirs the statuses then the footer",
+             f"(() => {{ const k = (r) => [...r.shadowRoot.querySelector('.thread-foot').children].map((c) => c.classList.contains('meta') ? 'meta' : c.classList.contains('thread') ? 'thread' : '?').join(); const r = {META_ORDERED}; return k(r[8]) === 'meta,thread' && k(r[9]) === 'thread,meta' && {thread_line(META_ORDERED + '[8]', False)} && {thread_line(META_ORDERED + '[9]', False)}; }})()"),
+            ("the eye and the shield on one middle, within half a pixel, on every row",
+             f"{META_ORDERED}.every((r) => {{ const m = r.shadowRoot.querySelector('.meta'); const c = (e) => {{ const b = e.getBoundingClientRect(); return (b.top + b.bottom) / 2; }}; return Math.abs(c(m.querySelector('.read-eye svg path')) - c(m.querySelector('.omemo svg path'))) <= 0.5; }})"),
+            ("no time line wraps; each inside its bubble, a sticker's pill inside the window",
+             f"{META_ORDERED}.every((r) => {{ const s = r.shadowRoot; const m = s.querySelector('.meta'); const b = (s.querySelector('.bubble--sticker') ? document.documentElement : s.querySelector('.bubble')).getBoundingClientRect(); const k = [...m.children].map((c) => c.getBoundingClientRect()).filter((x) => x.width > 0); const mr = m.getBoundingClientRect(); return k.every((x) => Math.abs(x.top - k[0].top) < 6) && mr.left >= b.left - 0.5 && mr.right <= b.right + 0.5; }})"),
+        ], '', None, theme))
+    return out
+
+
 # Tall and narrow pictures (the owner, 2026-12-03: a phone screenshot with a
 # caption drawn small in a dark frame, the bubble much wider, its caption
 # running out of the bubble). Rows put into Pavel's feed by hand, theirs and
@@ -11693,8 +11765,9 @@ SCREENS += typing_overlap_screens()
 # A thread's root with "Use threads" on: under reed's question in the room, the
 # faces of the three who replied, stacked, the reply glyph and "3 replies" in
 # the accent, a dot, and when the last reply came, dim; in Night and in
-# Day. The footer and the statuses (eye, shield, time, ticks) share one row,
-# the footer at the start and the statuses at the end; on a phone the footer
+# Day. The footer and the statuses (eye, ticks, shield, time) share one row,
+# on ours the footer at the start and the statuses at the end, on someone
+# else's mirrored (the owner, 2026-12-16); on a phone the footer
 # says less ("just now") and shows one face rather than wrap, nothing over
 # anything, no word cut.
 THREAD_ROOT = f"{ROWS}.find((r) => r.message && r.message.server_id === 'sid-tcl9')"
@@ -11705,20 +11778,28 @@ OWN_ROOT = f"{ROWS}.find((r) => r.message && r.message.own_id === 'oid-mallard')
 
 def thread_line(root, wrapped):
     """The root's footer and its statuses on one row (`wrapped` False), or,
-    too narrow for that, the footer wrapped and the statuses at the end of
-    its last line (`wrapped` True); either way at the row's end, inside the
-    bubble, and clear of every part of the footer."""
+    too narrow for that, wrapped (`wrapped` True); inside the bubble, clear
+    of every part of the footer. Ours: the footer at the start, the statuses
+    at the row's end (wrapped: at the end of the footer's last line). Someone
+    else's mirrored (the owner, 2026-12-16): the statuses at the start, the
+    footer's parts ending at the row's end (wrapped: the statuses at the start,
+    on the first line with the footer under them, or on the last beside it). Start and end are the page's: a
+    right-to-left page mirrors it again."""
     return (f"(() => {{ const s = {root}.shadowRoot; const f = s.querySelector('.bubble > .thread-foot'); if (!f) return false; "
             "const b = f.querySelector(':scope > button.thread'); const m = f.querySelector(':scope > .meta'); if (!b || !m) return false; "
-            "const R = (e) => e.getBoundingClientRect(); const br = R(b), mr = R(m), fr = R(f), bub = R(s.querySelector('.bubble')); "
-            "const parts = [...b.querySelectorAll('.faces, .replies, .last')].map(R); "
-            "const apart = parts.every((p) => p.right <= mr.left + 0.5 || p.left >= mr.right - 0.5 || p.bottom <= mr.top + 0.5 || p.top >= mr.bottom - 0.5); "
-            "const inside = [fr, br, mr, ...parts].every((r) => r.left >= bub.left - 0.5 && r.right <= bub.right + 0.5); "
-            "const atEnd = Math.abs(mr.right - fr.right) < 1; "
-            + ("const last = Math.max(...parts.map((p) => p.top)); "
-               "const placed = fr.height > 30 && Math.abs(mr.bottom - fr.bottom) < 4 && mr.top >= last - 2; "
+            "const own = f.classList.contains('thread-foot--own'); if (own === f.classList.contains('thread-foot--theirs')) return false; "
+            "const rtl = getComputedStyle(f).direction === 'rtl'; "
+            "const R = (e) => { const r = e.getBoundingClientRect(); return { s: rtl ? -r.right : r.left, e: rtl ? -r.left : r.right, top: r.top, bottom: r.bottom, height: r.height, width: r.width }; }; "
+            "const br = R(b), mr = R(m), fr = R(f), bub = R(s.querySelector('.bubble')); "
+            "const parts = [...b.querySelectorAll('.faces, .replies, .last')].map(R).filter((p) => p.width > 0); "
+            "const apart = parts.every((p) => p.e <= mr.s + 0.5 || p.s >= mr.e - 0.5 || p.bottom <= mr.top + 0.5 || p.top >= mr.bottom - 0.5); "
+            "const inside = [fr, br, mr, ...parts].every((r) => r.s >= bub.s - 0.5 && r.e <= bub.e + 0.5); "
+            "const atEnd = own ? Math.abs(mr.e - fr.e) < 1 : Math.abs(mr.s - fr.s) < 1" + ("; " if wrapped else " && Math.max(...parts.map((p) => p.e)) >= fr.e - 1; ")
+            + ("const last = Math.max(...parts.map((p) => p.top)); const first = Math.min(...parts.map((p) => p.top)); "
+               "const placed = fr.height > 30 && (own ? Math.abs(mr.bottom - fr.bottom) < 4 && mr.top >= last - 2 "
+               ": (Math.abs(mr.bottom - fr.bottom) < 4 && mr.e <= Math.min(...parts.map((p) => p.s)) + 0.5) || (Math.abs(mr.top - fr.top) < 4 && mr.bottom <= first + 2)); "
                if wrapped else
-               "const placed = mr.top >= br.top - 1 && mr.bottom <= br.bottom + 1 && mr.left >= br.right - 0.5 && fr.height < 30; ")
+               "const placed = mr.top >= br.top - 1 && mr.bottom <= br.bottom + 1 && (own ? mr.s >= br.e - 0.5 : mr.e <= br.s + 0.5) && fr.height < 30; ")
             + "return placed && apart && inside && atEnd; })()")
 
 
@@ -11798,12 +11879,12 @@ def thread_footer_screen(theme, w=None):
         ('a middle dot between them, in the last reply\'s colour, readable on the bubble', sep_dot(THREAD_ROOT)),
         ('one time line in the bubble, the footer\'s', f"{THREAD_ROOT}.shadowRoot.querySelectorAll('.bubble .meta').length === 1"),
         *([] if phone else [('on a desktop the footer gives nothing up', fit_of(THREAD_ROOT, None))]),
-        ('the footer and the statuses on one row, the statuses at its end', thread_line(THREAD_ROOT, False)),
+        ('the footer and the statuses on one row, his mirrored: the statuses at its start, the footer at its end', thread_line(THREAD_ROOT, False)),
         ('no word of the footer cut', no_cut_words(THREAD_ROOT)),
         ('the bubble inside the window', in_window(THREAD_ROOT)),
         *([thread_root_as(THREAD_ROOT, 3)] if phone else []),
         *([('the statuses there: the shield and the time', statuses(THREAD_ROOT, False)),
-           ('still one row, the statuses at its end', thread_line(THREAD_ROOT, False)),
+           ('still one row, the statuses at its start', thread_line(THREAD_ROOT, False)),
            ('nothing cut', no_cut_words(THREAD_ROOT)),
            ('the dot still in the last reply\'s colour', sep_dot(THREAD_ROOT))] if phone else []),
         ('the whole footer is one button that opens the thread', f"(() => {{ let n = 0; "
@@ -11842,6 +11923,8 @@ def thread_footer_own_screen(theme, w=None, repliers=2):
 SCREENS += [thread_footer_screen(t, w) for t in ('night', 'day') for w in (None, *PHONE_WIDTHS)]
 SCREENS += [thread_footer_own_screen(t) for t in ('night', 'day')]
 SCREENS += [thread_footer_own_screen(t, w, n) for t in ('night', 'day') for w in PHONE_WIDTHS for n in (1, 2, 3)]
+# The meta line's order on each side (meta_order_screens above; it reads thread_line).
+SCREENS += meta_order_screens('night') + meta_order_screens('day')
 
 # Under some 300 px of bubble even the fewest words do not fit beside the
 # statuses: only there does the row wrap, the statuses at the end of its last

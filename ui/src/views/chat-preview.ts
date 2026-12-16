@@ -164,7 +164,7 @@ export class AimChatPreview extends LitElement {
             <div class="row row--own">
                 <div class="bubble">
                     <div>${body}</div>
-                    <div class="meta"><span>${time}</span><span class="ticks">${icon('doneAll', 14)}</span></div>
+                    <div class="meta"><span class="ticks">${icon('doneAll', 14)}</span><span>${time}</span></div>
                 </div>
             </div>
         </div>`;
