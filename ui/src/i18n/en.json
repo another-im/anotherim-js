@@ -2571,6 +2571,7 @@
   "This device gets its key once the account has connected.": "",
   "This device is already signed in; sign-in codes are for a fresh install.": "",
   "This device is linked again; connecting…": "",
+  "This device keeps its own; off, it takes the account's": "",
   "This device needs to be linked again": "",
   "This device no longer has the key that opens your messages.": "",
   "This device no longer has the key that opens your messages. Enter your passphrase.": "",

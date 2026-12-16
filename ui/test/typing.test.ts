@@ -24,6 +24,8 @@ const ROOM = 'pond@conference.another.im?join';
 async function setup() {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // The account's privacy status read (nothing chosen): until then nothing is sent (fail private).
+    await privacyChoices(store).refresh(ACC);
     const typer = typing(store);
     const states = () => transport.calls('message', 'chat_state').map(([a]) => `${a.chat}:${a.state}`);
     return { transport, store, typer, states };

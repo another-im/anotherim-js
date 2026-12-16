@@ -94,6 +94,8 @@ describe('our own idle time', () => {
     let told: Array<[string, number]>;
     /** Each account's send_idle, as privacy_status's values say it; unset is on. */
     let off: Set<string>;
+    /** Accounts whose privacy_status has not answered yet. */
+    let unread: Set<string>;
     let fire: () => void;
     let report: IdleReport;
 
@@ -105,7 +107,9 @@ describe('our own idle time', () => {
         off = new Set();
         fire = () => {};
         // The account's privacy choices (state/privacy-choices.ts), stood in for.
+        unread = new Set();
         const privacy = {
+            known: (acc: string) => !unread.has(acc),
             on: (acc: string, key: string) => !(key === SEND_IDLE && off.has(acc)),
             subscribe: (fn: () => void) => {
                 fire = fn;
@@ -145,6 +149,18 @@ describe('our own idle time', () => {
         off.add(ACC);
         report.check(true);
         expect(sent).toEqual([]);
+    });
+
+    it('tells an account nothing until its privacy status is read, then only what its send_idle allows (fail private)', () => {
+        unread.add(ACC);
+        unread.add(BOB);
+        off.add(ACC);
+        report.check(true);
+        expect(told).toEqual([]);
+        // The answers land: bob (on) gets the stamp held back, ann (off) nothing at all.
+        unread.clear();
+        fire();
+        expect(told).toEqual([[BOB, NOW * 1000]]);
     });
 
     it('follows each account\'s own send_idle (libtacky issue #88): one off, the other still told', () => {

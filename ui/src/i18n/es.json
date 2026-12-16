@@ -2562,6 +2562,7 @@
   "This device gets its key once the account has connected.": "Este dispositivo recibe su clave cuando la cuenta se haya conectado.",
   "This device is already signed in; sign-in codes are for a fresh install.": "Este dispositivo ya tiene sesión; los códigos son para una instalación nueva.",
   "This device is linked again; connecting…": "Este dispositivo se ha vuelto a vincular; conectando…",
+  "This device keeps its own; off, it takes the account's": "Este dispositivo usa las suyas; apagado, toma las de la cuenta",
   "This device needs to be linked again": "Hay que volver a vincular este dispositivo",
   "This device no longer has the key that opens your messages.": "Este dispositivo ya no tiene la clave que abre tus mensajes.",
   "This device no longer has the key that opens your messages. Enter your passphrase.": "Este dispositivo ya no tiene la clave que abre tus mensajes. Escribe tu frase de contraseña.",

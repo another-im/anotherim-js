@@ -2530,6 +2530,9 @@ export class AimPreferences extends LitElement {
                 'Off: only contact requests arrive',
             ),
             checked: pc.on(acc, 'messages_from_strangers'),
+            // Unread: drawn busy and held off, never a default shown as the account's value.
+            disabled: !pc.known(acc),
+            busy: !pc.known(acc),
             cls: 'messages-from-strangers',
             onChange: (on) => pc.set(acc, 'messages_from_strangers', on),
         });
@@ -2546,6 +2549,9 @@ export class AimPreferences extends LitElement {
             title: t('Typing indicator'),
             subtitle: t('The other side sees you typing'),
             checked: pc.on(acc, SEND_CHAT_STATES),
+            // Unread: drawn busy and held off, never a default shown as the account's value.
+            disabled: !pc.known(acc),
+            busy: !pc.known(acc),
             cls: 'send-chat-states',
             onChange: (on) => pc.set(acc, SEND_CHAT_STATES, on),
         });
@@ -2562,6 +2568,9 @@ export class AimPreferences extends LitElement {
             title: t('Read receipts'),
             subtitle: t('Both sides see what was read'),
             checked: pc.on(acc, SEND_CHAT_MARKERS),
+            // Unread: drawn busy and held off, never a default shown as the account's value.
+            disabled: !pc.known(acc),
+            busy: !pc.known(acc),
             cls: 'send-chat-markers',
             onChange: (on) => pc.set(acc, SEND_CHAT_MARKERS, on),
         });
@@ -2579,7 +2588,8 @@ export class AimPreferences extends LitElement {
             title: t('…in public rooms'),
             subtitle: t('Everyone in the room sees it'),
             checked: markers && pc.on(acc, ROOM_MARKERS_PUBLIC),
-            disabled: !markers,
+            disabled: !markers || !pc.known(acc),
+            busy: !pc.known(acc),
             cls: 'room-markers-public',
             onChange: (on) => pc.set(acc, ROOM_MARKERS_PUBLIC, on),
         });
@@ -2723,6 +2733,9 @@ export class AimPreferences extends LitElement {
             title: t('Last seen time'),
             subtitle: t('Off: "last seen recently"'),
             checked: pc.on(acc, SEND_IDLE),
+            // Unread: drawn busy and held off, never a default shown as the account's value.
+            disabled: !pc.known(acc),
+            busy: !pc.known(acc),
             cls: 'send-idle',
             onChange: (on) => pc.set(acc, SEND_IDLE, on),
         });
@@ -2773,6 +2786,9 @@ export class AimPreferences extends LitElement {
                 'Off: a contact request goes first',
             ),
             checked: !contactsFirst(this.store, acc),
+            // Unread: drawn busy and held off, never a default shown as the account's value.
+            disabled: !pc.known(acc),
+            busy: !pc.known(acc),
             cls: 'contacts-first',
             onChange: (on) => pc.set(acc, CONTACTS_FIRST, !on),
         });
@@ -3038,7 +3054,10 @@ export class AimPreferences extends LitElement {
         return card({ title: t("Don't sync privacy choices"), bare: true, cls: 'privacy privacy-sync' }, [
             toggleRow({
                 title: t("Don't sync privacy choices"),
+                subtitle: t("This device keeps its own; off, it takes the account's"),
                 checked: pc.local(acc),
+                disabled: !pc.known(acc),
+                busy: !pc.known(acc),
                 cls: 'privacy-local',
                 onChange: (on) => pc.setLocal(acc, on),
             }),

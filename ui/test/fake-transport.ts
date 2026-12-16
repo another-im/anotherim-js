@@ -7,6 +7,17 @@ import type { Transport } from '../src/protocol/transport.js';
  * says so, and everything sent is kept to be asserted on. Shared by the
  * state tests; `backend.test.ts` keeps its own, older copy.
  */
+/** The privacy choices' unset meanings (sync-0.md §7.6; state/privacy-choices.ts PRIVACY_DEFAULTS). */
+const PRIVACY_UNSET = {
+    messages_from_strangers: false,
+    calls_from_strangers: false,
+    contacts_first: false,
+    send_chat_markers: true,
+    room_markers_public: false,
+    send_chat_states: true,
+    send_idle: true,
+};
+
 export class FakeTransport implements Transport {
     sent: OutboundFrame[] = [];
     #onFrame: ((f: InboundFrame) => void) | null = null;
@@ -16,11 +27,15 @@ export class FakeTransport implements Transport {
      * identify` (state/identify.ts asks it before every contact is added),
      * which answers the address as a person's on a server that answers,
      * and `sync status`, libtacky's move into the store done (state/sync.ts
-     * writes no moved key before). A test that wants another answer
+     * writes no moved key before), and `setting privacy_status`, every
+     * privacy choice at its unset meaning (state/privacy-choices.ts). A test that wants another answer
      * replaces it, or deletes it to answer by hand.
      */
     auto = new Map<string, (args: Args) => JsonValue>([
         ['sync.status', () => ({ state: 'ready', entries: 0, bytes: 0 })],
+        // An account's privacy choices with nothing chosen anywhere (libtacky issue #88): its keys' unset meanings.
+        // Spelled out, not imported: this file is imported by vi.mock factories, before the app's modules.
+        ['setting.privacy_status', () => ({ joined: false, local: false, devices: [], values: { ...PRIVACY_UNSET }, sources: Object.fromEntries(Object.keys(PRIVACY_UNSET).map((k) => [k, 'default'])) })],
         ['roster.identify', (a) => ({ kind: 'user', jid: String(a.address ?? '').trim().toLowerCase(), protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: '', text: '' })],
     ]);
 

@@ -23,7 +23,7 @@ export type GateState = 'open' | 'ask' | 'waiting' | 'bounced';
 /** The account setting, as `AppSettings::contactsFirst` keys it; the app's, synced by libtacky (issue #88). */
 export const CONTACTS_FIRST = 'contacts_first';
 
-/** Whether the account's chat page asks first: its effective value (`setting privacy_status`), off unless chosen. */
+/** Whether the account's chat page asks first: its effective value (`setting privacy_status`), off unless chosen; asks while that is unread (fail private). */
 export function contactsFirst(store: Store, acc: string): boolean {
     return privacyChoices(store).on(acc, CONTACTS_FIRST);
 }

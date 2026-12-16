@@ -242,6 +242,11 @@ export class Backend {
         return this.#closed;
     }
 
+    /** `stop()` ran: nothing more will be answered. */
+    get stopped(): boolean {
+        return this.#stopped;
+    }
+
     /**
      * Be told once when the backend goes away (see `closedReason`); every
      * request still waiting has been rejected by then.

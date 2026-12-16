@@ -85,6 +85,7 @@ describe("a room row's ticks", () => {
 async function readersStore(list: Array<{ nick: string; timestamp: number; real_jid?: string; reader?: string }>) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    await privacyChoices(store).refresh(ACC);
     const { readers } = await import('../src/state/readers.js');
     readers(store).list(ACC, ROOM);
     transport.answer(

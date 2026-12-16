@@ -113,6 +113,10 @@ describe("a room's readers", () => {
         const store = new Store(backend);
         const r = readers(store);
         const pc = privacyChoices(store);
+        // Unread: no count (fail private); read, the account's own value.
+        expect(r.counting('ann@another.im')).toBe(false);
+        await pc.refresh('ann@another.im');
+        await pc.refresh('bob@example.org');
         expect(r.counting('ann@another.im')).toBe(true);
         pc.set('ann@another.im', SEND_CHAT_MARKERS, false);
         expect(r.counting('ann@another.im')).toBe(false);

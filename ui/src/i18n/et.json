@@ -2522,6 +2522,7 @@
   "This device gets its key once the account has connected.": "See seade saab oma võtme, kui konto on ühendunud.",
   "This device is already signed in; sign-in codes are for a fresh install.": "See seade on juba sisse logitud; sisselogimiskoodid on mõeldud uue paigalduse jaoks.",
   "This device is linked again; connecting…": "See seade on uuesti seotud; ühendamine…",
+  "This device keeps its own; off, it takes the account's": "See seade hoiab enda omi; väljas võtab konto omad",
   "This device needs to be linked again": "See seade tuleb uuesti siduda",
   "This device no longer has the key that opens your messages.": "Selles seadmes pole enam võtit, mis sinu sõnumid avab.",
   "This device no longer has the key that opens your messages. Enter your passphrase.": "Selles seadmes pole enam võtit, mis sinu sõnumid avab. Sisesta oma paroolifraas.",
@@ -3402,7 +3403,7 @@
   },
   "{n} other device keeps its own": {
     "one": "{n} teine seade hoiab enda omi",
-    "other": "{n} teist seadet hoiavad enda omi"
+    "other": "{n} teist seadet hoiab enda omi"
   },
   "{n} person": {
     "one": "{n} inimene",

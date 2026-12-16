@@ -14,7 +14,9 @@ import { onStoreOpen, type Store } from './store.js';
  * What is shown and used is `setting privacy_status`'s `values`: the value
  * libtacky's gates use now, in every state of the account (before its first
  * read of the sync store, joined, local, disabled...). The app never
- * resolves `setting get -acc`'s "" itself. Read for every account when the
+ * resolves `setting get -acc`'s "" itself. Until an account's status is read
+ * (or while its read keeps failing, asked again with a backoff) every
+ * decision is the private one (PRIVACY_PRIVATE), and views show the rows busy. Read for every account when the
  * store opens, again at each connect, and on `setting <Changed>` for one of
  * the keys (with `acc`, that account; without, every account, since an
  * installation write sets each account's value). A change another device
@@ -40,7 +42,7 @@ export type PrivacyKey = (typeof PRIVACY_KEYS)[number];
 /** The account setting: "1" keeps this device's own values, never synced. */
 export const PRIVACY_LOCAL = 'privacy_local';
 
-/** Each key's unset meaning (sync-0.md §7.6), in force until the account's status is read. */
+/** Each key's unset meaning (sync-0.md §7.6), for a status that lacks a key. */
 export const PRIVACY_DEFAULTS: Readonly<PrivacyValues> = {
     messages_from_strangers: false,
     calls_from_strangers: false,
@@ -51,7 +53,25 @@ export const PRIVACY_DEFAULTS: Readonly<PrivacyValues> = {
     send_idle: true,
 };
 
+/**
+ * Each key's private value (sync-0.md §7.6): what the app decides by while
+ * an account's status is unread or its read failed, so nothing the user may
+ * have switched off goes out before libtacky has said (fail private).
+ */
+export const PRIVACY_PRIVATE: Readonly<PrivacyValues> = {
+    messages_from_strangers: false,
+    calls_from_strangers: false,
+    contacts_first: true,
+    send_chat_markers: false,
+    room_markers_public: false,
+    send_chat_states: false,
+    send_idle: false,
+};
+
 const KEYS = new Set<string>([...PRIVACY_KEYS, PRIVACY_LOCAL]);
+
+/** A failed read is asked again after 1 s, 2 s, 4 s ... at most this long apart. */
+const RETRY_MAX_MS = 60_000;
 
 /** How long a burst of synced changes is gathered into one notice. */
 const NOTICE_MS = 400;
@@ -88,6 +108,17 @@ export class PrivacyChoices extends Observable {
     #asked = new Map<string, number>();
     #wrote = new Map<string, number>();
     #noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    /** acc -> failed reads in a row, and the timer of the next try. */
+    #failures = new Map<string, number>();
+    #retry = new Map<string, ReturnType<typeof setTimeout>>();
+    /**
+     * acc -> the number of the read sent after "Don't sync" was switched off:
+     * libtacky takes the account's values then, told as synced, by the user's
+     * own act (privacy.tcl LocalChanged); no notice until that read answers.
+     */
+    #rejoining = new Map<string, number>();
+    /** The accounts the store listed when last looked at. */
+    #listed = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -100,9 +131,28 @@ export class PrivacyChoices extends Observable {
         this.ensure();
     }
 
-    /** Read every account whose status is not read or being read. */
+    /** Read every account whose status is not read or being read; forget an account no longer listed. */
     ensure(): void {
-        for (const acc of this.#store.state.accounts) if (!this.#asked.has(acc)) void this.refresh(acc);
+        const listed = new Set(this.#store.state.accounts);
+        let dropped = false;
+        // An account that was listed and is no longer (removed): forgotten, so one added again is read afresh.
+        for (const acc of [...this.#listed]) {
+            if (listed.has(acc)) continue;
+            this.#listed.delete(acc);
+            this.#asked.delete(acc);
+            this.#wrote.delete(acc);
+            this.#ownDev.delete(acc);
+            this.#failures.delete(acc);
+            this.#rejoining.delete(acc);
+            clearTimeout(this.#retry.get(acc));
+            this.#retry.delete(acc);
+            dropped = this.#status.delete(acc) || dropped;
+        }
+        for (const acc of listed) {
+            this.#listed.add(acc);
+            if (!this.#asked.has(acc)) void this.refresh(acc);
+        }
+        if (dropped) this.changed();
     }
 
     /** Ask libtacky for the account's status; a write since the ask went out wins over its answer. */
@@ -110,6 +160,8 @@ export class PrivacyChoices extends Observable {
         if (!acc) return Promise.resolve();
         const gen = ++this.#gen;
         this.#asked.set(acc, gen);
+        clearTimeout(this.#retry.get(acc));
+        this.#retry.delete(acc);
         if (!this.#ownDev.get(acc)) {
             this.#store.api.omemoDeviceId(acc).then(
                 (id) => {
@@ -125,11 +177,33 @@ export class PrivacyChoices extends Observable {
         return this.#store.api.wire.setting
             .privacy_status<PrivacyStatus>({ acc })
             .then((raw) => {
-                if (this.#asked.get(acc) !== gen || (this.#wrote.get(acc) ?? 0) > gen) return;
+                if (this.#asked.get(acc) !== gen) return;
+                this.#failures.delete(acc);
+                if ((this.#rejoining.get(acc) ?? Infinity) <= gen) this.#rejoining.delete(acc);
+                if ((this.#wrote.get(acc) ?? 0) > gen) return;
                 this.#status.set(acc, normalizeStatus(raw));
                 this.changed();
             })
-            .catch(() => undefined);
+            .catch(() => {
+                // Refused or timed out: asked again with a backoff, not only at the next connect.
+                if (this.#asked.get(acc) !== gen || this.#store.backend.stopped) return;
+                if (!this.#store.state.accounts.includes(acc)) return;
+                const n = (this.#failures.get(acc) ?? 0) + 1;
+                this.#failures.set(acc, n);
+                const ms = Math.min(1000 * 2 ** (n - 1), RETRY_MAX_MS);
+                this.#retry.set(
+                    acc,
+                    setTimeout(() => {
+                        this.#retry.delete(acc);
+                        if (this.#asked.get(acc) === gen) void this.refresh(acc);
+                    }, ms),
+                );
+            });
+    }
+
+    /** Whether the account's status has been read: until then every decision is the private one. */
+    known(acc: string): boolean {
+        return this.#status.has(acc);
     }
 
     /** The account's status as last read; null before the first answer. */
@@ -137,9 +211,9 @@ export class PrivacyChoices extends Observable {
         return this.#status.get(acc) ?? null;
     }
 
-    /** The account's effective values (libtacky's `values`); the defaults until read. */
+    /** The account's effective values (libtacky's `values`); the private ones until read. */
     values(acc: string): PrivacyValues {
-        return this.#status.get(acc)?.values ?? PRIVACY_DEFAULTS;
+        return this.#status.get(acc)?.values ?? PRIVACY_PRIVATE;
     }
 
     /** One key's effective value for the account. */
@@ -152,9 +226,10 @@ export class PrivacyChoices extends Observable {
         return this.#status.get(acc)?.local ?? false;
     }
 
-    /** How many of the account's other devices keep their own values. */
+    /** How many of the account's other devices keep their own values; 0 while this device's id is unknown. */
     othersLocal(acc: string): number {
-        const own = this.#ownDev.get(acc) ?? 0;
+        const own = this.#ownDev.get(acc);
+        if (!own) return 0;
         return (this.#status.get(acc)?.devices ?? []).filter((d) => d.local && d.dev !== own).length;
     }
 
@@ -173,13 +248,19 @@ export class PrivacyChoices extends Observable {
         this.#write(acc, PRIVACY_LOCAL, on ? '1' : '0', (s) => {
             s.local = on;
         });
+        // Back to the account's values: what libtacky takes then is the user's own act.
+        if (!on) this.#rejoining.set(acc, this.#asked.get(acc) ?? 0);
     }
 
     #write(acc: string, key: string, value: string, patch: (s: PrivacyStatus) => void): void {
         this.#wrote.set(acc, ++this.#gen);
-        const s = { ...(this.#status.get(acc) ?? normalizeStatus(null)) };
-        patch(s);
-        this.#status.set(acc, s);
+        // Shown at once where the status is read; an unread one stays unread (private) until the read back.
+        const was = this.#status.get(acc);
+        if (was) {
+            const s = { ...was };
+            patch(s);
+            this.#status.set(acc, s);
+        }
         this.#store.api.wire.setting.set({ acc, key, value });
         this.changed();
         void this.refresh(acc);
@@ -195,7 +276,7 @@ export class PrivacyChoices extends Observable {
             return;
         }
         void this.refresh(acc);
-        if (flag(args.synced) && key !== PRIVACY_LOCAL) this.#notice();
+        if (flag(args.synced) && key !== PRIVACY_LOCAL && !this.#rejoining.has(acc)) this.#notice();
     }
 
     /** One quiet toast for a burst of changes from another device. */

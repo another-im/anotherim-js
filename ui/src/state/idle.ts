@@ -280,6 +280,9 @@ export class IdleReport {
     #tell(): void {
         const privacy = privacyChoices(this.#store);
         for (const acc of this.#store.state.accounts) {
+            // Unread: nothing told (fail private; libtacky's set_idle has no check of its own).
+            // Once read, a stamp held back goes out only if the account's send_idle is on.
+            if (!privacy.known(acc)) continue;
             const since = privacy.on(acc, SEND_IDLE) ? this.#since : 0;
             if ((this.#told.get(acc) ?? 0) === since) continue;
             this.#told.set(acc, since);
