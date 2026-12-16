@@ -259,19 +259,20 @@ const EYE = (icons.eye[0] as ['path', { d: string }])[1].d;
 
 /**
  * The meta line's marks on the time's figures (the owner, 2026-12-16):
- * the shield in a 12px box, its outline some 9.7px of ink, the figures'
- * height and a little over; the eye, a wide and low drawing, in a 15px
- * box, so its ink is as tall as the shield's.
+ * the shield in a 15px box, its outline some 12px of ink, half again the
+ * figures' height (the owner, 2026-12-16: at 9.7px it read as a tiny
+ * glyph); the eye, a wide and low drawing, in a 19px box, so its ink is as
+ * tall as the shield's.
  */
-export const META_SHIELD = 12;
-export const META_EYE = 15;
+export const META_SHIELD = 15;
+export const META_EYE = 19;
 
 /**
  * The read eye, 0.9's drawing (the owner, 2026-12-16: "the eye as it was in
  * v0.9.11"): Lucide's eye filled in currentColor, its own edge in
  * `--shield-edge`, the pupil cut out of the fill in `--shield-cut`, on the
- * 24px grid at its size's stroke. In the meta line at `META_EYE` (15px),
- * where its ink is the shield's height (some 9.6px against 9.7px). What
+ * 24px grid at its size's stroke. In the meta line at `META_EYE` (19px),
+ * where its ink is the shield's height (some 12.1px each). What
  * colour it is, its place says (message-row.ts `.read-eye`).
  */
 export function readEye(size = META_EYE): SVGTemplateResult {
