@@ -3813,5 +3813,7 @@
   "Set, hidden": "Задано, приховано",
   "Changing these can break the app.": "Зміни можуть зламати застосунок.",
   "Default: {value}": "Типово: {value}",
-  "Refused: {why}": "Відхилено: {why}"
+  "Refused: {why}": "Відхилено: {why}",
+  "Discard changes?": "Відкинути зміни?",
+  "Discard": "Відкинути"
 }

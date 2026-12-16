@@ -18,7 +18,7 @@ import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
-import { drafts, label, type Draft, type LongWay } from '../state/drafts.js';
+import { drafts, dropEdit, label, type Draft, type LongWay } from '../state/drafts.js';
 import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
@@ -2504,7 +2504,22 @@ export class AimChatView extends LitElement {
         // entry too (its last message, its unread count), in the same
         // update, and still counts. A switch is not an arrival.
         if (changed.has('messages') && !switched && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
+        if (changed.has('messages')) this.#editTargetGone();
         this.#wasAtTail = this.hist?.atTail ?? true;
+    }
+
+    /**
+     * The message the composer's edit is of was retracted: the edit ends,
+     * its changed words staying as a plain draft (`Drafts.editGone`). A
+     * message not in the window is left alone: it may be further back.
+     */
+    #editTargetGone() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || !store.hasFeature('drafts')) return;
+        const key = drafts(store).get(this.acc, chat.jid).editing;
+        if (!key) return;
+        if (this.messages.some((m) => m.retracted && keyOf(m) === key)) drafts(store).editGone(this.acc, chat.jid);
     }
 
     /**
@@ -5144,7 +5159,8 @@ export class AimChatView extends LitElement {
             @view-tray=${(e: CustomEvent<{ id: string }>) => tapTray(store, drafts(store).get(this.acc, chat.jid).tray, e.detail.id, this.acc)}
             @banner-goto=${() => this.#gotoEdited()}
             @cancel-banner=${() => {
-                if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
+                // A changed edit is asked about first, never dropped unasked.
+                if (d.editing) void dropEdit(store, this.acc, chat.jid);
                 else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
