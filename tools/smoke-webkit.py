@@ -1511,6 +1511,10 @@ SCREENS = [
         ("a contact's row is the chat list's: its picture, its name, its second line and its height",
          f"(() => {{ const b = {CB}.querySelector('.entry.contact .picker-row'); if (!b) return false; const px = (e) => parseFloat(getComputedStyle(e).fontSize); const a = b.querySelector('aim-avatar').getBoundingClientRect().width; "
          f"return [Math.round(a), px(b.querySelector('.name')), px(b.querySelector('.sub')), Math.round(b.getBoundingClientRect().height)].join() === '{sizes}' && b.classList.contains('row') && b.querySelector('.name').getBoundingClientRect().left > b.querySelector('aim-avatar').getBoundingClientRect().right; }})()"),
+        # A folder's heading a contact's name's size, regular (the owner, 2026-12-16).
+        ("a folder's heading a contact's name's size, in the regular weight",
+         f"(() => {{ const s = {CB}; const n = s.querySelector('.entry.contact .picker-row .name'); const h = [...s.querySelectorAll('.group-toggle')]; "
+         "return h.length >= 1 && h.every((x) => getComputedStyle(x).fontSize === getComputedStyle(n).fontSize && getComputedStyle(x).fontWeight === '400'); })()"),
     ]) for suffix, width, sizes in (('', 1100, '40,14,13,52'), (' phone', 412, '46,15,14,58'))],
     # Contacts and Bookmarks (#243: rc4 drew each row's picture on a line
     # of its own over the name, the dot and the "…" on another, the glass
