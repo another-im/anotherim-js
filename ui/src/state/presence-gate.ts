@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { isSelfChat } from './self-chat.js';
 import { bareJid } from '../views/jid.js';
+import { privacyChoices } from './privacy-choices.js';
 
 /**
  * Presence first, messages after (anotherim-desktop docs/discovery.md): where the
@@ -13,22 +14,18 @@ import { bareJid } from '../views/jid.js';
  *
  * Drawn by `views/contacts-first.ts` when the preference is on; off unless
  * set, so a client keeps its composer whatever the roster says until someone
- * asks for the gate (Preferences, "Ask to be a contact before messaging").
+ * asks for the gate (the account's page, "Send messages to strangers" off).
  */
 
 /** `open`: the composer. The others are the three lines the gate can say. */
 export type GateState = 'open' | 'ask' | 'waiting' | 'bounced';
 
-/** The setting, as `AppSettings::contactsFirst` keys it. */
+/** The account setting, as `AppSettings::contactsFirst` keys it; the app's, synced by libtacky (issue #88). */
 export const CONTACTS_FIRST = 'contacts_first';
 
-/**
- * Whether the chat page asks first: off until set ("" was never written),
- * "0" is off, anything else on (`AppSettings::applyValue`).
- */
-export function contactsFirst(store: Store): boolean {
-    const v = store.settings.get(CONTACTS_FIRST, '');
-    return v !== '' && v !== '0';
+/** Whether the account's chat page asks first: its effective value (`setting privacy_status`), off unless chosen. */
+export function contactsFirst(store: Store, acc: string): boolean {
+    return privacyChoices(store).on(acc, CONTACTS_FIRST);
 }
 
 /**

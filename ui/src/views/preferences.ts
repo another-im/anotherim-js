@@ -12,6 +12,7 @@ import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
 import { serverHistory } from '../state/server-history.js';
 import { retractHint } from '../state/retract-hint.js';
+import { privacyChoices } from '../state/privacy-choices.js';
 import { autoTrust } from '../state/auto-trust.js';
 import {
     AUTOFETCH,
@@ -25,7 +26,6 @@ import {
     linkPreviewsOn,
     PRESERVE_HISTORY,
     preservesHistory,
-    MESSAGES_FROM_STRANGERS,
     PROFILE_STYLES,
     showsProfileStyles,
     CONTACT_TIME_IN_CHAT,
@@ -906,7 +906,7 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe(
-                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === ROOM_MARKERS_PUBLIC || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT || key === KEYBOARD_PAD_GUARD || key === ICE_RELAY_ONLY) && bump(),
+                (key) => (key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT || key === KEYBOARD_PAD_GUARD || key === ICE_RELAY_ONLY) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
@@ -920,6 +920,8 @@ export class AimPreferences extends LitElement {
             // "Hide my IP address": whether each online server has a relay answers late.
             relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
+            // Each account's privacy choices, read late and changed on other devices (libtacky issue #88).
+            privacyChoices(this.store).subscribe(bump),
             autoTrust(this.store).subscribe(bump),
             // Display's Use workspaces (state/tags.ts enabled) and Tabbed interface.
             chatlistView(this.store).subscribe(bump),
@@ -1068,12 +1070,11 @@ export class AimPreferences extends LitElement {
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: t('Strangers, receipts, IP, encryption'),
+                subtitle: t('Link previews, IP, encryption'),
                 icon: 'shield',
                 // The app's own; each account's privacy is on its page under Accounts (the owner, 2026-12-14).
+                // Unknown users and What the people you talk to see are each account's since libtacky issue #88.
                 cards: () => [
-                    this.#strangersCard(p),
-                    this.#seenCard(),
                     this.#sitesCard(),
                     this.#database(p),
                     this.#section(t('Certificates'), 'app-certificates', this.#certRows()),
@@ -1585,7 +1586,8 @@ export class AimPreferences extends LitElement {
                           ...accountCards().map((c) =>
                               actionRow({
                                   title: c.title,
-                                  subtitle: c.subtitle,
+                                  subtitle: c.subtitle || undefined,
+                                  keywords: c.keywords,
                                   cls: `account-link account-link--${c.card}`,
                                   onClick: () => void this.#openAccount(acc, c.card),
                               }),
@@ -2519,15 +2521,17 @@ export class AimPreferences extends LitElement {
      * contact request still arrives, so the requests card is how a stranger
      * gets through.
      */
-    #strangers(p: Preferences) {
+    /** The account's `messages_from_strangers` (state/privacy-choices.ts). */
+    #strangers(acc: string) {
+        const pc = privacyChoices(this.store);
         return toggleRow({
             title: t('Accept messages from strangers'),
             subtitle: t(
                 'Off: only contact requests arrive',
             ),
-            checked: p.get(MESSAGES_FROM_STRANGERS) === '1',
+            checked: pc.on(acc, 'messages_from_strangers'),
             cls: 'messages-from-strangers',
-            onChange: (on) => p.set(MESSAGES_FROM_STRANGERS, on ? '1' : '0'),
+            onChange: (on) => pc.set(acc, 'messages_from_strangers', on),
         });
     }
 
@@ -2536,13 +2540,14 @@ export class AimPreferences extends LitElement {
      * XEP-0085: whether contacts see that we are typing (`state/typing.ts`).
      * Tacky's \`send_chat_states\`, unset meaning on; theirs is shown either way.
      */
-    #typingRow() {
+    #typingRow(acc: string) {
+        const pc = privacyChoices(this.store);
         return toggleRow({
             title: t('Typing indicator'),
             subtitle: t('The other side sees you typing'),
-            checked: this.store.settings.get(SEND_CHAT_STATES, '1') !== '0',
+            checked: pc.on(acc, SEND_CHAT_STATES),
             cls: 'send-chat-states',
-            onChange: (on) => this.store.settings.set(SEND_CHAT_STATES, on ? '1' : '0'),
+            onChange: (on) => pc.set(acc, SEND_CHAT_STATES, on),
         });
     }
 
@@ -2551,13 +2556,14 @@ export class AimPreferences extends LitElement {
      * meaning on: off, no marker of ours tells a contact what we read, and
      * the eye on our own messages goes too.
      */
-    #readReceiptsRow() {
+    #readReceiptsRow(acc: string) {
+        const pc = privacyChoices(this.store);
         return toggleRow({
             title: t('Read receipts'),
             subtitle: t('Both sides see what was read'),
-            checked: this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0',
+            checked: pc.on(acc, SEND_CHAT_MARKERS),
             cls: 'send-chat-markers',
-            onChange: (on) => this.store.settings.set(SEND_CHAT_MARKERS, on ? '1' : '0'),
+            onChange: (on) => pc.set(acc, SEND_CHAT_MARKERS, on),
         });
     }
 
@@ -2566,15 +2572,16 @@ export class AimPreferences extends LitElement {
      * non-anonymous) alone, as Conversations does, unless this is on. Held
      * off while Read receipts is off, which stops them everywhere.
      */
-    #publicRoomReceiptsRow() {
-        const markers = this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0';
+    #publicRoomReceiptsRow(acc: string) {
+        const pc = privacyChoices(this.store);
+        const markers = pc.on(acc, SEND_CHAT_MARKERS);
         return toggleRow({
             title: t('…in public rooms'),
             subtitle: t('Everyone in the room sees it'),
-            checked: markers && this.store.settings.get(ROOM_MARKERS_PUBLIC, '0') === '1',
+            checked: markers && pc.on(acc, ROOM_MARKERS_PUBLIC),
             disabled: !markers,
             cls: 'room-markers-public',
-            onChange: (on) => this.store.settings.set(ROOM_MARKERS_PUBLIC, on ? '1' : '0'),
+            onChange: (on) => pc.set(acc, ROOM_MARKERS_PUBLIC, on),
         });
     }
 
@@ -2710,13 +2717,14 @@ export class AimPreferences extends LitElement {
     }
 
     /** XEP-0319: whether contacts see how long ago we last used the app (`state/idle.ts`). */
-    #idleRow() {
+    #idleRow(acc: string) {
+        const pc = privacyChoices(this.store);
         return toggleRow({
             title: t('Last seen time'),
             subtitle: t('Off: "last seen recently"'),
-            checked: this.store.settings.get(SEND_IDLE, '1') !== '0',
+            checked: pc.on(acc, SEND_IDLE),
             cls: 'send-idle',
-            onChange: (on) => this.store.settings.set(SEND_IDLE, on ? '1' : '0'),
+            onChange: (on) => pc.set(acc, SEND_IDLE, on),
         });
     }
 
@@ -2757,15 +2765,16 @@ export class AimPreferences extends LitElement {
      * what `presence-gate.ts` reads; unset, the deployment's default. Beside
      * the strangers rule, as both say who gets a message through.
      */
-    #contactsFirst() {
+    #contactsFirst(acc: string) {
+        const pc = privacyChoices(this.store);
         return toggleRow({
             title: t('Send messages to strangers'),
             subtitle: t(
                 'Off: a contact request goes first',
             ),
-            checked: !contactsFirst(this.store),
+            checked: !contactsFirst(this.store, acc),
             cls: 'contacts-first',
-            onChange: (on) => this.store.settings.set(CONTACTS_FIRST, on ? '0' : '1'),
+            onChange: (on) => pc.set(acc, CONTACTS_FIRST, !on),
         });
     }
 
@@ -2869,6 +2878,9 @@ export class AimPreferences extends LitElement {
             html`<aim-account-fields paned .store=${this.store} .acc=${acc} @account-removed=${() => void this.#leave(() => (this.sub = ''))}>
                 <aim-account-push .store=${this.store} .acc=${acc}></aim-account-push>
             </aim-account-fields>`,
+            this.#strangersCard(acc),
+            this.#seenCard(acc),
+            this.#privacySyncCard(acc),
             this.#accountPrivacy(acc),
         ];
     }
@@ -2998,16 +3010,39 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    #strangersCard(p: Preferences) {
-        return card({ title: t('Unknown users'), mark: onDevice(), cls: 'privacy strangers' }, [this.#strangers(p), this.#contactsFirst()]);
+    /**
+     * The account's privacy choices (libtacky issue #88; state/privacy-choices.ts): synced to its
+     * other devices, so marked "on all your devices", unless this device keeps its own.
+     */
+    #privacyMark(acc: string) {
+        return privacyChoices(this.store).local(acc) ? onDevice() : t('on all your devices');
     }
 
-    #seenCard() {
-        return card({ title: t('What the people you talk to see'), mark: onDevice(), cls: 'privacy seen' }, [
-            this.#readReceiptsRow(),
-            childRow(this.#publicRoomReceiptsRow()),
-            this.#typingRow(),
-            this.#idleRow(),
+    #strangersCard(acc: string) {
+        return card({ title: t('Unknown users'), mark: this.#privacyMark(acc), cls: 'privacy strangers' }, [this.#strangers(acc), this.#contactsFirst(acc)]);
+    }
+
+    #seenCard(acc: string) {
+        return card({ title: t('What the people you talk to see'), mark: this.#privacyMark(acc), cls: 'privacy seen' }, [
+            this.#readReceiptsRow(acc),
+            childRow(this.#publicRoomReceiptsRow(acc)),
+            this.#typingRow(acc),
+            this.#idleRow(acc),
+        ]);
+    }
+
+    /** "Don't sync privacy choices" (`privacy_local`), and the other devices that keep their own. */
+    #privacySyncCard(acc: string) {
+        const pc = privacyChoices(this.store);
+        const others = pc.othersLocal(acc);
+        return card({ title: t("Don't sync privacy choices"), bare: true, cls: 'privacy privacy-sync' }, [
+            toggleRow({
+                title: t("Don't sync privacy choices"),
+                checked: pc.local(acc),
+                cls: 'privacy-local',
+                onChange: (on) => pc.setLocal(acc, on),
+            }),
+            others ? noteRow(tn('{n} other device keeps its own', '{n} other devices keep their own', others), { cls: 'privacy-others-local' }) : nothing,
         ]);
     }
 

@@ -4,6 +4,7 @@ import { Observable } from './observable.js';
 import { ACTIVE_MS } from './idle.js';
 import { isNotice } from '../protocol/model.js';
 import { accChatKey } from './per-account.js';
+import { privacyChoices, type PrivacyKey } from './privacy-choices.js';
 
 /**
  * Typing notifications, XEP-0085 chat states: received from contacts, and
@@ -13,8 +14,8 @@ import { accChatKey } from './per-account.js';
  * contact, a private message's partner or a room occupant (`nick`), never
  * for our own echoes and carbons. Out: `message chat_state`, which goes
  * out only once the peer has shown it takes them (§5.1), carries a no-store
- * hint, and is silent while the `send_chat_states` setting is "0" -- unset
- * means on, as in tacky. A message we send carries <active/> by itself.
+ * hint, and is silent while the account's `send_chat_states` is off
+ * (its effective value, state/privacy-choices.ts). A message we send carries <active/> by itself.
  *
  * In: who is composing in each chat, until `LINGER_MS` after they pause
  * or go active, at once when their message comes or they leave, or after
@@ -25,8 +26,8 @@ import { accChatKey } from './per-account.js';
  * words keep coming (§5.6); the receiver's own timeout is the reader's.
  */
 
-/** The setting: "0" sends no chat states; unset or "1" sends them. */
-export const SEND_CHAT_STATES = 'send_chat_states';
+/** The account setting: "0" sends no chat states (state/privacy-choices.ts). */
+export const SEND_CHAT_STATES = 'send_chat_states' satisfies PrivacyKey;
 
 /** No keystroke for this long: `paused`. */
 export const PAUSE_MS = 5_000;
@@ -63,7 +64,7 @@ export class Typing extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        void store.settings.read(SEND_CHAT_STATES).catch(() => '');
+        privacyChoices(store).ensure();
         store.backend.on('message', 'ChatState', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
@@ -132,7 +133,7 @@ export class Typing extends Observable {
 
     /** The composer's words changed by typing. */
     typed(acc: string, jid: string, text: string): void {
-        if (!this.#sending()) return;
+        if (!this.#sending(acc)) return;
         clearTimeout(this.#pause);
         const here = this.#out && this.#out.acc === acc && this.#out.jid === jid ? this.#out : null;
         if (!text.trim()) {
@@ -194,8 +195,9 @@ export class Typing extends Observable {
         return accChatKey(s.activeAccount, s.openChat);
     }
 
-    #sending(): boolean {
-        return this.#store.settings.get(SEND_CHAT_STATES, '1') !== '0';
+    /** The account's send_chat_states (state/privacy-choices.ts); libtacky holds them back too. */
+    #sending(acc: string): boolean {
+        return privacyChoices(this.#store).on(acc, SEND_CHAT_STATES);
     }
 
     #send(acc: string, jid: string, state: Sent | 'active' | 'inactive'): void {

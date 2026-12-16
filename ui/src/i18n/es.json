@@ -294,7 +294,6 @@
   "Sign in on another device with a code": "Entra en otro dispositivo con un código",
   "Sound, rooms, microphone, camera": "Sonido, salas, micrófono, cámara",
   "Stays offline until you enable it": "Sin conexión hasta que la actives",
-  "Strangers, receipts, IP, encryption": "Desconocidos, lectura, IP, cifrado",
   "Tabbed interface": "Interfaz con pestañas",
   "Accounts and workspaces as tabs": "Cuentas y espacios como pestañas",
   "Away": "Ausente",
@@ -742,6 +741,7 @@
   "Domains": "Dominios",
   "Don't ask again": "No volver a preguntar",
   "Don't have a chat account?": "¿No tienes una cuenta de chat?",
+  "Don't sync privacy choices": "No sincronizar las opciones de privacidad",
   "Done": "Hecho",
   "Don’t trust the words, read the code": "No te fíes de las palabras, lee el código",
   "Double Enter": "Doble Enter",
@@ -1211,6 +1211,7 @@
   "Link new device": "Vincular un dispositivo nuevo",
   "Link preview: {title}": "Vista previa del enlace: {title}",
   "Link previews": "Vistas previas de enlaces",
+  "Link previews, IP, encryption": "Vistas previas, IP, cifrado",
   "Link this device again": "Vincular este dispositivo de nuevo",
   "Link this device again through {host}?": "¿Vincular este dispositivo de nuevo a través de {host}?",
   "Link {network}": "Vincular {network}",
@@ -1754,6 +1755,7 @@
   "Previous match": "Coincidencia anterior",
   "Privacy": "Privacidad",
   "Privacy and security": "Privacidad y seguridad",
+  "Privacy settings changed on another device": "La privacidad se cambió en otro dispositivo",
   "Private message": "Mensaje privado",
   "Private message in {room}": "Mensaje privado en {room}",
   "Private: admins only": "Privado: solo administradores",
@@ -1805,6 +1807,7 @@
   },
   "Read only": "Solo lectura",
   "Read receipts": "Confirmaciones de lectura",
+  "Read receipts, typing, last seen": "Lectura, escritura, última conexión",
   "Reading the backup…": "Leyendo la copia de seguridad…",
   "Reading the members' devices…": "Leyendo los dispositivos de los miembros…",
   "Reading…": "Leyendo…",
@@ -3483,6 +3486,11 @@
     "one": "{n} más",
     "many": "{n} más",
     "other": "{n} más"
+  },
+  "{n} other device keeps its own": {
+    "one": "{n} otro dispositivo usa las suyas",
+    "many": "{n} otros dispositivos usan las suyas",
+    "other": "{n} otros dispositivos usan las suyas"
   },
   "{n} person": {
     "one": "{n} persona",

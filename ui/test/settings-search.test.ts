@@ -207,6 +207,10 @@ describe('the settings search', () => {
                     ['link a device', 'Link a device', 'link-device', '.card.link-device'],
                     ['disable account', 'Disable account', 'danger', '.card.danger'],
                     ['log out', 'Log out…', 'danger', '.card.danger'],
+                    // The account's privacy choices (libtacky issue #88): found by their rows' words too.
+                    ['typing indicator', 'What the people you talk to see', 'seen', '.card.seen'],
+                    ['strangers', 'Unknown users', 'strangers', '.card.strangers'],
+                    ['sync privacy', "Don't sync privacy choices", 'privacy-sync', '.card.privacy-sync'],
                 ] as const) {
                     await search(el, words);
                     expect(shown(root).pages).toContain('Account settings');

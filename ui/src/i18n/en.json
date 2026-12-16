@@ -693,6 +693,7 @@
   "Domains": "",
   "Don't ask again": "",
   "Don't have a chat account?": "",
+  "Don't sync privacy choices": "",
   "Done": "",
   "Don’t trust the words, read the code": "",
   "Double Enter": "",
@@ -1169,6 +1170,7 @@
   "Link new device": "",
   "Link preview: {title}": "",
   "Link previews": "",
+  "Link previews, IP, encryption": "",
   "Link this device again": "",
   "Link this device again through {host}?": "",
   "Link {network}": "",
@@ -1747,6 +1749,7 @@
   "Previous match": "",
   "Privacy": "",
   "Privacy and security": "",
+  "Privacy settings changed on another device": "",
   "Private message": "",
   "Private message in {room}": "",
   "Private: admins only": "",
@@ -1797,6 +1800,7 @@
   },
   "Read only": "",
   "Read receipts": "",
+  "Read receipts, typing, last seen": "",
   "Reading the backup…": "",
   "Reading the members' devices…": "",
   "Reading…": "",
@@ -2236,7 +2240,6 @@
   "Stop trusting this certificate?": "",
   "Stop watching": "",
   "Storage full": "",
-  "Strangers, receipts, IP, encryption": "",
   "Stream management": "",
   "Street": "",
   "Style": "",
@@ -3457,6 +3460,10 @@
   "{n} other": {
     "one": "{n} other",
     "other": "{n} others"
+  },
+  "{n} other device keeps its own": {
+    "one": "{n} other device keeps its own",
+    "other": "{n} other devices keep their own"
   },
   "{n} person": {
     "one": "{n} person",

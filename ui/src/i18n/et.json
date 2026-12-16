@@ -290,7 +290,6 @@
   "Sign in on another device with a code": "Logi teises seadmes sisse koodiga",
   "Sound, rooms, microphone, camera": "Heli, ruumid, mikrofon, kaamera",
   "Stays offline until you enable it": "Võrgust väljas, kuni sa selle lubad",
-  "Strangers, receipts, IP, encryption": "Võõrad, lugemiskinnitused, IP, krüpteerimine",
   "Tabbed interface": "Vahekaardid",
   "Accounts and workspaces as tabs": "Kontod ja tööruumid vahekaartidena",
   "Away": "Eemal",
@@ -729,6 +728,7 @@
   "Domains": "Domeenid",
   "Don't ask again": "Ära enam küsi",
   "Don't have a chat account?": "Kas sul pole vestluskontot?",
+  "Don't sync privacy choices": "Ära sünkrooni privaatsusvalikuid",
   "Done": "Valmis",
   "Don’t trust the words, read the code": "Ära usalda sõnu, loe koodi",
   "Double Enter": "Topelt-Enter",
@@ -1187,6 +1187,7 @@
   "Link new device": "Seo uus seade",
   "Link preview: {title}": "Lingi eelvaade: {title}",
   "Link previews": "Lingi eelvaated",
+  "Link previews, IP, encryption": "Lingi eelvaated, IP, krüpteerimine",
   "Link this device again": "Seo see seade uuesti",
   "Link this device again through {host}?": "Kas siduda see seade uuesti hosti {host} kaudu?",
   "Link {network}": "Seo {network}",
@@ -1730,6 +1731,7 @@
   "Previous match": "Eelmine vaste",
   "Privacy": "Privaatsus",
   "Privacy and security": "Privaatsus ja turvalisus",
+  "Privacy settings changed on another device": "Privaatsusseaded muudeti teises seadmes",
   "Private message": "Privaatsõnum",
   "Private message in {room}": "Privaatsõnum ruumis {room}",
   "Private: admins only": "Privaatne: ainult administraatorid",
@@ -1780,6 +1782,7 @@
   },
   "Read only": "Ainult lugemine",
   "Read receipts": "Lugemiskinnitused",
+  "Read receipts, typing, last seen": "Lugemiskinnitused, kirjutamine, viimati nähtud",
   "Reading the backup…": "Varukoopia lugemine…",
   "Reading the members' devices…": "Loen liikmete seadmeid…",
   "Reading…": "Lugemine…",
@@ -3396,6 +3399,10 @@
   "{n} other": {
     "one": "veel {n}",
     "other": "veel {n}"
+  },
+  "{n} other device keeps its own": {
+    "one": "{n} teine seade hoiab enda omi",
+    "other": "{n} teist seadet hoiavad enda omi"
   },
   "{n} person": {
     "one": "{n} inimene",

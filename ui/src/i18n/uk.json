@@ -298,7 +298,6 @@
   "Sign in on another device with a code": "Вхід на іншому пристрої за кодом",
   "Sound, rooms, microphone, camera": "Звук, групи, мікрофон, камера",
   "Stays offline until you enable it": "Не в мережі, доки не ввімкнете",
-  "Strangers, receipts, IP, encryption": "Незнайомці, прочитання, IP, шифрування",
   "Tabbed interface": "Вкладки",
   "Accounts and workspaces as tabs": "Акаунти й простори у вкладках",
   "Away": "Відійшов",
@@ -755,6 +754,7 @@
   "Domains": "Домени",
   "Don't ask again": "Більше не питати",
   "Don't have a chat account?": "Немає облікового запису для чату?",
+  "Don't sync privacy choices": "Не синхронізувати налаштування приватності",
   "Done": "Готово",
   "Don’t trust the words, read the code": "Не вірте словам, читайте код",
   "Double Enter": "Подвійний Enter",
@@ -1235,6 +1235,7 @@
   "Link new device": "Прив'язати новий пристрій",
   "Link preview: {title}": "Попередній перегляд посилання: {title}",
   "Link previews": "Попередній перегляд посилань",
+  "Link previews, IP, encryption": "Попередній перегляд посилань, IP, шифрування",
   "Link this device again": "Прив’язати цей пристрій знову",
   "Link this device again through {host}?": "Прив’язати цей пристрій знову через {host}?",
   "Link {network}": "Прив’язати {network}",
@@ -1780,6 +1781,7 @@
   "Previous match": "Попередній збіг",
   "Privacy": "Приватність",
   "Privacy and security": "Конфіденційність і безпека",
+  "Privacy settings changed on another device": "Налаштування приватності змінено на іншому пристрої",
   "Private message": "Приватне повідомлення",
   "Private message in {room}": "Приватне повідомлення в {room}",
   "Private: admins only": "Закритий: лише адміністратори",
@@ -1832,6 +1834,7 @@
   },
   "Read only": "Лише читання",
   "Read receipts": "Звіти про прочитання",
+  "Read receipts, typing, last seen": "Прочитання, набір тексту, час відвідування",
   "Reading the backup…": "Читаємо резервну копію…",
   "Reading the members' devices…": "Читаємо пристрої учасників…",
   "Reading…": "Читаємо…",
@@ -3580,6 +3583,12 @@
     "few": "ще {n}",
     "many": "ще {n}",
     "other": "ще {n}"
+  },
+  "{n} other device keeps its own": {
+    "one": "{n} інший пристрій має власні",
+    "few": "{n} інші пристрої мають власні",
+    "many": "{n} інших пристроїв мають власні",
+    "other": "{n} іншого пристрою мають власні"
   },
   "{n} person": {
     "one": "{n} людина",

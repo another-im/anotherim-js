@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { LINGER_MS, PAUSE_MS, SEND_CHAT_STATES, STALE_MS, typing, typingText } from '../src/state/typing.js';
+import { privacyChoices } from '../src/state/privacy-choices.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { DeviceLock } from '../src/state/device-lock.js';
@@ -136,11 +137,11 @@ describe('saying we are typing', () => {
 
     it('says nothing with the setting off', async () => {
         const { typer, store, states } = await setup();
-        store.settings.set(SEND_CHAT_STATES, '0');
+        privacyChoices(store).set(ACC, SEND_CHAT_STATES, false);
         typer.typed(ACC, PAVEL, 'quiet');
         vi.advanceTimersByTime(PAUSE_MS);
         expect(states()).toEqual([]);
-        store.settings.set(SEND_CHAT_STATES, '1');
+        privacyChoices(store).set(ACC, SEND_CHAT_STATES, true);
         typer.typed(ACC, PAVEL, 'loud');
         expect(states()).toEqual([`${PAVEL}:composing`]);
     });

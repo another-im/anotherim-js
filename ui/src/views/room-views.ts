@@ -85,7 +85,7 @@ function readerName(r: ReaderRow): string {
  */
 export function readersOfRow(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): ReaderRow[] {
     const r = readers(store);
-    if (!r.counting || m.retracted) return [];
+    if (!r.counting(acc) || m.retracted) return [];
     if (chat.groupchat) return presentReaders(store, acc, chat.jid, roomReadersFor(r.list(acc, chat.jid), m));
     if (!m.is_outgoing || m.remote_status !== 'read' || !eyeable(m)) return [];
     const name = chat.name || chat.jid;
@@ -107,7 +107,7 @@ export const VIEW_FACES = 3;
 export function roomReadersOf(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'>, m: Message): readonly MessageReader[] {
     if (!chat.groupchat || !m.is_outgoing || m.retracted || (m.server_status ?? '') !== '') return [];
     const r = readers(store);
-    if (!r.counting) return [];
+    if (!r.counting(acc)) return [];
     return r.of(acc, chat.jid, m.timestamp);
 }
 
@@ -145,7 +145,7 @@ export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid'
 export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): void {
     const r = readers(store);
     const opened = store.ui.state.menu;
-    if (!opened || opened.head || (!m.is_outgoing && !chat.groupchat) || !r.counting || r.known(acc, chat.jid)) return;
+    if (!opened || opened.head || (!m.is_outgoing && !chat.groupchat) || !r.counting(acc) || r.known(acc, chat.jid)) return;
     void r.load(acc, chat.jid).then(() => {
         if (store.ui.state.menu !== opened) return;
         const head = viewsHead(store, acc, chat, m);

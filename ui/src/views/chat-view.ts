@@ -38,7 +38,8 @@ import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { hasPins } from './pin-entries.js';
-import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
+import { readers } from '../state/readers.js';
+import { privacyChoices } from '../state/privacy-choices.js';
 import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
@@ -2314,9 +2315,11 @@ export class AimChatView extends LitElement {
             this.#onConnState(store, bump),
             this.#onEnabled(store, bump),
             store.settings.subscribe((key) => {
-                // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === PROFILE_STYLES || key === 'contacts_first' || key === 'message_styling' || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
+                if (key === PROFILE_STYLES || key === 'message_styling' || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS) bump();
             }),
+            // The account's privacy choices (libtacky issue #88): `contacts_first` moves the
+            // composer gate (`composer-gates.ts`), `send_chat_markers` the read eyes.
+            privacyChoices(store).subscribe(bump),
         ];
         void store.settings.read(PROFILE_STYLES).catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
