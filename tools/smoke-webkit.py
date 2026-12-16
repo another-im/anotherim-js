@@ -8945,8 +8945,8 @@ def reaction_screens(theme):
 SCREENS += reaction_screens('night') + reaction_screens('day')
 
 # The meta line mirrored between the sides (the owner, 2026-12-16): on ours,
-# at the bubble's end, the eye, the ticks, the shield, then the time at the
-# very end, our reactions at the line's start; on someone else's, at the
+# at the bubble's end, the eye, the shield, the time, then the delivery ticks
+# at the outer edge, our reactions at the line's start; on someone else's, at the
 # bubble's start, the time, the shield, then the eye, their reactions at the
 # line's end. On words, words with reactions, a sticker's pill (on the
 # picture's end for ours, its start for theirs), an album and a thread's
@@ -8974,7 +8974,7 @@ META_ORDER_ROWS = (
     "requestAnimationFrame(() => box.querySelectorAll('aim-message-row').forEach((r) => { const m = r.shadowRoot.querySelector('.bubble--sticker .meta'); if (m) m.style.opacity = '1'; })); })()"
 )
 META_ORDERED = f"[...{CHAT}.querySelectorAll('#smoke-meta-order aim-message-row')]"
-# A row's meta line as the reader meets it, start to end (the page's direction): eye, ticks, shield, time.
+# A row's meta line as the reader meets it, start to end (the page's direction): eye, shield, time, ticks.
 META_ORDER_OF = ("((r) => { const m = r.shadowRoot.querySelector('.meta'); const rtl = getComputedStyle(m).direction === 'rtl'; "
                  "const at = (sel) => { const e = m.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return rtl ? -b.right : b.left; }; "
                  "return [['eye', at(':scope > .read-eye')], ['ticks', at(':scope > [class^=tick]')], ['shield', at(':scope > .omemo')], ['time', at(':scope > .time')]]"
@@ -8982,7 +8982,7 @@ META_ORDER_OF = ("((r) => { const m = r.shadowRoot.querySelector('.meta'); const
 # How far the time line's outer item sits from the box it ends (ours) or starts (theirs) in, the
 # picture for a sticker, the bubble else; and the reactions' pill from the other edge.
 META_EDGE_OF = ("((r) => { const s = r.shadowRoot; const own = r.message.is_outgoing; const m = s.querySelector('.meta'); const rtl = getComputedStyle(m).direction === 'rtl'; "
-                "const box = (s.querySelector('.bubble--sticker .sticker-pic') ?? s.querySelector('.bubble')).getBoundingClientRect(); const t = s.querySelector('.meta > .time').getBoundingClientRect(); "
+                "const box = (s.querySelector('.bubble--sticker .sticker-pic') ?? s.querySelector('.bubble')).getBoundingClientRect(); const t = (own ? m.lastElementChild : s.querySelector('.meta > .time')).getBoundingClientRect(); "
                 "const endGap = (x) => rtl ? x.left - box.left : box.right - x.right; const startGap = (x) => rtl ? box.right - x.right : x.left - box.left; "
                 "const p = s.querySelector('.reaction-foot .reaction')?.getBoundingClientRect(); "
                 "return { meta: own ? endGap(t) : startGap(t), pill: p ? (own ? startGap(p) : endGap(p)) : null }; })")
@@ -8998,11 +8998,11 @@ def meta_order_screens(theme):
             META_ORDER_ROWS,
             ('ten rows: words, words with reactions, a sticker, an album and a thread\'s root, his and ours, each with its eye, shield and time',
              f"(() => {{ const r = {META_ORDERED}; return r.length === 10 && r.every((x) => !!x.shadowRoot.querySelector('.meta .read-eye') && !!x.shadowRoot.querySelector('.meta .omemo') && !!x.shadowRoot.querySelector('.meta > .time')) && !!r[4].shadowRoot.querySelector('.bubble--sticker') && !!r[6].shadowRoot.querySelector('.album') && !!r[8].shadowRoot.querySelector('.thread-foot'); }})()"),
-            ('ours: the eye, the ticks, the shield, then the time' + (' (right to left)' if rtl else ''),
-             f"{META_ORDERED}.filter((r) => r.message.is_outgoing).every((r) => {META_ORDER_OF}(r) === 'eye,ticks,shield,time')"),
+            ('ours: the eye, the shield, the time, then the ticks at the outer edge' + (' (right to left)' if rtl else ''),
+             f"{META_ORDERED}.filter((r) => r.message.is_outgoing).every((r) => {META_ORDER_OF}(r) === 'eye,shield,time,ticks')"),
             ('theirs mirrored: the time, the shield, then the eye' + (' (right to left)' if rtl else ''),
              f"{META_ORDERED}.filter((r) => !r.message.is_outgoing).every((r) => {META_ORDER_OF}(r) === 'time,shield,eye')"),
-            ("ours at the bubble's (a sticker's picture's) end, theirs at its start, the time the outer item",
+            ("ours at the bubble's (a sticker's picture's) end, its ticks the outer item; theirs at its start, the time the outer item",
              f"{META_ORDERED}.every((r) => {{ const e = {META_EDGE_OF}(r); return e.meta >= 0 && e.meta <= 14; }})"),
             ("reactions at the other edge: ours at the line's start, theirs at its end",
              f"[2, 3].every((i) => {{ const e = {META_EDGE_OF}({META_ORDERED}[i]); return e.pill !== null && e.pill >= 0 && e.pill <= 14; }})"),
@@ -9438,8 +9438,8 @@ SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
 # through the chat view's own messages, two read, one delivered, one sent, in
 # OMEMO so none is red. In the bubbles the single and the pair, all in the meta
 # line's dim colour with no edge, every one 16x12, the rows one height; an eye on
-# each read row, inside its bubble at the start of its meta line, the ticks
-# after it, then the shield and the time at the end (the owner, 2026-12-16), the
+# each read row, inside its bubble at the start of its meta line, the shield
+# after it, then the time and the ticks at the outer edge (the owner, 2026-12-16), the
 # eye of the shield's family -- the shield's ink height, an outline at its 1px stroke, in its colour --
 # on the shield's middle within half a pixel; at a desktop's width and a phone's 360
 # px, in Pavel's chat and in a room, and at 360 px laid out right to left (the eye
@@ -9465,7 +9465,7 @@ EYE_CHECKS = [
     # Ours: the eye at the meta line's start, the ticks with it, then the
     # shield and the time at the end (the owner, 2026-12-16); the eye and the
     # shield one family on one middle, within half a pixel.
-    ("an eye on each read row, inside its bubble, at the start of its meta line, the ticks after it, then the shield, a gap between each, the eye and the shield on one middle within half a pixel", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const ticks = eye.nextElementSibling; const mark = root.querySelector('.meta .omemo'); const t = ticks.getBoundingClientRect(); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = (a, z) => rtl ? a.left - z.right : z.left - a.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && /tick--read/.test(ticks.className) && ticks.nextElementSibling === mark && gap(r, t) >= 2 && gap(r, t) <= 8 && gap(t, s) >= 2 && gap(t, s) <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((x.getBoundingClientRect().top + x.getBoundingClientRect().bottom) / 2 - (s.top + s.bottom) / 2) <= 0.5; }})()"),
+    ("an eye on each read row, inside its bubble, at the start of its meta line, the shield after it, then the time and the ticks at the outer edge, a gap between each, the eye and the shield on one middle within half a pixel", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const time = mark.nextElementSibling; const ticks = eye.parentElement.lastElementChild; const s = mark.querySelector('svg').getBoundingClientRect(); const tm = time.getBoundingClientRect(); const t = ticks.getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = (a, z) => rtl ? a.left - z.right : z.left - a.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && time.classList.contains('time') && time.nextElementSibling === ticks && /tick--read/.test(ticks.className) && gap(r, s) >= 2 && gap(r, s) <= 8 && gap(s, tm) >= 2 && gap(tm, t) >= 2 && gap(tm, t) <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((x.getBoundingClientRect().top + x.getBoundingClientRect().bottom) / 2 - (s.top + s.bottom) / 2) <= 0.5; }})()"),
     ("the eye of the shield's family: a 15px box to the shield's 12px, the same ink height, an outline at the same 1px stroke, in its colour and strength, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const sb = s.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); const px = (st, box) => parseFloat(st.strokeWidth) * box.height / 24; const inkH = (svg, box, st) => {{ const r = [...svg.querySelectorAll('path')].map((p) => p.getBoundingClientRect()); return Math.max(...r.map((q) => q.bottom)) - Math.min(...r.map((q) => q.top)) + px(st, box); }}; return Math.round(b.width) === 15 && Math.round(b.height) === 15 && Math.round(sb.width) === 12 && Math.abs(px(xp, b) - px(sp, sb)) < 0.05 && Math.abs(inkH(x, b, xp) - inkH(s, sb, sp)) <= 0.5 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === getComputedStyle(x).color && xp.fill === 'none' && getComputedStyle(x.querySelector('circle')).fill === 'none' && getComputedStyle(eye).opacity === '1' && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
     ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
     # The eye's count in a 1:1 is its one peer.
@@ -11806,7 +11806,7 @@ SCREENS += typing_overlap_screens()
 # A thread's root with "Use threads" on: under reed's question in the room, the
 # faces of the three who replied, stacked, the reply glyph and "3 replies" in
 # the accent, a dot, and when the last reply came, dim; in Night and in
-# Day. The footer and the statuses (eye, ticks, shield, time) share one row,
+# Day. The footer and the statuses (eye, shield, time, ticks) share one row,
 # on ours the footer at the start and the statuses at the end, on someone
 # else's mirrored (the owner, 2026-12-16); on a phone the footer
 # says less ("just now") and shows one face rather than wrap, nothing over
