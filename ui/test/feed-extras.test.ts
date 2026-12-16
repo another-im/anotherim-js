@@ -82,16 +82,17 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.meta .tick--read svg.tick')).not.toBeNull();
         expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
         expect(eye.tagName).toBe('BUTTON');
-        // The eye's drawing, the shield's family: a 15px box, so its ink is as tall as the 12px
-        // shield's; an outline at the shield's 1px stroke (1.6 of its 24 units), the pupil a ring.
+        // 0.9's eye (the owner, 2026-12-16): filled, edged in --shield-edge, the pupil cut in
+        // --shield-cut; in a 15px box, so its ink is as tall as the 12px shield's.
         const svg = eye.querySelector('svg[data-icon="eye"]')!;
         expect(svg.getAttribute('width')).toBe('15');
         expect(svg.getAttribute('height')).toBe('15');
         expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
-        expect(svg.getAttribute('stroke-width')).toBe('1.6');
-        expect(svg.getAttribute('fill')).toBe('none');
-        expect(svg.querySelector('path')!.hasAttribute('fill')).toBe(false);
-        expect(svg.querySelector('circle')!.hasAttribute('style')).toBe(false);
+        expect(svg.getAttribute('stroke-width')).toBe('2');
+        const path = svg.querySelector('path')!;
+        expect(path.getAttribute('fill')).toBe('currentColor');
+        expect(path.getAttribute('style')).toContain('var(--shield-edge, currentColor)');
+        expect(svg.querySelector('circle')!.getAttribute('style')).toContain('var(--shield-cut');
         expect(eye.classList.contains('read-eye--verified')).toBe(false);
         // No count, no eye.
         el.seenCount = 0;
