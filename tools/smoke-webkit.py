@@ -6382,8 +6382,8 @@ SCREENS = [
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 46); }})()"),
         # The browser's plaintext store holds Attachments encryption off.
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        # Privacy: the privacy rules, then History.
-        ('Privacy and security: Unknown users, what the people you talk to see, what sites and servers see, then Encryption; the per-account settings on the account\'s page', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Unknown users,What the people you talk to see,What sites and servers see,Encryption' && !{PREFS}.querySelector('.peracc-open') && !!{PREFS}.querySelector('.card.database .db-encryption') && !{PREFS}.querySelector('.pane .preserve-history')"),
+        # Privacy: what sites and servers see, then Encryption; the account's privacy choices on its page (libtacky issue #88).
+        ('Privacy and security: what sites and servers see, then Encryption; the per-account settings on the account\'s page', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'What sites and servers see,Encryption' && !{PREFS}.querySelector('.peracc-open') && !!{PREFS}.querySelector('.card.database .db-encryption') && !{PREFS}.querySelector('.pane .preserve-history')"),
         ('Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
         ('Advanced settings: Logs and debug, then Experimental features, no folds, no version card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Advanced settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Logs and debug,Experimental features' && !{PREFS}.querySelector('.pane .fold-head') && {PREFS}.querySelector('.logs select[data-group=\"log-level\"]').value === 'warning'"),
@@ -6404,9 +6404,9 @@ SCREENS = [
         ('the page title is in the accent', f"getComputedStyle({PREFS}.querySelector('.page-title')).color === getComputedStyle({PREFS}.querySelector('.nav-item[aria-current=\"page\"]')).color"),
         ('the Appearance card has no heading repeating the page title', f"!{PREFS}.querySelector('.card.appearance > header h3')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        ('the Privacy and security page\'s first card is headed Unknown users', f"{PREFS}.querySelector('.pane .card').getAttribute('aria-label') === 'Unknown users' && {PREFS}.querySelector('.pane .card').classList.contains('strangers')"),
+        ('the Privacy and security page\'s first card is headed What sites and servers see', f"{PREFS}.querySelector('.pane .card').getAttribute('aria-label') === 'What sites and servers see' && {PREFS}.querySelector('.pane .card').classList.contains('sites')"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
-        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
+        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .ice-relay-only') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"notifications\"]').click()",
         # Calls and notifications, one page: the call devices, then the notifications.
         ('Notifications and calls: the Notifications card, the rarer rows in it, then the Calls card (the devices and a check of the microphone and the camera); no Advanced fold', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Notifications and calls' && !!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Notifications,Calls' && !!{PREFS}.querySelector('.card.notices select[data-group=notify-throttle]')"),
@@ -6424,7 +6424,7 @@ SCREENS = [
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .ice-relay-only')"),
         f"{PREFS}.querySelector('.back').click()",
         ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
@@ -12221,9 +12221,9 @@ SCREENS += [
         MEET_STRANGER,
         "",
         ('a stranger\'s chat keeps its composer on a plain deployment', f"{CHAT}.querySelector('aim-composer') !== null && {CHAT}.querySelector('aim-presence-gate') === null"),
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-        f"{PREFS}.querySelector('.privacy').scrollIntoView()",
-        ('Preferences has "Send messages to strangers" (the contacts-first switch, turned over), on', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.contacts-first').closest('.row').querySelector('.title').textContent.trim() === 'Send messages to strangers'"),
+        "anotherim.store.ui.open('preferences', { section: 'accounts', acc: anotherim.store.state.activeAccount, card: 'strangers' })",
+        "",
+        ('the account\'s page has "Send messages to strangers" (the contacts-first switch, turned over), on', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.contacts-first').closest('.row').querySelector('.title').textContent.trim() === 'Send messages to strangers'"),
     ]),
     # "Preserve complete history": on in Privacy's History card, and turning it
     # off says all it erases and waits for a typed phrase.
