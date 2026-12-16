@@ -297,7 +297,7 @@ mockHandler('mock.stranger', (args, ctx) => {
  */
 mockHandler('mock.strangerWrites', (args, ctx) => {
     const jid = String(args.jid ?? 'kadri.kask@another.im');
-    const allowed = mockPrivacyValue(ctx.settings, ctx.acc, 'messages_from_strangers').value;
+    const allowed = mockPrivacyValue(ctx.settings, ctx.acc, 'messages_from_strangers', ctx.state.get(`privacy-joined:${ctx.acc}`) === true).value;
     if (!allowed) {
         ctx.emit('message', 'Blocked', { acc: ctx.acc, from: `${jid}/phone`, reason: 'stranger' });
         return null;
