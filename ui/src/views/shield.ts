@@ -258,12 +258,13 @@ export function handedShield(size = 16): SVGTemplateResult {
 const EYE = (icons.eye[0] as ['path', { d: string }])[1].d;
 
 /**
- * The read eye, drawn as the shield is: Lucide's eye filled in
- * currentColor, its own edge in `--shield-edge`, the pupil cut out of the
- * fill in `--shield-cut`, at the shield's size and stroke. What colour it
- * is, its place says (message-row.ts `.read-eye`).
+ * The read eye, of the shield's family (the owner, 2026-12-16: the two
+ * beside each other in the meta line did not match): Lucide's eye as an
+ * outline in currentColor, its pupil a ring, on the shield's 24px grid at
+ * the shield's size and stroke, so the two have one box, one stroke and one
+ * middle. What colour it is, its place says (message-row.ts `.read-eye`).
  */
-export function readEye(size = 16): SVGTemplateResult {
+export function readEye(size = 14): SVGTemplateResult {
     return svg`<svg
         class="eye"
         data-icon="eye"
@@ -277,9 +278,8 @@ export function readEye(size = 16): SVGTemplateResult {
         stroke-width=${strokeFor(size)}
         stroke-linecap="round"
         stroke-linejoin="round"
-    ><path d=${EYE} fill="currentColor" style="stroke: var(--shield-edge, currentColor)"></path><circle cx="12" cy="12" r="3" style="stroke: var(--shield-cut, var(--surface))"></circle></svg>`;
+    ><path d=${EYE}></path><circle cx="12" cy="12" r="3"></circle></svg>`;
 }
-
 /** The trust colours, for any view that draws a shield; an unchecked one has none of its own. */
 export const shieldStyles = css`
     .shield--verified {

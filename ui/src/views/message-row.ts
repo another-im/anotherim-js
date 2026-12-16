@@ -742,15 +742,20 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
-            /* The shield two pixels down from the line's middle: the 14px
-               outline stands taller than the time's figures, and centred on
-               the line box it read high beside them (the owner, 2026-12-15,
-               on a sticker's pill; then "can go even lower"). Two pixels
-               down its top is under the figures' top and its middle some
-               2.4px under theirs; the line keeps its height. */
-            .meta .omemo {
+            /* The shield and the eye, one family (the owner, 2026-12-16): the
+               same 14px box and stroke (shield.ts), their drawings on one
+               middle, set the same distance down from the line's middle
+               (--meta-mark-drop): a pixel, which puts both middles on the
+               time's figures' within a pixel and a half -- the shield's
+               pointed foot weighs it up, so a hair lower reads level (the
+               owner, 2026-12-15: centred on the line box it read high), and
+               the eye, level to the eye, is no lower than that. The line
+               keeps its height; the eye's count stays on the figures' line. */
+            .meta .omemo svg,
+            .meta .read-eye svg {
+                display: block;
                 position: relative;
-                top: 2px;
+                top: var(--meta-mark-drop, 1px);
             }
 
             /* A bubble not to be trusted at a glance: a key the user
@@ -1015,18 +1020,18 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            /* "Read up to here", one eye on the last read message: in
-               our meta line's group, right before the shield, or where the
-               shield would be in a chat without one. Filled, its edge and its
-               pupil's cut as the old solid shield's (shield.ts \`readEye\`), in
-               the meta line's colour, as the shield beside it, at half its strength.
+            /* Who read it: the eye, in the meta line's group -- on ours its
+               start, before the ticks; on someone else's its end, after the
+               shield. An outline of the shield's family (shield.ts
+               \`readEye\`), in the meta line's colour and strength, as the
+               shield beside it (the owner, 2026-12-16: one icon family).
                In the line's flow: the row's height never changes for it, and
                the bubble widens only where the meta line is already its
                widest part. */
             .meta .read-eye {
                 display: inline-flex;
                 align-items: center;
-                opacity: var(--read-eye-opacity, 0.5);
+                opacity: var(--read-eye-opacity, 1);
             }
 
             /* How many read it, right after the eye: the meta line's own small figures, the eye's
@@ -4939,7 +4944,7 @@ export class AimMessageRow extends LitElement {
                 this.#fire('seen-readers', { key: keyOf(m), x: Math.round(box.left), y: Math.round(box.bottom) });
             }}
         >
-            ${readEye(16)}<span class="read-count">${n}</span>
+            ${readEye(14)}<span class="read-count">${n}</span>
         </button>`;
     }
 

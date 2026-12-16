@@ -64,7 +64,7 @@ describe('the delivery ticks', () => {
         expect(read.shadowRoot!.querySelector('.read-eye, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it('draws the eye in the meta line where the shield would be, inside the bubble, faint, on the row handed a count', async () => {
+    it('draws the eye at the start of our meta line, the ticks after it, inside the bubble, on the row handed a count', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read' });
         el.seenCount = 1;
@@ -72,24 +72,25 @@ describe('the delivery ticks', () => {
         await el.updateComplete;
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.parentElement!.classList.contains('meta')).toBe(true);
-        // No shield in a chat in the clear: the eye stands where it would, right before the time.
+        // Ours: the eye first, the ticks with it, the time last (the owner, 2026-12-16).
         expect(eye.previousElementSibling).toBeNull();
-        expect(eye.nextElementSibling!.textContent).toMatch(/\d/);
+        expect(eye.nextElementSibling!.classList.contains('tick--read')).toBe(true);
+        expect(eye.parentElement!.lastElementChild!.textContent).toMatch(/\d/);
         expect(eye.querySelector('.read-count')!.textContent).toBe('1');
         expect(eye.closest('.bubble')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.row > .read-eye')).toBeNull();
-        // The ticks keep the meta line: the time, then the pair.
         expect(el.shadowRoot!.querySelector('.meta .tick--read svg.tick')).not.toBeNull();
         expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
         expect(eye.tagName).toBe('BUTTON');
-        // The eye's drawing: 16px, filled, edged in --shield-edge, the pupil cut in --shield-cut.
+        // The eye's drawing, the shield's family: 14px, an outline at the shield's stroke, the pupil a ring.
         const svg = eye.querySelector('svg[data-icon="eye"]')!;
-        expect(svg.getAttribute('width')).toBe('16');
+        expect(svg.getAttribute('width')).toBe('14');
+        expect(svg.getAttribute('height')).toBe('14');
+        expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
         expect(svg.getAttribute('stroke-width')).toBe('2');
-        const path = svg.querySelector('path')!;
-        expect(path.getAttribute('fill')).toBe('currentColor');
-        expect(path.getAttribute('style')).toContain('var(--shield-edge, currentColor)');
-        expect(svg.querySelector('circle')!.getAttribute('style')).toContain('var(--shield-cut');
+        expect(svg.getAttribute('fill')).toBe('none');
+        expect(svg.querySelector('path')!.hasAttribute('fill')).toBe(false);
+        expect(svg.querySelector('circle')!.hasAttribute('style')).toBe(false);
         expect(eye.classList.contains('read-eye--verified')).toBe(false);
         // No count, no eye.
         el.seenCount = 0;
@@ -138,7 +139,9 @@ describe('the delivery ticks', () => {
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 1); }');
+        // The shield and the eye on one middle.
+        expect(flat).toContain('.meta .omemo svg, .meta .read-eye svg { display: block; position: relative; top: var(--meta-mark-drop, 1px); }');
         expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
         expect(flat).not.toContain('.read-eye--verified {');
         expect(flat).not.toContain('.row > .read-eye');

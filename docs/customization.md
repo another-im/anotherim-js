@@ -335,6 +335,7 @@ the sources.
 | `--members-width` | — | — | attached-columns |
 | `--mention-dim` | — | — | message-row |
 | `--menu-hover` | `#2a2a2a` | `#f0f0f0` | account-select, audio-level-row, call-log-row, call-window-view +44 |
+| `--meta-mark-drop` | — | — | message-row |
 | `--more-pad` | — | — | list-row |
 | `--negative` | `#f26d6d` | `#d93025` | chat-actions, account-fields, audio-level-row, backend-notice +54 |
 | `--net` | — | — | address-tag, avatar, network-marks |
@@ -388,15 +389,14 @@ the sources.
 | `--sheet-width` | — | — | sheet |
 | `--sheet-x-end` | — | — | sheet |
 | `--sheet-x-top` | — | — | sheet |
-| `--shield-cut` | — | — | shield |
-| `--shield-edge` | — | — | shield |
+| `--shield-cut` | — | — | — |
 | `--shield-warn-share` | `100%` | `65%` | message-row |
 | `--shot-blur` | — | — | message-row |
 | `--side-panel` | — | — | — |
 | `--sidebar-bg` | — | — | chat-list |
 | `--sidebar-read` | — | — | chat-list |
 | `--size` | — | — | avatar, corner-mark |
-| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +53 |
+| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +52 |
 | `--surface-raised` | — | — | chat-list |
 | `--swatch` | — | — | wallpaper-sheet |
 | `--tabs` | — | — | device-verify |

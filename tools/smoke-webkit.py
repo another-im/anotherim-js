@@ -8595,19 +8595,20 @@ def shield_screens(theme):
 
 SCREENS += shield_screens('night') + shield_screens('day')
 
-# The shield on the time's line: its drawing's middle 1 to 3px under the
-# middle of the time's figures (baseline to figure top; 2px down, some 2.4px
-# under), its top not above the figures', on a text bubble and
-# on a sticker's pill, his and ours; and the figures in the pill's middle
-# (the owner, 2026-12-15: the 14px outline shield stood high beside the
-# time, then "can go even lower"; the time high in the pill). In Night and Day, at
-# a desktop's width and a phone's, with Use system fonts (the default) and in
-# Fira Sans.
+# The shield and the eye on the time's line: one family on one middle (the
+# owner, 2026-12-16: the eye and the shield did not line up), the eye's
+# drawing's middle within half a pixel of the shield's, and that middle on
+# the time's figures' (baseline to figure top), a hair under it -- 0.5 to 2px,
+# the shield's pointed foot weighing it up (2026-12-15: centred on the line
+# box it read high) -- its top not above the figures', on a text bubble
+# and on a sticker's pill, his and ours; and the figures in the pill's middle
+# (the time high in the pill, 2026-12-15). In Night and Day, at a desktop's
+# width and a phone's, with Use system fonts (the default) and in Fira Sans.
 ALIGN_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-align'; "
     "const add = (n, over) => { const r = document.createElement('aim-message-row'); "
     "r.message = { timestamp: 9100 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05a1', content: { type: 'text', body: 'See you at eight' }, ...over }; "
-    "r.senderTrust = 'verified'; box.append(r); }; "
+    "r.senderTrust = 'verified'; r.seenCount = 2; box.append(r); }; "
     "const sticker = { sticker: true, content: { type: 'media', caption: '\\u{1f43b}', attachments: [{ type: 'video', url: 'https://another.im/s/bear.webm', name: 'bear.webm', mime: 'video/webm', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }; "
     "const ours = { is_outgoing: true, from_jid: '', server_status: '', remote_status: 'read' }; "
     "add(1, {}); add(2, ours); add(3, sticker); add(4, { ...sticker, ...ours }); "
@@ -8626,8 +8627,8 @@ ALIGN_OF = ("((r) => { const meta = r.shadowRoot.querySelector('.meta'); const s
             "const z = document.createElement('span'); z.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; t.append(z); "
             "const base = z.getBoundingClientRect().bottom; z.remove(); "
             "const g = document.createElement('canvas').getContext('2d'); g.font = getComputedStyle(t).font; const asc = g.measureText('0123456789').actualBoundingBoxAscent; "
-            "const m = meta.getBoundingClientRect(); "
-            "return { shield: (p.top + p.bottom) / 2, sTop: p.top, time: base - asc / 2, dTop: base - asc, pill: (m.top + m.bottom) / 2 }; })")
+            "const m = meta.getBoundingClientRect(); const e = meta.querySelector('.read-eye svg path')?.getBoundingClientRect(); "
+            "return { shield: (p.top + p.bottom) / 2, sTop: p.top, time: base - asc / 2, dTop: base - asc, pill: (m.top + m.bottom) / 2, eye: e ? (e.top + e.bottom) / 2 : NaN }; })")
 
 
 def shield_align_screens(theme):
@@ -8641,7 +8642,8 @@ def shield_align_screens(theme):
                 "document.fonts.load('11px \"Fira Sans\"')",
                 ALIGN_ROWS,
                 ('four rows: his words, ours, his sticker and ours, each with its shield and its time', f"(() => {{ const r = {ALIGNED}; return r.length === 4 && r.every((x) => !!x.shadowRoot.querySelector('.meta .omemo svg.shield')) && !!r[2].shadowRoot.querySelector('.bubble--sticker') && !!r[3].shadowRoot.querySelector('.bubble--sticker'); }})()"),
-                ("the shield's middle 1 to 3px under the time's figures', its top not above theirs, on words and on a sticker, his and ours", f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return a.shield - a.time >= 1 && a.shield - a.time <= 3 && a.sTop >= a.dTop - 0.25; }})"),
+                ("the shield's middle on the time's figures', 0.5 to 2px under, its top not above theirs, on words and on a sticker, his and ours", f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return a.shield - a.time >= 0.5 && a.shield - a.time <= 2 && a.sTop >= a.dTop - 0.25; }})"),
+                ("the eye's middle the shield's, within half a pixel, on every row", f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return Math.abs(a.eye - a.shield) <= 0.5; }})"),
                 ("a sticker's pill: the time's figures in its middle, within a pixel", f"{ALIGNED}.slice(2).every((r) => {{ const a = {ALIGN_OF}(r); return Math.abs(a.pill - a.time) <= 1; }})"),
             ], '', None, theme))
     return out
@@ -9400,11 +9402,12 @@ SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
 # through the chat view's own messages, two read, one delivered, one sent, in
 # OMEMO so none is red. In the bubbles the single and the pair, all in the meta
 # line's dim colour with no edge, every one 16x12, the rows one height; an eye on
-# each read row, inside its bubble in its meta line right before the shield, at
-# half strength (50 %), just before the shield, 16px and drawn as the shield, a gap from it on the line's
-# centre, the time and the ticks after it; at a desktop's width and a phone's 360
+# each read row, inside its bubble at the start of its meta line, the ticks
+# after it, then the shield and the time at the end (the owner, 2026-12-16), the
+# eye of the shield's family -- 14px, an outline at its stroke, in its colour --
+# on the shield's middle within half a pixel; at a desktop's width and a phone's 360
 # px, in Pavel's chat and in a room, and at 360 px laid out right to left (the eye
-# then at the shield's right, the line's start). The list's corner (Pavel's, on
+# then at the line's right, its start). The list's corner (Pavel's, on
 # the desktop): a dim check, a dim pair, a pair in the accent.
 TICK_ROWS = (
     "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
@@ -9423,9 +9426,11 @@ LIST_CORNER = ("the list's corner: a dim check, a dim pair, the pair in the acce
 
 # The 1:1 eye's checks (one on each read row, "1").
 EYE_CHECKS = [
-    # Centred with the shield within 2.5px: the shield stands 2px under the line's middle (the owner, 2026-12-15).
-    ("an eye on each read row, inside its bubble's meta line right before the shield, a gap from it, centred with it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = rtl ? r.left - s.right : s.left - r.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && gap >= 2 && gap <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 2.5; }})()"),
-    ("the eye, 16px, filled, at 50 %, in the shield's colour, its pupil cut in the bubble, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === getComputedStyle(x).color && xp.fill === xp.stroke && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(x.closest('.bubble')).backgroundColor && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
+    # Ours: the eye at the meta line's start, the ticks with it, then the
+    # shield and the time at the end (the owner, 2026-12-16); the eye and the
+    # shield one family on one middle, within half a pixel.
+    ("an eye on each read row, inside its bubble, at the start of its meta line, the ticks after it, then the shield, a gap between each, the eye and the shield on one middle within half a pixel", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const ticks = eye.nextElementSibling; const mark = root.querySelector('.meta .omemo'); const t = ticks.getBoundingClientRect(); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = (a, z) => rtl ? a.left - z.right : z.left - a.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && /tick--read/.test(ticks.className) && ticks.nextElementSibling === mark && gap(r, t) >= 2 && gap(r, t) <= 8 && gap(t, s) >= 2 && gap(t, s) <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((x.getBoundingClientRect().top + x.getBoundingClientRect().bottom) / 2 - (s.top + s.bottom) / 2) <= 0.5; }})()"),
+    ("the eye of the shield's family: 14px, an outline at its stroke, in its colour and strength, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const sb = s.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 14 && Math.round(b.height) === 14 && Math.round(sb.width) === 14 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === getComputedStyle(x).color && xp.fill === 'none' && xp.strokeWidth === sp.strokeWidth && getComputedStyle(x.querySelector('circle')).fill === 'none' && getComputedStyle(eye).opacity === '1' && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
     ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
     # The eye's count in a 1:1 is its one peer.
     ("the eye says 1, right after it, in the eye's colour and strength",
