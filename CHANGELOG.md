@@ -28,6 +28,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Security, Android: a sender can no longer pick an address whose chat
   notice replaces or takes down another chat's, a call's or the app's own
   notice, nor share another chat's Reply.
+- Security, Android: with the app not opened since a boot or a push, a
+  message's notice is still sealed when the phone locks.
 
 ## 0.10.0-rc6 — 2026-12-16
 

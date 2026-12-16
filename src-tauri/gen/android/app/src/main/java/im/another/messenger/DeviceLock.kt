@@ -324,6 +324,8 @@ object DeviceLock {
     }
   }
 
+  /** The screen's lock and unlock heard, once per process (MainActivity, HeadlessSession.begin); the receiver lives as long as the process. */
+  @Synchronized
   fun watch(context: Context) {
     if (watching) return
     watching = true

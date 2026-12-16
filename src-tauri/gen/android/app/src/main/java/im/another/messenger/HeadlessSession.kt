@@ -404,6 +404,11 @@ class HeadlessSession(
       MediaLibrary.load(ctx)
       CallsShell.get(ctx)
       NativeCalls.attach()
+      // The screen's lock heard in a process with no activity too (a push's
+      // run, Stay connected after a boot): its readable notices sealed and
+      // its shortcuts dropped at the lock, as the activity's process does
+      // (N3-2). Once per process, on the application context.
+      DeviceLock.watch(ctx)
       return HeadlessBackend.start(ctx.dataDir.absolutePath, ctx.cacheDir.absolutePath)
     }
   }
