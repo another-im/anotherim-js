@@ -366,7 +366,7 @@ describe('<aim-message-row> for the chat page', () => {
             el.exposed = exposed;
             await el.updateComplete;
             const f = el.shadowRoot!.querySelector('.bubble > .foot');
-            return f ? [...f.children].map((c) => c.className) : el.shadowRoot!.querySelector('.bubble > .meta') ? 'meta' : '?';
+            return f ? [...f.children].map((c) => c.className.split(' ')[0]) : el.shadowRoot!.querySelector('.bubble > .meta') ? 'meta' : '?';
         };
         expect(await foot({}, 'compromised')).toEqual(['danger-line', 'meta']);
         expect(await foot({}, 'untrusted')).toEqual(['danger-line', 'meta']);
@@ -744,7 +744,7 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.bubble--danger > .foot > .meta')).not.toBeNull();
     });
 
-    it('puts a thread footer and the statuses on one row: the footer first, one button, the statuses after it with their own taps', async () => {
+    it('puts a thread footer and the statuses on one row, mirrored: on ours the footer first, on theirs the statuses first; one button, the statuses with their own taps', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         const root = el.shadowRoot!;
         for (const is_outgoing of [false, true]) {
@@ -753,7 +753,7 @@ describe('<aim-message-row> for the chat page', () => {
             el.threadFooter = { count: 4, lastTs: Date.now() * 1000, repliers: [{ jid: 'a@b', name: 'A' }] };
             await el.updateComplete;
             const foot = root.querySelector('.bubble > .thread-foot')!;
-            expect([...foot.children].map((c) => c.className.split(' ')[0])).toEqual(['thread', 'meta']);
+            expect([...foot.children].map((c) => c.className.split(' ')[0])).toEqual(is_outgoing ? ['thread', 'meta'] : ['meta', 'thread']);
             const button = foot.querySelector(':scope > button.thread')!;
             expect(button.querySelector('.replies')?.textContent?.trim()).toBe('4 replies');
             expect(button.querySelector('.meta, .read-eye')).toBeNull();
@@ -2334,8 +2334,8 @@ describe('<aim-chat-view> opening a chat', () => {
         const rule = /\.who-button \{([^}]*)\}/.exec(text)![1]!;
         expect(rule).toMatch(/flex: 1;/);
         expect(rule).not.toMatch(/--csd-flex/);
-        // The header's 6px padding less this reach is the strip above and below.
-        expect(rule).toMatch(/margin: -2px -6px;/);
+        // The header's 4px padding less this reach is the strip above and below.
+        expect(rule).toMatch(/margin: -1px -6px;/);
     });
 
     /*

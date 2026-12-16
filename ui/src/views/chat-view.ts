@@ -722,8 +722,11 @@ export class AimChatView extends LitElement {
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                padding: 2px 6px;
-                margin: -2px -6px;
+                /* A pixel over and under the 44px picture (--head-face) in the
+                   bar's 4px: a strip of the bar stays above and below it, to
+                   drag the window by. */
+                padding: 1px 6px;
+                margin: -1px -6px;
                 border-radius: var(--radius-control);
                 text-align: left;
                 cursor: pointer;
@@ -788,9 +791,25 @@ export class AimChatView extends LitElement {
                 min-width: 0;
             }
 
+            /* The name, the picture and the status line in the one set both
+               headers read (theme.css --head-*: the chat list's, our
+               account's, is the same), 4px over and under the picture so the
+               bar keeps --header-height. */
+            header:not(.bare-bar) {
+                padding-block: 4px;
+            }
+
+            .who-button > aim-avatar {
+                --size: var(--head-face);
+                flex: none;
+            }
+
             .name {
                 display: block;
                 min-width: 0;
+                font-family: var(--head-name-font);
+                font-size: var(--head-name);
+                line-height: 1.15;
                 font-weight: 600;
                 white-space: nowrap;
                 overflow: hidden;
@@ -837,7 +856,8 @@ export class AimChatView extends LitElement {
             .under {
                 display: block;
                 min-width: 0;
-                height: calc(var(--font-size-small) * var(--line-height, 1.45));
+                font-size: var(--head-status);
+                height: calc(var(--head-status) * var(--line-height, 1.45));
                 overflow: hidden;
                 contain: paint;
             }
@@ -845,7 +865,7 @@ export class AimChatView extends LitElement {
             .subject {
                 display: block;
                 color: var(--text-dim);
-                font-size: var(--font-size-small);
+                font-size: var(--head-status);
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;

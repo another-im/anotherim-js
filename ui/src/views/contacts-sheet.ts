@@ -314,8 +314,10 @@ export class AimContactsSheet extends LitElement {
                 min-width: 0;
                 padding: 6px 8px 6px var(--list-gutter);
                 color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
+                /* A folder's name: a contact's name's size, regular, as the
+                   chat list's folder tabs (the owner, 2026-12-16). */
+                font-size: var(--list-name);
+                font-weight: 400;
                 text-align: left;
             }
 
@@ -347,6 +349,7 @@ export class AimContactsSheet extends LitElement {
                 padding: 0 6px;
                 border-radius: 10px;
                 background: var(--field);
+                font-size: var(--font-size-small);
                 font-weight: 500;
                 text-align: center;
             }
