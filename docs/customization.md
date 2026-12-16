@@ -181,7 +181,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-244 properties.
+245 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -389,14 +389,15 @@ the sources.
 | `--sheet-width` | — | — | sheet |
 | `--sheet-x-end` | — | — | sheet |
 | `--sheet-x-top` | — | — | sheet |
-| `--shield-cut` | — | — | — |
+| `--shield-cut` | — | — | shield |
+| `--shield-edge` | — | — | shield |
 | `--shield-warn-share` | `100%` | `65%` | message-row |
 | `--shot-blur` | — | — | message-row |
 | `--side-panel` | — | — | — |
 | `--sidebar-bg` | — | — | chat-list |
 | `--sidebar-read` | — | — | chat-list |
 | `--size` | — | — | avatar, corner-mark |
-| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +52 |
+| `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +53 |
 | `--surface-raised` | — | — | chat-list |
 | `--swatch` | — | — | wallpaper-sheet |
 | `--tabs` | — | — | device-verify |

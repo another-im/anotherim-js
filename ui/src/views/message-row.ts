@@ -1024,9 +1024,10 @@ export class AimMessageRow extends LitElement {
 
             /* Who read it: the eye and its count, in the meta line's group --
                on ours its start, before the shield; on someone else's its
-               end, after the shield. An outline of the shield's family
-               (shield.ts \`readEye\`; the owner, 2026-12-16), in the meta
-               line's colour at half its strength, the count with it.
+               end, after the shield. 0.9's filled eye, its pupil cut in
+               the bubble (shield.ts \`readEye\`; the owner, 2026-12-16), as
+               tall as the shield, in the meta line's colour at half its
+               strength, the count with it.
                In the line's flow: the row's height never changes for it, and
                the bubble widens only where the meta line is already its
                widest part. */
