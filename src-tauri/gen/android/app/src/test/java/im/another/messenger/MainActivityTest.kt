@@ -367,6 +367,7 @@ class MainActivityTest {
   private fun answerIntent(video: Boolean = false) = CallNotifier.answerIntent(app, CallCoordinator.Ringing(key, "ann@x", "bob@x", video, "s1"))
 
   @Test fun answerAsksForTheMicrophoneThenAnswersEvenIfRefused() {
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"call\"}" else "{\"ok\":null}" }
     val s = Shell()
     ring(video = true)
     s.intent(answerIntent(video = true))
@@ -375,8 +376,11 @@ class MainActivityTest {
     assertTrue(NativeFake.requests.none { it.startsWith("calls accept") })
     s.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, IntArray(asked.requestedPermissions.size) { PackageManager.PERMISSION_DENIED })
     Shell.waitFor("the accept") { NativeFake.requests.any { it.startsWith("calls accept") } }
-    // Shown over the lock screen while the call is up, back to normal once none is left.
-    assertTrue(shadowOf(s.activity).showWhenLocked)
+    // Shown over the lock screen while the call is up (the tier closed), back to normal once none is left.
+    Shell.waitFor("over the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      shadowOf(s.activity).showWhenLocked
+    }
     assertTrue(shadowOf(s.activity).turnScreenOn)
     CallsShell.get(app).coordinator.backendEvent("Ended", "ann@x", "s1", "", false)
     assertFalse(shadowOf(s.activity).showWhenLocked)
@@ -443,14 +447,15 @@ class MainActivityTest {
     // No backend yet at the Answer (an error), then the gate opens the
     // unsplit store with K1: asked again while the call is up over the lock.
     shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-    var status = "{\"error\":\"no backend\"}"
+    var status = "{\"error\":\"backend is not running\"}"
     NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") status else "{\"ok\":null}" }
     val s = Shell()
     ring()
     s.intent(answerIntent())
-    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
-    shadowOf(Looper.getMainLooper()).idle()
-    assertTrue(shadowOf(s.activity).showWhenLocked)
+    Shell.waitFor("over the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      shadowOf(s.activity).showWhenLocked
+    }
     status = "{\"ok\":\"unlocked\"}"
     Shell.waitFor("off the lock screen") {
       shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
@@ -461,6 +466,59 @@ class MainActivityTest {
     shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
     Thread.sleep(50)
     assertTrue(NativeFake.requests.none { it == "storage status {}" })
+  }
+
+  @Test fun answerPutsNothingOverTheKeyguardBeforeTheStoreSaysItsTierIsClosed() {
+    // N-1: not at once -- the page is the whole app, and the tier may be open.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    val asked = java.util.concurrent.CountDownLatch(1)
+    val answer = java.util.concurrent.CountDownLatch(1)
+    NativeFake.reply = { m, method, _ ->
+      if (m == "storage" && method == "status") {
+        asked.countDown()
+        answer.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        "{\"ok\":\"unlocked\"}"
+      } else "{\"ok\":null}"
+    }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    assertTrue(asked.await(10, java.util.concurrent.TimeUnit.SECONDS))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertFalse(shadowOf(s.activity).showWhenLocked)
+    assertFalse(shadowOf(s.activity).turnScreenOn)
+    answer.countDown()
+    DeviceLock.drain()
+    shadowOf(Looper.getMainLooper()).idle()
+    assertFalse(shadowOf(s.activity).showWhenLocked)
+  }
+
+  @Test fun noAnswerFromTheStoreKeepsTheWindowBehindTheKeyguardAndAsksAgain() {
+    // N-1: a backend up but silent (busy past the wait, an error) is not a closed tier.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    var status = "{\"error\":\"the backend did not answer storage status\"}"
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") status else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("asked again") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      NativeFake.requests.count { it == "storage status {}" } >= 2
+    }
+    assertFalse(shadowOf(s.activity).showWhenLocked)
+    // the store answers at last: closed, over the keyguard for the call
+    status = "{\"ok\":\"call\"}"
+    Shell.waitFor("over the lock screen") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      shadowOf(s.activity).showWhenLocked
+    }
+    // over the keyguard, the window there: no answer takes it off again
+    status = "{\"ok\":null}"
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      !shadowOf(s.activity).showWhenLocked
+    }
   }
 
   @Test fun overTheKeyguardTheStoresOwnWordIsWaitedForNotPolled() {
@@ -524,6 +582,7 @@ class MainActivityTest {
     // the call to MainActivity as the notification's Answer does.
     shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
     shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"call\"}" else "{\"ok\":null}" }
     val s = Shell()
     ring()
     CallsShell.get(app).coordinator.systemAnswer(key)
@@ -531,7 +590,10 @@ class MainActivityTest {
     s.page.calls("__anotherCallOpen")
     s.bridge.takeCallOpen()
     s.intent(answerIntent())
-    assertTrue(shadowOf(s.activity).showWhenLocked)
+    Shell.waitFor("over the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      shadowOf(s.activity).showWhenLocked
+    }
     assertTrue(shadowOf(s.activity).turnScreenOn)
     assertEquals(1, s.page.calls("__anotherOverLockScreen").size)
     assertEquals("s1", s.bridge.takeCallOpen())

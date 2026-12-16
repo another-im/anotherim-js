@@ -11,6 +11,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Fixed, Android: opening the app just as a push's background connection
   ends no longer starts a second backend on the store while the first is
   still closing it.
+- Fixed, Android: a call answered on a locked phone shows over the lock
+  screen only once the messages are known to be locked; until then, or
+  when the app gives no answer, the call goes on behind the lock screen.
 
 ## 0.10.0-rc6 — 2026-12-16
 

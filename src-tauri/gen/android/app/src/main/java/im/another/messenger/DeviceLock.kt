@@ -106,7 +106,7 @@ import java.util.concurrent.TimeUnit
  * that show messages (ShellNotifications.sealAll): the lock screen never shows a message's words.
  * A call answered over the lock screen goes on behind the keyguard with
  * its notice while the messages are open (MainActivity.overLockForCall:
- * never the window over a lock with the tier open, [showsOverLock]).
+ * never the window over a lock with the tier open or unknown, [showsOverLock]).
  *
  * Registered once per process on the application context, from the
  * activity's creation. The requests go off the main thread
@@ -274,35 +274,53 @@ object DeviceLock {
    */
   fun present(keyguardLocked: Boolean, interactive: Boolean): Boolean = interactive && !keyguardLocked
 
-  /** Whether the app's window may show over the keyguard: for a call, and only while the messages' tier is closed. */
-  fun showsOverLock(inCall: Boolean, mainOpen: Boolean): Boolean = inCall && !mainOpen
+  /**
+   * What the store says of the messages' tier, for the window over the
+   * keyguard ([showsOverLock]): [OPEN], [CLOSED] (`call`, `locked`),
+   * [NO_BACKEND] (none started yet in this process: nothing has opened the
+   * store, the page is the gate) or [UNKNOWN] (a backend that gave no
+   * status: busy past the shell's wait, an error, a reply not understood).
+   */
+  enum class Tier { OPEN, CLOSED, NO_BACKEND, UNKNOWN }
 
-  /** How long after the window first went over the keyguard it asks the store's status once more, for a cold start's race (MainActivity.overLockForCall); from then on the store's events say. */
+  /** The error app.rs `backend_send` gives with no backend at all. */
+  const val NO_BACKEND_ERROR = "backend is not running"
+
+  /**
+   * Whether the app's window may show over the keyguard: for a call, and
+   * only while the messages' tier is known closed -- the store says so, or
+   * no backend runs yet (an Answer from a cold start). Never on no answer:
+   * the window over a locked phone is the whole app. Pure.
+   */
+  fun showsOverLock(inCall: Boolean, tier: Tier): Boolean =
+    inCall && (tier == Tier.CLOSED || tier == Tier.NO_BACKEND)
+
+  /** How long after the window first went over the keyguard it asks the store's status once more, for a cold start's race, and how often it asks while the store gives no answer (MainActivity.overLockForCall); otherwise the store's events say. */
   const val REASK_MS = 2_000L
 
   /**
-   * Whether the messages are open, from a `storage status` reply: true for
+   * The messages' tier from a `storage status` reply: [Tier.OPEN] for
    * everything but `call` and `locked` -- `unlocked`, and as well
-   * `plaintext`, `pending-*`: a store
-   * that is not split, or not encrypted at all, has no tier closed, and
-   * once the gate opened it the page is the whole app. null where the
-   * backend gave no status (not up yet, an error): not open, and to be
-   * asked again.
+   * `plaintext`, `pending-*`: a store that is not split, or not encrypted
+   * at all, has no tier closed, and once the gate opened it the page is
+   * the whole app. [Tier.NO_BACKEND] for [NO_BACKEND_ERROR];
+   * [Tier.UNKNOWN] for any other error or no status. Pure.
    */
-  fun isOpen(reply: String): Boolean? {
-    val status = DeviceUnlock.answer(reply) as? String ?: return null
-    return status != "call" && status != "locked"
+  fun tier(reply: String): Tier = when (val answer = DeviceUnlock.answer(reply)) {
+    is String -> if (answer == "call" || answer == "locked") Tier.CLOSED else Tier.OPEN
+    is DeviceUnlock.Failed -> if (answer.error == NO_BACKEND_ERROR) Tier.NO_BACKEND else Tier.UNKNOWN
+    else -> Tier.UNKNOWN
   }
 
   /**
-   * Whether the messages are open ([isOpen]), told to [then] from the
-   * worker thread; no answer counts as closed: the window then stays over
-   * the keyguard, and MainActivity asks again while the call is up.
+   * The messages' tier ([tier]), told to [then] from the worker thread;
+   * no answer stays [Tier.UNKNOWN], which never keeps the window over the
+   * keyguard (MainActivity asks again while the call is up).
    */
-  fun mainOpen(then: (Boolean) -> Unit) {
+  fun mainTier(then: (Tier) -> Unit) {
     worker.execute {
       val reply = NativeCalls.requestOrError("storage", "status", "{}")
-      then(isOpen(reply) == true)
+      then(tier(reply))
     }
   }
 
