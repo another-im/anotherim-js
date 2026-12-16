@@ -102,8 +102,12 @@ export class AimThreadsSheet extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = threads(this.store).subscribe(() => this.rev++);
-        void threads(this.store).refresh();
+        const off = threads(this.store).subscribe(() => this.rev++);
+        const hide = threads(this.store).showList();
+        this.#off = () => {
+            off();
+            hide();
+        };
     }
 
     override disconnectedCallback() {

@@ -929,10 +929,11 @@ export class TackyApi {
     /**
      * The chat's XEP-0201 threads, newest activity first, roots included
      * where stored; `general` adds the row of the messages in no thread
-     * (`thread` "", the threads view's General).
+     * (`thread` "", the threads view's General); `light` leaves out roots,
+     * newest messages, titles and unread counts, which cost a read each.
      */
-    messageThreads(acc: string, jid: string, opts: { general?: boolean } = {}): Promise<ThreadRow[]> {
-        return this.wire.message.threads<ThreadRow[]>({ acc, chat: jid, ...(opts.general ? { general: true } : {}) });
+    messageThreads(acc: string, jid: string, opts: { general?: boolean; light?: boolean } = {}): Promise<ThreadRow[]> {
+        return this.wire.message.threads<ThreadRow[]>({ acc, chat: jid, ...(opts.general ? { general: true } : {}), ...(opts.light ? { light: true } : {}) });
     }
 
     /**

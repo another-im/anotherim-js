@@ -1,4 +1,5 @@
 import { metered } from './metered.js';
+import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
 import { eventKey, type MsgKey } from '../protocol/message-key.js';
@@ -251,6 +252,9 @@ export interface SignInServer {
     /** The sign-in protocol (state/sign-in-protocol.ts): false signs in over RFC 6120 SASL; absent keeps the account's. */
     sasl2?: boolean;
 }
+
+/** How long `afterOpen` waits for a chat's first page. */
+const OPEN_WAIT_MS = 400;
 
 export class Store {
     readonly api: TackyApi;
@@ -787,6 +791,24 @@ export class Store {
         } finally {
             if (this.#opening === opening) this.#opening = null;
         }
+    }
+
+    /**
+     * Resolves once a chat just opened is on screen, for what may wait for
+     * it; at once for a chat open already. libtacky answers one request at a
+     * time, so what is asked before the chat's page holds the page back. A
+     * page that does not come at once is being fetched from the archive,
+     * which keeps the backend free: it is not waited for.
+     */
+    async afterOpen(acc: string, jid: string): Promise<void> {
+        // Asked from the `openChat` patch itself, `#opening` is set right after it.
+        await Promise.resolve();
+        const o = this.#opening;
+        if (!o || o.acc !== acc || o.jid !== jid) return;
+        const cap = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+        await Promise.race([o.done.catch(() => undefined), cap(OPEN_WAIT_MS)]);
+        // A hidden page has no frames.
+        await Promise.race([afterPaint(), cap(200)]);
     }
 
     /**

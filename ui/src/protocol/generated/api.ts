@@ -6745,6 +6745,8 @@ export type MessageThreadsArgs = {
     chat: Jid;
     /** Since 1.4.0. Also the row of the chat's messages in no thread, `thread` "" (its `title` ""), placed by its activity among the others; none when the chat has no such message. */
     general?: boolean | 0 | 1;
+    /** Since 1.4.0. Each thread's id, parent, count, stamps and recent count alone: no `root` or `last`, `root_ts` 0, `title` "", `unread` 0. For a timeline that draws a count under a root it holds; the rest costs reads for every thread of the chat. */
+    light?: boolean | 0 | 1;
 };
 
 export type MessageUploadEncryptArgs = {

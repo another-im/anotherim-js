@@ -91,6 +91,8 @@ mockHandler('message.threads', (args, ctx) => {
     const byThread = new Map<string, Message[]>();
     for (const m of all) if (m.thread) (byThread.get(m.thread) ?? byThread.set(m.thread, []).get(m.thread)!).push(m);
     const general = args.general === true || args.general === 1 || args.general === '1';
+    // `light`: ids, counts and stamps alone, as libtacky answers it.
+    const light = args.light === true || args.light === 1 || args.light === '1';
     const loose = all.filter((m) => !m.thread);
     if (general && loose.length) byThread.set('', loose);
     const monthAgo = nowUs() - 30 * 86_400 * 1_000_000;
@@ -105,11 +107,11 @@ mockHandler('message.threads', (args, ctx) => {
                 count: ms.length,
                 first_ts: ms[0]!.timestamp,
                 last_ts: ms.at(-1)!.timestamp,
-                root_ts: root?.timestamp ?? 0,
-                ...(root ? { root } : {}),
-                title,
-                last: ms.at(-1)!,
-                unread: mockThreadUnread(ctx, thread, ms),
+                root_ts: light ? 0 : (root?.timestamp ?? 0),
+                ...(root && !light ? { root } : {}),
+                title: light ? '' : title,
+                ...(light ? {} : { last: ms.at(-1)! }),
+                unread: light ? 0 : mockThreadUnread(ctx, thread, ms),
                 recent: ms.filter((m) => m.timestamp >= monthAgo).length,
             };
         })

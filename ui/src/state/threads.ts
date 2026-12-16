@@ -1,5 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
-import { keyOf, type MsgKey } from '../protocol/message-key.js';
+import { keyOf } from '../protocol/message-key.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Message, type ThreadRow } from '../protocol/model.js';
 import type { Mention } from '../protocol/generated/api.js';
@@ -10,6 +10,7 @@ import type { QueuedFile, ReplyTarget } from './drafts.js';
 import { drafts, dropQueued, label, queueFiles, sendQueued } from './drafts.js';
 import type { Store } from './store.js';
 import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
+import { threadList } from './thread-list.js';
 import { t } from '../i18n/index.js';
 import { errorText, Observable } from './observable.js';
 
@@ -62,6 +63,9 @@ export const REPLIERS_MAX = 3;
 
 /** How many of a thread's newest rows are read for who replied. */
 export const REPLIERS_PAGE = 20;
+
+/** How long a burst of messages into threads waits before the list is asked for again. */
+const REFRESH_SOON_MS = 250;
 
 export class Threads extends Observable {
     #store: Store;
@@ -122,6 +126,8 @@ export class Threads extends Observable {
             lastChat = s.openChat;
             if (this.#pane && this.#pane.jid !== s.openChat) this.close();
             this.#repliers.clear();
+            // Not the last chat's while this one's is on its way.
+            this.#list = [];
             void this.refresh();
         });
         // A page of the timeline may bring a root in whose repliers are unread.
@@ -294,10 +300,10 @@ export class Threads extends Observable {
     #askRepliers(): void {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
         if (!acc || !jid || !this.enabled || !this.#list.length) return;
-        const shown = new Set(this.#store.history.state.messages.map((m) => keyOf(m)));
+        // By the ids a thread is named by, as `#rowOf`: the light list has no root rows.
+        const shown = new Set(this.#store.history.state.messages.flatMap((m) => [m.server_id, m.origin_id, m.own_id]).filter(Boolean));
         for (const row of this.#list) {
-            const root = rootKey(row);
-            if (!root || !shown.has(root) || this.#asking.has(row.thread)) continue;
+            if (!shown.has(row.thread) || this.#asking.has(row.thread)) continue;
             const have = this.#repliers.get(row.thread);
             if (have && have.last >= row.last_ts) continue;
             void this.#readRepliers(acc, jid, row);
@@ -327,6 +333,27 @@ export class Threads extends Observable {
         this.changed();
     }
 
+    /** How many lists of the threads are on screen: they draw the roots' words (`showList`). */
+    #lists = 0;
+    #soon: ReturnType<typeof setTimeout> | undefined;
+
+    /** A list of the threads is on screen until the answer is called: the list is asked for whole. */
+    showList(): () => void {
+        this.#lists++;
+        void this.refresh();
+        let up = true;
+        return () => {
+            if (up) this.#lists--;
+            up = false;
+        };
+    }
+
+    /** Asked again after a burst: each message into a thread moves the list. */
+    #refreshSoon(): void {
+        clearTimeout(this.#soon);
+        this.#soon = setTimeout(() => void this.refresh(), REFRESH_SOON_MS);
+    }
+
     /** Ask `message threads` for the open chat; one request out at a time. */
     async refresh(): Promise<void> {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
@@ -338,13 +365,15 @@ export class Threads extends Observable {
             return;
         }
         if (this.#refreshing) {
-            this.#again = true;
+            if (this.#lists || !threadList(this.#store).waiting(acc, jid)) this.#again = true;
             return;
         }
         this.#refreshing = true;
         try {
-            const rows = await this.#store.api.messageThreads(acc, jid);
-            this.#list = Array.isArray(rows) ? rows : [];
+            const rows = this.#lists ? await this.#store.api.messageThreads(acc, jid) : await threadList(this.#store).ask(acc, jid);
+            const s = this.#store.state;
+            // Another chat's by now: that one's own request is waiting (`#again`).
+            if (rows && s.activeAccount === acc && s.openChat === jid) this.#list = Array.isArray(rows) ? rows : [];
         } catch (err) {
             console.warn('anotherim: message threads failed:', err instanceof Error ? err.message : String(err));
         } finally {
@@ -500,7 +529,7 @@ export class Threads extends Observable {
         if (!acc || !jid || !this.enabled) return;
         if (String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
         if (!(Number(args.count ?? 0) > 0)) return;
-        void this.refresh();
+        this.#refreshSoon();
     }
 
     /**
@@ -534,7 +563,7 @@ export class Threads extends Observable {
         if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
         const m = args.message as unknown as Message | undefined;
         if (!m?.thread || !this.enabled) return;
-        void this.refresh();
+        this.#refreshSoon();
     }
 
     #onNew(args: Record<string, JsonValue>): void {
@@ -544,7 +573,7 @@ export class Threads extends Observable {
         if (!m?.thread || !this.enabled) return;
         // An archive's tombstone (a retracted <New>) moves no replier; the count comes with the list.
         if (m.retracted) {
-            void this.refresh();
+            this.#refreshSoon();
             return;
         }
         this.#autoOpen(m);
@@ -555,7 +584,7 @@ export class Threads extends Observable {
             const jids = [who, ...have.jids.filter((j) => j !== who)].slice(0, REPLIERS_MAX);
             this.#repliers.set(m.thread, { last: Math.max(have.last, m.timestamp), jids });
         }
-        void this.refresh();
+        this.#refreshSoon();
     }
 
 }
@@ -563,11 +592,6 @@ export class Threads extends Observable {
 /** Whether a row is one of ours. */
 function ours(m: Message | undefined): boolean {
     return !!m && !!m.is_outgoing;
-}
-
-/** The key of a listed thread's root row: the root's own, else its stamp; '' for none stored. */
-export function rootKey(row: ThreadRow): MsgKey {
-    return row.root ? keyOf(row.root) : keyOf({ timestamp: row.root_ts });
 }
 
 /** Who wrote a row, as a footer's face names them: the sender's JID (a room's occupant JID), our account for our own. */
