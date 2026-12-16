@@ -6,6 +6,18 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- Privacy choices are each account's (libtacky issue #88): Unknown users
+  and What the people you talk to see moved from Privacy and security to
+  each account's page under Accounts, where two accounts can differ. They
+  follow the account to its other devices; a change made on another
+  device shows a short notice ("Privacy settings changed on another
+  device"). A new switch, "Don't sync privacy choices", keeps this
+  device's own; a line says how many other devices keep theirs. Privacy
+  and security's subtitle is now "Link previews, IP, encryption"
+  ("Strangers, receipts, IP, encryption").
+
 ## 0.10.0-rc6 — 2026-12-16
 
 Built on libtacky 1.4.0-rc6 (628449923). The sixth release candidate of the
