@@ -15,7 +15,9 @@ new words: the end-to-end tests find controls by their English labels.
   screen only once the messages are known to be locked; until then, or
   when the app gives no answer, the call goes on behind the lock screen.
 - Security: a web app or WebXDC app can no longer ask for a call's video
-  (only the app's own windows and call windows get it).
+  (only the app's own windows and call windows get it), and the logs name
+  a refused address by its site alone, never its path or the secrets a
+  web app carries in it.
 
 ## 0.10.0-rc6 — 2026-12-16
 

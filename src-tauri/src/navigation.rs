@@ -59,6 +59,36 @@ fn origin(uri: &str) -> Option<&str> {
     Some(&uri[..at + 3 + end])
 }
 
+/// A refused address as the logs say it: scheme and host (with the port),
+/// never the path, the query or the fragment, nor a user and password
+/// before the host. A gateway's web app carries its secrets in the address
+/// (`#tgWebAppData=…`, a redirect's `code=` or `token=`), and the logs
+/// (the user journal, `shell.log`, logcat) are not the place for them. An
+/// address with no host says its scheme alone (`data:`, `blob:`,
+/// `mailto:`); anything else, `an address`. Characters a host does not
+/// have come out as `?`, so no line is forged into the log.
+pub fn log_origin(url: &str) -> String {
+    let url = url.trim();
+    let Some((scheme, rest)) = url.split_once(':') else { return "an address".to_owned() };
+    let scheme_ok = scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+    if !scheme_ok {
+        return "an address".to_owned();
+    }
+    let scheme = scheme.to_ascii_lowercase();
+    let Some(after) = rest.strip_prefix("//").or_else(|| rest.strip_prefix("\\\\")) else {
+        return format!("{scheme}:");
+    };
+    let end = after.find(['/', '\\', '?', '#']).unwrap_or(after.len());
+    let authority = &after[..end];
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host: String = host
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '[' | ']' | '%') { c } else { '?' })
+        .collect();
+    format!("{scheme}://{host}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,5 +129,36 @@ mod tests {
         assert!(!may_load("javascript:alert(1)"));
         assert!(!may_load("about:config"));
         assert!(!may_load(""));
+    }
+
+    #[test]
+    fn a_refused_address_is_logged_by_its_scheme_and_host_alone() {
+        // N-3: the secrets a web app carries in its address stay out of the logs.
+        let cases = [
+            ("https://web.telegram.org/k/#tgWebAppData=query_id%3DSECRET", "https://web.telegram.org"),
+            ("https://example.org:8443/cb?code=SECRET&state=x", "https://example.org:8443"),
+            ("HTTPS://Example.org/path", "https://Example.org"),
+            ("https://user:SECRET@example.org/x", "https://example.org"),
+            ("http://[::1]:8080/a?b", "http://[::1]:8080"),
+            ("https://example.org", "https://example.org"),
+            ("https://example.org?token=SECRET", "https://example.org"),
+            ("https://example.org#SECRET", "https://example.org"),
+            ("https://example.org\\SECRET", "https://example.org"),
+            ("file:///home/ann/SECRET.pdf", "file://"),
+            ("blob:https://example.org/SECRET", "blob:"),
+            ("data:text/html,SECRET", "data:"),
+            ("mailto:ann@example.org?subject=SECRET", "mailto:"),
+            ("javascript:SECRET", "javascript:"),
+            ("about:blank", "about:"),
+            ("https://evil.example\nanotherim: forged/x", "https://evil.example?anotherim:?forged"),
+            ("no scheme SECRET", "an address"),
+            ("1http://x/SECRET", "an address"),
+            ("", "an address"),
+        ];
+        for (url, logged) in cases {
+            let got = log_origin(url);
+            assert_eq!(got, logged, "{url}");
+            assert!(!got.contains("SECRET"), "{url}");
+        }
     }
 }

@@ -1760,8 +1760,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         // No webview loads anything but the app's own page (navigation.rs):
         // a link or a file dropped where the page does not take it would
         // otherwise be loaded in the window in the app's place. Every webview's,
-        // the XML console's too, on every platform; the refused address is
-        // said on stderr.
+        // the XML console's too, on every platform; the refused address's
+        // scheme and host are said on stderr (`log_origin`: never its path,
+        // query or fragment).
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("navigation")
                 .on_navigation(|webview, url| {
@@ -1772,7 +1773,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                         crate::navigation::may_load(url.as_str())
                     };
                     if !ok {
-                        eprintln!("anotherim: {} refused to load {url}: not the app's own page", webview.label());
+                        eprintln!("anotherim: {} refused to load {}: not the app's own page", webview.label(), crate::navigation::log_origin(url.as_str()));
                     }
                     ok
                 })
