@@ -126,7 +126,7 @@ describe('<aim-message-row> for the chat page', () => {
         expect(asked).toEqual(['@12']);
     });
 
-    it('marks an OMEMO message with a 14px outline shield whose mark is the trust: check verified, ! unchecked, x refused', async () => {
+    it('marks an OMEMO message with a 16px shield whose mark is the trust: check verified, ! unchecked, x refused', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['v2'] });
         const mark = async (trust: string) => {
@@ -134,12 +134,8 @@ describe('<aim-message-row> for the chat page', () => {
             await el.updateComplete;
             const m = el.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
             const sh = m.querySelector('svg.shield')!;
-            // 15px: its ink half again the time's figures' height (the owner, 2026-12-16).
-            expect(sh.getAttribute('width')).toBe('15');
+            expect(sh.getAttribute('width')).toBe('16');
             expect(m.querySelector('svg[data-icon=lock]')).toBeNull();
-            // The owner's redrawn shield (round-notes/omemo-1215): an outline, nothing filled.
-            expect(sh.querySelector('path')!.getAttribute('d')).toBe('M12 3.2l6.8 2.6v5.3c0 4.4-2.9 7.7-6.8 9.5-3.9-1.8-6.8-5.1-6.8-9.5V5.8z');
-            expect(sh.querySelector('[fill]')).toBeNull();
             return [sh.getAttribute('data-trust'), m.getAttribute('aria-label')];
         };
         // No device named: the line starts at the trust (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'").
@@ -150,13 +146,13 @@ describe('<aim-message-row> for the chat page', () => {
         expect(await mark('untrusted')).toEqual(['refused', 'Refused (OMEMO 2)']);
         expect(await mark('compromised')).toEqual(['refused', 'Compromised (OMEMO 2)']);
         expect(await mark('')).toEqual(['unchecked', 'Trusted without checking (OMEMO 2)']);
-        // In the meta line (the owner's design, 2026-12-15): verified in the line's own colour, a key not verified on
-        // someone else's bubble in the warning colour, refused in the negative.
+        // Verified in the accent, refused in the negative; trusted and unchecked plain, in the colour they sit in.
         const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
             .map((x) => x.cssText)
             .join('\n');
-        expect(css).toMatch(/\.meta \.shield--verified\s*\{\s*color:\s*inherit/);
-        expect(css).toMatch(/\.row:not\(\.row--own\) \.bubble:not\(\.bubble--sticker\) \.meta :is\(\.shield--trusted, \.shield--unchecked\)\s*\{\s*color:\s*color-mix\(in srgb, var\(--warning\) var\(--shield-warn-share, 100%\), var\(--text-primary\)\)/);
+        expect(css).toMatch(/\.shield--verified\s*\{\s*color:\s*var\(--accent\)/);
+        expect(css).not.toMatch(/\.shield--unchecked\s*\{/);
+        expect(css).not.toMatch(/\.shield--trusted\s*\{/);
         expect(css).toMatch(/\.shield--refused\s*\{\s*color:\s*var\(--negative\)/);
     });
 

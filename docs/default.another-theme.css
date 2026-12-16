@@ -173,12 +173,9 @@
 /*     --chat-nick-c: 0.1; */
 /* } */
 
-/* html[data-theme="night"] { */
-/*     --shield-warn-share: 100%; */
-/* } */
-
 /* html[data-theme="day"] { */
-/*     --shield-warn-share: 65%; */
+/*     --shield-edge-share: 58%; */
+/*     --read-eye-share: 20%; */
 /* } */
 
 /* html[data-theme="night"] { */

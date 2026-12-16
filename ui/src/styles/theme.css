@@ -273,21 +273,16 @@
     --chat-nick-c: 0.1;
 }
 
-/* The shields (views/shield.ts): an outline in the place's colour, as the
-   owner's design redrew them (round-notes/omemo-1215; the owner,
-   2026-12-15: the solid shield "stands out badly" on Night). In a
-   bubble's meta line a verified shield, and every one on our own bubble,
-   is the line's own dim colour, as the time and the ticks beside it; a
-   key not verified on someone else's bubble is the warning colour,
-   `--shield-warn-share` of it toward the words' colour: Night's own amber
-   (7.3:1 on its bubble), Day's chat amber leant to 4.4:1 on the white
-   bubble (the design's #a86a00 is 4.6:1). */
-html[data-theme="night"] {
-    --shield-warn-share: 100%;
-}
-
+/* Day's shields (views/shield.ts) outlined in a darker shade of each one's
+   own colour (--shield-edge-share of it, the rest black; shieldStyles mixes
+   it where the shield is drawn, so the shade is the shield's own), so it
+   shows on a light bubble or header (the user, 2026-10-12); Night draws the
+   colour itself. Day's read eye, at its half strength, in a dark shade of
+   the meta line's colour (--read-eye-share), so it keeps 3:1 on Day's
+   bubbles, ours and theirs (the owner, 2026-12-16). */
 html[data-theme="day"] {
-    --shield-warn-share: 65%;
+    --shield-edge-share: 58%;
+    --read-eye-share: 20%;
 }
 
 /* The words of a passing state, apart from the palette as the locks below

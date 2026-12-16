@@ -8565,12 +8565,11 @@ def call_bubble_screen(theme, kind, w):
 
 SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
 
-# The encryption marks as 15px outline shields, the owner's redrawn one (shield.ts;
-# round-notes/omemo-1215): a few OMEMO rows put into Pavel's feed by
+# The encryption marks as 16px shields (shield.ts): a few OMEMO rows put into Pavel's feed by
 # hand -- his OMEMO 2 with a verified key, OMEMO 2 and 0.3 trusted without
-# checking, ours in the double envelope to verified keys, and his
+# checking, ours in the double envelope to verified keys (solid), and his
 # from a key the user refused -- each
-# with its 15px shield, the mark the trust and data-fill the version; and the
+# with its 16px shield, the mark the trust and the fill the version; and the
 # header's shield for the chat. A sixth from a key never decided on, which
 # libtacky flags `untrusted_sender` once another of his devices is verified,
 # keeps the undecided "!". A key the user trusted without verifying it is the
@@ -8593,8 +8592,11 @@ SHIELD_ROWS = (
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
 SHIELDS = f"[...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].map((r) => r.shadowRoot.querySelector('.meta .omemo svg.shield'))"
-WARN_OF = ("((el) => { const d = document.createElement('span'); d.style.color = 'color-mix(in srgb, var(--warning) var(--shield-warn-share, 100%), var(--text-primary))'; el.parentElement.append(d); "
-           "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color && c !== getComputedStyle(el.closest('.meta')).color; })")
+# The contrast of a colour drawn at an opacity over a ground (WCAG's ratio); colours as getComputedStyle gives them.
+INK_CONTRAST = ("((fg, bg, a) => { const rgb = (s) => s.startsWith('color(') ? s.match(/[\\d.]+/g).slice(0, 3).map((x) => Number(x) * 255) : s.match(/[\\d.]+/g).slice(0, 3).map(Number); "
+            "const f = rgb(fg), b = rgb(bg); const m = f.map((c, i) => c * a + b[i] * (1 - a)); "
+            "const lum = (v) => { const [r, g, bl] = v.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; }; "
+            "const x = lum(m), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); })")
 TINT_OF = ("((el, v) => { const d = document.createElement('span'); d.style.color = `var(${v})`; el.parentElement.append(d); "
            "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; })")
 
@@ -8606,21 +8608,22 @@ def shield_screens(theme):
             OPEN_PAVEL,
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             SHIELD_ROWS,
-            ('eight shields, 15px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 8 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 15) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
+            ('eight shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 8 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
             ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,trusted/solid,trusted/outline,verified/solid,refused/solid,unchecked/solid,unchecked/solid,trusted/solid'"),
-            ('an undecided key the flag holds is no refusal: Undecided, the warning colour, not red', f"{SHIELDS}[5].closest('button').getAttribute('aria-label') === 'Undecided (OMEMO 2)' && {WARN_OF}({SHIELDS}[5]) && !{SHIELDS}[5].closest('.bubble--danger')"),
+            ('an undecided key the flag holds is no refusal: Undecided, the meta colour, not red', f"{SHIELDS}[5].closest('button').getAttribute('aria-label') === 'Undecided (OMEMO 2)' && getComputedStyle({SHIELDS}[5]).color === getComputedStyle({SHIELDS}[5].closest('.meta')).color && !{SHIELDS}[5].closest('.bubble--danger')"),
             # A refused key's row is red (red bubbles below): its shield is
             # drawn in the red bubble's words, the negative being its ground.
-            ('verified in the meta line\'s colour, his trusted and unchecked in the warning colour, ours in the meta line\'s, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return meta(s[0]) && {WARN_OF}(s[1]) && {WARN_OF}(s[2]) && meta(s[6]) && meta(s[7]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
+            ('verified in the accent, trusted and unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && meta(s[6]) && meta(s[7]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ('ours to a device no one decided about names it; ours to keys the user trusted is no warning', f"{SHIELDS}[6].closest('button').getAttribute('aria-label') === 'another.im (Qt) (you) · Undecided (OMEMO 2)' && {SHIELDS}[7].closest('button').getAttribute('aria-label') === 'Their devices · Trusted, not verified (OMEMO 2)'"),
-            # Ours, verified, in our bubble's meta colour, as the time beside it (the owner's design, 2026-12-15).
-            ("ours, verified, in our meta line's colour", f"getComputedStyle({SHIELDS}[3]).color === getComputedStyle({SHIELDS}[3].closest('.meta')).color"),
-            ('an outline, nothing filled, whatever the version', f"{SHIELDS}.every((x) => [...x.querySelectorAll('path')].every((p) => getComputedStyle(p).fill === 'none'))"),
+            ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
+            ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused|changed/.test({LOCK}.title)"),
             # One line, device first; these rows name no device.
             ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted, not verified (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
-            # Day's darker outline is gone (the owner, 2026-12-12: OMEMO 2 "like the night theme").
-            ('the outline: the colour itself, in Day as in Night', f"(() => {{ const x = {SHIELDS}[1]; return getComputedStyle(x.querySelector('path')).stroke === getComputedStyle(x).color; }})()"),
+            # Day's marks read on Day's bubbles, ours and theirs: 3:1 at the least (the owner, 2026-12-16).
+            *([("every shield 3:1 or more on its bubble", f"{SHIELDS}.filter((x) => !x.closest('.bubble--danger')).every((x) => {INK_CONTRAST}(getComputedStyle(x).color, getComputedStyle(x.closest('.bubble')).backgroundColor, 1) >= 3)")] if theme == 'day' else []),
+            # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble.
+            ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
         ], '', None, theme))
     return out
 
@@ -8630,9 +8633,9 @@ SCREENS += shield_screens('night') + shield_screens('day')
 # The time, the shield, the eye and its count on the time's line: one middle,
 # the time's figures' ink (baseline to figure top) -- every ink centre within
 # half a pixel of it (the owner, 2026-12-16: "the time, shield, eye and counter
-# must share ONE vertical centre ... within 0.5 css px"), the shield's and the
-# eye's ink half again the figures' height (12px by 8, the owner: 9.7px read tiny), the eye's the shield's
-# within half a pixel -- on a text bubble and on a sticker's pill, his and
+# must share ONE vertical centre ... within 0.5 css px"), the shield and the
+# eye 0.9's, 16px each (the owner: "take the 0.9 shield and eye as they
+# were") -- on a text bubble and on a sticker's pill, his and
 # ours; and the figures in the pill's middle. Ink: a word's from its font's
 # glyph bounds (canvas measureText) at its baseline, a mark's from its
 # drawing's outline and its stroke. In Night and Day, at a desktop's width and
@@ -8678,8 +8681,8 @@ def shield_align_screens(theme):
                 ('four rows: his words, ours, his sticker and ours, each with its shield and its time', f"(() => {{ const r = {ALIGNED}; return r.length === 4 && r.every((x) => !!x.shadowRoot.querySelector('.meta .omemo svg.shield')) && !!r[2].shadowRoot.querySelector('.bubble--sticker') && !!r[3].shadowRoot.querySelector('.bubble--sticker'); }})()"),
                 ("the time's figures, the shield, the eye and its count on one ink middle, within half a pixel, on words and on a sticker, his and ours",
                  f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return [a.shield, a.eye, a.count].every((x) => Math.abs(x - a.time) <= 0.5); }})"),
-                ("the shield's and the eye's ink half again the figures' height (1.4 to 1.65 times), the eye's the shield's within half a pixel",
-                 f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return [a.sh, a.eh].every((h) => h / a.digits >= 1.4 && h / a.digits <= 1.65) && Math.abs(a.eh - a.sh) <= 0.5; }})"),
+                ("the shield and the eye at 0.9's 16px, each drawing's ink taller than the figures'",
+                 f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); const m = r.shadowRoot.querySelector('.meta'); return [m.querySelector('.omemo svg'), m.querySelector('.read-eye svg')].every((x) => Math.round(x.getBoundingClientRect().width) === 16) && a.sh > a.digits && a.eh > a.digits; }})"),
                 ("a sticker's pill: the time's figures in its middle, within a pixel", f"{ALIGNED}.slice(2).every((r) => {{ const a = {ALIGN_OF}(r); return Math.abs(a.pill - a.time) <= 1; }})"),
             ], '', None, theme))
     return out
@@ -9440,7 +9443,7 @@ SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
 # line's dim colour with no edge, every one 16x12, the rows one height; an eye on
 # each read row, inside its bubble at the start of its meta line, the shield
 # after it, then the time and the ticks at the outer edge (the owner, 2026-12-16), the
-# eye 0.9's, filled, its pupil cut in the bubble, the shield's ink height, in its colour at 50 % --
+# eye 0.9's, 16px as the shield, filled, its pupil cut in the bubble, at 50 % (Day: 3:1 on the bubble) --
 # on the shield's middle within half a pixel; at a desktop's width and a phone's 360
 # px, in Pavel's chat and in a room, and at 360 px laid out right to left (the eye
 # then at the line's right, its start). The list's corner (Pavel's, on
@@ -9466,7 +9469,7 @@ EYE_CHECKS = [
     # shield and the time at the end (the owner, 2026-12-16); the eye and the
     # shield one family on one middle, within half a pixel.
     ("an eye on each read row, inside its bubble, at the start of its meta line, the shield after it, then the time and the ticks at the outer edge, a gap between each, the eye and the shield on one middle within half a pixel", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const time = mark.nextElementSibling; const ticks = eye.parentElement.lastElementChild; const s = mark.querySelector('svg').getBoundingClientRect(); const tm = time.getBoundingClientRect(); const t = ticks.getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = (a, z) => rtl ? a.left - z.right : z.left - a.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && time.classList.contains('time') && time.nextElementSibling === ticks && /tick--read/.test(ticks.className) && gap(r, s) >= 2 && gap(r, s) <= 8 && gap(s, tm) >= 2 && gap(tm, t) >= 2 && gap(tm, t) <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((x.getBoundingClientRect().top + x.getBoundingClientRect().bottom) / 2 - (s.top + s.bottom) / 2) <= 0.5; }})()"),
-    ("the eye, 0.9's: filled, its pupil cut in the bubble, in a 19px box to the shield's 15px, its ink the shield's height within half a pixel, in the shield's colour at half strength (50 %), labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const sb = s.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); const px = (st, box) => parseFloat(st.strokeWidth) * box.height / 24; const inkH = (svg, box, st) => {{ const r = [...svg.querySelectorAll('path')].map((p) => p.getBoundingClientRect()); return Math.max(...r.map((q) => q.bottom)) - Math.min(...r.map((q) => q.top)) + px(st, box); }}; return Math.round(b.width) === 19 && Math.round(b.height) === 19 && Math.round(sb.width) === 15 && Math.abs(inkH(x, b, xp) - inkH(s, sb, sp)) <= 0.5 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === getComputedStyle(x).color && xp.fill === xp.stroke && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(x.closest('.bubble')).backgroundColor && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
+    ("the eye, 0.9's: 16px as the shield, filled, its pupil cut in the bubble, at 50 %; in Night the shield's colour, in Day a dark shade of it at 3:1 or more on the bubble; labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const bg = getComputedStyle(x.closest('.bubble')).backgroundColor; const day = document.documentElement.dataset.theme === 'day'; return Math.round(b.width) === 16 && Math.round(b.height) === 16 && Math.round(s.getBoundingClientRect().width) === 16 && xp.fill === getComputedStyle(x).color && getComputedStyle(x.querySelector('circle')).stroke === bg && getComputedStyle(eye).opacity === '0.5' && (day ? {INK_CONTRAST}(getComputedStyle(x).color, bg, 0.5) >= 3 : getComputedStyle(x).color === getComputedStyle(s).color) && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
     ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
     # The eye's count in a 1:1 is its one peer.
     ("the eye says 1, right after it, in the eye's colour and strength",
