@@ -83,12 +83,12 @@ describe('the delivery ticks', () => {
         expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
         expect(eye.tagName).toBe('BUTTON');
         // 0.9's eye (the owner, 2026-12-16): filled, edged in --shield-edge, the pupil cut in
-        // --shield-cut; in a 15px box, so its ink is as tall as the 12px shield's.
+        // --shield-cut; in a 19px box, so its ink is as tall as the 15px shield's.
         const svg = eye.querySelector('svg[data-icon="eye"]')!;
-        expect(svg.getAttribute('width')).toBe('15');
-        expect(svg.getAttribute('height')).toBe('15');
+        expect(svg.getAttribute('width')).toBe('19');
+        expect(svg.getAttribute('height')).toBe('19');
         expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
-        expect(svg.getAttribute('stroke-width')).toBe('2');
+        expect(svg.getAttribute('stroke-width')).toBe('1.75');
         const path = svg.querySelector('path')!;
         expect(path.getAttribute('fill')).toBe('currentColor');
         expect(path.getAttribute('style')).toContain('var(--shield-edge, currentColor)');
@@ -144,6 +144,7 @@ describe('the delivery ticks', () => {
         expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); }');
         // The shield and the eye on one middle.
         expect(flat).toContain('.meta .omemo svg, .meta .read-eye svg { display: block; }');
+        expect(flat).toContain('.meta .read-eye svg { margin-block: -1.5px; }');
         // The words trimmed to their figures, so the line's centring is theirs.
         expect(flat).toContain('.meta > span, .meta > .edited, .meta .read-count { text-box: trim-both cap alphabetic; }');
         expect(flat).not.toContain('meta-mark-drop');

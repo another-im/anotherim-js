@@ -761,6 +761,13 @@ export class AimMessageRow extends LitElement {
                 display: block;
             }
 
+            /* The eye's 19px box is wider and taller than its ink: it gives
+               the line back the 3px it would add, so a read row is as tall as
+               any other. */
+            .meta .read-eye svg {
+                margin-block: -1.5px;
+            }
+
             /* A bubble not to be trusted at a glance: a key the user
                refused, or words in the clear in an encrypted chat. Red,
                ours or theirs, with the words, the meta line and the marks
