@@ -11809,6 +11809,71 @@ SCREENS += [('thread footer own phone narrow', 280, 760, [
     ('the bubble inside the window', in_window(OWN_ROOT)),
 ])]
 
+# A room-mate's bubble with a reply quote whose one line is far wider than
+# the screen, a thread footer under it and a body of long words and a URL
+# (the tester, 2026-12-16, a phone: such bubbles ran past the screen's edge,
+# the time and the eye cut off, the quote line with them). Every bubble
+# stays inside the chat's column, the quote is ellipsised inside its bubble,
+# and the time line is in view; on phones and on narrow desktop windows.
+QUOTE_LONG = ('на пк ещё пуши не всплывают с соседнего аккаунта, и это повторяется уже '
+              'четвёртую версию подряд, хотя мы вроде бы это исправили в apushd')
+BODY_LONG = ('мы же это вроде исправили в последних ревизиях apushd? '
+             'https://forge.another.im/another-im/apushd/src/branch/main/internal/push/grace_period_and_coalesce.go '
+             'Pneumonoultramicroscopicsilicovolcanoconiosis_and_then_some_more_letters')
+
+
+# A screen's text-only zoom, as an Android WebView's textZoom draws the
+# system's font scale: the words larger, the boxes' px as they were
+# (run_screen: WebKit's zoom-text-only).
+TEXT_ZOOM = {}
+
+
+def quote_overflow_screen(w, text=1.0, scale=None):
+    phone = w < 600
+    root = THREAD_ROOT
+    time_seen = (f"{ROWS}.every((r) => {{ const s = r.shadowRoot; const b = s.querySelector('.bubble'); const m = s.querySelector('.bubble .meta'); "
+                 "if (!b || !m || b.getBoundingClientRect().width === 0) return true; const br = b.getBoundingClientRect(); "
+                 "const t = [...m.querySelectorAll(':scope > span')].find((x) => /^\\d\\d?[:.]\\d\\d/.test(x.textContent.trim())); if (!t) return false; "
+                 "const tr = t.getBoundingClientRect(), mr = m.getBoundingClientRect(); "
+                 "return tr.width > 0 && tr.left >= br.left - 0.5 && tr.right <= br.right + 0.5 && tr.right <= innerWidth + 0.5 && mr.right <= br.right + 0.5; })")
+    quote = f"reply_body: {QUOTE_LONG!r}, reply_author_jid: 'tacky@conference.another.im/og9jcr2gy', reply_to: 'tacky@conference.another.im/og9jcr2gy'"
+    name = f"bubble reply quote fits {'phone' if phone else 'desktop'} {w}" + (f" text {text}" if text != 1.0 else '') + (f" scale {scale}" if scale else '')
+    if text != 1.0:
+        TEXT_ZOOM[name] = text
+    return (name, w, 760, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.settings.set('room_members', '0')",
+        OPEN_ROOM,
+        # The thread's root becomes the tester's: a reply to a long line, a
+        # body of long words, the eye on one reader; the room-mate's bubble
+        # after it quotes the same line, with no footer.
+        (f"(() => {{ const r = {root}; r.seenCount = 1; r.message = {{ ...r.message, content: {{ ...r.message.content, body: {BODY_LONG!r} }}, "
+         f"{quote}, reply_id: 'oid-x', reply_to_ts: r.message.timestamp - 60000000 }}; "
+         f"const o = {ROWS}.find((x) => x !== r && x.message && !x.message.is_outgoing && x.message.timestamp > r.message.timestamp && x.message.content?.type === 'text'); "
+         f"if (o) o.message = {{ ...o.message, {quote}, reply_id: 'oid-y', reply_to_ts: o.message.timestamp - 60000000 }}; }})()"),
+        f"{root}.scrollIntoView({{ block: 'center' }})",
+        ('the root wears the quote and the footer', f"!!{root}.shadowRoot.querySelector('.bubble > .quote') && !!{root}.shadowRoot.querySelector('.bubble > .thread-foot')"),
+        ('another bubble wears the quote alone', f"{ROWS}.some((r) => r !== {root} && !!r.shadowRoot.querySelector('.bubble > .quote') && !r.shadowRoot.querySelector('.thread-foot'))"),
+        ('every bubble inside the chat\'s column, nothing scrolling inside it', CHAT_BUBBLES_FIT),
+        ('every bubble\'s right edge inside the window', f"{ROWS}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble'); return !b || b.getBoundingClientRect().right <= innerWidth + 0.5; }})"),
+        ('each quote cut with an ellipsis inside its bubble', f"{ROWS}.filter((r) => r.shadowRoot.querySelector('.bubble > .quote')).every((r) => {{ const s = r.shadowRoot; const b = s.querySelector('.bubble').getBoundingClientRect(); const w = s.querySelector('.quote .what'); "
+         "return s.querySelector('.quote').getBoundingClientRect().right <= b.right + 0.5 && w.getBoundingClientRect().right <= b.right + 0.5 && (w.scrollWidth <= w.clientWidth + 1 || getComputedStyle(w).textOverflow === 'ellipsis'); })"),
+        ('the long quote is ellipsised', f"(() => {{ const w = {root}.shadowRoot.querySelector('.quote .what'); return w.scrollWidth > w.clientWidth; }})()"),
+        ('every time line\'s time in view, inside its bubble', time_seen),
+        ('the eye inside the bubble', f"(() => {{ const s = {root}.shadowRoot; const e = s.querySelector('.meta .read-eye'); const b = s.querySelector('.bubble').getBoundingClientRect(); return !!e && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right <= b.right + 0.5; }})()"),
+        ('the footer and the statuses inside the bubble', f"{thread_line(root, False)} || {thread_line(root, True)}"),
+        *([('a phone\'s bubble stops short of the window\'s edge', f"{root}.shadowRoot.querySelector('.bubble').getBoundingClientRect().right <= innerWidth - 1")] if phone else []),
+    ], '', scale)
+
+
+# Phones from 300 to 420 dp wide, at the system's font scale 1 to 1.5 and
+# at the app's own Scale of 100 %, Android's default 125 % (the tester's)
+# and 150 %; then narrow desktop windows.
+# Every pair whose page is 240 CSS px or wider (300 at 125 %: 240).
+SCREENS += [quote_overflow_screen(w, text, scale) for w in (300, 320, 340, 360, 384, 393, 412, 420) for text in (1.0, 1.15, 1.3, 1.5)
+            for scale in (None, '125', '150') if w * 100 / int(scale or 100) >= 240]
+SCREENS += [quote_overflow_screen(w, text) for w in (700, 1000) for text in (1.0, 1.3)]
+
 # The same root after a reconnect whose catch-up filed a reply into its
 # thread: the walk tells no <New>, only the room's <CatchupDone>, and the
 # footer counts the reply then, the chat left open.
@@ -16660,6 +16725,9 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         ucm.add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.language', {json.dumps(lang)}) }} catch (e) {{}}",
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+    if name in TEXT_ZOOM:
+        view.get_settings().set_zoom_text_only(True)
+        view.set_zoom_level(TEXT_ZOOM[name])
     if scale:
         ucm.add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.scale', '{scale}') }} catch (e) {{}}",
