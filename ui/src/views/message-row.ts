@@ -34,7 +34,7 @@ import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { dangerWords, handedShield, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, handedShield, incomingTrust, keyDanger, META_EYE, META_SHIELD, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
 import { matrixTrustWord } from '../state/matrix.js';
 import { sheetRenderer } from './sheets/registry.js';
@@ -742,20 +742,23 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
-            /* The shield and the eye, one family (the owner, 2026-12-16): the
-               same 14px box and stroke (shield.ts), their drawings on one
-               middle, set the same distance down from the line's middle
-               (--meta-mark-drop): a pixel, which puts both middles on the
-               time's figures' within a pixel and a half -- the shield's
-               pointed foot weighs it up, so a hair lower reads level (the
-               owner, 2026-12-15: centred on the line box it read high), and
-               the eye, level to the eye, is no lower than that. The line
-               keeps its height; the eye's count stays on the figures' line. */
+            /* The time, the shield, the eye and its count on one middle,
+               the time's figures' (the owner, 2026-12-16): every word in
+               the line is trimmed to its figures, cap height to baseline
+               (text-box), so the line's centring (align-items: center)
+               centres the figures' ink; the marks are drawn with their ink
+               centred in their boxes (shield.ts), so centring the box
+               centres the ink. No nudge: the line is the figures'. An
+               engine without text-box centres the line box, within a pixel. */
+            .meta > span,
+            .meta > .edited,
+            .meta .read-count {
+                text-box: trim-both cap alphabetic;
+            }
+
             .meta .omemo svg,
             .meta .read-eye svg {
                 display: block;
-                position: relative;
-                top: var(--meta-mark-drop, 1px);
             }
 
             /* A bubble not to be trusted at a glance: a key the user
@@ -876,11 +879,10 @@ export class AimMessageRow extends LitElement {
                 inset-inline-end: 6px;
                 bottom: 6px;
                 margin: 0;
-                /* Half a pixel more above than below: the time's figures sit
-                   half a pixel above the middle of their line box, so the
-                   pill's middle is theirs (the owner, 2026-12-15: the time
-                   stood high in the pill). The pill's height is as before. */
-                padding: 1.5px 7px 0.5px;
+                /* The line trimmed to the figures (text-box, above): the same
+                   room over and under them, so the pill's middle is theirs
+                   (the owner, 2026-12-15: the time stood high in the pill). */
+                padding: 1px 7px;
                 border-radius: 10px;
                 background: color-mix(in srgb, var(--accent-fill) 90%, transparent);
                 width: max-content;
@@ -4645,7 +4647,7 @@ export class AimMessageRow extends LitElement {
             @pointercancel=${this.#cancelShieldPress}
             @pointermove=${this.#onShieldMove}
         >
-            ${shield(trust, shieldFill(m.omemo_profiles), 14)}
+            ${shield(trust, shieldFill(m.omemo_profiles), META_SHIELD)}
         </button>`;
     }
 
@@ -4657,7 +4659,7 @@ export class AimMessageRow extends LitElement {
      */
     #handedMark() {
         const label = t('Handed over by your other device');
-        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(14)}</span>`;
+        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(META_SHIELD)}</span>`;
     }
 
     /**
@@ -4692,7 +4694,7 @@ export class AimMessageRow extends LitElement {
                 });
             }}
         >
-            ${shield(matrixShieldTrust(word), matrixShieldFill(word), 14)}
+            ${shield(matrixShieldTrust(word), matrixShieldFill(word), META_SHIELD)}
         </button>`;
     }
 
@@ -4944,7 +4946,7 @@ export class AimMessageRow extends LitElement {
                 this.#fire('seen-readers', { key: keyOf(m), x: Math.round(box.left), y: Math.round(box.bottom) });
             }}
         >
-            ${readEye(14)}<span class="read-count">${n}</span>
+            ${readEye(META_EYE)}<span class="read-count">${n}</span>
         </button>`;
     }
 

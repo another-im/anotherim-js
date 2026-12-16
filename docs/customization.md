@@ -181,7 +181,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-245 properties.
+244 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -319,7 +319,7 @@ the sources.
 | `--level` | — | — | composer |
 | `--lift` | — | — | composer |
 | `--line` | — | — | chrome |
-| `--line-height` | `1.45` | `1.45` | chat-view, shared-styles |
+| `--line-height` | `1.45` | `1.45` | bubble-styles, chat-view, shared-styles |
 | `--list-face` | — | — | chat-list, contacts-sheet |
 | `--list-gutter` | `12px` | `12px` | blocked-strangers-card, calls-sheet, chat-list, chat-row-styles +9 |
 | `--list-name` | — | — | chat-list, contacts-sheet |
@@ -336,7 +336,6 @@ the sources.
 | `--members-width` | — | — | attached-columns |
 | `--mention-dim` | — | — | message-row |
 | `--menu-hover` | `#2a2a2a` | `#f0f0f0` | account-select, audio-level-row, call-log-row, call-window-view +44 |
-| `--meta-mark-drop` | — | — | message-row |
 | `--more-pad` | — | — | list-row |
 | `--negative` | `#f26d6d` | `#d93025` | chat-actions, account-fields, audio-level-row, backend-notice +54 |
 | `--net` | — | — | address-tag, avatar, network-marks |
