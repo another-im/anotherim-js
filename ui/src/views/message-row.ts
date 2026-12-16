@@ -2099,7 +2099,7 @@ export class AimMessageRow extends LitElement {
             }
 
             /* The footer and the time line on one row: on ours the footer at
-               the start, the eye, ticks, shield and time at the end (someone
+               the start, the eye, shield, time and ticks at the end (someone
                else's mirrored, below). The footer
                takes the room the statuses leave it and wraps inside itself
                when that is too little, the statuses staying at the end of
@@ -4559,11 +4559,12 @@ export class AimMessageRow extends LitElement {
 
     /**
      * The time line, one order mirrored between the sides (the owner,
-     * 2026-12-16): on ours, at the bubble's end, the eye with the ticks, the
-     * shield, then the time at the very end; on someone else's, at its
-     * start, the time first, then the shield and the eye. The marks between
-     * (the pin, "edited", silent, the timer) sit between the shield and the
-     * time, mirrored too. Logical order: a right-to-left page mirrors it again.
+     * 2026-12-16): on ours, at the bubble's end, the eye and its count, the
+     * shield, the time, then the delivery ticks at the outer edge, as
+     * messengers draw them; on someone else's, at its start, the time, the
+     * shield, then the eye and its count. The marks between (the pin,
+     * "edited", silent, the timer) sit between the shield and the time,
+     * mirrored too. Logical order: a right-to-left page mirrors it again.
      */
     #meta(m: Message, own: boolean) {
         const seen = this.seenCount > 0 ? this.#seenEye(m) : nothing;
@@ -4578,7 +4579,7 @@ export class AimMessageRow extends LitElement {
         const time = html`<span class="time">${clock(m.newtimestamp || m.timestamp)}</span>`;
         const editedAt = m.edited && m.edited_ts ? this.#editedAt(m) : nothing;
         const ttl = !m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing;
-        if (own) return html`<div class="meta meta--own">${seen}${this.#status()}${shieldMark}${pin}${silent}${edited}${editedAt}${ttl}${time}</div>`;
+        if (own) return html`<div class="meta meta--own">${seen}${shieldMark}${pin}${silent}${edited}${editedAt}${ttl}${time}${this.#status()}</div>`;
         return html`<div class="meta meta--theirs">${time}${ttl}${editedAt}${edited}${silent}${pin}${shieldMark}${seen}</div>`;
     }
 

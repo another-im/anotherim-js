@@ -72,10 +72,10 @@ describe('the delivery ticks', () => {
         await el.updateComplete;
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.parentElement!.classList.contains('meta')).toBe(true);
-        // Ours: the eye first, the ticks with it, the time last (the owner, 2026-12-16).
+        // Ours: the eye first, then the time and the ticks at the outer edge (the owner, 2026-12-16).
         expect(eye.previousElementSibling).toBeNull();
-        expect(eye.nextElementSibling!.classList.contains('tick--read')).toBe(true);
-        expect(eye.parentElement!.lastElementChild!.textContent).toMatch(/\d/);
+        expect(eye.nextElementSibling!.textContent).toMatch(/\d/);
+        expect(eye.parentElement!.lastElementChild!.classList.contains('tick--read')).toBe(true);
         expect(eye.querySelector('.read-count')!.textContent).toBe('1');
         expect(eye.closest('.bubble')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.row > .read-eye')).toBeNull();
@@ -109,13 +109,13 @@ describe('the delivery ticks', () => {
         const meta = el.shadowRoot!.querySelector('.meta')!;
         const kinds = [...meta.children].map((c) => (c.classList.contains('time') ? 'time' : c.classList.contains('omemo') ? 'shield' : c.classList.contains('read-eye') ? 'eye' : c.className));
         expect(kinds).toEqual(['time', 'shield', 'eye']);
-        // And ours, the same message sent: the eye, the ticks, the shield, the time.
+        // And ours, the same message sent: the eye, the shield, the time, the ticks.
         el.message = msg({ remote_status: 'read', encryption: 'omemo' });
         await el.updateComplete;
         const own = [...el.shadowRoot!.querySelector('.meta')!.children].map((c) =>
             c.classList.contains('time') ? 'time' : c.classList.contains('omemo') ? 'shield' : c.classList.contains('read-eye') ? 'eye' : c.className.startsWith('tick') ? 'ticks' : c.className,
         );
-        expect(own).toEqual(['eye', 'ticks', 'shield', 'time']);
+        expect(own).toEqual(['eye', 'shield', 'time', 'ticks']);
     });
 
     it("marks the eye beside a verified shield, which is the meta line's colour as the eye", async () => {
@@ -128,8 +128,8 @@ describe('the delivery ticks', () => {
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.classList.contains('read-eye--verified')).toBe(true);
         expect(el.shadowRoot!.querySelector('.meta .shield--verified')).not.toBeNull();
-        // In the meta line's group, the ticks between it and the shield (the owner, 2026-12-16).
-        expect(eye.nextElementSibling!.nextElementSibling!.classList.contains('omemo')).toBe(true);
+        // Right before the shield; the ticks after the time (the owner, 2026-12-16).
+        expect(eye.nextElementSibling!.classList.contains('omemo')).toBe(true);
         el.senderTrust = 'trusted';
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.read-eye')!.classList.contains('read-eye--verified')).toBe(false);
