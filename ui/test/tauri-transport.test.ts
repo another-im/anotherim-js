@@ -74,6 +74,17 @@ describe('TauriTransport frames', () => {
             ['event', 'chatlist', 'Item', { acc: 'a' }],
         ]);
         expect(errors).toHaveBeenCalledTimes(2);
+        // AUD-J B-2: a bad frame is said by its shape, never its content
+        // (the console goes into the shell's log file).
+        errors.mockClear();
+        emit({ payload: ['["result",7,{"body":"the secret plan"', ['result', 8, { body: 'the secret plan' }, 'bob@example.org']] });
+        emit({ payload: { body: 'the secret plan' } });
+        expect(errors.mock.calls.map((c) => c.slice(0, 2))).toEqual([
+            ['anotherim: unparseable frame from the backend:', 'a text of 37 characters'],
+            ['anotherim: unparseable frame from the backend:', '[result, 8, …, …] of 4 items'],
+            ['anotherim: a run of frames from the shell that is not a list:', 'an object'],
+        ]);
+        expect(JSON.stringify(errors.mock.calls)).not.toMatch(/secret|bob@/);
         // A handler that throws does not lose the frames after it.
         got.length = 0;
         const t2 = new TauriTransport();

@@ -1,5 +1,6 @@
 import type { InboundFrame, OutboundFrame } from './frames.js';
 import { checkInbound, parseInbound } from './frames.js';
+import { frameShape } from './log-shape.js';
 import type { Transport, TransportFiles } from './transport.js';
 import { t } from '../i18n/index.js';
 import { windowAttention } from '../state/window-attention.js';
@@ -57,7 +58,7 @@ export function saveHeaders(name: string, bytes: Uint8Array): Record<string, str
  */
 export function takeRun(run: unknown, onFrame: (frame: InboundFrame) => void): void {
     if (!Array.isArray(run)) {
-        console.error('anotherim: a run of frames from the shell that is not a list', run);
+        console.error('anotherim: a run of frames from the shell that is not a list:', frameShape(run));
         return;
     }
     for (const item of run) {
@@ -65,7 +66,7 @@ export function takeRun(run: unknown, onFrame: (frame: InboundFrame) => void): v
         try {
             frame = typeof item === 'string' ? parseInbound(item) : checkInbound(item);
         } catch (err) {
-            console.error('anotherim: unparseable frame from the backend', item, err);
+            console.error('anotherim: unparseable frame from the backend:', frameShape(item), err instanceof Error ? err.name : 'error');
             continue;
         }
         try {

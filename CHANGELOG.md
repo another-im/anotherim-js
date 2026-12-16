@@ -18,6 +18,8 @@ new words: the end-to-end tests find controls by their English labels.
   (only the app's own windows and call windows get it), and the logs name
   a refused address by its site alone, never its path or the secrets a
   web app carries in it.
+- Security: the log no longer keeps a late reply or an unreadable frame
+  from the backend whole (message text, names), only its kind.
 
 ## 0.10.0-rc6 — 2026-12-16
 
