@@ -22,8 +22,11 @@ object Robo {
 
   val shadowNm: ShadowNotificationManager get() = shadowOf(nm)
 
-  /** The notices posted and showing, by id. */
-  fun notices(): Map<Int, Notification> = nm.activeNotifications.associate { it.id to it.notification }
+  /** The notices posted and showing: by id, a tagged one by (tag, id) (NoticeIds). */
+  fun notices(): Map<Any, Notification> = nm.activeNotifications.associate { (if (it.tag == null) it.id else Pair(it.tag, it.id)) to it.notification }
+
+  /** The chat notice of `key` showing (tagged by its key under NoticeIds.CHAT_ID). */
+  fun chat(key: String): Notification? = notices()[Pair(ChatNotices.key(key), NoticeIds.CHAT_ID)]
 
   fun grantNotifications() = shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 

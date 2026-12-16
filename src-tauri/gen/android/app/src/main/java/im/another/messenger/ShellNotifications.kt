@@ -66,7 +66,7 @@ object ShellNotifications {
   private const val EXTRA_COUNT = "im.another.messenger.pushCount"
   /** The chat's ChatNotices.Notice, as JSON. */
   private const val EXTRA_STATE = "im.another.messenger.notice"
-  /** The group summary's id: no chat's key hashes to it (key.hashCode() of "acc\u001fjid"). */
+  /** The group summary's id, untagged (the value an older build used too); no chat reaches it, every chat's notice being tagged (NoticeIds). */
   private val SUMMARY_ID = "\u001f\u001fsummary".hashCode()
 
   /** The time, in ms: the wall clock; the tests' own. */
@@ -104,7 +104,35 @@ object ShellNotifications {
     }
   }
 
-  private fun id(key: String): Int = key.hashCode()
+  /**
+   * Take a chat's notice down: the tagged one (NoticeIds), and one an older
+   * build left under its untagged `key.hashCode()` -- only where that
+   * notice is this chat's own by its extras, never another's that happens
+   * to share the number (the call's, a service's, another chat's).
+   */
+  private fun cancelChat(context: Context, key: String) {
+    NotificationManagerCompat.from(context).cancel(key, NoticeIds.CHAT_ID)
+    cancelLegacy(context, key)
+  }
+
+  private fun cancelLegacy(context: Context, key: String) {
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val active = try {
+      nm.activeNotifications.toList()
+    } catch (_: RuntimeException) {
+      return
+    }
+    for (sbn in active) {
+      if (sbn.tag != null || sbn.id == SUMMARY_ID || sbn.notification.group != GROUP) continue
+      val k = sbn.notification.extras.getString(EXTRA_KEY) ?: continue
+      if (ChatNotices.key(k) == key) nm.cancel(null, sbn.id)
+    }
+  }
+
+  /** Whether `sbn` is `key`'s chat notice: tagged by it, or an older build's carrying it. */
+  private fun isChat(sbn: android.service.notification.StatusBarNotification, key: String): Boolean =
+    if (sbn.tag != null) sbn.tag == key && sbn.id == NoticeIds.CHAT_ID
+    else sbn.id != SUMMARY_ID && sbn.notification.extras.getString(EXTRA_KEY)?.let { ChatNotices.key(it) } == key
 
   /** A tap that opens `acc`'s chat with `jid`: MainActivity, with the shell's token (ShellIntents). */
   fun openIntent(context: Context, acc: String, jid: String): Intent =
@@ -204,7 +232,7 @@ object ShellNotifications {
     val shown = shade.remove(senderless) != null
     if (posted.remove(senderless) == null && !shown) return
     Log.i(PushServiceImpl.TAG, "notice: a chat's notice tells of what the account's senderless push did, that one withdrawn")
-    NotificationManagerCompat.from(context).cancel(id(senderless))
+    cancelChat(context, senderless)
     PushNotices.forgetAlert(senderless)
     summarize(context, shade)
   }
@@ -278,7 +306,7 @@ object ShellNotifications {
   private fun channelOf(context: Context, key: String): String? {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     return try {
-      nm.activeNotifications.firstOrNull { it.id == id(key) }?.notification?.channelId
+      nm.activeNotifications.firstOrNull { isChat(it, key) }?.notification?.channelId
     } catch (_: RuntimeException) {
       null
     }
@@ -420,7 +448,7 @@ object ShellNotifications {
     // Never so many that Android refuses the next one: the oldest go first (ChatNotices.MAX_CHATS).
     val over = ChatNotices.overflow(shade, notice.key)
     for (key in over) {
-      NotificationManagerCompat.from(context).cancel(id(key))
+      cancelChat(context, key)
       posted.remove(key)
       shade.remove(key)
     }
@@ -433,8 +461,10 @@ object ShellNotifications {
     // (ChatNotices.titled), so the chat is named once.
     val shortcut = if (notice.readable) ChatShortcuts.ensure(context, notice) else null
     val n = ChatNotices.titled(notice, shortcut?.let { ChatShortcuts.labelOf(it) })
+    // One record per chat: told apart by the whole key as its data, not by a hash (NoticeIds).
     val tap = PendingIntent.getActivity(
-      context, id(n.key), openIntent(context, n.acc, n.jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      context, NoticeIds.CHAT_ID, openIntent(context, n.acc, n.jid).setData(NoticeIds.chatData(n.key)),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val b = NotificationCompat.Builder(context, PushNotices.channelFor(quietChannel))
       .setSmallIcon(R.drawable.ic_stat_notify)
@@ -468,7 +498,9 @@ object ShellNotifications {
     } else {
       b.setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
     }
-    NotificationManagerCompat.from(context).notify(id(n.key), b.build())
+    NotificationManagerCompat.from(context).notify(n.key, NoticeIds.CHAT_ID, b.build())
+    // An older build's notice of the chat (untagged), replaced by this one.
+    cancelLegacy(context, n.key)
     posted[n.key] = n
     shade[n.key] = n
     summarize(context, shade)
@@ -541,7 +573,7 @@ object ShellNotifications {
     val key = ChatNotices.key(rawKey)
     PushNotices.forgetAlert(key)
     SealedNotices.forget(key)
-    NotificationManagerCompat.from(context).cancel(id(key))
+    cancelChat(context, key)
     val shade = shade(context, clock())
     posted.remove(key)
     shade.remove(key)
@@ -599,7 +631,7 @@ object ShellNotifications {
       emptyList()
     }
     val read = active
-      .filter { it.id != SUMMARY_ID && it.notification.group == GROUP && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+      .filter { !(it.tag == null && it.id == SUMMARY_ID) && it.notification.group == GROUP && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
       .mapNotNull { sbn -> notice(sbn.notification, sbn.postTime) }
     val out = ChatNotices.shade(read, posted, now)
     // What is neither listed nor recent was swiped away: forgotten.
@@ -679,7 +711,7 @@ object ShellNotifications {
     val shade = shade(context, clock())
     val gone = shade.keys.filter(drop)
     for (key in gone) {
-      NotificationManagerCompat.from(context).cancel(id(key))
+      cancelChat(context, key)
       posted.remove(key)
       shade.remove(key)
     }

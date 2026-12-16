@@ -33,7 +33,7 @@ class SealedNoticesTest {
   private fun sealed(chat: String, kind: String = "chat", nick: String = "", silent: Boolean = false, acc: String = "ann@x") =
     JSONObject().put("acc", acc).put("chat", chat).put("nick", nick).put("kind", kind).put("encrypted", false).put("timestamp", 1).put("silent", silent)
 
-  private fun chat(acc: String, jid: String): Notification? = Robo.notices()[ChatNotices.key("$acc\u001f$jid").hashCode()]
+  private fun chat(acc: String, jid: String): Notification? = Robo.chat("$acc\u001f$jid")
 
   private fun text(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
 

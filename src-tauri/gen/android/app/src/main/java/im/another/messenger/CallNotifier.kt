@@ -130,7 +130,7 @@ class CallNotifier(private val context: Context) : CallUi {
     channels()
     val id = id(call.key)
     val answer = activity(id + 1, answerIntent(context, call))
-    val decline = broadcast(id + 2, Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_DECLINE).putExtra(EXTRA_KEY, call.key))
+    val decline = broadcast(id + 2, Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_DECLINE).putExtra(EXTRA_KEY, call.key).putExtra(EXTRA_NOTICE_ID, id))
     val screen = activity(
       id + 3,
       Intent(context, IncomingCallActivity::class.java).putExtra(EXTRA_KEY, call.key)
@@ -186,6 +186,7 @@ class CallNotifier(private val context: Context) : CallUi {
     loadedFaces.remove(key)
     NotificationManagerCompat.from(context).cancel(id(key))
     RingService.release(key)
+    NoticeIds.releaseRing(key)
   }
 
   /** The ongoing call's notification, for the service to hold up. */
@@ -273,8 +274,9 @@ class CallNotifier(private val context: Context) : CallUi {
   override fun showMissed(acc: String, peer: String) {
     if (!ShellNotifications.allowed(context)) return
     channels()
-    val id = ("missed:$acc\u001f$peer").hashCode()
-    val open = activity(id, ShellNotifications.openIntent(context, acc, peer))
+    // Tagged under one id, its tap told apart by its data (NoticeIds): no caller reaches another notice's id.
+    val tag = NoticeIds.missedTag(acc, peer)
+    val open = activity(NoticeIds.MISSED_ID, ShellNotifications.openIntent(context, acc, peer).setData(NoticeIds.missedData(acc, peer)))
     val n = NotificationCompat.Builder(context, CHANNEL_MISSED)
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(context.getString(R.string.call_missed))
@@ -285,7 +287,7 @@ class CallNotifier(private val context: Context) : CallUi {
       .setContentIntent(open)
       .addPerson(person(peer))
       .build()
-    NotificationManagerCompat.from(context).notify(id, n)
+    NotificationManagerCompat.from(context).notify(tag, NoticeIds.MISSED_ID, n)
   }
 
   override fun openCall(sid: String) {
@@ -379,8 +381,17 @@ class CallNotifier(private val context: Context) : CallUi {
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
       )
 
-    /** The ringing notification's id for a coordinator key. */
-    fun id(key: String): Int = key.hashCode() and 0x3fffffff
+    /**
+     * The ringing notification's id for a coordinator key: handed out from
+     * a range of the rings' own while the key rings (NoticeIds.ring), never
+     * a hash a caller could steer onto another notice's id (N3-1). The
+     * push's ringing and the backend's for one caller share the key, so
+     * the id.
+     */
+    fun id(key: String): Int = NoticeIds.ring(key)
+
+    /** The notice id the Decline of a ring names, for one left by a process that died (CallActionReceiver). */
+    const val EXTRA_NOTICE_ID = "noticeId"
 
     /** The system's answer stood in for (tests: Robolectric has no shadow of canUseFullScreenIntent); null asks the system. */
     @Volatile

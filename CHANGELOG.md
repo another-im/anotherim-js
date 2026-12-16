@@ -25,6 +25,9 @@ new words: the end-to-end tests find controls by their English labels.
   "Add … as a contact?") before the app checks the address, which tells
   its server who followed the link; chats and contacts you already have
   open as before.
+- Security, Android: a sender can no longer pick an address whose chat
+  notice replaces or takes down another chat's, a call's or the app's own
+  notice, nor share another chat's Reply.
 
 ## 0.10.0-rc6 — 2026-12-16
 
