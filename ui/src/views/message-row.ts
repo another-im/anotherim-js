@@ -761,13 +761,6 @@ export class AimMessageRow extends LitElement {
                 display: block;
             }
 
-            /* The eye's 19px box is wider and taller than its ink: it gives
-               the line back the 3px it would add, so a read row is as tall as
-               any other. */
-            .meta .read-eye svg {
-                margin-block: -1.5px;
-            }
-
             /* A bubble not to be trusted at a glance: a key the user
                refused, or words in the clear in an encrypted chat. Red,
                ours or theirs, with the words, the meta line and the marks
@@ -1000,19 +993,13 @@ export class AimMessageRow extends LitElement {
                 --shield-cut: var(--bubble-out);
             }
 
-            /* The shield's colour in the meta line, as the owner's design
-               has it (round-notes/omemo-1215, theme.css): verified, the
-               line's own dim colour, as the time beside it -- on our own
-               bubble and a sticker's pill too, whatever the trust; a key
-               not verified on someone else's bubble the warning colour,
-               leant toward the words' colour where the theme says
-               (--shield-warn-share), and a refused one red (shieldStyles). */
-            .meta .shield--verified {
-                color: inherit;
-            }
-
-            .row:not(.row--own) .bubble:not(.bubble--sticker) .meta :is(.shield--trusted, .shield--unchecked) {
-                color: color-mix(in srgb, var(--warning) var(--shield-warn-share, 100%), var(--text-primary));
+            /* Our own bubble re-points the accent to its words; a verified
+               shield takes the read ticks' accent-ish colour, made to read
+               on it in every palette (theme.css --receipt). 0.9's colours
+               (the owner, 2026-12-16): verified the accent (shieldStyles),
+               unchecked the meta line's dim, refused red. */
+            .row--own .meta .shield--verified {
+                color: var(--receipt);
             }
 
             /* The ticks: sent one check, delivered and read the pair, all in
@@ -1031,17 +1018,26 @@ export class AimMessageRow extends LitElement {
 
             /* Who read it: the eye and its count, in the meta line's group --
                on ours its start, before the shield; on someone else's its
-               end, after the shield. 0.9's filled eye, its pupil cut in
-               the bubble (shield.ts \`readEye\`; the owner, 2026-12-16), as
-               tall as the shield, in the meta line's colour at half its
-               strength, the count with it.
+               end, after the shield. 0.9's: the shield's size, fill, edge
+               and cut (shield.ts \`readEye\`; the owner, 2026-12-16), in the
+               meta line's colour or \`--receipt\` beside a verified shield,
+               at half its strength, the count with it.
                In the line's flow: the row's height never changes for it, and
                the bubble widens only where the meta line is already its
                widest part. */
+            /* Its colour: Day's dark shade (theme.css --read-eye-share);
+               Night, with no share, the meta line's own colour. */
             .meta .read-eye {
                 display: inline-flex;
                 align-items: center;
                 opacity: var(--read-eye-opacity, 0.5);
+                --read-eye-shade: color-mix(in srgb, var(--text-dim) var(--read-eye-share), #000);
+                color: var(--read-eye-shade, var(--text-dim));
+            }
+
+            /* A sticker's pill keeps its own colour on the accent. */
+            .bubble--sticker .meta .read-eye {
+                color: inherit;
             }
 
             /* How many read it, right after the eye: the meta line's own small figures, the eye's
@@ -1049,6 +1045,11 @@ export class AimMessageRow extends LitElement {
             .meta .read-count {
                 margin-inline-start: 2px;
                 font-variant-numeric: tabular-nums;
+            }
+
+            .row--own .bubble:not(.bubble--sticker) .meta .read-eye--verified {
+                --read-eye-shade: color-mix(in srgb, var(--receipt) var(--read-eye-share), #000);
+                color: var(--read-eye-shade, var(--receipt));
             }
 
             /* The eye: a control with nothing of a button's
@@ -1059,7 +1060,6 @@ export class AimMessageRow extends LitElement {
                 border: 0;
                 background: none;
                 font: inherit;
-                color: inherit;
                 cursor: pointer;
                 border-radius: 4px;
             }

@@ -181,7 +181,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-245 properties.
+246 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -366,7 +366,8 @@ the sources.
 | `--radius-sheet` | `8px` | `8px` | add-account, call-view, call-window-view, overlays +1 |
 | `--reaction-ring` | — | — | message-row |
 | `--read-eye-opacity` | — | — | message-row |
-| `--receipt` | `#ffffff` | `#ffffff` | chat-preview |
+| `--read-eye-share` | — | `20%` | message-row |
+| `--receipt` | `#ffffff` | `#ffffff` | chat-preview, message-row |
 | `--receipt-edge` | `#1d4fc4` | `#1d4fc4` | — |
 | `--recent-words-share` | `100%` | `75%` | chat-row-styles, profile-head |
 | `--reveal-dx` | — | — | chat-list |
@@ -391,7 +392,7 @@ the sources.
 | `--sheet-x-top` | — | — | sheet |
 | `--shield-cut` | — | — | shield |
 | `--shield-edge` | — | — | shield |
-| `--shield-warn-share` | `100%` | `65%` | message-row |
+| `--shield-edge-share` | — | `58%` | shield |
 | `--shot-blur` | — | — | message-row |
 | `--side-panel` | — | — | — |
 | `--sidebar-bg` | — | — | chat-list |
