@@ -3583,5 +3583,7 @@
   "Set, hidden": "Määratud, peidetud",
   "Changing these can break the app.": "Muudatused võivad rakenduse rikkuda.",
   "Default: {value}": "Vaikimisi: {value}",
-  "Refused: {why}": "Keeldutud: {why}"
+  "Refused: {why}": "Keeldutud: {why}",
+  "Discard changes?": "Kas loobuda muudatustest?",
+  "Discard": "Loobu"
 }

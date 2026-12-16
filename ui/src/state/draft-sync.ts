@@ -1,6 +1,6 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { Batcher } from './batch.js';
-import type { Drafts } from './drafts.js';
+import type { Drafts, EditDraft } from './drafts.js';
 import type { Store } from './store.js';
 import { syncStore, type SyncValue } from './sync.js';
 import { setDraftProbe } from './chat-actions.js';
@@ -32,11 +32,20 @@ import { isSecretChatJid } from './secret-chat.js';
  * (libtacky 1.3.0-rc7's move put the old ones there) is never applied, and
  * deleted when seen or when the chat's draft is written: it would come back
  * at every start and sit on the account's other devices.
+ *
+ * The edit up in a chat (the message's key, the words in the field and the
+ * message's own, `Drafts.editDraft`) is kept in this installation's
+ * settings too (`EDIT_DRAFTS`), written as the draft is, and put back up at
+ * the next start (`Drafts.restoreEdit`), the chat's draft parked under it:
+ * a message's key is this device's row, no other device's.
  */
 export const DRAFT_SYNC_MS = 3000;
 
 /** The installation setting holding the secret chats' drafts: JSON {"acc\u001fjid": text}. */
 export const SECRET_DRAFTS = 'secret_drafts';
+
+/** The installation setting holding the edits in progress: JSON {"acc\u001fjid": EditDraft}. */
+export const EDIT_DRAFTS = 'edit_drafts';
 
 const PREFIX = 'draft/';
 
@@ -49,12 +58,15 @@ export class DraftSync {
     #applying = false;
     #openChat = '';
     #secretRead = false;
+    /** The edits of the last run, read and put back up; written only after that, so none is lost unread. */
+    #editsRead: Promise<boolean> | null = null;
 
     constructor(store: Store, drafts: Drafts) {
         this.#store = store;
         this.#drafts = drafts;
         drafts.onText = (acc, jid, text) => this.#onText(acc, jid, text);
         drafts.onSent = (acc, jid) => this.#onSent(acc, jid);
+        drafts.onEdit = (acc, jid) => this.#schedule(acc, jid);
         setDraftProbe((c) => !!drafts.get(chatAcc(c, store.state.activeAccount), c.jid).text);
         const sync = syncStore(store);
         sync.on(PREFIX, (acc, key, v, remote) => {
@@ -80,8 +92,10 @@ export class DraftSync {
                 if (prev) this.flush(store.state.activeAccount, prev);
             }
             void this.#readSecret();
+            void this.#readEdits();
         });
         void this.#readSecret();
+        void this.#readEdits();
         if (typeof window !== 'undefined') {
             window.addEventListener('blur', () => this.flushAll());
             document.addEventListener('visibilitychange', () => {
@@ -105,6 +119,56 @@ export class DraftSync {
             const [acc, jid] = k.split('\u001f') as [string, string];
             if (acc && jid && text) this.#heard(acc, jid, text, '');
         }
+    }
+
+    /** The edits of the last run, once the settings answer; true once read. */
+    #readEdits(): Promise<boolean> {
+        this.#editsRead ??= this.#store.settings.read(EDIT_DRAFTS).then(
+            (raw) => {
+                this.#drafts.batch(() => {
+                    for (const [k, e] of Object.entries(editMap(raw))) {
+                        const [acc, jid] = k.split('\u001f') as [string, string];
+                        if (acc && jid) this.#drafts.restoreEdit(acc, jid, e);
+                    }
+                });
+                return true;
+            },
+            () => {
+                // The backend not up yet: asked again on the next change.
+                this.#editsRead = null;
+                return false;
+            },
+        );
+        return this.#editsRead;
+    }
+
+    /** The chat's edit into this device's settings, if it changed since written (after the last run's are read). */
+    #writeEdit(acc: string, jid: string): void {
+        void this.#readEdits().then((read) => {
+            if (!read) return;
+            const m = editMap(this.#store.settings.get(EDIT_DRAFTS, ''));
+            const k = key(acc, jid);
+            const e = this.#drafts.editDraft(acc, jid);
+            if (JSON.stringify(m[k] ?? null) === JSON.stringify(e)) return;
+            if (e) m[k] = e;
+            else delete m[k];
+            try {
+                this.#store.settings.set(EDIT_DRAFTS, Object.keys(m).length ? JSON.stringify(m) : '');
+            } catch {
+                // The backend stopped (a lock, a quit): written at the next flush.
+            }
+        });
+    }
+
+    /** Publish at the next quiet moment, as a keystroke does, without counting as one. */
+    #schedule(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        const old = this.#timers.get(k);
+        if (old) clearTimeout(old);
+        this.#timers.set(
+            k,
+            setTimeout(() => this.flush(acc, jid), DRAFT_SYNC_MS),
+        );
     }
 
     /** Whether `jid` of `acc` is a secret chat (OTR, MTProto): its draft stays on this device. */
@@ -163,6 +227,7 @@ export class DraftSync {
         const t = this.#timers.get(k);
         if (t) clearTimeout(t);
         this.#timers.delete(k);
+        this.#writeEdit(acc, jid);
         // During an edit, the words it displaced: the edited ones are no draft.
         const text = this.#drafts.words(acc, jid);
         if (text === (this.#published.get(k) ?? '')) return;
@@ -294,6 +359,24 @@ function textOf(v: SyncValue | null | undefined): string {
         return typeof o?.text === 'string' ? o.text : '';
     } catch {
         return '';
+    }
+}
+
+function editMap(raw: string): Record<string, EditDraft> {
+    if (!raw) return {};
+    try {
+        const o = JSON.parse(raw) as unknown;
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+        const out: Record<string, EditDraft> = {};
+        for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
+            const e = v as Partial<EditDraft> | null;
+            if (e && typeof e.key === 'string' && e.key && typeof e.text === 'string') {
+                out[k] = { key: e.key, text: e.text, orig: typeof e.orig === 'string' ? e.orig : e.text, ...(e.caption ? { caption: true } : {}) };
+            }
+        }
+        return out;
+    } catch {
+        return {};
     }
 }
 

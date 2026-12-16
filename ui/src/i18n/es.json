@@ -3692,5 +3692,7 @@
   "Set, hidden": "Configurado, oculto",
   "Changing these can break the app.": "Cambiarlos puede romper la app.",
   "Default: {value}": "Por defecto: {value}",
-  "Refused: {why}": "Rechazado: {why}"
+  "Refused: {why}": "Rechazado: {why}",
+  "Discard changes?": "¿Descartar los cambios?",
+  "Discard": "Descartar"
 }

@@ -2036,6 +2036,54 @@ SCREENS = [
         GtkKeys('ctrl+z'),
         ('Ctrl+Z took the mention back alone', f"window.__smokeArea.value === 'hi ' && {COMPOSER}.host.draft === 'hi '"),
     ]),
+    # Never lose a draft (the owner, 2026-12-16): a tester correcting a
+    # message pressed Down for a new line and the words were gone. A draft
+    # typed, an edit begun over it (the message menu's Edit), words typed and
+    # Down pressed through WebKitGTK's own keys: the edit and its words stay;
+    # Escape asks "Discard changes?", and the Discard gives the draft back.
+    ('composer edit keeps the draft', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'keep me safe'; a.dispatchEvent(new Event('input')); a.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true, composed: true, cancelable: true }})); window.__smokeArea = a; }})()",
+        ('our message went out', f"{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'keep me safe')"),
+        "(() => { const a = window.__smokeArea; a.value = 'my draft'; a.dispatchEvent(new Event('input')); })()",
+        f"(() => {{ const r = {ROWS}.find((r) => r.message && r.message.is_outgoing && r.message.content.body === 'keep me safe'); {DRAFTS}.edit('ann@another.im', 'pavel@another.im', r.message); }})()",
+        ('the edit is up with the message\'s words, the draft parked', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'keep me safe'"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.setSelectionRange(a.value.length, a.value.length); }})()",
+        GtkKeys('space', 'n', 'o', 'w'),
+        ('real keys typed into the correction', f"{COMPOSER}.querySelector('textarea').value === 'keep me safe now'"),
+        GtkKeys('Down', 'Down', 'Down'),
+        ('Down three times on the last line: the edit and its words stay', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'keep me safe now' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').editing !== ''"),
+        GtkKeys('Escape'),
+        ('Escape asks before dropping the changed words', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.textContent.includes('Discard changes?') && {COMPOSER}.querySelector('textarea').value === 'keep me safe now'; }})()"),
+        f"{OVERLAYS}.querySelector('.dialog .cancel').click()",
+        ('Cancel keeps the edit as it was', f"!{OVERLAYS}.querySelector('.dialog') && {COMPOSER}.querySelector('textarea').value === 'keep me safe now' && !!{COMPOSER}.querySelector('.banner')"),
+        f"{COMPOSER}.querySelector('.banner button.x, .banner .x, .banner button[title^=Cancel]').click()",
+        ('the cross asks the same', f"{OVERLAYS}.querySelector('.dialog')?.textContent.includes('Discard changes?')"),
+        f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
+        ('Discard: the edit gone, the draft back in the field', f"!{OVERLAYS}.querySelector('.dialog') && !{COMPOSER}.querySelector('.banner') && {COMPOSER}.querySelector('textarea').value === 'my draft' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').editing === ''"),
+    ]),
+    # An edit outlives a chat switch: Up in an empty field picks up our
+    # newest message, words typed, another chat opened and this one again --
+    # the edit is up on the same message with the edited words, and kept on
+    # this device for a restart (the `edit_drafts` setting).
+    ('composer edit survives a switch', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'switch me'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+        ('our message went out, the field empty', f"{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'switch me') && {COMPOSER}.querySelector('textarea').value === ''"),
+        f"{COMPOSER}.querySelector('textarea').focus()",
+        GtkKeys('Up'),
+        ('Up in the empty field picked it up for an edit', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'switch me'"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.setSelectionRange(a.value.length, a.value.length); }})()",
+        GtkKeys('space', 'o', 'k'),
+        ('the correction typed', f"{COMPOSER}.querySelector('textarea').value === 'switch me ok'"),
+        "window.__smokeEditKey = " + DRAFTS + ".get('ann@another.im', 'pavel@another.im').editing",
+        OPEN_NADIA,
+        ('another chat: no edit there, its own empty field', f"anotherim.store.state.openChat === 'nadia@example.org' && !{COMPOSER}.querySelector('.banner') && {COMPOSER}.querySelector('textarea').value === ''"),
+        ('the edit is kept on this device for a restart', "(() => { const m = JSON.parse(anotherim.store.settings.get('edit_drafts', '{}') || '{}'); const e = m['ann@another.im\u001fpavel@another.im']; return !!e && e.key === window.__smokeEditKey && e.text === 'switch me ok' && e.orig === 'switch me'; })()"),
+        OPEN_PAVEL,
+        ('back: the edit up on the same message, with the edited words', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'switch me ok' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').editing === window.__smokeEditKey"),
+    ]),
     # A mention picked in a room's composer (the owner's ruling of
     # 2026-12-09): `@` opens the picker, the pick puts the plain nick in the
     # field as a chip drawn under the words where the field draws them (the

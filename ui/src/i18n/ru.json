@@ -3813,5 +3813,7 @@
   "Set, hidden": "Задано, скрыто",
   "Changing these can break the app.": "Изменения могут сломать приложение.",
   "Default: {value}": "По умолчанию: {value}",
-  "Refused: {why}": "Отклонено: {why}"
+  "Refused: {why}": "Отклонено: {why}",
+  "Discard changes?": "Сбросить изменения?",
+  "Discard": "Сбросить"
 }
