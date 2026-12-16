@@ -106,6 +106,9 @@ pub mod push_linger;
 // Android's headless backend stopped before the next one starts on the
 // store (headless.rs), plain std (`make test-shell`).
 pub mod backend_handover;
+// The shell's own scratch and copies, the user's alone (files.rs, notify.rs),
+// plain std (`make test-shell`).
+pub mod private_files;
 // One running instance's transfer folder (files.rs), plain std (`make test-shell`).
 pub mod xfer_runs;
 #[cfg(feature = "desktop")]

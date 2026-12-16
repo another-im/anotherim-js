@@ -1803,8 +1803,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
             crate::start_trace::step("setup");
-            // The transfer folders of runs gone, removed (files.rs, C3-1).
+            // The transfer folders of runs gone, removed (files.rs, C3-1);
+            // the shell's own folders the user's alone (N3-3).
             crate::files::sweep_xfer(app.handle());
+            crate::files::sweep_private(app.handle());
             // No file dropped on a window is read from the user's keys or
             // the app's own store (dropped.rs).
             if crate::files::NATIVE_DROPS {

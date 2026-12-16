@@ -824,6 +824,12 @@ fn files(cx: &Ctx) {
     assert_eq!(xfer.parent(), Some(xfer_root.as_path()));
     assert!(xfer.file_name().unwrap().to_string_lossy().starts_with(&format!("run-{}-", std::process::id())), "{}", xfer.display());
     assert!(xfer.join(".lock").exists());
+    // The user's alone (N3-3): the folders 0700, the file 0600.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&xfer_root), mode(&xfer), mode(&first)), (0o700, 0o700, 0o600));
+    }
     assert_eq!(first, xfer.join("note one.txt"));
     assert_eq!(std::fs::read(&first).unwrap(), b"hello");
     let second = std::path::PathBuf::from(put(b"note one.txt", raw(b"again")).unwrap().json().as_str().unwrap());

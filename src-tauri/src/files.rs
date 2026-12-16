@@ -70,11 +70,12 @@ use crate::open::{Saved, clean, split_ext};
 /// The transfer folder: this process's own run folder (xfer_runs.rs, C3-1),
 /// made new and held by its lock while the process lives, under this
 /// store's `xfer/` (`profile::subdir`, as the outbox): two instances never
-/// number scratch paths in one folder nor take each other's files.
+/// number scratch paths in one folder nor take each other's files. The
+/// user's alone (private_files.rs, N3-3).
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
     static RUN: std::sync::OnceLock<Result<crate::xfer_runs::Run, String>> = std::sync::OnceLock::new();
     let root = xfer_root(app)?;
-    RUN.get_or_init(|| crate::xfer_runs::start(&root, |p| std::fs::create_dir_all(p), |p| std::fs::create_dir(p)).map_err(|e| format!("{}: {e}", root.display())))
+    RUN.get_or_init(|| crate::xfer_runs::start(&root, crate::private_files::dir, crate::private_files::new_dir).map_err(|e| format!("{}: {e}", root.display())))
         .as_ref()
         .map(|run| run.dir.clone())
         .map_err(Clone::clone)
@@ -120,10 +121,20 @@ fn fresh(dir: &Path, name: &str) -> PathBuf {
 /// name meanwhile -- a link planted there included (else Open's quiet save
 /// could write through a dangling link in Downloads).
 fn write_fresh(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    write_fresh_with(dir, name, bytes, |p| std::fs::OpenOptions::new().write(true).create_new(true).open(p))
+}
+
+/// [`write_fresh`] for the shell's own copies (the transfer folder, the
+/// outbox): the file 0600 (private_files.rs).
+fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    write_fresh_with(dir, name, bytes, crate::private_files::create_new)
+}
+
+fn write_fresh_with(dir: &Path, name: &str, bytes: &[u8], create: impl Fn(&Path) -> std::io::Result<std::fs::File>) -> Result<PathBuf, String> {
     use std::io::Write;
     loop {
         let path = fresh(dir, name);
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        match create(&path) {
             Ok(mut f) => {
                 f.write_all(bytes).map_err(|e| format!("{}: {e}", path.display()))?;
                 return Ok(path);
@@ -150,7 +161,7 @@ fn xfer_path(app: &AppHandle, path: String) -> Result<PathBuf, String> {
 pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = ipc_body::name(header(&request, "x-name")?)?;
     let bytes = body(&request)?;
-    write_fresh(&xfer_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
+    write_private(&xfer_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// The folder a file the page writes in pieces goes to (`file_begin`):
@@ -172,7 +183,7 @@ fn place_dir(app: &AppHandle, place: &str) -> Result<PathBuf, String> {
 /// nothing is sent).
 #[tauri::command]
 pub fn file_begin(app: AppHandle, begun: State<'_, Begun>, place: String, name: String) -> Result<String, String> {
-    let path = write_fresh(&place_dir(&app, &place)?, &name, &[])?;
+    let path = write_private(&place_dir(&app, &place)?, &name, &[])?;
     begun.add(&path);
     Ok(path.to_string_lossy().into_owned())
 }
@@ -252,7 +263,7 @@ fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
     // `stores/TAG` when directories are given by hand (profile.rs,
     // `subdir`): the files its store names, trimmed by its own bound.
     let dir = crate::profile::subdir(&app.path().app_data_dir().map_err(|e| e.to_string())?).join(OUTBOX);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    crate::private_files::dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(dir)
 }
 
@@ -261,7 +272,7 @@ fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = ipc_body::name(header(&request, "x-name")?)?;
     let bytes = body(&request)?;
-    write_fresh(&outbox_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
+    write_private(&outbox_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// A file another app shared, which the Android shell copied into
@@ -308,6 +319,22 @@ pub fn file_dropped_release(app: AppHandle, path: String) -> Result<(), String> 
     match std::fs::remove_dir_all(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", dir.display())),
         _ => Ok(()),
+    }
+}
+
+/// At start: the shell's own folders made the user's alone, what an older
+/// build left readable to others included (N3-3); the transfer folder's
+/// leftovers go by `sweep_xfer`.
+pub fn sweep_private(app: &AppHandle) {
+    if let Ok(xfer) = xfer_root(app) {
+        crate::private_files::tighten(&xfer);
+    }
+    if let Ok(data) = app.path().app_data_dir() {
+        crate::private_files::tighten(&crate::profile::subdir(&data).join(OUTBOX));
+    }
+    if let Ok(cache) = app.path().app_cache_dir() {
+        crate::private_files::tighten(&cache.join(INCOMING));
+        crate::private_files::tighten(&cache.join(crate::notify_icon::DIR));
     }
 }
 
@@ -835,16 +862,13 @@ pub async fn file_dropped_hold(app: AppHandle, window: tauri::WebviewWindow, dro
 /// `src` copied into a folder of its own under `incoming` (`drop-N/0`, the
 /// shape `outbox::adoptable` takes); the copy.
 fn hold_copy(src: &Path, incoming: &Path) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(incoming).map_err(|e| format!("{}: {e}", incoming.display()))?;
+    crate::private_files::dir(incoming).map_err(|e| format!("{}: {e}", incoming.display()))?;
     let dir = (1..100_000)
         .map(|n| incoming.join(format!("{DROP_PREFIX}{}-{n}", std::process::id())))
-        .find(|d| std::fs::create_dir(d).is_ok())
+        .find(|d| crate::private_files::new_dir(d).is_ok())
         .ok_or_else(|| format!("{}: no free folder", incoming.display()))?;
     let dest = dir.join("0");
-    let copied = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&dest)
+    let copied = crate::private_files::create_new(&dest)
         .and_then(|mut out| std::fs::File::open(src).and_then(|mut f| std::io::copy(&mut f, &mut out)));
     if let Err(e) = copied {
         let _ = std::fs::remove_dir_all(&dir);

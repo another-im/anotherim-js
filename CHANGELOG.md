@@ -32,6 +32,9 @@ new words: the end-to-end tests find controls by their English labels.
   message's notice is still sealed when the phone locks.
 - Fixed: two instances running at once (a profile beside the default) no
   longer download into one file.
+- Security, desktop: the app's transfer, outbox and notice-picture folders
+  are readable by you alone, and a killed run's leftovers in them go at
+  the next start.
 
 ## 0.10.0-rc6 — 2026-12-16
 
