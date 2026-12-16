@@ -8,21 +8,20 @@ import { icons } from './icons.js';
 import { strokeFor } from './icon.js';
 
 /*
- * The encryption mark: a shield, as the owner's design redrew it
- * (round-notes/omemo-1215, the chat board: a narrower shield with a
- * pointed foot, an outline with its mark inside), drawn at 14px in a
- * message's meta line, as the eye beside it, and at the tools' size where
- * a header or a list shows one.
+ * The encryption mark: a shield (the reference drawing, shields.svg):
+ * Lucide's `shield` with its own marks inside, drawn at 16px in a
+ * message's meta line and at the tools' size as the chat header's button.
  *
- * The mark is the trust: a check for a key the user verified, the same
- * check for one the user trusted without verifying it (the new-device
- * prompt's Trust blind), "!" for one nobody decided about, blind trust's
- * or no one's, "x" for a key the user refused (--negative). Which colour
- * a mark is, the place that draws it says (`shieldStyles` and the meta
- * line's own rules, message-row.ts). Always an outline: the solid OMEMO 2
- * shield stood out as a bright blot on Night (the owner, 2026-12-15). The
- * fill (`data-fill`, `shield--solid`/`shield--outline`) still names the
- * OMEMO version, OMEMO 2 or 0.3 alone, for the words and a theme's rules.
+ * The mark is the trust: a check for a key the user verified (the accent),
+ * the same check uncoloured for one the user trusted without verifying it
+ * (the new-device prompt's Trust blind), "!" for one nobody decided about,
+ * blind trust's or no one's (uncoloured, the colour of what it sits in: the
+ * meta line's dim, the header's tools), "x" for a key the user refused
+ * (--negative). The fill is the OMEMO version: solid for OMEMO 2, an
+ * outline for OMEMO 0.3 alone. A message that went in both -- our own, in
+ * its double envelope -- is OMEMO 2's solid. A mark on the filled part is
+ * cut out of it in `--shield-cut`, the colour of what the shield sits on
+ * (the bubble, the header), which each user sets.
  */
 
 /**
@@ -35,15 +34,14 @@ export type ShieldTrust = 'verified' | 'trusted' | 'unchecked' | 'refused';
 /** The OMEMO version as the fill: OMEMO 2 (alone or with 0.3), or OMEMO 0.3 alone. */
 export type ShieldFill = 'solid' | 'outline';
 
-/** The design's shield (round-notes/omemo-1215, the chat board's meta line), on the 24px grid. */
-const SHIELD = 'M12 3.2l6.8 2.6v5.3c0 4.4-2.9 7.7-6.8 9.5-3.9-1.8-6.8-5.1-6.8-9.5V5.8z';
+const SHIELD = (icons.shield[0] as ['path', { d: string }])[1].d;
 
-/** Its marks: the design's check, and "!" and "x" drawn to sit in the same place. */
+/** Lucide's marks for shield-check, shield-alert and shield-x. */
 const MARKS: Record<ShieldTrust, string[]> = {
-    verified: ['M9.3 12.2l1.9 1.9 3.6-3.8'],
-    trusted: ['M9.3 12.2l1.9 1.9 3.6-3.8'],
-    unchecked: ['M12 8.6v3.4', 'M12 15.2h.01'],
-    refused: ['m14 10.2-4 4', 'm10 10.2 4 4'],
+    verified: ['m9 12 2 2 4-4'],
+    trusted: ['m9 12 2 2 4-4'],
+    unchecked: ['M12 8v4', 'M12 16h.01'],
+    refused: ['m14.5 9.5-5 5', 'm9.5 9.5 5 5'],
 };
 
 /** From libtacky's profiles (`v2`, `legacy`): 0.3 alone is the outline, anything with OMEMO 2 (or none known) solid. */
@@ -213,8 +211,23 @@ export function chatTrust(rows: readonly OmemoDevice[]): ShieldTrust {
     return weakestTrust(rows.filter((d) => d.active).map(deviceTrust));
 }
 
-/** The shield itself: `<svg class="shield shield--{trust} shield--{fill}">`, an outline in currentColor. */
+/** The shield itself: `<svg class="shield shield--{trust} shield--{fill}">`, in currentColor. */
 export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemplateResult {
+    const marks = MARKS[trust];
+    const sw = strokeFor(size);
+    // The cut colour is a custom property, which a presentation attribute
+    // does not resolve: it goes in as a style.
+    const mark = (stroke: string) => svg`<g style=${`stroke: ${stroke}`}>${marks.map((d) => svg`<path d=${d}></path>`)}</g>`;
+    let body: SVGTemplateResult;
+    // The shield's own edge in `--shield-edge`: Day's a darker shade of the
+    // trust colour, so an amber or accent shield keeps its outline on a light
+    // bubble; Night's is the colour itself.
+    const edge = 'stroke: var(--shield-edge, currentColor)';
+    if (fill === 'solid') {
+        body = svg`<path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}`;
+    } else {
+        body = svg`<path d=${SHIELD} style=${edge}></path>${mark('currentColor')}`;
+    }
     return svg`<svg
         class="shield shield--${trust} shield--${fill}"
         data-trust=${trust}
@@ -226,10 +239,10 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
         focusable="false"
         fill="none"
         stroke="currentColor"
-        stroke-width=${strokeFor(size)}
+        stroke-width=${sw}
         stroke-linecap="round"
         stroke-linejoin="round"
-    ><path d=${SHIELD}></path>${MARKS[trust].map((d) => svg`<path d=${d}></path>`)}</svg>`;
+    >${body}</svg>`;
 }
 
 /**
@@ -258,22 +271,18 @@ export function handedShield(size = 16): SVGTemplateResult {
 const EYE = (icons.eye[0] as ['path', { d: string }])[1].d;
 
 /**
- * The meta line's marks on the time's figures (the owner, 2026-12-16):
- * the shield in a 15px box, its outline some 12px of ink, half again the
- * figures' height (the owner, 2026-12-16: at 9.7px it read as a tiny
- * glyph); the eye, a wide and low drawing, in a 19px box, so its ink is as
- * tall as the shield's.
+ * The meta line's marks at 0.9's size (the owner, 2026-12-16: "take the 0.9
+ * shield and eye as they were"): both 16px, on the time's figures' middle.
  */
-export const META_SHIELD = 15;
-export const META_EYE = 19;
+export const META_SHIELD = 16;
+export const META_EYE = 16;
 
 /**
  * The read eye, 0.9's drawing (the owner, 2026-12-16: "the eye as it was in
  * v0.9.11"): Lucide's eye filled in currentColor, its own edge in
- * `--shield-edge`, the pupil cut out of the fill in `--shield-cut`, on the
- * 24px grid at its size's stroke. In the meta line at `META_EYE` (19px),
- * where its ink is the shield's height (some 12.1px each). What
- * colour it is, its place says (message-row.ts `.read-eye`).
+ * `--shield-edge`, the pupil cut out of the fill in `--shield-cut`, at the
+ * shield's size and stroke. What colour it is, its place says
+ * (message-row.ts `.read-eye`).
  */
 export function readEye(size = META_EYE): SVGTemplateResult {
     return svg`<svg
@@ -294,6 +303,15 @@ export function readEye(size = META_EYE): SVGTemplateResult {
 
 /** The trust colours, for any view that draws a shield; an unchecked one has none of its own. */
 export const shieldStyles = css`
+    /* The edge's shade, mixed here where the mark's own colour is known
+       (a currentColor in a property set on the page's root would be the
+       root's): Day's darker (theme.css --shield-edge-share); with no share
+       (Night) the property is invalid and the edge is the colour itself. */
+    svg.shield,
+    svg.eye {
+        --shield-edge: color-mix(in srgb, currentColor var(--shield-edge-share), #000);
+    }
+
     .shield--verified {
         color: var(--accent);
     }
@@ -381,9 +399,9 @@ export function shieldTitle(who: string, word: string, profiles: readonly string
  * accent, `unverified` (keys shared to it and its messages read, Element's
  * grey shield) the uncoloured "!" of a key trusted without checking,
  * `blocked` the refused "x". There is one Matrix version, so the fill
- * (`data-fill`) names the trust's strength instead: solid for verified,
- * an outline otherwise; a chat's `mixed` (some devices verified, some
- * not) is the outline "!". Drawn, every shield is an outline.
+ * says the trust's strength instead: solid for verified, an outline
+ * otherwise; a chat's `mixed` (some devices verified, some not) is the
+ * outline "!".
  */
 
 /** A Matrix device's or chat's trust (`MatrixTrust`, `MatrixChatTrust`) as the shield's mark. */
