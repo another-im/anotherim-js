@@ -140,7 +140,7 @@ describe('the delivery ticks', () => {
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 1); }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); }');
         // The shield and the eye on one middle.
         expect(flat).toContain('.meta .omemo svg, .meta .read-eye svg { display: block; }');
         // The words trimmed to their figures, so the line's centring is theirs.
