@@ -6,6 +6,42 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.0-rc6 — 2026-12-16
+
+Built on libtacky 1.4.0-rc6 (628449923). The sixth release candidate of the
+0.10 line.
+
+- Files: Privacy and security's "Encrypt files before sending" is now
+  "Always encrypt files before sending" ("Ask before sending a file in
+  the clear"), on by default as before. On, a file, album, voice or
+  video message or forward into a chat whose message goes in the clear
+  is asked first; a file sent in the clear now goes as a plain https
+  upload, not an aesgcm:// link whose key rides beside it. The raw
+  setting confirm_plain_send is removed (a stored value moves into this
+  switch once).
+- Settings, Interface: "Prefer system fonts" is now "Use system fonts",
+  on by default; Fira only when it is off. Tabbed interface and Use
+  workspaces have a short line under them.
+- Bot buttons are XEP-0439 alone: no keyboard rows, link buttons or
+  answer toasts; a bot's answer is an ordinary message. A room bot's
+  buttons are drawn and pressed (a private message to the occupant).
+- WebXDC: an app card belongs to its own message; a later .xdc in the
+  same thread, or a clear one in an encrypted chat, says "This app
+  cannot be opened here." Apps close only on a real encryption change.
+- Join room shows every room service of your server as a chip, gateways
+  too. Service discovery filters a long list of items.
+- Windows: notices for another chat or account show while the window is
+  open; a room's notice that comes before its row is titled as the room.
+- Android: a Telegram web app is laid out in its visible size (#245).
+- Bubbles: half the depth, softer shadows; a reply quote or thread
+  footer no longer runs a bubble past the screen. 0.9's doodle
+  wallpaper is the default again. The OMEMO shield is an outline, calm
+  on Night, a pixel lower. A room-mate's nick in the chat list is plain,
+  like "Me:".
+- libtacky 1.4.0-rc6: a clear retraction no longer hides a message read
+  under OMEMO 2; a sync stamp far ahead no longer freezes a list or
+  trust; a file sent directly keeps its thread.
+
 ## 0.10.0-rc5 — 2026-12-15
 
 Built on libtacky 1.4.0-rc4 (d15183699). The fifth release candidate of the
