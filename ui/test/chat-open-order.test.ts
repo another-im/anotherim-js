@@ -6,10 +6,8 @@ import { Store } from '../src/state/store.js';
 import { roomThreads } from '../src/state/room-threads.js';
 import { threads } from '../src/state/threads.js';
 import { USE_THREADS } from '../src/state/preferences.js';
-import type { Message } from '../src/protocol/model.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
-import type { AimChatView } from '../src/views/chat-view.js';
 
 /* What a chat's opening waits for: its page first, the threads' list after it is on screen, its visible rows before the rest. */
 
@@ -75,45 +73,5 @@ describe('the threads’ list of a chat opened', () => {
         expect(rt.list(ACC, ROOM).some((r) => r.thread === '' && r.last)).toBe(true);
         rt.setMode(ACC, ROOM, 'timeline');
         await backend.stop();
-    });
-});
-
-describe('a chat’s first rows', () => {
-    const rows = (n: number): Message[] =>
-        Array.from({ length: n }, (_, i) => ({ id: `r${i}`, timestamp: 1_789_700_000_000_000 + i * 1e6, chat_jid: MIRA, from_jid: MIRA, body: `row ${i}`, is_outgoing: false }) as unknown as Message);
-
-    async function view(height: number) {
-        vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
-        vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(height);
-        const v = document.createElement('aim-chat-view') as AimChatView;
-        v.acc = ACC;
-        v.chat = { jid: MIRA, acc: ACC, name: 'Mira', groupchat: false, unread: 0 } as unknown as AimChatView['chat'];
-        document.body.appendChild(v);
-        await v.updateComplete;
-        const drawn: number[] = [];
-        new MutationObserver(() => drawn.push(v.renderRoot.querySelectorAll('aim-message-row').length)).observe(v.renderRoot, { childList: true, subtree: true });
-        v.messages = rows(50);
-        await v.updateComplete;
-        const first = [...v.renderRoot.querySelectorAll('aim-message-row')];
-        const after = async () => {
-            await settle(300);
-            return [...v.renderRoot.querySelectorAll('aim-message-row')];
-        };
-        return { first, after };
-    }
-
-    it('are the newest ones, the rest above them after a frame, the same elements kept', async () => {
-        const { first, after } = await view(900);
-        expect(first.length).toBeGreaterThan(0);
-        expect(first.length).toBeLessThan(20);
-        expect(first.at(-1)!.message!.id).toBe('r49');
-        const all = await after();
-        expect(all).toHaveLength(50);
-        expect(all.slice(-first.length)).toEqual(first);
-    });
-
-    it('are all of them where they would not fill the window', async () => {
-        const { after } = await view(200);
-        expect(await after()).toHaveLength(50);
     });
 });

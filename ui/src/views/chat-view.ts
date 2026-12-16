@@ -1,4 +1,3 @@
-import { afterPaint } from '../state/after-paint.js';
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import { markMentionsRead, nextMention, unreadMentions } from '../state/mention-jump.js';
 import { PIN_LINE, pinLineTarget, withPinLines } from '../state/pin-lines.js';
@@ -2506,28 +2505,6 @@ export class AimChatView extends LitElement {
         // update, and still counts. A switch is not an arrival.
         if (changed.has('messages') && !switched && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
         this.#wasAtTail = this.hist?.atTail ?? true;
-        // A chat's first rows: those the window shows are drawn first, the
-        // ones above them after the frame that shows them (`#firstRows`).
-        if (switched) this.#firstRows = 0;
-        if (this.messages.length && (switched || (changed.has('messages') && !(changed.get('messages') ?? []).length))) {
-            this.#firstRows = Math.ceil((el?.clientHeight || 800) / FIRST_ROW_PX) + 2;
-        }
-        // Only where the chat opens at its newest row: the divider, a jump
-        // and the reader's place put back are placed among all the rows.
-        if (this.#newMark || this.#restore || this.#jumpTo || this.chat?.unread_again || !(this.hist?.atTail ?? true) || this.messages.length <= this.#firstRows) this.#firstRows = 0;
-    }
-
-    /** How many of the newest rows are drawn for now; 0 for all of them. */
-    #firstRows = 0;
-
-    /** The rest of a chat's first rows, once those on screen are painted. */
-    async #drawRest() {
-        const jid = this.chat?.jid;
-        // A hidden page has no frames.
-        await Promise.race([afterPaint(), new Promise((r) => setTimeout(r, 200))]);
-        if (!this.#firstRows || this.chat?.jid !== jid) return;
-        this.#firstRows = 0;
-        this.requestUpdate();
     }
 
     /**
@@ -3002,12 +2979,6 @@ export class AimChatView extends LitElement {
             if (row) el.scrollTop = row.offsetTop - this.#anchor.offset;
         }
         this.#onScroll();
-        if (!this.#firstRows) return;
-        if (el.scrollHeight <= el.clientHeight) {
-            // Short rows: they leave the window part empty, so the rest come before it is painted.
-            this.#firstRows = 0;
-            this.requestUpdate();
-        } else void this.#drawRest();
     }
 
     /**
@@ -3993,8 +3964,7 @@ export class AimChatView extends LitElement {
         // for the one file, not two.
         const shown = uploading.some((u) => u.url) ? this.messages.filter((m) => !standsFor(uploading, m)) : this.messages;
         // A message pinned for both or for everyone: a line where it was pinned (issue #176).
-        const all = this.store && chat ? withPinLines(this.store, this.acc, chat, shown) : shown;
-        const list = this.#firstRows && all.length > this.#firstRows ? all.slice(-this.#firstRows) : all;
+        const list = this.store && chat ? withPinLines(this.store, this.acc, chat, shown) : shown;
         // Who our own rows are from, for the pending rows' gutter: as the
         // last of them has it, so the gutter is the one the sent row will have.
         let lastOwn: Message | undefined;
@@ -4837,7 +4807,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const h = this.hist;
         // Not while rows are still drawing: the viewport is not where it will be.
-        if (!el || !store || !h || !this.messages.length || this.#place || this.#firstRows) return;
+        if (!el || !store || !h || !this.messages.length || this.#place) return;
         const threshold = Math.max(400, el.clientHeight);
         // Tried again from this oldest row: a try that brought older rows
         // earns the next one, an empty one waits for the reader to come back.
@@ -6808,9 +6778,6 @@ const RETURNS_MAX = 20;
  * reader's reading for longer than this.
  */
 const CATCHUP_WAIT_MS = 15_000;
-
-/** The least height a message's row takes, for how many fill the window at first (`#firstRows`). */
-const FIRST_ROW_PX = 60;
 
 /** How long a placement up in the feed is held against the layout settling under it (`#hold`). */
 const HOLD_MS = 3_000;
