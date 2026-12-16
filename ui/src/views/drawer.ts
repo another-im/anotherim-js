@@ -25,7 +25,7 @@ import { registerSheet } from './sheets/registry.js';
 import { keepColumnWidth, keptColumnWidth } from '../state/sizes.js';
 import { dialogLayout } from './sheet.js';
 import { switchStyles } from './primitives.js';
-import { onThemeChange } from '../state/theme.js';
+import { chooseTheme, currentTheme, onThemeChange } from '../state/theme.js';
 import './avatar.js';
 import './column-divider.js';
 
@@ -339,6 +339,11 @@ export class AimDrawer extends LitElement {
                 display: inline-flex;
             }
 
+            /* Night mode: its switch at the row's end (settings-rows.ts's). */
+            .row.night .switch {
+                margin-inline-start: auto;
+            }
+
             .row .label {
                 flex: 1;
                 min-width: 0;
@@ -640,7 +645,7 @@ export class AimDrawer extends LitElement {
                 ${group ? this.#groupHead(group) : acc ? this.#head(acc) : nothing}
                 ${this.accountsOpen || !acc ? this.#accounts(group ? this.picked : acc, group, pick) : nothing}
                 <ul class="items">
-                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))}
+                    ${accountMenuItems(store, acc, { pick }).map((it) => this.#item(it))} ${this.#night()}
                 </ul>
                 ${this.#foot()}
             </nav>
@@ -810,6 +815,22 @@ export class AimDrawer extends LitElement {
             <li>
                 <button class="row compact ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>${menuItemBody(it, 20)}</button>
             </li>`;
+    }
+
+    /**
+     * Night mode, right under Settings: the same theme as Settings >
+     * Appearance (Day / Night / System). On as the theme in force is Night,
+     * the system's included; a tap picks Day or Night by hand, so following
+     * the system ends there, as a pick in Settings would. The drawer stays open.
+     */
+    #night() {
+        const on = currentTheme() === 'night';
+        return html`<li>
+            <button class="row compact night" role="switch" aria-checked=${on ? 'true' : 'false'} @click=${() => chooseTheme(on ? 'day' : 'night')}>
+                <span class="icon-slot">${icon('moon', 20)}</span><span class="label">${t('Night mode')}</span>
+                <span class="switch" aria-hidden="true" aria-checked=${on ? 'true' : 'false'}></span>
+            </button>
+        </li>`;
     }
 
     /** The app's and libtacky's versions with their commits; a press opens Settings, whose list ends with them. */
