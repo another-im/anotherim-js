@@ -241,16 +241,22 @@ fn flash_for(app: &AppHandle, silent: bool) {
 pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
     use tauri::Manager;
     let (bytes, ext) = crate::notify_icon::decode(url)?;
-    let dir = app.path().app_cache_dir().ok()?.join("notify-icons");
+    let dir = app.path().app_cache_dir().ok()?.join(crate::notify_icon::DIR);
     // Named by the bytes the page sent, so a WebP's PNG is made once (D-6).
     let path = dir.join(crate::notify_icon::file_name(&bytes, crate::notify_icon::stored_ext(ext)));
     if path.exists() {
         crate::notify_icon::touch(&path);
     } else {
         let bytes = if ext == "webp" { webp_as_png(&bytes)? } else { bytes };
-        std::fs::create_dir_all(&dir).ok()?;
+        // The user's alone, as the shell's other copies (private_files.rs, N3-3).
+        crate::private_files::dir(&dir).ok()?;
         crate::notify_icon::prune(&dir, crate::notify_icon::MAX_AGE, std::time::SystemTime::now());
-        std::fs::write(&path, &bytes).ok()?;
+        if let Err(e) = crate::private_files::write_new(&path, &bytes) {
+            // Another notice wrote the same picture meanwhile: it is there.
+            if e.kind() != std::io::ErrorKind::AlreadyExists {
+                return None;
+            }
+        }
     }
     Some(path.to_string_lossy().into_owned())
 }

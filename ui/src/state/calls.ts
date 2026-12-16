@@ -1622,7 +1622,7 @@ export class Calls {
             }
             try {
                 const pc = this.#deps.peerConnection({ iceServers: [], ...extra });
-                console.warn(`anotherim: ICE servers refused, ${what} without them`, message(first), iceServers);
+                console.warn(`anotherim: ICE servers refused, ${what} without them`, message(first), iceServersShape(iceServers));
                 return pc;
             } catch (second) {
                 this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(second)}`);
@@ -2562,4 +2562,17 @@ export function sasOf(emoji: unknown, names: unknown): SasEmoji[] {
     if (!Array.isArray(emoji)) return [];
     const n = Array.isArray(names) ? names : [];
     return emoji.map((e, i) => ({ emoji: String(e), name: typeof n[i] === 'string' ? (n[i] as string) : '' }));
+}
+
+/**
+ * What the console (and so the shells' log file) may say of a list of ICE
+ * servers: how many, and each URL's scheme and host -- never a username or
+ * credential, the account's TURN allowance (AUD-J B-3), nor a port or query.
+ */
+export function iceServersShape(servers: readonly RTCIceServer[]): string {
+    const hosts = servers.flatMap((s) => (Array.isArray(s.urls) ? s.urls : [s.urls])).map((u) => {
+        const m = /^([a-z][a-z0-9+.-]*):(?:\/\/)?(?:[^@/?#]*@)?(\[[0-9a-f:.]+\]|[a-z0-9.-]+)/i.exec(String(u).trim());
+        return m ? `${m[1]!.toLowerCase()}:${m[2]!.toLowerCase()}` : '?';
+    });
+    return `${servers.length} server${servers.length === 1 ? '' : 's'} (${hosts.join(', ')})`;
 }

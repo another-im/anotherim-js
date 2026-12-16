@@ -64,6 +64,10 @@ pub fn request(what: &str, call: impl FnOnce(&Connection, &str) -> zbus::Result<
     let expected = portal_logic::request_path(&unique, &token);
     let mut signals = crate::bus::signals(&conn, response_rule(&expected))?;
     let reply = call(&conn, &token).map_err(|e| e.to_string())?;
+    // The portal's unique name: the sender of its reply to our call. Only
+    // its Response is believed (N3-4), not one any other peer the bus lets
+    // signal us sends to the same, guessable path.
+    let owner = reply.header().sender().map(|s| s.to_string()).ok_or("the portal's reply names no sender")?;
     let handle: OwnedObjectPath = reply.body().deserialize().map_err(|e| format!("the portal answered oddly: {e}"))?;
     // A portal older than handle_token (before 0.9) picks its own path.
     if handle.as_str() != expected {
@@ -71,6 +75,12 @@ pub fn request(what: &str, call: impl FnOnce(&Connection, &str) -> zbus::Result<
     }
     for msg in signals {
         let Ok(msg) = msg else { continue };
+        let header = msg.header();
+        let (sender, path) = (header.sender().map(|s| s.to_string()), header.path().map(|p| p.to_string()));
+        if !portal_logic::from_portal(sender.as_deref(), path.as_deref(), &owner, handle.as_str()) {
+            eprintln!("anotherim: a portal Response not from the portal ignored");
+            continue;
+        }
         let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(|e| format!("the portal answered oddly: {e}"))?;
         return Ok((Answer::from_code(code), results));
     }

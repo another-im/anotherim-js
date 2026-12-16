@@ -66,7 +66,7 @@ class CallOrphansTest {
     val n = CallNotifier(app).incomingNotification(CallCoordinator.Ringing(key, "ann@x", "bob@x", false, ""), null)
     androidx.core.app.NotificationManagerCompat.from(app).notify(CallNotifier.id(key), n)
     assertNotNull(ringing()[CallNotifier.id(key)])
-    CallActionReceiver().onReceive(app, Intent(app, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_DECLINE).putExtra(CallNotifier.EXTRA_KEY, key))
+    CallActionReceiver().onReceive(app, Intent(app, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_DECLINE).putExtra(CallNotifier.EXTRA_KEY, key).putExtra(CallNotifier.EXTRA_NOTICE_ID, CallNotifier.id(key)))
     idle()
     assertFalse(ringing().containsKey(CallNotifier.id(key)))
     assertNotNull(ringing()[CallNotifier.id(other)])

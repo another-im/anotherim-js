@@ -34,7 +34,7 @@ class DoubleNoticeTest {
     ShellNotifications.clock = { now }
   }
 
-  private fun chat(key: String): Notification? = Robo.notices()[ChatNotices.key(key).hashCode()]
+  private fun chat(key: String): Notification? = Robo.chat(key)
 
   private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
 

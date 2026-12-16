@@ -164,6 +164,9 @@ export class Backend {
 
     #transport: Transport;
     #pending = new Map<number, Pending>();
+    /** The requests that timed out, token to `module.method`, for the line a late reply gets; the newest TIMED_OUT_KEPT. */
+    #timedOut = new Map<number, string>();
+    static readonly TIMED_OUT_KEPT = 256;
     #handlers = new Set<{ module: string | null; name: string | null; fn: EventHandler }>();
     #nextToken = 1;
     #started = false;
@@ -400,6 +403,11 @@ export class Backend {
                 limit > 0
                     ? setTimeout(() => {
                           this.#pending.delete(token);
+                          this.#timedOut.set(token, name);
+                          if (this.#timedOut.size > Backend.TIMED_OUT_KEPT) {
+                              const oldest = this.#timedOut.keys().next().value;
+                              if (oldest !== undefined) this.#timedOut.delete(oldest);
+                          }
                           reject(
                               new BackendTimeout(
                                   module,
@@ -510,9 +518,14 @@ export class Backend {
         const token = frame[1];
         const pending = this.#pending.get(token);
         if (!pending) {
-            // A reply to a token we never sent, or a second reply to one we
-            // did. Either is a backend bug; drop it rather than guess.
-            console.warn('anotherim: reply for unknown token', token, frame);
+            // A reply to a token we never sent, a second reply to one we
+            // did, or one that came after its request timed out: dropped
+            // rather than guessed. Its token, kind and request alone go to
+            // the console, which the shells keep in a log file made to be
+            // shared: never the reply, which carries names and bodies.
+            const asked = this.#timedOut.get(token);
+            this.#timedOut.delete(token);
+            console.warn(`anotherim: reply for unknown token ${token} (${frame[0]}${asked ? ` to ${asked}, after its timeout` : ''})`);
             return;
         }
         // libtacky's main tier closed under a request the page sent while it

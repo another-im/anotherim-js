@@ -75,7 +75,7 @@ class NoticeWordsTest {
     NativeFake.opened = """{"acc":"ann@x","jid":"bob@x","count":3}"""
     NativeFake.appUp = true
     PushServiceImpl.deliver(app, byteArrayOf(1))
-    val n = Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!
+    val n = Robo.chat("ann@x\u001fbob@x")!!
     assertEquals("3 mensajes nuevos", n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
     assertEquals("3 mensajes nuevos", n.publicVersion.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
     assertEquals("Mensajes", Robo.nm.getNotificationChannel(PushNotices.CHANNEL).name.toString())

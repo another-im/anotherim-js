@@ -17,6 +17,35 @@ new words: the end-to-end tests find controls by their English labels.
   device's own; a line says how many other devices keep theirs. Privacy
   and security's subtitle is now "Link previews, IP, encryption"
   ("Strangers, receipts, IP, encryption").
+- Fixed, Android: opening the app just as a push's background connection
+  ends no longer starts a second backend on the store while the first is
+  still closing it.
+- Fixed, Android: a call answered on a locked phone shows over the lock
+  screen only once the messages are known to be locked; until then, or
+  when the app gives no answer, the call goes on behind the lock screen.
+- Security: a web app or WebXDC app can no longer ask for a call's video
+  (only the app's own windows and call windows get it), and the logs name
+  a refused address by its site alone, never its path or the secrets a
+  web app carries in it.
+- Security: the log no longer keeps a late reply or an unreadable frame
+  from the backend whole (message text, names), only its kind, nor a
+  call's TURN usernames and credentials.
+- Security: a chat or contact link asks first ("Open a chat with …?",
+  "Add … as a contact?") before the app checks the address, which tells
+  its server who followed the link; chats and contacts you already have
+  open as before.
+- Security, Android: a sender can no longer pick an address whose chat
+  notice replaces or takes down another chat's, a call's or the app's own
+  notice, nor share another chat's Reply.
+- Security, Android: with the app not opened since a boot or a push, a
+  message's notice is still sealed when the phone locks.
+- Fixed: two instances running at once (a profile beside the default) no
+  longer download into one file.
+- Security, desktop: the app's transfer, outbox and notice-picture folders
+  are readable by you alone, and a killed run's leftovers in them go at
+  the next start.
+- Security, Flatpak: a save or folder dialog's answer is taken from the
+  desktop portal alone, never from another program on the session bus.
 
 ## 0.10.0-rc6 — 2026-12-16
 

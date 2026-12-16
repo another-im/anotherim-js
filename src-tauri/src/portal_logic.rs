@@ -129,8 +129,35 @@ pub fn background_outcome(answer: Answer, background: Option<bool>, autostart: O
     }
 }
 
+/// Whether a `Response` signal is the portal's answer to our request
+/// (N3-4): sent by `owner`, the unique name that answered the request's
+/// method call (the portal's), on the request's own `handle` path. Any
+/// other peer the bus lets signal us (a name the sandbox may talk to,
+/// which any session peer can own) is not believed, nor a signal on
+/// another path. A sender or owner not known is never a match.
+pub fn from_portal(sender: Option<&str>, path: Option<&str>, owner: &str, handle: &str) -> bool {
+    !owner.is_empty() && sender == Some(owner) && path == Some(handle)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_portals_own_answer_on_our_path_is_believed() {
+        use super::from_portal;
+        let path = "/org/freedesktop/portal/desktop/request/1_42/anotherim_save_1";
+        assert!(from_portal(Some(":1.7"), Some(path), ":1.7", path));
+        // another peer on the bus, the same path (a talk-name owner forging it)
+        assert!(!from_portal(Some(":1.99"), Some(path), ":1.7", path));
+        // the well-known name is not a sender a signal carries; nor is none
+        assert!(!from_portal(Some("org.freedesktop.portal.Desktop"), Some(path), ":1.7", path));
+        assert!(!from_portal(None, Some(path), ":1.7", path));
+        // the portal's, on another request's path
+        assert!(!from_portal(Some(":1.7"), Some("/org/freedesktop/portal/desktop/request/1_42/anotherim_save_2"), ":1.7", path));
+        assert!(!from_portal(Some(":1.7"), None, ":1.7", path));
+        // no owner known: nothing believed
+        assert!(!from_portal(Some(""), Some(path), "", path));
+    }
+
     use super::*;
 
     #[test]

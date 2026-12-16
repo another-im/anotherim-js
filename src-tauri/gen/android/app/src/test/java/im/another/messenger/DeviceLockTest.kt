@@ -100,20 +100,26 @@ class DeviceLockTest {
     assertEquals("""{"cancel":true}""", DeviceLock.CANCEL)
   }
 
-  @Test fun theWindowShowsOverTheKeyguardOnlyForACallWithTheMessagesClosed() {
-    assertTrue(DeviceLock.showsOverLock(inCall = true, mainOpen = false))
-    assertFalse(DeviceLock.showsOverLock(inCall = true, mainOpen = true))
-    assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = false))
-    assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = true))
+  @Test fun theWindowShowsOverTheKeyguardOnlyForACallWithTheMessagesKnownClosed() {
+    assertTrue(DeviceLock.showsOverLock(inCall = true, tier = DeviceLock.Tier.CLOSED))
+    // no backend yet (an Answer from a cold start): nothing opened the store
+    assertTrue(DeviceLock.showsOverLock(inCall = true, tier = DeviceLock.Tier.NO_BACKEND))
+    assertFalse(DeviceLock.showsOverLock(inCall = true, tier = DeviceLock.Tier.OPEN))
+    // N-1: no answer is not "closed"
+    assertFalse(DeviceLock.showsOverLock(inCall = true, tier = DeviceLock.Tier.UNKNOWN))
+    for (t in DeviceLock.Tier.values()) assertFalse(t.name, DeviceLock.showsOverLock(inCall = false, tier = t))
   }
 
   @Test fun theMessagesAreOpenUnlessTheStoreSaysCallOrLocked() {
     // A plaintext or opened unsplit store is the whole app.
-    for (st in listOf("unlocked", "plaintext", "pending-encrypt", "pending-split")) assertEquals(st, true, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
-    for (st in listOf("call", "locked")) assertEquals(st, false, DeviceLock.isOpen("{\"ok\":\"$st\"}"))
-    // no answer yet: not open, and asked again
-    assertNull(DeviceLock.isOpen("{\"error\":\"no backend\"}"))
-    assertNull(DeviceLock.isOpen("{\"ok\":null}"))
-    assertNull(DeviceLock.isOpen("garbage"))
+    for (st in listOf("unlocked", "plaintext", "pending-encrypt", "pending-split")) assertEquals(st, DeviceLock.Tier.OPEN, DeviceLock.tier("{\"ok\":\"$st\"}"))
+    for (st in listOf("call", "locked")) assertEquals(st, DeviceLock.Tier.CLOSED, DeviceLock.tier("{\"ok\":\"$st\"}"))
+    // no backend at all: app.rs backend_send's own words
+    assertEquals(DeviceLock.Tier.NO_BACKEND, DeviceLock.tier("{\"error\":\"backend is not running\"}"))
+    // no answer (a busy or failing backend): unknown, never closed
+    assertEquals(DeviceLock.Tier.UNKNOWN, DeviceLock.tier("{\"error\":\"the backend did not answer storage status\"}"))
+    assertEquals(DeviceLock.Tier.UNKNOWN, DeviceLock.tier("{\"ok\":null}"))
+    assertEquals(DeviceLock.Tier.UNKNOWN, DeviceLock.tier("{\"ok\":7}"))
+    assertEquals(DeviceLock.Tier.UNKNOWN, DeviceLock.tier("garbage"))
   }
 }

@@ -13,7 +13,9 @@ import { WAIT } from './timing.js';
  * `#followDeepLink`). A link is whatever page opened the app, so the two
  * actions that send the user's address somewhere -- joining a room,
  * accepting an invitation -- are asked about first, and nothing goes to the
- * backend before the answer. Opening a chat sends nothing and is not asked.
+ * backend before the answer. A chat with an address the app does not have
+ * is asked too: asking what the address is tells its server who followed
+ * the link (AUD-J B-1).
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -33,6 +35,15 @@ async function question(store: Store) {
 
 /** Until `check` holds: what an answer to the question sets going. */
 const until = (check: () => void) => vi.waitFor(check, WAIT);
+
+/** The question a link asks before anything is sent about its address (AUD-J B-1), answered. */
+async function answer(store: Store, title: string, yes = true) {
+    const d = await question(store);
+    expect(d.title).toBe(title);
+    if (d.type === 'confirm') d.resolve(yes);
+    await vi.waitFor(() => expect(store.ui.state.dialog === d).toBe(false), WAIT);
+}
+const identified = (asked: Array<[string, string, Args]>) => asked.filter((f) => f[0] === 'roster' && f[1] === 'identify');
 
 /** The client booted as `main.ts` boots it, with the fragment already in the location. */
 async function boot(hash: string, options: { accounts?: string[] } = {}, roomInfo?: Record<string, unknown>, answers: Record<string, unknown> = {}) {
@@ -80,15 +91,22 @@ describe('a deep link that would act for the user', () => {
         const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message');
         expect(location.hash).toBe('');
         // The link acted on (asked about once the account is up) before the backend goes.
+        await answer(store, 'Open a chat with romeo@montague.net?');
         await until(() => expect(store.state.openChat).toBe('romeo@montague.net'));
         await until(() => expect(sent.some((f) => f[0] === 'message' && f[1] === 'pull' && f[2].jid === 'romeo@montague.net')).toBe(true));
         await backend.stop();
     });
 
-    it('opens a chat without asking: nothing is sent for it', async () => {
-        const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message');
+    it('asks before a chat with an address the app does not have, and asks nothing about it before yes (AUD-J B-1)', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:romeo@montague.net?message');
+        const dialog = await question(store);
+        // Nothing about the address left the account yet: its server would learn who followed the link.
+        expect(identified(asked)).toEqual([]);
+        expect(dialog.title).toBe('Open a chat with romeo@montague.net?');
+        expect(dialog.type === 'confirm' && [dialog.text, dialog.confirm]).toEqual(['montague.net will see your address.', 'Open chat']);
+        if (dialog.type === 'confirm') dialog.resolve(true);
         await until(() => expect(store.state.openChat).toBe('romeo@montague.net'));
-        expect(store.ui.state.dialog).toBeNull();
+        expect(identified(asked).map((f) => f[2].address)).toEqual(['romeo@montague.net']);
         // The chat's history asked for before the backend goes.
         await until(() => expect(sent.some((f) => f[0] === 'message' && f[1] === 'pull' && f[2].jid === 'romeo@montague.net')).toBe(true));
         await backend.stop();
@@ -226,8 +244,28 @@ describe('a deep link that would act for the user', () => {
         await again.backend.stop();
     });
 
+    it('asks nothing about the address and opens nothing when the chat link is declined (AUD-J B-1)', async () => {
+        const { backend, store, asked } = await boot('#xmpp:t123@evil.example');
+        await answer(store, 'Open a chat with t123@evil.example?', false);
+        await wait(100);
+        expect(identified(asked)).toEqual([]);
+        expect(store.state.openChat).toBe('');
+        await backend.stop();
+    });
+
+    it('opens a chat with a contact the app already has without asking (AUD-J B-1)', async () => {
+        const { backend, store, shell } = await boot('');
+        await until(() => expect(store.state.connState[ACCOUNT]).toBe('connected'));
+        await until(() => expect(store.state.roster.some((r) => r.jid === 'mira@example.org')).toBe(true));
+        shell.followUri('xmpp:mira@example.org');
+        await until(() => expect(store.state.openChat).toBe('mira@example.org'));
+        expect(store.ui.state.dialog).toBeNull();
+        await backend.stop();
+    });
+
     it('opens a chat with the body a link suggests in the field, sending nothing', async () => {
         const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message;body=Hello%20Romeo');
+        await answer(store, 'Open a chat with romeo@montague.net?');
         const { drafts } = await import('../src/state/drafts.js');
         await until(() => {
             expect(store.state.openChat).toBe('romeo@montague.net');
@@ -318,11 +356,15 @@ describe('a deep link that would act for the user', () => {
     it('asks before adding a contact a link names, and adds it with the suggested name only on yes', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
         const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
-        // The link's name is its author's: offered in the name dialog, with the link's warning (state/contact-name.ts).
+        // Asked first, with the link's warning, before its address is asked about (AUD-J B-1).
+        const first = await question(store);
+        expect(identified(asked)).toEqual([]);
+        expect(first.type === 'confirm' && first.text).toContain('They get your address and, once accepted, see when you are online.');
+        await answer(store, 'Add tybalt@capulet.lit as a contact?');
+        // The link's name is its author's: offered in the name dialog (state/contact-name.ts).
         const dialog = await question(store);
         expect(adds()).toEqual([]);
         expect(dialog.title).toBe('Add contact');
-        expect(dialog.text).toContain('They get your address and, once accepted, see when you are online.');
         expect(dialog.type === 'prompt' && [dialog.value, dialog.address]).toEqual(['Tybalt', 'tybalt@capulet.lit']);
         if (dialog.type === 'prompt') dialog.resolve('Tybalt');
         await until(() => expect(adds()).toHaveLength(1));
@@ -334,12 +376,14 @@ describe('a deep link that would act for the user', () => {
     it('adds nobody when the name dialog of a link is cancelled, and adds unnamed when its name is cleared', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
         const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        await answer(store, 'Add tybalt@capulet.lit as a contact?');
         const dialog = await question(store);
         if (dialog.type === 'prompt') dialog.resolve(null);
         await wait(30);
         expect(adds()).toEqual([]);
         await backend.stop();
         const again = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
+        await answer(again.store, 'Add tybalt@capulet.lit as a contact?');
         const d2 = await question(again.store);
         if (d2.type === 'prompt') d2.resolve('  ');
         const againAdds = () => [...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
@@ -351,7 +395,8 @@ describe('a deep link that would act for the user', () => {
 
     it('asks to join a room a link names without ?join, never opening it as a 1:1 chat or adding it (the kapital case)', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:kapital@conference.another.im');
-        // Asked about once the account is up (roster identify): a room, so its join is the question.
+        // Asked first, then asked about (roster identify): a room, so its join is the question.
+        await answer(store, 'Open a chat with kapital@conference.another.im?');
         const dialog = await question(store);
         expect(asked.filter((f) => f[0] === 'roster' && f[1] === 'identify').map((f) => f[2].address)).toContain('kapital@conference.another.im');
         expect(dialog.title).toBe('Join kapital@conference.another.im?');
@@ -366,6 +411,7 @@ describe('a deep link that would act for the user', () => {
 
     it('asks to join, not to add, a room a ?roster link names', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:kapital@conference.another.im?roster');
+        await answer(store, 'Add kapital@conference.another.im as a contact?');
         const dialog = await question(store);
         expect(dialog.title).toBe('Join kapital@conference.another.im?');
         if (dialog.type === 'confirm') dialog.resolve(false);
@@ -375,8 +421,9 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
-    it('adds nobody at a server that does not exist, and says so instead of asking', async () => {
+    it('adds nobody at a server that does not exist, and says so once asked', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:friend@nowhere.invalid?roster');
+        await answer(store, 'Add friend@nowhere.invalid as a contact?');
         await until(() => expect(store.ui.state.toast).toBe('nowhere.invalid was not found.'));
         expect(store.ui.state.dialog).toBeNull();
         expect([...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add')).toEqual([]);
@@ -386,6 +433,7 @@ describe('a deep link that would act for the user', () => {
     it('asks Open anyway for a chat link whose server does not answer, and opens it on yes', async () => {
         const slow = { kind: 'unreachable', jid: 'friend@slow.example', protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: 'remote-server-timeout', text: '' };
         const { backend, store } = await boot('#xmpp:friend@slow.example', {}, undefined, { 'roster.identify': slow });
+        await answer(store, 'Open a chat with friend@slow.example?');
         const dialog = await question(store);
         expect([dialog.title, dialog.type === 'confirm' && dialog.confirm]).toEqual(['slow.example does not answer.', 'Open anyway']);
         expect(store.state.openChat).toBe('');
@@ -398,15 +446,15 @@ describe('a deep link that would act for the user', () => {
         const slow = { kind: 'unreachable', jid: 'friend@slow.example', protocol: '', category: '', type: '', name: '', gateway: '', exists: false, mux_room: '', reason: 'remote-server-timeout', text: '' };
         const first = await boot('#xmpp:friend@slow.example?roster', {}, undefined, { 'roster.identify': slow });
         const adds = (b: typeof first) => [...b.sent, ...b.asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        await answer(first.store, 'Add friend@slow.example as a contact?');
         const no = await question(first.store);
         expect([no.title, no.type === 'confirm' && no.confirm]).toEqual(['slow.example does not answer.', 'Add anyway']);
-        // One question, the link's own warning kept.
-        expect(no.text).toContain('They get your address and, once accepted, see when you are online.');
         if (no.type === 'confirm') no.resolve(false);
         await wait(30);
         expect(adds(first)).toEqual([]);
         await first.backend.stop();
         const again = await boot('#xmpp:friend@slow.example?roster', {}, undefined, { 'roster.identify': slow });
+        await answer(again.store, 'Add friend@slow.example as a contact?');
         const yes = await question(again.store);
         if (yes.type === 'confirm') yes.resolve(true);
         await until(() => expect(adds(again).map((f) => f[2].jid)).toEqual(['friend@slow.example']));
@@ -417,6 +465,7 @@ describe('a deep link that would act for the user', () => {
 
     it('opens no chat with an address at a server that does not exist, and says so', async () => {
         const { backend, store } = await boot('#xmpp:friend@nowhere.invalid');
+        await answer(store, 'Open a chat with friend@nowhere.invalid?');
         await until(() => expect(store.ui.state.toast).toBe('nowhere.invalid was not found.'));
         expect(store.state.openChat).toBe('');
         await backend.stop();
@@ -424,6 +473,7 @@ describe('a deep link that would act for the user', () => {
 
     it('opens a chat with a person a link names without a query, once asked what the address is', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:juliet@capulet.lit');
+        await answer(store, 'Open a chat with juliet@capulet.lit?');
         await until(() => expect(store.state.openChat).toBe('juliet@capulet.lit'));
         expect(asked.some((f) => f[0] === 'roster' && f[1] === 'identify')).toBe(true);
         expect(store.ui.state.dialog).toBeNull();

@@ -88,12 +88,12 @@ macro_rules! sealed {
                 }
             })
             .on_new_window(|url, _| {
-                eprintln!("anotherim: an app asked for a new window ({url}): refused");
+                eprintln!("anotherim: an app asked for a new window ({}): refused", crate::navigation::log_origin(url.as_str()));
                 tauri::webview::NewWindowResponse::Deny
             })
             .on_download(|webview, event| {
                 if let tauri::webview::DownloadEvent::Requested { url, .. } = event {
-                    eprintln!("anotherim: {} asked to download {url}: refused", webview.label());
+                    eprintln!("anotherim: {} asked to download {}: refused", webview.label(), crate::navigation::log_origin(url.as_str()));
                 }
                 false
             });
@@ -735,7 +735,7 @@ pub(crate) static PERMISSIONS_REFUSED: std::sync::atomic::AtomicUsize = std::syn
 #[cfg(desktop)]
 fn on_page_load(app: &AppHandle, label: &str, url: &str) {
     if !logic::is_chrome(url) && url != "about:blank" {
-        eprintln!("anotherim: {label} left its chrome for {url}: closed");
+        eprintln!("anotherim: {label} left its chrome for {}: closed", crate::navigation::log_origin(url));
         #[cfg(test)]
         TOP_LEFT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if let Some(w) = app.get_webview_window(label) {

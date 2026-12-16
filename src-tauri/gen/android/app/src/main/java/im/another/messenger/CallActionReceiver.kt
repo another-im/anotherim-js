@@ -17,7 +17,9 @@ class CallActionReceiver : BroadcastReceiver() {
       ACTION_DECLINE -> {
         shell.coordinator.decline(key)
         // A ring this process does not know (left by one that died): its notice goes all the same.
-        if (shell.coordinator.ringing(key) == null) CallNotifier.cancelOrphans(context) { it != CallNotifier.id(key) }
+        // The id it rang under, as its own notice said (CallNotifier.EXTRA_NOTICE_ID); none, nothing taken down.
+        val nid = intent.getIntExtra(CallNotifier.EXTRA_NOTICE_ID, -1)
+        if (shell.coordinator.ringing(key) == null) CallNotifier.cancelOrphans(context) { nid < 0 || it != nid }
       }
       ACTION_HANGUP -> {
         val sid = intent.getStringExtra(CallNotifier.EXTRA_SID) ?: ""

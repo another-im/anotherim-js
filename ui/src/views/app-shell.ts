@@ -61,7 +61,7 @@ import { dispatchShortcut } from './shortcuts.js';
 import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
-import { goOnWith, identifyShown, isRoom, notAContact, unanswered } from '../state/identify.js';
+import { goOnWith, identifyShown, isRoom } from '../state/identify.js';
 import { mux } from '../state/mux.js';
 import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
@@ -828,23 +828,27 @@ export class AimAppShell extends LitElement {
         // A chat opens from the store alone; joining a room or accepting an
         // invitation needs a connected account, which `onConnected` names.
         if (link.kind === 'chat') {
-            // With an account connected the address is asked about first
+            // With an account connected the address is asked about
             // (state/identify.ts): a room's link without ?join is the join
             // asked about, never a 1:1 chat with the room; one that leads
-            // nowhere says why. Before one is, a chat the app already has
-            // opens from the store; any other address waits for the
-            // connection to be asked about.
-            if (!(acc && !(here && acc !== here))) {
-                const jid = link.jid.toLowerCase();
-                const known = s.chats.some((c) => c.jid.toLowerCase() === jid) || s.roster.some((r) => r.jid.toLowerCase() === jid);
-                if (!known) return;
-            }
+            // nowhere says why. The ask goes from the account to the
+            // address's server, which so learns who followed the link: an
+            // address the app does not have yet is asked of the user first
+            // (AUD-J B-1). Before an account is connected, a chat the app
+            // already has opens from the store; any other address waits for
+            // the connection.
+            const jid = link.jid.toLowerCase();
+            const known = s.chats.some((c) => c.jid.toLowerCase() === jid) || s.roster.some((r) => r.jid.toLowerCase() === jid);
+            if (!(acc && !(here && acc !== here)) && !known) return;
             this.#deepLink = null;
             if (acc && !(here && acc !== here)) {
-                void identifyShown(this.store, acc, link.jid).then(async (id) => {
-                    if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
-                    // Refused with why, or asked first where the server does not answer.
-                    if (await goOnWith(this.store, id, t('Open anyway'))) this.#openChatLink(link, here);
+                void (known ? Promise.resolve(true) : this.#askChatLink(link.jid)).then((yes) => {
+                    if (!yes) return;
+                    void identifyShown(this.store, acc, link.jid).then(async (id) => {
+                        if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
+                        // Refused with why, or asked first where the server does not answer.
+                        if (await goOnWith(this.store, id, t('Open anyway'))) this.#openChatLink(link, here);
+                    });
                 });
                 return;
             }
@@ -909,64 +913,75 @@ export class AimAppShell extends LitElement {
         });
     }
 
+    /** A chat link to an address the app does not have, asked before anything is sent about it (AUD-J B-1). */
+    #askChatLink(jid: string): Promise<boolean> {
+        return this.store.ui.confirm({
+            title: t('Open a chat with {jid}?', { jid }),
+            text: t('{server} will see your address.', { server: jidDomain(jid) }),
+            confirm: t('Open chat'),
+        });
+    }
+
     /** A deep link asked about (`#askDeepLink`) and, on yes, done. */
     #actOnLink(link: DeepLink, acc: string): void {
-        // A contact link is asked about first (state/identify.ts): a room's
-        // is its join asked about instead, one that leads nowhere says why.
+        // A contact link is asked first, then the address is asked about
+        // (state/identify.ts), which tells its server who followed the
+        // link (AUD-J B-1): a room's is its join asked about instead, one
+        // that leads nowhere says why, a server that does not answer asks
+        // Add anyway.
         if (link.kind === 'contact') {
-            void identifyShown(this.store, acc, link.jid).then(async (id) => {
-                if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
-                // A server that does not answer: the link's own question says so, with Add anyway.
-                if (unanswered(id)) return this.#actOnChecked(link, acc, notAContact(id));
-                // Refused with why.
-                if (await goOnWith(this.store, id)) this.#actOnChecked(link, acc);
+            void this.#askDeepLink(link).then((yes) => {
+                if (!yes) return;
+                void identifyShown(this.store, acc, link.jid).then(async (id) => {
+                    if (isRoom(id)) return this.#actOnLink({ kind: 'join', uri: link.uri, jid: id.jid || link.jid }, acc);
+                    if (await goOnWith(this.store, id)) this.#act(link, acc);
+                });
             });
             return;
         }
-        this.#actOnChecked(link, acc);
+        void this.#askDeepLink(link).then((yes) => {
+            if (yes) this.#act(link, acc);
+        });
     }
 
-    /** `doubt`: why the address could not be vouched for (its server does not answer), asked with the link's question. */
-    #actOnChecked(link: DeepLink, acc: string, doubt = ''): void {
-        void this.#askDeepLink(link, doubt).then((yes) => {
-            if (!yes) return;
-            if (link.kind === 'join' && link.password) {
-                // A link's token (XEP-0488) joins by the link, never kept as the bookmark's password,
-                // as the Join room sheet does with a pasted one.
-                chatActions(this.store)
-                    .joinByLink(acc, link.jid, link.uri)
-                    // A link into a voice channel ("Invite to voice"): its call joined once in the room.
-                    .then(async () => {
-                        if (link.voice) await muxVoice(this.store).join(acc, link.voice, link.jid);
-                    })
-                    .catch((err: unknown) => this.store.ui.toast(t('Could not join {room}: {why}', { room: link.jid, why: joinErrorText(err) }), 5000));
-                void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
-            } else if (link.kind === 'join') {
-                chatActions(this.store).joinRoom(acc, link.jid);
-                // The room's own row (room?join), never the bare address: that
-                // would open a 1:1 chat with the room.
-                void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
-            } else if (link.kind === 'contact') {
-                // A name the link carries is its author's choice: offered in
-                // the name dialog, with the link's warning, never copied
-                // unasked (state/contact-name.ts); asked there, not twice.
-                // Asked about already (#actOnLink), so not again.
-                void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', text: contactLinkText(), vetted: true }).then((added) => {
-                    if (added) void this.store.openChat(link.jid, acc);
-                });
-            } else if (link.kind === 'room-invite') {
-                // One invitation, by the room page's rule (MucRoom.inviteAll
-                // through inviteOnce): direct to anyone the room already
-                // counts as a member, an owner's or admin's grant first, and
-                // through the room only for someone it must still admit.
-                const { jid, to } = link;
-                void inviteOnce(this.store, acc, jid, [to]).catch(() => undefined);
-                this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to }));
-            } else {
-                this.#pendingInvite = link.uri;
-                this.#acceptPendingInvite(acc);
-            }
-        });
+    /** A deep link done, once asked about. */
+    #act(link: DeepLink, acc: string): void {
+        if (link.kind === 'join' && link.password) {
+            // A link's token (XEP-0488) joins by the link, never kept as the bookmark's password,
+            // as the Join room sheet does with a pasted one.
+            chatActions(this.store)
+                .joinByLink(acc, link.jid, link.uri)
+                // A link into a voice channel ("Invite to voice"): its call joined once in the room.
+                .then(async () => {
+                    if (link.voice) await muxVoice(this.store).join(acc, link.voice, link.jid);
+                })
+                .catch((err: unknown) => this.store.ui.toast(t('Could not join {room}: {why}', { room: link.jid, why: joinErrorText(err) }), 5000));
+            void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
+        } else if (link.kind === 'join') {
+            chatActions(this.store).joinRoom(acc, link.jid);
+            // The room's own row (room?join), never the bare address: that
+            // would open a 1:1 chat with the room.
+            void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
+        } else if (link.kind === 'contact') {
+            // A name the link carries is its author's choice: offered in
+            // the name dialog, never copied unasked (state/contact-name.ts).
+            // Asked about already, the link's warning with it (#actOnLink),
+            // so not again.
+            void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', vetted: true }).then((added) => {
+                if (added) void this.store.openChat(link.jid, acc);
+            });
+        } else if (link.kind === 'room-invite') {
+            // One invitation, by the room page's rule (MucRoom.inviteAll
+            // through inviteOnce): direct to anyone the room already
+            // counts as a member, an owner's or admin's grant first, and
+            // through the room only for someone it must still admit.
+            const { jid, to } = link;
+            void inviteOnce(this.store, acc, jid, [to]).catch(() => undefined);
+            this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to }));
+        } else {
+            this.#pendingInvite = link.uri;
+            this.#acceptPendingInvite(acc);
+        }
     }
 
     /**
@@ -974,7 +989,7 @@ export class AimAppShell extends LitElement {
      * and what would be sent. False on cancel or Esc, and for a link that
      * turns out to name nothing.
      */
-    #askDeepLink(link: DeepLink, doubt = ''): Promise<boolean> {
+    #askDeepLink(link: DeepLink): Promise<boolean> {
         if (link.kind === 'join') {
             return this.store.ui.confirm({
                 title: t('Join {jid}?', { jid: link.jid }),
@@ -986,12 +1001,12 @@ export class AimAppShell extends LitElement {
             });
         }
         if (link.kind === 'contact') {
-            // One with a name is asked in the name dialog instead, a doubt first.
-            if (link.name?.trim()) return doubt ? this.store.ui.confirm({ title: doubt, confirm: t('Add anyway') }) : Promise.resolve(true);
+            // Asked before the address is (AUD-J B-1), one with a name too;
+            // the name is offered in the name dialog after.
             return this.store.ui.confirm({
-                title: doubt || t('Add {jid} as a contact?', { jid: link.jid }),
+                title: t('Add {jid} as a contact?', { jid: link.jid }),
                 text: contactLinkText(),
-                confirm: doubt ? t('Add anyway') : t('Add contact'),
+                confirm: t('Add contact'),
             });
         }
         if (link.kind === 'room-invite') {
