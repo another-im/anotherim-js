@@ -148,7 +148,7 @@ export class Backend {
     static readonly CLIENT_MODULES: ReadonlySet<string> = new Set(
         (
             'pubsub caps pte_seal bob message mam roster bookmarks presence avatar sync shared cleanup muc vcard ' +
-            'nick mood activity status tune geoloc chats chatlist author extdisco calls groupcall omemo file ibb jinglefile notify chatsync omemolink history verify blocking clients push ' +
+            'nick mood activity status tune geoloc chats chatlist author extdisco calls groupcall omemo file ibb jinglefile notify chatsync privacy omemolink history verify blocking clients push ' +
             'search adhoc disco captcha serverinfo mucsub mux muxvoice ephemeral polls webxdc mtprotoapps ' +
             'stickers spaces otr mtproto matrix matrixrtc microblog linkmeta meetings gateway'
         ).split(' '),
