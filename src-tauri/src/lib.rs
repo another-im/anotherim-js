@@ -103,6 +103,9 @@ mod unifiedpush;
 // How long an instance started for a push stays up, plain std
 // (`make test-shell`).
 pub mod push_linger;
+// Android's headless backend stopped before the next one starts on the
+// store (headless.rs), plain std (`make test-shell`).
+pub mod backend_handover;
 #[cfg(feature = "desktop")]
 mod background;
 // The app host's windows (a webxdc app sealed in a window of its own):

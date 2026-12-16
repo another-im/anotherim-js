@@ -6,6 +6,12 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- Fixed, Android: opening the app just as a push's background connection
+  ends no longer starts a second backend on the store while the first is
+  still closing it.
+
 ## 0.10.0-rc6 — 2026-12-16
 
 Built on libtacky 1.4.0-rc6 (628449923). The sixth release candidate of the
