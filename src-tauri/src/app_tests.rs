@@ -487,6 +487,8 @@ struct Chooser {
     asked: Arc<Mutex<Vec<(String, String, HashMap<String, OwnedValue>)>>>,
     answer: Arc<Mutex<(u32, Vec<String>)>>,
     conn: Arc<Mutex<Option<zbus::blocking::Connection>>>,
+    /// Another peer on the bus that answers first, granting `forged` (N3-4).
+    forger: Arc<Mutex<Option<(zbus::blocking::Connection, String)>>>,
 }
 
 /// Answer the portal request at `path` with `code` and `results`, from
@@ -514,6 +516,15 @@ impl Chooser {
         let mut results = HashMap::new();
         if !uris.is_empty() {
             results.insert("uris".to_owned(), owned(ZValue::from(uris)));
+        }
+        if let Some((stranger, forged)) = self.forger.lock().unwrap().clone() {
+            let p = path.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(30));
+                let mut r: HashMap<String, OwnedValue> = HashMap::new();
+                r.insert("uris".to_owned(), owned(ZValue::from(vec![forged])));
+                stranger.emit_signal(None::<&str>, p.as_str(), "org.freedesktop.portal.Request", "Response", &(0u32, r)).unwrap();
+            });
         }
         respond(self.conn.lock().unwrap().clone().unwrap(), path.clone(), code, results);
         zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
@@ -2469,6 +2480,16 @@ fn portal_save(cx: &Ctx) {
     *chooser.answer.lock().unwrap() = (1, vec![]);
     assert_eq!(err(&main, "file_pick_folder", json!({})), "cancelled");
     assert_eq!(chooser.asked.lock().unwrap().last().unwrap().1, "Save all");
+    // N3-4: another peer on the bus answers first, granting a file of its
+    // choosing on our request's path: not believed; the portal's own
+    // answer (here: cancelled) is.
+    let stranger = zbus::blocking::Connection::session().unwrap();
+    let target = home.join("forged.txt");
+    *chooser.forger.lock().unwrap() = Some((stranger, format!("file://{}", target.display())));
+    *chooser.answer.lock().unwrap() = (1, vec![]);
+    assert_eq!(save("c.txt").unwrap_err(), json!("cancelled"));
+    assert!(!target.exists(), "the forged answer was written to");
+    *chooser.forger.lock().unwrap() = None;
     crate::portal::FORCE_FLATPAK.store(false, Ordering::SeqCst);
     portal.object_server().remove::<Chooser, _>("/org/freedesktop/portal/desktop").unwrap();
 }

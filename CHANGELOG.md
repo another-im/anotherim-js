@@ -35,6 +35,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Security, desktop: the app's transfer, outbox and notice-picture folders
   are readable by you alone, and a killed run's leftovers in them go at
   the next start.
+- Security, Flatpak: a save or folder dialog's answer is taken from the
+  desktop portal alone, never from another program on the session bus.
 
 ## 0.10.0-rc6 — 2026-12-16
 
