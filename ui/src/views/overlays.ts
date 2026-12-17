@@ -1644,7 +1644,16 @@ export class AimOverlays extends LitElement {
         const cancel = () => (d.type === 'confirm' ? d.resolve(false) : d.resolve(null));
         const phrase = d.type === 'confirm' ? d.typePhrase : undefined;
         const checks = d.type === 'confirm' ? d.checks : undefined;
-        const locked = (phrase !== undefined && (this.#typed.get(d) ?? '').trim() !== phrase) || (!!checks && !checks.some((c) => c.on));
+        const blank = (v: string) => d.type === 'prompt' && !!d.required && !v.trim();
+        const locked = (phrase !== undefined && (this.#typed.get(d) ?? '').trim() !== phrase) || (!!checks && !checks.some((c) => c.on)) || (d.type === 'prompt' && blank(this.#typed.get(d) ?? d.value));
+        // A prompt's text kept as it is typed, for its hint and its `required` lock.
+        const typing =
+            d.type === 'prompt' && (d.hint || d.required)
+                ? (e: Event) => {
+                      this.#typed.set(d, (e.target as HTMLInputElement).value);
+                      this.requestUpdate();
+                  }
+                : nothing;
         const scrim = () => {
             const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in');
             if (d.type === 'prompt' && typed && typed.value !== d.value) return;
@@ -1654,7 +1663,11 @@ export class AimOverlays extends LitElement {
             e.preventDefault();
             if (locked) return;
             if (d.type === 'confirm') d.resolve(true);
-            else d.resolve(this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in')?.value ?? '');
+            else {
+                const value = this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in')?.value ?? '';
+                if (blank(value)) return;
+                d.resolve(value);
+            }
         };
         return html`<div
             class="dialog-scrim"
@@ -1703,7 +1716,7 @@ export class AimOverlays extends LitElement {
                 ${d.type === 'prompt' && d.address
                     ? html`<div class="named">
                           <label class="field-label" for="dlg-in">${d.label}</label>
-                          <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />
+                          <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} @input=${typing} />
                           <span class="field-label">${t('Address')}</span>
                           <bdi class="dlg-address" dir=${d.address.includes('@') ? 'ltr' : 'auto'}>${shownJid(d.address)}</bdi>
                       </div>`
@@ -1715,12 +1728,7 @@ export class AimOverlays extends LitElement {
                                 .value=${d.value}
                                 placeholder=${d.placeholder ?? d.label}
                                 aria-describedby=${d.hint ? 'dlg-hint' : nothing}
-                                @input=${d.hint
-                                    ? (e: Event) => {
-                                          this.#typed.set(d, (e.target as HTMLInputElement).value);
-                                          this.requestUpdate();
-                                      }
-                                    : nothing}
+                                @input=${typing}
                             />
                             ${d.hint ? this.#promptHint(d.hint(this.#typed.get(d) ?? d.value)) : nothing}`
                       : nothing}

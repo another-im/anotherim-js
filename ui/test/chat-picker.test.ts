@@ -786,6 +786,8 @@ describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there
         root.querySelector<HTMLButtonElement>('.by-address')!.click();
         let d = store.ui.state.dialog;
         expect(d?.type).toBe('prompt');
+        // Its Add waits for an address (issue #252 K157).
+        expect(d).toMatchObject({ required: true });
         if (d?.type === 'prompt') d.resolve('not an address');
         await flush();
         expect(store.ui.state.toast).toBe('“not an address” is not an address');

@@ -70,7 +70,7 @@ function groupsMenu(store: Store, acc: string, chat: ChatEntry, at: { x: number;
 }
 
 async function newGroup(store: Store, acc: string, chat: ChatEntry, mine: string[]): Promise<void> {
-    const name = (await store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create') }))?.trim();
+    const name = (await store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create'), required: true }))?.trim();
     if (name) setChatGroups(store, acc, chat, [...mine, name]);
 }
 

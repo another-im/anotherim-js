@@ -179,11 +179,13 @@ describe('the roster in the Contacts window', () => {
 
     it("Groups…'s New group… puts the contact in the new group at once", async () => {
         const { store, contactMenu, pick, calls } = await mounted();
-        vi.spyOn(store.ui, 'prompt').mockResolvedValue('Bridged');
+        const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue('Bridged');
         await contactMenu('alice@tg.another.im');
         pick('Groups');
         pick('New group…');
         await flush();
+        // Create waits for a name (issue #252 K115).
+        expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', required: true });
         expect(calls()).toEqual([['item', { acc: ACC, jid: 'alice@tg.another.im', groups: ['Bridged', 'Telegram'] }]]);
     });
 
@@ -473,7 +475,7 @@ describe('the roster in the Contacts window', () => {
             pick('New group…');
             await flush();
             await el.updateComplete;
-            expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', text: 'The selected contacts move into it.' });
+            expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', text: 'The selected contacts move into it.', required: true });
             expect(calls()).toEqual([
                 ['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Family'] }],
                 ['item', { acc: ACC, jid: 'dave@example.org', groups: ['Family'] }],

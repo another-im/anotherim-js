@@ -287,7 +287,7 @@ function groupsBatchMenu(store: Store, targets: readonly Target[], at = menuAt(s
 }
 
 async function newGroupFor(store: Store, targets: readonly Target[], now: Map<string, string[]>): Promise<void> {
-    const name = (await store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create') }))?.trim();
+    const name = (await store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create'), required: true }))?.trim();
     if (!name) return;
     for (const x of targets) {
         const mine = now.get(chatKey(x.acc, x.chat.jid)) ?? [];

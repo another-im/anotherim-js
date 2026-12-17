@@ -515,6 +515,7 @@ export class AimStickerPacksSheet extends LitElement {
             label: t('Link'),
             placeholder: 'https://…',
             confirm: t('Add'),
+            required: true,
         }))?.trim();
         if (!url) return;
         if (!/^https:\/\/\S+$/i.test(url)) {
@@ -534,6 +535,7 @@ export class AimStickerPacksSheet extends LitElement {
             label: t('Pack address'),
             placeholder: 'xmpp:… https://…',
             confirm: t('Import'),
+            required: true,
         }))?.trim();
         if (!uri) return;
         if (!/^(xmpp:|https:\/\/)\S+$/i.test(uri)) {

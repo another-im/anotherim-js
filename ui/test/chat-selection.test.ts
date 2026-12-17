@@ -256,6 +256,14 @@ describe('the batch verbs', () => {
         expect(items.filter((i) => i.danger).map((i) => i.label)).toEqual(['Delete…']);
     });
 
+    it("Add to group's New group… asks for a name that cannot be empty (issue #252 K115)", async () => {
+        const { store } = await world();
+        const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue(null);
+        batchItems(store, targetsOf(store, [PAVEL, MIRA])).find((i) => i.label === 'Add to group')!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'New group…')!.run();
+        expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', required: true });
+    });
+
     it('Pin pins the ones not pinned, Unpin when all are; Mark read reads each; the mode ends', async () => {
         const { store } = await world();
         chatSelection(store).start('x');

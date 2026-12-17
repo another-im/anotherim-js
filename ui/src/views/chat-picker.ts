@@ -910,6 +910,7 @@ export class AimChatPicker extends LitElement {
             label: t('Address'),
             placeholder: 'name@example.org',
             confirm: t('Add'),
+            required: true,
         });
         if (v === null) return;
         const a = bareJid(v);

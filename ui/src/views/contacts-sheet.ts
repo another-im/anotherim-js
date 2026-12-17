@@ -1057,6 +1057,7 @@ export class AimContactsSheet extends LitElement {
                 label: t('Name'),
                 value: '',
                 confirm: t('Create'),
+                required: true,
             })
         )?.trim();
         if (!name) return;
@@ -1158,7 +1159,7 @@ export class AimContactsSheet extends LitElement {
 
     /** Groups…'s New group…: a name, and the contact put in it. */
     async #newGroup(r: RosterItem) {
-        const name = (await this.store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create') }))?.trim();
+        const name = (await this.store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create'), required: true }))?.trim();
         if (!name) return;
         if (!this.groups().includes(name)) this.#fresh = [...this.#fresh, name];
         this.#folded.delete(name);
