@@ -832,7 +832,8 @@ describe('<aim-muc-details>', () => {
         const people = [
             ...PEOPLE,
             occ('ilmar', { present: false, role: 'none', affiliation: 'member', jid: 'ilmar@x', key: 'ilmar@x', caps: asAdmin }),
-            occ('lena', { present: false, role: 'none', jid: 'lena@x', key: 'lena@x', sender: true, caps: { ...NONE, ban: true, grant_membership: true } }),
+            // A subscriber: one known only from their messages is not listed (issue #254 K137).
+            occ('lena', { present: false, role: 'none', jid: 'lena@x', key: 'lena@x', subscribed: true, caps: { ...NONE, ban: true, grant_membership: true } }),
         ];
         const { transport, store, el, root } = await mounted(true, people);
         expect(absentMenu(root, store, 'ilmar@x')).toEqual(['Mention', 'Remove membership', 'Ban…', 'Hats…', 'Copy address']);

@@ -280,7 +280,8 @@ describe('the members pane, MM2', () => {
         expect(lines('nick:oskar')).toEqual(['Offline']);
         expect(mark('nick:oskar')).toEqual(['notifications', 'Subscriber']);
         expect(tip('nick:oskar')).toBeNull();
-        expect(mark('nick:lena')).toEqual(['chatBubble', 'Wrote here']);
+        // One known only from their messages is not a member, nor listed (issue #254 K137).
+        expect(off.querySelector('[data-key="nick:lena"]')).toBeNull();
         // No nick: the roster's name; the owner's crown kept.
         expect(row('named@x').querySelector('strong')!.textContent).toBe('Named Person');
         expect(mark('named@x')).toEqual(['crown', 'Owner']);
@@ -353,6 +354,27 @@ describe('the members pane, MM2', () => {
         ];
         const { root } = await booted(people);
         expect((root.querySelector('aim-sheet') as unknown as { count: number | null }).count).toBe(4);
+    });
+
+    // Issue #254 K137: the header said 10, the pane listed 11. The pane
+    // lists whom the count counts: those here and the absent who belong.
+    it('lists as many rows as the title counts, the ignored apart; the find counter from the same rows', async () => {
+        const people = [
+            occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
+            occ('bo', { jid: 'bo@x' }),
+            away('cy', { affiliation: 'member', jid: 'cy@x', key: 'cy@x' }),
+            away('di', { key: 'nick:di', subscribed: true }),
+            away('lena', { key: 'nick:lena', sender: true }),
+        ];
+        const { el, root } = await booted(people);
+        const count = (root.querySelector('aim-sheet') as unknown as { count: number | null }).count;
+        const rows = root.querySelectorAll('.members [data-section]:not([data-section=ignored]) :is([data-key], [data-nick])');
+        expect(rows.length).toBe(count);
+        expect(root.querySelector('[data-key="nick:lena"]')).toBeNull();
+        (el as unknown as { searching: boolean }).searching = true;
+        (el as unknown as { filter: string }).filter = 'cy';
+        await el.updateComplete;
+        expect(root.querySelector('.filter .count')!.textContent).toBe('1 of 4');
     });
 
     it('keeps the find field behind the search button: out and focused on a tap, Esc clears it, then puts it away; the button again closes it and clears it', async () => {
