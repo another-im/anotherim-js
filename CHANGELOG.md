@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: of two windows stacked (Verify your device and a contact's
+  New device), the one in front takes the clicks and keys; a click no
+  longer goes through it to the one under it (issue #241).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

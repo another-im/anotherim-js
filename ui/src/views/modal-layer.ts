@@ -12,7 +12,9 @@
  * frame's layer with the resize edges (aim-window-controls and
  * aim-window-frame, drawn above every layer: an inert edge takes no
  * pointer, so the window could not be resized while Settings, a sheet or
- * a menu was up) and the connection notices (also above the sheets).
+ * a menu was up) and the floating notices (the backend's and a stranger's
+ * CAPTCHA, also above the sheets: an inert one let a click through to the
+ * sheet under it) and the connection notice.
  * Their ancestors are not made inert themselves; their other children
  * are, down to them.
  *
@@ -28,12 +30,23 @@
  * a layer that goes as another comes in its place (a sheet swapping its
  * template) hands its focus-back to the new one instead of giving the
  * focus to the opener for a moment.
+ *
+ * The layer that takes the keys and the pointer is the one drawn in front
+ * (`stacked`, `restack`; issue #241). Layers are drawn by their z-index
+ * (a sheet's under the menu, the menu under the confirm dialog), and of
+ * the same z-index the one that came last is in front, wherever it sits
+ * on the page: the shell draws its questions (the certificate, the
+ * new-device prompt, the verify window) in a fixed order after the
+ * overlays' sheets, so a question that came first was drawn over one that
+ * came after it, inert, and every click went through it to the one under
+ * it. One that came later is raised over the ones before it while they
+ * are up; the one in front is the one awake.
  */
 
 import { keyboardPops } from './soft-keyboard.js';
 
 /** Never made inert behind a layer: they are drawn above every layer. */
-const KEEP = 'aim-window-controls, aim-window-frame, aim-backend-notice, aim-connection-notice';
+const KEEP = 'aim-window-controls, aim-window-frame, aim-backend-notice, aim-captcha-notice, aim-connection-notice';
 
 interface Layer {
     el: HTMLElement;
@@ -50,6 +63,8 @@ const layers: Layer[] = [];
 const made = new Set<HTMLElement>();
 /** A focus-back waiting for the end of the task, which a layer coming in its place takes over. */
 let pendingBack: { layer: Layer; el: HTMLElement } | null = null;
+/** The z-index `restack` set on an element, with the inline one it had before, to give back. */
+const raised = new Map<HTMLElement, string>();
 /** Watches the top layer's way up for elements added beside it. */
 let watcher: MutationObserver | null = null;
 let refreshQueued = false;
@@ -78,7 +93,7 @@ export function holdLayer(el: HTMLElement): (focusBack?: boolean) => void {
         if (done) return;
         done = true;
         const at = layers.indexOf(layer);
-        const top = !layers.slice(at + 1).some((l) => l.el.isConnected && !l.leaving);
+        const top = topLayer() === layer || !layers.slice(at + 1).some((l) => l.el.isConnected && !l.leaving);
         if (at >= 0) layers.splice(at, 1);
         refresh();
         if (!focusBack || !top) return;
@@ -123,10 +138,14 @@ export function letGo(el: Element): void {
     if (any) refresh();
 }
 
-/** The layer in front: the last one held that is still on the page and not closed. */
+/** The layer in front: the one drawn in front of those still on the page and not closed. */
 function topLayer(): Layer | undefined {
-    for (let i = layers.length - 1; i >= 0; i--) if (layers[i]!.el.isConnected && !layers[i]!.leaving) return layers[i];
-    return undefined;
+    return stacked().order.at(-1);
+}
+
+/** The layer in front, for Esc and the back gesture (state/shell.ts `dismissTopLayer`): what they close. */
+export function topLayerElement(): HTMLElement | null {
+    return topLayer()?.el ?? null;
 }
 
 /** Whether a layer is up (for tests and the shell). */
@@ -149,8 +168,11 @@ function returnTarget(layer: Layer | null): HTMLElement | null {
  * module set, so an element inert for its own reasons is never woken.
  */
 function refresh() {
+    for (const [el, was] of raised) el.style.zIndex = was;
+    raised.clear();
+    const { order, targetOf } = stacked();
     const want = new Set<HTMLElement>();
-    const top = topLayer();
+    const top = order.at(-1);
     if (top) {
         const keep = new Set(deepAll(document.documentElement, KEEP));
         const keepUp = new Set<Element>();
@@ -178,7 +200,98 @@ function refresh() {
         el.inert = true;
         made.add(el);
     }
+    restack(order, targetOf);
     watch(top);
+}
+
+/*
+ * The layers on the page and not closed, in the order they are drawn, the
+ * one in front last: by the z-index of the element each is stacked by
+ * (`stackTarget`), then in the order they came. A layer drawn inside
+ * another one (a sheet a sheet draws) is stacked with it, after it.
+ */
+function stacked(): { order: Layer[]; targetOf: Map<Layer, HTMLElement> } {
+    const live = layers.filter((l) => l.el.isConnected && !l.leaving);
+    const targetOf = new Map<Layer, HTMLElement>();
+    if (live.length < 2) {
+        for (const l of live) targetOf.set(l, l.el);
+        return { order: live, targetOf };
+    }
+    const rank = new Map<Layer, number>();
+    for (const l of live) {
+        let outer = l;
+        for (let up = live.find((o) => o !== outer && flatContains(o.el, outer.el)); up; up = live.find((o) => o !== outer && flatContains(o.el, outer.el))) outer = up;
+        const target = targetOf.get(outer) ?? stackTarget(outer, live);
+        targetOf.set(outer, target);
+        targetOf.set(l, target);
+        rank.set(l, baseZ(target) ?? 0);
+    }
+    return { order: [...live].sort((a, b) => rank.get(a)! - rank.get(b)!), targetOf };
+}
+
+/*
+ * Draw the layers as `stacked` orders them: an element whose own z-index
+ * would not put it over the ones before it is given one above theirs, and
+ * gets its own back as the layers change (`refresh` gives every one back
+ * first).
+ */
+function restack(order: Layer[], targetOf: Map<Layer, HTMLElement>): void {
+    if (order.length < 2) return;
+    // Each element at the place of the last layer it holds.
+    const targets: HTMLElement[] = [];
+    for (const l of order) {
+        const t = targetOf.get(l)!;
+        const at = targets.indexOf(t);
+        if (at >= 0) targets.splice(at, 1);
+        targets.push(t);
+    }
+    let floor = -Infinity;
+    for (const t of targets) {
+        const base = zIndexOf(t) ?? 0;
+        if (base > floor) {
+            floor = base;
+            continue;
+        }
+        floor += 1;
+        raised.set(t, t.style.zIndex);
+        t.style.zIndex = String(floor);
+    }
+}
+
+/*
+ * The element a layer is stacked by: the outermost on its way up with a
+ * z-index of its own (a chat view raised for the companion drawn from its
+ * column) below where its way meets another layer's, else the layer itself.
+ */
+function stackTarget(l: Layer, live: Layer[]): HTMLElement {
+    let target = l.el;
+    const others = live.filter((o) => o !== l && !flatContains(l.el, o.el));
+    for (let p = flatParent(l.el); p && p !== document.body && p !== document.documentElement; p = flatParent(p)) {
+        if (others.some((o) => flatContains(p, o.el))) break;
+        if (p instanceof HTMLElement && zIndexOf(p) !== null) target = p;
+    }
+    return target;
+}
+
+/** An element's own z-index, not the one `restack` gave it. */
+function baseZ(el: HTMLElement): number | null {
+    if (!raised.has(el)) return zIndexOf(el);
+    const now = el.style.zIndex;
+    el.style.zIndex = raised.get(el)!;
+    const z = zIndexOf(el);
+    el.style.zIndex = now;
+    return z;
+}
+
+function zIndexOf(el: Element): number | null {
+    const n = parseInt(getComputedStyle(el).zIndex, 10);
+    return Number.isFinite(n) ? n : null;
+}
+
+/** Whether `node` is `root` or drawn inside it, in the flat tree (through slots and shadow roots). */
+function flatContains(root: Element, node: Element): boolean {
+    for (let n: Element | null = node; n; n = flatParent(n)) if (n === root) return true;
+    return false;
 }
 
 /*
