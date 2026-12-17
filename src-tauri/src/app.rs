@@ -43,6 +43,19 @@ static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 /// The main page listens for frames: set by its first `tacky_ready`.
 static PAGE_READY: ReadyFlag = ReadyFlag::new();
 
+/// Set once the app's backend is in `Backend` (or its start failed):
+/// `tacky_ready` waits for it. On Android the backend is taken or made on a
+/// thread of its own, after the window (`start_backend`).
+static BACKEND_PLACED: ReadyFlag = ReadyFlag::new();
+
+/// Set by the first `start_backend`: the setup's and a push start's
+/// `make_the_rest` start it once between them, placed or not yet.
+static BACKEND_BEGUN: AtomicBool = AtomicBool::new(false);
+
+/// How long `tacky_ready` waits for the backend to be placed: past it the
+/// page hears there is none and says so (its start's own watch, boot-watch.ts).
+const BACKEND_PLACED_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// How long the frames wait for the main page before they go anyway.
 const PAGE_READY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -62,10 +75,11 @@ impl ReadyFlag {
         self.changed.notify_all();
     }
 
-    /// Until it is set, or `limit` has passed.
-    fn wait(&self, limit: std::time::Duration) {
+    /// Until it is set, or `limit` has passed: whether it is.
+    fn wait(&self, limit: std::time::Duration) -> bool {
         let guard = self.set.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = self.changed.wait_timeout_while(guard, limit, |set| !*set);
+        let (guard, _) = self.changed.wait_timeout_while(guard, limit, |set| !*set).unwrap_or_else(|e| e.into_inner());
+        *guard
     }
 }
 
@@ -396,12 +410,23 @@ pub(crate) fn app_up() -> bool {
 /// whether the *interpreter* has finished booting -- `tacky_create` returns as
 /// soon as requests can be queued, and queued requests are processed in order
 /// once it is up, so there is nothing to wait for beyond this.
+///
+/// On Android the backend may not be placed yet when the page asks: the app
+/// takes it over from a push's run, or waits for one still stopping, on a
+/// thread of its own (`start_backend`). The answer waits for it then, off
+/// the event loop (an async command), and the page's start with it, under
+/// the shell's spinner.
 #[tauri::command]
-fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
+async fn tacky_ready(app: AppHandle) -> Result<bool, String> {
     crate::start_trace::step("ready");
     // Called once the page listens (ui/src/protocol/tauri-transport.ts):
     // the frames held for it go now (`send_frames`).
     PAGE_READY.set();
+    let placed = tauri::async_runtime::spawn_blocking(|| BACKEND_PLACED.wait(BACKEND_PLACED_WAIT)).await.unwrap_or(false);
+    if !placed {
+        eprintln!("anotherim: the page asked for the backend and none was placed within {BACKEND_PLACED_WAIT:?}");
+    }
+    let backend = app.state::<Backend>();
     let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
     Ok(guard.is_some())
 }
@@ -1368,47 +1393,82 @@ fn make_the_rest(app: &AppHandle, hidden_start: bool) -> Result<(), Box<dyn std:
     // The update check is gone: its leftover answer goes with it.
     let _ = std::fs::remove_file(crate::config_file::path(app, "update-check.txt"));
 
-    // The backend, unless the start made it before the window already.
-    let started = app.state::<Backend>().0.lock().map(|g| g.is_some()).unwrap_or(false);
-    if !started {
-        start_backend(app)?;
-    }
-    Ok(())
+    // The backend, unless the start began it before the window already
+    // (`start_backend` begins it once).
+    start_backend(app)
 }
 
 /// The frames' thread and the backend (libtacky's start on a thread of its
 /// own): before the window at a plain start, at `rise` in a push start.
 fn start_backend(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    if BACKEND_BEGUN.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
     // Before the backend, which may emit while it is made.
     let frames_app = app.clone();
     std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
 
+    let mut args = backend_args();
+    media_args(app, &mut args);
+    android_dirs(app, &mut args)?;
+
     // On Android a push may have started the backend already, with no
     // activity (headless.rs): the app takes that one over, its sessions
-    // connected, rather than start a second on the same store, which the
-    // profile lock would refuse anyway.
+    // connected, rather than start a second on the same store. That may
+    // mean a wait -- for the activity's early start, or for a push's
+    // backend still being destroyed, which a blocked network can stretch
+    // (0.10.0's black window: this wait ran here, on the event-loop thread,
+    // ahead of the window) -- so it runs on a thread of its own, and the
+    // setup goes on to make the window at once; the page's `tacky_ready`
+    // waits for the backend instead (backend_handover.rs, "A destroy that
+    // hangs").
     #[cfg(target_os = "android")]
-    let adopted = crate::headless::adopt();
+    {
+        let app = app.clone();
+        crate::backend_handover::off_thread("anotherim-adopt", crate::headless::adopt, move |adopted| {
+            let tacky = match adopted {
+                Some(tacky) => Ok(tacky),
+                None => make_backend(&args),
+            };
+            place_backend(&app, tacky);
+        })?;
+    }
+    // Elsewhere nothing to wait for: made here, before the window, and a
+    // start that failed fails the setup, as it always did.
     #[cfg(not(target_os = "android"))]
-    let adopted: Option<Tacky> = None;
-    let tacky = match adopted {
-        Some(tacky) => tacky,
-        None => {
-            let mut args = backend_args();
-            media_args(app, &mut args);
-            android_dirs(app, &mut args)?;
-            let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-            Tacky::new(&argv, |frame| {
-                if !shell_takes(frame) {
-                    to_page(frame);
-                }
-            })?
+    {
+        let made = make_backend(&args);
+        let failed = made.as_ref().err().cloned();
+        place_backend(app, made);
+        if let Some(e) = failed {
+            return Err(e.into());
         }
-    };
-
-    crate::start_trace::step("tacky");
-    *app.state::<Backend>().0.lock().expect("backend lock") = Some(tacky);
+    }
     Ok(())
+}
+
+/// The app's own backend over `args`.
+fn make_backend(args: &[String]) -> Result<Tacky, String> {
+    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+    Tacky::new(&argv, |frame| {
+        if !shell_takes(frame) {
+            to_page(frame);
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// The backend in `Backend`, and `tacky_ready` told; a start that failed
+/// is said and leaves none (the page hears so from `tacky_ready`).
+fn place_backend(app: &AppHandle, tacky: Result<Tacky, String>) {
+    match tacky {
+        Ok(tacky) => {
+            crate::start_trace::step("tacky");
+            *app.state::<Backend>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some(tacky);
+        }
+        Err(e) => eprintln!("anotherim: the backend did not start: {e}"),
+    }
+    BACKEND_PLACED.set();
 }
 
 /// A push start waiting with its notices (push_linger.rs): it

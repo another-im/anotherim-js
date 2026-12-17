@@ -22,6 +22,12 @@ new words: the end-to-end tests find controls by their English labels.
   it. A chat opened from a notice opens even when the window had to be
   built again. The log now says how far each start got and where the
   previous one stopped.
+- Android: a notice tapped while a push's check for messages was
+  still closing no longer leaves the window empty for up to ten seconds
+  (0.10.0). The window comes up at once with its spinner and the chats
+  follow as soon as that check has closed; a check stuck on the network
+  is cut short after five seconds, and the app never opens its messages
+  a second time beside one still closing them.
 - On a phone with the keyboard up, a tap on a message's reactions (to
   see who reacted) keeps the list open: the keyboard going down closed
   it again at once. The list now moves with the message.
