@@ -9,36 +9,79 @@ import { networkColors, networkMark } from './network-marks.js';
  * domain keeps its name part readable (UI audit K54: "k…@another.im" told
  * nothing) and the end of its domain, the part that says whose server it
  * is (RVK-2: "support@another.i…" hid the evil.example of
- * support@another.im.evil.example). The domain's front gives way first, to
+ * support@another.im.evil.example). A domain of up to sixteen characters
+ * is never cut (RVL-5: "anothe…@…another.im" read as ours when it was
+ * evil-another.im). A longer one: its front gives way first, to
  * "support@…evil.example"; then the name part, down to its first letters;
- * then the domain's end, at its start, never below its last ten characters
- * ("kadri.kask@…nother.im"). Anything else (a Matrix ID) is cut in the
- * middle, its last ten characters kept. CSS has no middle ellipsis and no
- * reliable one at a text's start, so the cut is made here: the address is
- * split into spans (splitAddress), and the domain's end is cut at its start
- * by measuring it (fitAddress). The whole address stays the text, for a
- * screen reader, and the title.
+ * then the domain's end, by whole labels at its start, never below its last
+ * two ("security@…co.uk"), never inside a label. Only an end that is one
+ * label longer than sixteen characters, which no line can show whole, is
+ * cut inside it, its last ten characters kept. Anything else (a Matrix ID)
+ * is cut in the middle, its last ten characters kept. CSS has no middle
+ * ellipsis and no reliable one at a text's start, so the cut is made here:
+ * the address is split into spans (splitAddress), and the domain's end is
+ * cut at its start by measuring it (fitAddress). The whole address stays
+ * the text, for a screen reader, and the title.
  */
 
 /** The fewest and the most characters of a domain's end drawn, and the most it starts with. */
 const TAIL_MIN = 10;
 const TAIL_MAX = 16;
 
-/** The fewest characters of a name part kept before its ellipsis. */
+/**
+ * The characters of a name part (or of anything else) an address claims
+ * beside a name or a presence; and the fewest of a name part kept before
+ * its domain's end loses a label.
+ */
 const HEAD_MIN = 8;
+const NAME_MIN = 3;
+
+/** Where a domain's last two labels start ("evil.example", "co.uk"). */
+function lastTwo(d: string): number {
+    const dot = d.lastIndexOf('.');
+    return dot <= 0 ? 0 : d.lastIndexOf('.', dot - 1) + 1;
+}
 
 /**
- * A domain's end: its last labels, as many as reach TAIL_MIN characters
+ * A domain's end: all of a domain of up to TAIL_MAX characters; else its
+ * last labels, at least two, as many as reach TAIL_MIN characters
  * ("evil.example", "login-verify.co.uk"), so it holds the registrable
- * name, not only its suffix; at most its last TAIL_MAX characters.
+ * name, not only its suffix. Only when its last two labels are longer than
+ * TAIL_MAX (one long label), its last TAIL_MAX characters.
  */
 function domainEnd(d: string): string {
-    let i = d.length;
+    if (d.length <= TAIL_MAX) return d;
+    if (d.length - lastTwo(d) > TAIL_MAX) return d.slice(-TAIL_MAX);
+    let i = lastTwo(d);
     while (i > 0 && d.length - i < TAIL_MIN) {
         const dot = d.lastIndexOf('.', i - 2);
         i = dot < 0 ? 0 : dot + 1;
     }
-    return d.length - i > TAIL_MAX ? d.slice(-TAIL_MAX) : d.slice(i);
+    return d.slice(i);
+}
+
+/**
+ * Where a drawn domain end may start, as offsets into it: at a label's
+ * start, down to its last two labels; inside one only for an end cut from
+ * one long label (its front not ending at a dot), down to TAIL_MIN.
+ * None for a domain of up to TAIL_MAX characters.
+ */
+function endCuts(front: string, end: string): number[] {
+    if (front.length + end.length <= TAIL_MAX) return [];
+    const cuts: number[] = [];
+    if (front && !front.endsWith('.')) {
+        for (let k = 1; k <= end.length - TAIL_MIN; k++) cuts.push(k);
+        return cuts;
+    }
+    const two = lastTwo(end);
+    for (let k = 1; k <= two; k++) if (end[k - 1] === '.') cuts.push(k);
+    return cuts;
+}
+
+/** The fewest characters of an address's domain end ever drawn (see endCuts). */
+function endFloor(front: string, end: string): number {
+    const cuts = endCuts(front, end);
+    return end.length - (cuts.length ? cuts[cuts.length - 1]! : 0);
 }
 
 /**
@@ -72,8 +115,8 @@ function drawn(el: Element, from: number, to: number): number {
 
 /**
  * Cuts a drawn address's domain end at its start when its name part has
- * been cut below its first HEAD_MIN letters: the end loses as many of its
- * first characters as the name part lacks, never below TAIL_MIN, and the
+ * been cut below its first NAME_MIN letters: the end loses as much of its
+ * start as the name part lacks, at the places endCuts allows, and the
  * domain's front gives way to the "…" after the "@" (`.addr--cut`). The
  * text stays whole: the end is shifted left (--addr-cut) in a box as wide as
  * what is kept (--addr-kept).
@@ -82,27 +125,38 @@ export function fitAddress(a: HTMLElement) {
     const head = a.querySelector<HTMLElement>(':scope > .addr-head');
     const tail = a.querySelector<HTMLElement>(':scope > .addr-tail');
     if (!head || !tail || !a.querySelector(':scope > .addr-at')) return;
-    a.classList.remove('addr--cut');
+    a.classList.remove('addr--cut', 'addr--tight');
     tail.style.removeProperty('--addr-cut');
     tail.style.removeProperty('--addr-kept');
     if (!a.isConnected || head.scrollWidth <= head.clientWidth + 1) return;
     const name = head.textContent ?? '';
     const end = tail.textContent ?? '';
-    const spare = end.length - TAIL_MIN;
-    if (spare <= 0) return;
+    const front = a.querySelector(':scope > .addr-domain');
+    const cuts = endCuts(front?.textContent ?? '', end);
+    // An end that may not be cut (further) and still does not fit: the
+    // name part gives way below its first letters, all the way if it must,
+    // the front to "@…", and the end is drawn whole (RVL-5).
+    const tight = () => {
+        a.classList.add('addr--tight');
+        if (front) a.classList.add('addr--cut');
+    };
+    if (!cuts.length) {
+        if (a.scrollWidth > a.clientWidth + 1) tight();
+        return;
+    }
     // What the name part lacks: its first letters and an ellipsis, less what
     // it has, and what the address spills past its box; the front's box,
     // which goes, about pays for the "…" after the "@". Measured unclipped:
     // WebKit draws no box for what an ellipsis hides.
     a.classList.add('addr--measure');
-    const lacks = drawn(head, 0, Math.min(name.length, HEAD_MIN + 1)) - head.clientWidth + Math.max(0, a.scrollWidth - a.clientWidth);
+    const lacks = drawn(head, 0, Math.min(name.length, NAME_MIN + 1)) - head.clientWidth + Math.max(0, a.scrollWidth - a.clientWidth);
     a.classList.remove('addr--measure');
     if (!(lacks > 0)) return;
-    let k = 1;
-    while (k < spare && drawn(tail, 0, k) < lacks) k++;
+    const k = cuts.find((c) => drawn(tail, 0, c) >= lacks) ?? cuts[cuts.length - 1]!;
     const cut = drawn(tail, 0, k);
     const whole = drawn(tail, 0, end.length);
     if (!(cut > 0 && whole > cut)) return;
+    if (cut < lacks) a.classList.add('addr--tight');
     a.classList.add('addr--cut');
     tail.style.setProperty('--addr-cut', `${cut}px`);
     tail.style.setProperty('--addr-kept', `${whole - cut}px`);
@@ -193,13 +247,14 @@ export function addressTag(address: string, cls = '') {
     // How narrow it may get beside a name, in ch (a box's intrinsic minimum
     // is its whole text, overflow or not, so the floor is given rather than
     // left to min-width: auto), never wider than its line: a name part's
-    // first letters, "@…" and the domain's last ten characters; the tail
-    // and a few letters of the head; a few letters.
+    // first letters, "@…" and the least of the domain's end ever drawn (a
+    // short domain whole); the tail and a few letters of the head; an
+    // address too short to cut, whole (RVL-6: "x@another…" hid the .in).
     const floor = named
-        ? Math.min(head.length, HEAD_MIN) + (mid.length > 1 ? 3.5 : 1.5) + Math.min(tail.length, TAIL_MIN)
+        ? Math.min(head.length, HEAD_MIN) + (mid.length > 1 ? 3.5 : 1.5) + endFloor(mid.slice(1), tail)
         : tail
           ? Math.min(head.length, HEAD_MIN) + tail.length + 1
-          : Math.min(address.length, HEAD_MIN);
+          : address.length + 1;
     return html`<bdi class="addr ${cls}" dir=${address.includes('@') ? 'ltr' : 'auto'} title=${address} data-address=${address} style="--addr-min:${floor}ch" ${fitted(address)}
         ><span class="addr-head">${head}</span>${named
             ? html`<span class="addr-at">@</span>${mid.length > 1 ? html`<span class="addr-domain">${mid.slice(1)}</span>` : nothing}`
@@ -295,6 +350,12 @@ export const addressStyles = css`
 
     .addr--cut > .addr-domain {
         display: none;
+    }
+
+    /* An end that may not be cut and still does not fit: the name part
+       goes before any of it (RVL-5). */
+    .addr--tight > .addr-head {
+        min-width: 0;
     }
 
     .addr--cut > .addr-at::after {

@@ -11267,31 +11267,95 @@ def stranger_header_screens(theme):
 
 SCREENS += stranger_header_screens('night') + stranger_header_screens('day')
 
-# A look-alike stranger at a phone's width (RVK-2): the address keeps its
-# name part and the real end of its domain on screen, the front between them
-# giving way: "support@…evil.example", never "support@another.i…".
+# A look-alike stranger (RVK-2, RVL-5): the address keeps its name part's
+# first letters and the real end of its domain on screen. A domain of up to
+# sixteen characters whole (RVL-5: "anothe…@…another.im" read as ours when it
+# was evil-another.im); a longer one by whole labels, its last two at least,
+# the front giving way to "support@…evil.example", never "support@another.i…"
+# nor "…il.example"; only an end of one long label cut inside it, its last ten
+# characters kept.
+# The drawn end of an address tag: the characters at its end all drawn.
+ADDR_DRAWN_END = ("((a, stop) => { const t = a.textContent.replace(/\\s+/g, ''); let i = t.length; "
+                  f"while (i > 0 && {ADDR_SHOWS}(a, i - 1, i, stop)) i--; return t.slice(i); }})")
+
+
+def addr_end_whole(box, jid, name=True):
+    """The "@" drawn, the name part's first letters (if `name`), and the domain's end as the rule says."""
+    d = jid[jid.rindex('@') + 1:]
+    two = d[d.rindex('.', 0, d.rindex('.')) + 1:] if d.count('.') >= 2 else d
+    if len(d) <= 16:
+        least, whole_labels = len(d) + 1, True
+    elif len(two) > 16:
+        least, whole_labels = 10, False
+    else:
+        least, whole_labels = len(two), True
+    at_label = "s.length > d.length || d[d.length - s.length - 1] === '.'" if whole_labels else 'true'
+    return (f"(() => {{ const l = {box}; const a = l && l.querySelector('.addr'); if (!a) return false; const s = {ADDR_DRAWN_END}(a, l); const d = {d!r}; "
+            f"return s.length >= {least} && ({at_label}); }})() && "
+            + (addr_shows(box, jid, end=min(least, len(d))) if name else
+               f"{ADDR_SHOWS}({box}.querySelector('.addr'), {jid.rindex('@')}, {jid.rindex('@') + 1}, {box})"))
+
+
+# Last two labels of sixteen characters (accounts.example) take about all
+# of a phone's header line or a list row's address: the name part may go
+# there, before any of them.
+NAME_GOES = {'pavel.ivanov.the.real.one@another.im.accounts.example'}
 LOOKALIKES = [
     ('support@another.im.evil.example', 'Another IM Support'),
     ('security@another.im.login-verify.co.uk', 'another.im Security'),
     ('pavel.ivanov.the.real.one@another.im.accounts.example', 'Pavel Ivanov from the office, the real one'),
     ('admin@another-im-official-support-team.example', 'another.im admin'),
+    ('another-im-support@evil-another.im', 'Another IM Support Team, the official account'),
+    ('security-department@notanother.im', 'Another IM Security Department official'),
 ]
 MEET_LOOKALIKES = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}' }})" for j, n in LOOKALIKES)
 
 
 def lookalike_screens(theme):
-    steps = [MEET_LOOKALIKES, "", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", ""]
-    for jid, _ in LOOKALIKES:
-        steps.append((f"{jid}'s row shows its name part's first three letters, its @ and its domain's last ten characters ({jid[-10:]})", addr_shows(f"{srow(jid)}?.querySelector('.title')", jid)))
-    for jid, _ in LOOKALIKES:
-        steps += [f"anotherim.store.openChat('{jid}')", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", "",
-                  (f"{jid}'s header shows its name part's first three letters, its @ and its domain's last ten characters ({jid[-10:]})", addr_shows(f"{CHAT}.querySelector('header .who .stranger-line')", jid)),
-                  ('and the presence after it never draws over it', PRESENCE_AFTER),
-                  "anotherim.store.closeChat()", ""]
-    return [(f'stranger lookalike phone {theme}', 360, 760, steps, '', None, theme)]
+    out = []
+    for w in (360, 1100):
+        steps = [MEET_LOOKALIKES, "", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", ""]
+        for jid, _ in LOOKALIKES:
+            steps.append((f"{jid}'s row shows its name part's first three letters, its @ and its domain's end, never cut inside a label", addr_end_whole(f"{srow(jid)}?.querySelector('.title')", jid, jid not in NAME_GOES)))
+        if w == 360:
+            for jid, _ in LOOKALIKES:
+                steps += [f"anotherim.store.openChat('{jid}')", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", "",
+                          (f"{jid}'s header shows its name part's first three letters, its @ and its domain's end, never cut inside a label", addr_end_whole(f"{CHAT}.querySelector('header .who .stranger-line')", jid, jid not in NAME_GOES)),
+                          ('and the presence after it never draws over it', PRESENCE_AFTER),
+                          "anotherim.store.closeChat()", ""]
+        out.append((f'stranger lookalike {"phone" if w == 360 else "desk"} {theme}', w, 760, steps, '', None, theme))
+    return out
 
 
 SCREENS += lookalike_screens('night') + lookalike_screens('day')
+
+# An address too short to cut (fourteen characters or fewer) is drawn whole
+# beside a long chosen name, in the list and the header (RVL-6: the list drew
+# "x@another…" and the header "x@anoth…", the .in gone).
+SHORT_ADDRESSES = [
+    ('x@another.in', 'Another IM Support Team, the official account'),
+    ('pd@another.io', 'Another IM Security Department official'),
+]
+MEET_SHORT = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}' }})" for j, n in SHORT_ADDRESSES)
+
+
+def short_address_screens(theme):
+    out = []
+    for w in (360, 1100):
+        steps = [MEET_SHORT, "", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", ""]
+        for jid, _ in SHORT_ADDRESSES:
+            steps.append((f"{jid}'s row draws it whole", addr_shows(f"{srow(jid)}?.querySelector('.title')", jid, end=len(jid), keep=len(jid))))
+        if w == 360:
+            for jid, _ in SHORT_ADDRESSES:
+                steps += [f"anotherim.store.openChat('{jid}')", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", "",
+                          (f"{jid}'s header draws it whole", addr_shows(f"{CHAT}.querySelector('header .who .stranger-line')", jid, end=len(jid), keep=len(jid))),
+                          ('and the presence after it never draws over it', PRESENCE_AFTER),
+                          "anotherim.store.closeChat()", ""]
+        out.append((f'stranger short address {w} {theme}', w, 760, steps, '', None, theme))
+    return out
+
+
+SCREENS += short_address_screens('night') + short_address_screens('day')
 
 # Adding a stranger never copies their own name into the roster unasked
 # (state/contact-name.ts): Send contact request on
