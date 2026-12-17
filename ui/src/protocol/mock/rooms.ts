@@ -233,7 +233,7 @@ export function mockAddedRoomMembers(ctx: MockContext, jid: string): string[] | 
  * membership and bans of those below them (§9), an owner's every
  * affiliation (§10). A plain participant or member may do none of it.
  */
-function withCaps(o: Row, mine?: Row): Occupant {
+export function withCaps(o: Row, mine?: Row): Occupant {
     const self = o.nick === ME;
     const affiliation = o.affiliation ?? 'none';
     const owner = (mine?.affiliation ?? 'owner') === 'owner';
@@ -248,10 +248,10 @@ function withCaps(o: Row, mine?: Row): Occupant {
         caps: {
             kick: moderator && other && affiliation !== 'admin',
             ban: admin && below && other && real,
-            make_moderator: admin && below && !self && o.role !== 'moderator',
+            make_moderator: admin && !self && o.role !== 'moderator',
             revoke_moderator: admin && !self && o.role === 'moderator' && affiliation !== 'admin' && affiliation !== 'owner',
             grant_voice: moderator && !self && o.role === 'visitor',
-            revoke_voice: moderator && !self && o.role === 'participant' && below,
+            revoke_voice: moderator && !self && o.role === 'participant',
             grant_membership: admin && real && affiliation === 'none',
             revoke_membership: admin && real && affiliation === 'member',
             make_member: owner && real && (affiliation === 'admin' || affiliation === 'owner'),
