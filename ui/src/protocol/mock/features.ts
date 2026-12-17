@@ -28,6 +28,7 @@ import './ephemeral.js';
 import './sessions.js';
 import './group-calls.js';
 import './catchup.js';
+import './big-room.js';
 import './matrix.js';
 import './mux.js';
 import './trusted-senders.js';

@@ -200,6 +200,11 @@ export function mockAddRoom(ctx: MockContext, jid: string, r: MockRoom): void {
     if (!rooms[jid]) rooms[jid] = r;
 }
 
+/** The occupant rows of a room the mock hosts, to change in place (mock/big-room.ts's join); null for one it does not host. */
+export function mockRoomOccupants(ctx: MockContext, jid: string): Row[] | null {
+    return room(ctx, jid)?.occupants ?? null;
+}
+
 /**
  * A room joined by its bookmark that the mock has no people for (an
  * invitation's, one typed in): the room as the service would have it then,

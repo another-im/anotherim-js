@@ -1,5 +1,6 @@
 import type { TackyApi } from '../protocol/api.js';
 import { Observable } from './observable.js';
+import { notePhase } from '../long-tasks.js';
 
 /**
  * XEP-0392 colours, asked of tacky and kept: one colour per identifier, the
@@ -45,6 +46,16 @@ export class Colors extends Observable {
         return this.#read(`n\n${nick}`, nick, this.#queuedNicks);
     }
 
+    /**
+     * The colour held for `j<jid>` or `n<nick>` (views/tint.ts's keys); ''
+     * for one tacky answered without a colour, null while it is on its way.
+     * Asks nothing.
+     */
+    peek(key: string): string | null {
+        const k = `${key[0]}\n${key.slice(1)}`;
+        return this.#known.get(k) ?? (this.#asked.has(k) ? null : '');
+    }
+
     /** How many keys are still on their way; for the tests. */
     get pending(): number {
         return this.#asked.size;
@@ -77,6 +88,7 @@ export class Colors extends Observable {
         this.#queuedJids.clear();
         this.#queuedNicks.clear();
         if (!jids.length && !nicks.length) return;
+        notePhase(`colours ${jids.length + nicks.length}`);
         try {
             const got = await this.#api.colorBatch(jids, nicks);
             for (const j of jids) this.#settle(`j\n${j}`, got[j]);

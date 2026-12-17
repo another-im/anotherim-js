@@ -9,7 +9,7 @@ import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { mockId } from '../src/protocol/mock/ids.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { Store } from '../src/state/store.js';
-import { chatScreen } from '../src/state/chat-screen.js';
+import { VIEW_EVERY_MS, chatScreen } from '../src/state/chat-screen.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -952,10 +952,14 @@ describe('how far down the chat is read', () => {
             const n = rows().length;
             p.el.scrollTop = (n - 2) * ROW - VIEW;
             await p.scrolled();
+            // The opening's own view went just now: this one waits out VIEW_EVERY_MS.
+            await new Promise((r) => setTimeout(r, VIEW_EVERY_MS + 20));
             const seen = rows()[n - 3]!.dataset.key;
             expect(views.mock.calls).toEqual([[ACC, PAVEL, seen]]);
             expect(Number(rows()[n - 3]!.dataset.ts)).toBeLessThan(p.store.state.messages.at(-1)!.timestamp);
             await p.toBottom();
+            // A view so soon after the last is held for the rest of VIEW_EVERY_MS, then goes.
+            await new Promise((r) => setTimeout(r, VIEW_EVERY_MS + 20));
             expect(views.mock.calls.at(-1)).toEqual([ACC, PAVEL, keyOf(p.store.state.messages.at(-1))]);
             await p.done();
         } finally {

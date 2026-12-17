@@ -128,6 +128,20 @@ SCENARIOS = {
     'typing-list-hidden': {'open': 'mira@another.im', 'setup': [WORLD], 'hidden': True, 'drive': "anotherim.backend.notify('mock', 'chatState', { jid: 'pavel@another.im', state: 'composing' })"},
     'waiting-hidden': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'waiting', retry_in: 600000 } })"], 'hidden': True},
     'catching-up-hidden': {'setup': [WORLD, "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'CatchupStarted', args: { acc: 'ann@another.im', jid: '' } })"], 'hidden': True},
+    # A big public room on another server opened and joined (mock/big-room.ts; the owner's ru@chat.404.city, 2026-12-17):
+    # 500 occupants' presences in one burst, 1000 long lines of history, 300 unread. BENCH_BIG="occupants,messages,unread".
+    'bigroom': {'open': '', 'setup': [WORLD, "anotherim.backend.notify('mock', 'bigRoom', {{ occupants: {0}, messages: {1}, unread: {2} }})".format(*(os.environ.get('BENCH_BIG') or '500,1000,300').split(','))],
+                # Two phases, each its busy time and longest task in `extra`: the open (its first pages drawn), then the join's burst.
+                'drive': "const M = window.__burst.marks; M.push(performance.now()); anotherim.store.openChat('ru@chat.example.net'); "
+                         "setTimeout(() => { M.push(performance.now()); anotherim.backend.notify('mock', 'bigRoomJoin', {}); }, 3000); "
+                         "window.__extra = () => { const P = window.__probe, B = window.__burst; const ph = (a, b) => { const g = P.busy.filter(([x, y]) => y > a && x < b); "
+                         "return { busy: Math.round(g.reduce((s, [x, y]) => s + Math.min(y, b) - Math.max(x, a), 0)), longest: Math.round(g.reduce((m, [x, y]) => Math.max(m, y - x), 0)) }; }; "
+                         "return { open: ph(M[0], M[1]), join: ph(M[1], B.ended), joinSync: Math.round(window.__bigJoinMs || 0), ...(window.__extraMore ? window.__extraMore() : {}) }; }",
+                'span': 9000},
+    # The same room's burst in the background, a 1:1 chat open, with a tier switch's 95 replayed presences (the second freeze, 2026-12-17 09:30).
+    'bigroom-bg': {'setup': [WORLD, "anotherim.backend.notify('mock', 'bigRoom', { occupants: 500, messages: 1000, unread: 300 })"],
+                   'drive': "for (let i = 0; i < 95; i++) anotherim.backend.notify('mock', 'presence', { jid: 'peer' + String(i % 40).padStart(2, '0') + '@another.im', show: i % 2 ? 'away' : '', status: 'replayed ' + i }); "
+                            "anotherim.backend.notify('mock', 'bigRoomJoin', {});", 'span': 5000},
     'console-away': {'setup': [WORLD, *OPEN_XMLC, '', ESC], 'drive': EVERY.format(js="anotherim.backend.notify('mock', 'xmlConsole', {})", ms=1000)},
 }
 
@@ -279,7 +293,8 @@ REPORT = r"""
     const pages = marks.map((t, i) => span(t, i + 1 < marks.length ? marks[i + 1] : B.ended));
     const longest = P.busy.reduce((m, [x, y]) => Math.max(m, y - x), 0);
     return JSON.stringify({ frames: B.frames, pages, during: span(B.started, B.ended), after: span(B.ended, performance.now()),
-                            longest, wall: B.ended - B.started, cost: B.cost, chats: anotherim.store.state.chats.length });
+                            longest, wall: B.ended - B.started, cost: B.cost, chats: anotherim.store.state.chats.length,
+                            extra: typeof window.__extra === 'function' ? window.__extra() : null });
 })()
 """
 
@@ -312,7 +327,7 @@ def own_ticks() -> int:
 def run(mode: str, probe: bool) -> dict:
     loop = GLib.MainLoop()
     win = Gtk.Window()
-    win.set_default_size(1400, 800)
+    win.set_default_size(*[int(x) for x in (os.environ.get('BENCH_SIZE') or '1400x800').split('x')])
     view = WebKit2.WebView()
     ucm = view.get_user_content_manager()
     ucm.add_script(WebKit2.UserScript(
@@ -557,6 +572,8 @@ for mode in MODES:
             secs = r['wall'] / 1000
             print(f'bench-steady {mode}: web process CPU {cpu * 100 / span:.1f} % of a core ({cpu:.0f} ms over {span:.0f} ms), '
                   f'UI process {ui * 100 / span:.1f} %; main thread busy {r["during"] / secs:.1f} ms/s, longest task {r["longest"]:.0f} ms')
+            if r.get('extra') is not None:
+                print(f'    extra: {json.dumps(r["extra"])}')
             for line in trace_lines(r.get('trace') or {}):
                 print(line)
             runs.setdefault(mode, []).append((r['during'], cpu, r['longest']))

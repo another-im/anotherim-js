@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChatScreen, chatScreen } from '../src/state/chat-screen.js';
+import { ChatScreen, VIEW_EVERY_MS, chatScreen } from '../src/state/chat-screen.js';
 import { WindowAttention, type WindowAttentionShell } from '../src/state/window-attention.js';
 import { threads } from '../src/state/threads.js';
 import { flush } from './fake-transport.js';
@@ -232,11 +232,22 @@ describe('the chat on screen', () => {
         void store.openChat(PAVEL);
         await flush();
         const detach = screen.attach();
-        screen.view(ACC, PAVEL, row(200));
-        screen.view(ACC, PAVEL, row(200));
-        screen.view(ACC, PAVEL, row(100));
-        screen.view(ACC, MIRA, row(300));
-        screen.view(ACC, PAVEL, row(300));
+        vi.useFakeTimers();
+        try {
+            screen.view(ACC, PAVEL, row(200));
+            screen.view(ACC, PAVEL, row(200));
+            screen.view(ACC, PAVEL, row(100));
+            screen.view(ACC, MIRA, row(300));
+            screen.view(ACC, PAVEL, row(300));
+            // The next one so soon after is held for the rest of VIEW_EVERY_MS.
+            expect(told()).toEqual([
+                ['show', PAVEL],
+                ['view', PAVEL, 'r200'],
+            ]);
+            await vi.advanceTimersByTimeAsync(VIEW_EVERY_MS);
+        } finally {
+            vi.useRealTimers();
+        }
         expect(told()).toEqual([
             ['show', PAVEL],
             ['view', PAVEL, 'r200'],
@@ -256,6 +267,33 @@ describe('the chat on screen', () => {
             ['view', PAVEL, 'r300'],
         ]);
         detach();
+    });
+
+    it('reads down a backlog with one view at once and the newest at the end of the burst, not one per row (2026-12-17)', async () => {
+        const { store, screen, told } = await seeded();
+        void store.openChat(PAVEL);
+        await flush();
+        const detach = screen.attach();
+        vi.useFakeTimers();
+        try {
+            for (let i = 1; i <= 94; i++) screen.view(ACC, PAVEL, row(i * 10));
+            await vi.advanceTimersByTimeAsync(VIEW_EVERY_MS);
+            expect(told()).toEqual([
+                ['show', PAVEL],
+                ['view', PAVEL, 'r10'],
+                ['view', PAVEL, 'r940'],
+            ]);
+            // A view held when the chat goes is sent before the hide.
+            screen.view(ACC, PAVEL, row(1000));
+            screen.view(ACC, PAVEL, row(1010));
+            detach();
+            expect(told().slice(3)).toEqual([
+                ['view', PAVEL, 'r1010'],
+                ['hide', PAVEL],
+            ]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('tells a chat view when the chat is shown, so it can say how far down it is', async () => {

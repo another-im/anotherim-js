@@ -52,6 +52,15 @@ interface ReadScopeHook {
     readScope(acc: string, jid: string): { thread: string } | { general: true } | null;
 }
 
+/**
+ * How often a reader scrolling down a chat moves libtacky's read point at
+ * most: the first view goes at once, the newest of those that follow within
+ * this goes when it is up. Each view is a `mark_own_read` and a XEP-0490
+ * publish (a PEP item set and its echo); reading down a busy room's backlog
+ * sent one per message, 94 in two seconds (2026-12-17's log).
+ */
+export const VIEW_EVERY_MS = 500;
+
 export class ChatScreen extends Observable {
     #store: Store;
     #shown: { acc: string; jid: string } | null = null;
@@ -59,6 +68,11 @@ export class ChatScreen extends Observable {
     #viewed = 0;
     /** The thread (or General) `#viewed` counts in, '' for the whole chat. */
     #viewedScope = '';
+    /** The view held back (`VIEW_EVERY_MS`), sent when its timer is up or the chat goes. */
+    #held: (() => void) | null = null;
+    #heldTimer: ReturnType<typeof setTimeout> | undefined;
+    /** When the last view went, 0 for none since the chat was shown. */
+    #viewSent = 0;
     #views = 0;
     #touched = false;
     #win: Window;
@@ -83,6 +97,11 @@ export class ChatScreen extends Observable {
             const s = this.#shown;
             if (s && s.acc === acc) {
                 this.#viewed = 0;
+                // libtacky dropped what it was told: the next view goes at once.
+                clearTimeout(this.#heldTimer);
+                this.#heldTimer = undefined;
+                this.#held = null;
+                this.#viewSent = 0;
                 this.#tell(() => store.api.chatShow(s.acc, s.jid));
                 this.changed();
             }
@@ -185,8 +204,26 @@ export class ChatScreen extends Observable {
         if (timestamp <= 0 || !this.showing(acc, jid) || timestamp <= this.#viewed) return;
         this.#viewed = timestamp;
         const k = keyOf(m);
-        if (scope) this.#tell(() => this.#store.api.threadMarkRead(acc, jid, k, scope));
-        else this.#tell(() => this.#store.api.chatView(acc, jid, k));
+        const send = scope ? () => this.#store.api.threadMarkRead(acc, jid, k, scope) : () => this.#store.api.chatView(acc, jid, k);
+        const now = Date.now();
+        if (!this.#heldTimer && now - this.#viewSent >= VIEW_EVERY_MS) {
+            this.#viewSent = now;
+            this.#tell(send);
+            return;
+        }
+        this.#held = send;
+        this.#heldTimer ??= setTimeout(() => this.#sendHeld(), Math.max(0, this.#viewSent + VIEW_EVERY_MS - now));
+    }
+
+    /** The held view, if any, now. */
+    #sendHeld(): void {
+        clearTimeout(this.#heldTimer);
+        this.#heldTimer = undefined;
+        const send = this.#held;
+        this.#held = null;
+        if (!send) return;
+        this.#viewSent = Date.now();
+        this.#tell(send);
     }
 
     /** The page is in front: visible, the window focused or pressed in, and not minimised or left as the shell says. */
@@ -203,6 +240,9 @@ export class ChatScreen extends Observable {
         const want = this.#views > 0 && !!acc && !!jid && !mediaOver(this.#store.ui) && this.inFront();
         const was = this.#shown;
         if (want ? was?.acc === acc && was.jid === jid : !was) return;
+        // Read as far as the reader got before the chat goes.
+        this.#sendHeld();
+        this.#viewSent = 0;
         if (was) this.#tell(() => this.#store.api.chatHide(was.acc, was.jid));
         this.#shown = want ? { acc, jid } : null;
         this.#viewed = 0;

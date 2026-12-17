@@ -12,6 +12,7 @@ import { matchesQuery } from './order.js';
 import { isNickCharsRefusal, nickCharsRefusal } from './nick-chars.js';
 import { voiceRequests } from './voice-requests.js';
 import { personNameOf } from './person-name.js';
+import { notePhase } from '../long-tasks.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
 export type OccupantGroup = 'moderator' | 'participant' | 'visitor' | 'other';
@@ -359,6 +360,13 @@ export function showsRealJids(info: unknown): boolean {
  */
 export const PEOPLE_READ_MS = 150;
 
+/**
+ * How long a presence waits for the next before the rows move: a join's
+ * burst (a big public room's hundreds, 2026-12-17's freeze on Android) is
+ * one sort and one redraw, not one per occupant.
+ */
+export const PRESENCE_BATCH_MS = 40;
+
 function isFlag(v: unknown): boolean {
     return v === true || v === 1 || v === '1';
 }
@@ -445,10 +453,19 @@ export class MucRoom extends Stateful<RoomState> {
         const mine = (args: Record<string, JsonValue>) =>
             String(args.acc ?? '') === this.#acc && String(args.jid ?? '') === this.room;
         const on = (name: string, fn: (args: Record<string, JsonValue>) => void) =>
-            this.#off.push(store.backend.on('muc', name, (args) => mine(args) && fn(args)));
+            this.#off.push(
+                store.backend.on('muc', name, (args) => {
+                    if (!mine(args)) return;
+                    // What came before this event lands before it does
+                    // (PeopleChanged, told after every presence, only asks
+                    // for a read later).
+                    if (name !== 'Presence' && name !== 'PeopleChanged') this.flushPresences();
+                    fn(args);
+                }),
+            );
         on('Presence', (a) => {
             const occ = (a.occupant ?? {}) as unknown as Occupant;
-            this.#upsert({ ...occ, nick: occ.nick || String(a.nick ?? '') });
+            this.#queuePresence({ ...occ, nick: occ.nick || String(a.nick ?? '') });
         });
         // A leave is libtacky's to time (a plain one waits out a flap): the
         // row goes with the next read, which PeopleChanged asks for.
@@ -502,6 +519,9 @@ export class MucRoom extends Stateful<RoomState> {
         this.#gen++;
         clearTimeout(this.#peopleTimer);
         this.#peopleTimer = undefined;
+        clearTimeout(this.#presenceTimer);
+        this.#presenceTimer = undefined;
+        this.#presences.clear();
     }
 
     /**
@@ -791,23 +811,60 @@ export class MucRoom extends Stateful<RoomState> {
      * show), keeping what `people` gave it (its key, other nicks); the read
      * that follows settles who is who.
      */
-    #upsert(o: Occupant): void {
+    /** Presences on their way to the rows (`PRESENCE_BATCH_MS`), by nick: the latest of each. */
+    #presences = new Map<string, Occupant>();
+    #presenceTimer: ReturnType<typeof setTimeout> | undefined;
+
+    #queuePresence(o: Occupant): void {
         if (!o.nick) return;
-        const had = this.state.occupants.find((x) => x.nick === o.nick || x.also?.includes(o.nick));
-        if (had && had.nick !== o.nick) return;
-        const rest = this.state.occupants.filter((x) => x.nick !== o.nick);
-        // A presence carries all the hats its occupant wears (none: no
-        // <hats/>), so one without takes them off (RV18 L6).
-        const row: Occupant = had ? { ...had, ...o, hats: o.hats ?? [], present: true } : { ...o, present: true };
-        // Back in: no longer among the absent.
-        const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+        this.#presences.delete(o.nick);
+        this.#presences.set(o.nick, o);
+        this.#presenceTimer ??= setTimeout(() => this.flushPresences(), PRESENCE_BATCH_MS);
+    }
+
+    /** The queued presences into the rows now: one sort, one patch, for the lot. */
+    flushPresences(): void {
+        clearTimeout(this.#presenceTimer);
+        this.#presenceTimer = undefined;
+        if (!this.#presences.size) return;
+        const batch = [...this.#presences.values()];
+        notePhase(`room presences ${batch.length}`);
+        this.#presences.clear();
+        const occupants = [...this.state.occupants];
+        // Each row by its nick and by the other nicks merged into it.
+        const at = new Map<string, number>();
+        const also = new Map<string, number>();
+        occupants.forEach((x, i) => {
+            at.set(x.nick, i);
+            for (const n of x.also ?? []) if (!also.has(n)) also.set(n, i);
+        });
+        const nicks = new Set<string>();
+        const reals = new Set<string>();
+        const ids = new Set<string>();
+        let moved = false;
+        for (const o of batch) {
+            const i = at.get(o.nick) ?? also.get(o.nick);
+            const had = i === undefined ? undefined : occupants[i];
+            if (had && had.nick !== o.nick) continue;
+            // A presence carries all the hats its occupant wears (none: no
+            // <hats/>), so one without takes them off (RV18 L6).
+            const row: Occupant = had ? { ...had, ...o, hats: o.hats ?? [], present: true } : { ...o, present: true };
+            if (i === undefined) {
+                at.set(o.nick, occupants.length);
+                occupants.push(row);
+            } else occupants[i] = row;
+            moved = true;
+            // Back in: no longer among the absent.
+            nicks.add(o.nick);
+            const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+            if (real) reals.add(real);
+            if (o.occupant_id) ids.add(o.occupant_id);
+        }
+        if (!moved) return;
         const absent = this.state.absent.filter(
-            (a) =>
-                !(a.nick && a.nick === o.nick) &&
-                !(real && (a.jid ?? '').toLowerCase() === real) &&
-                !(a.occupant_id && a.occupant_id === o.occupant_id),
+            (a) => !(a.nick && nicks.has(a.nick)) && !reals.has((a.jid ?? '').toLowerCase()) && !(a.occupant_id && ids.has(a.occupant_id)),
         );
-        this.patch({ occupants: [...rest, row].sort(compareOccupants), absent });
+        this.patch({ occupants: occupants.sort(compareOccupants), absent });
         this.#readPeopleSoon();
     }
 

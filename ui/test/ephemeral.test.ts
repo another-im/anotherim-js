@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
@@ -258,8 +258,15 @@ describe('a room\'s timer (the 2026-10-27 final audit, H2)', () => {
         transport.answer('muc', 'my_affiliation', 'member');
         await flush();
         expect(offered(s)).toBeUndefined();
-        // the room's presence says our role changed: asked again
-        transport.event('muc', 'PeopleChanged', { acc: ACC, jid: ROOM });
+        // the room's presence says our role changed: asked again, once for the burst
+        vi.useFakeTimers();
+        try {
+            for (let i = 0; i < 50; i++) transport.event('muc', 'PeopleChanged', { acc: ACC, jid: ROOM });
+            expect(transport.calls('muc', 'my_role')).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(300);
+        } finally {
+            vi.useRealTimers();
+        }
         expect(transport.calls('muc', 'my_role')).toHaveLength(2);
         transport.answer('muc', 'my_role', 'moderator');
         transport.answer('muc', 'my_affiliation', 'member');

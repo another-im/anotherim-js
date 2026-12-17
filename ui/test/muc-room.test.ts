@@ -5,6 +5,7 @@ import type { Occupant } from '../src/protocol/model.js';
 import {
     MucRoom,
     PEOPLE_READ_MS,
+    PRESENCE_BATCH_MS,
     canModerate,
     compareOccupants,
     groupOf,
@@ -122,7 +123,7 @@ describe('MucRoom', () => {
         expect(room.occupantJid('')).toBe('');
     });
 
-    it('follows presence at once, and leaves a departure to the next people read, once per burst', async () => {
+    it('follows presence once its burst is over (one sort, one patch), and leaves a departure to the next people read, once per burst', async () => {
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, ROOM);
         room.refresh();
@@ -135,6 +136,16 @@ describe('MucRoom', () => {
                 nick: 'reed',
                 occupant: occ('reed', { role: 'participant' }) as unknown as JsonValue,
             });
+            // Held for the rest of a burst (PRESENCE_BATCH_MS), then one patch.
+            let patches = 0;
+            const off = room.subscribe(() => patches++);
+            transport.event('muc', 'Presence', { acc: ACC, jid: ROOM, nick: 'zed', occupant: occ('zed', { role: 'visitor' }) as unknown as JsonValue });
+            expect(room.state.occupants.map((o) => o.nick)).not.toContain('zed');
+            await vi.advanceTimersByTimeAsync(PRESENCE_BATCH_MS);
+            expect(patches).toBe(1);
+            off();
+            transport.event('muc', 'Unavailable', { acc: ACC, jid: ROOM, nick: 'zed' });
+            transport.event('muc', 'NickChanged', { acc: ACC, jid: ROOM, oldNick: 'zed', newNick: 'zed2' });
             expect(room.state.occupants.map((o) => o.nick)).toEqual(['ann', 'alice', 'Bob', 'reed']);
             expect(room.state.occupants.find((o) => o.nick === 'reed')!.role).toBe('participant');
             // A leave is libtacky's to time (a flap is no change): the row stays.
@@ -174,6 +185,7 @@ describe('MucRoom', () => {
             nick: 'ilmar',
             occupant: occ('ilmar', { jid: 'ilmar@x/phone' }) as unknown as JsonValue,
         });
+        room.flushPresences();
         expect(room.state.absent.map((o) => o.nick)).toEqual(['oskar']);
         expect(room.state.occupants.map((o) => o.nick)).toContain('ilmar');
         room.dispose();
@@ -186,6 +198,7 @@ describe('MucRoom', () => {
         await answerReads(transport, true, [...PEOPLE.filter((o) => o.nick !== 'reed'), occ('reed', { hats: [{ uri: 'urn:h', title: 'Host' }] })]);
         expect(room.state.occupants.find((o) => o.nick === 'reed')!.hats).toHaveLength(1);
         transport.event('muc', 'Presence', { acc: ACC, jid: ROOM, nick: 'reed', occupant: occ('reed', { show: 'away' }) as unknown as JsonValue });
+        room.flushPresences();
         expect(room.state.occupants.find((o) => o.nick === 'reed')!.hats).toEqual([]);
         room.dispose();
     });

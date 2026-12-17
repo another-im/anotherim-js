@@ -58,6 +58,7 @@ import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
 import { rowIsMegolm } from '../protocol/megolm.js';
 import { signInProtocolError } from './sign-in-protocol.js';
+import { notePhase } from '../long-tasks.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -756,6 +757,7 @@ export class Store {
         // Rows still gathering (a catch-up's land every STEADY_MS) go in
         // first: the chat is opened on the list as it now is.
         this.#rowsIn.flush();
+        notePhase('open chat');
         jid = this.#chatSpelling(jid, acc);
         const on = acc || this.#accountOf(jid);
         const was = this.#state.activeAccount;
