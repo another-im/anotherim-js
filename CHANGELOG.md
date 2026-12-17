@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Threads: the sheet no longer flashes "Thread <id>" rows, and counts move during a burst.
+- A room's reactions and the call sheet's heading name people, not addresses, where a name is known.
+- A chat's padlock goes back if turning encryption on or off is refused.
 - Fixed, Linux: the "App…" and "Add from file…" pickers list .xdc
   files again, and every file picker has a "*" filter that shows all
   files (issue #244).
