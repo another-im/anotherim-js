@@ -475,8 +475,10 @@ class MainActivity : TauriActivity() {
    * streams copied into the cache off the UI thread straight away, while
    * the sender's read grant (FLAG_GRANT_READ_URI_PERMISSION, on the intent
    * or its ClipData) holds; then the page is told one waits, an earlier
-   * share it never took removed. Which chat it goes to is the page's
-   * (ui/src/state/share-in.ts), and nothing is sent without the user.
+   * share it never took removed. A chat picked in the direct-share row
+   * (EXTRA_SHORTCUT_ID, ChatShortcuts.sharedTo) is opened with the share
+   * in its composer, else the page asks which (ui/src/state/share-in.ts);
+   * nothing is sent without the user.
    */
   private fun receiveShare(intent: Intent) {
     val streams = ArrayList<String>()

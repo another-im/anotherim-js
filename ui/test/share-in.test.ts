@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
+import { blocking } from '../src/state/blocking.js';
 import { drafts } from '../src/state/drafts.js';
 import { heldOf } from '../src/state/held-file.js';
 import { installShareIn, parseShare, sharedFile, shareIn, shareTarget, shareText, type IncomingShare, type ShareShell } from '../src/state/share-in.js';
@@ -171,24 +172,61 @@ describe("a share sent to a chat's own target (the direct-share row, ChatShortcu
         expect(shareTarget({}, [pavel], ACC, [ACC])).toBeNull();
     });
 
-    it('brings the picker up with that chat chosen; Open chat opens it with the share in it, nothing sent', async () => {
+    it("opens that chat with the files in its tray and the words in its field, no picker, nothing sent (the owner's 2026-12-17)", async () => {
         const store = await aStore([ACC]);
         const send = vi.spyOn(store, 'send');
+        const sendFile = vi.spyOn(store, 'sendFile');
         const shell = fakeShell(null);
         installShareIn(store, shell);
         shell.offer(aShare({ acc: ACC, jid: PAVEL }));
-        // Any app can name a chat's shortcut: never straight into its composer (the native audit, B4-L2).
-        expect(sheets(store)).toEqual(['share-to']);
-        expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(0);
-        const { action } = await drawPicker(store);
-        expect(action().disabled).toBe(false);
-        expect(action().textContent!.trim()).toBe('Open chat');
-        action().click();
         await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2), WAIT);
+        expect(sheets(store)).toEqual([]);
         expect(store.state.openChat).toBe(PAVEL);
-        expect(drafts(store).get(ACC, PAVEL).text).toBe('The beach\nhttps://example.org/beach');
+        const d = drafts(store).get(ACC, PAVEL);
+        expect(d.tray.map((f) => f.name)).toEqual(['Фото пляжа 🌊.jpg', 'notes.txt']);
+        expect(d.text).toBe('The beach\nhttps://example.org/beach');
         expect(send).not.toHaveBeenCalled();
+        expect(sendFile).not.toHaveBeenCalled();
+        expect(shell.shareTaken).toHaveBeenCalledWith('s1');
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
         expect(shareIn(store)!.pending).toBeNull();
+    });
+
+    it('over Settings too: every sheet closes and the chat shows', async () => {
+        const store = await aStore([ACC]);
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        store.ui.open('preferences', { section: 'advanced' });
+        shell.offer(aShare({ acc: ACC, jid: PAVEL }));
+        await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2), WAIT);
+        expect(sheets(store)).toEqual([]);
+        expect(store.state.openChat).toBe(PAVEL);
+    });
+
+    it("goes on the shortcut's account, not the one showing", async () => {
+        const store = await aStore([ACC, BOB], false);
+        vi.mocked(store.api.chatList).mockImplementation(async (acc: string) => CHATS.map((c) => ({ ...c, acc })));
+        await store.begin();
+        expect(store.state.activeAccount).toBe(ACC);
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare({ acc: BOB, jid: PAVEL }));
+        await vi.waitFor(() => expect(drafts(store).get(BOB, PAVEL).tray).toHaveLength(2), WAIT);
+        expect(sheets(store)).toEqual([]);
+        expect(store.state.activeAccount).toBe(BOB);
+        expect(store.state.openChat).toBe(PAVEL);
+        expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(0);
+    });
+
+    it('asks with the picker when the chat is blocked', async () => {
+        const store = await aStore([ACC]);
+        vi.spyOn(blocking(store), 'isBlocked').mockImplementation((acc, jid) => acc === ACC && jid === PAVEL);
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare({ acc: ACC, jid: PAVEL }));
+        expect(sheets(store)).toEqual(['share-to']);
+        expect(store.ui.state.sheets[0]!.props).toEqual({ id: 's1' });
+        expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(0);
     });
 
     it('asks with the picker when the chat is no longer there', async () => {

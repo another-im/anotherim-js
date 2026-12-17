@@ -120,6 +120,30 @@ class ChatShortcutsTest {
     assertNull(ChatShortcuts.chatOf(app, "someone else's"))
   }
 
+  @Test fun aDirectShareKeepsTheShortcutsAccount() {
+    // The same contact on two accounts: the shortcut picked names its own account.
+    ChatShortcuts.publish(app, """[{"acc":"ann@x","jid":"bob@y","name":"Bob"},{"acc":"cid@z","jid":"bob@y","name":"Bob"}]""")
+    val viaCid = ChatShortcuts.idOf("cid@z\u001fbob@y")
+    // The extra as the system's share sheet puts it on the intent.
+    val intent = Intent(Intent.ACTION_SEND).putExtra("android.intent.extra.shortcut.ID", viaCid)
+    assertEquals("cid@z" to "bob@y", ChatShortcuts.sharedTo(app, intent))
+    assertEquals("ann@x" to "bob@y", ChatShortcuts.sharedTo(app, Intent(Intent.ACTION_SEND).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, ChatShortcuts.idOf("ann@x\u001fbob@y"))))
+    // And still from the id alone in a fresh process.
+    ChatShortcuts.forget()
+    assertEquals("cid@z" to "bob@y", ChatShortcuts.sharedTo(app, intent))
+  }
+
+  @Test fun aDirectSharesChatGoesToThePageWithTheShare() {
+    ChatShortcuts.publish(app, list("bob@x" to "Bob"))
+    val to = ChatShortcuts.sharedTo(app, Intent(Intent.ACTION_SEND).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, ChatShortcuts.idOf("ann@x\u001fbob@x")))!!
+    val share = ShareInbox.Share("s1", "hi", "", emptyList(), 0, to.first, to.second).toJson()
+    assertEquals("ann@x", share.getString("acc"))
+    assertEquals("bob@x", share.getString("jid"))
+    // None named: neither key, the page asks.
+    val none = ShareInbox.Share("s2", "hi", "", emptyList(), 0).toJson()
+    assertFalse(none.has("acc") || none.has("jid"))
+  }
+
   @Test fun aShareNamingAChatThatWasNeverPublishedGoesToThePicker() {
     // Any app can put an id on a share.
     ChatShortcuts.publish(app, list("bob@x" to "Bob"))
