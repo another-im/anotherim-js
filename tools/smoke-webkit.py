@@ -11040,9 +11040,9 @@ def stranger_name_screens(theme):
             "",
             f"anotherim.store.openChat('{LONG_JID}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ('the long address leads the header line, cut in the middle, the presence after it',
+            ('the long address leads the header line, its name part and its domain each cut, the presence after it',
              f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); return !!a && a.dataset.address === {LONG_JID!r} "
-             f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-tail').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
+             f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-domain').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
             # The address gives way first, before the presence.
             ('and the presence after it is drawn, a word at least, inside the line',
              f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
@@ -11056,6 +11056,28 @@ def stranger_name_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += stranger_name_screens('night') + stranger_name_screens('day')
+
+# A stranger's header at a phone's width (UI audit K54, #249): an address of
+# ordinary length keeps its name part readable; it was cut to "k…@another.im",
+# the domain whole and the name part gone. The domain gives way first, and
+# the presence after it is still drawn.
+def stranger_header_screens(theme):
+    return [(f'stranger name phone header {theme}', 360, 760, [
+        MEET_STRANGERS,
+        "",
+        "anotherim.store.openChat('kadri.kask@another.im')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "",
+        ("the header's address keeps its name part whole: kadri.kask, not k…",
+         f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); const h = a && a.querySelector('.addr-head'); "
+         "const d = a && a.querySelector('.addr-domain'); return !!h && !!d && a.dataset.address === 'kadri.kask@another.im' && h.textContent === 'kadri.kask' && h.scrollWidth <= h.clientWidth + 1 "
+         "&& d.textContent === '@another.im' && d.clientWidth > 0 && a.getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; })()"),
+        ('and the presence after it is drawn, a word at least, inside the line',
+         f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
+    ], '', None, theme)]
+
+
+SCREENS += stranger_header_screens('night') + stranger_header_screens('day')
 
 # Adding a stranger never copies their own name into the roster unasked
 # (state/contact-name.ts): Send contact request on
