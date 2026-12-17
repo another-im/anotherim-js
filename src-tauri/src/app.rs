@@ -679,22 +679,43 @@ pub(crate) fn own_file_chooser(window: &tauri::WebviewWindow) {
                     dialog.set_filename(file.as_str());
                 }
             }
-            // Kept until it answers (WebKitGTK holds a reference the same way).
+            // Kept until it answers (WebKitGTK holds a reference the same way),
+            // or until the page's webview goes first: then the dialog goes
+            // with it and the request is cancelled (RVJ-6), rather than both
+            // kept by their own reference cycle, unanswered.
             let held = Rc::new(RefCell::new(Some(dialog.clone())));
+            let on_gone = Rc::new(RefCell::new(None));
+            *on_gone.borrow_mut() = Some(view.connect_destroy({
+                let (held, request) = (held.clone(), request.clone());
+                move |_| {
+                    if let Some(d) = held.borrow_mut().take() {
+                        request.cancel();
+                        d.destroy();
+                    }
+                }
+            }));
             let request = request.clone();
+            let view = view.clone();
             dialog.connect_response(move |d, response| {
-                let files: Vec<String> = if response == gtk::ResponseType::Accept {
-                    d.filenames().iter().filter_map(|p| p.to_str().map(str::to_owned)).collect()
-                } else {
-                    Vec::new()
-                };
+                if held.borrow_mut().take().is_none() {
+                    return;
+                }
+                if let Some(id) = on_gone.borrow_mut().take() {
+                    view.disconnect(id);
+                }
+                let picked = if response == gtk::ResponseType::Accept { d.filenames() } else { Vec::new() };
+                // WebKitGTK takes UTF-8 paths alone: one that is not is left
+                // out, and said so (RVJ-5).
+                let files: Vec<String> = picked.iter().filter_map(|p| p.to_str().map(str::to_owned)).collect();
+                if files.len() < picked.len() {
+                    eprintln!("anotherim: {} picked file(s) left out: the path is not UTF-8", picked.len() - files.len());
+                }
                 if files.is_empty() {
                     request.cancel();
                 } else {
                     request.select_files(&files.iter().map(String::as_str).collect::<Vec<_>>());
                 }
                 d.destroy();
-                held.borrow_mut().take();
             });
             dialog.show();
             true
@@ -1794,7 +1815,8 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             let query = request.uri().query().map(str::to_owned);
             let origin = request.headers().get("Origin").and_then(|v| v.to_str().ok()).map(str::to_owned);
             let app = ctx.app_handle().clone();
-            std::thread::spawn(move || {
+            static POOL: std::sync::OnceLock<crate::video_frames::Pool> = std::sync::OnceLock::new();
+            POOL.get_or_init(|| crate::video_frames::Pool::new(crate::video_frames::REQUEST_THREADS)).run(move || {
                 static STREAMS: std::sync::OnceLock<crate::video_frames::Streams> = std::sync::OnceLock::new();
                 let streams = STREAMS.get_or_init(|| crate::video_frames::Streams::under(frame_dir(&app)));
                 let (status, body, seq) =

@@ -85,6 +85,17 @@ class AppHostsTest {
     assertEquals("bad instance", AppHosts.forget("x"))
   }
 
+  @Test fun theChromeHostServesNoPageIntoAFrame() {
+    for (page in listOf("apphost.html", "index.html", "xdc-frame.html", "web-frame.html", "x.htm")) {
+      assertTrue(AppHostActivity.chromeMayServe(page, true))
+      assertFalse(AppHostActivity.chromeMayServe(page, false))
+    }
+    assertTrue(AppHostActivity.chromeMayServe("assets/apphost-1.js", false))
+    assertTrue(AppHostActivity.chromeMayServe("assets/apphost-1.css", false))
+    assertTrue(AppHostActivity.chromeMayServe("icons/icon.svg", false))
+    assertTrue(AppHosts.XDC_CSP.contains("base-uri 'self'; form-action 'self';"))
+  }
+
   @Test fun theTopIsTheChromeAndTheFrameItsInstance() {
     val e = AppHosts.Entry("app-9", i1, "xdc", "t", "")
     assertTrue(AppHostActivity.mayLoad(e, Uri.parse("https://apphost.localhost/apphost.html?kind=xdc"), true))

@@ -85,9 +85,13 @@ const NEVER_OPENED: &[&str] = &[
     // Office with macros, and the old binary formats
     "doc", "dot", "docm", "dotm", "xls", "xlt", "xlsm", "xltm", "xlsb", "xlam", "xll", "ppt", "pot", "pptm", "potm",
     "ppsm", "ppam", "sldm", "xla", "xlw", "pps", "ppa", "iqy", "slk", "rtf", "xml", "one",
+    // Office's data queries and connections (they reach out), its legacy
+    // backups, wizards, add-ins and macro sheets, Publisher, and Windows'
+    // troubleshooting packages
+    "dqy", "oqy", "rqy", "odc", "wbk", "wiz", "wll", "pub", "xlm", "diagpkg",
     // macOS
     "app", "command", "tool", "pkg", "mpkg", "dmg", "terminal", "workflow", "action", "scpt", "scptd", "applescript",
-    "osax", "prefpane", "kext", "plugin", "webloc", "inetloc", "fileloc", "mobileconfig",
+    "osax", "prefpane", "kext", "plugin", "webloc", "inetloc", "fileloc", "mobileconfig", "sparseimage",
     // Linux and Unix
     "desktop", "sh", "bash", "zsh", "csh", "ksh", "fish", "run", "bin", "out", "elf", "so", "ko", "appimage", "deb",
     "rpm", "snap", "flatpak", "flatpakref", "flatpakrepo",
@@ -618,7 +622,10 @@ mod tests {
             "share.afploc", "share.ftploc", "share.smbloc", "page.webarchive",
             // Scripts of interpreters a user
             // may have installed, and provisioning packages.
-            "notes.tcl", "ui.TK", "x.lua", "macro.ahk", "x.au3", "setup.ppkg"] {
+            "notes.tcl", "ui.TK", "x.lua", "macro.ahk", "x.au3", "setup.ppkg",
+            // Office queries and connections, legacy Office files, Publisher,
+            // troubleshooting packages and sparse disk images.
+            "q.dqy", "q.oqy", "q.rqy", "c.odc", "backup.wbk", "w.wiz", "a.wll", "flyer.pub", "m.xlm", "t.diagpkg", "d.sparseimage"] {
             let file = dir.join(name);
             std::fs::write(&file, b"x").unwrap();
             let err = saved_file(file.to_str().unwrap(), &dir, &none()).unwrap_err();

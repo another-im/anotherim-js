@@ -111,7 +111,8 @@ const REDACTED: &[&str] = &[
     "key", "keys", "mainkey", "devicekey", "maindevicekey", "sharedkey", "recovery_key", "master_key", "passphrase", "password",
     "passwords", "old_password", "secret", "oauth_client_secret", "oauth_token", "oauth_refresh_token", "token", "pin", "code",
     "codes", "body", "reply_body", "text", "texts", "me_text", "plaintext", "caption", "subject", "xml", "xhtml", "html",
-    "last_message",
+    "last_message", "fast_token", "credential", "preauth", "creation_token", "value", "values", "query", "fulltext", "sdp",
+    "candidate", "payload", "document", "summary", "data", "smp_question", "question", "draft",
 ];
 
 /// `frame` as `ANOTHERIM_TRACE` writes it (B3-L1): the value of every
@@ -352,5 +353,26 @@ mod tests {
         assert_eq!(redacted(r#"{"body":"#), r#"{"body":"…""#);
         assert_eq!(redacted("{\"é"), "{\"é");
         assert_eq!(redacted("\"body\\"), "\"body\\");
+    }
+
+    #[test]
+    fn a_trace_shows_no_login_token_form_value_search_sdp_or_app_payload() {
+        let cases = [
+            r#"["account","set",{"acc":"a@b","fast_token":"FASTSECRET"}]"#,
+            r#"["calls","ice",{"servers":[{"urls":"turn:t","username":"u","credential":"TURNSECRET"}]}]"#,
+            r#"["account","register",{"server":"b","preauth":"PRESECRET","creation_token":"CREATESECRET"}]"#,
+            r#"["commands","submit",{"fields":[{"var":"password","value":"FORMSECRET"},{"var":"x","values":["MULTISECRET"]}]}]"#,
+            r#"["history","search",{"acc":"a@b","query":"SEARCHSECRET","fulltext":"FULLSECRET"}]"#,
+            r#"["calls","answer",{"sid":"s1","sdp":"v=0 SDPSECRET","candidate":"candidate:CANDSECRET"}]"#,
+            r#"["webxdc","update",{"payload":{"x":"APPSECRET"},"document":"DOCSECRET","summary":"SUMSECRET","data":"DATASECRET"}]"#,
+            r#"["otr","smp_start",{"question":"QSECRET","secret":"S"},{"smp_question":"QQSECRET"}]"#,
+            r#"["chats","draft",{"chat":"c@d","draft":"DRAFTSECRET"}]"#,
+        ];
+        for frame in cases {
+            let r = redacted(frame);
+            assert!(!r.contains("SECRET"), "{r}");
+        }
+        assert!(redacted(cases[0]).contains(r#""acc":"a@b""#));
+        assert!(redacted(cases[5]).contains(r#""sid":"s1""#));
     }
 }

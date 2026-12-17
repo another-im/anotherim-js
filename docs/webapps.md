@@ -61,8 +61,9 @@ The answer is kept in the page's localStorage (`anotherim.webappConsent`,
 The page's address carries the user's login for the bot's site (a bearer
 secret). It goes from libtacky's answer to the link's open (the shell's
 `apphost_open`, or the pane's relay page) and to the frame as its `src`,
-and nowhere else. It is never logged, never put in an error, a title or a
-store, and is dropped at close. `test/webapps.test.ts` checks the console.
+and nowhere else. It is never logged (the shells log a refused address,
+window or download by its scheme and host alone), never put in an error,
+a title or a store, and is dropped at close. `test/webapps.test.ts` checks the console.
 The desktop shell puts it in the chrome's own address (`&frame=`), which
 the frame cannot read (another origin, no referrer).
 

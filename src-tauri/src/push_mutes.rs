@@ -212,7 +212,10 @@ fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
     // Written beside and renamed over, so a push read never sees half a file.
     let tmp = path.with_extension("tsv.new");
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    // A leftover from a crash would keep its own mode through a truncating
+    // open, and the rename hand it on (config_file.rs does the same).
+    let _ = std::fs::remove_file(&tmp);
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
     f.write_all(bytes)?;
     drop(f);
     std::fs::rename(&tmp, path)
@@ -309,6 +312,24 @@ mod tests {
         let m = PushMutes::load(dir.join("push-mutes.tsv"));
         m.set("", vec![("x@y".to_owned(), Rule { until: String::new(), mentions: false, quiet: false })]).unwrap();
         assert!(!dir.join("push-mutes.tsv").exists(), "nothing written for no account");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_file_is_the_users_alone_even_over_a_leftover() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("anotherim-mutes-leftover-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("push-mutes.tsv");
+        let tmp = path.with_extension("tsv.new");
+        std::fs::write(&tmp, b"leftover").unwrap();
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let m = PushMutes::load(path.clone());
+        m.set("ann@x", vec![("x@y".to_owned(), Rule { until: String::new(), mentions: false, quiet: false })]).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(!tmp.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

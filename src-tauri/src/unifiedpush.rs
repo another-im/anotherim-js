@@ -71,7 +71,14 @@ impl UnifiedPush {
         // A profile's own under `--profile NAME`, a store's own when
         // directories are given by hand (profile.rs, `subdir`): its own token
         // and keys, never the default store's.
-        let path = crate::profile::subdir(&app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir())).join("unifiedpush.json");
+        // No config directory (no home): no push keys at all, rather than a
+        // file in the shared temporary directory another account could
+        // have left there (AUD-N3 N3-5).
+        let Ok(config) = app.path().app_config_dir() else {
+            let path = crate::config_file::session_dir().join("unifiedpush.json");
+            return Self { path, keys: Mutex::new(Keys::default()), broken: Some("no config directory".to_owned()) };
+        };
+        let path = crate::profile::subdir(&config).join("unifiedpush.json");
         let (keys, broken, new) = match load_keys(&path, |k| !k.p256_secret.is_empty()) {
             Ok(Some(keys)) => (keys, None, false),
             Ok(None) => (Keys::fresh(), None, true),
@@ -351,7 +358,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         Ok(k) => k.clone(),
         Err(_) => return,
     };
-    if token != keys.token {
+    if !crate::apphost_logic::same_secret(&keys.token, token) {
         return;
     }
     // A push start waits on (app.rs `linger`).
@@ -438,7 +445,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
 fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
     let up = app.state::<UnifiedPush>();
     let matched = up.with(|k| {
-        if k.token != token {
+        if !crate::apphost_logic::same_secret(&k.token, token) {
             return false;
         }
         k.endpoint = endpoint.to_owned();
@@ -457,7 +464,7 @@ fn on_unregistered(app: &AppHandle, token: &str) {
     // Another registration's word (a token not ours) changes nothing here and
     // tells the page nothing.
     let matched = up.with(|k| {
-        if k.token != token {
+        if !crate::apphost_logic::same_secret(&k.token, token) {
             return false;
         }
         k.endpoint.clear();

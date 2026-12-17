@@ -53,6 +53,8 @@ script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; \
 connect-src 'self' data: blob:; \
 img-src 'self' data: blob:; \
 media-src 'self' data: blob:; \
+base-uri 'self'; \
+form-action 'self'; \
 webrtc 'block'";
 
 /// The name of an instance's webview data directory at `generation`: the
@@ -205,6 +207,13 @@ pub fn same_token(a: &str, b: &str) -> bool {
         return false;
     }
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Whether `given` is the secret `kept`, compared as [`same_token`]; an
+/// empty secret is none, and matches nothing (the UnifiedPush connector's
+/// token, unifiedpush.rs).
+pub fn same_secret(kept: &str, given: &str) -> bool {
+    !kept.is_empty() && same_token(kept, given)
 }
 
 /// The chrome page's path with its query: `kind`, `label`, the frame's
@@ -657,6 +666,13 @@ impl Hosts {
         self.lock().windows.get(label).cloned()
     }
 
+    /// Whether page window `caller` may close app window `label`: the one
+    /// that opened it (as for send, focus and place); a label no window
+    /// holds any more is nobody's, and closing it is a no-op.
+    pub fn may_close(&self, label: &str, caller: &str) -> bool {
+        is_app_label(label) && self.lock().windows.get(label).is_none_or(|e| e.opener == caller)
+    }
+
     /// The window is gone: forgotten, and its instance's files dropped.
     pub fn remove(&self, label: &str) -> Option<Entry> {
         let mut st = self.lock();
@@ -788,6 +804,25 @@ mod tests {
         assert!(XDC_CSP.contains("connect-src 'self' data: blob:;"));
         assert!(XDC_CSP.ends_with("webrtc 'block'"));
         assert!(!XDC_CSP.contains("http"));
+        assert!(XDC_CSP.contains("base-uri 'self';") && XDC_CSP.contains("form-action 'self';"));
+    }
+
+    /// The policy Tauri serves every page of ours with (tauri.conf.json):
+    /// no page of ours may be framed (a web app's page framing our own,
+    /// AUD-N N-5; `frame-ancestors` counts only in a header, not in the
+    /// pages' meta), no `<base>`, no form posted elsewhere, no plugin. An
+    /// app window's chrome keeps all four through its narrowing.
+    #[test]
+    fn no_page_of_ours_can_be_framed() {
+        let conf = include_str!("../tauri.conf.json");
+        let key = "\"csp\": \"";
+        let start = conf.find(key).expect("tauri.conf.json has a csp") + key.len();
+        let base = &conf[start..start + conf[start..].find('"').unwrap()];
+        let chrome = chrome_csp(base, &frame_sources(Kind::Web, I1, false));
+        for d in ["frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'"] {
+            assert!(base.split(';').any(|x| x.trim() == d), "{base}");
+            assert!(chrome.split(';').any(|x| x.trim() == d), "{chrome}");
+        }
     }
 
     #[test]
@@ -925,6 +960,18 @@ mod tests {
         // Labels are never handed out twice.
         let Opened::New(c) = h.open(I1) else { panic!() };
         assert_eq!(c, "app-4", "app-3 went to the move");
+    }
+
+    #[test]
+    fn an_app_window_is_closed_by_its_opener_alone() {
+        let h = Hosts::new();
+        let Opened::New(a) = h.open(I1) else { panic!() };
+        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false });
+        assert!(h.may_close(&a, "main"));
+        assert!(!h.may_close(&a, "main-2"));
+        assert!(!h.may_close("main", "main"));
+        h.remove(&a);
+        assert!(h.may_close(&a, "main-2"), "a window that is gone is nobody's");
     }
 
     #[test]
@@ -1218,6 +1265,8 @@ mod tests {
         assert!(!same_token(I1, &I1[..31]));
         assert!(!same_token("", I1));
         assert!(same_token("", ""));
+        assert!(same_secret(I1, I1) && !same_secret(I1, I2) && !same_secret(I1, ""));
+        assert!(!same_secret("", ""), "an empty secret matches nothing");
         assert!(valid_token(I1) && !valid_token("") && !valid_token(&I1.to_uppercase()));
     }
 

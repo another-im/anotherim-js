@@ -4,8 +4,9 @@
   The hardened runtime's entitlements, needed once the app is signed for
   notarisation: without audio-input and camera a signed build is refused the
   devices even with the Info.plist usage strings in place. Not sandboxed:
-  libtacky keeps its store under ~/Library/Application Support/tacky, as the
-  Qt client does, and the two share it.
+  libtacky keeps its store under ~/Library/Application Support/libtacky/
+  another-im-js, this client's own (src/args.rs), no longer shared with the
+  Qt client.
 -->
 <plist version="1.0">
 <dict>

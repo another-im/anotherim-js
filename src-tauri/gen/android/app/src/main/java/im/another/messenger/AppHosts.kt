@@ -42,7 +42,7 @@ object AppHosts {
   /** The webxdc policy every file of an instance is served with (apphost_logic.rs XDC_CSP). */
   const val XDC_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; " +
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'self' data: blob:; img-src 'self' data: blob:; " +
-    "media-src 'self' data: blob:; webrtc 'block'"
+    "media-src 'self' data: blob:; base-uri 'self'; form-action 'self'; webrtc 'block'"
 
   class File(val mime: String, val bytes: ByteArray)
 

@@ -99,8 +99,11 @@ pub fn launcher(
 
 /// One argument of an `Exec=` line, quoted as the Desktop Entry spec wants
 /// when it holds a space or a reserved character (backslash, double quote,
-/// backtick and dollar escaped inside double quotes).
+/// backtick and dollar escaped inside double quotes), its `%` doubled.
 fn quote(arg: &str) -> String {
+    // A `%` starts a field code (`%f`, `%u`, ...) wherever it stands, quoted
+    // or not; a literal one is written `%%`.
+    let arg = &arg.replace('%', "%%");
     let reserved = |c: char| c.is_whitespace() || "\"'\\`$<>~|&;*?#()".contains(c);
     if !arg.chars().any(reserved) {
         return arg.to_owned();
@@ -174,7 +177,18 @@ pub fn program(text: &str) -> Option<String> {
             arg.extend(chars.take_while(|c| !c.is_whitespace()));
         }
     }
-    (!arg.is_empty()).then_some(arg)
+    // `%%` is a `%`; any other `%` a field code no program path has (an
+    // entry an older build wrote with a bare `%`, which starts nothing):
+    // read as naming no program, so a start writes it again.
+    let mut out = String::with_capacity(arg.len());
+    let mut chars = arg.chars();
+    while let Some(c) = chars.next() {
+        if c == '%' && chars.next() != Some('%') {
+            return None;
+        }
+        out.push(c);
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// The setting as the file says it.
@@ -340,10 +354,15 @@ mod tests {
     fn a_path_with_spaces_or_reserved_characters_is_quoted_and_reads_back() {
         let spaced = entry(Path::new("/home/ann/Apps/another im/anotherim.AppImage"), None);
         assert!(spaced.contains("\nExec=\"/home/ann/Apps/another im/anotherim.AppImage\" --background\n"), "{spaced}");
-        for p in ["/home/ann/Apps/another im/a.AppImage", "/opt/a$b/x", "/opt/q\"uote/x", "/opt/back\\slash/x", "/usr/bin/anotherim"] {
+        // A `%` is doubled, quoted or not: `%u` would be a field code.
+        let percent = entry(Path::new("/home/ann/100%/anotherim.AppImage"), None);
+        assert!(percent.contains("\nExec=/home/ann/100%%/anotherim.AppImage --background\n"), "{percent}");
+        for p in ["/home/ann/Apps/another im/a.AppImage", "/opt/a$b/x", "/opt/q\"uote/x", "/opt/back\\slash/x", "/usr/bin/anotherim", "/opt/100%/x", "/opt/a %u b/x", "/opt/%%/x"] {
             let text = entry(Path::new(p), Some("work"));
             assert_eq!(program(&text).as_deref(), Some(p), "{text}");
         }
+        // An entry written with a bare `%` starts nothing: stale, written again.
+        assert_eq!(program("Exec=/opt/100%/x --background"), None);
     }
 
     #[test]
