@@ -1123,6 +1123,11 @@ def history_sync_screens():
     return out
 
 
+# Waits out the moment a question that came by itself ignores its buttons
+# (modal-layer.ts GUARD_MS, 500 ms), from the first time it is asked.
+PAST_GUARD = ('a moment past the question\'s guard', "(() => { const t = window.__guardFrom ??= Date.now(); if (Date.now() - t < 650) return false; delete window.__guardFrom; return true; })()")
+
+
 def own_verify_screens():
     """
     The verification of the account's own devices (libtacky's verify, the
@@ -1203,15 +1208,19 @@ def own_verify_screens():
         out.append((f'own new device verify{kind}', w, 720, [
             "anotherim.backend.notify('mock', 'ownNewDevice', {})",
             ('the offer', f"{win}.querySelector('aim-sheet')?.dataset.state === 'offer'"),
+            PAST_GUARD,
             f"{win}.querySelector('button.verify').click()",
             ('the same window, now the emoji', emoji_in),
             ('still one dialog, still the account', f"{win}.querySelectorAll('aim-sheet').length === 1 && !{nd}.querySelector('aim-sheet') && {win}.querySelector('.account').textContent.trim() === 'Your other device on ann@another.im.'"),
             ('the whole JID, selectable, not cut', jid_whole),
         ]))
     # A contact's new device asked while the verify window is up, and the
-    # other way round (issue #241): the one drawn in front is the one that
-    # takes the pointer and the keys; a click where the other's buttons lie
-    # lands on the front one, never through it.
+    # other way round (issue #241): the question that came by itself waits
+    # under the one in front, inert; the one drawn in front takes the
+    # pointer and the keys, a click where the other's buttons lie lands on
+    # it, never through it. Closed (its ✕, or the back gesture on a phone),
+    # the other comes to the front, with the focus, its buttons deaf for
+    # a moment (modal-layer.ts GUARD_MS), then answering.
     contact_nd = ("anotherim.backend.notify('mock', 'emit', { module: 'omemo', name: 'NewDevice', args: { acc: 'ann@another.im', "
                   "jid: 'pavel@another.im', device: 4711, fingerprint: '05' + 'ab'.repeat(32), profiles: ['v2'], own: false } })")
 
@@ -1226,20 +1235,46 @@ def own_verify_screens():
                 f"const fb = {front}.querySelector('{front_btn}').getBoundingClientRect(), bb = {back}.querySelector('{back_btn}').getBoundingClientRect(); "
                 "const onBack = hit(bb.left + bb.width / 2, bb.top + bb.height / 2), onFront = hit(fb.left + fb.width / 2, fb.top + fb.height / 2); "
                 f"return over && !F.inert && inside(F, onBack) && !inside(B, onBack) && inside({front}.querySelector('{front_btn}'), onFront); }})()")
+
+    def alone_awake(host):
+        return (f"(() => {{ const S = {host}.querySelector('aim-sheet'); if (!S) return false; let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; "
+                "const inside = (root, n) => { for (; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) if (n === root) return true; return false; }; "
+                "for (let n = S; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) if (n.inert) return false; return inside(S, a); })()")
+
+    def close_front(front, phone):
+        return "window.__smokeBack = window.__anotherBack()" if phone else f"{front}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').click()"
+
     for kind, w in (('', 1100), (' phone', 380)):
+        phone = bool(kind)
         out.append((f'own new device then a contact\'s{kind}', w, 720, [
             "anotherim.backend.notify('mock', 'ownNewDevice', {})",
             ('the offer', f"{win}.querySelector('aim-sheet')?.dataset.state === 'offer'"),
             contact_nd,
-            ("Pavel's question came after it: drawn in front, the clicks its own, Verify your device under it",
-             front_takes(nd, win, 'button.trust', 'button.verify')),
+            ("Pavel's question drawn", f"!!{nd}.querySelector('aim-sheet button.trust')"),
+            ("Pavel's question came by itself: it waits under Verify your device, which keeps the clicks",
+             front_takes(win, nd, 'button.verify', 'button.trust')),
+            close_front(win, phone),
+            ('Verify your device put away; the question in front, awake, with the focus', f"!{win}.querySelector('aim-sheet') && " + alone_awake(nd)),
+            f"{nd}.querySelector('button.trust').click()",
+            PAST_GUARD,
+            ('the click that came at once trusted nothing: still asked', f"{nd}.querySelector('aim-sheet')?.getAttribute('heading')?.startsWith('New device for')"),
+            f"{nd}.querySelector('button.trust').click()",
+            ('a moment later Trust answers it', f"!{nd}.querySelector('aim-sheet')"),
         ]))
         out.append((f'a contact\'s new device then own{kind}', w, 720, [
             contact_nd,
             ("Pavel's question", f"!!{nd}.querySelector('aim-sheet button.trust')"),
             "anotherim.backend.notify('mock', 'ownNewDevice', {})",
-            ('Verify your device came after it: drawn in front, the clicks its own, the question under it',
-             front_takes(win, nd, 'button.verify', 'button.trust')),
+            ('Verify your device drawn', f"{win}.querySelector('aim-sheet')?.dataset.state === 'offer'"),
+            ('Verify your device came by itself: it waits under the question, which keeps the clicks',
+             front_takes(nd, win, 'button.trust', 'button.verify')),
+            close_front(nd, phone),
+            ('the question put away; Verify your device in front, awake, with the focus', f"!{nd}.querySelector('aim-sheet') && " + alone_awake(win)),
+            f"{win}.querySelector('button.verify').click()",
+            PAST_GUARD,
+            ('the click that came at once did nothing: still the offer', f"{win}.querySelector('aim-sheet')?.dataset.state === 'offer'"),
+            f"{win}.querySelector('button.verify').click()",
+            ('a moment later Verify goes on, to the emoji', emoji_in),
         ]))
     # The notice after a link verified our phone: the Qt device left out,
     # with Verify alone (no Trust).
