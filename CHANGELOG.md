@@ -8,6 +8,7 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: a MUX space's panel closes when its account is removed.
 - Fixed: a call in a MUX room no longer shows two call bars once the
   room's own window is put in front with its space panel open; the
   panel gives way to the window.

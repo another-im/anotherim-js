@@ -164,6 +164,9 @@ export class Mux extends Observable {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
+            // Its room's page goes with it (RVK-4): no channels, a "+" asking a missing account.
+            const p = this.page;
+            if (p && normJid(p.acc) === normJid(acc)) this.openPage('', null);
             if (dropAccount(acc, this.#accounts, this.#ruleJoined)) this.changed();
         });
         dropOldFolds();
