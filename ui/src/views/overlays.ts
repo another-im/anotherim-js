@@ -816,6 +816,13 @@ export class AimOverlays extends LitElement {
                 /* A line break in the text is kept: the shield's tap names its device on a second line. */
                 white-space: pre-line;
             }
+
+            /* A phone: clear of the bottom bar (composer, selection bar, call controls), not over its labels. */
+            @media (max-width: 720px) {
+                .toast {
+                    bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
+                }
+            }
         `,
     ];
 

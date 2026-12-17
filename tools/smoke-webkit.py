@@ -5618,6 +5618,29 @@ SCREENS = [
         ('the bar is 5px above and below its 40px strip', f"(() => {{ const c = {CHAT}.querySelector('aim-composer'); const cs = getComputedStyle(c); return cs.paddingTop === '5px' && cs.paddingBottom === '5px' && c.shadowRoot.querySelector('textarea').getBoundingClientRect().height === 40; }})()"),
         ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
+    # An empty feed's "No messages here yet." in the middle of the feed, clear
+    # of the cards over its top (issue #248 K130/K149), desk and phone.
+    *[(f'empty feed pill{ph}', width, height, [
+        "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('nobody@example.org')",
+        "void 0",
+        "anotherim.store.api.omemoSetEnabled('ann@another.im', 'nobody@example.org', false)",
+        "",
+        ('the feed says No messages here yet.', f"{CHAT}.querySelector('.scroll .blank p')?.textContent.trim() === 'No messages here yet.'"),
+        ('the pill sits in the middle of the feed, not at its top', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(), s = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return Math.abs((p.top + p.bottom) / 2 - (s.top + s.bottom) / 2) < 12; }})()"),
+        ('no card over it', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(); return [...{CHAT}.querySelectorAll('.feed > .plain-card .bar')].concat([...{CHAT}.querySelectorAll('aim-key-review-bar')].map((r) => r.shadowRoot?.querySelector('.bar')).filter(Boolean)).every((c) => {{ const b = c.getBoundingClientRect(); return b.bottom <= p.top || b.top >= p.bottom; }}); }})()"),
+        ('nothing scrolls in the empty feed', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight <= s.clientHeight; }})()"),
+    ]) for width, height, ph in ((1100, 720, ''), (380, 760, ' phone'))],
+    # A toast on a phone stands clear of the composer's bar, which it hid
+    # (issue #248 K4/K197); on a desk it stays 24px over the window's foot.
+    *[(f'toast clear of the bar{ph}', width, height, [
+        "anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        "anotherim.store.ui.toast('Copied', 60000)",
+        "",
+        ('the toast is up', f"{OVERLAYS}.querySelector('.toast')?.textContent.trim() === 'Copied'"),
+        *([('the toast is over the composer, not on it', f"{OVERLAYS}.querySelector('.toast').getBoundingClientRect().bottom <= {CHAT}.querySelector('aim-composer').getBoundingClientRect().top")]
+          if ph else [('the toast is 24px over the foot of the window', f"Math.abs(innerHeight - {OVERLAYS}.querySelector('.toast').getBoundingClientRect().bottom - 24) < 1")]),
+    ]) for width, height, ph in ((1100, 720, ''), (380, 760, ' phone'))],
     # "not end-to-end encrypted" as a card over the feed in the keys-to-review
     # card's style, closed for the chat on this device.
     ('not encrypted card up', 1100, 720, [

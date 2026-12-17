@@ -1432,6 +1432,13 @@ export class AimChatView extends LitElement {
                 z-index: var(--z-sheet);
             }
 
+            /* An empty feed's rows: the feed's height, so its pill is in the middle (not under the cards over the top). */
+            .rows:has(> .blank) {
+                display: flex;
+                flex-direction: column;
+                min-height: 100%;
+            }
+
             .blank {
                 display: grid;
                 place-items: center;
