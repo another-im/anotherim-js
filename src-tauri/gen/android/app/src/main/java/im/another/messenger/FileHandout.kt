@@ -95,6 +95,39 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     return id
   }
 
+  /**
+   * The day's log file (`anotherim-YYYY-MM-DD.log`, ui/src/state/log-days.ts)
+   * as a hand-out of `name`, whole: what libtacky moved aside past its size
+   * (`<file>.1`) first, then the file, copied (the backend goes on writing
+   * it) into staging; its id. The log's Open and Send in Settings sent the
+   * page's `log read`, the last 2 MiB, which at the Debug level is two
+   * minutes: the lines of a process that froze and was swiped away were
+   * gone from the log the owner sent (2026-12-17). Only a file of that name
+   * under [root] (the app's own data), no link.
+   */
+  @Synchronized
+  fun adoptLog(path: String, name: String, root: File): String {
+    val given = File(path)
+    val src = given.canonicalFile
+    val under = root.canonicalFile
+    if (!DAY_LOG.matches(src.name) || java.nio.file.Files.isSymbolicLink(given.toPath()) || !src.isFile ||
+      !src.path.startsWith(under.path + File.separator)
+    ) {
+      throw IOException("not a log file")
+    }
+    val dir = staging
+    if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
+    val id = UUID.randomUUID().toString()
+    val file = File(dir, "$id.part")
+    FileOutputStream(file).use { out ->
+      val aside = File(src.path + ".1")
+      if (aside.isFile && !java.nio.file.Files.isSymbolicLink(aside.toPath())) aside.inputStream().use { it.copyTo(out) }
+      src.inputStream().use { it.copyTo(out) }
+    }
+    open[id] = Staged(file, cleanName(name), "text/plain").also { it.size = file.length() }
+    return id
+  }
+
   /** The finished file, no longer tracked here: the caller moves or removes it. */
   @Synchronized
   fun take(id: String): Staged = open.remove(id) ?: throw IOException("no such file")
@@ -128,6 +161,9 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     const val STAGING_DIR = "staging"
     /** The shell's transfer folder under the same cache (files.rs XFER). */
     const val XFER_DIR = "xfer"
+
+    /** A day's log file's name (log-days.ts `dailyLogName`). */
+    val DAY_LOG = Regex("^anotherim-\\d{4}-\\d{2}-\\d{2}\\.log$")
 
     /**
      * The most one hand-out carries. The page holds the whole file in

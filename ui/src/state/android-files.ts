@@ -30,6 +30,12 @@ export interface AndroidFileShell {
      * or `error:…`. Absent in an older shell.
      */
     fileAdopt?(path: string, name: string, mime: string): string;
+    /**
+     * The day's log file whole (`anotherim-YYYY-MM-DD.log`, with what
+     * libtacky moved aside from it), staged by its path: its id, or
+     * `error:…`. Absent before 0.10.1.
+     */
+    fileFromLog?(path: string, name: string): string;
     /** Into Downloads, a notice titled `notice` opening it: `saved:<name it got>` or `error:…`. */
     saveFile(id: string, notice: string): string;
     /** The share sheet titled `title`: `share` or `error:…`. */
@@ -144,4 +150,19 @@ export function byPath(shell: AndroidFileShell): {
         share: (path, name, mime, title) => void over(path, name, mime, (id) => shell.shareFile(id, title), (a) => a === 'share'),
         open: (path, name, mime, title) => void over(path, name, mime, (id) => shell.openFile(id, title), (a) => a === 'view' || a === 'share'),
     };
+}
+
+/**
+ * The day's log file whole, out by Send (`share`) or Open (`open`), where
+ * the shell can take it by its path (`fileFromLog`): false where it cannot,
+ * and the caller hands over what `log read` gives instead. A shell's refusal
+ * is thrown.
+ */
+export function logByPath(shell: AndroidFileShell, path: string, name: string, how: 'share' | 'open', title: string): boolean {
+    if (!shell.fileFromLog) return false;
+    const id = shell.fileFromLog(path, name);
+    if (id.startsWith('error:')) throw failed(id);
+    const answer = how === 'share' ? shell.shareFile(id, title) : shell.openFile(id, title);
+    if (answer.startsWith('error:')) throw failed(answer);
+    return true;
 }

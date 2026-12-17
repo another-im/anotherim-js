@@ -225,6 +225,9 @@ class ShareInbox(
     const val ACTION_SEND = "android.intent.action.SEND"
     const val ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
 
+    /** The URIs this process handed out last (Share, the log's Send), which a share back into it may name. */
+    val handedOut = HandedOut()
+
     /** Under the cache dir; no provider serves it. */
     const val INCOMING_DIR = "incoming"
 
@@ -251,12 +254,15 @@ class ShareInbox(
       packageName: String,
       maxFiles: Int = MAX_FILES,
       ownProvider: ((String) -> Boolean)? = null,
+      handedOut: HandedOut? = null,
     ): Request? {
       if (action != ACTION_SEND && action != ACTION_SEND_MULTIPLE) return null
       val words = cap(text)
       val about = cap(subject)
       val unique = streams.distinct()
-      val ok = unique.filter { accepts(it, packageName, ownProvider) }
+      // One of ours only as the very URI this app just handed out (HandedOut):
+      // the log's Send, with this app picked in the share sheet to send it on.
+      val ok = unique.filter { accepts(it, packageName, ownProvider) || handedOut?.take(it) == true }
       val uris = ok.take(maxFiles)
       val refused = unique.size - uris.size
       if (words.isEmpty() && about.isEmpty() && uris.isEmpty()) return null
@@ -314,5 +320,50 @@ class ShareInbox(
       if (t[cut - 1].isHighSurrogate()) cut--
       return t.substring(0, cut)
     }
+  }
+}
+
+/**
+ * The content:// URIs of our own providers this app has just handed to the
+ * share sheet (FileHandout's Share, the log's Send), each taken back once
+ * within [keepMs]. ShareInbox refuses every URI of ours -- no app may have
+ * us copy our own private files into a chat -- and so refused the log the
+ * owner sent from Settings to this very app, to send it on to a chat
+ * (2026-12-17: four times, nothing happened). A URI the user handed out a
+ * moment ago is no secret of ours: it is let back in, that one, once.
+ *
+ * Plain JVM, so src/test runs it.
+ */
+class HandedOut(
+  private val keepMs: Long = KEEP_MS,
+  private val max: Int = MAX,
+  private val now: () -> Long = System::currentTimeMillis,
+) {
+  private val given = LinkedHashMap<String, Long>()
+
+  /** `uri` handed out now. */
+  @Synchronized
+  fun add(uri: String) {
+    prune()
+    given.remove(uri)
+    given[uri] = now()
+    while (given.size > max) given.remove(given.keys.first())
+  }
+
+  /** Whether `uri` was handed out within [keepMs]; forgotten once asked. */
+  @Synchronized
+  fun take(uri: String): Boolean {
+    prune()
+    return given.remove(uri) != null
+  }
+
+  private fun prune() {
+    val cut = now() - keepMs
+    given.entries.removeAll { it.value < cut }
+  }
+
+  companion object {
+    const val KEEP_MS = 10 * 60 * 1000L
+    const val MAX = 8
   }
 }

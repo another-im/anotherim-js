@@ -57,6 +57,34 @@ class ShareInboxTest {
     assertFalse(ShareInbox.accepts("content:///x", pkg))
   }
 
+  // The log's Send with this app picked in the share sheet (2026-12-17: nothing happened, four times).
+  @Test fun theUriWeJustHandedOutComesBackInOnceAndNoOther() {
+    var t = 1_000L
+    val out = HandedOut(keepMs = 60_000, now = { t })
+    val log = "content://im.another.messenger.shared/shared/1797489911-anotherim-2026-12-17.log.txt"
+    out.add(log)
+    // Another of ours, never handed out: refused as ever.
+    assertNull(ShareInbox.request(ShareInbox.ACTION_SEND, null, null, listOf("content://im.another.messenger.shared/shared/other.txt"), pkg, handedOut = out))
+    val r = ShareInbox.request(ShareInbox.ACTION_SEND, null, null, listOf(log), pkg, handedOut = out)!!
+    assertEquals(listOf(log), r.uris)
+    // Once: the same URI again is ours to refuse.
+    assertNull(ShareInbox.request(ShareInbox.ACTION_SEND, null, null, listOf(log), pkg, handedOut = out))
+    // Not past its time either.
+    out.add(log)
+    t += 60_001
+    assertNull(ShareInbox.request(ShareInbox.ACTION_SEND, null, null, listOf(log), pkg, handedOut = out))
+  }
+
+  @Test fun handedOutKeepsTheLastFew() {
+    val out = HandedOut(max = 2)
+    out.add("content://a/1")
+    out.add("content://a/2")
+    out.add("content://a/3")
+    assertFalse(out.take("content://a/1"))
+    assertTrue(out.take("content://a/2"))
+    assertTrue(out.take("content://a/3"))
+  }
+
   @Test fun ourOwnProvidersAreRefusedHoweverTheAuthorityIsWritten() {
     // The resolver decodes the authority.
     assertFalse(ShareInbox.accepts("content://im%2Eanother%2Emessenger.shared/shared/x", pkg))

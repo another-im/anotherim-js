@@ -33,6 +33,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import org.json.JSONObject
+import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -479,6 +480,7 @@ class MainActivity : TauriActivity() {
       streams,
       packageName,
       ownProvider = { authority -> ownsProvider(authority) },
+      handedOut = ShareInbox.handedOut,
     ) ?: return
     // The intent's own type stands in for a stream's only when it names one type.
     val given = intent.type?.takeIf { !it.contains('*') } ?: ""
@@ -1425,6 +1427,20 @@ class MainActivity : TauriActivity() {
       }
 
     /**
+     * The day's log file whole, with what was moved aside from it, as a
+     * hand-out (FileHandout.adoptLog), for the log's Open and Send in
+     * Settings: its id, or `error:<why>`. Only a day's log in the app's own
+     * data. Absent before 0.10.1: the page sends the last 2 MiB instead.
+     */
+    @JavascriptInterface
+    fun fileFromLog(path: String, name: String): String =
+      try {
+        handout.adoptLog(path, name, File(applicationInfo.dataDir))
+      } catch (e: Exception) {
+        "error:" + (e.message ?: e.javaClass.simpleName)
+      }
+
+    /**
      * Into the public Downloads folder (SavedFiles), announced by a notice
      * titled `notice` that opens it: `saved:<the name Downloads gave it>`.
      */
@@ -1578,6 +1594,8 @@ class MainActivity : TauriActivity() {
       .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The chooser passes the grant on only for a URI in the clip.
     send.clipData = ClipData.newRawUri(s.name, uri)
+    // This app among the targets (the log sent on to a chat): let back in once.
+    ShareInbox.handedOut.add(uri.toString())
     startActivity(Intent.createChooser(send, title))
     return "share"
   }
@@ -1602,6 +1620,7 @@ class MainActivity : TauriActivity() {
       .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The chooser passes the grant on only for a URI in the clip.
     send.clipData = ClipData.newRawUri(name, uri)
+    ShareInbox.handedOut.add(uri.toString())
     startActivity(Intent.createChooser(send, shareTitle))
     return "share"
   }

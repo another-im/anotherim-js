@@ -65,8 +65,8 @@ import { TABS, workspaces } from '../state/workspaces.js';
 import { tags } from '../state/tags.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import { CUSTOM_CSS_MAX, customCss, customCssEnabled, customCssRemoved, customCssSafeMode, onCustomCss, setCustomCss, setCustomCssEnabled } from '../state/custom-css.js';
-import { dailyLogName, openLog } from '../state/log-days.js';
-import { androidFiles, openBytes, shareBytes } from '../state/android-files.js';
+import { dailyLogName, isDailyLog, openLog } from '../state/log-days.js';
+import { androidFiles, logByPath, openBytes, shareBytes } from '../state/android-files.js';
 import { DEFAULT_THEME, readTheme, themeFile, themeFileName } from '../state/custom-theme.js';
 import {
     WallpaperError,
@@ -3501,6 +3501,8 @@ export class AimPreferences extends LitElement {
         try {
             const shell = androidFiles();
             if (shell) {
+                // The whole day's file where the shell takes it by its path; the last 2 MiB otherwise.
+                if (isDailyLog(path) && logByPath(shell, path, path.split(/[\\/]/).pop()!, 'open', t('Log file'))) return;
                 const { name, bytes } = await this.#logBytes(path);
                 await openBytes(shell, name, 'text/plain', bytes, t('Log file'));
             } else await openLog(path);
@@ -3512,8 +3514,10 @@ export class AimPreferences extends LitElement {
     /** Send: Android's share sheet; elsewhere a chat picked, the log in its composer's tray, nothing sent yet. */
     async #sendLog(path: string) {
         try {
-            const { name, bytes } = await this.#logBytes(path);
             const shell = androidFiles();
+            // The whole day's file (the lines of a process that froze among them), not the last 2 MiB `log read` gives.
+            if (shell && isDailyLog(path) && logByPath(shell, path, path.split(/[\\/]/).pop()!, 'share', t('Send'))) return;
+            const { name, bytes } = await this.#logBytes(path);
             if (shell) {
                 await shareBytes(shell, name, 'text/plain', bytes, t('Send'));
                 return;
