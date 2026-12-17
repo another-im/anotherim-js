@@ -24,6 +24,7 @@ import { addressStyles, strangerGlyph } from './address-tag.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { callGateway, networkName } from '../state/network-badge.js';
 import type { CallWindowMode } from '../state/call-window.js';
+import { onSecond, tickNow } from '../state/second-tick.js';
 
 /**
  * The call itself: one screen in the sheet frame every dialog has
@@ -951,7 +952,7 @@ export class AimCallView extends LitElement {
     @query('canvas.blur') private blurCanvas?: HTMLCanvasElement;
 
     #unsubscribe: Array<() => void> = [];
-    #timer: ReturnType<typeof setInterval> | undefined;
+    #timer: (() => void) | undefined;
     #statsTimer: ReturnType<typeof setInterval> | undefined;
     #idleTimer: ReturnType<typeof setTimeout> | undefined;
     #blurTimer: ReturnType<typeof setInterval> | undefined;
@@ -991,7 +992,8 @@ export class AimCallView extends LitElement {
         // The names a browser gives its devices arrive with the first grant,
         // which is usually the call this view was opened on.
         void d.refresh();
-        this.#timer = setInterval(() => this.tick++, 1000);
+        // The calls' one clock (state/second-tick.ts): this window and the dock's strip say the same time.
+        this.#timer = onSecond(() => this.tick++);
         this.#statsTimer = setInterval(() => void this.#pollStats(), AimCallView.STATS_MS);
         this.addEventListener('pointermove', this.#poke);
         this.addEventListener('pointerdown', this.#poke);
@@ -1002,7 +1004,8 @@ export class AimCallView extends LitElement {
         super.disconnectedCallback();
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
-        clearInterval(this.#timer);
+        this.#timer?.();
+        this.#timer = undefined;
         clearInterval(this.#statsTimer);
         clearTimeout(this.#idleTimer);
         this.#idleTimer = undefined;
@@ -1355,7 +1358,7 @@ export class AimCallView extends LitElement {
     /** The state, or once connected the clock and the bars. */
     #status(c: Call) {
         // Reconnecting keeps the clock: the veil over the stage says why it is still.
-        const elapsed = callElapsed(c);
+        const elapsed = callElapsed(c, tickNow());
         if (elapsed !== null) {
             const bars = qualityBars(this.stats);
             const word = bars === 3 ? t('good') : bars === 2 ? t('fair') : t('poor');
@@ -1370,7 +1373,7 @@ export class AimCallView extends LitElement {
             return html`<span class="status" role="status">${t('Call ended · {time}', { time: duration(c.endedAt - c.startedAt) })}</span>`;
         }
         if (c.state === 'failed') return html`<span class="status status--failed" role="status">${t('Call failed')}</span>`;
-        return html`<span class="status" role="status">${callWindowStatus(c)}</span>`;
+        return html`<span class="status" role="status">${callWindowStatus(c, tickNow())}</span>`;
     }
 
     /** The call's security code, libtacky's eight emoji or the older seven (`<Security>`) or a gateway's (Telegram's four), which a tap explains. */

@@ -584,6 +584,8 @@ describe('the strip', () => {
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
         await w.settle();
         w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        // The window gone before the call connects: the calls' one tick starts with the strip's clock (state/second-tick.ts).
+        await w.settle();
         w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
         await w.settle();
         const strip = w.strip('s')!;

@@ -16,6 +16,7 @@ import { mayModerate, openVoiceMenu } from './mux-voice.js';
 import { mux } from '../state/mux.js';
 import { placeOf } from '../state/voice-place.js';
 import './call-tile.js';
+import { onSecond, tickNow } from '../state/second-tick.js';
 
 /**
  * A group call we are in: XEP-0272 Muji and MatrixRTC alike (design 1.3
@@ -230,7 +231,7 @@ export class AimGroupCallView extends LitElement {
     @query('.area') private area?: HTMLElement;
 
     #unsubscribe: Array<() => void> = [];
-    #timer: ReturnType<typeof setInterval> | undefined;
+    #timer: (() => void) | undefined;
     #resize: ResizeObserver | null = null;
     #seen = false;
 
@@ -251,14 +252,16 @@ export class AimGroupCallView extends LitElement {
             // A voice channel's #info (its camera, screen and chat buttons) as it comes.
             muxVoice(this.store).subscribe(() => this.requestUpdate()),
         ];
-        this.#timer = setInterval(() => this.tick++, 1000);
+        // The calls' one clock (state/second-tick.ts): the grid and its bar say the same time.
+        this.#timer = onSecond(() => this.tick++);
     }
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
-        clearInterval(this.#timer);
+        this.#timer?.();
+        this.#timer = undefined;
         this.#resize?.disconnect();
         this.#resize = null;
     }
@@ -377,7 +380,7 @@ export class AimGroupCallView extends LitElement {
 
     #status(c: GridCall): string {
         void this.tick;
-        const ms = gridCallElapsed(c);
+        const ms = gridCallElapsed(c, tickNow());
         return ms === null ? t('Connecting…') : duration(ms);
     }
 

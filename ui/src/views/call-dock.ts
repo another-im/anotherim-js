@@ -19,6 +19,7 @@ import { minimizedGridCalls } from '../state/ongoing-calls.js';
 import { placeOf } from '../state/voice-place.js';
 import './avatar.js';
 import './group-call-bar.js';
+import { onSecond, tickNow } from '../state/second-tick.js';
 
 /**
  * The top of the window, where a call lives when its sheet is put aside:
@@ -88,7 +89,7 @@ export class AimCallDock extends LitElement {
 
     #unsubscribe: Array<() => void> = [];
     #devices: ReturnType<typeof callDevices> | null = null;
-    #clock: ReturnType<typeof setInterval> | undefined;
+    #clock: (() => void) | undefined;
     #dismiss = new Map<string, ReturnType<typeof setTimeout>>();
     /** The calls whose sheet this dock has opened, so each is opened once. */
     #opened = new Set<string>();
@@ -115,7 +116,7 @@ export class AimCallDock extends LitElement {
         super.disconnectedCallback();
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
-        clearInterval(this.#clock);
+        this.#clock?.();
         this.#clock = undefined;
         for (const timer of this.#dismiss.values()) clearTimeout(timer);
         this.#dismiss.clear();
@@ -164,9 +165,10 @@ export class AimCallDock extends LitElement {
         if (this.#devices) applyPlayback(this.#devices.playback());
         // The clock, only while a call is connected and only one of it.
         const ticking = Object.values(s.calls).some((c) => c.state === 'active');
-        if (ticking && this.#clock === undefined) this.#clock = setInterval(() => this.tick++, 1000);
+        // The calls' one clock (state/second-tick.ts): the strip and the call window say the same time.
+        if (ticking && this.#clock === undefined) this.#clock = onSecond(() => this.tick++);
         if (!ticking && this.#clock !== undefined) {
-            clearInterval(this.#clock);
+            this.#clock();
             this.#clock = undefined;
         }
     }
@@ -200,7 +202,7 @@ export class AimCallDock extends LitElement {
         // The contact's name, as the chat list has it; the address's local part without one.
         const name = this.snapshot.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || shortJid(c.peer);
         const word = stripStatus(c);
-        const elapsed = callElapsed(c);
+        const elapsed = callElapsed(c, tickNow());
         // In a window of its own on the desktop, the strip is the way back
         // to it: "Return to call", which brings the window up (out of the
         // floating tile too).

@@ -9,6 +9,7 @@ import { sharedStyles } from './shared-styles.js';
 import { callStripStyles } from './call-strip-styles.js';
 import { icon, type IconName } from './icon.js';
 import './avatar.js';
+import { onSecond, tickNow } from '../state/second-tick.js';
 
 /**
  * A group call we are in whose grid is put aside, so it stays in sight:
@@ -40,21 +41,22 @@ export class AimGroupCallBar extends LitElement {
     @state() private tick = 0;
 
     #unsubscribe: Array<() => void> = [];
-    #clock: ReturnType<typeof setInterval> | undefined;
+    #clock: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         const grid = groupCallGrid(this.store);
         this.call = grid.call(this.key);
         this.#unsubscribe = [grid.subscribe(() => (this.call = grid.call(this.key))), this.store.subscribe(() => this.requestUpdate())];
-        this.#clock = setInterval(() => this.tick++, 1000);
+        // The calls' one clock (state/second-tick.ts): the grid and this bar say the same time.
+        this.#clock = onSecond(() => this.tick++);
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
-        clearInterval(this.#clock);
+        this.#clock?.();
         this.#clock = undefined;
     }
 
@@ -68,7 +70,7 @@ export class AimGroupCallBar extends LitElement {
         void this.tick;
         const grid = groupCallGrid(this.store);
         const name = gridCallTitle(this.store, c);
-        const ms = gridCallElapsed(c);
+        const ms = gridCallElapsed(c, tickNow());
         return html`<div class="strip" data-key=${c.key} data-kind=${c.kind}>
             <button class="restore" title=${t('Show the call')} aria-label=${t('Show the call with {peer}', { peer: name })} @click=${() => grid.open(c.key)}>
                 <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.chat || c.jid} .name=${name}></aim-avatar>
