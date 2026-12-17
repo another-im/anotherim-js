@@ -36,6 +36,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Fixed: Room settings opened before the room's details arrived fill in
   its name, description and join rules once they do (what was typed
   stays).
+- Fixed: reactions name people, never by address: our own in a room is
+  "You", and the reaction list's hints name the givers as the hover card
+  does.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

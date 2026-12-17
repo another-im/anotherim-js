@@ -4475,8 +4475,8 @@ export class AimMessageRow extends LitElement {
             ${reactionKinds(this.message?.reactions).map(
                 ([emoji, r]) => html`<button
                     class="reaction ${r.mine ? 'reaction--mine' : ''}"
-                    title=${r.reactors.join(', ')}
-                    aria-label=${`${emoji} ${r.reactors.join(', ')}`}
+                    title=${this.#reactors([[emoji, r]]).map((p) => p.name).join(', ')}
+                    aria-label=${`${emoji} ${this.#reactors([[emoji, r]]).map((p) => p.name).join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
                     @click=${(e: Event) => {
                         this.#closeReactions(true);
@@ -5023,8 +5023,10 @@ export class AimMessageRow extends LitElement {
                 let p = out.get(who);
                 if (!p) {
                     const full = this.showNick && /^[^/@\s]+@[^/\s]+\//.test(who);
-                    const name = this.showNick ? (full ? who.slice(who.indexOf('/') + 1) : who) : this.reactorNames[who] || who;
-                    const jid = this.showNick && !full ? (room ? `${room}/${who}` : '') : who;
+                    // Ours by our own address (a room's own reaction, from some sources): "You", our face (issue #250, K184).
+                    const self = this.showNick && !full && !!this.avatarAcc && who.toLowerCase() === this.avatarAcc.toLowerCase();
+                    const name = self ? t('You') : this.showNick ? (full ? who.slice(who.indexOf('/') + 1) : who) : this.reactorNames[who] || who;
+                    const jid = self ? who : this.showNick && !full ? (room ? `${room}/${who}` : '') : who;
                     p = { acc: this.avatarAcc, jid, name, emojis: [] };
                     out.set(who, p);
                 }
