@@ -133,7 +133,7 @@ describe('a row and a cell', () => {
         const { root } = await opened(r, 'file');
         const file = root.querySelector('.row.file')!;
         expect(file.querySelector('.l1')!.textContent).toBe('notes.pdf');
-        expect(file.querySelector('.l2')!.textContent).toMatch(/^2 KB · /);
+        expect(file.querySelector('.l2')!.textContent).toMatch(/^2\.0 KB · /);
         file.querySelector<HTMLButtonElement>('.save')!.click();
         await until(() => saved.length > 0);
         expect(saved).toEqual(['https://x/notes.pdf']);

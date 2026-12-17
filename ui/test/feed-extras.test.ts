@@ -185,7 +185,7 @@ describe('a video clip in the feed', () => {
         expect(idle.style.width).toBe('320px');
         expect(idle.style.aspectRatio).toBe('1.778 / 1');
         expect(text(el)).toContain('0:04');
-        expect(text(el)).toContain('2.0 kB');
+        expect(text(el)).toContain('2.0 KB');
         expect(el.shadowRoot!.querySelector('video')).toBeNull();
     });
 

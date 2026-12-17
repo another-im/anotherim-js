@@ -13264,7 +13264,7 @@ def viewer_screens(width, theme):
             ('VP8 in WebM decodes here: its size is read', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.readyState >= 1 && v.videoWidth === 96; }})()"),
             ('the player fills the stage and no more', inside(VIEWER_STAGE, 'video.movie')),
             ("and ends above the band: its own controls are not under it", f"{VIEWER}.querySelector('video.movie').getBoundingClientRect().bottom <= {VIEWER_TOOLS if phone else VIEWER_BAND}.getBoundingClientRect().top + 1"),
-            *common('ducks.webm', '3 KB', False),
+            *common('ducks.webm', '2.8 KB', False),
             ('the tools: full screen, forward and save, no zoom or copy for a video', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).join() === 'fs,forward,save'"),
             ('Next is disabled on the last', f"{VIEWER}.querySelector('.next').disabled && !{VIEWER}.querySelector('.prev').disabled"),
             f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowLeft', bubbles: true, composed: true }}))",

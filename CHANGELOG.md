@@ -13,6 +13,8 @@ new words: the end-to-end tests find controls by their English labels.
   click to show"), a workspace's rules ("Click: show, again: leave out,
   again: no rule.") and Service discovery ("Your server's services. Click
   one to look inside."); a touch screen keeps Tap.
+- Fixed: a file's size reads the same on the message, in the viewer and
+  in the media sheet ("2.7 KB", not "2.7 kB" here and "3 KB" there).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

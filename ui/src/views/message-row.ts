@@ -15,7 +15,7 @@ import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
-import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize } from './format.js';
+import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
@@ -5227,15 +5227,7 @@ function percent(t: { loaded: number; total: number }): string {
 }
 
 function size(bytes: number): string {
-    if (!bytes) return '';
-    const units = ['B', 'kB', 'MB', 'GB'];
-    let n = bytes;
-    let u = 0;
-    while (n >= 1024 && u < units.length - 1) {
-        n /= 1024;
-        u++;
-    }
-    return `${n < 10 && u ? n.toFixed(1) : Math.round(n)} ${units[u]}`;
+    return bytes ? sizeText(bytes) : '';
 }
 
 /**
