@@ -42,8 +42,8 @@ new words: the end-to-end tests find controls by their English labels.
   room" with our nick and role, nor the verbs of a role we no longer hold.
 - Fixed: "Invitation sent to …" and "Could not invite …" name the person
   as the chat does, the address only for someone with no name.
-- Fixed: a room's Members pane lists as many people as its title counts;
-  one known only from their messages is no longer listed under Offline.
+- Fixed: a room's Members title counts the people its pane lists, one
+  known only from their messages (under Offline) included.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

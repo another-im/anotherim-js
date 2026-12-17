@@ -19,9 +19,7 @@ import {
     canModerate,
     groupOf,
     isOwnOccupant,
-    absentBelongs,
     memberSections,
-    memberTotals,
     occupantIgnored,
     occupantMatches,
     type MemberSection,
@@ -602,16 +600,18 @@ export class AimMucDetails extends LitElement {
     #peoplePage(muc: MucRoom, r: RoomState) {
         const filter = this.filter.trim();
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
-        const blocked = blocking(this.store).list(this.acc);
-        // The absent the pane lists are those the count counts (`absentBelongs`:
-        // issue #254, a sender known only from their messages made it 11 of
-        // 10); the ignored stay in their own section as before.
-        const listed = r.absent.filter((o) => absentBelongs(o) || occupantIgnored(o, muc.room, blocked));
         // The absent are found by the name they are shown under too (the roster's, `memberName`).
-        const away = listed.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
-        // How many the pane lists, beside the heading (`memberTotals`): those
-        // here and the absent who belong, each once; the ignored are not counted.
-        const count = r.occupants.length || r.absent.length ? memberTotals(r.occupants, r.absent, (o) => occupantIgnored(o, muc.room, blocked)).total : null;
+        const away = r.absent.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
+        // The title counts the rows the pane lists (issue #254: a title of 10
+        // stood over 11 rows, one known only from their messages listed and
+        // not counted): its sections' own counts added up, whatever the find
+        // field hides; the Ignored section's apart, under its own heading.
+        const blocked = blocking(this.store).list(this.acc);
+        const ignored = (o: Occupant) => occupantIgnored(o, muc.room, blocked);
+        const count =
+            r.occupants.length || r.absent.length
+                ? memberSections(r.occupants, ignored, r.absent).reduce((n, s) => n + (s.section === 'ignored' ? 0 : s.occupants.length), 0)
+                : null;
         return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
             <button
                 slot="header"
@@ -635,7 +635,7 @@ export class AimMucDetails extends LitElement {
                       escClears: true,
                       onEscape: () => void this.#toggleSearch(false),
                       after: filter
-                          ? html`<span class="count">${t('{n} of {total}', { n: shown.length + away.length, total: r.occupants.length + listed.length })}</span>`
+                          ? html`<span class="count">${t('{n} of {total}', { n: shown.length + away.length, total: r.occupants.length + r.absent.length })}</span>`
                           : nothing,
                   })
                 : nothing}

@@ -280,8 +280,7 @@ describe('the members pane, MM2', () => {
         expect(lines('nick:oskar')).toEqual(['Offline']);
         expect(mark('nick:oskar')).toEqual(['notifications', 'Subscriber']);
         expect(tip('nick:oskar')).toBeNull();
-        // One known only from their messages is not a member, nor listed (issue #254 K137).
-        expect(off.querySelector('[data-key="nick:lena"]')).toBeNull();
+        expect(mark('nick:lena')).toEqual(['chatBubble', 'Wrote here']);
         // No nick: the roster's name; the owner's crown kept.
         expect(row('named@x').querySelector('strong')!.textContent).toBe('Named Person');
         expect(mark('named@x')).toEqual(['crown', 'Owner']);
@@ -344,21 +343,10 @@ describe('the members pane, MM2', () => {
         expect(root.querySelector('[data-nick="bo"] .rank svg')!.getAttribute('data-icon')).toBe('person');
     });
 
-    it('counts every member in the title, online or not, but not those known only from their messages', async () => {
-        const people = [
-            occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
-            occ('bo', { jid: 'bo@x' }),
-            away('cy', { affiliation: 'member', jid: 'cy@x', key: 'cy@x' }),
-            away('di', { key: 'nick:di', subscribed: true }),
-            away('lena', { key: 'nick:lena', sender: true }),
-        ];
-        const { root } = await booted(people);
-        expect((root.querySelector('aim-sheet') as unknown as { count: number | null }).count).toBe(4);
-    });
-
-    // Issue #254 K137: the header said 10, the pane listed 11. The pane
-    // lists whom the count counts: those here and the absent who belong.
-    it('lists as many rows as the title counts, the ignored apart; the find counter from the same rows', async () => {
+    // Issue #254 K137: the title said 10 over 11 rows -- one known only from
+    // their messages was listed under Offline and not counted. The title
+    // counts the rows the pane lists: its sections' own counts added up.
+    it('counts in the title the rows it lists, online or not, one known only from their messages too; each heading its own', async () => {
         const people = [
             occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
             occ('bo', { jid: 'bo@x' }),
@@ -367,14 +355,38 @@ describe('the members pane, MM2', () => {
             away('lena', { key: 'nick:lena', sender: true }),
         ];
         const { el, root } = await booted(people);
-        const count = (root.querySelector('aim-sheet') as unknown as { count: number | null }).count;
-        const rows = root.querySelectorAll('.members [data-section]:not([data-section=ignored]) :is([data-key], [data-nick])');
-        expect(rows.length).toBe(count);
-        expect(root.querySelector('[data-key="nick:lena"]')).toBeNull();
+        const title = () => (root.querySelector('aim-sheet') as unknown as { count: number | null }).count;
+        const rows = (section = '') => root.querySelectorAll(`.members [data-section${section ? `=${section}` : ''}] :is([data-key], [data-nick])`).length;
+        const heads = () => [...root.querySelectorAll('.members [data-section]')].map((x) => [x.getAttribute('data-section'), Number(x.querySelector('.sec .n')!.textContent)]);
+        expect(rows()).toBe(5);
+        expect(title()).toBe(5);
+        expect(heads()).toEqual([
+            ['moderator', 1],
+            ['participant', 1],
+            ['offline', 3],
+        ]);
+        for (const [section, n] of heads()) expect(rows(String(section))).toBe(n);
+        // The one who only wrote here keeps their row, and its menu with it.
+        expect(root.querySelector('[data-key="nick:lena"]')).not.toBeNull();
+        // The find field hides rows, not the title's count; its own counter is of the same rows.
         (el as unknown as { searching: boolean }).searching = true;
         (el as unknown as { filter: string }).filter = 'cy';
         await el.updateComplete;
-        expect(root.querySelector('.filter .count')!.textContent).toBe('1 of 4');
+        expect(root.querySelector('.filter .count')!.textContent).toBe('1 of 5');
+        expect(title()).toBe(5);
+    });
+
+    it('counts the ignored under their own heading, not in the title', async () => {
+        const people = [occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }), occ('bo', { jid: 'bo@x' }), away('lena', { key: 'nick:lena', jid: 'lena@x', sender: true })];
+        const { store, el, root, transport } = await booted(people);
+        void store;
+        transport.event('blocking', 'Changed', { acc: ACC, list: ['bo@x'] });
+        await flush();
+        await el.updateComplete;
+        const n = (section: string) => Number(root.querySelector(`.members [data-section=${section}] .sec .n`)!.textContent);
+        expect((root.querySelector('aim-sheet') as unknown as { count: number | null }).count).toBe(2);
+        expect(n('moderator') + n('offline')).toBe(2);
+        expect(n('ignored')).toBe(1);
     });
 
     it('keeps the find field behind the search button: out and focused on a tap, Esc clears it, then puts it away; the button again closes it and clears it', async () => {
