@@ -468,7 +468,8 @@ export class AimEncryptionInfo extends LitElement {
         for (const list of this.renderRoot.querySelectorAll('aim-trust-list')) {
             const row = list.shadowRoot?.querySelector<HTMLElement>('.device.trust--undecided');
             if (row) {
-                row.scrollIntoView({ block: 'start' });
+                // Nearest: the sheet's title and close stay in view (issue #253, K83).
+                row.scrollIntoView({ block: 'nearest' });
                 this.#reviewTries = 0;
                 return;
             }
@@ -616,7 +617,7 @@ export class AimEncryptionInfo extends LitElement {
                 </button>
             </div>
             <p class="caption">${t('Your messages to {name} are encrypted for your own devices too.', { name })}</p>
-            ${open ? html`<aim-trust-list class="mine" .store=${this.store} .acc=${this.acc} .jid=${this.acc} own></aim-trust-list>` : nothing}
+            ${open ? html`<aim-trust-list class="mine" .store=${this.store} .acc=${this.acc} .jid=${this.acc} own headed></aim-trust-list>` : nothing}
         </section>`;
     }
 

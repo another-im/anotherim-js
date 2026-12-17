@@ -2383,10 +2383,10 @@
   "The key was withheld: the sender's device has no secure channel to this one.": "La clave no se compartió: el dispositivo del remitente no tiene un canal seguro con este.",
   "The key was withheld: this device may not have it.": "La clave no se compartió: este dispositivo no puede tenerla.",
   "The keys did not match. Don't trust this device until you have checked it again.": "Las claves no coincidieron. No confíes en este dispositivo hasta comprobarlo de nuevo.",
-  "The keys of {n} device no device list names any more are deleted. One still in use adds itself back.": {
-    "one": "Las claves de {n} dispositivo que ninguna lista nombra ya se borran. Uno en uso vuelve solo.",
-    "many": "Las claves de {n} dispositivos que ninguna lista nombra ya se borran. Los que sigan en uso vuelven solos.",
-    "other": "Las claves de {n} dispositivos que ninguna lista nombra ya se borran. Los que sigan en uso vuelven solos."
+  "The keys of {n} device no longer listed are deleted. One still in use adds itself back.": {
+    "one": "Las claves de {n} dispositivo que ya no figura en la lista se borran. Uno en uso vuelve solo.",
+    "many": "Las claves de {n} dispositivos que ya no figuran en la lista se borran. Los que sigan en uso vuelven solos.",
+    "other": "Las claves de {n} dispositivos que ya no figuran en la lista se borran. Los que sigan en uso vuelven solos."
   },
   "The keys of {n} device your account no longer lists are deleted. One still in use adds itself back.": {
     "one": "Las claves de {n} dispositivo que tu cuenta ya no lista se borran. Uno en uso vuelve solo.",

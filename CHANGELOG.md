@@ -26,6 +26,11 @@ new words: the end-to-end tests find controls by their English labels.
   fingerprint alike.
 - Fixed: Link this device again says "scan or paste its code" only where
   the camera can read one; elsewhere "then paste its code here.".
+- Fixed, OMEMO keys: My keys is headed once with the section open (its
+  Clean up at the list's foot), its number counts every key the list
+  shows, Review devices keeps the window's title in view, and a contact's
+  "Remove unused keys?" reads "The keys of {n} device no longer listed
+  are deleted.".
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

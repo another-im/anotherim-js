@@ -570,6 +570,13 @@ export class AimTrustList extends LitElement {
     /** With `own`: each other device of ours gets Remove (`omemo wipe_own_device`, after a confirm). */
     @property({ type: Boolean }) removable = false;
 
+    /**
+     * With `own`: the host already heads the list with "My keys" and its
+     * count (a contact's OMEMO keys window), so the list draws no second
+     * one; its Clean up goes to the foot (issue #251, K147).
+     */
+    @property({ type: Boolean }) headed = false;
+
     @state() private rev = 0;
 
     /** The keys no list names any more, shown on the user's word. */
@@ -653,11 +660,11 @@ export class AimTrustList extends LitElement {
                 ? html`<p class="note">${this.own ? t('No other devices yet.') : t('No keys seen for this contact yet.')}</p>`
                 : nothing}
             ${inactive.length ? this.#inactive(d, inactive) : nothing}
-            ${setAll || (inactive.length && !this.own)
+            ${setAll || (inactive.length && (!this.own || this.headed))
                 ? html`<div class="foot">
-                      ${inactive.length && !this.own
+                      ${inactive.length && (!this.own || this.headed)
                           ? html`<button type="button" class="btn btn--quiet clear-inactive" @click=${() => void this.#clear(d, inactive.length)}>
-                                ${t('Remove unused keys…')}
+                                ${this.own ? t('Clean up') : t('Remove unused keys…')}
                             </button>`
                           : nothing}
                       ${setAll
@@ -709,8 +716,8 @@ export class AimTrustList extends LitElement {
                       n,
                   )
                 : tn(
-                      'The keys of {n} device no device list names any more are deleted. One still in use adds itself back.',
-                      'The keys of {n} devices no device list names any more are deleted. Those in use add themselves back.',
+                      'The keys of {n} device no longer listed are deleted. One still in use adds itself back.',
+                      'The keys of {n} devices no longer listed are deleted. Those in use add themselves back.',
                       n,
                   ),
             confirm: t('Remove'),
@@ -955,15 +962,17 @@ export class AimTrustList extends LitElement {
                           .ui=${this.store.ui}
                       ></aim-fingerprint>`
                 : html`<p class="note">${t('This device gets its key once the account has connected.')}</p>`}
-            <h3 class="sec mine">
-                <span>${t('My keys')} <span class="n">${ownKeyCount(d)}</span>${inactive
-                        ? html` <span class="aside inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
-                        : nothing}</span
-                >
-                ${inactive
-                    ? html`<button type="button" class="btn btn--quiet clear-inactive" @click=${() => void this.#clear(d, inactive)}>${t('Clean up')}</button>`
-                    : nothing}
-            </h3>
+            ${this.headed
+                ? nothing
+                : html`<h3 class="sec mine">
+                      <span>${t('My keys')} <span class="n">${ownKeyCount(d)}</span>${inactive
+                              ? html` <span class="aside inactive-n">${tn('({n} inactive)', '({n} inactive)', inactive)}</span>`
+                              : nothing}</span
+                      >
+                      ${inactive
+                          ? html`<button type="button" class="btn btn--quiet clear-inactive" @click=${() => void this.#clear(d, inactive)}>${t('Clean up')}</button>`
+                          : nothing}
+                  </h3>`}
             ${this.ownControls
                 ? toggleRow({
                       title: t('Blind trust new devices automatically'),
@@ -986,7 +995,11 @@ declare global {
     }
 }
 
-/** "My keys · n": this device and the account's other keys in use that are trusted, blindly or verified. */
+/**
+ * "My keys · n": the keys the list under it draws -- this device and every
+ * other key of the account in use, whatever its trust (issue #254, K162);
+ * the inactive ones are said apart, "(n inactive)".
+ */
 export function ownKeyCount(d: OmemoDevices): number {
-    return (d.ownFingerprint ? 1 : 0) + d.rows.filter((r) => r.active && r.trust === 'trusted').length;
+    return (d.ownFingerprint ? 1 : 0) + d.rows.filter((r) => r.active).length;
 }

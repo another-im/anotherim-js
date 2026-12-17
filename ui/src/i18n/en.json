@@ -2376,9 +2376,9 @@
   "The key was withheld: the sender's device has no secure channel to this one.": "",
   "The key was withheld: this device may not have it.": "",
   "The keys did not match. Don't trust this device until you have checked it again.": "",
-  "The keys of {n} device no device list names any more are deleted. One still in use adds itself back.": {
-    "one": "The keys of {n} device no device list names any more are deleted. One still in use adds itself back.",
-    "other": "The keys of {n} devices no device list names any more are deleted. Those in use add themselves back."
+  "The keys of {n} device no longer listed are deleted. One still in use adds itself back.": {
+    "one": "The keys of {n} device no longer listed are deleted. One still in use adds itself back.",
+    "other": "The keys of {n} devices no longer listed are deleted. Those in use add themselves back."
   },
   "The keys of {n} device your account no longer lists are deleted. One still in use adds itself back.": {
     "one": "The keys of {n} device your account no longer lists are deleted. One still in use adds itself back.",

@@ -2346,9 +2346,9 @@
   "The key was withheld: the sender's device has no secure channel to this one.": "Võtit ei jagatud: saatja seadmel pole selle seadmega turvalist kanalit.",
   "The key was withheld: this device may not have it.": "Võtit ei jagatud: sellel seadmel ei tohi seda olla.",
   "The keys did not match. Don't trust this device until you have checked it again.": "Võtmed ei klappinud. Ära usalda seda seadet, enne kui oled seda uuesti kontrollinud.",
-  "The keys of {n} device no device list names any more are deleted. One still in use adds itself back.": {
-    "one": "{n} seadme võtmed, mida ükski seadmeloend enam ei nimeta, kustutatakse. Kasutusel olev lisab end tagasi.",
-    "other": "{n} seadme võtmed, mida ükski seadmeloend enam ei nimeta, kustutatakse. Kasutusel olevad lisavad end tagasi."
+  "The keys of {n} device no longer listed are deleted. One still in use adds itself back.": {
+    "one": "{n} seadme võtmed, mida enam ei loetleta, kustutatakse. Kasutusel olev lisab end tagasi.",
+    "other": "{n} seadme võtmed, mida enam ei loetleta, kustutatakse. Kasutusel olevad lisavad end tagasi."
   },
   "The keys of {n} device your account no longer lists are deleted. One still in use adds itself back.": {
     "one": "{n} seadme võtmed, mida sinu konto enam ei loetle, kustutatakse. Kasutusel olev lisab end tagasi.",
