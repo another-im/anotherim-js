@@ -1673,6 +1673,11 @@ export class TackyApi {
         this.wire.tell.omemo.set_enabled({ acc, jid, value: value ? 1 : 0 });
     }
 
+    /** `omemoSetEnabled` asked, so a refusal is heard (a 1:1 chat's padlock puts its old state back). */
+    async omemoSetEnabledAsked(acc: string, jid: string, value: boolean): Promise<void> {
+        await this.wire.omemo.set_enabled({ acc, jid, value: value ? 1 : 0 });
+    }
+
     /** Which OMEMO versions a chat (or a room, by its bare JID) is written in: `auto` until `set_mode` chose another. */
     omemoMode(acc: string, jid: string): Promise<OmemoMode> {
         return this.wire.omemo.mode<OmemoMode>({ acc, jid });
