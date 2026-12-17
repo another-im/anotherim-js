@@ -1018,6 +1018,14 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
+            /* On a sticker's pill, theirs as ours: the pill's words colour,
+               its check cut in the accent. In the accent, someone else's
+               verified shield was the pill's own colour and its check, cut
+               in that colour too, was gone. */
+            .bubble--sticker .meta .shield--verified {
+                color: var(--text-on-accent);
+            }
+
             /* The ticks: sent one check, delivered and read the pair, all in
                the meta line's dim colour, as the time. One glyph per state,
                so the pair is narrow rather than two checks side by side,
