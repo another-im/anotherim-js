@@ -12,6 +12,7 @@ import { Attachments } from '../src/state/attachments.js';
 import { Ui } from '../src/state/ui.js';
 import type { TackyApi } from '../src/protocol/api.js';
 import { type ViewerItem, viewAttachment } from '../src/views/media-viewer.js';
+import { saveAttachment } from '../src/views/file-actions.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import { MAX_IMAGE_URI, MAX_PREVIEWS, MAX_PREVIEW_PIXELS, cleanText, safeImage, shownPreviews } from '../src/views/rows/link-card.js';
@@ -244,6 +245,25 @@ describe("the preview's picture (issue #236)", () => {
             vi.unstubAllGlobals();
             vi.restoreAllMocks();
         }
+    });
+});
+
+describe("the preview's picture saved from the viewer (review RVJ-4)", () => {
+    it('is named by the type of its data: URI, never "file" and never by the link', async () => {
+        const named: string[] = [];
+        const store = {
+            ui: new Ui(),
+            saveAttachment: vi.fn(async (_url: string, name: string) => (named.push(name), '')),
+        } as unknown as Store;
+        const uri = (type: string) => `data:image/${type};base64,AAAA`;
+        for (const type of ['png', 'jpeg', 'gif', 'webp']) {
+            // The lone viewer item a preview's picture opens as: no name of its own.
+            await saveAttachment(store, { url: uri(type), name: '', mime: `image/${type}` });
+        }
+        expect(named).toEqual(['Photo.png', 'Photo.jpg', 'Photo.gif', 'Photo.webp']);
+        // Any other data: URI keeps the old name.
+        await saveAttachment(store, { url: 'data:image/svg+xml;base64,PHN2Zz4=', name: '', mime: 'image/svg+xml' });
+        expect(named.at(-1)).toBe('file');
     });
 });
 

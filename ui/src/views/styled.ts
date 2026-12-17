@@ -27,7 +27,8 @@ import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from
  * draws, with no fence, no language and nothing of the message around it.
  * The block takes the focus on a click (`tabindex=-1`, no tab stop), and
  * while it has it Ctrl+A (Cmd+A) picks the block's text alone (`preKey`);
- * Esc or a click elsewhere takes the focus and gives Ctrl+A back.
+ * Esc or a click elsewhere takes the focus and gives Ctrl+A back. Typing
+ * and Ctrl+V (Cmd+V) still go to the message (chat-view's `#onStrayKey`).
  *
  * Addresses become links line by line (`styledLine`, over `linkify.ts`),
  * never inside a code span or a preformatted block: a URL in code is code.

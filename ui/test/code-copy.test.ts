@@ -186,6 +186,27 @@ describe("a code block's Copy button", () => {
             expect(picked()).toBe(CODE);
             pre.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true, composed: true }));
             expect(deepActiveElement()?.localName).toBe('textarea');
+
+            // Ctrl+C stays the block's; Ctrl+V (Cmd+V) goes to the field, as
+            // the click gave it the caret before the block took the focus,
+            // and the paste then takes the composer's own way (review RVJ-3).
+            for (const meta of [false, true]) {
+                pre.focus();
+                const copyKey = new KeyboardEvent('keydown', { key: 'c', ctrlKey: !meta, metaKey: meta, bubbles: true, cancelable: true, composed: true });
+                pre.dispatchEvent(copyKey);
+                expect(copyKey.defaultPrevented).toBe(false);
+                expect(deepActiveElement()).toBe(pre);
+                const pasteKey = new KeyboardEvent('keydown', { key: 'v', ctrlKey: !meta, metaKey: meta, bubbles: true, cancelable: true, composed: true });
+                pre.dispatchEvent(pasteKey);
+                expect(pasteKey.defaultPrevented).toBe(false);
+                const field = deepActiveElement();
+                expect(field?.localName).toBe('textarea');
+                const paste = new Event('paste', { bubbles: true, cancelable: true, composed: true });
+                const shot = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'shot.png', { type: 'image/png' });
+                Object.defineProperty(paste, 'clipboardData', { value: { files: [shot], items: [], types: ['Files'], getData: () => '' } });
+                field!.dispatchEvent(paste);
+                expect(paste.defaultPrevented).toBe(true);
+            }
         } finally {
             (window as { innerWidth: number }).innerWidth = width;
         }

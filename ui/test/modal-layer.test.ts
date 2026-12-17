@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../src/views/avatar.js';
 import '../src/views/overlays.js';
 import '../src/views/sheet.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimSheet } from '../src/views/sheet.js';
 import { deepActiveElement } from '../src/views/sheet.js';
-import { holdLayer, layerCount, tabbables, trapTab } from '../src/views/modal-layer.js';
+import { GUARD_MS, holdLayer, layerCount, tabbables, trapTab } from '../src/views/modal-layer.js';
 import { registerSheet } from '../src/views/sheets/registry.js';
 import { html } from 'lit';
 import { seededStore } from './seeded-store.js';
@@ -301,5 +301,98 @@ describe('holdLayer', () => {
         await Promise.resolve();
         expect(deepActiveElement()).toBe(opener);
         expect(layerCount()).toBe(0);
+    });
+});
+
+describe('the guard of a question that came by itself (review RVJ-1)', () => {
+    it('takes a click on its scrim too while it runs, and the scrim closes it again after; the ✕ closes it at once', async () => {
+        const real = Date.now.bind(Date);
+        let now = real();
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        try {
+            const sheet = document.createElement('aim-sheet') as AimSheet;
+            sheet.setAttribute('unasked', 'acc jid 1');
+            sheet.setAttribute('heading', 'New device');
+            const btn = document.createElement('button');
+            btn.slot = 'actions';
+            btn.textContent = 'Trust';
+            let trusted = 0;
+            btn.addEventListener('click', () => trusted++);
+            sheet.append(btn);
+            let closed = 0;
+            sheet.addEventListener('close', () => closed++);
+            document.body.append(sheet);
+            await sheet.updateComplete;
+            await sheet.updateComplete;
+            const scrim = (press: boolean) => {
+                if (press) sheet.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+                sheet.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+            };
+            now += GUARD_MS - 50;
+            btn.click();
+            scrim(true);
+            // A click with no press of its own on the scrim (pressed before the question came).
+            scrim(false);
+            expect(trusted).toBe(0);
+            expect(closed).toBe(0);
+            // Past the guard the scrim closes it as before.
+            now += 100;
+            scrim(true);
+            expect(closed).toBe(1);
+            sheet.remove();
+            // The ✕ is never held back.
+            const again = document.createElement('aim-sheet') as AimSheet;
+            again.setAttribute('unasked', 'acc jid 2');
+            let shut = 0;
+            again.addEventListener('close', () => shut++);
+            document.body.append(again);
+            await again.updateComplete;
+            again.shadowRoot!.querySelector<HTMLButtonElement>('button.x')!.click();
+            expect(shut).toBe(1);
+        } finally {
+            clock.mockRestore();
+        }
+    });
+});
+
+describe('a question waiting under a sheet that swaps its template (review RVJ-2)', () => {
+    const layer = (name: string, zIndex: number) => {
+        const el = document.createElement('div');
+        el.className = name;
+        el.tabIndex = -1;
+        el.style.position = 'fixed';
+        el.style.zIndex = String(zIndex);
+        el.innerHTML = `<button class="act">${name}</button>`;
+        document.body.append(el);
+        return el;
+    };
+    const tick = async () => {
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+    };
+
+    it('takes the focus when it comes to the front to stay, not in the one task between the two sheets', async () => {
+        layer('list', 0).querySelector<HTMLElement>('.act')!.focus();
+        const s = layer('sheet', 20);
+        const relS = holdLayer(s);
+        s.querySelector<HTMLElement>('.act')!.focus();
+        const q = layer('question', 20);
+        const relQ = holdLayer(q, { unasked: true });
+        await tick();
+        // The swap: the old sheet off the page and released, the new one held, in one task.
+        s.remove();
+        relS();
+        const s2 = layer('sheet2', 20);
+        const relS2 = holdLayer(s2);
+        s2.querySelector<HTMLElement>('.act')!.focus();
+        await tick();
+        // Nothing taken from the sheet in front.
+        expect(q.inert).toBe(true);
+        expect(s2.contains(deepActiveElement())).toBe(true);
+        s2.remove();
+        relS2();
+        await tick();
+        expect(q.inert).toBe(false);
+        expect(q.contains(deepActiveElement())).toBe(true);
+        relQ();
     });
 });
