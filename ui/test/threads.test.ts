@@ -204,8 +204,9 @@ describe('<aim-chat-view> with threads', () => {
 
     it('draws the footer on the root and opens the pane from it', async () => {
         const { store, view, footerOf, done } = await page();
+        // The list is asked for once the chat is on screen: a frame and a beat after the page.
+        await vi.waitFor(async () => expect(await footerOf(ROOT.timestamp)).toBeTruthy(), WAIT);
         const chip = (await footerOf(ROOT.timestamp))!;
-        expect(chip).toBeTruthy();
         expect(chip.querySelector('.replies')?.textContent?.trim()).toBe('2 replies');
         expect(view.shadowRoot!.querySelector('aim-thread-pane')).toBeNull();
         chip.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
@@ -309,10 +310,16 @@ describe('<aim-chat-view> with threads', () => {
     it('lists the threads in a sheet and opens one from it', async () => {
         const { store, view, done } = await page();
         store.ui.open('threads', { acc: ACC, chat: MIRA });
-        await settle();
         const overlays = document.querySelector('aim-overlays')!;
-        const sheet = overlays.shadowRoot!.querySelector('aim-threads-sheet')!;
-        await sheet.updateComplete;
+        const sheetOf = () => overlays.shadowRoot!.querySelector('aim-threads-sheet');
+        // The sheet asks for the whole list (roots' words), which comes after the light one.
+        await vi.waitFor(async () => {
+            const sheet = sheetOf();
+            expect(sheet).toBeTruthy();
+            await sheet!.updateComplete;
+            expect(sheet!.shadowRoot!.querySelector('li .root')?.textContent).toBe('Lovely. Is that the mallard?');
+        }, WAIT);
+        const sheet = sheetOf()!;
         const items = [...sheet.shadowRoot!.querySelectorAll('li')];
         expect(items).toHaveLength(1);
         expect(items[0]!.querySelector('.root')?.textContent).toBe('Lovely. Is that the mallard?');
