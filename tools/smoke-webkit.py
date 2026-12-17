@@ -1208,6 +1208,39 @@ def own_verify_screens():
             ('still one dialog, still the account', f"{win}.querySelectorAll('aim-sheet').length === 1 && !{nd}.querySelector('aim-sheet') && {win}.querySelector('.account').textContent.trim() === 'Your other device on ann@another.im.'"),
             ('the whole JID, selectable, not cut', jid_whole),
         ]))
+    # A contact's new device asked while the verify window is up, and the
+    # other way round (issue #241): the one drawn in front is the one that
+    # takes the pointer and the keys; a click where the other's buttons lie
+    # lands on the front one, never through it.
+    contact_nd = ("anotherim.backend.notify('mock', 'emit', { module: 'omemo', name: 'NewDevice', args: { acc: 'ann@another.im', "
+                  "jid: 'pavel@another.im', device: 4711, fingerprint: '05' + 'ab'.repeat(32), profiles: ['v2'], own: false } })")
+
+    def front_takes(front, back, front_btn, back_btn):
+        f = f"{front}.querySelector('aim-sheet')"
+        b = f"{back}.querySelector('aim-sheet')"
+        return (f"(() => {{ const F = {f}, B = {b}; if (!F || !B) return false; "
+                "const hit = (x, y) => { let r = document, e = null; for (;;) { const n = r.elementFromPoint(x, y); if (!n || n === e) return e; e = n; if (!n.shadowRoot) return n; r = n.shadowRoot; } }; "
+                "const inside = (root, n) => { for (; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) if (n === root) return true; return false; }; "
+                "const z = (el) => parseInt(getComputedStyle(el).zIndex, 10) || 0; "
+                "const over = z(F) > z(B) || (z(F) === z(B) && !!(B.getRootNode().host.compareDocumentPosition(F.getRootNode().host) & Node.DOCUMENT_POSITION_FOLLOWING)); "
+                f"const fb = {front}.querySelector('{front_btn}').getBoundingClientRect(), bb = {back}.querySelector('{back_btn}').getBoundingClientRect(); "
+                "const onBack = hit(bb.left + bb.width / 2, bb.top + bb.height / 2), onFront = hit(fb.left + fb.width / 2, fb.top + fb.height / 2); "
+                f"return over && !F.inert && inside(F, onBack) && !inside(B, onBack) && inside({front}.querySelector('{front_btn}'), onFront); }})()")
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'own new device then a contact\'s{kind}', w, 720, [
+            "anotherim.backend.notify('mock', 'ownNewDevice', {})",
+            ('the offer', f"{win}.querySelector('aim-sheet')?.dataset.state === 'offer'"),
+            contact_nd,
+            ("Pavel's question came after it: drawn in front, the clicks its own, Verify your device under it",
+             front_takes(nd, win, 'button.trust', 'button.verify')),
+        ]))
+        out.append((f'a contact\'s new device then own{kind}', w, 720, [
+            contact_nd,
+            ("Pavel's question", f"!!{nd}.querySelector('aim-sheet button.trust')"),
+            "anotherim.backend.notify('mock', 'ownNewDevice', {})",
+            ('Verify your device came after it: drawn in front, the clicks its own, the question under it',
+             front_takes(win, nd, 'button.verify', 'button.trust')),
+        ]))
     # The notice after a link verified our phone: the Qt device left out,
     # with Verify alone (no Trust).
     out.append(('own review', 1100, 720, [
