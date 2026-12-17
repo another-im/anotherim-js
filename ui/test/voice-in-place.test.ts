@@ -9,6 +9,7 @@ import { muxVoice } from '../src/state/mux-voice.js';
 import { mux } from '../src/state/mux.js';
 import { minimizedGridCalls } from '../src/state/ongoing-calls.js';
 import { placeOf, voicePlace } from '../src/state/voice-place.js';
+import { selfName } from '../src/state/self-chat.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { waitUntil } from './timing.js';
 
@@ -94,6 +95,11 @@ describe("a voice channel's call in place of the chat", () => {
         const w = await world();
         await muxVoice(w.store).join(ACC, MUX_VOICE, MUX_ROOM);
         await w.until(() => !!w.grid()?.shadowRoot?.querySelector('.controls [data-action="chat"]'));
+        // Our own tile says "You", its picture's initial is from our name, not a "Y" (issue #250 K139).
+        const own = w.grid()!.shadowRoot!.querySelector('aim-call-tile[data-tile="self"]') as HTMLElement & { updateComplete: Promise<unknown> };
+        await own.updateComplete;
+        expect(own.shadowRoot!.querySelector('.name .text')!.textContent).toBe('You');
+        expect((own.shadowRoot!.querySelector('aim-avatar') as unknown as { name: string }).name).toBe(selfName(w.store, ACC));
         w.grid()!.shadowRoot!.querySelector<HTMLButtonElement>('.controls [data-action="chat"]')!.click();
         await w.until(() => !!w.strip());
         expect(voicePlace(w.store).view).toBe('chat');
@@ -105,6 +111,9 @@ describe("a voice channel's call in place of the chat", () => {
         expect([...s.querySelectorAll('.quick button')].map((b) => (b as HTMLElement).dataset.action)).toEqual(['mute', 'deafen', 'leave', 'expand']);
         // Us and the three in the channel.
         await w.until(() => (w.strip()?.querySelectorAll('.face').length ?? 0) === 4);
+        const me = w.strip()!.querySelector('.face[data-face="self"]')!;
+        expect(me.getAttribute('title')).toBe('You');
+        expect((me.querySelector('aim-avatar') as unknown as { name: string }).name).toBe(selfName(w.store, ACC));
         expect(w.strip()!.querySelector('.name')!.textContent).toBe('Voice');
         w.strip()!.querySelector<HTMLButtonElement>('[data-action="mute"]')!.click();
         await w.until(() => groupCallGrid(w.store).call(KEY)?.muted === true);

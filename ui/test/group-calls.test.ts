@@ -147,6 +147,14 @@ describe('the row', () => {
         expect(buttons(el)).toEqual(['leave']);
     });
 
+    // Issue #253 K154: after leaving a call that goes on, the card said "You joined".
+    it('says we left a call that goes on, with Join again', async () => {
+        const el = await draw(invite({ state: 'joined', active: false, live: true }));
+        expect(words(el)).toContain('You left');
+        expect(words(el)).not.toContain('You joined');
+        expect(buttons(el)).toEqual(['join']);
+    });
+
     it('says it is over, with no button', async () => {
         const el = await draw(invite({ state: 'ended' }));
         expect(words(el)).toContain('Call ended');

@@ -70,6 +70,42 @@ new words: the end-to-end tests find controls by their English labels.
 - Fixed: reactions name people, never by address: our own in a room is
   "You", and the reaction list's hints name the givers as the hover card
   does.
+- Fixed: Watch on someone's shared screen in a MatrixRTC group call brings
+  it to the big tile, as in a voice channel.
+- Fixed: My profile no longer offers to remove a picture already removed.
+- Fixed: the call screen names the other person as the chat does (a
+  caller with no chat yet by the roster's name), and "Compare these with …"
+  says their name, not their address's first part.
+- Fixed: a call that cannot start for want of the browser's WebRTC says
+  "The call could not be set up." instead of a script error.
+- Fixed: your own tile in a group call or voice channel shows your
+  initial, not a "Y" from its "You" label.
+- A room member's menu says "Remove membership" (was "Revoke
+  membership"), as an absent member's menu does for the same change.
+- Fixed: the Members find field's "n of total" is whole again; the field's
+  clear button sits before it instead of over it.
+- Fixed: a call's clock says the same time in the call window and in its
+  strip or bar (it could read 0:01 in one and 0:02 in the other).
+- Fixed: the viewer counts an album's pictures by their place in the chat
+  ("2 of 2" for the second), not "1 of 2" for whichever was tapped.
+- Fixed: the media list's Show in chat no longer leaves the profile sheet
+  over the chat, and the viewer's Forward… no longer leaves the media list
+  over the chat forwarded to.
+- Fixed: an account's Privacy › Who sees my profile opens My profile at
+  that setting, not at the top.
+- Fixed: the versions at the foot of the side menu open Settings on About.
+- Fixed: Room details' Mute tile says Unmute for a room you muted, and
+  unmutes it, as the chat menu and Contact info do.
+- Fixed: a group call's card says "You left" (was "You joined") after
+  leaving a call that goes on; Join stays.
+- Fixed: Contact info stops listing a room in common as soon as we leave
+  it or remove its bookmark.
+- Fixed: after leaving a room, its details no longer show "You in this
+  room" with our nick and role, nor the verbs of a role we no longer hold.
+- Fixed: "Invitation sent to …" and "Could not invite …" name the person
+  as the chat does, the address only for someone with no name.
+- Fixed: a room's Members title counts the people its pane lists, one
+  known only from their messages (under Offline) included.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

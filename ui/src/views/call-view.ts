@@ -9,7 +9,7 @@ import { copyText } from '../state/clipboard.js';
 import { sameChat, type MediaEngine } from '../protocol/model.js';
 import type { CallRow, MediaStatus } from '../protocol/generated/api.js';
 import { t, tn } from '../i18n/index.js';
-import { duration, shortJid } from './format.js';
+import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
@@ -24,6 +24,8 @@ import { addressStyles, strangerGlyph } from './address-tag.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { callGateway, networkName } from '../state/network-badge.js';
 import type { CallWindowMode } from '../state/call-window.js';
+import { onSecond, tickNow } from '../state/second-tick.js';
+import { personNameOf } from '../state/person-name.js';
 
 /**
  * The call itself: one screen in the sheet frame every dialog has
@@ -951,7 +953,7 @@ export class AimCallView extends LitElement {
     @query('canvas.blur') private blurCanvas?: HTMLCanvasElement;
 
     #unsubscribe: Array<() => void> = [];
-    #timer: ReturnType<typeof setInterval> | undefined;
+    #timer: (() => void) | undefined;
     #statsTimer: ReturnType<typeof setInterval> | undefined;
     #idleTimer: ReturnType<typeof setTimeout> | undefined;
     #blurTimer: ReturnType<typeof setInterval> | undefined;
@@ -991,7 +993,8 @@ export class AimCallView extends LitElement {
         // The names a browser gives its devices arrive with the first grant,
         // which is usually the call this view was opened on.
         void d.refresh();
-        this.#timer = setInterval(() => this.tick++, 1000);
+        // The calls' one clock (state/second-tick.ts): this window and the dock's strip say the same time.
+        this.#timer = onSecond(() => this.tick++);
         this.#statsTimer = setInterval(() => void this.#pollStats(), AimCallView.STATS_MS);
         this.addEventListener('pointermove', this.#poke);
         this.addEventListener('pointerdown', this.#poke);
@@ -1002,7 +1005,8 @@ export class AimCallView extends LitElement {
         super.disconnectedCallback();
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
-        clearInterval(this.#timer);
+        this.#timer?.();
+        this.#timer = undefined;
         clearInterval(this.#statsTimer);
         clearTimeout(this.#idleTimer);
         this.#idleTimer = undefined;
@@ -1355,7 +1359,7 @@ export class AimCallView extends LitElement {
     /** The state, or once connected the clock and the bars. */
     #status(c: Call) {
         // Reconnecting keeps the clock: the veil over the stage says why it is still.
-        const elapsed = callElapsed(c);
+        const elapsed = callElapsed(c, tickNow());
         if (elapsed !== null) {
             const bars = qualityBars(this.stats);
             const word = bars === 3 ? t('good') : bars === 2 ? t('fair') : t('poor');
@@ -1370,7 +1374,7 @@ export class AimCallView extends LitElement {
             return html`<span class="status" role="status">${t('Call ended · {time}', { time: duration(c.endedAt - c.startedAt) })}</span>`;
         }
         if (c.state === 'failed') return html`<span class="status status--failed" role="status">${t('Call failed')}</span>`;
-        return html`<span class="status" role="status">${callWindowStatus(c)}</span>`;
+        return html`<span class="status" role="status">${callWindowStatus(c, tickNow())}</span>`;
     }
 
     /** The call's security code, libtacky's eight emoji or the older seven (`<Security>`) or a gateway's (Telegram's four), which a tap explains. */
@@ -1394,7 +1398,8 @@ export class AimCallView extends LitElement {
         this.several = s.accounts.length > 1;
         this.engine = s.mediaEngine;
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;
-        this.peerName = entry?.name || (c ? c.peer : '');
+        // Named as the chat names them (personNameOf: the roster's, their own), the address only with no name (issue #250).
+        this.peerName = c ? personNameOf(this.store, c.acc, c.peer) || entry?.name || c.peer : '';
         this.peerHint = c && entry?.name ? strangerHint(this.store, c.acc, entry) : NO_HINT;
         if (c && callOver(c)) this.panel = '';
     }
@@ -1644,7 +1649,7 @@ export class AimCallView extends LitElement {
                     ${c.sas.map((e) => html`<span>${e.emoji}${e.name ? html`<small>${e.name}</small>` : nothing}</span>`)}
                 </div>
                 ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same emoji, the call is end-to-end encrypted.')}</p>
-                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>
+                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: this.peerName || c.peer })}</div>
                       ${c.sasWeak ? html`<div class="verdict verdict--unverified" data-sas-weak>${t("An older, weaker code: their app does not support the newer one.")}</div>` : nothing}`}
                 ${verdict}
             </div>

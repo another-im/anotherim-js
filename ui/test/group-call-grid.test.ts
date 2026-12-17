@@ -536,6 +536,9 @@ describe('<aim-group-call-view>', () => {
         await el.updateComplete;
         expect(groupCallGrid(store).call(gridKey(ACC, ROOM))!.participants[0]).toMatchObject({ sharing: true, watching: true, screen: 'bob-screen' });
         expect(watch()?.getAttribute('data-action')).toBe('unwatch');
+        // Watched, the screen comes up on the big tile, as a voice channel's does (issue #253 K109).
+        const tile = el.shadowRoot!.querySelector<AimCallTile>('aim-call-tile[data-tile="@bob:m.org"]')!;
+        expect(tile.focused).toBe(true);
     });
 
     it('a MatrixRTC member is muted for us alone from their tile\'s menu (groupcall set_listen by occupant id), the State\'s listen_off saying it', async () => {

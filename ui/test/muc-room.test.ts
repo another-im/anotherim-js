@@ -222,6 +222,19 @@ describe('MucRoom', () => {
         expect(transport.calls('muc', 'people')).toHaveLength(asked);
     });
 
+    // Issue #253 K44: after Leave the sheet still said "You in this room", our nick and role.
+    it('forgets our nick and our own row on Left, so nothing reads as if we were still in', async () => {
+        const { transport, store } = await setup();
+        const room = new MucRoom(store, ACC, ROOM);
+        room.refresh();
+        await answerReads(transport);
+        expect(room.me?.role).toBe('moderator');
+        transport.event('muc', 'Left', { acc: ACC, jid: ROOM });
+        expect(room.state).toMatchObject({ joined: false, myNick: '' });
+        expect(room.me).toBeUndefined();
+        room.dispose();
+    });
+
     it('drops a read answered after the room was re-asked', async () => {
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, ROOM);
@@ -723,7 +736,8 @@ describe('<aim-muc-details>', () => {
         if (d?.type === 'prompt') d.resolve('');
         await flush();
         pick('Grant membership');
-        pick('Revoke membership');
+        // One name for one change: "Remove membership", as an absent member's menu has it (issue #251 K225).
+        pick('Remove membership');
         expect(transport.calls('muc', 'affiliation').map(([a]) => [a.target, a.affiliation])).toEqual([
             ['alice@x', 'outcast'],
             ['alice@x', 'member'],
@@ -1228,6 +1242,11 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'dave@x', error: 'not-allowed', text: 'Invitations are not allowed in this conference' });
         await flush();
         expect(store.ui.state.toast).toBe(`Could not invite dave@x to ${ROOM}: Invitations are not allowed in this conference`);
+        // Issue #250 K216: a contact is named as the chat names them, not by the address.
+        store.state.chats = [chatRow({ acc: ACC, jid: 'erin@x', name: 'Erin', name_source: 'roster' })];
+        transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'erin@x', error: 'not-allowed', text: '' });
+        await flush();
+        expect(store.ui.state.toast).toBe(`Could not invite Erin to ${ROOM}: This room does not let you invite people`);
         expect(inviteRefusalText('item-not-found', '')).toBe('The room is gone');
         // Never the bare condition (FX UI note): short words, else "Refused".
         expect(inviteRefusalText('undefined-condition', '')).toBe('Refused');

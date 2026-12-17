@@ -12,6 +12,7 @@ import { callStripStyles } from './call-strip-styles.js';
 import { icon, type IconName } from './icon.js';
 import { SPEAKING_LEVEL } from './group-call-view.js';
 import './avatar.js';
+import { selfName } from '../state/self-chat.js';
 
 /** How many faces the strip draws before "+N". */
 const FACES = 8;
@@ -152,7 +153,8 @@ export class AimVoicePlace extends LitElement {
         const name = gridCallTitle(this.store, c);
         const deaf = !!c.voice?.self_deaf;
         const faces = [
-            { id: 'self', acc: c.acc, jid: c.acc, name: t('You'), speaking: !c.muted && loud(c.self) },
+            // "You" for the tooltip, our own name for the picture's initial (issue #250).
+            { id: 'self', acc: c.acc, jid: c.acc, name: t('You'), face: selfName(this.store, c.acc), speaking: !c.muted && loud(c.self) },
             ...c.participants.map((p) => ({
                 id: p.nick,
                 acc: c.acc,
@@ -171,7 +173,7 @@ export class AimVoicePlace extends LitElement {
                     shown,
                     (f) => f.id,
                     (f) => html`<span class="face" role="listitem" data-face=${f.id} ?data-speaking=${f.speaking} title=${f.name}
-                        ><aim-avatar style="--size:28px" .acc=${f.acc} .jid=${f.jid} .name=${f.name} nobadge></aim-avatar
+                        ><aim-avatar style="--size:28px" .acc=${f.acc} .jid=${f.jid} .name=${'face' in f ? f.face : f.name} nobadge></aim-avatar
                     ></span>`,
                 )}
                 ${faces.length > shown.length ? html`<span class="more wide">+${faces.length - shown.length}</span>` : nothing}

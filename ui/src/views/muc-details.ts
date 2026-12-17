@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t, tn } from '../i18n/index.js';
+import { t, tc, tn } from '../i18n/index.js';
+import { isMutedByUser } from '../state/mute.js';
+import { muteEntry } from './quiet-actions.js';
 import { roomOf, type Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -18,7 +20,6 @@ import {
     groupOf,
     isOwnOccupant,
     memberSections,
-    memberTotals,
     occupantIgnored,
     occupantMatches,
     type MemberSection,
@@ -247,6 +248,11 @@ export class AimMucDetails extends LitElement {
                 border: 0;
                 border-radius: var(--radius-control);
                 background: var(--field);
+            }
+
+            /* The counter at the field's end: the text and the clear button stop before it (issue #249). */
+            .filter:has(.count) input {
+                padding-right: 76px;
             }
 
             .filter .count {
@@ -596,10 +602,16 @@ export class AimMucDetails extends LitElement {
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
         // The absent are found by the name they are shown under too (the roster's, `memberName`).
         const away = r.absent.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
-        // How many the pane lists, beside the heading (`memberTotals`): those
-        // here and the absent who belong, each once; the ignored are not counted.
+        // The title counts the rows the pane lists (issue #254: a title of 10
+        // stood over 11 rows, one known only from their messages listed and
+        // not counted): its sections' own counts added up, whatever the find
+        // field hides; the Ignored section's apart, under its own heading.
         const blocked = blocking(this.store).list(this.acc);
-        const count = r.occupants.length || r.absent.length ? memberTotals(r.occupants, r.absent, (o) => occupantIgnored(o, muc.room, blocked)).total : null;
+        const ignored = (o: Occupant) => occupantIgnored(o, muc.room, blocked);
+        const count =
+            r.occupants.length || r.absent.length
+                ? memberSections(r.occupants, ignored, r.absent).reduce((n, s) => n + (s.section === 'ignored' ? 0 : s.occupants.length), 0)
+                : null;
         return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
             <button
                 slot="header"
@@ -715,9 +727,22 @@ export class AimMucDetails extends LitElement {
             html`<button type="button" class="tile ${cls}" @click=${run}>${icon(glyph, 20)}<span class="word">${word}</span></button>`;
         return html`<div class="tiles">
             ${tile('people', 'group', t('Members'), () => this.#showPeople())} ${tile('invite', 'personAdd', t('Invite'), () => this.#openInvite())}
-            ${tile('mute', 'notificationsOff', t('Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }))}
+            ${this.#muteTile(muc, tile)}
             ${tile('more', 'moreHoriz', t('More'), this.#roomMenu)}
         </div>`;
+    }
+
+    /**
+     * Mute or Unmute as the chat menus have it (quiet-actions.ts `muteEntry`,
+     * as Contact info's tile): Unmute at once for a room the user silenced
+     * (issue #253), else the sheet of durations.
+     */
+    #muteTile(muc: MucRoom, tile: (cls: string, glyph: IconName, word: string, run: (e: MouseEvent) => void) => unknown) {
+        const row = this.#row();
+        if (!row) return tile('mute', 'notificationsOff', t('Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }));
+        const muted = isMutedByUser(row);
+        const entry = muteEntry(this.acc, row, this.store);
+        return tile('mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat notifications', 'Unmute') : t('Mute'), () => entry.run());
     }
 
     /**
@@ -1362,7 +1387,7 @@ export class AimMucDetails extends LitElement {
                     can('make_admin') && !!account && { label: t('Make admin'), icon: 'shield' as IconName, run: () => muc.setAffiliation(account, 'admin') },
                     can('make_member') && !!account && { label: t('Make member'), icon: 'person' as IconName, run: () => muc.setAffiliation(account, 'member') },
                     can('grant_membership') && { label: t('Grant membership'), icon: 'personAdd' as IconName, run: () => muc.setAffiliation(account, 'member') },
-                    can('revoke_membership') && { label: t('Revoke membership'), icon: 'personRemove' as IconName, run: () => muc.setAffiliation(account, 'none') },
+                    can('revoke_membership') && { label: t('Remove membership'), icon: 'personRemove' as IconName, run: () => muc.setAffiliation(account, 'none') },
                 ];
                 const verbs = listed.filter((i): i is MenuItem => !!i);
                 if (verbs.length) verbs[0] = { ...verbs[0]!, separator: true };

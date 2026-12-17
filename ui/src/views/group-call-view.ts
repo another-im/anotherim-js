@@ -16,6 +16,8 @@ import { mayModerate, openVoiceMenu } from './mux-voice.js';
 import { mux } from '../state/mux.js';
 import { placeOf } from '../state/voice-place.js';
 import './call-tile.js';
+import { onSecond, tickNow } from '../state/second-tick.js';
+import { selfName } from '../state/self-chat.js';
 
 /**
  * A group call we are in: XEP-0272 Muji and MatrixRTC alike (design 1.3
@@ -230,7 +232,7 @@ export class AimGroupCallView extends LitElement {
     @query('.area') private area?: HTMLElement;
 
     #unsubscribe: Array<() => void> = [];
-    #timer: ReturnType<typeof setInterval> | undefined;
+    #timer: (() => void) | undefined;
     #resize: ResizeObserver | null = null;
     #seen = false;
 
@@ -251,14 +253,16 @@ export class AimGroupCallView extends LitElement {
             // A voice channel's #info (its camera, screen and chat buttons) as it comes.
             muxVoice(this.store).subscribe(() => this.requestUpdate()),
         ];
-        this.#timer = setInterval(() => this.tick++, 1000);
+        // The calls' one clock (state/second-tick.ts): the grid and its bar say the same time.
+        this.#timer = onSecond(() => this.tick++);
     }
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
-        clearInterval(this.#timer);
+        this.#timer?.();
+        this.#timer = undefined;
         this.#resize?.disconnect();
         this.#resize = null;
     }
@@ -289,7 +293,11 @@ export class AimGroupCallView extends LitElement {
 
     override willUpdate(): void {
         // A screen newly watched comes up focused (Discord's stream view); one let go leaves the grid as it was.
-        const now = new Set(this.call ? watchedScreens(this.call).map((p) => screenTileId(p.occupantId || p.nick)) : []);
+        // A MatrixRTC call's screen is its sharer's own tile (issue #253).
+        const c = this.call;
+        const now = new Set(
+            !c ? [] : c.kind === 'matrixrtc' ? c.participants.filter((p) => p.watching).map((p) => p.nick) : watchedScreens(c).map((p) => screenTileId(p.occupantId || p.nick)),
+        );
         for (const id of now) if (!this.#screens.has(id)) this.spotlight = id;
         this.#screens = now;
     }
@@ -377,7 +385,7 @@ export class AimGroupCallView extends LitElement {
 
     #status(c: GridCall): string {
         void this.tick;
-        const ms = gridCallElapsed(c);
+        const ms = gridCallElapsed(c, tickNow());
         return ms === null ? t('Connecting…') : duration(ms);
     }
 
@@ -468,6 +476,7 @@ export class AimGroupCallView extends LitElement {
                 .acc=${c.acc}
                 .jid=${c.acc}
                 .name=${t('You')}
+                .face=${selfName(this.store, c.acc)}
                 .stream=${native ? grid.previewOf(c) : ''}
                 .media=${media}
                 ?video=${c.video && c.camera}

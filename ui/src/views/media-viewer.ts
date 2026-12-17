@@ -1338,8 +1338,27 @@ export class AimMediaViewer extends LitElement {
         // The picture shown, not the whole album it is one of (`forwardProps`).
         const at = messageAttachments(m).findIndex((a) => !!a.url && a.url === item.url);
         const props = forwardProps(this.store, s.acc, s.chat, m, at < 0 ? undefined : at);
-        this.store.ui.closeKind('media-viewer');
+        closeMediaSheets(this.store);
         this.store.ui.open('forward', props);
+    }
+
+    /**
+     * The shown item's place in timeline order (issue #254): `pagingOrder`
+     * turns an album so the tapped picture comes first, but the counter
+     * says where it stands in the chat, by its place in its message.
+     */
+    #position(): number {
+        const here = this.items[this.at];
+        if (!here?.source) return this.at;
+        let start = this.at;
+        while (start > 0 && sameAlbum(this.items[start - 1]!, here)) start--;
+        let end = this.at;
+        while (end < this.items.length - 1 && sameAlbum(this.items[end + 1]!, here)) end++;
+        const files = messageAttachments(here.source.message);
+        const place = (i: ViewerItem) => files.findIndex((a) => !!a.url && a.url === i.url);
+        const mine = place(here);
+        if (mine < 0) return this.at;
+        return start + this.items.slice(start, end + 1).filter((i) => place(i) < mine).length;
     }
 
     // -- drawing ---------------------------------------------------------
@@ -1396,7 +1415,7 @@ export class AimMediaViewer extends LitElement {
                                   <span class="name">${title}</span>
                                   ${meta.length ? html`<span class="meta">${meta.map((x, i) => (i ? html` · ${x}` : x))}</span>` : nothing}
                               </div>
-                              ${n > 1 ? html`<span class="pos" aria-live="polite">${t('{n} of {total}', { n: this.at + 1, total: n })}</span>` : nothing}
+                              ${n > 1 ? html`<span class="pos" aria-live="polite">${t('{n} of {total}', { n: this.#position() + 1, total: n })}</span>` : nothing}
                           </div>`
                         : nothing}
                     <div class="tools">
@@ -1581,6 +1600,16 @@ function centre(pts: Array<{ x: number; y: number }>): { x: number; y: number } 
 function spread(pts: Array<{ x: number; y: number }>): number {
     if (pts.length < 2) return 0;
     return Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+}
+
+/**
+ * Close the media sheets over the chat an action goes to (the viewer's
+ * Forward, the browser's Show in chat: issue #253), and with `profiles` the
+ * profile sheet the browser was opened from. Only the modal sheets: a column
+ * beside the chat (`ui.state.attached`) stays.
+ */
+export function closeMediaSheets(store: Store, profiles = false): void {
+    for (const kind of ['media-viewer', 'media-browser', ...(profiles ? ['contact-info', 'muc-details', 'muc-people'] : [])]) store.ui.closeKind(kind);
 }
 
 registerDialog('media-viewer', { surfaces: ['modal'] }, (props, { store }) => {

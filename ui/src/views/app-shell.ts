@@ -14,6 +14,7 @@ import './own-review.js';
 import { chatActions, joinErrorText } from '../state/chat-actions.js';
 import { roomRow } from '../state/bookmarks.js';
 import { inviteOnce } from '../state/muc-room.js';
+import { personNameOf } from '../state/person-name.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows, type SubscriptionRequest } from '../state/requests.js';
@@ -977,7 +978,8 @@ export class AimAppShell extends LitElement {
             // through the room only for someone it must still admit.
             const { jid, to } = link;
             void inviteOnce(this.store, acc, jid, [to]).catch(() => undefined);
-            this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to }));
+            // The person as the chat names them, the address only for one with no name (issue #250).
+            this.store.ui.toast(t('Invitation sent to {jid}.', { jid: personNameOf(this.store, acc, to) || to }));
         } else {
             this.#pendingInvite = link.uri;
             this.#acceptPendingInvite(acc);

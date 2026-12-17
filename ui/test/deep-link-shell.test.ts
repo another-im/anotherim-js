@@ -131,6 +131,20 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
+    // Issue #250 K216: the toast named the invitee by their raw address.
+    it("names the invitee of a room-invite link by the contact's name in the toast once asked", async () => {
+        const { backend, store } = await boot('#xmpp:club@conf.example?invite;jid=mira@example.org');
+        const toasts: string[] = [];
+        const toast = store.ui.toast.bind(store.ui);
+        vi.spyOn(store.ui, 'toast').mockImplementation((text, ...rest) => {
+            toasts.push(text);
+            return toast(text, ...rest);
+        });
+        await answer(store, 'Invite mira@example.org?');
+        await until(() => expect(toasts).toEqual(['Invitation sent to Mira.']));
+        await backend.stop();
+    });
+
     it('joins nothing when the question is declined', async () => {
         const { backend, store, sent } = await boot('#xmpp:evil@conf.example?join');
         const dialog = await question(store);

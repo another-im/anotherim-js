@@ -144,6 +144,19 @@ describe('a row and a cell', () => {
         await r.stop();
     });
 
+    // Issue #253 K93: Show in chat left the profile sheet the browser was opened from over the chat.
+    it('Show in chat closes the profile sheet under it too, never an attached column', async () => {
+        const r = await rig();
+        r.answer('message', 'media', () => [row(5_000, { url: 'https://x/notes.pdf', name: 'notes.pdf', mime: 'application/pdf', size: 2048 })]);
+        r.store.ui.open('contact-info', { acc: r.acc, jid: MIRA });
+        const { root } = await opened(r, 'file');
+        expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['contact-info', 'media-browser']);
+        root.querySelector('.row.file')!.querySelector<HTMLButtonElement>('.show')!.click();
+        await until(() => r.store.state.openChat === MIRA);
+        expect(r.store.ui.state.sheets).toEqual([]);
+        await r.stop();
+    });
+
     it("a picture's own menu: Save and Show in chat", async () => {
         const r = await rig();
         r.answer('message', 'media', () => [row(5_000, { url: 'https://x/pond.jpg', type: 'image', name: 'pond.jpg', mime: 'image/jpeg', size: 9 })]);
