@@ -11030,6 +11030,28 @@ SCREENS += [
 # The list row (one height), the chat header (the address leads the line under
 # the name) and the contact page (the address whole), in Night and Day, at a
 # desktop's width and a phone's.
+# An address tag's name part (its first letters: three at a phone's narrowest),
+# its '@' and its domain's end (its last ten characters) drawn, not cut off
+# (RVK-2).
+# Characters [from, to) of an address tag's text drawn whole: their glyphs
+# lie inside every box between them and the line that clips (a cut text's
+# hidden glyphs keep their places, past the box's edge or under its ellipsis).
+ADDR_SHOWS = ("((a, from, to, stop) => { const w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT); const r = document.createRange(); let n, at = 0, s = false; "
+              "while ((n = w.nextNode())) { const l = n.data.length; if (!s && from < at + l) { r.setStart(n, from - at); s = true; } if (to <= at + l) { r.setEnd(n, to - at); break; } at += l; } "
+              # WebKit gives no box to what an ellipsis hides: measured clipped instead, which moves nothing.
+              "const spans = [...a.querySelectorAll('*')]; spans.forEach((e) => e.style.setProperty('text-overflow', 'clip')); const b = r.getBoundingClientRect(); spans.forEach((e) => e.style.removeProperty('text-overflow')); if (!(b.width > 0)) return false; "
+              "for (const c of [r.startContainer.parentElement, r.endContainer.parentElement]) for (let e = c; e; e = e.parentElement) { "
+              "if (getComputedStyle(e).overflowX !== 'visible') { const k = e.getBoundingClientRect(); if (b.left < k.left - 1 || b.right > k.right + 1) return false; } if (e === stop) break; } return true; })")
+def addr_shows(box, jid, end=10, keep=3):
+    local = jid[:jid.rindex('@')]
+    keep = min(len(local), keep)
+    end = end if isinstance(end, int) else len(end)
+    return (f"(() => {{ const l = {box}; const a = l && l.querySelector('.addr'); if (!a || a.dataset.address !== {jid!r} || a.title !== {jid!r}) return false; const t = a.textContent.replace(/\\s+/g, ''); "
+            f"return t === {jid!r} && {ADDR_SHOWS}(a, 0, {keep}, l) && {ADDR_SHOWS}(a, t.length - {end}, t.length, l) && {ADDR_SHOWS}(a, {len(local)}, {len(local) + 1}, l); }})()")
+# At a phone's width a stranger's address takes the header's line before the
+# presence does (RVK-2): what is drawn of the presence stays after it.
+PRESENCE_AFTER = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l.querySelector('.addr').getBoundingClientRect(); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); "
+                  "return p.width === 0 || (p.left >= a.right - 1 && p.right <= l.getBoundingClientRect().right + 1); })()")
 LONG_JID = 'mallory.with.a.rather.long.localpart@evil-but-official-looking.example'
 MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', {}); "
                   "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask' }); "
@@ -11040,18 +11062,19 @@ def srow(jid):
 # The row's address: there, on the name's line, both ends shown, the name not pushed out.
 ROW_ADDRESS = ("(() => {{ const r = {row}; const a = r && r.querySelector('.title .addr'); if (!a || a.dataset.address !== {addr!r}) return false; "
                "const n = r.querySelector('.title .name').getBoundingClientRect(); const b = a.getBoundingClientRect(); const t = a.querySelector('.addr-tail'); "
-               "return Math.abs((n.top + n.bottom) / 2 - (b.top + b.bottom) / 2) < 6 && n.width >= 30 && b.width >= 40 && (!t || t.scrollWidth <= t.clientWidth + 1) "
+               "return Math.abs((n.top + n.bottom) / 2 - (b.top + b.bottom) / 2) < 6 && n.width >= 30 && b.width >= 40 && (!t || t.getBoundingClientRect().right <= b.right + 1) "
                "&& r.querySelector('.title').scrollWidth <= r.querySelector('.title').clientWidth + 1; }})()")
 SAME_HEIGHT = ("(() => {{ const h = (j) => {LIST}.querySelector(`li[data-jid=\"${{j}}\"] button.row`).getBoundingClientRect().height; "
                "return Math.abs(h('kadri.kask@another.im') - h('pavel@another.im')) < 1 && Math.abs(h({long!r}) - h('pavel@another.im')) < 1; }})()").format(LIST=LIST, long=LONG_JID)
 LIST_CHECKS = [
-    ("Kadri's row has her address beside the name, on its line", ROW_ADDRESS.format(row=srow('kadri.kask@another.im'), addr='kadri.kask@another.im')),
+    ("Kadri's row has her address beside the name, on its line, kadri. at least, its @ and another.im drawn", ROW_ADDRESS.format(row=srow('kadri.kask@another.im'), addr='kadri.kask@another.im')
+        + ' && ' + addr_shows(f"{srow('kadri.kask@another.im')}.querySelector('.title')", 'kadri.kask@another.im', keep=6)),
     ('the Telegram stranger named after Mari Kask wears the Telegram mark before the name, no words, on its line',
      f"(() => {{ const r = {srow('100200399@telegram.another.im')}; const g = r && r.querySelector('.title .net-glyph'); if (!g || g.dataset.network !== 'telegram' || g.title !== 'Telegram' || r.querySelector('.addr')) return false; "
      "const n = r.querySelector('.title .name'); const a = g.getBoundingClientRect(); const b = n.getBoundingClientRect(); "
      "return g.nextElementSibling === n && a.right <= b.left + 1 && a.width >= 10 && a.width <= 20 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 4 && !/via/.test(r.querySelector('.title').textContent); })()"),
-    ('a long name and a long address both stay readable, the address cut in the middle', ROW_ADDRESS.format(row=srow(LONG_JID), addr=LONG_JID)
-        + f" && {srow(LONG_JID)}.querySelector('.addr-head').scrollWidth > {srow(LONG_JID)}.querySelector('.addr-head').clientWidth"),
+    ("a long name and a long address both stay readable, the address cut, its domain's last ten characters drawn", ROW_ADDRESS.format(row=srow(LONG_JID), addr=LONG_JID)
+        + f" && {srow(LONG_JID)}.querySelector('.addr-head').scrollWidth > {srow(LONG_JID)}.querySelector('.addr-head').clientWidth && " + addr_shows(f"{srow(LONG_JID)}.querySelector('.title')", LONG_JID)),
     ("the roster's Mari Kask and Pavel have none", f"!{srow('100200300@telegram.another.im')}.querySelector('.addr, .net-glyph') && !{srow('pavel@another.im')}.querySelector('.addr, .net-glyph')"),
     ('every row keeps one height', SAME_HEIGHT),
 ]
@@ -11084,12 +11107,11 @@ def stranger_name_screens(theme):
             "",
             f"anotherim.store.openChat('{LONG_JID}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ('the long address leads the header line, its name part and its domain each cut, the presence after it',
-             f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); return !!a && a.dataset.address === {LONG_JID!r} "
-             f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-domain').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
-            # The address gives way first, before the presence.
-            ('and the presence after it is drawn, a word at least, inside the line',
-             f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
+            ("the long address leads the header line, its name part cut, its first letters, its @ and its domain's last ten characters drawn",
+             f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); return !!a && l.firstElementChild === a && a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth; }})() && "
+             + addr_shows(f"{CHAT}.querySelector('header .who .stranger-line')", LONG_JID)),
+            # The address takes the line before the presence (RVK-2).
+            ('and the presence after it never draws over it', PRESENCE_AFTER),
         ], '', None, theme),
         (f'stranger name phone contact {theme}', 380, 760, [
             MEET_STRANGERS,
@@ -11103,8 +11125,8 @@ SCREENS += stranger_name_screens('night') + stranger_name_screens('day')
 
 # A stranger's header at a phone's width (UI audit K54, #249): an address of
 # ordinary length keeps its name part readable; it was cut to "k…@another.im",
-# the domain whole and the name part gone. The domain gives way first, and
-# the presence after it is still drawn.
+# the domain whole and the name part gone. Its first letters stay now, and the
+# domain's end (RVK-2); the presence gets what is left.
 def stranger_header_screens(theme):
     return [(f'stranger name phone header {theme}', 360, 760, [
         MEET_STRANGERS,
@@ -11112,16 +11134,39 @@ def stranger_header_screens(theme):
         "anotherim.store.openChat('kadri.kask@another.im')",
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         "",
-        ("the header's address keeps its name part whole: kadri.kask, not k…",
-         f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); const h = a && a.querySelector('.addr-head'); "
-         "const d = a && a.querySelector('.addr-domain'); return !!h && !!d && a.dataset.address === 'kadri.kask@another.im' && h.textContent === 'kadri.kask' && h.scrollWidth <= h.clientWidth + 1 "
-         "&& d.textContent === '@another.im' && d.clientWidth > 0 && a.getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; })()"),
-        ('and the presence after it is drawn, a word at least, inside the line',
-         f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
+        ("the header's address keeps its name part readable, kadri. at least, not k…, and its @ and another.im whole",
+         addr_shows(f"{CHAT}.querySelector('header .who .stranger-line')", 'kadri.kask@another.im', keep=6)),
+        ('and the presence after it never draws over it', PRESENCE_AFTER),
     ], '', None, theme)]
 
 
 SCREENS += stranger_header_screens('night') + stranger_header_screens('day')
+
+# A look-alike stranger at a phone's width (RVK-2): the address keeps its
+# name part and the real end of its domain on screen, the front between them
+# giving way: "support@…evil.example", never "support@another.i…".
+LOOKALIKES = [
+    ('support@another.im.evil.example', 'Another IM Support'),
+    ('security@another.im.login-verify.co.uk', 'another.im Security'),
+    ('pavel.ivanov.the.real.one@another.im.accounts.example', 'Pavel Ivanov from the office, the real one'),
+    ('admin@another-im-official-support-team.example', 'another.im admin'),
+]
+MEET_LOOKALIKES = '; '.join(f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{j}', name: '{n}' }})" for j, n in LOOKALIKES)
+
+
+def lookalike_screens(theme):
+    steps = [MEET_LOOKALIKES, "", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", ""]
+    for jid, _ in LOOKALIKES:
+        steps.append((f"{jid}'s row shows its name part's first three letters, its @ and its domain's last ten characters ({jid[-10:]})", addr_shows(f"{srow(jid)}?.querySelector('.title')", jid)))
+    for jid, _ in LOOKALIKES:
+        steps += [f"anotherim.store.openChat('{jid}')", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", "",
+                  (f"{jid}'s header shows its name part's first three letters, its @ and its domain's last ten characters ({jid[-10:]})", addr_shows(f"{CHAT}.querySelector('header .who .stranger-line')", jid)),
+                  ('and the presence after it never draws over it', PRESENCE_AFTER),
+                  "anotherim.store.closeChat()", ""]
+    return [(f'stranger lookalike phone {theme}', 360, 760, steps, '', None, theme)]
+
+
+SCREENS += lookalike_screens('night') + lookalike_screens('day')
 
 # Adding a stranger never copies their own name into the roster unasked
 # (state/contact-name.ts): Send contact request on

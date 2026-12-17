@@ -164,6 +164,9 @@ export class Mux extends Observable {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
+            // Its room's page goes with it (RVK-4): no channels, a "+" asking a missing account.
+            const p = this.page;
+            if (p && normJid(p.acc) === normJid(acc)) this.openPage('', null);
             if (dropAccount(acc, this.#accounts, this.#ruleJoined)) this.changed();
         });
         dropOldFolds();
@@ -171,6 +174,7 @@ export class Mux extends Observable {
         bookmarks(store).subscribe(() => this.changed());
         // The channels the workspaces' category rules take are joined as they come.
         workspaces(store).subscribe(this.#ruleSync);
+        workspaces(store).subscribe(this.#frontChanged);
         store.subscribe(this.#ruleSync);
         this.subscribe(this.#ruleSync);
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
@@ -1171,6 +1175,24 @@ export class Mux extends Observable {
         }
         return (this.#foldsRead = out);
     }
+
+    /** The window in front (chat-actions.ts viewWorkspace), by id: '' for none read yet. */
+    #front = '';
+
+    /**
+     * Another window put in front (the rail, a key, Add to dock): the room's
+     * own window ("Mattermost mode") puts that room's page away, the window
+     * being it, as Add to dock does; else both drew the room's call bar
+     * (RVK-3). A page opened while the window is in front stays.
+     */
+    #frontChanged = (): void => {
+        const id = chatActions(this.#store).viewWorkspace()?.id ?? '';
+        if (id === this.#front) return;
+        this.#front = id;
+        const p = this.page;
+        const r = p && chatActions(this.#store).viewRoom();
+        if (p && r && normJid(r.acc) === normJid(p.acc) && low(r.jid) === p.jid) this.openPage('', null);
+    };
 
     /** The room left, destroyed or gone: its page goes back to the list. */
     #pageGone(acc: string, room: string): void {

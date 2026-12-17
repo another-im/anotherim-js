@@ -127,13 +127,20 @@ describe('whose names need the address', () => {
         expect(plainName(store, ACC, mx)).toBe('Mallory (@mallory:matrix.org)');
     });
 
-    it("cuts an address at its '@', the name part kept and the domain giving way (K54); anything else in the middle", () => {
-        expect(splitAddress('a@b.example')).toEqual(['a@b.example', '']);
-        expect(splitAddress('kadri.kask@another.im')).toEqual(['kadri.kask', '@another.im']);
-        expect(splitAddress('mallory.the.long.one@evil.example')).toEqual(['mallory.the.long.one', '@evil.example']);
-        expect(splitAddress('someone@a-very-long-subdomain.of.an.evil.example')).toEqual(['someone', '@a-very-long-subdomain.of.an.evil.example']);
+    it("cuts an address at its '@', the name part, the domain's front and the domain's end, its last ten characters at least (K54, RVK-2); anything else in the middle", () => {
+        expect(splitAddress('a@b.example')).toEqual(['a@b.example', '', '']);
+        expect(splitAddress('kadri.kask@another.im')).toEqual(['kadri.kask', '@', 'another.im']);
+        expect(splitAddress('mallory.the.long.one@evil.example')).toEqual(['mallory.the.long.one', '@', 'evil.example']);
+        // A look-alike: the registrable end stays, the front that copies another.im gives way.
+        expect(splitAddress('support@another.im.evil.example')).toEqual(['support', '@another.im.', 'evil.example']);
+        expect(splitAddress('someone@a-very-long-subdomain.of.an.evil.example')).toEqual(['someone', '@a-very-long-subdomain.of.an.', 'evil.example']);
+        expect(splitAddress('security@another.im.verify.co.uk')).toEqual(['security', '@another.im.', 'verify.co.uk']);
+        // A long end: its last sixteen characters.
+        expect(splitAddress('security@another.im.login-verify.co.uk')).toEqual(['security', '@another.im.lo', 'gin-verify.co.uk']);
+        expect(splitAddress('admin@another-im-official-support-team.example')).toEqual(['admin', '@another-im-official-supp', 'ort-team.example']);
         // Not a name and a domain (a Matrix ID): its last ten characters stay.
-        expect(splitAddress('@mallory.long:matrix.org')).toEqual(['@mallory.long:', 'matrix.org']);
+        expect(splitAddress('@mallory.long:matrix.org')).toEqual(['@mallory.long:', '', 'matrix.org']);
+        for (const a of ['support@another.im.evil.example', 'kadri.kask@another.im', '@mallory.long:matrix.org', 'x@y']) expect(splitAddress(a).join('')).toBe(a);
     });
 });
 
@@ -199,7 +206,22 @@ describe('the chat list row', () => {
         const { row } = await list([long]);
         const r = row(long.jid);
         expect(r.querySelector('.addr-head')!.textContent).toBe('mallory.the.long.one');
-        expect(r.querySelector('.addr-domain')!.textContent).toBe('@evil.example');
+        expect(r.querySelector('.addr-at')!.textContent).toBe('@');
+        expect(r.querySelector('.addr-tail')!.textContent).toBe('evil.example');
+        expect(r.querySelector('.addr-domain')).toBeNull();
+    });
+
+    it("keeps a look-alike's real domain end in the part that never gives way, its '@' too; only the front between them is cut (RVK-2)", async () => {
+        const evil = chatRow({ jid: 'support@another.im.evil.example', name: 'Another IM Support', name_source: 'carried', source: 'free' });
+        const { row } = await list([evil]);
+        const a = row(evil.jid).querySelector('.addr')!;
+        expect(a.getAttribute('title')).toBe(evil.jid);
+        expect(a.textContent!.replace(/\s+/g, '')).toBe(evil.jid);
+        expect(a.querySelector('.addr-head')!.textContent).toBe('support');
+        expect(a.querySelector('.addr-at')!.textContent).toBe('@');
+        expect(a.querySelector('.addr-domain')!.textContent).toBe('another.im.');
+        expect(a.querySelector('.addr-tail')!.textContent).toBe('evil.example');
+        expect([...a.children].map((c) => c.className)).toEqual(['addr-head', 'addr-at', 'addr-domain', 'addr-tail']);
     });
 });
 

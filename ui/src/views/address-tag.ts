@@ -1,29 +1,185 @@
-import { css, html, nothing } from 'lit';
+import { css, html, noChange, nothing } from 'lit';
+import { AsyncDirective, directive, PartType, type ElementPart, type PartInfo } from 'lit/async-directive.js';
 import type { StrangerHint } from '../state/stranger-name.js';
 import { networkColors, networkMark } from './network-marks.js';
 
 /*
  * The address beside a stranger's self-chosen name (state/stranger-name.ts):
  * dim, one line, and cut when it does not fit. An address of a name and a
- * domain keeps its name part readable and gives the domain way first, cut
- * at its end -- "kadri.kask@anoth…" -- never the name part gone whole
- * ("k…@another.im" told nothing, UI audit K54); the whole address is its
- * title. Anything else (a Matrix ID) is cut in the middle, its last ten
- * characters kept. CSS has no middle ellipsis, so the address is two spans:
- * a head and the domain, which both ellipsise, the domain first; or a head
- * that ellipsises and a tail that never does.
+ * domain keeps its name part readable (UI audit K54: "k…@another.im" told
+ * nothing) and the end of its domain, the part that says whose server it
+ * is (RVK-2: "support@another.i…" hid the evil.example of
+ * support@another.im.evil.example). The domain's front gives way first, to
+ * "support@…evil.example"; then the name part, down to its first letters;
+ * then the domain's end, at its start, never below its last ten characters
+ * ("kadri.kask@…nother.im"). Anything else (a Matrix ID) is cut in the
+ * middle, its last ten characters kept. CSS has no middle ellipsis and no
+ * reliable one at a text's start, so the cut is made here: the address is
+ * split into spans (splitAddress), and the domain's end is cut at its start
+ * by measuring it (fitAddress). The whole address stays the text, for a
+ * screen reader, and the title.
  */
 
-/** Where an address is cut: [head, tail], at its '@' for one of a name and a domain, the tail '' for one too short to cut. */
-export function splitAddress(a: string): [string, string] {
-    if (a.length <= 14) return [a, ''];
-    const at = a.lastIndexOf('@');
-    const cut = at > 0 ? at : a.length - 10;
-    return cut > 0 ? [a.slice(0, cut), a.slice(cut)] : [a, ''];
-}
+/** The fewest and the most characters of a domain's end drawn, and the most it starts with. */
+const TAIL_MIN = 10;
+const TAIL_MAX = 16;
 
 /** The fewest characters of a name part kept before its ellipsis. */
 const HEAD_MIN = 8;
+
+/**
+ * A domain's end: its last labels, as many as reach TAIL_MIN characters
+ * ("evil.example", "login-verify.co.uk"), so it holds the registrable
+ * name, not only its suffix; at most its last TAIL_MAX characters.
+ */
+function domainEnd(d: string): string {
+    let i = d.length;
+    while (i > 0 && d.length - i < TAIL_MIN) {
+        const dot = d.lastIndexOf('.', i - 2);
+        i = dot < 0 ? 0 : dot + 1;
+    }
+    return d.length - i > TAIL_MAX ? d.slice(-TAIL_MAX) : d.slice(i);
+}
+
+/**
+ * Where an address is cut: [head, mid, tail], joined the address. One of a
+ * name and a domain: the name part; "@" and the domain's front ("@" alone
+ * for a domain short enough to be all end); the domain's end. Anything
+ * else: its last ten characters the tail, no mid. Too short to cut:
+ * [a, '', ''].
+ */
+export function splitAddress(a: string): [string, string, string] {
+    if (a.length <= 14) return [a, '', ''];
+    const at = a.lastIndexOf('@');
+    if (at > 0 && at < a.length - 1) {
+        const domain = a.slice(at + 1);
+        const end = domainEnd(domain);
+        return [a.slice(0, at), '@' + domain.slice(0, domain.length - end.length), end];
+    }
+    const cut = a.length - 10;
+    return cut > 0 ? [a.slice(0, cut), '', a.slice(cut)] : [a, '', ''];
+}
+
+/** How wide characters [from, to) of a span's text are drawn, in px. */
+function drawn(el: Element, from: number, to: number): number {
+    const t = el.firstChild?.nodeType === Node.TEXT_NODE ? el.firstChild : el.lastChild;
+    if (!(t instanceof Text) || to > t.data.length) return 0;
+    const r = document.createRange();
+    r.setStart(t, from);
+    r.setEnd(t, to);
+    return r.getBoundingClientRect?.().width ?? 0;
+}
+
+/**
+ * Cuts a drawn address's domain end at its start when its name part has
+ * been cut below its first HEAD_MIN letters: the end loses as many of its
+ * first characters as the name part lacks, never below TAIL_MIN, and the
+ * domain's front gives way to the "…" after the "@" (`.addr--cut`). The
+ * text stays whole: the end is shifted left (--addr-cut) in a box as wide as
+ * what is kept (--addr-kept).
+ */
+export function fitAddress(a: HTMLElement) {
+    const head = a.querySelector<HTMLElement>(':scope > .addr-head');
+    const tail = a.querySelector<HTMLElement>(':scope > .addr-tail');
+    if (!head || !tail || !a.querySelector(':scope > .addr-at')) return;
+    a.classList.remove('addr--cut');
+    tail.style.removeProperty('--addr-cut');
+    tail.style.removeProperty('--addr-kept');
+    if (!a.isConnected || head.scrollWidth <= head.clientWidth + 1) return;
+    const name = head.textContent ?? '';
+    const end = tail.textContent ?? '';
+    const spare = end.length - TAIL_MIN;
+    if (spare <= 0) return;
+    // What the name part lacks: its first letters and an ellipsis, less what
+    // it has, and what the address spills past its box; the front's box,
+    // which goes, about pays for the "…" after the "@". Measured unclipped:
+    // WebKit draws no box for what an ellipsis hides.
+    a.classList.add('addr--measure');
+    const lacks = drawn(head, 0, Math.min(name.length, HEAD_MIN + 1)) - head.clientWidth + Math.max(0, a.scrollWidth - a.clientWidth);
+    a.classList.remove('addr--measure');
+    if (!(lacks > 0)) return;
+    let k = 1;
+    while (k < spare && drawn(tail, 0, k) < lacks) k++;
+    const cut = drawn(tail, 0, k);
+    const whole = drawn(tail, 0, end.length);
+    if (!(cut > 0 && whole > cut)) return;
+    a.classList.add('addr--cut');
+    tail.style.setProperty('--addr-cut', `${cut}px`);
+    tail.style.setProperty('--addr-kept', `${whole - cut}px`);
+}
+
+/* Fitted again whenever the address's line or the address changes size, once a frame. */
+const due = new Set<HTMLElement>();
+const watched = new Map<Element, HTMLElement>();
+let frame = 0;
+function refit(a: HTMLElement) {
+    due.add(a);
+    if (frame || typeof requestAnimationFrame !== 'function') return;
+    frame = requestAnimationFrame(() => {
+        frame = 0;
+        const all = [...due];
+        due.clear();
+        for (const x of all) fitAddress(x);
+    });
+}
+const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => es.forEach((e) => { const a = watched.get(e.target); if (a) refit(a); })) : null;
+
+class FitAddress extends AsyncDirective {
+    #el: HTMLElement | null = null;
+    #line: Element | null = null;
+    #address = '';
+
+    constructor(part: PartInfo) {
+        super(part);
+        if (part.type !== PartType.ELEMENT) throw new Error('fitAddress goes on the address element');
+    }
+
+    render(_address: string) {
+        return noChange;
+    }
+
+    override update(part: ElementPart, [address]: [string]) {
+        this.#el = part.element as HTMLElement;
+        if (this.isConnected) this.#watch();
+        if (address !== this.#address) {
+            this.#address = address;
+            refit(this.#el);
+        }
+        return noChange;
+    }
+
+    #watch() {
+        const el = this.#el;
+        const line = el?.parentElement ?? null;
+        if (!el || !sizes || line === this.#line) return;
+        this.#unwatch();
+        this.#line = line;
+        for (const t of [el, line]) {
+            if (!t) continue;
+            watched.set(t, el);
+            sizes.observe(t);
+        }
+    }
+
+    #unwatch() {
+        for (const t of [this.#el, this.#line]) {
+            if (!t || watched.get(t) !== this.#el) continue;
+            watched.delete(t);
+            sizes?.unobserve(t);
+        }
+        this.#line = null;
+    }
+
+    protected override disconnected() {
+        this.#unwatch();
+    }
+
+    protected override reconnected() {
+        this.#watch();
+        if (this.#el) refit(this.#el);
+    }
+}
+const fitted = directive(FitAddress);
 
 /**
  * The address as one dim, cut run. An address (one with an @) is isolated
@@ -32,16 +188,22 @@ const HEAD_MIN = 8;
  */
 export function addressTag(address: string, cls = '') {
     if (!address) return nothing;
-    const [head, tail] = splitAddress(address);
-    const named = !!tail && address.lastIndexOf('@') > 0;
+    const [head, mid, tail] = splitAddress(address);
+    const named = mid.startsWith('@');
     // How narrow it may get beside a name, in ch (a box's intrinsic minimum
     // is its whole text, overflow or not, so the floor is given rather than
-    // left to min-width: auto): a name part's first letters and the
-    // domain's "@x…"; the tail and a few letters of the head; a few letters.
-    const headMin = Math.min(head.length, HEAD_MIN);
-    const floor = named ? headMin + 4.5 : tail ? tail.length + 1 : Math.min(address.length, HEAD_MIN);
-    return html`<bdi class="addr ${cls}" dir=${address.includes('@') ? 'ltr' : 'auto'} title=${address} data-address=${address} style="--addr-min:${floor}ch"
-        ><span class="addr-head">${head}</span>${named ? html`<span class="addr-domain">${tail}</span>` : tail ? html`<span class="addr-tail">${tail}</span>` : nothing}</bdi
+    // left to min-width: auto), never wider than its line: a name part's
+    // first letters, "@…" and the domain's last ten characters; the tail
+    // and a few letters of the head; a few letters.
+    const floor = named
+        ? Math.min(head.length, HEAD_MIN) + (mid.length > 1 ? 3.5 : 1.5) + Math.min(tail.length, TAIL_MIN)
+        : tail
+          ? Math.min(head.length, HEAD_MIN) + tail.length + 1
+          : Math.min(address.length, HEAD_MIN);
+    return html`<bdi class="addr ${cls}" dir=${address.includes('@') ? 'ltr' : 'auto'} title=${address} data-address=${address} style="--addr-min:${floor}ch" ${fitted(address)}
+        ><span class="addr-head">${head}</span>${named
+            ? html`<span class="addr-at">@</span>${mid.length > 1 ? html`<span class="addr-domain">${mid.slice(1)}</span>` : nothing}`
+            : nothing}${tail ? html`<span class="addr-tail">${tail}</span>` : nothing}</bdi
     >`;
 }
 
@@ -109,27 +271,50 @@ export const addressStyles = css`
         text-overflow: ellipsis;
     }
 
-    /* An address's domain gives way before its name part, all of the way
-       down to its "@x…" (a share of the squeeze, however small, would
-       ellipsise a name part that fits). */
+    /* A long domain's front gives way before the name part, all of the
+       way down to its ellipsis (a share of the squeeze, however small,
+       would ellipsise a name part that fits); its "@" and the domain's
+       end do not. */
     .addr-domain {
         flex: 0 1000000 auto;
-        min-width: 3ch;
+        min-width: 1em;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
+    .addr-at,
     .addr-tail {
         flex: 0 0 auto;
+    }
+
+    /* The domain's end cut at its start (fitAddress): "@…" before what is
+       kept of it, the front gone. */
+    .addr--measure > .addr-head {
+        text-overflow: clip;
+    }
+
+    .addr--cut > .addr-domain {
+        display: none;
+    }
+
+    .addr--cut > .addr-at::after {
+        content: '…';
+    }
+
+    .addr--cut > .addr-tail {
+        width: var(--addr-kept, auto);
+        overflow: hidden;
+        text-indent: calc(-1 * var(--addr-cut, 0px));
     }
 
     /* Beside a name on one line (a list row's title): the address gives
        way first, but never below its tail and a few letters of its head
        (--addr-min), so a long chosen name cannot push it out of sight; the
-       name keeps the rest of the line, a few letters at the very least. */
+       name keeps the rest of the line, a few letters at the very least
+       (its 3em, about 4em of the smaller address type with the gap). */
     .title .addr {
         flex: 0 1000 auto;
-        min-width: var(--addr-min, 0);
+        min-width: min(var(--addr-min, 0px), calc(100% - 4em));
         overflow: hidden;
         font-size: var(--font-size-small);
     }

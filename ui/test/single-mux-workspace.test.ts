@@ -153,6 +153,30 @@ describe('a workspace of one MUX room alone', () => {
         expect(root.querySelectorAll('ul.chats > li[data-jid$="@mux.another.im"]').length).toBe(1);
     });
 
+    it("puts the room's page away when the room's own window is put in front, so the two never both draw its call bar (RVK-3); a page opened there stays", async () => {
+        const { store } = await world();
+        const ws = workspaces(store);
+        const room = await made(store, 'Room', { chats: [MUX_ROOM] });
+        const chats = ws.list.find((w) => w.isDefault)!;
+        ws.select(chats.id);
+        await waitUntil(() => chatActions(store).viewWorkspace()?.id === chats.id);
+        mux(store).openPage(ACC, MUX_ROOM);
+        expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
+        // The rail's tile of the room's window.
+        ws.select(room.id);
+        await waitUntil(() => !!chatActions(store).viewRoom());
+        expect(mux(store).page).toBeNull();
+        // Opened again with the window in front, it stays through the window's own changes.
+        mux(store).openPage(ACC, MUX_ROOM);
+        await tags(store).save({ name: 'Other', filter: { symbol: '◆', chats: [other(store).jid] } });
+        await waitUntil(() => ws.list.some((w) => w.name === 'Other'));
+        expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
+        // Another window in front leaves the page as it is: it is not that window's room.
+        ws.select(chats.id);
+        await waitUntil(() => chatActions(store).viewWorkspace()?.id === chats.id);
+        expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
+    });
+
     it("is made from the room's page (its menu's Add to dock): the rail draws the room's picture, a press the room's channels with no Back, its name the room's menu", async () => {
         const { store } = await world();
         mux(store).openPage(ACC, MUX_ROOM);
