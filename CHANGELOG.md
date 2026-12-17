@@ -16,6 +16,9 @@ new words: the end-to-end tests find controls by their English labels.
   UnifiedPush app (issue #250).
 - Fixed: Manage members and Hats name you and the people you know by
   name, not by address (issue #250).
+- Fixed: a room invitation over the chat list is titled by the room's
+  name, and on a phone its Accept and Decline go under the words rather
+  than cutting them (issues #250, #249).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

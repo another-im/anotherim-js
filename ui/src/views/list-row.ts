@@ -254,8 +254,10 @@ export const requestRowStyles = css`
         --size: 40px;
     }
 
+    /* As wide as its longest line where that fits beside the buttons,
+       else the buttons wrap under it: a name is not cut to "design@…". */
     .who {
-        flex: 1;
+        flex: 1 1 auto;
         min-width: 5em;
         display: flex;
         flex-direction: column;
