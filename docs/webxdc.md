@@ -141,7 +141,8 @@ origin. A server other than ours keeps whatever rules it has.
   joined.
 - `sendToChat`: asked first ("Put it in the message box?"), then the
   words or the file go into the composer; nothing is sent by itself.
-- `importFiles`: the system's file picker.
+- `importFiles`: the system's file picker. On Linux its filters are the
+  shell's (src-tauri/src/file_chooser.rs): the types asked, then every file.
 - A link (http, https, mailto, xmpp): the whole address is asked about
   first, then it opens outside (an xmpp: link in the app itself).
 

@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed, Linux: the "App…" and "Add from file…" pickers list .xdc
+  files again, and every file picker has a "*" filter that shows all
+  files (issue #244).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
