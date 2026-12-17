@@ -124,11 +124,13 @@ function drawn(el: Element, from: number, to: number): number {
 export function fitAddress(a: HTMLElement) {
     const head = a.querySelector<HTMLElement>(':scope > .addr-head');
     const tail = a.querySelector<HTMLElement>(':scope > .addr-tail');
-    if (!head || !tail || !a.querySelector(':scope > .addr-at')) return;
+    if (!head) return;
     a.classList.remove('addr--cut', 'addr--tight');
-    tail.style.removeProperty('--addr-cut');
-    tail.style.removeProperty('--addr-kept');
-    if (!a.isConnected || head.scrollWidth <= head.clientWidth + 1) return;
+    tail?.style.removeProperty('--addr-cut');
+    tail?.style.removeProperty('--addr-kept');
+    if (!a.isConnected) return;
+    measureFloor(a, head, tail);
+    if (!tail || !a.querySelector(':scope > .addr-at') || head.scrollWidth <= head.clientWidth + 1) return;
     const name = head.textContent ?? '';
     const end = tail.textContent ?? '';
     const front = a.querySelector(':scope > .addr-domain');
@@ -160,6 +162,41 @@ export function fitAddress(a: HTMLElement) {
     a.classList.add('addr--cut');
     tail.style.setProperty('--addr-cut', `${cut}px`);
     tail.style.setProperty('--addr-kept', `${whole - cut}px`);
+}
+
+/**
+ * The address's floor by its drawn width (`--addr-px`), beside the one in
+ * characters the tag is drawn with (`--addr-min`); the larger holds. Wide
+ * glyphs (CJK, emoji, a w or an m) are wider than a `ch`, and an end that
+ * may not be cut further was clipped at its END by a floor counted in
+ * characters (RVL-7: "…wmmwwmm." for wwmmwwmm.mw). The same parts as the
+ * floor in characters: the name part's first letters, the "@", the least
+ * of the domain's end ever drawn; a Matrix ID's tail; a short address
+ * whole. What has no text to measure (the ellipses) is reckoned at half
+ * an em each.
+ */
+function measureFloor(a: HTMLElement, head: HTMLElement, tail: HTMLElement | null) {
+    a.style.removeProperty('--addr-px');
+    const name = head.textContent ?? '';
+    const at = a.querySelector<HTMLElement>(':scope > .addr-at');
+    const front = a.querySelector(':scope > .addr-domain');
+    a.classList.add('addr--measure');
+    let px: number;
+    let marks: number;
+    if (!tail) {
+        px = drawn(head, 0, name.length);
+        marks = 1;
+    } else {
+        const end = tail.textContent ?? '';
+        const cuts = at ? endCuts(front?.textContent ?? '', end) : [];
+        const least = cuts.length ? cuts[cuts.length - 1]! : 0;
+        px = drawn(head, 0, Math.min(name.length, HEAD_MIN)) + (at ? drawn(at, 0, 1) : 0) + drawn(tail, least, end.length);
+        marks = at && front ? 3 : 1;
+    }
+    a.classList.remove('addr--measure');
+    if (!(px > 0)) return;
+    const em = parseFloat(getComputedStyle(a).fontSize) || 0;
+    a.style.setProperty('--addr-px', `${Math.ceil(px + (marks * em) / 2)}px`);
 }
 
 /* Fitted again whenever the address's line or the address changes size, once a frame. */
@@ -375,7 +412,7 @@ export const addressStyles = css`
        (its 3em, about 4em of the smaller address type with the gap). */
     .title .addr {
         flex: 0 1000 auto;
-        min-width: min(var(--addr-min, 0px), calc(100% - 4em));
+        min-width: min(max(var(--addr-min, 0px), var(--addr-px, 0px)), calc(100% - 4em));
         overflow: hidden;
         font-size: var(--font-size-small);
     }

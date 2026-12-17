@@ -14,6 +14,8 @@ new words: the end-to-end tests find controls by their English labels.
   new message to the bottom.
 - A touch on a message's lock shield while the chat scrolls no longer
   opens the key's menu.
+- A stranger's address in wide letters (Chinese, Japanese, emoji) keeps
+  its domain's end whole on a narrow line.
 
 ## 0.10.0 — 2026-12-17
 

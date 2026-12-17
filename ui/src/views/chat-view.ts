@@ -890,7 +890,7 @@ export class AimChatView extends LitElement {
                by the line itself (RVK-2). */
             .stranger-line .addr--lead {
                 flex: 0 1000 auto;
-                min-width: min(var(--addr-min, 0px), 100%);
+                min-width: min(max(var(--addr-min, 0px), var(--addr-px, 0px)), 100%);
                 overflow: hidden;
             }
 
