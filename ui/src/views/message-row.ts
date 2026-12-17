@@ -54,11 +54,16 @@ import { readTickLabel, type SeenFace } from './room-views.js';
 import { hatPills, hatStyles } from './hats.js';
 import type { OccupantHat } from '../protocol/model.js';
 import type { MenuScope } from './menus.js';
+import { TOUCH_SLOP_PX, heedScrolls, pastSlop, scrolledLately, watchScrolls } from './touch-press.js';
 
 /** The faces a room eye's hover card shows at most, then "+N more". */
 export const SEEN_FACES = 5;
 
-/** How long a touch has to rest on a bubble to count as a long press. */
+/**
+ * How long a touch has to rest on a bubble to count as a long press: Android's
+ * own long-press timeout is 400-500 ms (ViewConfiguration), and the engine's
+ * text selection keeps that of the system.
+ */
 const LONG_PRESS_MS = 500;
 
 /** How far a finger drags the bubble, either way, before letting go answers it (`replyCommit`). */
@@ -93,8 +98,8 @@ export function replyCommits(pull: number): boolean {
     return Math.abs(pull) >= REPLY_COMMIT_PX;
 }
 
-/** Movement beyond this is a gesture, not a press that wobbled. */
-const SLOP_PX = 8;
+/** Movement beyond this is a gesture, not a press that wobbled (touch-press.ts). */
+const SLOP_PX = TOUCH_SLOP_PX;
 
 /**
  * A tap on a picture or a clip whose bytes are not here yet: the fetch is
@@ -2458,6 +2463,23 @@ export class AimMessageRow extends LitElement {
     /** A finger is down on the bubble: the engine's contextmenu is not the menu. */
     #touching = false;
 
+    /** Where the finger went down, for the slop. */
+    #pressAt = { x: 0, y: 0 };
+
+    /** The scroll watch of the press under way (touch-press.ts). */
+    #unwatch: (() => void) | undefined;
+
+    /**
+     * When the last touch was found to be scrolling, not pressing (it
+     * travelled, the list moved under it, it landed on a moving list, the
+     * engine took it): `performance.now()`, 0 for never. The engine's own
+     * contextmenu of that touch, however late, is no menu either.
+     */
+    #scrolledAt = 0;
+
+    /** When a finger last went down on the bubble or left it, `performance.now()`; -Infinity for never. */
+    #touchedAt = -Infinity;
+
     /** The touch that may become a reply swipe: where it started, which way it goes, and how far it has pulled (signed as `--pull`). */
     #swipe: { id: number; x: number; y: number; pull: number; way: -1 | 1; decided: boolean } | null = null;
 
@@ -2473,6 +2495,8 @@ export class AimMessageRow extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         watchTints(this); // the nick's colour lands after the first paint
+        // The list's scrolls are heard before a touch lands on it, so a touch on a coasting list is known as one.
+        heedScrolls(this);
         // Moved in the list (taken out and put back): its pictures are watched again.
         if (this.hasUpdated) this.#watchPictures();
     }
@@ -3123,9 +3147,18 @@ export class AimMessageRow extends LitElement {
         // caret holds text, so the field lets go of it now: the menu coming
         // would take it anyway, and the keyboard would rise under it.
         if (this.#touching) {
-            releaseField(document);
+            if (!this.#scrolledAt) releaseField(document);
             return;
         }
+        // That of a touch that scrolled (the engine's long press can come
+        // after the lift, or after its own pointercancel), or one on a list
+        // still moving: swallowed. A mouse's right button (or an engine's
+        // event that does not say which, WebKitGTK, with no touch lately) is
+        // a right click as ever.
+        const kind = (e as PointerEvent).pointerType;
+        const now = performance.now();
+        const touch = kind === 'touch' || (kind !== 'mouse' && now - this.#touchedAt < 1000);
+        if (touch && ((this.#scrolledAt && now - this.#scrolledAt < 1000) || scrolledLately(this))) return;
         // The menu key (or Shift+F10) on a focused file says no point:
         // the menu goes by the element focused.
         const keyed = e.clientX === 0 && e.clientY === 0 && e.target instanceof Element;
@@ -3170,20 +3203,14 @@ export class AimMessageRow extends LitElement {
         const scope = scopeAt(e);
         this.#touching = true;
         this.#cancelPress();
-        this.#press = setTimeout(() => {
-            this.#press = undefined;
-            // A long press is not the start of a swipe.
-            this.#swipe = null;
-            if (!this.message) return;
-            const press = new CustomEvent('message-press', {
-                detail: { key: keyOf(this.message), x, y, pointerId, ...(link ? { link } : {}), ...scope },
-                bubbles: true,
-                composed: true,
-                cancelable: true,
-            });
-            if (this.dispatchEvent(press)) this.#menu(x, y, true, link, scope);
-            holdUntilLift();
-        }, LONG_PRESS_MS);
+        this.#pressAt = { x, y };
+        this.#scrolledAt = 0;
+        this.#touchedAt = performance.now();
+        // Landing on a list still coasting from a flick stops it: that touch is
+        // the next flick's, not a press, however long it then rests (the
+        // tester's video: about 0.65 s).
+        if (scrolledLately(this)) this.#scrolledAt = performance.now();
+        else this.#armPress(x, y, pointerId, link, scope);
         // At phone width the right edge's band is the close swipe's (swipe-close.ts) and
         // the left one the system's back gesture: no reply starts in either.
         if (
@@ -3196,6 +3223,30 @@ export class AimMessageRow extends LitElement {
         ) {
             this.#swipe = { id: e.pointerId, x, y, pull: 0, way: -1, decided: false };
         }
+    }
+
+    /**
+     * The long press's timer, and its watch: the list scrolling under the
+     * finger stands it down (touch-press.ts).
+     */
+    #armPress(x: number, y: number, pointerId: number, link: string | undefined, scope: MenuScope) {
+        this.#unwatch = watchScrolls(this, () => this.#scrolled());
+        this.#press = setTimeout(() => {
+            this.#press = undefined;
+            this.#unwatch?.();
+            this.#unwatch = undefined;
+            // A long press is not the start of a swipe.
+            this.#swipe = null;
+            if (!this.message) return;
+            const press = new CustomEvent('message-press', {
+                detail: { key: keyOf(this.message), x, y, pointerId, ...(link ? { link } : {}), ...scope },
+                bubbles: true,
+                composed: true,
+                cancelable: true,
+            });
+            if (this.dispatchEvent(press)) this.#menu(x, y, true, link, scope);
+            holdUntilLift();
+        }, LONG_PRESS_MS);
     }
 
     #onPointerMove(e: PointerEvent) {
@@ -3227,12 +3278,13 @@ export class AimMessageRow extends LitElement {
             }
         }
         // A finger that travels is scrolling, not pressing.
-        if (this.#press && (Math.abs(e.movementX) > 4 || Math.abs(e.movementY) > 4)) this.#cancelPress();
+        if (this.#press && pastSlop(this.#pressAt.x, this.#pressAt.y, e.clientX, e.clientY)) this.#scrolled();
     }
 
     /** Letting go past the commit answers the message; short of it, the row snaps back. */
     #onPointerUp = (e: PointerEvent) => {
         this.#cancelPress();
+        if (this.#touching) this.#touchedAt = performance.now();
         this.#touching = false;
         const sw = this.#swipe;
         if (!sw || e.pointerId !== sw.id) return;
@@ -3242,7 +3294,9 @@ export class AimMessageRow extends LitElement {
     };
 
     #onPointerCancel = () => {
+        // The engine took the touch (a pan, mostly): whatever it was, it was no press.
         this.#cancelPress();
+        if (this.#touching) this.#scrolledAt = this.#touchedAt = performance.now();
         this.#touching = false;
         this.#endSwipe();
     };
@@ -3268,7 +3322,15 @@ export class AimMessageRow extends LitElement {
     #cancelPress = () => {
         clearTimeout(this.#press);
         this.#press = undefined;
+        this.#unwatch?.();
+        this.#unwatch = undefined;
     };
+
+    /** The touch is scrolling, not pressing: no long press of it, nor the engine's contextmenu. */
+    #scrolled() {
+        this.#cancelPress();
+        this.#scrolledAt = performance.now();
+    }
 
     /**
      * In selection mode a tap anywhere on the row picks it, and does nothing
@@ -4821,6 +4883,7 @@ export class AimMessageRow extends LitElement {
     // -- the shield's own gestures: a right click or a long press is its trust menu
 
     #shieldPress: ReturnType<typeof setTimeout> | undefined;
+    #shieldUnwatch: (() => void) | undefined;
     /** Set when a long press opened the menu, so the click (or context menu) that ends it opens nothing more. */
     #shieldSwallow = false;
     #shieldAt = { x: 0, y: 0 };
@@ -4844,10 +4907,15 @@ export class AimMessageRow extends LitElement {
         this.#shieldSwallow = false;
         if (e.pointerType !== 'touch' || this.selecting) return;
         e.stopPropagation();
+        // As the bubble's: no press on a list still coasting, none once it scrolls.
+        if (scrolledLately(this)) return;
         const { clientX: x, clientY: y } = e;
         this.#shieldAt = { x, y };
+        this.#shieldUnwatch = watchScrolls(e.currentTarget as Element, this.#cancelShieldPress);
         this.#shieldPress = setTimeout(() => {
             this.#shieldPress = undefined;
+            this.#shieldUnwatch?.();
+            this.#shieldUnwatch = undefined;
             this.#shieldSwallow = true;
             this.#shieldMenu(x, y);
             holdUntilLift();
@@ -4862,6 +4930,8 @@ export class AimMessageRow extends LitElement {
     #cancelShieldPress = () => {
         clearTimeout(this.#shieldPress);
         this.#shieldPress = undefined;
+        this.#shieldUnwatch?.();
+        this.#shieldUnwatch = undefined;
     };
 
     /**
