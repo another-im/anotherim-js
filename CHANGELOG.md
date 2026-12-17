@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Contacts' menu for several says "Remove contacts" (was "Delete from
+  roster"); a channel's details call its room "This channel's room"; in
+  Saved messages "Delete for everyone" reads "Delete on all my devices"
+  (issues #250, #251, #252).
+- Fixed: the MIT, ISC and BSD licence texts no longer open with the
+  template line "Copyright (c) <year> <copyright holders>" (issue #251).
 - Fixed: a refusal is said without the request's name in front
   ("start: calls are unavailable"; issue #250).
 - Fixed: a room whose only name is its address is called by its short
