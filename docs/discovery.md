@@ -96,7 +96,7 @@ that ticks every row of the section the search shows (or, all of them
 ticked, lets them go); the headings' "…" give way to them. The bar's right
 is Cancel and Actions: for the contacts the
 subscription's verbs that apply to any of them, Move to group… and Add to
-group… (the groups, then New group…), Remove from group, Delete from roster
+group… (the groups, then New group…), Remove from group, Remove contacts
 and Unsubscribe and delete (one question naming the count); for the rooms
 Remove bookmarks… (one question naming the count). Esc or the Android back
 gesture leave the selection before the sheet.

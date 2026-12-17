@@ -5137,7 +5137,7 @@ SCREENS = [
         ('the checks and the bar fit the sheet', f"(() => {{ const sh = {CB}.querySelector('aim-sheet').shadowRoot; const c = sh.querySelector('.card').getBoundingClientRect(); const b = sh.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{CB}.querySelectorAll('.row-check, .selection-count, [slot=actions]')].every((x) => {{ const r = x.getBoundingClientRect(); return r.right <= c.right && r.left >= c.left; }}); }})()"),
         f"{CB}.querySelector('.batch').click()",
         "",
-        ("Actions: the contacts' verbs, the groups, the deletes, then Remove bookmarks… for the room", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l.includes('Move to group…') && l.includes('Add to group…') && l.includes('Remove from group') && l.at(-3) === 'Delete from roster' && l.at(-2) === 'Unsubscribe and delete' && l.at(-1) === 'Remove bookmarks…'; }})()"),
+        ("Actions: the contacts' verbs, the groups, the deletes, then Remove bookmarks… for the room", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l.includes('Move to group…') && l.includes('Add to group…') && l.includes('Remove from group') && l.at(-3) === 'Remove contacts' && l.at(-2) === 'Unsubscribe and delete' && l.at(-1) === 'Remove bookmarks…'; }})()"),
         "anotherim.store.ui.closeMenu()",
         ("the room ticked is every room: the Rooms heading's check is pressed", f"{CB}.querySelector('.group[data-section=rooms] .section-check').getAttribute('aria-pressed') === 'true'"),
         f"{CB}.querySelector('.group[data-section=rooms] .section-check').click()",
