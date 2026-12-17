@@ -434,8 +434,23 @@ describe('<aim-message-row>', () => {
         expect([pill.querySelector('.emoji')!.textContent, pill.querySelector('.count')!.textContent]).toEqual(['\u{1f44d}', '2']);
         expect(text(el)).toContain('y.jpg');
         expect(text(el)).toContain('2.0 kB');
-        expect(text(el)).toContain('Tap to load');
+        // A mouse's word on a desktop; a finger's on a touch screen (issue #251, K80).
+        expect(text(el)).toContain('Click to load');
+        expect(text(el)).not.toContain('Tap to load');
         expect(el.shadowRoot!.querySelector('img')).toBeNull();
+    });
+
+    it("says Tap to load on a touch screen with no mouse", async () => {
+        const real = window.matchMedia.bind(window);
+        const spy = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ ...real(q), matches: /pointer:\s*coarse/.test(q) && !/any-pointer/.test(q), media: q }) as MediaQueryList);
+        try {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = withImage();
+            await el.updateComplete;
+            expect(text(el)).toContain('Tap to load');
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     it('asks for an attachment when the placeholder is tapped', async () => {

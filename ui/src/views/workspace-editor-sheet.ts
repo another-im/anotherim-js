@@ -3,6 +3,7 @@ import './workspace-appearance-card.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
+import { touchWords } from './pointer-words.js';
 import type { TagCategoryRule, TagFilter } from '../state/tag-filter.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { mux } from '../state/mux.js';
@@ -433,7 +434,9 @@ export class AimWorkspaceEditorSheet extends LitElement {
                     @change=${(e: CustomEvent<WsAppearance>) => this.#appearanceChanged(e.detail)}
                 ></aim-ws-appearance>
                 ${card({ title: t('Shows'), cls: 'ws-rules' }, [
-                    noteRow(ruleless ? t('No rule: every chat of every account.') : t('Tap: show, again: leave out, again: no rule.')),
+                    noteRow(ruleless ? t('No rule: every chat of every account.') : touchWords()
+                          ? t('Tap: show, again: leave out, again: no rule.')
+                          : t('Click: show, again: leave out, again: no rule.')),
                     local.length > 1
                         ? blockRow(
                               html`<div class="caption">${t('Accounts')}</div>

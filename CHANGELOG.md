@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: on a computer, four hints said Tap where a mouse clicks: an
+  unfetched picture ("Click to load"), a spoiler bubble's veil ("Spoiler:
+  click to show"), a workspace's rules ("Click: show, again: leave out,
+  again: no rule.") and Service discovery ("Your server's services. Click
+  one to look inside."); a touch screen keeps Tap.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

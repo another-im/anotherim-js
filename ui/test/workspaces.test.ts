@@ -479,7 +479,7 @@ describe('the editor', () => {
         root.querySelector<HTMLButtonElement>('.chips.categories .chip[data-key="In progress"]')!.click();
         await el.updateComplete;
         expect(el.filter().room_categories).toEqual([{ acc: ACC, room: 'desk@mux.another.im', categories: ['New', 'In progress'] }]);
-        expect(root.querySelector('.ws-rules .note')!.textContent!.trim()).toBe('Tap: show, again: leave out, again: no rule.');
+        expect(root.querySelector('.ws-rules .note')!.textContent!.trim()).toBe('Click: show, again: leave out, again: no rule.');
         root.querySelector<HTMLButtonElement>('.drop-rule')!.click();
         await el.updateComplete;
         expect(el.filter().room_categories).toBeUndefined();

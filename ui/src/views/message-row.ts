@@ -31,6 +31,7 @@ import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
 import { chosenAction, marksApp, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
+import { touchWords } from './pointer-words.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
@@ -2811,7 +2812,7 @@ export class AimMessageRow extends LitElement {
         const veiled = spoilerVeiled(m);
         return html`<div class="whole-spoiler ${veiled ? '' : 'revealed'}" data-testid="spoiler">
             ${veiled
-                ? html`<button type="button" class="spoiler-veil" data-testid="spoiler-veil" title=${t('Spoiler: tap to show')} @click=${(e: Event) => this.#showSpoiler(e, m)}>
+                ? html`<button type="button" class="spoiler-veil" data-testid="spoiler-veil" title=${touchWords() ? t('Spoiler: tap to show') : t('Spoiler: click to show')} @click=${(e: Event) => this.#showSpoiler(e, m)}>
                       ${icon('eyeOff', 16)}<span>${spoilerWord(m)}</span>
                   </button>`
                 : nothing}
@@ -4025,7 +4026,7 @@ export class AimMessageRow extends LitElement {
             ${icon('image', 18)}
             <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
             <span class="dim">${size(a.size)}</span>
-            <span class="link">${tr?.state === 'failed' ? t('Try again') : t('Tap to load')}</span>
+            <span class="link">${tr?.state === 'failed' ? t('Try again') : touchWords() ? t('Tap to load') : t('Click to load')}</span>
         </button>${this.#trustPill(tr, true)}`;
     }
 

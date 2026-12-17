@@ -121,6 +121,8 @@ describe('a spoiler bubble', () => {
         const el = await draw(msg({ id: 'veil-1', spoiler: true, spoiler_hint: 'book six' }));
         const veil = q(el, '[data-testid="spoiler-veil"]')!;
         expect(veil.textContent!.trim()).toBe('Spoiler: book six');
+        // A mouse's word off a touch screen (issue #251).
+        expect(veil.title).toBe('Spoiler: click to show');
         const inner = q(el, '.spoiler-inner')!;
         expect(inner.hasAttribute('inert')).toBe(true);
         expect(inner.getAttribute('aria-hidden')).toBe('true');
