@@ -30,7 +30,22 @@ export type FrameMessage =
     | { kind: 'realtime'; data: Uint8Array }
     | { kind: 'send-to-chat'; id: number; text: string; name: string; base64: string }
     | { kind: 'link'; url: string }
-    | { kind: 'storage'; data: Record<string, string> };
+    | { kind: 'storage'; data: Record<string, string> }
+    /** webxdc.js's console hook, while the app's log is watched (state/webapp-log.ts). */
+    | { kind: 'console'; level: LogLevel; text: string };
+
+/** A hosted app's log line's level. */
+export type LogLevel = 'error' | 'warning' | 'info' | 'log' | 'debug';
+
+const LOG_LEVELS: readonly string[] = ['error', 'warning', 'info', 'log', 'debug'];
+
+/** A level as sent, or `log`. */
+export function logLevel(v: unknown): LogLevel {
+    return typeof v === 'string' && LOG_LEVELS.includes(v) ? (v as LogLevel) : 'log';
+}
+
+/** A console line's or an event's words at most. */
+export const MAX_LOG_TEXT = 2000;
 
 /** The UTF-8 length of a string, without encoding it. */
 export function utf8Length(text: string): number {
@@ -136,6 +151,8 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
             }
             return { kind: 'storage', data: out };
         }
+        case 'console':
+            return typeof m.text === 'string' ? { kind: 'console', level: logLevel(m.level), text: line(m.text, MAX_LOG_TEXT) } : null;
         default:
             return null;
     }
@@ -158,7 +175,9 @@ export type ToMain =
     /** A web app's data for its contact (a reply keyboard's app, `mtproto webapp_send_data`); the app closes after it. */
     | { t: 'web-data'; data: string }
     /** A web app wants to be asked about (or no longer) before it closes. */
-    | { t: 'web-closing'; confirm: boolean };
+    | { t: 'web-closing'; confirm: boolean }
+    /** An event for the app's log (init `log`): what the chrome saw of its frame, an xdc app's console. */
+    | { t: 'log'; level: LogLevel; event: string; url: string; status: number; message: string };
 
 /** One update as the frame gets it. */
 export interface UpdateIn {
@@ -217,6 +236,8 @@ export type ToChrome =
           attachable?: boolean;
           /** Kind web: the bridge and its options. */
           web?: WebInit;
+          /** The app's log is watched (Enable logging on): say what the frame does (`log`). */
+          log?: boolean;
       }
     | { t: 'web-theme'; theme: ThemeParams }
     | { t: 'updates'; list: UpdateIn[]; backlog: boolean }
@@ -269,6 +290,15 @@ export function readToMain(text: string): ToMain | null {
         }
         case 'web-closing':
             return { t: 'web-closing', confirm: m.confirm === true };
+        case 'log':
+            return {
+                t: 'log',
+                level: logLevel(m.level),
+                event: line(m.event, 40) || 'event',
+                url: line(m.url, 4096),
+                status: int(m.status) <= 999 ? int(m.status) : 0,
+                message: line(m.message, MAX_LOG_TEXT),
+            };
         default:
             return null;
     }
@@ -315,6 +345,7 @@ export function readToChrome(text: string): ToChrome | null {
                     closeAnyway: line(l.closeAnyway, 80) || 'Close',
                 },
                 attachable: m.attachable === true,
+                ...(m.log === true ? { log: true } : {}),
                 ...(isObj(m.web) && typeof m.web.bridge === 'string' && knownBridge(m.web.bridge)
                     ? { web: { bridge: m.web.bridge, data: m.web.data === true, sameOrigin: m.web.sameOrigin === true, theme: readTheme(m.web.theme) } }
                     : {}),

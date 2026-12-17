@@ -119,6 +119,12 @@ mod background;
 #[cfg(feature = "desktop")]
 mod apphost;
 pub mod apphost_logic;
+// A hosted app's console and network for the log: the engines' hooks
+// (apphost_log), the lines' format, redaction and budget plain std
+// (webapp_log, `make test-shell`).
+#[cfg(feature = "desktop")]
+mod apphost_log;
+pub mod webapp_log;
 // The XML console's own windows: the commands and window events, over
 // `console_windows` below.
 #[cfg(feature = "desktop")]

@@ -5,6 +5,7 @@ import { readToMain, type ChromeLabels, type ToChrome } from '../apphost/protoco
 import { ATTACHED_UNSUPPORTED, platformLink, type AppHostLink, type AppHostSpec } from './apphost-link.js';
 import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneRect } from './apphost-pane.js';
 import { grantConsent, hasConsent } from './webapp-consent.js';
+import { WebAppLogSession, webappLogging } from './webapp-log.js';
 import { askToOpen, platformOpener } from './links.js';
 import { errorText } from './observable.js';
 import { accChatKey } from './per-account.js';
@@ -60,6 +61,8 @@ interface Session {
     confirmClose: boolean;
     /** Data went: the app closes once it is answered. */
     sending: boolean;
+    /** Its log, while Enable logging is on (state/webapp-log.ts). */
+    log: WebAppLogSession | null;
     off: Array<() => void>;
 }
 
@@ -228,11 +231,12 @@ export class WebAppsHost {
             keepTimer: null,
             confirmClose: false,
             sending: false,
+            log: webappLogging() ? new WebAppLogSession(target.title || chat) : null,
             off: [],
         };
         this.#sessions.set(instance, s);
         try {
-            await this.#start(s, { instance, kind: 'web', title: s.title, url });
+            await this.#start(s, { instance, kind: 'web', title: s.title, url, ...(s.log ? { log: true } : {}) });
         } catch (err) {
             this.#sessions.delete(instance);
             this.#hidePane(s);
@@ -372,7 +376,11 @@ export class WebAppsHost {
                     theme: chromeVars(),
                     attachable: false,
                     web: { bridge: 'telegram', data: s.app.data, sameOrigin: s.app.same_origin, theme: pageTheme() },
+                    ...(s.log ? { log: true } : {}),
                 });
+                return;
+            case 'log':
+                s.log?.event(m.level, m.event, m.url, m.status, m.message);
                 return;
             case 'link':
                 if (/^https?:/i.test(m.url)) void this.#openLink(m.url);
@@ -426,6 +434,7 @@ export class WebAppsHost {
     #ended(s: Session): void {
         if (this.#sessions.get(s.instance) !== s) return;
         this.#sessions.delete(s.instance);
+        s.log?.end();
         if (s.keepTimer) clearInterval(s.keepTimer);
         s.keepTimer = null;
         for (const off of s.off.splice(0)) off();

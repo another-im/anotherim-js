@@ -51,6 +51,8 @@ import { Push, shellEnv } from './state/push.js';
 import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, mockPushAppsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { consoleSink, forwardConsole } from './console-sink.js';
+import { webappLogSink } from './state/webapp-log.js';
+import { preferences } from './state/preferences.js';
 import { startMark, startSink, startSynced, traceRequests, tracingStart, watchStart } from './startup-trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { mockWindowShell, tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
@@ -567,6 +569,8 @@ export async function main(): Promise<void> {
      */
     traceSink((level, text, obj) => store.api.logWrite(level, text, obj));
     consoleSink((level, text) => store.api.logWrite(level, text, 'frontend.console'));
+    // A hosted app's console and network (state/webapp-log.ts), while Enable logging is on.
+    webappLogSink((level, line) => store.api.logWrite(level, line, 'frontend.webapp'), () => preferences(store).logToFile);
     // The start's timeline (startup-trace.ts) at `warning`, which the default log keeps.
     startSink((line) => store.api.logWrite('warning', line, 'frontend.start'));
     const traceAsked = params.get('trace');

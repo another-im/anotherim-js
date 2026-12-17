@@ -2,6 +2,7 @@ import { androidShell, androidCallbacks } from './android-shell.js';
 import { XDC_FRAME_PAGE, bundleXdc, isInstance } from '../protocol/webxdc.js';
 import { base64ToBytes } from '../apphost/protocol.js';
 import { WEB_FRAME_PAGE, webFrameOk } from '../protocol/webapp.js';
+import { writeWebappLine } from './webapp-log.js';
 
 /*
  * The main page's way to an app's chrome (docs/webxdc.md, CONTRACT of
@@ -42,6 +43,12 @@ export interface AppHostSpec {
      * a window. Refused `attached unsupported` where it cannot be.
      */
     attach?: { x: number; y: number; width: number; height: number };
+    /**
+     * The app's log is watched (Enable logging on): the shell hooks the
+     * app's webview and sends its lines (`apphost://log`,
+     * `__anotherAppHostLog`), written as they come (state/webapp-log.ts).
+     */
+    log?: boolean;
 }
 
 export interface AppHostLink {
@@ -144,6 +151,11 @@ export function tauriLink(
             const p = e.payload as { label?: unknown; message?: unknown } | null;
             if (p && typeof p.label === 'string' && typeof p.message === 'string') l.message(p.label, p.message);
         });
+        // A watched app's line for the log, formatted and bounded by the shell (apphost_log.rs).
+        await a.listen('apphost://log', (e) => {
+            const p = e.payload as { level?: unknown; line?: unknown } | null;
+            if (p && typeof p.level === 'string' && typeof p.line === 'string') writeWebappLine(p.level, p.line);
+        });
         await a.listen('apphost://closed', (e) => {
             const p = e.payload as { label?: unknown } | null;
             if (p && typeof p.label === 'string') l.closed(p.label);
@@ -164,6 +176,7 @@ export function tauriLink(
                 ...(spec.width ? { width: spec.width } : {}),
                 ...(spec.height ? { height: spec.height } : {}),
                 ...(spec.attach ? { attach: spec.attach } : {}),
+                ...(spec.log ? { log: true } : {}),
             });
             return appLabel(label);
         },
@@ -223,12 +236,16 @@ export function androidLink(shell: AndroidAppHost, callbacks: Record<string, unk
     callbacks.__anotherAppHostClosed = (label: unknown) => {
         if (typeof label === 'string') l.closed(label);
     };
+    // A watched app's line for the log (AppHostActivity's hooks, WebAppLog.kt).
+    callbacks.__anotherAppHostLog = (_label: unknown, level: unknown, line: unknown) => {
+        if (typeof level === 'string' && typeof line === 'string') writeWebappLine(level, line);
+    };
     return {
         kind: 'android',
         async open(spec) {
             for (const files of fileParts(spec.files ?? [])) shell.appHostFiles(JSON.stringify({ instance: spec.instance, files }));
             const answer = shell.appHostOpen(
-                JSON.stringify({ instance: spec.instance, kind: spec.kind, title: spec.title, ...(spec.url ? { url: spec.url } : {}) }),
+                JSON.stringify({ instance: spec.instance, kind: spec.kind, title: spec.title, ...(spec.url ? { url: spec.url } : {}), ...(spec.log ? { log: true } : {}) }),
             );
             // `{label}` or `{error}` (AppHosts.kt).
             let parsed: { label?: unknown; error?: unknown } = {};
