@@ -89,6 +89,41 @@ describe('RowWindow', () => {
         expect(total).toBe(s.first * 60 + heights.slice(s.first, s.first + s.rows.length).reduce((a, h) => a + h, 0) + (2000 - s.first - s.rows.length) * 60);
     });
 
+    it('settles after a draw: the guess never takes turns between two runs (the list drawn again every frame)', () => {
+        // chat-list.ts's loop: draw the slice; measure it, and draw again
+        // while the guess changes; else draw again while the run must move.
+        // Lists of mixed row heights (two-line rows, an unfolded space's
+        // children) scrolled into the middle: with the guess from the drawn
+        // rows alone, a run whose commonest height was 64 moved the padding
+        // to a run whose commonest was 52 and back, for ever.
+        let seed = 0;
+        const rnd = () => {
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+            return seed / 0x7fffffff;
+        };
+        const stuck: number[] = [];
+        for (let k = 1; k <= 300; k++) {
+            seed = k;
+            const n = 200 + Math.floor(rnd() * 800);
+            const kinds = [52, 64, 72, 88, 120].slice(0, 2 + Math.floor(rnd() * 4));
+            const block = 1 + Math.floor(rnd() * 40);
+            const heights = range(n).map((i) => kinds[Math.floor(i / block + rnd() * 1.5) % kinds.length]!);
+            const w = new RowWindow();
+            const v = fakeView(heights, 400 + Math.floor(rnd() * 600));
+            w.slice(range(n), keyOf);
+            (v.scroller as unknown as { scrollTop: number }).scrollTop = Math.floor(rnd() * n * 60);
+            w.viewChanged(v.scroller, v.list);
+            let rounds = 0;
+            for (; rounds < 100; rounds++) {
+                const s = w.slice(range(n), keyOf);
+                v.draw(range(s.rows.length).map((i) => s.first + i));
+                if (!w.measure(v.scroller, v.list) && !w.viewChanged(v.scroller, v.list)) break;
+            }
+            if (rounds === 100) stuck.push(k);
+        }
+        expect(stuck).toEqual([]);
+    });
+
     it('forgets the heights of rows gone from the list', () => {
         const w = new RowWindow();
         const v = fakeView(range(2000).map(() => 70), 520);

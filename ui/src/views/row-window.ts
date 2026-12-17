@@ -129,7 +129,6 @@ export class RowWindow {
         const rows = list.children;
         let changed = false;
         let shift = 0;
-        const count = new Map<number, number>();
         const offset = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
         const viewTop = scroller.scrollTop - offset;
         for (let i = 0; i < rows.length && this.#first + i < this.#last; i++) {
@@ -138,14 +137,21 @@ export class RowWindow {
             if (key === undefined) break;
             const h = el.offsetHeight;
             if (!h) continue;
-            count.set(h, (count.get(h) ?? 0) + 1);
             this.#heights.set(key, h);
             // Above the view as drawn: its bottom, by the heights the slice took, at or over the view's top.
             const used = this.#used.get(key);
             if (used !== undefined && used !== h && this.#prefix[this.#first + i + 1]! <= viewTop) shift += h - used;
             this.#used.set(key, h);
         }
-        // The guess for rows never drawn: the commonest height among those drawn.
+        // The guess for rows never drawn: the commonest height among every
+        // row measured so far, not only the ones just drawn. By the drawn
+        // ones alone, two runs whose commonest heights differ took turns
+        // for ever: the guess moved the padding above, the padding moved
+        // the run to the other one, whose commonest height moved the guess
+        // back -- the list drawn again every frame. The rows measured only
+        // grow, so the guess settles.
+        const count = new Map<number, number>();
+        for (const h of this.#heights.values()) count.set(h, (count.get(h) ?? 0) + 1);
         let best = 0;
         for (const [h, c] of count) if (c > (count.get(best) ?? 0)) best = h;
         if (best && best !== this.#guess) {
