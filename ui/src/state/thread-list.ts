@@ -15,6 +15,34 @@ const COALESCE_MS = 20;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** How long a burst of thread events waits before the list is asked again, and at most from its first event. */
+const SOON_MS = 250;
+const SOON_MAX_MS = 1000;
+
+/** Runs `run` once the pokes pause for SOON_MS, and at the latest SOON_MAX_MS after the first one held back. */
+export class Soon {
+    #run: () => void;
+    #timer: ReturnType<typeof setTimeout> | undefined;
+    #first = 0;
+
+    constructor(run: () => void) {
+        this.#run = run;
+    }
+
+    poke(): void {
+        clearTimeout(this.#timer);
+        const now = Date.now();
+        if (!this.#first) this.#first = now;
+        this.#timer = setTimeout(
+            () => {
+                this.#first = 0;
+                this.#run();
+            },
+            Math.max(0, Math.min(SOON_MS, this.#first + SOON_MAX_MS - now)),
+        );
+    }
+}
+
 export class ThreadList {
     #store: Store;
     /** Asked for and not sent yet, and sent and not answered, by chat. */

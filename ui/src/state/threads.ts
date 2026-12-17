@@ -10,7 +10,7 @@ import type { QueuedFile, ReplyTarget } from './drafts.js';
 import { drafts, dropQueued, label, queueFiles, sendQueued } from './drafts.js';
 import type { Store } from './store.js';
 import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
-import { threadList } from './thread-list.js';
+import { Soon, threadList } from './thread-list.js';
 import { t } from '../i18n/index.js';
 import { errorText, Observable } from './observable.js';
 
@@ -63,9 +63,6 @@ export const REPLIERS_MAX = 3;
 
 /** How many of a thread's newest rows are read for who replied. */
 export const REPLIERS_PAGE = 20;
-
-/** How long a burst of messages into threads waits before the list is asked for again. */
-const REFRESH_SOON_MS = 250;
 
 export class Threads extends Observable {
     #store: Store;
@@ -335,7 +332,7 @@ export class Threads extends Observable {
 
     /** How many lists of the threads are on screen: they draw the roots' words (`showList`). */
     #lists = 0;
-    #soon: ReturnType<typeof setTimeout> | undefined;
+    #soon = new Soon(() => void this.refresh());
 
     /** A list of the threads is on screen until the answer is called: the list is asked for whole. */
     showList(): () => void {
@@ -350,8 +347,7 @@ export class Threads extends Observable {
 
     /** Asked again after a burst: each message into a thread moves the list. */
     #refreshSoon(): void {
-        clearTimeout(this.#soon);
-        this.#soon = setTimeout(() => void this.refresh(), REFRESH_SOON_MS);
+        this.#soon.poke();
     }
 
     /** Ask `message threads` for the open chat; one request out at a time. */
