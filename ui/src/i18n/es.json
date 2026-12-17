@@ -648,8 +648,6 @@
   "Delete account?": "¿Eliminar la cuenta?",
   "Delete account…": "Eliminar la cuenta…",
   "Delete and start over": "Eliminar y empezar de nuevo",
-  "Delete bookmark?": "¿Borrar el marcador?",
-  "Delete bookmark…": "Borrar marcador…",
   "Delete chat": "Eliminar chat",
   "Delete for everyone": "Eliminar para todos",
   "Delete from cache": "Eliminar de la caché",
@@ -670,11 +668,6 @@
   "Delete window": "Eliminar ventana",
   "Delete window…": "Eliminar ventana…",
   "Delete {name}?": "¿Eliminar «{name}»?",
-  "Delete {n} bookmark?": {
-    "one": "¿Borrar {n} marcador?",
-    "many": "¿Borrar {n} marcadores?",
-    "other": "¿Borrar {n} marcadores?"
-  },
   "Delete {n} chat?": {
     "one": "¿Borrar {n} chat?",
     "many": "¿Borrar {n} chats?",

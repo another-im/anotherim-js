@@ -16303,7 +16303,7 @@ SCREENS += category_screens('night', '') + category_screens('day', ' day')
 
 
 # The chat list's menus reworked and its selection mode. Each kind one way out,
-# Delete bookmark… red for a room; Show in window › with the workspaces
+# Remove bookmark… red for a room; Show in window › with the workspaces
 # ticked and Create new…; Select, a check on each row, the bar in the header's
 # place with its count and verbs; Ctrl+click, Shift+click and Esc on a desk; a
 # batch move, close and delete, asked once with the names. Night and Day, desk
@@ -16332,18 +16332,18 @@ def chatlist_menu_screens(theme, sfx):
                 "",
                 cm_menu_on('tacky'),
                 "",
-                ('a room we are in: no Join or Force join request; Show in window, Add to group, Select; Leave and close… with Clear history…; Delete bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Show in window,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Delete bookmark…$/.test(g) && !/Force join request|Remove bookmark|(^|[,|])Join([,|]|$)/.test(g); }})()"),
+                ('a room we are in: no Join or Force join request; Show in window, Add to group, Select; Leave and close… with Clear history…; Remove bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Show in window,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Remove bookmark…$/.test(g) && !/Force join request|(^|[,|])Join([,|]|$)/.test(g); }})()"),
                 ('a followed room\'s Unfollow and Leave, keep following are the header\'s, not the row\'s', f"!{MENU_ITEMS}.some((b) => /^(Unfollow|Leave, keep following)$/.test(b.textContent.trim()))"),
-                ('red: Leave and close… and Delete bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Delete bookmark…'"),
+                ('red: Leave and close… and Remove bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Remove bookmark…'"),
                 ('Show in window and Add to group open menus of their own', f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-haspopup') === 'menu').map((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim()).join() .includes('Show in window,Add to group')"),
                 MENU_INSIDE,
             ], '', None, theme),
             (f'chatlist menu delete bookmark{ph}{sfx}', width, height, [
                 cm_menu_on('tacky'),
                 "",
-                cm_pick('Delete bookmark…'),
+                cm_pick('Remove bookmark…'),
                 "",
-                ('asked once: Delete bookmark?, the room left and its chat closed', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Delete bookmark?') && d.textContent.includes('You leave the room and its chat closes.'); }})()"),
+                ('asked once: Remove bookmark, the room left and its chat closed', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Remove bookmark') && d.textContent.includes('You leave the room and its chat closes.'); }})()"),
                 f"{OS_DIALOG}.querySelector('button[type=submit]').click()",
                 "",
                 ('the room\'s row is gone from the list', f"!{cm_row('tacky')}"),
@@ -16506,7 +16506,7 @@ def chatlist_menu_screens(theme, sfx):
         "",
         f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()",
         "",
-        ('the lobby: Leave room… red with Clear history…, last; no Edit name…, no Delete bookmark…', f"/\\|Leave room…,Clear history…$/.test({MENU_GROUPS}) && !/Edit name…|Delete bookmark…|Leave and close…/.test({MENU_GROUPS})"),
+        ('the lobby: Leave room… red with Clear history…, last; no Edit name…, no Remove bookmark…', f"/\\|Leave room…,Clear history…$/.test({MENU_GROUPS}) && !/Edit name…|Remove bookmark…|Leave and close…/.test({MENU_GROUPS})"),
         MENU_INSIDE,
     ], '', None, theme))
     return out

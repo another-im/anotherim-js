@@ -168,20 +168,20 @@ describe('the row menu per kind', () => {
         expect(at(row({ jid: 'x@y.org', source: 'free' }))).toEqual({ kind: 'stranger', exit: 'Close chat', remove: null });
         expect(at(row({ jid: ACC, self: 1 }))).toEqual({ kind: 'self', exit: null, remove: null });
         expect(at(row({ jid: `${ROOM}/Kalev`, source: 'free', pm: true, room: ROOM }))).toEqual({ kind: 'pm', exit: 'Close chat', remove: null });
-        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks', room_state: 'joined', autojoin: true }))).toEqual({ kind: 'room', exit: 'Leave and close…', remove: 'Delete bookmark…' });
-        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks' }))).toEqual({ kind: 'room', exit: 'Close chat', remove: 'Delete bookmark…' });
+        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks', room_state: 'joined', autojoin: true }))).toEqual({ kind: 'room', exit: 'Leave and close…', remove: 'Remove bookmark…' });
+        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks' }))).toEqual({ kind: 'room', exit: 'Close chat', remove: 'Remove bookmark…' });
         const lobby = row({ jid: 'r@mux.x', groupchat: true, source: 'bookmarks', mux_room: 'r@mux.x', room_state: 'joined', autojoin: true });
         expect(at(lobby)).toEqual({ kind: 'mux-lobby', exit: 'Leave room…', remove: null });
         expect(at({ ...lobby, room_state: undefined, autojoin: false })).toEqual({ kind: 'mux-lobby', exit: 'Close chat', remove: null });
         expect(at(row({ jid: 'c@mux.x', groupchat: true, source: 'bookmarks', mux_room: 'r@mux.x' }))).toEqual({ kind: 'mux-channel', exit: 'Close chat', remove: null });
     });
 
-    it('a MUX lobby: no Edit name…, no Delete bookmark…; Leave room… red last', async () => {
+    it('a MUX lobby: no Edit name…, no Remove bookmark…; Leave room… red last', async () => {
         const { store } = await world();
         const lobby = row({ jid: 'r@mux.x', groupchat: true, source: 'bookmarks', mux_room: 'r@mux.x', room_state: 'joined', autojoin: true });
         const g = groups(menuItems('chat-row', { acc: ACC, chat: lobby }, store));
         expect(g.flat()).not.toContain('Edit name…');
-        expect(g.flat()).not.toContain('Delete bookmark…');
+        expect(g.flat()).not.toContain('Remove bookmark…');
         expect(g.at(-1)).toEqual(['Leave room…', 'Clear history…']);
         expect(menuItems('chat-header', { acc: ACC, chat: lobby }, store).at(-1)!.label).toBe('Leave room…');
     });

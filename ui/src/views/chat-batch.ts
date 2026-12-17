@@ -33,7 +33,7 @@ import { muteChoiceLabel } from './quiet-actions.js';
  *   channel: as a room;
  * - the chat with oneself: none.
  * and at most one red removal (`removeEntry`): a contact's Remove…, a
- * plain room's Delete bookmark… (left, the bookmark gone and the row
+ * plain room's Remove bookmark… (left, the bookmark gone and the row
  * closed, in one go).
  */
 
@@ -94,12 +94,12 @@ export function exitEntry(acc: string, chat: ChatEntry, store: Store): MenuItem 
     return chatActions(store).closeEntry(acc, chat);
 }
 
-/** The red removal: Remove… for a contact, Delete bookmark… for a plain room; none for the rest. */
+/** The red removal: Remove… for a contact, Remove bookmark… for a plain room; none for the rest. */
 export function removeEntry(acc: string, chat: ChatEntry, store: Store, remove: (store: Store, acc: string, chat: ChatEntry) => Promise<void>): MenuItem | null {
     const kind = rowKind(acc, chat);
     if (kind === 'contact') return { label: t('Remove…'), icon: 'trash', danger: true, run: () => void remove(store, acc, chat) };
     if (kind === 'room' && chat.source === 'bookmarks') {
-        return { label: t('Delete bookmark…'), icon: 'trash', danger: true, run: () => void deleteBookmarks(store, [{ acc, chat }]) };
+        return { label: t('Remove bookmark…'), icon: 'trash', danger: true, run: () => void deleteBookmarks(store, [{ acc, chat }]) };
     }
     return null;
 }
@@ -117,17 +117,17 @@ function nameOf(store: Store, { acc, chat }: Target): string {
 }
 
 /**
- * Delete bookmark…: asked once (the rooms named), then each room left, its
+ * Remove bookmark…: asked once (the rooms named), then each room left, its
  * bookmark removed and its chat closed.
  */
 export async function deleteBookmarks(store: Store, rooms: readonly Target[]): Promise<boolean> {
     if (!rooms.length) return false;
     const one = rooms.length === 1;
     const ok = await store.ui.confirm({
-        title: one ? t('Delete bookmark?') : tn('Delete {n} bookmark?', 'Delete {n} bookmarks?', rooms.length),
+        title: one ? t('Remove bookmark') : t('Remove bookmarks'),
         text: t('You leave the room and its chat closes.'),
         ...(one ? {} : { list: rooms.map((r) => nameOf(store, r)) }),
-        confirm: t('Delete'),
+        confirm: t('Remove'),
         danger: true,
         safeFocus: true,
     });

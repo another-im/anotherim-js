@@ -656,8 +656,6 @@
   "Delete account?": "Удалить учётную запись?",
   "Delete account…": "Удалить учётную запись…",
   "Delete and start over": "Удалить и начать заново",
-  "Delete bookmark?": "Удалить закладку?",
-  "Delete bookmark…": "Удалить закладку…",
   "Delete chat": "Удалить чат",
   "Delete for everyone": "Удалить у всех",
   "Delete from cache": "Удалить из кэша",
@@ -678,12 +676,6 @@
   "Delete window": "Удалить окно",
   "Delete window…": "Удалить окно…",
   "Delete {name}?": "Удалить «{name}»?",
-  "Delete {n} bookmark?": {
-    "one": "Удалить {n} закладку?",
-    "few": "Удалить {n} закладки?",
-    "many": "Удалить {n} закладок?",
-    "other": "Удалить {n} закладки?"
-  },
   "Delete {n} chat?": {
     "one": "Удалить {n} чат?",
     "few": "Удалить {n} чата?",

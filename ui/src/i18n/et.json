@@ -640,8 +640,6 @@
   "Delete account?": "Kustutada konto?",
   "Delete account…": "Kustuta konto…",
   "Delete and start over": "Kustuta ja alusta otsast",
-  "Delete bookmark?": "Kustutada järjehoidja?",
-  "Delete bookmark…": "Kustuta järjehoidja…",
   "Delete chat": "Kustuta vestlus",
   "Delete for everyone": "Kustuta kõigilt",
   "Delete from cache": "Kustuta vahemälust",
@@ -662,10 +660,6 @@
   "Delete window": "Kustuta aken",
   "Delete window…": "Kustuta aken…",
   "Delete {name}?": "Kustutada „{name}“?",
-  "Delete {n} bookmark?": {
-    "one": "Kustutada {n} järjehoidja?",
-    "other": "Kustutada {n} järjehoidjat?"
-  },
   "Delete {n} chat?": {
     "one": "Kustutada {n} vestlus?",
     "other": "Kustutada {n} vestlust?"
