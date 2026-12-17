@@ -3,6 +3,7 @@ import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
+import { isSelfChat } from '../state/self-chat.js';
 import { copyText, drafts, dropEdit } from '../state/drafts.js';
 import { forwardProps } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
@@ -521,7 +522,8 @@ export async function chooseDelete(
     const choice = await store.ui.choose({
         title: n === 1 ? t('Delete message?') : tn('Delete {n} message?', 'Delete {n} messages?', n),
         text,
-        confirm: t('Delete for everyone'),
+        // Saved messages has no one else: the retraction reaches our own other devices (issue #252).
+        confirm: isSelfChat(chat, acc) ? t('Delete on all my devices') : t('Delete for everyone'),
         alternate: t('Delete on this device'),
         danger: true,
     });

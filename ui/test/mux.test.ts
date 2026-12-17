@@ -1013,7 +1013,7 @@ describe("a channel's details page", () => {
         document.body.append(box);
         render(html`${muxRoomCard(store, ACC, row({ jid: 'another.dev@mux.another.im', mux_room: MUX_ROOM, name: 'Another IM · dev' }))}`, box);
         expect(box.querySelector('.mux-card .l1')!.textContent).toBe('Another IM');
-        expect(box.querySelector('.mux-card .l2')!.textContent).toBe('A channel of this room');
+        expect(box.querySelector('.mux-card .l2')!.textContent).toBe("This channel's room");
         box.querySelector<HTMLButtonElement>('.mux-open')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-room', props: { acc: ACC, jid: MUX_ROOM } });
         expect(muxRoomCard(store, ACC, row({ jid: 'tcl@conference.x' }))).toBe(nothing);

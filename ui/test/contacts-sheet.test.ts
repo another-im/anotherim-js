@@ -405,13 +405,13 @@ describe('the selection, rooms included', () => {
             'Stop receiving presence',
             'Move to group…',
             'Add to group…',
-            'Delete from roster',
+            'Remove contacts',
             'Unsubscribe and delete',
             'Remove bookmarks…',
         ]);
         vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
         const notify = vi.spyOn(store.backend, 'notify');
-        pick('Delete from roster');
+        pick('Remove contacts');
         await settle(m.el);
         expect(notify.mock.calls.filter(([mod]) => mod === 'roster').map(([, f, a]) => [f, a])).toEqual([['remove', { acc: ACC, jid: 'bob@example.org' }]]);
         expect(notify.mock.calls.filter(([mod]) => mod === 'chatlist').map(([, f, a]) => [f, a])).toEqual([['close', { acc: ACC, jid: 'bob@example.org' }]]);

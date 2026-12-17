@@ -404,7 +404,7 @@ describe('the roster in the Contacts window', () => {
                 'Move to group…',
                 'Add to group…',
                 'Remove from group',
-                'Delete from roster',
+                'Remove contacts',
                 'Unsubscribe and delete',
             ]);
             expect(menu.items.at(-1)!.danger).toBe(true);
@@ -540,19 +540,19 @@ describe('the roster in the Contacts window', () => {
             expect(m.heads().map((h) => h.split(':')[0])).not.toContain('Duck pond');
         });
 
-        it('Delete from roster asks once with the count, then removes each', async () => {
+        it('Remove contacts asks once with the count, then removes each', async () => {
             const m = await mounted();
             const confirm = vi.spyOn(m.store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
             await select(m, 'alice@tg.another.im', 'dave@example.org');
             await actionsMenu(m);
-            m.pick('Delete from roster');
+            m.pick('Remove contacts');
             await flush();
             expect(m.calls()).toEqual([]);
             expect(count(m.root)).toBe('2 selected');
-            m.pick('Delete from roster');
+            m.pick('Remove contacts');
             await flush();
             expect(confirm).toHaveBeenCalledTimes(2);
-            expect(confirm.mock.calls[1]![0]).toMatchObject({ title: 'Delete from roster', text: 'Remove 2 contacts from your contacts?', danger: true });
+            expect(confirm.mock.calls[1]![0]).toMatchObject({ title: 'Remove contacts', text: 'Remove 2 contacts from your contacts?', danger: true });
             expect(m.calls()).toEqual([
                 ['remove', { acc: ACC, jid: 'alice@tg.another.im' }],
                 ['remove', { acc: ACC, jid: 'dave@example.org' }],
@@ -603,7 +603,7 @@ describe('the roster in the Contacts window', () => {
             await select(m, 'alice@tg.another.im', 'bob@tg.another.im');
             await actionsMenu(m);
             vi.useFakeTimers();
-            m.pick('Delete from roster');
+            m.pick('Remove contacts');
             for (let i = 0; i < 5; i++) await Promise.resolve();
             vi.advanceTimersByTime(ROSTER_CONFIRM_MS);
             await m.el.updateComplete;

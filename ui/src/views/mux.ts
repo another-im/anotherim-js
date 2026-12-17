@@ -1383,7 +1383,7 @@ export function muxRoomCard(store: Store, acc: string, chat: ChatEntry | undefin
     return html`<section class="card mux-card">
         <button type="button" class="pick mux-open" style="display:flex;align-items:center;gap:10px;width:100%;text-align:start" @click=${() => store.ui.open('mux-room', { acc, jid: room })}>
             <aim-avatar style="--size:32px" .acc=${acc} .jid=${room} .name=${name} ?room=${true}></aim-avatar>
-            <span class="two"><span class="l1">${name}</span><span class="l2">${isLobby(chat) ? t('The room itself') : t('A channel of this room')}</span></span>
+            <span class="two"><span class="l1">${name}</span><span class="l2">${isLobby(chat) ? t('The room itself') : t("This channel's room")}</span></span>
             ${icon('chevronRight', 16)}
         </button>
     </section>`;

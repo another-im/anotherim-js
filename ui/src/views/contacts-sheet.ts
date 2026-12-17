@@ -130,7 +130,7 @@ interface Pick {
  * and has a check of its own on its right that ticks (or, all ticked,
  * unticks) every row of it the search shows, and the bar's right holds
  * Cancel and Actions: for contacts the subscription's verbs where they apply, Move to
- * group…, Add to group…, Remove from group, Delete from roster and
+ * group…, Add to group…, Remove from group, Remove contacts and
  * Unsubscribe and delete; for rooms Remove bookmarks…. Esc or the back
  * gesture leave the selection before the sheet.
  *
@@ -1023,7 +1023,7 @@ export class AimContactsSheet extends LitElement {
                 items.push({ label: t('Remove from group'), icon: 'close', run: () => (this.setGroups(sel, () => []), this.#leave()) });
             }
             items.push(
-                { label: t('Delete from roster'), icon: 'personRemove', separator: true, run: () => void this.deleteSelected(sel, false) },
+                { label: t('Remove contacts'), icon: 'personRemove', separator: true, run: () => void this.deleteSelected(sel, false) },
                 { label: t('Unsubscribe and delete'), icon: 'trash', danger: true, run: () => void this.deleteSelected(sel, true) },
             );
         }
@@ -1071,13 +1071,13 @@ export class AimContactsSheet extends LitElement {
         this.#leave();
     }
 
-    /** Delete from roster, or Unsubscribe and delete: asked once with the count, then each of them removed. */
+    /** Remove contacts, or Unsubscribe and delete: asked once with the count, then each of them removed. */
     async deleteSelected(sel: RosterItem[], unsubscribe: boolean): Promise<void> {
         const n = sel.length;
         if (!n) return;
         const { store, acc } = this;
         const ok = await store.ui.confirm({
-            title: unsubscribe ? t('Unsubscribe and delete') : t('Delete from roster'),
+            title: unsubscribe ? t('Unsubscribe and delete') : t('Remove contacts'),
             text: unsubscribe
                 ? tn('Stop sharing status both ways with {n} contact and remove them from your contacts?', 'Stop sharing status both ways with {n} contacts and remove them from your contacts?', n)
                 : tn('Remove {n} contact from your contacts?', 'Remove {n} contacts from your contacts?', n),

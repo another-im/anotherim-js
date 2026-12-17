@@ -1492,6 +1492,23 @@ describe('Delete for everyone', () => {
         await sent;
         expect(toast).not.toHaveBeenCalled();
     });
+
+    // Issue #252 K125: Saved messages has no "everyone"; the same retraction, named for what it reaches.
+    it('reads "Delete on all my devices" in the chat with oneself, and retracts as elsewhere', async () => {
+        const { transport, store } = await seeded();
+        const own = { ...HISTORY['pavel@another.im']!.find((m) => m.is_outgoing)!, id: 'r2' };
+        const choose = vi.spyOn(store.ui, 'choose').mockResolvedValue('confirm');
+        const done = chooseDelete(store, ACC, { jid: ACC } as ChatEntry, [own]);
+        await vi.waitFor(() => expect(transport.calls('message', 'retract')).toHaveLength(1));
+        expect(choose.mock.calls[0]![0]).toMatchObject({ confirm: 'Delete on all my devices', alternate: 'Delete on this device' });
+        expect(transport.calls('message', 'retract')[0]![0]).toEqual({ acc: ACC, chat: ACC, id: 'r2' });
+        transport.answer('message', 'retract', '');
+        await done;
+        choose.mockClear();
+        void chooseDelete(store, ACC, { jid: 'pavel@another.im' } as ChatEntry, [own]);
+        await vi.waitFor(() => expect(choose).toHaveBeenCalled());
+        expect(choose.mock.calls[0]![0]).toMatchObject({ confirm: 'Delete for everyone' });
+    });
 });
 
 // An edit that did not go says so (lane ED, as #99's delete): refused at
