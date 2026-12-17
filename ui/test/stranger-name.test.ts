@@ -9,7 +9,7 @@ import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js
 import { gateText } from '../src/state/presence-gate.js';
 import { shortcutRows } from '../src/state/shell-shortcuts.js';
 import { render } from 'lit';
-import { addressTag, splitAddress } from '../src/views/address-tag.js';
+import { addressTag, fitAddress, splitAddress } from '../src/views/address-tag.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
@@ -136,9 +136,13 @@ describe('whose names need the address', () => {
         expect(splitAddress('support@another.im.evil.example')).toEqual(['support', '@another.im.', 'evil.example']);
         expect(splitAddress('someone@a-very-long-subdomain.of.an.evil.example')).toEqual(['someone', '@a-very-long-subdomain.of.an.', 'evil.example']);
         expect(splitAddress('security@another.im.verify.co.uk')).toEqual(['security', '@another.im.', 'verify.co.uk']);
-        // A long end: its last sixteen characters.
-        expect(splitAddress('security@another.im.login-verify.co.uk')).toEqual(['security', '@another.im.lo', 'gin-verify.co.uk']);
+        // A long end: whole labels (RVL-5); only one long label, its last sixteen characters.
+        expect(splitAddress('security@another.im.login-verify.co.uk')).toEqual(['security', '@another.im.', 'login-verify.co.uk']);
         expect(splitAddress('admin@another-im-official-support-team.example')).toEqual(['admin', '@another-im-official-supp', 'ort-team.example']);
+        // A domain of up to sixteen characters is all end (RVL-5): no front to give way to "@…another.im".
+        expect(splitAddress('another-im-support@evil-another.im')).toEqual(['another-im-support', '@', 'evil-another.im']);
+        expect(splitAddress('security-department@notanother.im')).toEqual(['security-department', '@', 'notanother.im']);
+        expect(splitAddress('someone@mail.evil-another.im')).toEqual(['someone', '@mail.', 'evil-another.im']);
         // Not a name and a domain (a Matrix ID): its last ten characters stay.
         expect(splitAddress('@mallory.long:matrix.org')).toEqual(['@mallory.long:', '', 'matrix.org']);
         for (const a of ['support@another.im.evil.example', 'kadri.kask@another.im', '@mallory.long:matrix.org', 'x@y']) expect(splitAddress(a).join('')).toBe(a);
@@ -157,6 +161,83 @@ describe('whose names need the address', () => {
             expect(splitAddress(a)).toEqual([a, '', '']);
             expect(floor(a)).toBeGreaterThan(a.length);
         }
+    });
+
+    // RVL-5: the domain's end was cut inside a label, so a look-alike's own
+    // prefix went: "anothe…@…another.im" for evil-another.im. A domain of up
+    // to sixteen characters is never cut; a longer one keeps whole labels,
+    // its last two at least; the name part gives way first, to three letters.
+    describe('squeezed (fitAddress, 7 px a character)', () => {
+        const PX = 7;
+        /** The address drawn in a box `room` px wide: what fitAddress keeps of the domain's end, and the floor. */
+        function squeeze(address: string, room: number) {
+            const box = document.createElement('div');
+            document.body.append(box);
+            render(addressTag(address), box);
+            const a = box.querySelector<HTMLElement>('.addr')!;
+            const head = a.querySelector<HTMLElement>('.addr-head')!;
+            const tail = a.querySelector<HTMLElement>('.addr-tail')!;
+            const front = a.querySelector<HTMLElement>('.addr-domain');
+            // The name part takes what the "@", the front's ellipsis and the whole end leave.
+            const rest = (1 + (front ? 1 : 0) + tail.textContent!.length) * PX;
+            const headW = Math.max(0, room - rest);
+            Object.defineProperty(head, 'clientWidth', { value: headW });
+            Object.defineProperty(head, 'scrollWidth', { value: head.textContent!.length * PX });
+            Object.defineProperty(a, 'clientWidth', { value: room });
+            Object.defineProperty(a, 'scrollWidth', { value: room + Math.max(0, 3 * PX - headW) });
+            const create = document.createRange.bind(document);
+            const spy = vi.spyOn(document, 'createRange').mockImplementation(() => {
+                const r = create();
+                let from = 0;
+                let to = 0;
+                r.setStart = (_n: Node, o: number) => void (from = o);
+                r.setEnd = (_n: Node, o: number) => void (to = o);
+                r.getBoundingClientRect = () => ({ width: (to - from) * PX }) as DOMRect;
+                return r;
+            });
+            try {
+                fitAddress(a);
+            } finally {
+                spy.mockRestore();
+            }
+            const end = tail.textContent!;
+            const cut = a.classList.contains('addr--cut') ? Math.round(parseFloat(tail.style.getPropertyValue('--addr-cut')) / PX) : 0;
+            const floor = parseFloat(a.style.getPropertyValue('--addr-min'));
+            const tight = a.classList.contains('addr--tight');
+            box.remove();
+            return { kept: end.slice(cut), floor, tight };
+        }
+
+        it('never cuts a domain of up to sixteen characters, however narrow', () => {
+            for (const [addr, domain] of [
+                ['another-im-support@evil-another.im', 'evil-another.im'],
+                ['security-department@notanother.im', 'notanother.im'],
+                ['kadri.kask@another.im', 'another.im'],
+            ] as const) {
+                for (const room of [60, 100, 144, 200]) expect(squeeze(addr, room).kept).toBe(domain);
+                // Its floor: the name part's first letters, the "@" and its ellipsis, and the whole domain.
+                expect(squeeze(addr, 144).floor).toBe(8 + 1.5 + domain.length);
+            }
+        });
+
+        it('cuts a longer domain only at a label, never below its last two labels', () => {
+            expect(squeeze('support@another.im.evil.example', 60).kept).toBe('evil.example');
+            expect(squeeze('support@another.im.evil.example', 60).floor).toBe(7 + 3.5 + 'evil.example'.length);
+            expect(squeeze('someone@mail.evil-another.im', 60).kept).toBe('evil-another.im');
+            expect(squeeze('security@another.im.login-verify.co.uk', 300).kept).toBe('login-verify.co.uk');
+            expect(squeeze('security@another.im.login-verify.co.uk', 100).kept).toBe('co.uk');
+            // The name part gives way first: room for three of its letters, the end stays whole.
+            expect(squeeze('security@another.im.login-verify.co.uk', (3 + 1 + 2 + 18) * PX).kept).toBe('login-verify.co.uk');
+        });
+
+        it('lets the name part go before any of last two labels that do not fit', () => {
+            expect(squeeze('pavel.ivanov.the.real.one@another.im.accounts.example', 100)).toMatchObject({ kept: 'accounts.example', tight: true });
+            expect(squeeze('pavel.ivanov.the.real.one@another.im.accounts.example', 300)).toMatchObject({ kept: 'accounts.example', tight: false });
+        });
+
+        it('cuts inside only an end that is one label too long for any line, to its last ten characters', () => {
+            expect(squeeze('admin@another-im-official-support-team.example', 60).kept).toBe('-team.example'.slice(-10));
+        });
     });
 });
 
