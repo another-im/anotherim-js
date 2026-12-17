@@ -596,7 +596,7 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(view.unread('all', rows)).toEqual({ count: 4, muted: 3 });
         // What the bar draws of them: the loud count, else the muted one, else nothing.
         await import('../src/views/group-bar.js');
-        const bar = document.createElement('aim-group-bar') as HTMLElement & { store: Store; rows: ChatEntry[]; updateComplete: Promise<unknown> };
+        const bar = document.createElement('aim-group-bar');
         bar.store = store;
         bar.rows = rows;
         document.body.appendChild(bar);
