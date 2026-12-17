@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { freshMock, mockRig, type MockRig } from './mock-cov-helpers.js';
-import { ACCOUNT, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
+import { ACCOUNT, HISTORY, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { MIRA_SECRET } from '../src/protocol/mock/otr.js';
+import { keyOf } from '../src/protocol/message-key.js';
 
 /*
  * States the mock did not change, or told twice two ways, where the UI
@@ -130,6 +131,19 @@ describe('MUX', () => {
         const states = rig.seen('groupcall', 'State').filter((s) => s.jid === VOICE);
         expect(states.at(-1)!.phase).not.toBe('live');
         expect(states.at(-1)!.listen_off).toEqual([]);
+    });
+});
+
+describe('group calls', () => {
+    it("is in the call an invitation's Join joined: its State comes live, and Leave ends it", async () => {
+        rig = await mockRig();
+        const CALL = 'call-7f3a@muc.another.im';
+        const row = HISTORY[ROOM]!.find((m) => m.content?.type === 'call_invite')!;
+        await rig.call('groupcall', 'join', { acc, chat: ROOM, message_id: keyOf(row) });
+        expect(rig.seen('groupcall', 'State').filter((s) => s.jid === CALL).at(-1)).toMatchObject({ phase: 'live', chat: ROOM });
+        expect((await rig.call<Array<{ jid: string }>>('groupcall', 'list', { acc })).map((c) => c.jid)).toContain(CALL);
+        await rig.call('groupcall', 'leave', { acc, jid: CALL });
+        expect(rig.seen('groupcall', 'State').filter((s) => s.jid === CALL).at(-1)).toMatchObject({ phase: 'ended' });
     });
 });
 

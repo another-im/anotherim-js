@@ -56,6 +56,19 @@ mockHandler('groupcall.join', (args, ctx) => {
         throw new Error('item-not-found: the call is over');
     }
     change(ctx, chat, row, { state: 'joined', active: true, live: true });
+    // In the call, as libtacky tells it: the room's call moves (<Changed>) and ours is live (<State>).
+    const jid = (c.room ?? '').toLowerCase();
+    const room = roomCalls(ctx).get(jid);
+    if (room && !room.joined) {
+        room.joined = true;
+        room.count += 1;
+        ctx.emit('groupcall', 'Changed', roomChanged(ctx, jid, room));
+    }
+    if (jid && !mockCalls(ctx).has(jid)) {
+        const call: MockGroupCall = { acc: ctx.acc, jid, chat, kind: '', n: Math.max(1, (room?.count ?? 2) - 1), camera: false, since: Date.now() * 1000 };
+        mockCalls(ctx).set(jid, call);
+        ctx.emit('groupcall', 'State', groupState(call));
+    }
     return c.room ?? '';
 });
 
