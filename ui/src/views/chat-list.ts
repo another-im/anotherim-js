@@ -690,76 +690,18 @@ export class AimChatList extends LitElement {
                 position: relative;
             }
 
-            /* A MUX room in the list (Discord's server, Telegram's
-               forum): the room's row is a chat row -- its picture, its name, the
-               room's newest message as the preview, the time, the rolled-up
-               badge -- with a small chevron pointing right after the name: the
-               row's tap opens the room's page (the user, 2026-12-01). The
-               row's grid shares its columns and rows with the li (subgrid):
-               picture | name | chevron | room | time over marks, the preview
-               under the name across to the marks. */
-            ul.chats li.mux-head {
-                display: grid;
-                grid-template-columns: auto minmax(0, max-content) auto minmax(0, 1fr) auto;
-                grid-template-rows: auto auto;
-                row-gap: 2px;
-                column-gap: 0;
-            }
-
-            ul.chats li.mux-head button.row {
-                grid-row: 1 / span 2;
-                grid-column: 1 / -1;
-                display: grid;
-                grid-template-columns: subgrid;
-                grid-template-rows: subgrid;
-                gap: 2px 0;
-                align-items: center;
-                min-width: 0;
-            }
-
-            ul.chats li.mux-head button.row .face {
-                grid-column: 1;
-                grid-row: 1 / span 2;
-                margin-inline-end: var(--list-gutter);
-            }
-
-            /* The first line's parts in the grid's columns; the second line whole under the name, to the end. */
-            ul.chats li.mux-head button.row .who,
-            ul.chats li.mux-head button.row .line:first-child {
-                display: contents;
-            }
-
-            ul.chats li.mux-head button.row .line:last-child {
-                grid-column: 2 / -1;
-                grid-row: 2;
-            }
-
-            ul.chats li.mux-head button.row .title {
-                grid-column: 2;
-                grid-row: 1;
-            }
-
-            ul.chats li.mux-head button.row .when {
-                grid-column: 5;
-                grid-row: 1;
-                justify-self: end;
-                margin-inline-start: 8px;
-            }
-
-            /* The chevron: the dim glyph after the name on its line, pointing
-               toward the page the tap opens (mirrored right to left). */
+            /* A MUX room in the list (Discord's server, Telegram's forum): a
+               chat row as any other -- its picture, its name, the room's
+               newest message as the preview (else what the room is), the
+               time, the rolled-up badge -- with a small chevron at the end
+               of its marks, pointing toward the page its press opens (the
+               owner, 2026-12-17; mirrored right to left). */
             ul.chats li.mux-head .go,
             ul.chats li.mux-head .live-mark {
-                grid-row: 1;
-                grid-column: 3;
-                align-self: end;
-                justify-self: start;
                 display: grid;
                 place-items: center;
-                width: 24px;
-                height: 22px;
-                margin-inline-start: 2px;
-                margin-block-end: -1px;
+                flex: none;
+                margin-inline-end: -4px;
                 pointer-events: none;
             }
 
@@ -769,12 +711,6 @@ export class AimChatList extends LitElement {
 
             :host(:dir(rtl)) ul.chats li.mux-head .go svg {
                 transform: scaleX(-1);
-            }
-
-            /* A row slid aside for its buttons takes its chevron along out of sight. */
-            ul.chats li.mux-head.swiping .go,
-            ul.chats li.mux-head.revealed .go {
-                visibility: hidden;
             }
 
             /* The channel the room's newest message came from, before it. */
@@ -3387,7 +3323,9 @@ export class AimChatList extends LitElement {
                                           >`
                                         : otr
                                           ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`
-                                          : mx
+                                          : head && this.store
+                                            ? html`<span class="room-line">${muxRoomLine(this.store, acc, muxRoom, head.channels)}</span>`
+                                            : mx
                                             ? inRoom(c)
                                                 ? nothing
                                                 : html`<span class="not-joined">${t('Not joined')}</span>`
@@ -3409,6 +3347,11 @@ export class AimChatList extends LitElement {
                             ${c.unread
                                 ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
                                 : nothing}
+                            ${head?.live
+                                ? html`<span class="live-mark" role="img" aria-label=${t('In a voice call')} title=${t('In a voice call')}>${icon('volumeUp', 18)}</span>`
+                                : head
+                                  ? html`<span class="go" aria-hidden="true">${icon('chevronRight', 18)}</span>`
+                                  : nothing}
                         </span>
                     </span>
                 </span>`}
@@ -3425,11 +3368,6 @@ export class AimChatList extends LitElement {
                       <button class="btn accept" @click=${() => secretChats(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
                   </div>`
                 : nothing}
-            ${head?.live
-                ? html`<span class="live-mark" role="img" aria-label=${t('In a voice call')} title=${t('In a voice call')}>${icon('volumeUp', 18)}</span>`
-                : head
-                  ? html`<span class="go" aria-hidden="true">${icon('chevronRight', 18)}</span>`
-                  : nothing}
         </li>`;
     }
 
@@ -3860,12 +3798,27 @@ export class AimChatList extends LitElement {
     }
 }
 
-/** The tick's tooltip, in the bubble's words. */
+/**
+ * A MUX room's row with no message to show: what the room is -- its
+ * description, else how many channels and members it has.
+ */
+function muxRoomLine(store: Store, acc: string, room: string, channels: number): string {
+    const m = mux(store);
+    const r = m.room(acc, room);
+    const about = r?.description?.trim();
+    if (about) return about;
+    const n = m.order(acc, room)?.length || channels;
+    const parts = n ? [tn('{n} channel', '{n} channels', n)] : [];
+    if (typeof r?.members === 'number' && r.members > 0) parts.push(tn('{n} member', '{n} members', r.members));
+    return parts.join(' · ');
+}
+
 /** The room a channel on a row of its own belongs to, as a chip before its name: "Another IM ›". */
 function roomChip(room: string) {
     return html`<span class="room-chip" title=${room}><span class="chip-name">${room}</span>${icon('chevronRight', 12)}</span>`;
 }
 
+/** The tick's tooltip, in the bubble's words. */
 function tickTitle(tick: 'pending' | 'failed' | 'sent' | 'delivered' | 'read'): string {
     switch (tick) {
         case 'pending':

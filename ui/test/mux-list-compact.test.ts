@@ -110,11 +110,25 @@ describe("a MUX room in the chat list and on its page (the mock)", () => {
         expect(head.querySelector('.name')!.textContent).toBe('Another IM');
         expect(head.querySelector('.preview .from')!.textContent).toBe('#dev');
         expect(head.querySelector('.preview')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^#dev · mira: Tagging after lunch\.$/);
-        // The chevron is no button of its own: the row's press opens the page.
-        const go = head.querySelector<HTMLElement>(':scope > .go')!;
+        // The chevron is no button of its own, at the end of the marks: the row's press opens the page.
+        const go = head.querySelector<HTMLElement>('.marks .go')!;
         expect(go.getAttribute('aria-hidden')).toBe('true');
         expect(go.querySelector('svg')).not.toBeNull();
         expect(head.querySelector('button.fold, [aria-expanded]')).toBeNull();
+        off();
+    });
+
+    it("with no message in any channel: the room's row says what the room is on its second line", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        for (const c of store.state.chats) if (c.mux_room) Object.assign(c, { last_message: undefined });
+        const { root, off } = await list(store);
+        const line = () => root.querySelector(`li.mux-head[data-jid="${MUX_ROOM}"] .preview .room-line`)?.textContent ?? '';
+        await waitUntil(() => line() !== '');
+        const r = mux(store).room(ACC, MUX_ROOM);
+        expect(line()).toEqual(r?.description?.trim() || expect.stringMatching(/\d+ channels?/));
         off();
     });
 
