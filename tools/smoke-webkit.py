@@ -12465,6 +12465,30 @@ SCREENS += [
     ]),
 ]
 
+# Import from Conversations over an account that is here with its own key
+# (issue #239): Add an account, the import, a backup of ann's (the mock's
+# header, mock/conversations.ts mockCebFile) put in its file field.
+CEB = f"{ADD}.querySelector('aim-signin-card')?.shadowRoot.querySelector('aim-signin-conversations')?.shadowRoot"
+CEB_PICK = ("(() => { const e = new TextEncoder(); const a = e.encode('Conversations'), j = e.encode('ann@another.im'); "
+            "const b = new Uint8Array(8 + a.length + j.length + 8 + 60); const v = new DataView(b.buffer); let p = 0; "
+            "v.setInt32(p, 2); p += 4; v.setUint16(p, a.length); p += 2; b.set(a, p); p += a.length; v.setUint16(p, j.length); p += 2; b.set(j, p); p += j.length; "
+            "v.setBigInt64(p, 1764000000000n); const d = new DataTransfer(); d.items.add(new File([b], 'ann@another.im.2026-12-06-10-00.ceb')); "
+            "const i = " + CEB + ".querySelector('#ceb-file'); i.files = d.files; i.dispatchEvent(new Event('change')); })()")
+SCREENS.append(('import conversations key here', 380, 760, [
+    "anotherim.store.ui.closeAll()",
+    f"{SHELL}.querySelector('aim-overlays').dispatchEvent(new CustomEvent('add-account'))",
+    ('Add an account offers the Conversations import', f"!!{ADD}.querySelector('aim-signin-card')?.shadowRoot.querySelector('button.way.conversations')"),
+    f"{ADD}.querySelector('aim-signin-card').shadowRoot.querySelector('button.way.conversations').click()",
+    ('the import asks for the file first, nothing about a key yet', f"!!{CEB}?.querySelector('#ceb-file') && !{CEB}.querySelector('fieldset.omemo')"),
+    CEB_PICK,
+    ('ann\'s backup: here already, keep my key picked, no red line', f"(() => {{ const r = {CEB}; return r.querySelector('.what')?.textContent.includes('ann@another.im') && r.querySelectorAll('fieldset.omemo input[type=radio]').length === 2 && r.querySelector('input.keep-omemo').checked && !r.querySelector('.replace-warning'); }})()"),
+    ('the two choices fit the width', f"[...{CEB}.querySelectorAll('fieldset.omemo label')].every((l) => l.getBoundingClientRect().right <= innerWidth)"),
+    f"{CEB}.querySelector('input.replace-omemo').click()",
+    ('Replace says in red that the key here goes', f"!!{CEB}.querySelector('.replace-warning') && {CEB}.querySelector('input.replace-omemo').checked"),
+    f"{CEB}.querySelector('input.keep-omemo').click()",
+    ('Keep again: the red line goes', f"!{CEB}.querySelector('.replace-warning')"),
+], '', None, 'night'))
+
 # A call ringing at us, minimized: Answer and Decline on the strip.
 SCREENS.append(('call strip ringing', 1100, 720, [
     RING,
