@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { BackendError } from '../src/protocol/backend.js';
 import { errorText } from '../src/state/observable.js';
 import { reason } from '../src/state/reason.js';
+import { pushError } from '../src/state/push-errors.js';
 import { personName, type PersonRow } from '../src/state/person-name.js';
 
 /*
@@ -56,5 +57,29 @@ describe("K208: a room's row is never named by its own address", () => {
     it('keeps a real name', () => {
         expect(personName(null, 'ann@another.im', { jid: ROOM, name: 'Design team', groupchat: true })).toBe('Design team');
         expect(personName(null, 'ann@another.im', { jid: ROOM, name: '', groupchat: true })).toBe('');
+    });
+});
+
+describe('K37: a push timeout names UnifiedPush only where UnifiedPush is used', () => {
+    const g = globalThis as { AndroidShell?: unknown };
+    afterEach(() => {
+        delete g.AndroidShell;
+    });
+
+    it('says a plain sentence for a bare timeout in a browser', () => {
+        const e = pushError('timeout');
+        expect(e.kind).toBe('no-answer');
+        expect(e.text).not.toMatch(/UnifiedPush|ntfy/);
+        expect(e.text).toBe('Push could not be set up. Retry; if it keeps failing, see Details.');
+        expect(e.raw).toBe('timeout');
+    });
+
+    it('names the distributor on Android, or where the words name one', () => {
+        expect(pushError('the UnifiedPush distributor gave no endpoint').text).toBe(
+            'The UnifiedPush app does not answer. Open it, allow UnifiedPush, check its server, then Retry.',
+        );
+        expect(pushError('timeout', 'ntfy').text).toContain('The ntfy app does not answer.');
+        g.AndroidShell = { pushStatus: () => '' };
+        expect(pushError('registration timed out').text).toContain('The UnifiedPush app does not answer.');
     });
 });

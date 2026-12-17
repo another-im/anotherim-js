@@ -12,6 +12,8 @@ new words: the end-to-end tests find controls by their English labels.
   condition or method name in front ("not-allowed: ..."; issue #250).
 - Fixed: a room whose only name is its address is called by its short
   name in the list and its header, not by the whole address (issue #250).
+- Fixed: a push setup that timed out in a browser no longer blames a
+  UnifiedPush app (issue #250).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
