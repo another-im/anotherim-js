@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Security (audit leftovers): no page of ours can be framed, the trace
+  hides tokens, form values and searches, secrets compare in constant time.
+- Fixed, Linux: an autostart entry under a path with "%" starts the app.
 - Fixed, Linux: the "App…" and "Add from file…" pickers list .xdc
   files again, and every file picker has a "*" filter that shows all
   files (issue #244).
