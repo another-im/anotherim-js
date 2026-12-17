@@ -926,6 +926,13 @@ export class AimMessageRow extends LitElement {
                 background: transparent;
             }
 
+            /* A sticker not here yet (waiting for a tap, or failed): its
+               words keep above the time pill at the tile's foot, which
+               covered Try again and the reason (UI audit K219). */
+            .sticker-pic > .shot--waiting {
+                padding-bottom: 32px;
+            }
+
             .row .bubble.bubble--danger {
                 background: var(--bubble-danger);
                 color: var(--bubble-danger-text);

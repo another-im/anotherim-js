@@ -1,5 +1,5 @@
 import type { Message } from '../protocol/model.js';
-import { keyArgs, keyOf, type MsgKey } from '../protocol/message-key.js';
+import { eventKey, keyArgs, keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerQuote, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
@@ -123,6 +123,29 @@ export class Drafts extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        // The message a reply is to going -- retracted (a room's moderation
+        // too), deleted here, expired, its row removed, the chat cleared --
+        // takes the reply off the draft; the words stay (UI audit K96).
+        const on = (name: string, gone: (args: Record<string, unknown>, key: MsgKey) => boolean) =>
+            store.backend.on('message', name, (args) => this.#replyGone(String(args.acc ?? ''), String(args.jid ?? args.chat ?? ''), (k) => gone(args, k)));
+        on('Retracted', (a, k) => eventKey(a) === k);
+        on('Edited', (a, k) => {
+            const m = a.message as Message | undefined;
+            return !!m?.retracted && keyOf(m) === k;
+        });
+        on('Removed', (a, k) => eventKey(a) === k);
+        on('Expired', (a, k) => eventKey(a, 'message_id') === k || a.id === k);
+        on('Deleted', (a, k) => Array.isArray(a.ids) && a.ids.map(String).includes(k));
+        on('Cleared', () => true);
+    }
+
+    /** The reply up in a chat (every chat of the account for `jid` '') is to a message gone: it ends, the words staying. */
+    #replyGone(acc: string, jid: string, gone: (key: MsgKey) => boolean): void {
+        const own = jid ? accChatKey(acc, jid) : accChatKey(acc, '');
+        for (const [k, d] of [...this.#drafts]) {
+            if (!d.reply || !(jid ? k === own : k.startsWith(own)) || !gone(d.reply.key)) continue;
+            this.#put(acc, k.slice(acc.length + 1), { reply: null });
+        }
     }
 
     get(acc: string, jid: string): Draft {
