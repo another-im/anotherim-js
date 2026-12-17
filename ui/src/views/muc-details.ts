@@ -1387,7 +1387,7 @@ export class AimMucDetails extends LitElement {
                     can('make_admin') && !!account && { label: t('Make admin'), icon: 'shield' as IconName, run: () => muc.setAffiliation(account, 'admin') },
                     can('make_member') && !!account && { label: t('Make member'), icon: 'person' as IconName, run: () => muc.setAffiliation(account, 'member') },
                     can('grant_membership') && { label: t('Grant membership'), icon: 'personAdd' as IconName, run: () => muc.setAffiliation(account, 'member') },
-                    can('revoke_membership') && { label: t('Revoke membership'), icon: 'personRemove' as IconName, run: () => muc.setAffiliation(account, 'none') },
+                    can('revoke_membership') && { label: t('Remove membership'), icon: 'personRemove' as IconName, run: () => muc.setAffiliation(account, 'none') },
                 ];
                 const verbs = listed.filter((i): i is MenuItem => !!i);
                 if (verbs.length) verbs[0] = { ...verbs[0]!, separator: true };

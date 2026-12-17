@@ -736,7 +736,8 @@ describe('<aim-muc-details>', () => {
         if (d?.type === 'prompt') d.resolve('');
         await flush();
         pick('Grant membership');
-        pick('Revoke membership');
+        // One name for one change: "Remove membership", as an absent member's menu has it (issue #251 K225).
+        pick('Remove membership');
         expect(transport.calls('muc', 'affiliation').map(([a]) => [a.target, a.affiliation])).toEqual([
             ['alice@x', 'outcast'],
             ['alice@x', 'member'],

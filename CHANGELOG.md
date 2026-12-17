@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room member's menu says "Remove membership" (was "Revoke
+  membership"), as an absent member's menu does for the same change.
 - Fixed: the Members find field's "n of total" is whole again; the field's
   clear button sits before it instead of over it.
 - Fixed: a call's clock says the same time in the call window and in its
