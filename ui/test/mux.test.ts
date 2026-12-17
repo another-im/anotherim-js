@@ -494,7 +494,7 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
 }
 
 describe('MUX rooms against the mock', () => {
-    it("draws the room as one row in Chats, its channels' unread on it and a chevron; a press opens its page beside the chat, the list staying", async () => {
+    it("draws the room as one row in Chats, its channels' unread on it and a chevron; the chevron's press opens its page beside the chat, the list staying", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
@@ -510,10 +510,11 @@ describe('MUX rooms against the mock', () => {
         expect(root.querySelectorAll('li[data-jid$="@mux.another.im"]')).toHaveLength(1);
         expect(root.querySelector('.fold, li.set-in')).toBeNull();
         expect(lobby.querySelector('.go')).not.toBeNull();
-        // A press opens no chat: the room's page, a panel of its own (views/mux-space.ts); the list stays the list.
+        expect(lobby.querySelector('button.row')!.getAttribute('aria-expanded')).toBe('false');
+        // The chevron's press opens no chat: the room's page, a panel of its own (views/mux-space.ts); the list stays the list.
         let opened: unknown = null;
         el.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
-        lobby.querySelector<HTMLButtonElement>('button.row')!.click();
+        lobby.querySelector<HTMLButtonElement>('button.go-hit')!.click();
         expect(opened).toBeNull();
         expect(store.state.openChat).toBeFalsy();
         expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
@@ -538,6 +539,53 @@ describe('MUX rooms against the mock', () => {
         // Put away (its ✕, Esc): the list as it was.
         mux(store).openPage(ACC, null);
         expect(mux(store).page).toBeNull();
+        off();
+    });
+
+    it("unfolds the space in the list on the row's press (the owner, 2026-12-17): its channels under it with their own badges, remembered on this device; again folds it", async () => {
+        localStorage.removeItem('aim.mux.unfolded');
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const off = store.subscribe(() => (el.chats = store.state.chats));
+        const root = el.shadowRoot!;
+        await waitUntil(() => !!root.querySelector(`li.mux-head[data-jid="${MUX_ROOM}"] .badge`));
+        const head = () => root.querySelector<HTMLElement>(`li.mux-head[data-jid="${MUX_ROOM}"]`)!;
+        head().querySelector<HTMLButtonElement>('button.row')!.click();
+        await el.updateComplete;
+        // Unfolded: no chat, no page; the row says so, its own badge gives way to its channels'.
+        expect(store.state.openChat).toBeFalsy();
+        expect(mux(store).page).toBeNull();
+        expect(head().querySelector('button.row')!.getAttribute('aria-expanded')).toBe('true');
+        expect(head().querySelector('.badge')).toBeNull();
+        const kids = [...root.querySelectorAll<HTMLElement>('ul.chats > li.mux-child')];
+        expect(kids.length).toBeGreaterThanOrEqual(3);
+        expect(kids[0]!.dataset.jid).toBe(MUX_ROOM);
+        expect(kids[0]!.querySelector('.name')!.textContent).toBe('Lobby');
+        const dev = kids.find((k) => k.dataset.jid!.startsWith('another.dev@'))!;
+        expect(dev.querySelector('.name')!.textContent).toBe('dev');
+        expect(dev.querySelector('.badge')!.textContent).toBe('2');
+        // Right under the space's row, and remembered on this device.
+        const lis = [...root.querySelectorAll('ul.chats > li')];
+        expect(lis[lis.indexOf(head()) + 1]).toBe(kids[0]);
+        expect(JSON.parse(localStorage.getItem('aim.mux.unfolded') ?? '[]')).toEqual(['ann@another.im another@mux.another.im']);
+        // A channel's press opens its chat, the space staying unfolded.
+        let opened: { jid?: string } | null = null;
+        el.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
+        dev.querySelector<HTMLButtonElement>('button.row')!.click();
+        expect(opened!.jid).toMatch(/^another\.dev@/);
+        expect(mux(store).unfolded(ACC, MUX_ROOM)).toBe(true);
+        // The arrow toward the chevron opens the page; the row's press again folds it.
+        head().querySelector('button.row')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, composed: true }));
+        expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
+        mux(store).openPage(ACC, null);
+        head().querySelector<HTMLButtonElement>('button.row')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('li.mux-child')).toBeNull();
+        expect(head().querySelector('button.row')!.getAttribute('aria-expanded')).toBe('false');
+        expect(head().querySelector('.badge')!.textContent).toBe('2');
+        expect(localStorage.getItem('aim.mux.unfolded')).toBeNull();
         off();
     });
 

@@ -28,7 +28,7 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
         <span class="marks">
 
 <li aria-current="false" class="mux-head" data-jid="another@mux.another.im" data-unread="2" style="--reveal-w:246px;--reveal-dx:246">
-  <button class="row" part="chat-row">
+  <button aria-expanded="false" class="row" part="chat-row">
     <span class="face">
       <aim-avatar room="" .acc="ann@another.im" .jid="another@mux.another.im" .name="Another IM · general" .room>
     <span class="who">
@@ -56,6 +56,7 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
           <span aria-hidden="true" class="go">
             <svg aria-hidden="true" class="icon" data-icon="chevronRight" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
               <path d="m9 18 6-6-6-6">
+  <button aria-label="Open room page: Another IM" class="go-hit" title="Open room page">
 
 <li aria-current="false" class="mux-voice" data-jid="another.voice@mux.another.im">
   <button aria-disabled="false" aria-label="Voice · Another IM, 3 in voice" class="row">

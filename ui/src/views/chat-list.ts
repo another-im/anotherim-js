@@ -81,7 +81,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, channelOfRow, isCategoryHead, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, channelOfRow, isCategoryHead, isChild, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-channel-menus.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
@@ -711,6 +711,41 @@ export class AimChatList extends LitElement {
 
             :host(:dir(rtl)) ul.chats li.mux-head .go svg {
                 transform: scaleX(-1);
+            }
+
+            /* The chevron's own press (the owner, 2026-12-17): the space's
+               page, over the end of the row whose press unfolds it. */
+            ul.chats li.mux-head .go-hit {
+                position: absolute;
+                inset-block: 0;
+                inset-inline-end: 0;
+                width: 44px;
+                padding: 0;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: transparent;
+                cursor: pointer;
+            }
+
+            ul.chats li.mux-head .go-hit:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: -2px;
+            }
+
+            ul.chats li.mux-head:has(.go-hit:hover) .go,
+            ul.chats li.mux-head:has(.go-hit:focus-visible) .go {
+                color: var(--text-primary);
+            }
+
+            /* An unfolded space's channels and Direct messages under its row:
+               the compact rows a little in, not under the picture's column. */
+            ul.chats li.mux-child.compact .face,
+            ul.chats li.mux-child.compact.dm .face {
+                width: 20px;
+            }
+
+            ul.chats li.mux-child.mux-occupant aim-live-voice-occupant {
+                --set-in: calc(20px + var(--list-gutter) + 22px);
             }
 
             /* The channel the room's newest message came from, before it. */
@@ -2295,11 +2330,11 @@ export class AimChatList extends LitElement {
      * their presence dot, their name, bold with its badge while unread; a
      * press opens the chat (the chat list's own), a right-click its menu.
      */
-    #dmRow(acc: string, c: ChatEntry) {
+    #dmRow(acc: string, c: ChatEntry, child = false) {
         const name = personName(this.store, acc, c) || c.jid;
         const dot = presenceDot(this.store, acc, c.jid, { presence: c.presence, idle_since: c.idle_since, presence_stale: !!c.presence_stale, last_message: c.last_message }, false);
         const muted = isMuted(c);
-        return html`<li class="compact dm ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''}" data-jid=${c.jid} aria-current=${this.#chatOpen(acc, c) ? 'true' : 'false'}>
+        return html`<li class="compact dm ${child ? 'mux-child' : ''} ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''}" data-jid=${c.jid} aria-current=${this.#chatOpen(acc, c) ? 'true' : 'false'}>
             <button
                 class="row"
                 @click=${() => this.#open(acc, c.jid)}
@@ -2506,7 +2541,7 @@ export class AimChatList extends LitElement {
         this.#barKey = this.#voiceBar();
         // The room view's voice channels, watched for who is in them (`#voicePeople`).
         this.#voiceShown = new Set(this.#roomView ? items.filter((x): x is MuxGhost => isGhost(x) && x.kind === 'voice').map((g) => `${g.acc}\n${g.jid}`) : []);
-        this.#order = items.filter((x): x is ChatEntry => !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x) && !isCategoryHead(x)).map((c) => this.#key(c));
+        this.#order = items.filter((x): x is ChatEntry => !isChild(x) && !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x) && !isCategoryHead(x)).map((c) => this.#key(c));
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
         const shown = this.#rowsWindow.slice(items, this.#itemKey);
         const shownFound = this.#foundWindow.slice(found, this.#key);
@@ -2583,7 +2618,9 @@ export class AimChatList extends LitElement {
                                           ? this.#liveVoice(c)
                                           : isLiveOccupant(c)
                                             ? this.#liveOccupant(c)
-                                            : this.#row(c, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
+                                            : c.mux_place?.dm
+                                              ? this.#dmRow(chatAcc(c, this.acc), c, true)
+                                              : this.#row(c, shown.windowed ? [shown.first + i + 1, items.length] : null, !isChild(c)),
                               )}
                           </ul>`
                     : (this.store && this.filter) || dms?.length
@@ -2665,7 +2702,10 @@ export class AimChatList extends LitElement {
         return items;
     }
 
-    #itemKey = (x: ListItem) =>
+    /** An item's key; under an unfolded space's row its own, apart from the same chat's row elsewhere in the list (the lobby is the space's row too). */
+    #itemKey = (x: ListItem): string => (isChild(x) ? `mux-child\u001f${this.#baseKey(x)}` : this.#baseKey(x));
+
+    #baseKey = (x: ListItem): string =>
         isCategoryHead(x)
             ? `mux-cat\u001f${x.acc}\u001f${x.room}\u001f${x.name}`
             : isVoiceRow(x)
@@ -2762,7 +2802,7 @@ export class AimChatList extends LitElement {
         const chat = voice ? g.chat : undefined;
         // A text channel not joined reads dim and slanted; a voice one plain, its people after it while its call is on.
         return html`<li
-            class="mux-channel mux-ghost compact ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''} ${chat?.unread ? 'unread' : ''}"
+            class="mux-channel mux-ghost compact ${isChild(g) ? 'mux-child' : ''} ${text || !live ? 'unjoined' : ''} ${live ? '' : 'later quiet'} ${lacks.length ? 'needs' : ''} ${chat ? 'voice-chat' : ''} ${chat?.unread ? 'unread' : ''}"
             data-jid=${g.jid}
             aria-current=${chat ? (this.#chatOpen(g.acc, chat) ? 'true' : 'false') : nothing}
         >
@@ -2953,7 +2993,7 @@ export class AimChatList extends LitElement {
         const menu = (x: number, y: number) => this.store!.ui.menu({ x, y, title: name, items: liveChannelMenu(this.store!, v.acc, v.jid, v.room) });
         const chat = v.chat;
         return html`<li
-            class="mux-live-voice compact ${chat ? 'voice-chat' : ''}"
+            class="mux-live-voice compact ${isChild(v) ? 'mux-child' : ''} ${chat ? 'voice-chat' : ''}"
             data-jid=${v.jid}
             aria-current=${chat ? (this.#chatOpen(v.acc, chat) ? 'true' : 'false') : nothing}
         >
@@ -3016,7 +3056,7 @@ export class AimChatList extends LitElement {
 
     /** One participant of our call, under the live channel (views/mux-voice.ts). */
     #liveOccupant(o: MuxLiveOccupant) {
-        return html`<li class="mux-occupant" data-occupant=${o.occupant_id}>
+        return html`<li class="mux-occupant ${isChild(o) ? 'mux-child' : ''}" data-occupant=${o.occupant_id}>
             <aim-live-voice-occupant .store=${this.store!} .acc=${o.acc} .channel=${o.jid} occupant=${o.occupant_id}></aim-live-voice-occupant>
         </li>`;
     }
@@ -3084,6 +3124,14 @@ export class AimChatList extends LitElement {
 
     /** The rows drawn hold two accounts' self chats or more (`plainSelves`), set by `render`. */
     #plainSelf = false;
+
+    /** A space's row: Enter folds or unfolds it (its click), the arrow toward its chevron opens its page. */
+    #headKey(e: KeyboardEvent, acc: string, room: string) {
+        const toward = getComputedStyle(this).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+        if (e.key !== toward || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        mux(this.store!).openPage(acc, room);
+    }
 
     #row(c: PlacedRow, pos: [number, number] | null = null, closable = false, plain = this.#plainSelf) {
         const acc = chatAcc(c, this.acc);
@@ -3191,7 +3239,7 @@ export class AimChatList extends LitElement {
         const picking = !!sel?.on;
         const picked = !!sel?.has(key);
         return html`<li
-            class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${chan ? 'mux-channel' : ''} ${compact ? `compact ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'}` : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${isChild(c) ? 'mux-child' : ''} ${head?.open ? 'open' : ''} ${chan ? 'mux-channel' : ''} ${compact ? `compact ${c.unread ? 'unread' : ''} ${muted ? 'quiet' : ''} ${inRoom(c) ? '' : 'unjoined'}` : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px;--reveal-dx:${swipe.width}` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -3227,6 +3275,8 @@ export class AimChatList extends LitElement {
                 class="row"
                 part=${open ? 'chat-row chat-row-open' : 'chat-row'}
                 aria-pressed=${picking ? String(picked) : nothing}
+                aria-expanded=${head && !picking ? String(!!head.open) : nothing}
+                @keydown=${head ? (e: KeyboardEvent) => this.#headKey(e, acc, head.room) : nothing}
                 @click=${(e: MouseEvent) => {
                     if (this.#pinDrag.swallows(e)) return;
                     if (this.#rowSwipe.swallows(e)) return;
@@ -3235,8 +3285,8 @@ export class AimChatList extends LitElement {
                         return;
                     }
                     if (sel && this.#pickPress(e, key)) return;
-                    // A MUX room's row: its page beside the chat (views/mux-space.ts; the owner, 2026-12-17).
-                    if (head) mux(this.store!).openPage(acc, head.room);
+                    // A MUX space's row unfolds its channels under it, or folds them back; its chevron opens its page (the owner, 2026-12-17).
+                    if (head) mux(this.store!).unfold(acc, head.room, !head.open);
                     else this.#open(acc, c.jid);
                 }}
                 @contextmenu=${(e: MouseEvent) => {
@@ -3349,7 +3399,7 @@ export class AimChatList extends LitElement {
                                 : nothing}
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
                             ${notifyMark(c)}
-                            ${c.unread
+                            ${c.unread && !head?.open
                                 ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
                                 : nothing}
                             ${head?.live
@@ -3361,6 +3411,9 @@ export class AimChatList extends LitElement {
                     </span>
                 </span>`}
             </button>
+            ${head && !picking
+                ? html`<button class="go-hit" title=${t('Open room page')} aria-label=${`${t('Open room page')}: ${shownName}`} @click=${() => mux(this.store!).openPage(acc, head.room)}></button>`
+                : nothing}
             ${secret && sstate === 'offered'
                 ? html`<div class="secret-offer">
                       <button class="btn btn--quiet decline" @click=${() => void mtproto(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>

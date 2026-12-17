@@ -4356,9 +4356,9 @@ SCREENS = [
         "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
         "",
         "window.__wasOpen = anotherim.store.state.openChat",
-        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row').click()",
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.go-hit').click()",
         "",
-        ('a press on the room\'s row opens its page, no chat; the list stays the list', f"!!{SPACE_EL} && anotherim.store.state.openChat === window.__wasOpen && !!{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]') && !{LIST}.querySelector('header .back')"),
+        ('a press on the room\'s chevron opens its page, no chat; the list stays the list, the room folded', f"!!{SPACE_EL} && anotherim.store.state.openChat === window.__wasOpen && !!{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]') && !{LIST}.querySelector('header .back, li.mux-child')"),
         ('on a desk a column on the right, beside the chat, the list where it was', f"(() => {{ if (innerWidth <= 720) return !!{OVERLAYS}.querySelector('aim-mux-space'); const a = {SHELL}.querySelector('aim-chat-view > aside.companion[data-kind=mux-space]'); const l = {LIST}.host.getBoundingClientRect(); return !!a && a.getBoundingClientRect().left >= l.right && Math.abs(a.getBoundingClientRect().right - innerWidth) <= 1; }})()"),
         ('the header: the room\'s name, ⋯ and ✕, the sheet\'s', f"(() => {{ const sh = {SPACE}.querySelector('aim-sheet'); const h = sh.shadowRoot.querySelector('header'); return sh.heading === 'Another IM' && !!sh.querySelector('button.room-menu') && !!h.querySelector('.x'); }})()"),
         ('Find channel, then the Lobby first; dev by its own name; the headings Text and Voice in grey capitals', f"(() => {{ const S = {SPACE}; const lis = [...S.querySelectorAll('ul.channels > li[data-jid]')]; const cats = [...S.querySelectorAll('ul.channels > li.cat')]; const cs = getComputedStyle(cats[0]); return S.querySelector('#channel-filter').placeholder === 'Find channel' && lis[0].dataset.jid === 'another@mux.another.im' && lis[0].querySelector('.t1').textContent === 'Lobby' && S.querySelector('li[data-jid=\"another.dev@mux.another.im\"] .t1').textContent === 'dev' && cats.map((x) => x.dataset.category).join() === 'Text,Voice' && cs.textTransform === 'uppercase' && cs.color !== getComputedStyle(lis[0].querySelector('.t1')).color; }})()"),
@@ -4383,9 +4383,10 @@ SCREENS = [
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # #190 (the owner, Android): a press on a MUX room's row in the one-pane
     # phone opened its lobby. A pinned room is still the room's row: a touch
-    # tap (pointer down/up, then the click) shows its page over the window,
-    # the Lobby an entry on it, no chat open; the Lobby's own press opens the
-    # lobby and puts the page away.
+    # tap on its chevron (pointer down/up, then the click; the row's own tap
+    # unfolds it since the owner's 2026-12-17 ask, `mux space unfold`) shows
+    # its page over the window, the Lobby an entry on it, no chat open; the
+    # Lobby's own press opens the lobby and puts the page away.
     *[(f'mux room tap phone{suffix}', 380, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
@@ -4395,13 +4396,58 @@ SCREENS = [
         "",
         ('the pinned room is one row, the room\'s, its chevron', f"(() => {{ const li = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); return !!li && li.hasAttribute('data-pinned') && !!li.querySelector('.go'); }})()"),
         "window.__wasOpen = anotherim.store.state.openChat",
-        f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row'); const r = b.getBoundingClientRect(); const at = {{ pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: r.left + 60, clientY: r.top + 20, bubbles: true, composed: true, cancelable: true }}; b.dispatchEvent(new PointerEvent('pointerdown', at)); b.dispatchEvent(new PointerEvent('pointerup', at)); b.click(); }})()",
+        f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.go-hit'); const r = b.getBoundingClientRect(); const at = {{ pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, composed: true, cancelable: true }}; b.dispatchEvent(new PointerEvent('pointerdown', at)); b.dispatchEvent(new PointerEvent('pointerup', at)); b.click(); }})()",
         "",
-        ('a tap: the room\'s page over the whole window, no chat opened, the Lobby an entry on it', f"(() => {{ const e = {OVERLAYS}.querySelector('aim-mux-space'); if (!e) return false; const c = e.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1 && c.height >= innerHeight - 1 && anotherim.store.state.openChat === window.__wasOpen && e.shadowRoot.querySelector('ul.channels > li[data-jid=\"another@mux.another.im\"] .t1')?.textContent === 'Lobby'; }})()"),
+        ('a tap on the chevron: the room\'s page over the whole window, no chat opened, the Lobby an entry on it', f"(() => {{ const e = {OVERLAYS}.querySelector('aim-mux-space'); if (!e) return false; const c = e.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1 && c.height >= innerHeight - 1 && anotherim.store.state.openChat === window.__wasOpen && e.shadowRoot.querySelector('ul.channels > li[data-jid=\"another@mux.another.im\"] .t1')?.textContent === 'Lobby'; }})()"),
         f"{SPACE}.querySelector('ul.channels > li[data-jid=\"another@mux.another.im\"] button.row').click()",
         "",
         ('the Lobby\'s press opens the lobby, the page gives way to it', f"anotherim.store.state.openChat === 'another@mux.another.im' && !{OVERLAYS}.querySelector('aim-mux-space')"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # A space unfolded in the list (the owner, 2026-12-17): the row's press
+    # (a touch tap on a phone) unfolds it -- its Lobby, its channels by their
+    # own names and its Direct messages as compact rows just under it, a
+    # little in, each with its own badge, the space's own badge gone and the
+    # row saying aria-expanded -- remembered on this device; the chevron
+    # still opens its page; the arrow toward the chevron does too; a channel's
+    # press opens its chat; the row's press again folds it. The screen ends
+    # unfolded (its picture). Night and Day, a desk and a phone.
+    *[(f'mux space unfold{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        "localStorage.removeItem('aim.mux.unfolded'); window.__wasOpen = anotherim.store.state.openChat",
+        ('folded: the space one row, its own badge, aria-expanded false, nothing under it', f"(() => {{ const r = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); return !!r && r.querySelector('button.row').getAttribute('aria-expanded') === 'false' && r.querySelector('.badge')?.textContent === '2' && !{LIST}.querySelector('li.mux-child'); }})()"),
+        f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]').querySelector('button.row'); const r = b.getBoundingClientRect(); const at = {{ pointerType: innerWidth <= 720 ? 'touch' : 'mouse', pointerId: 7, isPrimary: true, clientX: r.left + 60, clientY: r.top + 20, bubbles: true, composed: true, cancelable: true }}; b.dispatchEvent(new PointerEvent('pointerdown', at)); b.dispatchEvent(new PointerEvent('pointerup', at)); b.click(); }})()",
+        "",
+        ('unfolded: no chat, no page; aria-expanded true, the space\'s badge gone', f"(() => {{ const r = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); return anotherim.store.state.openChat === window.__wasOpen && !{SPACE_EL} && r.querySelector('button.row').getAttribute('aria-expanded') === 'true' && !r.querySelector('.badge'); }})()"),
+        ('under it: the Lobby, then dev with its own 2 and the other channels by their own names', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const at = lis.indexOf({LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]')); const kids = lis.filter((x) => x.classList.contains('mux-child')); const dev = kids.find((x) => x.dataset.jid === 'another.dev@mux.another.im'); return kids.length >= 3 && lis[at + 1] === kids[0] && kids[0].dataset.jid === 'another@mux.another.im' && kids[0].querySelector('.name').textContent === 'Lobby' && dev?.querySelector('.name').textContent === 'dev' && dev.querySelector('.badge')?.textContent === '2' && !kids.some((x) => /\\?join|@mux\\.| · /.test(x.querySelector('.name')?.textContent ?? '')); }})()"),
+        ('the children a little in: their glyphs past the space\'s picture\'s start, before its name; one line each; nothing sideways', f"(() => {{ const L = {LIST}; const r = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const kids = [...L.querySelectorAll('ul.chats > li.mux-child[data-jid]')]; const face = r.querySelector('.face').getBoundingClientRect(); const name = r.querySelector('.name').getBoundingClientRect(); const sc = L.querySelector('.scroll'); return kids.every((k) => {{ const g = (k.querySelector('.kind-glyph') ?? k.querySelector('.name')).getBoundingClientRect(); return g.left > face.left + 8 && g.left < name.left && k.getBoundingClientRect().height < r.getBoundingClientRect().height; }}) && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        ('remembered on this device', "localStorage.getItem('aim.mux.unfolded') === JSON.stringify(['ann@another.im another@mux.another.im'])"),
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]').querySelector('button.go-hit').click()",
+        "",
+        ('the chevron still opens the page, the space staying unfolded', f"!!{SPACE_EL} && {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]').querySelector('button.row').getAttribute('aria-expanded') === 'true'"),
+        "anotherim.store.feature('mux').openPage('', null)",
+        "",
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]').querySelector('button.row').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowRight', bubbles: true, composed: true, cancelable: true }}))",
+        "",
+        ('the right arrow on the row opens the page too', f"!!{SPACE_EL}"),
+        "anotherim.store.feature('mux').openPage('', null)",
+        "",
+        f"{LIST}.querySelector('li.mux-child[data-jid=\"another.dev@mux.another.im\"] button.row').click()",
+        "",
+        ('a channel\'s press opens its chat', "anotherim.store.state.openChat === 'another.dev@mux.another.im'"),
+        "anotherim.store.closeChat()",
+        "",
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]').querySelector('button.row').click()",
+        "",
+        ('the row\'s press again folds it: nothing under it (dev read by its opening, no badge left), forgotten', f"(() => {{ const r = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); return !{LIST}.querySelector('li.mux-child') && r.querySelector('button.row').getAttribute('aria-expanded') === 'false' && localStorage.getItem('aim.mux.unfolded') === null; }})()"),
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]').querySelector('button.row').click()",
+        "",
+        "{ const c = anotherim.store.state.chats.find((c) => c.jid === 'another.dev@mux.another.im'); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, unread: 2 } } }); }",
+        "",
+        ('unfolded again for the picture, dev unread again with its own badge', f"{LIST}.querySelector('li.mux-child[data-jid=\"another.dev@mux.another.im\"] .badge')?.textContent === '2'"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # The room's page beside an open channel and the call we are in: dev
     # open, its header a room's ("# dev", the topic under it); the page
     # staying beside it (the room's Members come up only into an empty
@@ -16664,7 +16710,7 @@ def category_screens(theme, sfx):
             "",
             "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
             "",
-            f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row').click()",
+            f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.go-hit').click()",
             "", "",
             ('on its page: TEXT before dev and releases, VOICE before the voice channels, grey small capitals where the rows start', f"(() => {{ const S = {SPACE}; const lis = [...S.querySelectorAll('ul.channels > li')]; const heads = lis.filter((x) => x.classList.contains('cat')); if (heads.map((x) => x.dataset.category).join() !== 'Text,Voice') return false; const cs = getComputedStyle(heads[0]); const dev = S.querySelector('li[data-jid=\"another.dev@mux.another.im\"]'); const voice = S.querySelector('li[data-jid=\"another.voice@mux.another.im\"]'); return cs.textTransform === 'uppercase' && lis.indexOf(heads[0]) < lis.indexOf(dev) && lis.indexOf(heads[1]) < lis.indexOf(voice) && lis.indexOf(dev) < lis.indexOf(heads[1]) && Math.abs(heads[0].querySelector('.chev').getBoundingClientRect().left - dev.querySelector('.ic').getBoundingClientRect().left) <= 4; }})()"),
             ('nothing sideways', f"(() => {{ const b = {SPACE}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),

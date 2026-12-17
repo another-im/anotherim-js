@@ -49,9 +49,17 @@ export class ChatKeys {
         const rows = actions.visible(this.#store.state.chats);
         if (actions.filter.trim() || !rows.some((c) => !!c.mux_room)) return rows;
         const acc = this.#store.state.activeAccount;
+        // An unfolded space's lobby is its row and its first channel's too: each chat once.
+        const seen = new Set<string>();
         return mux(this.#store)
             .flat(rows, (c) => chatAcc(c, acc))
-            .filter(isRow);
+            .filter(isRow)
+            .filter((c) => {
+                const k = `${chatAcc(c, acc)}\u001f${c.jid}`;
+                if (seen.has(k)) return false;
+                seen.add(k);
+                return true;
+            });
     }
 
     /** Ctrl+Tab (+1) and Ctrl+Shift+Tab (-1). True when a chat was opened. */

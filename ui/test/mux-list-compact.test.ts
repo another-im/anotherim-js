@@ -110,11 +110,14 @@ describe("a MUX room in the chat list and on its page (the mock)", () => {
         expect(head.querySelector('.name')!.textContent).toBe('Another IM');
         expect(head.querySelector('.preview .from')!.textContent).toBe('#dev');
         expect(head.querySelector('.preview')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^#dev · mira: Tagging after lunch\.$/);
-        // The chevron is no button of its own, at the end of the marks: the row's press opens the page.
+        // The chevron drawn at the end of the marks, its press a button of its own over the row's end (the page);
+        // the row's press unfolds the space in the list, the row saying whether it is (the owner, 2026-12-17).
         const go = head.querySelector<HTMLElement>('.marks .go')!;
         expect(go.getAttribute('aria-hidden')).toBe('true');
         expect(go.querySelector('svg')).not.toBeNull();
-        expect(head.querySelector('button.fold, [aria-expanded]')).toBeNull();
+        expect(head.querySelector('button.go-hit')!.getAttribute('aria-label')).toBe('Open room page: Another IM');
+        expect(head.querySelector('button.row')!.getAttribute('aria-expanded')).toBe('false');
+        expect(head.querySelector('button.fold')).toBeNull();
         off();
     });
 

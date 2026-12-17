@@ -498,8 +498,21 @@ export interface MuxPlace {
      * as its preview, when that is not the row's own -- the room's newest
      * message across its channels ("#dev · pavel: text").
      */
-    head?: { room: string; channels: number; live?: boolean; from?: string };
+    /** `open`: the space unfolded in the list, its channels and Direct messages under it (`mux_child`), their badges then, not its own. */
+    head?: { room: string; channels: number; live?: boolean; from?: string; open?: boolean };
     inner?: { room: string };
+    /** One of the room's members' one-to-one chats, under its unfolded space's row. */
+    dm?: { room: string };
+}
+
+/** Whether an item stands under an unfolded space's row in the chat list (state/mux.ts `flat`). */
+export function isChild(x: ListItem): boolean {
+    return (x as { mux_child?: boolean }).mux_child === true;
+}
+
+/** `x` as a row under an unfolded space's row. */
+export function asChild<T extends ListItem>(x: T): T {
+    return { ...x, mux_child: true };
 }
 
 /** A chat row with its place among its room's (`mux_place`), when it has one. */
