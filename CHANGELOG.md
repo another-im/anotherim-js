@@ -18,6 +18,11 @@ new words: the end-to-end tests find controls by their English labels.
   only at Send, after "Send unencrypted?" (issue #259); under OMEMO it still
   goes up encrypted as it is attached.
 - A link preview's picture opens in the media viewer on a tap, with nothing fetched; the rest of the card still opens the link (issue #236).
+- Import from Conversations… over an account with its own encryption key
+  here (issue #239) asks first: "Import messages only, keep my key here"
+  (the default) or "Replace my key with the backup’s" (was the checkbox
+  "Replace this account’s encryption key here with the one from the
+  backup", shown only after a refusal).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

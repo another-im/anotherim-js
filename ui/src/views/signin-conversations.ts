@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { CONVERSATIONS_ACCEPT, conversationsImport, type ConversationsImportControl } from '../state/conversations-import.js';
+import type { ConversationsImportOmemo } from '../protocol/generated/api.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { t } from '../i18n/index.js';
@@ -11,9 +12,14 @@ import { t } from '../i18n/index.js';
  * Android's Conversations (or Monocles, Cheogram, blabber.im) made of one
  * account -- its `.ceb` file and the account's password, which is what
  * Conversations sealed it with. Picking the file shows what it is (the app,
- * the account, when) before the password is asked for; an account here that
- * has an OMEMO key of its own is not overwritten unless the user ticks the
- * box the refusal brings up. The import is `state/conversations-import.ts`'s.
+ * the account, when) before the password is asked for. An account here that
+ * has an OMEMO key of its own (the file's `omemo_device`, or a refusal that
+ * says so) gets a choice: import the messages only and keep the key here
+ * (the default), or replace it with the backup's, which a red line warns
+ * of. With no key here nothing is asked and the backup's comes along. The
+ * import is `state/conversations-import.ts`'s.
+ *
+ * When the key here was kept the import says so in a toast as it closes.
  *
  * Fires `conversations-imported` `{ acc: string }`, bubbling and composed,
  * once the account is in.
@@ -49,6 +55,15 @@ export class AimSignInConversations extends LitElement {
                 color: var(--text-primary);
             }
 
+            fieldset.omemo {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                margin: 0;
+                padding: 0;
+                border: 0;
+            }
+
             label.check {
                 display: flex;
                 gap: 8px;
@@ -82,7 +97,8 @@ export class AimSignInConversations extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
 
     @state() private password = '';
-    @state() private replaceOmemo = false;
+    /** Over an OMEMO key here: keep it (the default) or take the backup's. */
+    @state() private omemo: ConversationsImportOmemo = 'keep';
     @state() private problem = '';
     @state() private rev = 0;
 
@@ -114,6 +130,7 @@ export class AimSignInConversations extends LitElement {
         const busy = c?.busy ?? false;
         const error = this.problem || c?.error || '';
         const ready = !!info && !!this.password && !busy;
+        const ask = this.#asks(c);
         return html`<p class="caption">
                 ${t('A Conversations backup (.ceb, also from Monocles or Cheogram) and that account’s password.')}
             </p>
@@ -127,7 +144,7 @@ export class AimSignInConversations extends LitElement {
                         ?disabled=${busy}
                         @change=${(e: Event) => {
                             this.problem = '';
-                            this.replaceOmemo = false;
+                            this.omemo = 'keep';
                             void c?.pick((e.target as HTMLInputElement).files?.[0] ?? null);
                         }}
                     />
@@ -157,20 +174,38 @@ export class AimSignInConversations extends LitElement {
                         }}
                     />
                 </div>
-                ${c?.omemoConflict
-                    ? html`<label class="check">
-                          <input
-                              type="checkbox"
-                              class="replace-omemo"
-                              .checked=${this.replaceOmemo}
-                              @change=${(e: Event) => (this.replaceOmemo = (e.target as HTMLInputElement).checked)}
-                          />
-                          <span>${t('Replace this account’s encryption key here with the one from the backup')}</span>
-                      </label>`
+                ${ask
+                    ? html`<fieldset class="omemo">
+                              <label class="check">
+                                  <input
+                                      type="radio"
+                                      name="ceb-omemo"
+                                      class="keep-omemo"
+                                      .checked=${this.omemo === 'keep'}
+                                      @change=${() => (this.omemo = 'keep')}
+                                  />
+                                  <span>${t('Import messages only, keep my key here')}</span>
+                              </label>
+                              <label class="check">
+                                  <input
+                                      type="radio"
+                                      name="ceb-omemo"
+                                      class="replace-omemo"
+                                      .checked=${this.omemo === 'replace'}
+                                      @change=${() => (this.omemo = 'replace')}
+                                  />
+                                  <span>${t('Replace my key with the backup’s')}</span>
+                              </label>
+                          </fieldset>
+                          ${this.omemo === 'replace'
+                              ? html`<p class="error replace-warning">${t('The key here is deleted for good.')}</p>`
+                              : nothing}`
                     : nothing}
-                <p class="note">
-                    ${t('Your encryption key comes along. Stop using this account in Conversations afterwards.')}
-                </p>
+                ${ask && this.omemo === 'keep'
+                    ? nothing
+                    : html`<p class="note">
+                          ${t('Your encryption key comes along. Stop using this account in Conversations afterwards.')}
+                      </p>`}
                 ${error ? html`<p class="error" role="alert">${error}</p>` : nothing}
                 <button class="btn go ceb-go" type="submit" ?disabled=${!ready}>
                     ${busy && info ? t('Importing…') : t('Import')}
@@ -201,6 +236,11 @@ export class AimSignInConversations extends LitElement {
         </div>`;
     }
 
+    /** Whether to ask about an OMEMO key here: the file's account has one, or the backend said so. */
+    #asks(c: ConversationsImportControl | null): boolean {
+        return !!c?.info && (c.omemoHere !== 0 || c.omemoConflict);
+    }
+
     #onImport = async (e: Event) => {
         e.preventDefault();
         const c = this.#control;
@@ -210,9 +250,10 @@ export class AimSignInConversations extends LitElement {
             this.problem = !c.info ? t('Choose the backup file first.') : t('Enter the account’s password.');
             return;
         }
-        const result = await c.import(this.password, this.replaceOmemo);
+        const result = await c.import(this.password, this.#asks(c) ? this.omemo : undefined);
         if (!result) return;
         this.password = '';
+        if (result.omemo === 'kept') this.store?.ui.toast(t('Your encryption key here was kept.'), 5000);
         this.dispatchEvent(
             new CustomEvent('conversations-imported', {
                 detail: { acc: result.acc },

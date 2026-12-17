@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { mockCebFile } from '../src/protocol/mock/conversations.js';
 import { mockHandler } from '../src/protocol/mock/handlers.js';
-import type { JsonValue } from '../src/protocol/frames.js';
+import type { Args, JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { CONVERSATIONS_ACCEPT, conversationsImport } from '../src/state/conversations-import.js';
 import '../src/views/signin-card.js';
@@ -81,9 +81,130 @@ describe('the Conversations import', () => {
         expect(control.omemoConflict).toBe(false);
         expect(await control.import('pw')).toBeNull();
         expect(control.omemoConflict).toBe(true);
-        const result = await control.import('pw', true);
-        expect(result).toMatchObject({ acc: ACCOUNT, created: false });
+        const result = await control.import('pw', 'replace');
+        expect(result).toMatchObject({ acc: ACCOUNT, created: false, omemo: 'replaced', device: 4242 });
         expect(control.omemoConflict).toBe(false);
+        await backend.stop();
+    });
+
+    it('names the OMEMO device the account has here before the password: none for an account not here', async () => {
+        const { control, backend } = await opened();
+        await control.pick(ceb(ACCOUNT));
+        expect(control.info?.omemo_device).toBe(1);
+        expect(control.omemoHere).toBe(1);
+        await control.pick(ceb('ann@example.org'));
+        expect(control.omemoHere).toBe(0);
+        await backend.stop();
+    });
+
+    it('keeps the OMEMO key here and imports the messages alone when asked to keep it', async () => {
+        const { control, backend } = await opened();
+        await control.pick(ceb(ACCOUNT));
+        const result = await control.import('pw', 'keep');
+        expect(result).toMatchObject({ acc: ACCOUNT, omemo: 'kept', device: 0, sessions: 0, messages: 120 });
+        await backend.stop();
+    });
+});
+
+describe('the import screen over an OMEMO key here', () => {
+    /** The screen alone over the mock, a file of `jid` picked and the password typed. */
+    async function screen(jid: string) {
+        const { store, backend, control } = await opened();
+        const sent: Args[] = [];
+        const request = backend.request.bind(backend);
+        vi.spyOn(backend, 'request').mockImplementation(((module: string, method: string, args: Args = {}) => {
+            if (module === 'account' && method === 'import_conversations_backup') sent.push(args);
+            return request(module, method, args);
+        }) as typeof backend.request);
+        const toasts: string[] = [];
+        store.ui.toast = (m: string) => void toasts.push(m);
+        const el = document.createElement('aim-signin-conversations');
+        el.store = store;
+        document.body.replaceChildren(el);
+        await el.updateComplete;
+        const sr = el.shadowRoot!;
+        const picker = sr.querySelector<HTMLInputElement>('#ceb-file')!;
+        Object.defineProperty(picker, 'files', { value: [ceb(jid)], configurable: true });
+        picker.dispatchEvent(new Event('change'));
+        await vi.waitFor(() => expect(control.info).not.toBeNull());
+        await el.updateComplete;
+        const pw = sr.querySelector<HTMLInputElement>('#ceb-password')!;
+        pw.value = 'pw';
+        pw.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        const submit = () => sr.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        const imported: string[] = [];
+        el.addEventListener('conversations-imported', (e) => imported.push((e as CustomEvent<{ acc: string }>).detail.acc));
+        return { el, sr, backend, control, sent, toasts, submit, imported };
+    }
+
+    it('asks before the password: keep is picked, no red line, and the import sends keep and says the key was kept', async () => {
+        const { sr, backend, sent, toasts, submit, imported } = await screen(ACCOUNT);
+        const keep = sr.querySelector<HTMLInputElement>('input.keep-omemo');
+        const replace = sr.querySelector<HTMLInputElement>('input.replace-omemo');
+        expect(keep?.checked).toBe(true);
+        expect(replace?.checked).toBe(false);
+        expect(sr.querySelector('fieldset.omemo')?.textContent).toContain('Import messages only, keep my key here');
+        expect(sr.querySelector('.replace-warning')).toBeNull();
+        submit();
+        await vi.waitFor(() => expect(imported).toEqual([ACCOUNT]));
+        expect(sent).toHaveLength(1);
+        expect(sent[0]!.omemo).toBe('keep');
+        expect(sent[0]).not.toHaveProperty('replace_omemo');
+        expect(toasts).toEqual(['Your encryption key here was kept.']);
+        await backend.stop();
+    });
+
+    it('warns in red only for replace, and sends replace', async () => {
+        const { el, sr, backend, sent, toasts, submit, imported } = await screen(ACCOUNT);
+        const replace = sr.querySelector<HTMLInputElement>('input.replace-omemo')!;
+        replace.checked = true;
+        replace.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        expect(sr.querySelector('.replace-warning.error')?.textContent).toContain('The key here is deleted for good.');
+        const keep = sr.querySelector<HTMLInputElement>('input.keep-omemo')!;
+        keep.checked = true;
+        keep.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        expect(sr.querySelector('.replace-warning')).toBeNull();
+        replace.checked = true;
+        replace.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        submit();
+        await vi.waitFor(() => expect(imported).toEqual([ACCOUNT]));
+        expect(sent[0]!.omemo).toBe('replace');
+        expect(toasts).toEqual([]);
+        await backend.stop();
+    });
+
+    it('asks nothing with no key here: the backup’s comes along and no omemo is sent', async () => {
+        const { sr, backend, sent, toasts, submit, imported } = await screen('ann@example.org');
+        expect(sr.querySelector('fieldset.omemo')).toBeNull();
+        expect(sr.querySelector('input[type=radio]')).toBeNull();
+        expect(sr.querySelector('.note')?.textContent).toContain('Your encryption key comes along.');
+        submit();
+        await vi.waitFor(() => expect(imported).toEqual(['ann@example.org']));
+        expect(sent[0]).not.toHaveProperty('omemo');
+        expect(sent[0]).not.toHaveProperty('replace_omemo');
+        expect(toasts).toEqual([]);
+        await backend.stop();
+    });
+
+    it('shows a refusal that still comes back in its words and offers the choice then', async () => {
+        const { el, sr, backend, control, submit, imported } = await screen(ACCOUNT);
+        // A backend that named no device here (libtacky 1.4.0) asks nothing
+        // beforehand; its refusal brings the choice.
+        Object.defineProperty(control, 'omemoHere', { get: () => 0, configurable: true });
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(sr.querySelector('fieldset.omemo')).toBeNull();
+        submit();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sr.querySelector('.error[role=alert]')?.textContent).toContain('has an OMEMO identity here');
+        });
+        expect(sr.querySelector<HTMLInputElement>('input.keep-omemo')?.checked).toBe(true);
+        expect(imported).toEqual([]);
         await backend.stop();
     });
 });

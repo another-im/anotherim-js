@@ -729,6 +729,8 @@ export type ConversationsBackupInfo = {
     exists: boolean;
     /** The account it holds; its password is the backup's. */
     jid: Jid;
+    /** Since 1.4.1: the device id of the OMEMO identity the account has here, 0 for none (or no account here). Whether the backup carries another one is known only once the password opens it: a non-zero id says that an import may meet {TACKY CEB OMEMO_CONFLICT}, and a host offers `omemo` `keep` or `replace` beforehand. */
+    omemo_device?: number;
     /** The file's version: 2 (JSON rows, what Conversations writes now) or 1 (SQL statements, older releases). */
     version: number;
 };
@@ -751,13 +753,17 @@ export type ConversationsImport = {
     duplicates: number;
     /** Messages added. */
     messages: number;
-    /** `imported` (the backup's device is this account's now), `kept` (the account had the backup's identity already and kept its own state of it) or `none` (the backup has no OMEMO identity). */
+    /** `imported` (the backup's device is this account's now; the account had no OMEMO identity here), `kept` (the account had the backup's identity already and kept its own state of it, or, since 1.4.1, `omemo` `keep` left the backup's out and the identity here stays), `replaced` (since 1.4.1: the identity here, another device's, gave way to the backup's at `omemo` `replace` or `replace_omemo` 1; until 1.4.0 this was `imported`), `left_out` (since 1.4.1: `omemo` `keep` where the account has no identity here: the backup's was not taken and the account has none) or `none` (the backup has no OMEMO identity). */
     omemo: string;
     /** OMEMO sessions imported. */
     sessions: number;
     /** Rows not imported: calls, status lines, private messages in rooms, messages Conversations could not read or had deleted, and files that were never uploaded. */
     skipped: number;
 };
+
+/** Since 1.4.1: account import_conversations_backup's choice for the backup's OMEMO device over an identity of another device here: `keep` (the messages and chats alone, the identity here untouched) or `replace` (the backup's device replaces it). */
+export type ConversationsImportOmemo = 'keep' | 'replace';
+export const ConversationsImportOmemoValues = ['keep', 'replace'] as const;
 
 /** A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings. */
 export type DataForm = {
@@ -4273,11 +4279,13 @@ export type AccountIgnoreCertificateErrorsArgs = {
 export type AccountImportConversationsBackupArgs = {
     /** Enable (connect) the account afterwards; default 1. 0 leaves a new account disabled and an existing one as the import left it (disabled when it was enabled). */
     enable?: boolean | 0 | 1;
+    /** Since 1.4.1: what to do with the backup's OMEMO device when this account has an OMEMO identity here of another device. `keep`: import the messages and chats alone and keep the identity here; nothing of the backup's OMEMO is written (its device, pre-keys, sessions, its peers' keys and their trust), and this account's identity, device id, pre-keys, sessions and peer trust stay byte for byte as they were (the reply's omemo `kept`, or `left_out` when the account has no identity here). Messages the backup holds that came under OMEMO are stored as any import stores them: Conversations keeps them decrypted, so they come in readable and marked OMEMO. `replace`: the backup's device replaces the identity here, as `replace_omemo` 1 (the reply's omemo `replaced`). Left out, such an import is refused with errorcode {TACKY CEB OMEMO_CONFLICT} and nothing changes. Given with `replace_omemo` and not saying the same (`keep` with 1, `replace` with 0), the request is refused before anything is read. */
+    omemo?: ConversationsImportOmemo;
     /** The backup's password, which is the account's (Conversations encrypts each account's backup under its password). */
     password: string;
     /** The .ceb file, a path on the host running Tacky. */
     path: string;
-    /** Replace an OMEMO identity this account has here (another device's) with the backup's; default 0: such an import is refused with errorcode {TACKY CEB OMEMO_CONFLICT} and nothing changes. */
+    /** Replace an OMEMO identity this account has here (another device's) with the backup's; default 0: such an import is refused with errorcode {TACKY CEB OMEMO_CONFLICT} and nothing changes. Since 1.4.1 1 is `omemo` `replace` by its older name. */
     replace_omemo?: boolean | 0 | 1;
 };
 
@@ -10010,7 +10018,7 @@ export type AccountConversationsImportedEvent = {
     device: number;
     /** Messages added. */
     messages: number;
-    /** `imported`, `kept` or `none`, as the reply's. */
+    /** `imported`, `replaced` (since 1.4.1), `kept`, `left_out` (since 1.4.1) or `none`, as the reply's. */
     omemo: string;
 };
 

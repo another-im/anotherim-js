@@ -59,6 +59,21 @@ export function checkMockCebPassword(password: string): void {
     if (password === 'wrong') throw new Error('the password does not open this backup (or the file is damaged)');
 }
 
+/**
+ * The import's `omemo` and its older `replace_omemo`, as libtacky reads the
+ * two (account.tcl CebOmemoChoice): `keep`, `replace` or '' (nothing said),
+ * refused before the file is read when they contradict each other.
+ */
+export function mockCebOmemoChoice(omemo: unknown, replaceOmemo: unknown): '' | 'keep' | 'replace' {
+    const o = omemo === undefined || omemo === null ? '' : String(omemo);
+    if (o !== '' && o !== 'keep' && o !== 'replace') throw new Error(`-omemo must be keep or replace, not "${o}"`);
+    if (replaceOmemo === undefined || replaceOmemo === null) return o;
+    const r = replaceOmemo === true || replaceOmemo === 1 || replaceOmemo === '1';
+    if (o === 'keep' && r) throw new Error('-omemo keep and -replace_omemo 1 contradict each other');
+    if (o === 'replace' && !r) throw new Error('-omemo replace and -replace_omemo 0 contradict each other');
+    return r ? 'replace' : o;
+}
+
 /** A header for a test: what Conversations writes before the ciphertext. */
 export function mockCebFile(jid: string, app = 'Conversations', version = 2, createdMs = 1_764_000_000_000): Uint8Array<ArrayBuffer> {
     const enc = new TextEncoder();
