@@ -16,9 +16,11 @@ import { bodyLinks } from '../linkify.js';
  * carried, so showing a preview tells no site that it was read (the setting
  * `link_previews`, Settings, Privacy).
  *
- * The whole card is the link, marked `data-ask` as a body's addresses are
+ * The card is the link, marked `data-ask` as a body's addresses are
  * (state/links.ts), so a tap asks before it leaves the app, showing the
- * address. A preview whose address is not exactly one of the body's links
+ * address. Its picture is a button of its own: a tap on it shows that very
+ * `data:` picture in the media viewer, alone (`open-attachment`, issue
+ * #236), so the viewer fetches nothing either. A preview whose address is not exactly one of the body's links
  * (bodyLinks) is not drawn: the sender's words are what is linked, never a
  * card standing for another site.
  */
@@ -146,7 +148,13 @@ export class AimLinkCard extends LitElement {
                 color: inherit;
             }
 
-            a.card {
+            /*
+             * The link's own box covers the whole card (its ::after), so a
+             * tap anywhere but on the picture is the link, as when the card
+             * was one <a>; the picture's button sits above it.
+             */
+            .card {
+                position: relative;
                 display: flex;
                 gap: 10px;
                 align-items: flex-start;
@@ -161,17 +169,49 @@ export class AimLinkCard extends LitElement {
                 min-width: 0;
             }
 
-            a.card:hover,
-            a.card:focus-visible {
+            .card:hover,
+            .card:has(> a.what:focus-visible) {
                 background: color-mix(in srgb, var(--accent) 14%, transparent);
             }
 
-            .what {
+            /* The ring the card had as one <a>, around the card. */
+            .card:has(> a.what:focus-visible) {
+                outline: 2px solid var(--accent);
+                outline-offset: 2px;
+            }
+
+            a.what:focus-visible {
+                outline: none;
+            }
+
+            a.what {
                 flex: 1 1 auto;
                 min-width: 0;
                 display: flex;
                 flex-direction: column;
                 gap: 1px;
+                color: inherit;
+                text-decoration: none;
+            }
+
+            a.what::after {
+                content: '';
+                position: absolute;
+                inset: 0;
+            }
+
+            button.pic {
+                position: relative;
+                z-index: 1;
+                flex: none;
+                display: block;
+                padding: 0;
+                border: 0;
+                background: none;
+                color: inherit;
+                font: inherit;
+                cursor: pointer;
+                border-radius: 6px;
             }
 
             .site {
@@ -203,6 +243,7 @@ export class AimLinkCard extends LitElement {
             }
 
             img {
+                display: block;
                 flex: none;
                 width: 56px;
                 height: 56px;
@@ -225,23 +266,38 @@ export class AimLinkCard extends LitElement {
     override render() {
         const p = this.preview;
         if (!p) return nothing;
-        return html`<a
-            class="card"
-            href=${p.url}
-            title=${p.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-ask=""
-            aria-label=${t('Link preview: {title}', { title: p.title || p.host })}
-        >
-            <span class="what">
+        return html`<div class="card">
+            <a
+                class="what"
+                href=${p.url}
+                title=${p.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-ask=""
+                aria-label=${t('Link preview: {title}', { title: p.title || p.host })}
+            >
                 <span class="site" dir="auto">${p.host}</span>
                 ${p.title ? html`<span class="title" dir="auto">${p.title}</span>` : nothing}
                 ${p.description ? html`<span class="desc" dir="auto">${p.description}</span>` : nothing}
-            </span>
-            ${p.image ? html`<img src=${p.image} alt="" loading="lazy" decoding="async" />` : nothing}
-        </a>`;
+            </a>
+            ${p.image
+                ? html`<button type="button" class="pic" aria-label=${t('Open picture')} title=${t('Open picture')} @click=${this.#view}>
+                      <img src=${p.image} alt="" loading="lazy" decoding="async" />
+                  </button>`
+                : nothing}
+        </div>`;
     }
+
+    /**
+     * The picture in the media viewer (app-shell.ts hears `open-attachment`):
+     * the `data:` URI drawn here, shown alone, no album and no fetch.
+     */
+    #view = () => {
+        const src = this.preview?.image;
+        if (!src) return;
+        const mime = src.slice(5, src.indexOf(';'));
+        this.dispatchEvent(new CustomEvent('open-attachment', { detail: { url: src, mime, kind: 'image' }, bubbles: true, composed: true }));
+    };
 }
 
 declare global {

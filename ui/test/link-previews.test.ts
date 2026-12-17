@@ -8,6 +8,10 @@ import { BOOK_URL, MOCK_LINK_PREVIEWS, TRAIL_URL } from '../src/protocol/mock/li
 import { Store } from '../src/state/store.js';
 import { DEFAULTS, LINK_PREVIEWS, linkPreviewMode, linkPreviewsOn } from '../src/state/preferences.js';
 import { decide } from '../src/state/links.js';
+import { Attachments } from '../src/state/attachments.js';
+import { Ui } from '../src/state/ui.js';
+import type { TackyApi } from '../src/protocol/api.js';
+import { type ViewerItem, viewAttachment } from '../src/views/media-viewer.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import { MAX_IMAGE_URI, MAX_PREVIEWS, MAX_PREVIEW_PIXELS, cleanText, safeImage, shownPreviews } from '../src/views/rows/link-card.js';
@@ -84,7 +88,7 @@ describe('the preview card', () => {
         expect(card!.querySelector('.title')!.textContent).toBe('Lake loop');
         expect(card!.querySelector('.desc')!.textContent).toBe('An easy day hike.');
         expect(card!.querySelector('img')!.getAttribute('src')).toBe(PNG);
-        const a = card!.querySelector('a.card') as HTMLAnchorElement;
+        const a = card!.querySelector('a.what') as HTMLAnchorElement;
         expect(a.getAttribute('href')).toBe(url);
         // Asks before it leaves the app, as a body's address does.
         expect(a.hasAttribute('data-ask')).toBe(true);
@@ -135,6 +139,110 @@ describe('the preview card', () => {
             expect(fetchSpy).not.toHaveBeenCalled();
         } finally {
             vi.unstubAllGlobals();
+        }
+    });
+});
+
+describe("the preview's picture (issue #236)", () => {
+    const url = 'https://trails.example.org/lake-loop';
+    const meta: LinkMetadata = { url, site: 'Trails', title: 'Lake loop', description: 'An easy day hike.', image: PNG };
+
+    /** What a click on `el` sends up as `open-attachment`, and whether a link was on its way. */
+    function tap(root: ShadowRoot, el: HTMLElement) {
+        const opened: Array<{ url: string; mime: string; kind?: string }> = [];
+        let viaLink: HTMLAnchorElement | null = null;
+        const host = root.host;
+        const onOpen = (e: Event) => opened.push((e as CustomEvent).detail);
+        const onClick = (e: Event) => {
+            viaLink = (e.composedPath().find((n) => n instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined) ?? null;
+            e.preventDefault();
+        };
+        host.addEventListener('open-attachment', onOpen);
+        document.addEventListener('click', onClick);
+        el.click();
+        host.removeEventListener('open-attachment', onOpen);
+        document.removeEventListener('click', onClick);
+        return { opened, viaLink: viaLink as HTMLAnchorElement | null };
+    }
+
+    it('a tap on the picture opens that very picture in the viewer, not the link', async () => {
+        const root = await draw(msg(`Look: ${url}`, [meta]));
+        const [card] = cards(root);
+        const pic = card!.querySelector<HTMLButtonElement>('button.pic')!;
+        expect(pic).toBeTruthy();
+        expect(pic.querySelector('img')!.getAttribute('src')).toBe(PNG);
+        // Its own target, outside the link, for the keyboard and a screen reader too.
+        expect(pic.closest('a')).toBeNull();
+        expect(pic.getAttribute('type')).toBe('button');
+        expect(pic.getAttribute('aria-label')).toBe('Open picture');
+        const { opened, viaLink } = tap(root, pic);
+        expect(viaLink).toBeNull();
+        expect(opened).toEqual([{ url: PNG, mime: 'image/png', kind: 'image' }]);
+    });
+
+    it('a tap on the rest of the card is still the link', async () => {
+        const root = await draw(msg(`Look: ${url}`, [meta]));
+        const [card] = cards(root);
+        const { opened, viaLink } = tap(root, card!.querySelector<HTMLElement>('.title')!);
+        expect(opened).toEqual([]);
+        expect(viaLink?.getAttribute('href')).toBe(url);
+        expect(viaLink!.hasAttribute('data-ask')).toBe(true);
+        expect(decide(viaLink!, true)).toEqual({ what: 'open', url });
+        expect(viaLink!.getAttribute('aria-label')).toBe('Link preview: Lake loop');
+    });
+
+    it('a preview without a picture is the link alone, as before', async () => {
+        const root = await draw(msg(`https://www.example.org/a`, [{ url: 'https://www.example.org/a', title: 'A page' }]));
+        const [card] = cards(root);
+        expect(card!.querySelector('button.pic, img')).toBeNull();
+        expect(card!.querySelectorAll('a').length).toBe(1);
+    });
+
+    it('the viewer shows it alone, from the bytes the card holds: nothing is fetched or asked of the backend', async () => {
+        // The viewer opened on it: one page, no message behind it (no album, no Forward).
+        const ui = new Ui();
+        const store = { state: { messages: [msg(`Look: ${url}`, [meta])], openChat: 'lena@example.org', activeAccount: 'me@example.org' }, ui } as unknown as Store;
+        expect(viewAttachment(store, PNG, 'image/png', 'image')).toBe(true);
+        const sheet = ui.state.sheets.at(-1)!;
+        expect(sheet.kind).toBe('media-viewer');
+        const items = sheet.props.items as ViewerItem[];
+        expect(items.length).toBe(1);
+        expect(items[0]!.url).toBe(PNG);
+        expect(items[0]!.kind).toBe('image');
+        expect(items[0]!.source).toBeUndefined();
+        // Its bytes: decoded in the page. Any fetch, XHR or backend call fails the test.
+        const fetchSpy = vi.fn(() => Promise.reject(new Error('fetched')));
+        vi.stubGlobal('fetch', fetchSpy);
+        const xhr = vi.fn(() => {
+            throw new Error('XHR');
+        });
+        vi.stubGlobal('XMLHttpRequest', xhr);
+        const asked: string[] = [];
+        const api = new Proxy({}, { get: (_t, k) => (asked.push(String(k)), () => Promise.reject(new Error(`api ${String(k)}`))) }) as TackyApi;
+        const blobs: Blob[] = [];
+        vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => (blobs.push(b as Blob), `blob:${blobs.length}`));
+        try {
+            const att = new Attachments(api, () => {});
+            expect(await att.full(PNG, 'image/png')).toBe('blob:1');
+            const want = Uint8Array.from(atob(PNG.slice(PNG.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+            expect(new Uint8Array(await blobs[0]!.arrayBuffer())).toEqual(want);
+            expect(blobs[0]!.type).toBe('image/png');
+            // Save: the same bytes, by path where the host takes one, still with nothing asked.
+            expect(await att.bytes(PNG)).toEqual(want);
+            const written: Uint8Array[] = [];
+            att.useBackendFiles({
+                put: async (_n: string, b: Uint8Array) => (written.push(b), '/tmp/x.png'),
+                keep: async () => '',
+                scratch: async () => '',
+            } as never);
+            expect(await att.toFile(PNG, 'x.png')).toBe('/tmp/x.png');
+            expect(written[0]).toEqual(want);
+            expect(fetchSpy).not.toHaveBeenCalled();
+            expect(xhr).not.toHaveBeenCalled();
+            expect(asked).toEqual([]);
+        } finally {
+            vi.unstubAllGlobals();
+            vi.restoreAllMocks();
         }
     });
 });

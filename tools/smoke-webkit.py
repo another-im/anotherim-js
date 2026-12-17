@@ -13325,6 +13325,37 @@ for _w, _sfx in ((1100, ''), (380, ' phone')):
         ('Escape closes it', f"!{OVERLAYS}.querySelector('aim-media-viewer')"),
     ]))
 
+# #236: a link preview's picture (XEP-0511, views/rows/link-card.ts) opens in
+# the viewer, alone, from the data: URI the card draws: no fetch and no XHR
+# (counted here), the original's 64 px. The rest of the card is still the
+# link, the card's padding too (the link's box covers the card): a tap there
+# asks before it leaves, as before.
+LP_CARD = f"{ROWS}.find((r) => r.message?.link_metadata?.length)?.shadowRoot.querySelector('aim-link-card')?.shadowRoot"
+LP_NET = (
+    "(() => { window.__lpNet = []; const o = XMLHttpRequest.prototype.open; XMLHttpRequest.prototype.open = function (m, u) { window.__lpNet.push(String(u)); return o.apply(this, arguments); }; "
+    "const f = window.fetch; window.fetch = function (u) { window.__lpNet.push(String(u?.url ?? u)); return f.apply(this, arguments); }; })()"
+)
+for _w, _sfx in ((1100, ''), (380, ' phone')):
+    SCREENS.append((f'link preview picture in the viewer{_sfx}', _w, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.backend.notify('mock', 'linkPreview', {})",
+        "",
+        ('the card is in: its picture a button beside the link, not in it', f"(() => {{ const c = {LP_CARD}; const b = c?.querySelector('button.pic'); return !!b && !b.closest('a') && !!c.querySelector('a.what .title') && b.querySelector('img').naturalWidth === 64; }})()"),
+        ('the picture is where the tap lands on it; the title and the card\'s padding are the link', f"(() => {{ const c = {LP_CARD}; const at = (r) => c.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const card = c.querySelector('.card').getBoundingClientRect(); const pic = c.querySelector('button.pic').getBoundingClientRect(); const a = c.querySelector('a.what'); return c.querySelector('button.pic').contains(at(pic)) && a.contains(at(c.querySelector('.title').getBoundingClientRect())) && a.contains(c.elementFromPoint(card.left + 5, card.top + 2)) && pic.right <= card.right && pic.width === {44 if _w < 400 else 56}; }})()"),
+        LP_NET,
+        f"{LP_CARD}.querySelector('button.pic').click()",
+        "",
+        ('the viewer opens on that picture alone, drawn from the card\'s own bytes', f"!!{VIEWER} && {VIEWER}.querySelector('img.photo')?.naturalWidth === 64 && !{VIEWER}.querySelector('.step, .tool.forward')"),
+        ('nothing was fetched for it', "window.__lpNet.length === 0"),
+        f"{VIEWER}.querySelector('.shut').click()",
+        "",
+        ('the close button closes it, the chat still open', f"!{OVERLAYS}.querySelector('aim-media-viewer') && !!{LP_CARD}"),
+        f"{LP_CARD}.querySelector('.title').click()",
+        "",
+        ('a tap on the title is the link: it asks first, with the address', f"(() => {{ const d = anotherim.store.ui.state.dialog; return !!d && JSON.stringify(d).includes('https://trails.example.org/lake-loop') && !{OVERLAYS}.querySelector('aim-media-viewer'); }})()"),
+    ]))
+
 
 # The window's keys by where the focus is:
 # Ctrl+F searches the chat from inside the chat, and brings the chat list's
