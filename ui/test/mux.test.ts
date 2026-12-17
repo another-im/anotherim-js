@@ -326,7 +326,7 @@ describe('the mux state', () => {
         const refused = m.join(ACC, 'pond@m', { token: 'bad' });
         expect(transport.calls('mux', 'join').at(-1)![0]).toEqual({ acc: ACC, room: 'pond@m', token: 'bad' });
         transport.fail('mux', 'join', 'not-authorized');
-        expect(await refused).toEqual({ ok: false, knocked: false, error: 'not-authorized' });
+        expect(await refused).toEqual({ ok: false, knocked: false, error: 'Not authorized' });
     });
 
     it("takes membership and ownership from the room's own word when it gives one, the inference only when it does not", async () => {

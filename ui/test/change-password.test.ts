@@ -128,7 +128,7 @@ describe('Change password (#94)', () => {
         transport.fail('account', 'change_password', 'not-allowed');
         await flush();
         await redraw();
-        expect(errorText()).toContain('not-allowed');
+        expect(errorText()).toContain('Not allowed');
         // libtacky 1.2.26's own refusal over a stream it will not send a password on: its words as they are.
         await change();
         transport.fail('account', 'change_password', 'The password is not changed: the connection is not encrypted');

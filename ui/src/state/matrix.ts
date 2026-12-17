@@ -17,7 +17,7 @@ import { roomOf, type ChatEntry, type SasEmoji } from '../protocol/model.js';
 import { unescapeNode } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
-import { reason } from './reason.js';
+import { rawReason, reasonWords, reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
@@ -317,7 +317,7 @@ export function megolmRefusalText(text: string): string {
             return t("This address can't use Megolm");
     }
     if (/Megolm is off for this account/.test(text)) return t('Megolm is off for this account');
-    return text || t('No answer');
+    return reasonWords(text) || t('No answer');
 }
 
 const NONE: MatrixView = {
@@ -705,7 +705,7 @@ export class MatrixChats extends Observable {
         } catch (err) {
             this.#switching.delete(k);
             this.changed();
-            throw new Error(megolmRefusalText(reason(err)));
+            throw new Error(megolmRefusalText(rawReason(err)));
         }
         // Accepted, but <State> may never say encrypted (the members' devices never read): "Turning on…" gives up after a while.
         if (!this.#switching.has(k)) return;

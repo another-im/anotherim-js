@@ -722,7 +722,7 @@ describe("the account page's head and Delete account (the user, 2026-11-29)", ()
             if (q.type === 'confirm') q.resolve(true);
             return going;
         })()).toBe(false);
-        expect(toast).toHaveBeenLastCalledWith('The server did not delete the account: not-allowed: Removing accounts is not allowed here');
+        expect(toast).toHaveBeenLastCalledWith('The server did not delete the account: Not allowed (Removing accounts is not allowed here)');
         expect(accounts.listed(store.state.accounts)).toContain(ACCOUNT);
         // Granted: gone at the server, then here.
         await vi.waitFor(() => expect(accounts.connState(ACCOUNT)).toBe('connected'), WAIT);

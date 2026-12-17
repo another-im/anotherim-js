@@ -1,4 +1,5 @@
 import { refusalRequires } from '../protocol/requires.js';
+import { rawReason, reasonWords } from './reason.js';
 import { needsAppText } from './requires.js';
 import type { Args } from '../protocol/frames.js';
 import { chatAcc, isClosedChat, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
@@ -17,7 +18,7 @@ import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
 import { isNickCharsRefusal, nickCharsRefusal, refusedNickChars } from './nick-chars.js';
 import { requestNick } from './own-presence.js';
-import { Observable, errorText } from './observable.js';
+import { Observable } from './observable.js';
 import { byName, matchesQuery } from './order.js';
 
 /** Where the views have long imported it from. */
@@ -826,8 +827,8 @@ function nickNotAcceptedText(): string {
  * interface's words, any other refusal as `errorText` gives it.
  */
 export function joinErrorText(err: unknown): string {
-    const text = errorText(err);
-    return text.split('\n')[0]!.trim() === 'nick_not_accepted' ? nickNotAcceptedText() : text;
+    const text = rawReason(err);
+    return text.split('\n')[0]!.trim() === 'nick_not_accepted' ? nickNotAcceptedText() : reasonWords(text);
 }
 
 /**

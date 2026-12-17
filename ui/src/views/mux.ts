@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
+import { rawReason, reasonWords } from '../state/reason.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
@@ -865,10 +866,10 @@ export class AimMuxChannelNew extends LitElement {
             });
             this.close();
         } catch (err) {
-            const why = errorText(err);
+            const why = rawReason(err);
             const kind = addressRefusal(why);
             if (kind) this.slugError = refusalText(kind);
-            else this.error = why;
+            else this.error = reasonWords(why);
         } finally {
             this.saving = false;
         }

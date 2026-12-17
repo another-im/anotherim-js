@@ -1,4 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
+import { rawReason } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js';
@@ -1306,7 +1307,7 @@ export const ARCHIVE_FORBIDDEN = 'You do not have access to that archive';
 
 /** Whether a page failed because the archive refused us (`forbidden`), not because it could not be read. */
 export function archiveRefused(err: unknown): boolean {
-    return errorText(err).trim() === ARCHIVE_FORBIDDEN;
+    return rawReason(err).trim() === ARCHIVE_FORBIDDEN;
 }
 
 /**

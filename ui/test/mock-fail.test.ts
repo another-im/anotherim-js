@@ -4,7 +4,7 @@ import { mockRig, type MockRig } from './mock-cov-helpers.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { DEFAULT_FAILURE, REFUSED_ROOMS, failureFor, parseFailures, splitCondition } from '../src/protocol/mock/fail.js';
 import { joinFailure, roomGate, roomStatusLine } from '../src/state/chat-actions.js';
-import { reason } from '../src/state/reason.js';
+import { rawReason } from '../src/state/reason.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 
 /*
@@ -50,7 +50,7 @@ describe('a refused request', () => {
         expect(words).toBe('not-acceptable: the room takes no polls');
         let err: unknown;
         await rig.call('vcard', 'set_name', { acc, name: 'Ann' }).catch((e: unknown) => (err = e));
-        expect(reason(err)).toBe(DEFAULT_FAILURE);
+        expect(rawReason(err)).toBe(DEFAULT_FAILURE);
         // Anything not named is answered as ever.
         expect(await rig.call('setting', 'get', { key: 'theme' })).toBe('duck');
     });

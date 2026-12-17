@@ -1,19 +1,91 @@
+import { t } from '../i18n/index.js';
 import { BackendError } from '../protocol/backend.js';
 
 /**
- * The words to show for a failed request: the backend's own, without what
- * is put in front of them for the console -- the `module.method:` of a
- * `BackendError`, and the backend's own echo of the method's name after it
- * (`calls.start: start: calls are unavailable`). A prefix stays when nothing
- * would be left after it. An XMPP condition in front (`not-allowed: ...`)
- * stays: callers tell a refusal's kind by it. The Qt sheets show the error
- * reply's text, and so do these.
+ * The text of a failed request as it came, without what is put in front of
+ * it for the console -- the `module.method:` of a `BackendError`, and the
+ * backend's own echo of the method's name after it (`calls.start: start:
+ * calls are unavailable`). A prefix stays when nothing would be left after
+ * it. An XMPP condition in front (`not-allowed: ...`) stays: the callers
+ * that tell a refusal's kind (a condition, libtacky's `TACKY ...` code, its
+ * English words) read it here. Not for the reader: `reason()` words it.
  */
-export function reason(err: unknown): string {
+export function rawReason(err: unknown): string {
     if (!(err instanceof BackendError)) return err instanceof Error ? err.message : String(err);
     let text = err.message;
     for (const prefix of [`${err.module}.${err.method}: `, `${err.method}: `]) {
         if (text.startsWith(prefix) && text.length > prefix.length) text = text.slice(prefix.length);
     }
     return text;
+}
+
+/**
+ * Short words for an XMPP stanza error condition (RFC 6120 8.3.3), '' for a
+ * condition with none here (its text then stays as it came).
+ */
+export function conditionWords(condition: string): string {
+    switch (condition) {
+        case 'not-allowed':
+        case 'forbidden':
+            return t('Not allowed');
+        case 'not-authorized':
+            return t('Not authorized');
+        case 'item-not-found':
+            return t('Not found');
+        case 'service-unavailable':
+            return t('Not available');
+        case 'remote-server-not-found':
+            return t('Server not found');
+        case 'remote-server-timeout':
+            return t('The server did not answer');
+        case 'resource-constraint':
+            return t('The server is busy');
+        case 'policy-violation':
+            return t("Against the server's rules");
+        case 'bad-request':
+            return t('Request not understood');
+        case 'conflict':
+            return t('Already in use');
+        case 'feature-not-implemented':
+            return t('Not supported');
+        case 'internal-server-error':
+            return t('Server error');
+        default:
+            return '';
+    }
+}
+
+const LEADING = /^([a-z]+(?:-[a-z]+)*)(?::\s*([\s\S]*))?$/;
+const TRAILING = /^([\s\S]*\S)\s+\(([a-z]+(?:-[a-z]+)*)\)$/;
+
+/**
+ * A failure's text in the reader's words: a stanza error condition in front
+ * said in short words, the server's own text kept after them as the detail
+ * ("not-allowed: the room's only owner cannot leave" -> "Not allowed (the
+ * room's only owner cannot leave)"); libtacky's "<what failed>
+ * (<condition>)" gets the words in place of the condition. Anything else
+ * stays as it came.
+ */
+export function reasonWords(text: string): string {
+    const s = text.trim();
+    const lead = LEADING.exec(s);
+    const words = lead ? conditionWords(lead[1]!) : '';
+    if (lead && words) {
+        const detail = (lead[2] ?? '').trim();
+        return detail ? `${words} (${detail})` : words;
+    }
+    const tail = TRAILING.exec(s);
+    const tailWords = tail ? conditionWords(tail[2]!) : '';
+    if (tail && tailWords) return `${tail[1]} (${tailWords})`;
+    return text;
+}
+
+/**
+ * The words to show for a failed request: the backend's own (`rawReason()`),
+ * an XMPP condition said in short words and the server's text kept as the
+ * detail. A caller that tells a refusal's kind reads `rawReason()`, never
+ * this.
+ */
+export function reason(err: unknown): string {
+    return reasonWords(rawReason(err));
 }

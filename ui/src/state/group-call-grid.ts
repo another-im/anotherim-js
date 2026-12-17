@@ -1,4 +1,5 @@
 import type { JsonValue } from '../protocol/frames.js';
+import { rawReason, reasonWords } from './reason.js';
 import type { GroupcallWire } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { callDevices } from './call-devices.js';
@@ -471,7 +472,7 @@ export class GroupCallGrid extends Observable {
             await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true, in_call: true });
         } catch (err) {
             // The call ended between the yes and the join: nothing to say, nothing joined.
-            if (/NOT_IN_CALL/.test(errorText(err))) return;
+            if (/NOT_IN_CALL/.test(rawReason(err))) return;
             this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
         } finally {
             this.#asking.delete(k);
@@ -818,8 +819,8 @@ export class GroupCallGrid extends Observable {
                 else now.set(occupantId, before);
                 this.#patchParticipants(key);
             }
-            const words = errorText(err);
-            this.#store.ui.toast(/not-sharing/.test(words) ? t('No longer sharing') : words, 4000);
+            const words = rawReason(err);
+            this.#store.ui.toast(/not-sharing/.test(words) ? t('No longer sharing') : reasonWords(words), 4000);
         }
     }
 

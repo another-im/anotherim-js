@@ -1,4 +1,5 @@
 import { onPlaintextStart, onStoreOpen, type Store } from './store.js';
+import { rawReason } from './reason.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey, inDesktopApp, keyringNoAnswer } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
@@ -731,7 +732,7 @@ export class StorageControl extends Observable {
             try {
                 return await this.#store.api.storageStatus();
             } catch (err) {
-                if (!/no reply in/.test(errorText(err))) return '';
+                if (!/no reply in/.test(rawReason(err))) return '';
             }
         }
         return '';
@@ -1005,7 +1006,7 @@ export class StorageControl extends Observable {
             if (this.#store.closeHeld) this.#store.releaseClose();
         } catch (err) {
             this.#mainTrying = false;
-            const why = errorText(err);
+            const why = rawReason(err);
             if (!cancelled(why)) {
                 console.warn('anotherim: the presence key did not open the messages', why);
                 this.#mainFailure = 'failed';
@@ -1036,7 +1037,7 @@ export class StorageControl extends Observable {
             await (passphrase ? this.#askDeviceSplit(passphrase) : this.#askDevice('split'));
         } catch (err) {
             this.#mainTrying = false;
-            const why = errorText(err);
+            const why = rawReason(err);
             if (cancelled(why)) {
                 this.changed();
             } else {

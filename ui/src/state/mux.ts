@@ -1,4 +1,5 @@
 import type { JsonValue } from '../protocol/frames.js';
+import { rawReason, reasonWords } from './reason.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
@@ -696,10 +697,10 @@ export class Mux extends Observable {
             });
             return { ok: true, joined: joined ?? {} };
         } catch (err) {
-            const raw = errorText(err);
+            const raw = rawReason(err);
             // A channel or room requiring what this client lacks (libtacky's missing_features): said as the app's line.
             const needs = featuresOfRefusal(raw);
-            const why = needs && needs.length ? needsAppText() : raw;
+            const why = needs && needs.length ? needsAppText() : reasonWords(raw);
             const refused = s.refusals.get(k);
             s.refusals.delete(k);
             if (refused && isKnock(refused.condition, refused.app)) {

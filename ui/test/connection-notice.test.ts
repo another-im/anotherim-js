@@ -335,7 +335,7 @@ describe('<aim-connection-notice>', () => {
                 await flush();
             }
             expect(transport.calls('account', 'add_from_uri')).toHaveLength(1);
-            expect(text(sheet)).toContain('not-authorized');
+            expect(text(sheet)).toContain('Not authorized');
             sheet.remove();
         } finally {
             delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;

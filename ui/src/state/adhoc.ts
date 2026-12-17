@@ -1,7 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { formValues, readOnlyForm, type WireForm } from './forms.js';
-import { reason } from './reason.js';
+import { rawReason, reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { Stateful } from './observable.js';
 
@@ -90,7 +90,7 @@ export class AdhocCommand extends Stateful<AdhocState> {
             .request<JsonValue>('adhoc', 'list', { acc: this.#acc, jid: this.#service })
             .then(
                 (v) => this.patch({ commands: commandsOf(v, this.#service), error: '', condition: '' }),
-                (err: unknown) => this.patch({ error: reason(err), condition: conditionOf(reason(err)) }),
+                (err: unknown) => this.patch({ error: reason(err), condition: conditionOf(rawReason(err)) }),
             )
             .finally(() => {
                 this.#listing = false;
@@ -205,7 +205,7 @@ export class AdhocCommand extends Stateful<AdhocState> {
                 const text = reason(err);
                 this.#session = '';
                 this.#pendingCancel = '';
-                this.patch({ status: 'failed', error: text, condition: conditionOf(text), actions: [], defaultAction: '' });
+                this.patch({ status: 'failed', error: text, condition: conditionOf(rawReason(err)), actions: [], defaultAction: '' });
                 this.#busy();
             },
         );

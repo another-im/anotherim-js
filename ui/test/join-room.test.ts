@@ -58,7 +58,7 @@ describe('RoomDiscovery', () => {
         expect(d.state.rooms).toEqual([]);
         transport.fail('muc', 'discover_rooms', 'remote-server-not-found');
         await flush();
-        expect(d.state).toMatchObject({ loading: false, loaded: false, error: 'remote-server-not-found' });
+        expect(d.state).toMatchObject({ loading: false, loaded: false, error: 'Server not found' });
     });
 });
 

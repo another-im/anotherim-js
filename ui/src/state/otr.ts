@@ -2,7 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { OtrSmpPhase, OtrState, OtrStateReply, OtrTrust } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
-import { reason } from './reason.js';
+import { rawReason, reasonWords } from './reason.js';
 import { bareJid, secretRow } from './secret-chat.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
@@ -317,7 +317,7 @@ export function secretChats(store: Store): SecretChats {
 
 /** An `otr` refusal in the interface's words (`otr start`'s reasons, NOT_ENCRYPTED, NO_REQUEST), else the backend's own. */
 export function refusal(err: unknown): string {
-    const text = reason(err);
+    const text = rawReason(err);
     if (/\boffline\b/i.test(text)) return t('No device of theirs is online. A secret chat needs one.');
     if (/\bstranger\b/i.test(text)) return t('A secret chat is only for your contacts.');
     if (/\bdisabled\b/i.test(text)) return t('Secret chats are turned off on this device.');
@@ -330,7 +330,7 @@ export function refusal(err: unknown): string {
     if (/FINGERPRINT_MISMATCH/.test(text)) return t('Their key changed while you were comparing. Compare the new one.');
     if (/FINGERPRINT_CHANGED/.test(text)) return t('Their key changed. Look at the new one before you write.');
     if (/not implemented/i.test(text)) return t('Secret chats are not available with this version of the backend.');
-    return text;
+    return reasonWords(text);
 }
 
 function sessionOf(args: Record<string, JsonValue>): SecretSession {

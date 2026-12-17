@@ -212,7 +212,7 @@ describe('Service discovery', () => {
         await second.el.updateComplete;
         second.root.querySelector<HTMLButtonElement>('.commands-open')!.click();
         await second.el.updateComplete;
-        expect(second.root.querySelector('.commands-failed')!.textContent).toContain('forbidden');
+        expect(second.root.querySelector('.commands-failed')!.textContent).toContain('Not allowed');
         expect(second.root.querySelectorAll('.row.command')).toHaveLength(0);
     });
 
@@ -287,7 +287,7 @@ describe('Service discovery', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.go-error')!.textContent).toContain('gone.example.org did not answer');
-        expect(root.querySelector('.go-error')!.textContent).toContain('remote-server-not-found');
+        expect(root.querySelector('.go-error')!.textContent).toContain('Server not found');
         expect(el.here.jid).toBe('pubsub.example.org');
         expect(texts(root, '.row.item .title')).toEqual(['A post']);
         // Back returns to the server.

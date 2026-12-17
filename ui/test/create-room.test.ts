@@ -271,7 +271,7 @@ describe('RoomCreator', () => {
         // for the one it would not make a member, so the room can still let them in.
         expect(transport.calls('muc', 'direct_invite').map(([a]) => a)).toEqual([{ acc: ACC, jid: room, to: 'mira@example.org' }]);
         expect(transport.calls('muc', 'invite').map(([a]) => a.to)).toEqual(['pavel@another.im']);
-        expect(s).toMatchObject({ phase: 'done', subscribed: false, unencrypted: '', refused: [{ jid: 'pavel@another.im', message: 'not-allowed' }] });
+        expect(s).toMatchObject({ phase: 'done', subscribed: false, unencrypted: '', refused: [{ jid: 'pavel@another.im', message: 'Not allowed' }] });
     });
 
     it("says a private group is not encrypted when the room never allows OMEMO in time, or refuses it", async () => {
@@ -380,7 +380,7 @@ describe('RoomCreator', () => {
         const { transport, done } = await upToJoin('channel');
         transport.fail('muc', 'join', 'forbidden');
         const s = await done;
-        expect(s).toMatchObject({ phase: 'failed', error: 'forbidden' });
+        expect(s).toMatchObject({ phase: 'failed', error: 'Not allowed' });
         expect(transport.calls('muc', 'leave')).toEqual([]);
     });
 

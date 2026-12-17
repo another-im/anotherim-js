@@ -269,7 +269,7 @@ describe('the cache', () => {
             throw new Error('forbidden');
         });
         await expect(v.save(r.acc, f, 'contacts')).resolves.toBe(false);
-        expect(v.error).toContain('forbidden');
+        expect(v.error).toContain('Not allowed');
         expect(v.saving).toBe(false);
         await r.stop();
     });
@@ -415,7 +415,7 @@ describe('our own page', () => {
         });
         q<HTMLButtonElement>('[data-group=profile-visibility] [data-value=public]')!.click();
         await until(() => !!q('.visibility-error'));
-        expect(q('.visibility-error')!.textContent).toContain('forbidden');
+        expect(q('.visibility-error')!.textContent).toContain('Not allowed');
         expect(picked()).toBe('basic');
         await r.stop();
     });
@@ -504,7 +504,7 @@ describe('the editor', () => {
         });
         q<HTMLButtonElement>('button.save')!.click();
         await until(() => !!q('.save-error'));
-        expect(q('.save-error')!.textContent).toContain('not-allowed');
+        expect(q('.save-error')!.textContent).toContain('Not allowed');
         expect(r.store.ui.state.sheets).toHaveLength(1);
         q<HTMLButtonElement>('button.cancel')!.click();
         expect(r.store.ui.state.sheets).toHaveLength(0);

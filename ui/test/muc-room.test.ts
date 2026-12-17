@@ -276,7 +276,7 @@ describe('MucRoom', () => {
         ]);
         transport.fail('muc', 'destroy_room', 'forbidden');
         await flush();
-        expect(failed).toEqual(['Destroy room: forbidden']);
+        expect(failed).toEqual(['Destroy room: Not allowed']);
     });
 });
 

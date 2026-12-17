@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BackendError } from '../src/protocol/backend.js';
 import { errorText } from '../src/state/observable.js';
-import { reason } from '../src/state/reason.js';
+import { rawReason, reason } from '../src/state/reason.js';
 import { pushError } from '../src/state/push-errors.js';
 import { personName, type PersonRow } from '../src/state/person-name.js';
 
@@ -18,16 +18,51 @@ describe('K140: the words of a refusal, without the method names put in front fo
         expect(reason(new BackendError('message', 'react', 'react: "+1" is not one emoji'))).toBe('"+1" is not one emoji');
     });
 
-    it('keeps an XMPP condition, which callers tell a refusal by, and a prefix that is all there is', () => {
-        expect(reason(new BackendError('muc', 'leave', "not-allowed: the room's only owner cannot leave"))).toBe("not-allowed: the room's only owner cannot leave");
-        expect(reason(new BackendError('muc', 'join', 'remote-server-not-found'))).toBe('remote-server-not-found');
+    it('keeps a prefix that is all there is, and words that are not a condition', () => {
         expect(reason(new BackendError('calls', 'start', 'start: '))).toBe('start: ');
         expect(reason(new Error('start: words'))).toBe('start: words');
         expect(reason('plain words')).toBe('plain words');
+        expect(reason(new BackendError('muc', 'join', 'nick-not-accepted: no'))).toBe('nick-not-accepted: no');
     });
 
     it('is one function under both names', () => {
         expect(errorText).toBe(reason);
+    });
+});
+
+describe('K159: a stanza error condition in short words, the server\'s text as the detail', () => {
+    const conditions: Array<[string, string]> = [
+        ['not-allowed', 'Not allowed'],
+        ['forbidden', 'Not allowed'],
+        ['item-not-found', 'Not found'],
+        ['service-unavailable', 'Not available'],
+        ['remote-server-not-found', 'Server not found'],
+        ['remote-server-timeout', 'The server did not answer'],
+        ['resource-constraint', 'The server is busy'],
+        ['policy-violation', "Against the server's rules"],
+        ['not-authorized', 'Not authorized'],
+        ['bad-request', 'Request not understood'],
+        ['conflict', 'Already in use'],
+        ['feature-not-implemented', 'Not supported'],
+        ['internal-server-error', 'Server error'],
+    ];
+
+    it.each(conditions)('says %s as "%s", alone or with the text after it', (condition, words) => {
+        expect(reason(new BackendError('muc', 'join', condition))).toBe(words);
+        expect(reason(new BackendError('muc', 'join', `join: ${condition}: the room says no`))).toBe(`${words} (the room says no)`);
+        expect(errorText(new Error(`${condition}: x`))).toBe(`${words} (x)`);
+    });
+
+    it("the toast's case: a refusal to leave, and libtacky's \"<what failed> (<condition>)\"", () => {
+        const err = new BackendError('muc', 'leave', "not-allowed: the room's only owner cannot leave");
+        expect(reason(err)).toBe("Not allowed (the room's only owner cannot leave)");
+        expect(reason(new Error('Command failed (item-not-found)'))).toBe('Command failed (Not found)');
+    });
+
+    it('rawReason keeps the condition, for the callers that tell a refusal by it', () => {
+        const err = new BackendError('muc', 'leave', "leave: not-allowed: the room's only owner cannot leave");
+        expect(rawReason(err)).toBe("not-allowed: the room's only owner cannot leave");
+        expect(rawReason(new BackendError('muc', 'join', 'remote-server-not-found'))).toBe('remote-server-not-found');
     });
 });
 

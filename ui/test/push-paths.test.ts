@@ -189,7 +189,7 @@ describe('Push.register, the other roads', () => {
         transport.fail('push', 'set_target', 'forbidden');
         await done;
         expect(status()?.status).toBe('error');
-        expect(status()?.detail).toContain('forbidden');
+        expect(status()?.detail).toContain('Not allowed');
         // Nothing is recorded as registered.
         expect(records.get(ACC)?.node ?? '').toBe('');
     });

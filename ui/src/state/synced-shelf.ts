@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { rawReason } from './reason.js';
 import { Observable, errorText } from './observable.js';
 import type { SyncStore } from './sync.js';
 import { onAccountRemoved } from './per-account.js';
@@ -150,7 +151,7 @@ export class ShelfTooLarge extends Error {
  */
 export function syncFull(err: unknown): boolean {
     if (err instanceof ShelfFull) return true;
-    const text = errorText(err);
+    const text = rawReason(err);
     return /SYNC FULL|SHARED TOO_LARGE|(^|:\s*)storage full\b/i.test(text);
 }
 
@@ -162,12 +163,12 @@ export function syncFull(err: unknown): boolean {
  */
 export function noRoom(err: unknown): boolean {
     if (err instanceof ShelfFull) return true;
-    return /SYNC FULL|NODE_FULL|(^|:\s*)storage full\b/i.test(errorText(err));
+    return /SYNC FULL|NODE_FULL|(^|:\s*)storage full\b/i.test(rawReason(err));
 }
 
 /** Whether `err` says the server keeps no shared items. */
 export function sharedUnsupported(err: unknown): boolean {
-    return err instanceof ShelfUnsupported || /SHARED UNSUPPORTED/i.test(errorText(err));
+    return err instanceof ShelfUnsupported || /SHARED UNSUPPORTED/i.test(rawReason(err));
 }
 
 /** The words a refused save is shown with; '' for a failure that keeps its own. */

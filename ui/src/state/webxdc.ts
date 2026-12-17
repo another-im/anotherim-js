@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { rawReason, reasonWords } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { Attachment, Message } from '../protocol/model.js';
 import { writeFile } from '../protocol/transport.js';
@@ -107,10 +108,10 @@ export class Bucket {
 
 /** libtacky's refusal of an update in a chat it cannot seal it in, in the reader's words; else the backend's. */
 export function refusalText(err: unknown): string {
-    const text = errorText(err);
+    const text = rawReason(err);
     if (/WEBXDC ENCRYPTED/.test(text)) return t('Apps cannot run in this encrypted chat.');
     if (/SECRET|OTR|MTPROTO/.test(text)) return t('A secret chat carries text only.');
-    return text;
+    return reasonWords(text);
 }
 
 /** The main page's colours, for a chrome in a window of its own. */
@@ -314,7 +315,7 @@ export class WebxdcHost {
         try {
             return { app: await this.#describe(acc, chat, appId, {}, id), src: {} };
         } catch (err) {
-            if (!/NOT_DOWNLOADED|not downloaded/.test(errorText(err))) throw err;
+            if (!/NOT_DOWNLOADED|not downloaded/.test(rawReason(err))) throw err;
         }
         const src = await this.#source(cardKey(acc, chat, appId, keyOf(m)), a);
         return { app: await this.#describe(acc, chat, appId, src, id), src };
@@ -330,7 +331,7 @@ export class WebxdcHost {
         try {
             return await ask();
         } catch (err) {
-            if (!/not loaded|NOT_LOADED/.test(errorText(err))) throw err;
+            if (!/not loaded|NOT_LOADED/.test(rawReason(err))) throw err;
             await this.#describe(acc, chat, appId, src, id);
             return ask();
         }
@@ -472,7 +473,7 @@ export class WebxdcHost {
             if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
             this.#bind(s, await this.#link.open({ ...spec, attach: rect }));
         } catch (err) {
-            if (!errorText(err).includes(ATTACHED_UNSUPPORTED)) throw err;
+            if (!rawReason(err).includes(ATTACHED_UNSUPPORTED)) throw err;
             this.#hidePane(s);
             s.mode = 'window';
             this.#bind(s, await this.#link.open(spec));
@@ -866,7 +867,7 @@ export class WebxdcHost {
 
 /** libtacky's `no app`: the message is no app of its instance (another widget is, or none). */
 export function isNoApp(err: unknown): boolean {
-    return /WEBXDC NO_APP|no app/.test(errorText(err));
+    return /WEBXDC NO_APP|no app/.test(rawReason(err));
 }
 
 /** What a card that is no app shows: nothing of any app, not openable. */
