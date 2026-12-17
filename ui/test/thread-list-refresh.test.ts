@@ -92,3 +92,24 @@ describe('the open chat’s threads’ list asked again', () => {
         await backend.stop();
     });
 });
+
+describe('the Threads sheet', () => {
+    it('draws no "Thread <id>" rows from the light list while the whole one is on its way', async () => {
+        const { backend, store, lists, holdWhole } = await onMock();
+        await store.openChat(ROOM);
+        await vi.waitFor(() => expect(threads(store).list.length).toBeGreaterThan(0), WAIT);
+        const release = holdWhole();
+        const sheet = document.createElement('aim-threads-sheet');
+        Object.assign(sheet, { store });
+        document.body.appendChild(sheet);
+        await vi.waitFor(() => expect(lists.some((a) => !a.light)).toBe(true), WAIT);
+        await sheet.updateComplete;
+        const text = () => sheet.shadowRoot!.textContent ?? '';
+        expect(text()).not.toContain('Thread sid-');
+        expect(text()).not.toContain('No threads in this chat yet.');
+        release();
+        await vi.waitFor(() => expect(sheet.shadowRoot!.querySelectorAll('li').length).toBeGreaterThan(0), WAIT);
+        expect(text()).not.toContain('Thread sid-');
+        await backend.stop();
+    });
+});
