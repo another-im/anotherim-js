@@ -1,0 +1,33 @@
+/* The start's spinner (index.html #boot-splash): before any script, on the
+   night or day background. A file, not a <style> in the page (index.html says why). */
+#boot-splash {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: #121212;
+    color: #a3a3a3;
+    font: 15px/1.4 system-ui, sans-serif;
+}
+#boot-splash i {
+    width: 32px;
+    height: 32px;
+    border: 3px solid #6091ef55;
+    border-top-color: #6091ef;
+    border-radius: 50%;
+    animation: boot-splash-turn 0.9s linear infinite;
+}
+@keyframes boot-splash-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@media (prefers-color-scheme: light) {
+    #boot-splash {
+        background: #ffffff;
+        color: #696969;
+    }
+}
