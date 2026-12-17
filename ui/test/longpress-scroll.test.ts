@@ -283,4 +283,68 @@ describe('scrolling a chat is never a long press on a message', () => {
         expect(p.opened()).toBe(1);
         await p.done();
     });
+
+    // RVL-2: with `touch-action: pan-y` the engine sends pointercancel when
+    // the pan STARTS, so a long drag and its coasting may run on for more
+    // than FLING_MS after the last pointer event. A scroll that continues a
+    // finger's scroll (within MOMENTUM_MS of the last one) is the finger's,
+    // however long ago its pointercancel was.
+    it('a pan whose coasting lasts past 3 s since its pointercancel: the catch touch on the still moving feed is no press', async () => {
+        const p = await page();
+        const real = performance.now.bind(performance);
+        let skew = 0;
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => real() + skew);
+        try {
+            p.pointer('pointerdown');
+            p.pointer('pointermove', 0, -40);
+            p.pointer('pointercancel', 0, -40);
+            // The drag and the fling's coasting: a frame each 16 ms for 3.3 s (the clock skewed, the test short).
+            for (let i = 0; i < 20; i++) {
+                p.scroll();
+                skew += 16;
+                await wait(1);
+            }
+            for (let i = 0; i < 190; i++) {
+                skew += 16;
+                p.scroll();
+            }
+            await coast(p, 60);
+            p.pointer('pointerdown');
+            await wait(650);
+            expect(p.store.ui.state.menu).toBeNull();
+            expect(p.contextmenu().defaultPrevented).toBe(true);
+            expect(p.store.ui.state.menu).toBeNull();
+            p.pointer('pointerup');
+            expect(p.opened()).toBe(0);
+        } finally {
+            clock.mockRestore();
+        }
+        await p.done();
+    });
+
+    it('the coasting over (no scroll for 150 ms), seconds after the pan: a scroll of the app\'s own does not stand a later press down', async () => {
+        const p = await page();
+        const real = performance.now.bind(performance);
+        let skew = 0;
+        const clock = vi.spyOn(performance, 'now').mockImplementation(() => real() + skew);
+        try {
+            p.pointer('pointerdown');
+            p.pointer('pointercancel', 0, -40);
+            for (let i = 0; i < 220; i++) {
+                skew += 16;
+                p.scroll();
+            }
+            // The feed stopped; 200 ms later the app moves it (a jump): not the finger's.
+            skew += 200;
+            p.scroll();
+            p.pointer('pointerdown');
+            await wait(560);
+            expect(p.store.ui.state.menu).toBeTruthy();
+            p.pointer('pointerup');
+            expect(p.opened()).toBe(1);
+        } finally {
+            clock.mockRestore();
+        }
+        await p.done();
+    });
 });

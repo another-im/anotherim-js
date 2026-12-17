@@ -9,10 +9,12 @@
  * - when it lands on content still moving, a flick's coasting that the touch
  *   stops: what the touch is for is the next flick (`scrolledLately`).
  *
- * Only a finger's scrolls count: one while a finger is down, or the coasting
- * of a flick it let go of (`FLING_MS`). The app's own (the feed following
- * the newest message, a jump) are no scrolling of the user's, and a press
- * right after one is a press.
+ * Only a finger's scrolls count: one while a finger is down, the coasting
+ * of a flick it let go of (`FLING_MS`), or any scroll that carries on a
+ * finger's with no pause of `MOMENTUM_MS` (a long drag and its coasting can
+ * outlast `FLING_MS`: the engine's pointercancel comes when the pan starts,
+ * RVL-2). The app's own (the feed following the newest message, a jump) are
+ * no scrolling of the user's, and a press right after one is a press.
  *
  * `scroll` does not bubble and is not composed, so it is heard in the capture
  * phase on each root a pressed element lies in: the document and every shadow
@@ -88,7 +90,10 @@ const onScroll = (e: Event) => {
     const target = e.target;
     if (!target) return;
     const now = performance.now();
-    if (!fingerScrolls(now)) return;
+    // Still moving from a finger's scroll (no pause since): the same motion.
+    const last = lastScroll.get(target);
+    const momentum = last !== undefined && now - last < MOMENTUM_MS;
+    if (!momentum && !fingerScrolls(now)) return;
     lastScroll.set(target, now);
     for (const [el, cancel] of [...presses]) if (holds(target, el)) cancel();
 };

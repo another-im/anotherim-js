@@ -6,6 +6,11 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- A touch on a chat still coasting from a long drag is no long press,
+  however long the drag ran (it was one again after 3 s).
+
 ## 0.10.0 — 2026-12-17
 
 Built on libtacky 1.4.1 (020b5d8fa). It sums up 0.10.0-beta1 to rc6;
