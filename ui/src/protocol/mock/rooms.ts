@@ -270,9 +270,10 @@ function ownRow(ctx: MockContext, jid: string): Row | undefined {
 /**
  * What the owner may do to someone absent (`muc.tcl` AbsentCaps): the
  * affiliation verbs by their real JID, no role verb, and Unsubscribe for a
- * subscriber the room names by JID.
+ * subscriber the room names by JID, where the room does MUC/Sub and we
+ * moderate it (a moderator's role, an admin's or owner's affiliation).
  */
-function absentCaps(o: Row, mine?: Row): Occupant['caps'] {
+export function absentCaps(o: Row, mine: Row | undefined, mucsub: boolean): Occupant['caps'] {
     const caps = withCaps({ ...o, role: 'none' }, mine).caps;
     const real = !!o.jid;
     const owner = (mine?.affiliation ?? 'owner') === 'owner';
@@ -285,8 +286,13 @@ function absentCaps(o: Row, mine?: Row): Occupant['caps'] {
         grant_voice: false,
         revoke_voice: false,
         ban: admin && real && o.affiliation !== 'owner' && (owner || o.affiliation !== 'admin'),
-        unsubscribe: admin && real && !!o.subscribed,
+        unsubscribe: mucsub && (admin || (mine?.role ?? 'moderator') === 'moderator') && real && !!o.subscribed,
     };
+}
+
+/** The one room whose disco#info names MUC/Sub (and hats): tacky. */
+function mucsubRoom(bare: string): boolean {
+    return bare === 'tacky@conference.another.im';
 }
 
 function joined(ctx: MockContext, jid: string): boolean {
@@ -337,7 +343,7 @@ mockHandler('muc.people', (_args, ctx) => {
         .map((a) => ({
             ...a,
             jid: a.jid ?? '',
-            caps: absentCaps(a, ownRow(ctx, bare)),
+            caps: absentCaps(a, ownRow(ctx, bare), mucsubRoom(bare)),
             key: a.jid || (a.occupant_id ? `occ:${a.occupant_id}` : `nick:${a.nick}`),
             occupant: '',
             present: false,
@@ -510,8 +516,7 @@ mockHandler('muc.room_info', (_args, ctx) => {
     const cfg = r ? configs(ctx).get(bareRoom(ctx.jid)) : undefined;
     const members_only = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_membersonly') === '1' : true);
     const non_anonymous = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_whois') === 'anyone' : true);
-    const tacky = bareRoom(ctx.jid) === 'tacky@conference.another.im';
-    const features = tacky ? [...(ctx.state.get('noHats') ? [] : ['urn:xmpp:hats:0']), 'urn:xmpp:mucsub:0'] : [];
+    const features = mucsubRoom(bareRoom(ctx.jid)) ? [...(ctx.state.get('noHats') ? [] : ['urn:xmpp:hats:0']), 'urn:xmpp:mucsub:0'] : [];
     const on = (v: string, dflt: boolean) => (cfg ? configValue(cfg, v) === '1' : dflt);
     return {
         jid: ctx.jid,
