@@ -84,11 +84,28 @@ describe('Change password (#94)', () => {
         expect(transport.calls('account', 'add')).toEqual([]);
     });
 
+    it('opens with no error, and keeps Change disabled while the new password is empty (issue #252 K91)', async () => {
+        const { root, type, open, errorText } = await page();
+        await open();
+        expect(errorText()).toBe('');
+        const button = () => root.querySelector<HTMLButtonElement>('.change-password .btn.change')!;
+        expect(button().disabled).toBe(true);
+        await type('password-current', 'old secret');
+        expect(button().disabled).toBe(true);
+        await type('password-new', 'new secret');
+        expect(button().disabled).toBe(false);
+        await type('password-new', '');
+        expect(button().disabled).toBe(true);
+        expect(errorText()).toBe('');
+    });
+
     it('checks the form before anything is sent: a new password, typed the same twice, and the current one right', async () => {
-        const { transport, type, open, change, errorText } = await page();
+        const { transport, root, redraw, type, open, change, errorText } = await page();
         await open();
         await type('password-current', 'old secret');
-        await change();
+        // Enter in a field: the form is submitted with the new password empty.
+        root.querySelector<HTMLFormElement>('form.change-password')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await redraw();
         expect(errorText()).toBe('Type the new password.');
         await type('password-new', 'new secret');
         await type('password-repeat', 'new secrt');
