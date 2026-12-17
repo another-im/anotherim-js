@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store, TIER_POLLS, TIER_POLL_MS } from '../src/state/store.js';
-import { DeviceLock, LOCK_SETTLE_MS, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
+import { DeviceLock, RELOAD_LATE_MS, LOCK_SETTLE_MS, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
+import { traceSink } from '../src/trace.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
 import { chatScreen } from '../src/state/chat-screen.js';
@@ -63,6 +64,33 @@ describe('the main tier closed with the device', () => {
         await flush();
         expect(reloads).toBe(1);
         expect(noticeContext()[`${ANN}\u001f${MIRA}`]).toEqual({ name: 'Mira', room: false, quiet: 0 });
+        // The reload is left for the next page to say (boot-watch.ts): a reload no page comes of is otherwise silent.
+        expect(JSON.parse(localStorage.getItem('anotherim.reload.last') ?? '{}')).toMatchObject({ why: 'lock', hidden: false });
+        localStorage.removeItem('anotherim.reload.last');
+    });
+
+    it('a page the reload has not taken away says so at warning and asks once more', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        const lines: string[] = [];
+        traceSink((level, text, obj) => lines.push(`${level} ${obj} ${text}`));
+        vi.useFakeTimers();
+        try {
+            let reloads = 0;
+            new DeviceLock(store, () => reloads++);
+            transport.event('storage', 'Locked', { reason: 'main' });
+            await vi.advanceTimersByTimeAsync(RELOAD_LATE_MS - 1);
+            expect(reloads).toBe(1);
+            expect(lines).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(reloads).toBe(2);
+            expect(lines).toEqual([`warning frontend.boot the reload for the lock has not left this page; asked again ms=${RELOAD_LATE_MS} sight=in sight`]);
+            await vi.advanceTimersByTimeAsync(RELOAD_LATE_MS * 4);
+            expect(reloads).toBe(2);
+        } finally {
+            vi.useRealTimers();
+            traceSink(null);
+            localStorage.removeItem('anotherim.reload.last');
+        }
     });
 
     it('publishes the words being typed as the chat’s draft when the device locks, before the reload (the audit of 2026-10-27, U12)', async () => {

@@ -18,12 +18,16 @@
  * which go on while the page is stuck, show how long it was silent after it
  * and what it was doing.
  *
- * Only while tracing is on (`perf`, or the Debug and Verbose log levels,
- * which turn every topic on): a phase noted otherwise costs a branch. WebKit
- * has no long-task entries; there the heartbeat alone is left.
+ * Always, whatever the log's level and the trace topics: the owner's next
+ * freeze came with logging at its default, and the log said nothing of the
+ * page (2026-12-17). The lines go at `warning`, the level a default log
+ * keeps; a phase noted is one entry in a ring of `KEPT`, a beat one small
+ * localStorage write every `BEAT_MS`, a long task's line at most
+ * `PER_MINUTE` a minute. WebKit has no long-task entries; there the
+ * heartbeat alone is left.
  */
 
-import { trace, tracing } from './trace.js';
+import { inform, report } from './trace.js';
 
 /** A task at least this long is written. */
 export const LONG_TASK_MS = 200;
@@ -42,9 +46,8 @@ let minute = 0;
 let written = 0;
 let skipped = 0;
 
-/** What the page is doing now, for a long task's line: `open chat`, `history older 50`. Cheap when tracing is off. */
+/** What the page is doing now, for a long task's line: `open chat`, `history older 50`. One entry in a ring. */
 export function notePhase(what: string): void {
-    if (!tracing('perf')) return;
     phases.push({ at: performance.now(), what });
     if (phases.length > KEPT) phases.splice(0, phases.length - KEPT);
 }
@@ -56,12 +59,12 @@ export function phasesDuring(start: number, end: number): string {
     return [...seen].map(([w, n]) => (n > 1 ? `${w} x${n}` : w)).join('; ') || 'none noted';
 }
 
-/** One long task's line, if tracing is on and the minute's share is not spent. */
+/** One long task's line, if the minute's share is not spent. */
 export function longTask(start: number, duration: number, now = Date.now()): void {
-    if (duration < LONG_TASK_MS || !tracing('perf')) return;
+    if (duration < LONG_TASK_MS) return;
     const m = Math.floor(now / 60_000);
     if (m !== minute) {
-        if (skipped) trace('perf', 'long tasks not written', { count: skipped });
+        if (skipped) report('perf', 'long tasks not written', { count: skipped });
         minute = m;
         written = 0;
         skipped = 0;
@@ -71,7 +74,7 @@ export function longTask(start: number, duration: number, now = Date.now()): voi
         return;
     }
     const heap = (performance as Performance & { memory?: { usedJSHeapSize?: number } }).memory?.usedJSHeapSize;
-    trace('perf', 'long task', {
+    report('perf', 'long task', {
         ms: Math.round(duration),
         phases: phasesDuring(start, start + duration),
         heap_mb: heap ? Math.round(heap / 1_048_576) : undefined,
@@ -81,50 +84,26 @@ export function longTask(start: number, duration: number, now = Date.now()): voi
 let beat: ReturnType<typeof setInterval> | undefined;
 let toldPrevious = false;
 
-/**
- * The last heartbeat the previous page left, written once as soon as the
- * log is reachable (boot.ts), whatever the topics: the first beat of this
- * page waits for tracing to be on (`log get_level`, asked beside the
- * store's first request) and for `BEAT_MS`, and a page that stops before
- * either never wrote it (the black window of 2026-12-17). At `debug`, as
- * the beats are left only while tracing. Nothing when the previous page
- * went as a page goes (`pagehide` takes its beat).
- */
-export function reportPreviousBeat(
-    write: (level: string, text: string, obj: string) => void,
-    storage: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null,
-): void {
-    if (toldPrevious) return;
-    toldPrevious = true;
-    try {
-        const was = storage?.getItem(BEAT_KEY);
-        if (!was) return;
-        const b = JSON.parse(was) as { at?: number; phases?: string };
-        write('debug', `previous page last heard at=${new Date(Number(b.at) || 0).toISOString()} phases=${b.phases || 'none noted'}`, 'frontend.perf');
-    } catch {
-        // No storage, or a beat that is not ours: nothing to say.
-    }
+type BeatStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Whether the page is out of sight (Android's WebView behind a stopped activity, a hidden tab). */
+function outOfSight(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
 
 /**
- * One heartbeat: the last one the previous page left written once (the
- * first beat with tracing on), then this page's left in its place.
+ * One heartbeat left: the time, the phases noted last and whether the page
+ * was in sight. The previous page's is told first if nothing has yet
+ * (`reportPreviousBeat`, which boot.ts calls as soon as the log is
+ * reachable), so this page's never takes its place unread.
  */
-export function heartbeat(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage, now = Date.now()): void {
-    if (!tracing('perf')) return;
+export function heartbeat(storage: BeatStorage = localStorage, now = Date.now(), hidden = outOfSight()): void {
     try {
-        if (!toldPrevious) {
-            toldPrevious = true;
-            const was = storage.getItem(BEAT_KEY);
-            if (was) {
-                const b = JSON.parse(was) as { at?: number; phases?: string };
-                trace('perf', 'previous page last heard', { at: new Date(Number(b.at) || 0).toISOString(), phases: b.phases || 'none noted' });
-            }
-        }
+        if (!toldPrevious) reportPreviousBeat((level, text) => (level === 'info' ? inform : report)('perf', text), storage);
         // The last phases noted, however long ago: what began a freeze may be the last thing noted before it.
         const t = performance.now();
         const last = phases.slice(-8).map((p) => `${p.what} (${Math.round((t - p.at) / 1000)} s before)`).join('; ');
-        storage.setItem(BEAT_KEY, JSON.stringify({ at: now, phases: last }));
+        storage.setItem(BEAT_KEY, JSON.stringify({ at: now, phases: last, hidden }));
     } catch {
         // No storage (a private window): no heartbeat.
     }
@@ -144,6 +123,9 @@ export function watchLongTasks(): void {
     if (beat === undefined && typeof setInterval === 'function') {
         beat = setInterval(() => heartbeat(), BEAT_MS);
         if (typeof addEventListener === 'function') addEventListener('pagehide', clean);
+        // Out of sight Android's WebView runs its timers late or not at all:
+        // the beat left as the page goes says it was hidden from then on.
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => heartbeat());
     }
     if (observer || typeof PerformanceObserver === 'undefined') return;
     if (!(PerformanceObserver.supportedEntryTypes ?? []).includes('longtask')) return;
@@ -155,4 +137,42 @@ export function watchLongTasks(): void {
     } catch {
         observer = null;
     }
+}
+
+/**
+ * The last heartbeat the previous page left, written once as soon as the
+ * log is reachable (boot.ts): a page that stops before its own first beat
+ * never wrote it (the black window of 2026-12-17). At `warning` when that
+ * page was in sight at its last beat -- it froze, died or was swiped away
+ * under the reader's eyes -- and at `info` when it was hidden, as a page
+ * the system ends in the background is every day. Nothing when the
+ * previous page went as a page goes (`pagehide` takes its beat).
+ */
+export function reportPreviousBeat(
+    write: (level: string, text: string, obj: string) => void,
+    storage: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null,
+): void {
+    if (toldPrevious) return;
+    toldPrevious = true;
+    try {
+        const was = storage?.getItem(BEAT_KEY);
+        if (!was) return;
+        const b = JSON.parse(was) as { at?: number; phases?: string; hidden?: boolean };
+        write(
+            b.hidden ? 'info' : 'warning',
+            `previous page last heard at=${new Date(Number(b.at) || 0).toISOString()} ${b.hidden ? 'hidden' : 'in sight'} phases=${b.phases || 'none noted'}`,
+            'frontend.perf',
+        );
+    } catch {
+        // No storage, or a beat that is not ours: nothing to say.
+    }
+}
+
+/** The module as a fresh page has it (the tests). */
+export function resetLongTasks(): void {
+    phases.length = 0;
+    minute = 0;
+    written = 0;
+    skipped = 0;
+    toldPrevious = false;
 }

@@ -31,7 +31,7 @@ vi.mock('@tauri-apps/api/window', () => {
     return { getCurrentWindow: () => win };
 });
 
-import { BOOT_KEY, BOOT_STALL_MS, bootPhase, bootReady, bootSink, bootState, resetBootWatch, watchBoot, type BootWatchEnv } from '../src/boot-watch.js';
+import { BOOT_KEY, BOOT_STALL_MS, RELOAD_KEY, noteReload, bootPhase, bootReady, bootSink, bootState, resetBootWatch, watchBoot, type BootWatchEnv } from '../src/boot-watch.js';
 import { BOOT_RETRY_KEY, showBootStall } from '../src/state/boot-failure.js';
 import { BEAT_KEY, reportPreviousBeat } from '../src/long-tasks.js';
 import { main } from '../src/boot.js';
@@ -228,6 +228,39 @@ describe('the watch', () => {
         expect(lines.at(-1)).toBe('debug frontend.boot start: backend ms=40');
     });
 
+    it('says the whole start on one line at warning, which a default log keeps', () => {
+        const h = harness({ storage: memory() });
+        watchBoot(h.env);
+        bootPhase('script');
+        h.advance(30);
+        bootPhase('backend');
+        h.advance(70);
+        const lines: string[] = [];
+        bootSink((level, text) => lines.push(`${level} ${text}`));
+        bootReady();
+        expect(lines.at(-1)).toBe('warning started (ms): script=0 backend=30 ready=100');
+    });
+
+    it("a reload the page asked for is said by the page that follows it, with how long that took; pagehide does not take it", () => {
+        const storage = memory();
+        const h = harness({ storage });
+        watchBoot(h.env);
+        bootPhase('shell');
+        // The lock's reload, asked seven minutes before the next page ran (2026-12-17, 15:01:55 to 15:09).
+        noteReload('lock', storage, Date.now() - 7 * 60_000);
+        h.hide();
+        expect(storage.kept.has(RELOAD_KEY)).toBe(true);
+        resetBootWatch();
+        const lines: string[] = [];
+        watchBoot(harness({ storage }).env);
+        bootSink((level, text, obj) => lines.push(`${level} ${obj} ${text}`));
+        const line = lines.find((l) => l.includes('follows a reload'))!;
+        expect(line).toMatch(/^warning frontend\.boot this page follows a reload for 'lock' asked in sight at \S+, ms=(\d+)$/);
+        expect(Number(/ms=(\d+)/.exec(line)![1])).toBeGreaterThanOrEqual(7 * 60_000);
+        // Said once.
+        expect(storage.kept.has(RELOAD_KEY)).toBe(false);
+    });
+
     it('a start that went as a page goes leaves nothing to report', () => {
         const storage = memory();
         const h = harness({ storage });
@@ -251,7 +284,7 @@ describe("the previous page's last heartbeat", () => {
         const write = (level: string, text: string, obj: string) => void lines.push(`${level} ${obj} ${text}`);
         reportPreviousBeat(write, storage);
         reportPreviousBeat(write, storage);
-        expect(lines).toEqual(['debug frontend.perf previous page last heard at=2026-12-17T12:06:24.000Z phases=chats show (1 s before)']);
+        expect(lines).toEqual(['warning frontend.perf previous page last heard at=2026-12-17T12:06:24.000Z in sight phases=chats show (1 s before)']);
     });
 });
 

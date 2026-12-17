@@ -37,6 +37,23 @@ import { hideBootStall, showBootStall } from './state/boot-failure.js';
 export const BOOT_STALL_MS = 20_000;
 /** Where the phase reached is kept, for the next start. */
 export const BOOT_KEY = 'anotherim.boot.last';
+/**
+ * A reload the page asked of itself (the lock's, state/device-lock.ts):
+ * when, why and whether the page was in sight. Not taken away by
+ * `pagehide`, which a reload fires: the page that comes back, or the next
+ * process's if none did, writes how long after it started.
+ */
+export const RELOAD_KEY = 'anotherim.reload.last';
+
+/** A reload is about to be asked for `why` (left for the next page, `RELOAD_KEY`). */
+export function noteReload(why: string, storage: Pick<Storage, 'setItem'> | null = globalThis.localStorage ?? null, now = Date.now()): void {
+    try {
+        const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        storage?.setItem(RELOAD_KEY, JSON.stringify({ at: now, why, hidden }));
+    } catch {
+        // No storage: the reload goes unsaid.
+    }
+}
 
 type Sink = (level: string, text: string, obj: string) => void;
 
@@ -85,6 +102,29 @@ let held: Array<[string, string]> = [];
 /** Where the previous page's start stopped, read before this one wrote its own. */
 let previous: { at?: number; phase?: string } | null = null;
 let readPrevious = false;
+/** The phases reached, for the one line a default log keeps. */
+let marks: string[] = [];
+
+/**
+ * The reload this page follows, if one was noted: said at `warning`, with
+ * how long the page took to start after it. Seconds mean the reload
+ * worked; minutes, or a line that only comes after the app was started
+ * again, mean no page came of it (2026-12-17: the lock's reload into a
+ * stopped activity's WebView, 14:25 and 15:01).
+ */
+function takeReload(e: BootWatchEnv): void {
+    try {
+        const st = e.storage();
+        const was = st?.getItem(RELOAD_KEY);
+        if (!was) return;
+        st?.removeItem(RELOAD_KEY);
+        const r = JSON.parse(was) as { at?: number; why?: string; hidden?: boolean };
+        const at = Number(r.at) || 0;
+        line('warning', `this page follows a reload for '${r.why || 'unknown'}' asked ${r.hidden ? 'out of sight' : 'in sight'} at ${new Date(at).toISOString()}, ms=${Math.max(0, Date.now() - at)}`);
+    } catch {
+        // Not ours, or no storage.
+    }
+}
 
 function line(level: string, text: string): void {
     if (sink) sink(level, text, 'frontend.boot');
@@ -122,6 +162,7 @@ export function watchBoot(e: BootWatchEnv = defaultEnv()): void {
     env = e;
     began = e.now();
     takePrevious(e);
+    takeReload(e);
     (globalThis as { __anotherBoot?: () => string }).__anotherBoot = bootState;
     // A page that goes as a page goes (a reload, a close) leaves no stop to report.
     e.onPageHide(() => {
@@ -169,6 +210,7 @@ export function bootPhase(name: string): void {
     phase = name;
     const ms = e ? Math.round(e.now() - began) : 0;
     line('debug', `start: ${name} ms=${ms}`);
+    marks.push(`${name}=${ms}`);
     keep();
     tellShell(name);
 }
@@ -177,6 +219,8 @@ export function bootPhase(name: string): void {
 export function bootReady(): void {
     if (done) return;
     bootPhase('ready');
+    // The whole start on one line at the level a default log keeps.
+    line('warning', `started (ms): ${marks.join(' ')}`);
     done = true;
     if (timer !== undefined) {
         env?.clearTimeout(timer);
@@ -223,5 +267,6 @@ export function resetBootWatch(): void {
     held = [];
     previous = null;
     readPrevious = false;
+    marks = [];
     delete (globalThis as { __anotherBoot?: () => string }).__anotherBoot;
 }

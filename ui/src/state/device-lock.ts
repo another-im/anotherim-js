@@ -12,6 +12,8 @@ import { keepLastPresence } from './last-presence.js';
 import { keepAvatars } from './avatars.js';
 import { typing } from './typing.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
+import { noteReload } from '../boot-watch.js';
+import { report } from '../trace.js';
 import { isViewport, readViewport, restoreViewport, type Viewport } from './chat-viewport.js';
 
 /**
@@ -84,6 +86,9 @@ import { isViewport, readViewport, restoreViewport, type Viewport } from './chat
  *   (`dropOldLockSettings`); screenshot protection, which followed it, is
  *   kept on where it did.
  */
+/** How long after the lock's reload a page still running says so and asks again. */
+export const RELOAD_LATE_MS = 5000;
+
 export class DeviceLock extends Observable {
     #locks = 0;
     #unlocks = 0;
@@ -367,16 +372,40 @@ export class DeviceLock extends Observable {
         // The faces too, which the reloaded page would otherwise ask for one
         // by one behind the unlock's flood (state/avatars.ts keepAvatars).
         keepAvatars(store.avatars);
+        // Said to the page that comes back, or to the next start if none
+        // does (boot-watch.ts RELOAD_KEY).
+        noteReload('lock');
         // The desktop's XML console windows are windows of their own, and
         // show the stanzas of the messages: they go with the tier.
         if (inDesktopApp()) {
             void import('@tauri-apps/api/core')
                 .then((m) => m.invoke('xml_console_close_all'))
                 .catch(() => undefined)
-                .finally(() => this.#reload());
+                .finally(() => this.#reloadWatched());
             return;
         }
+        this.#reloadWatched();
+    }
+
+    /**
+     * The reload, and a look whether it took this page away. A reload is
+     * done when the new page's first bytes come; until then this page
+     * runs on, and on 2026-12-17 it still wrote into the log four seconds
+     * after Android closed the messages behind a stopped activity
+     * (15:01:59), and no page followed until the app was swiped away. A
+     * page still here `RELOAD_LATE_MS` on says so at `warning`, while it
+     * still has the log, and asks once more.
+     */
+    #reloadWatched(): void {
         this.#reload();
+        if (typeof setTimeout !== 'function') return;
+        setTimeout(() => {
+            report('boot', 'the reload for the lock has not left this page; asked again', {
+                ms: RELOAD_LATE_MS,
+                sight: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'in sight',
+            });
+            this.#reload();
+        }, RELOAD_LATE_MS);
     }
 }
 
