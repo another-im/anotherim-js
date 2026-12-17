@@ -764,7 +764,7 @@ export class AimDrawer extends LitElement {
                 ${all.map((x) => {
                     const line = accountLine(store, x);
                     const name = ownPresence(store).name(x) || shortJid(x);
-                    const waiting = x === front ? 0 : unread.of(x);
+                    const waiting = x === front ? 0 : unread.shown(x);
                     return html`<li class="acc-line" @contextmenu=${(e: MouseEvent) => this.#accountMenu(e, x)}>
                         <button class="row acc" data-acc=${x} aria-current=${x === front && !allFront ? 'true' : 'false'} @click=${() => (every ? this.#run(() => ws.select(ACC_TAB + normJid(x))) : this.#pick(x, !!group))}>
                             <span class="face"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>

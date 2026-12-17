@@ -3464,10 +3464,6 @@
     "other": "Sinu kontol on {n} kinnitamata seadet"
   },
   "{n} unread": "{n} lugemata",
-  "{n} unread chat": {
-    "one": "{n} lugemata vestlus",
-    "other": "{n} lugemata vestlust"
-  },
   "{n} unread in your other accounts": {
     "one": "{n} lugemata sinu teistes kontodes",
     "other": "{n} lugemata sinu teistes kontodes"
@@ -3475,6 +3471,10 @@
   "{n} unread mention, go to the next": {
     "one": "{n} lugemata mainimine, järgmise juurde",
     "other": "{n} lugemata mainimist, järgmise juurde"
+  },
+  "{n} unread message": {
+    "one": "{n} lugemata sõnum",
+    "other": "{n} lugemata sõnumit"
   },
   "{n} unverified device in {name} can't read new messages": {
     "one": "{n} kinnitamata seade vestluses {name} ei saa uusi sõnumeid lugeda",

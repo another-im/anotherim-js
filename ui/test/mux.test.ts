@@ -90,7 +90,7 @@ describe('a room one row of the list, its page a press away (roomRows)', () => {
         expect(read[0]).toMatchObject({ mux_place: { head: { channels: 3 } } });
     });
 
-    it("rolls the channels up onto the room's row: unread, mentions and a newer last message, a muted channel's not", () => {
+    it("rolls the channels up onto the room's row: unread (a muted channel's too, as its row shows it), mentions (a muted one's not) and a newer last message", () => {
         const newer = { id: 'm2', from: 'bob', body: 'in dev', timestamp: 50 } as unknown as ChatEntry['last_message'];
         const rows = [
             row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2, unread_mentions: 1, last_activity: 50, last_message: newer }),
@@ -98,7 +98,7 @@ describe('a room one row of the list, its page a press away (roomRows)', () => {
             row({ jid: 'p@m', mux_room: 'p@m', unread: 1, last_activity: 10 }),
         ];
         const [head] = nest(rows, opts()) as ChatEntry[];
-        expect(head).toMatchObject({ jid: 'p@m', unread: 3, unread_mentions: 1, last_activity: 50 });
+        expect(head).toMatchObject({ jid: 'p@m', unread: 10, unread_mentions: 1, last_activity: 50, mux_place: { head: { quiet: false } } });
         expect(head!.last_message).toBe(newer);
         // The rows themselves are left as they were.
         expect(rows[2]!.unread).toBe(1);

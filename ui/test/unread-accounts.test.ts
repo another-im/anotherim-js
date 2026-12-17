@@ -70,6 +70,21 @@ describe('UnreadTotal.of: an account\'s share', () => {
         expect(total.total).toBe(3);
     });
 
+    it('shown: the account\'s unread as its rows show them, a muted chat and a room on mentions only too, a closed one not; the total stays the loud ones', async () => {
+        const { total } = await counted({
+            [ANN]: [chat(MIRA, 2)],
+            [WORK]: [
+                chat(BOSS, 4, { muted: 1, muted_until: 'never', unread_mentions: 4 }),
+                chat('room@conference.work.example', 166, { groupchat: true, muted: 1, muted_until: 'never', notify: 'mentions' } as Partial<ChatEntry>),
+                chat('hr@work.example', 1),
+                chat('gone@work.example', 9, { closed: true } as Partial<ChatEntry>),
+            ],
+        });
+        expect([total.shown(ANN), total.shown(WORK)]).toEqual([2, 171]);
+        expect([total.of(WORK), total.total]).toEqual([1, 3]);
+        expect(total.shown('nobody@example.org')).toBe(0);
+    });
+
     it('is 0 for an account whose only unread chat is muted', async () => {
         const { total } = await counted({ [ANN]: [chat(MIRA, 1)], [WORK]: [chat(BOSS, 9, { muted: 1, muted_until: 'never' })] });
         expect(total.of(WORK)).toBe(0);

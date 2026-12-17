@@ -167,17 +167,25 @@ export class ChatlistView extends Observable {
         return id === 'all' ? rows : rows.filter((r) => underTab(id, r, room));
     }
 
-    /** A tab's count: its chats waiting unread, `count` the loud ones, `muted` the muted. */
-    unread(id: string, rows: readonly ChatEntry[]): { count: number; muted: number } {
+    /**
+     * A tab's counts: its chats waiting unread, `count` the loud ones,
+     * `muted` the muted; and `messages`, what its badge shows (the owner,
+     * 2026-12-17): the unread messages its rows show, summed -- a room on
+     * mentions only and a muted chat too, each chat once (a MUX space's row
+     * is its channels' sum, protocol/mux.ts rollUp).
+     */
+    unread(id: string, rows: readonly ChatEntry[]): { count: number; muted: number; messages: number } {
         let count = 0;
         let muted = 0;
+        let messages = 0;
         const room = !!this.oneRoom();
         for (const r of rows) {
             if (!(Number(r.unread) > 0 || r.marked_unread) || !underTab(id, r, room)) continue;
+            messages += Math.max(0, Number(r.unread) || 0);
             if (isMuted(r)) muted++;
             else count++;
         }
-        return { count, muted };
+        return { count, muted, messages };
     }
 }
 

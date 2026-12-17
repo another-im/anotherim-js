@@ -2514,7 +2514,7 @@ export class AimChatList extends LitElement {
         const unread = unreadTotal(store);
         const view = chatActions(store).viewWorkspace();
         const shown = view ? workspaces(store).accountsOf(view) : [this.acc];
-        return store.state.accounts.reduce((n, x) => (shown.includes(x) ? n : n + unread.of(x)), 0);
+        return store.state.accounts.reduce((n, x) => (shown.includes(x) ? n : n + unread.shown(x)), 0);
     }
 
     #newChat = () => {
@@ -3400,7 +3400,7 @@ export class AimChatList extends LitElement {
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
                             ${notifyMark(c)}
                             ${c.unread && !head?.open
-                                ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
+                                ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted: head ? (head.quiet ?? muted) : muted })
                                 : nothing}
                             ${head?.live
                                 ? html`<span class="live-mark" role="img" aria-label=${t('In a voice call')} title=${t('In a voice call')}>${icon('volumeUp', 18)}</span>`

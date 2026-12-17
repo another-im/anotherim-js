@@ -538,7 +538,7 @@ describe('Delete workspace refused', () => {
 });
 
 describe("the chat list's view switches and the groups' bar", () => {
-    it('the groups: All, Groups (rooms), then each group; a group holds its contacts\' chats and its rooms (a room by its bookmark\'s groups); counts are unread chats, the muted apart', async () => {
+    it('the groups: All, Groups (rooms), then each group; a group holds its contacts\' chats and its rooms (a room by its bookmark\'s groups); counts are unread chats, the muted apart, and the messages their rows show', async () => {
         const { store } = await world();
         const view = chatlistView(store);
         const rows = [
@@ -553,8 +553,8 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(ids).toContain('g:Work');
         expect(rows.filter((r) => underTab('g:Family', r)).map((r) => r.jid)).toEqual(['a@x', 'b@x', 'r@muc.x']);
         expect(rows.filter((r) => underTab('groups', r)).map((r) => r.jid)).toEqual(['r@muc.x']);
-        expect(view.unread('all', rows)).toEqual({ count: 2, muted: 1 });
-        expect(view.unread('g:Work', rows)).toEqual({ count: 0, muted: 1 });
+        expect(view.unread('all', rows)).toEqual({ count: 2, muted: 1, messages: 6 });
+        expect(view.unread('g:Work', rows)).toEqual({ count: 0, muted: 1, messages: 1 });
         view.select('g:Work');
         expect(view.narrow(rows).map((r) => r.jid)).toEqual(['b@x', 'c@x']);
         // A tab gone falls back to All; the bar hidden narrows nothing.
@@ -565,10 +565,11 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(view.narrow(rows)).toHaveLength(4);
     });
 
-    // Issue #254 K57, the owner 2026-12-17: the tabs' badges "as in Telegram".
-    // Case by case: the badge counts unread CHATS of its tab, All included;
-    // the loud ones while any is loud, else the muted ones; none, no badge.
-    it("a tab's badge counts its unread chats, Telegram's rule: the loud ones while any is loud, else the muted ones", async () => {
+    // Issue #254 K57, the owner 2026-12-17, then later that day: a tab's
+    // badge is the unread MESSAGES its rows show, summed, All included -- a
+    // room on mentions only and a muted chat too; a chat marked unread with
+    // none adds nothing; none, no badge. The pill the muted grey always.
+    it("a tab's badge sums the unread messages its rows show, the muted and the mentions-only rooms' too", async () => {
         const { store } = await world();
         const view = chatlistView(store);
         const m = (over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>) => row({ ...over, muted: true } as Partial<ChatEntry> & Pick<ChatEntry, 'jid'>);
@@ -587,14 +588,14 @@ describe("the chat list's view switches and the groups' bar", () => {
             // A mute that ran out is loud again.
             row({ jid: 'g@x', groups: ['Over'], unread: 2, muted: true, muted_until: '2000-01-01T00:00:00Z' } as Partial<ChatEntry> & Pick<ChatEntry, 'jid'>),
         ];
-        expect(view.unread('g:Loud', rows)).toEqual({ count: 2, muted: 0 });
-        expect(view.unread('g:Read', rows)).toEqual({ count: 0, muted: 0 });
-        expect(view.unread('g:Mixed', rows)).toEqual({ count: 1, muted: 2 });
-        expect(view.unread('g:Quiet', rows)).toEqual({ count: 0, muted: 3 });
-        expect(view.unread('g:Over', rows)).toEqual({ count: 1, muted: 0 });
-        expect(view.unread('groups', rows)).toEqual({ count: 0, muted: 1 });
-        expect(view.unread('all', rows)).toEqual({ count: 4, muted: 3 });
-        // What the bar draws of them: the loud count, else the muted one, else nothing.
+        expect(view.unread('g:Loud', rows)).toEqual({ count: 2, muted: 0, messages: 40 });
+        expect(view.unread('g:Read', rows)).toEqual({ count: 0, muted: 0, messages: 0 });
+        expect(view.unread('g:Mixed', rows)).toEqual({ count: 1, muted: 2, messages: 8 });
+        expect(view.unread('g:Quiet', rows)).toEqual({ count: 0, muted: 3, messages: 10 });
+        expect(view.unread('g:Over', rows)).toEqual({ count: 1, muted: 0, messages: 2 });
+        expect(view.unread('groups', rows)).toEqual({ count: 0, muted: 1, messages: 3 });
+        expect(view.unread('all', rows)).toEqual({ count: 4, muted: 3, messages: 53 });
+        // What the bar draws of them: the messages, in the muted grey pill, else nothing.
         await import('../src/views/group-bar.js');
         const bar = document.createElement('aim-group-bar');
         bar.store = store;
@@ -602,7 +603,14 @@ describe("the chat list's view switches and the groups' bar", () => {
         document.body.appendChild(bar);
         await bar.updateComplete;
         const shown = Object.fromEntries([...bar.shadowRoot!.querySelectorAll('.tab')].map((x) => [x.getAttribute('data-tab'), x.querySelector('.badge')?.textContent?.trim() ?? '']));
-        expect(shown).toMatchObject({ all: '4', groups: '1', 'g:Loud': '2', 'g:Mixed': '1', 'g:Over': '1', 'g:Quiet': '3', 'g:Read': '' });
+        expect(shown).toMatchObject({ all: '53', groups: '3', 'g:Loud': '40', 'g:Mixed': '8', 'g:Over': '2', 'g:Quiet': '10', 'g:Read': '' });
+        expect([...bar.shadowRoot!.querySelectorAll('.tab .badge')].every((b) => b.classList.contains('badge--muted') && b.classList.contains('pill'))).toBe(true);
+        // A big sum shortened as every badge is, its exact number in the accessible name.
+        bar.rows = [row({ jid: 'big@x', groups: ['Loud'], unread: 1234 })];
+        await bar.updateComplete;
+        const big = bar.shadowRoot!.querySelector('.tab[data-tab=all] .badge')!;
+        expect(big.textContent!.trim()).toBe('1.2K');
+        expect(big.getAttribute('aria-label')).toBe('1234 unread messages');
         bar.remove();
     });
 

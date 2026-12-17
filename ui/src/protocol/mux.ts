@@ -498,8 +498,12 @@ export interface MuxPlace {
      * as its preview, when that is not the row's own -- the room's newest
      * message across its channels ("#dev · pavel: text").
      */
-    /** `open`: the space unfolded in the list, its channels and Direct messages under it (`mux_child`), their badges then, not its own. */
-    head?: { room: string; channels: number; live?: boolean; from?: string; open?: boolean };
+    /**
+     * `open`: the space unfolded in the list, its channels and Direct
+     * messages under it (`mux_child`), their badges then, not its own.
+     * `quiet`: none of the unread rolled onto it is a loud chat's, its badge grey.
+     */
+    head?: { room: string; channels: number; live?: boolean; from?: string; open?: boolean; quiet?: boolean };
     inner?: { room: string };
     /** One of the room's members' one-to-one chats, under its unfolded space's row. */
     dm?: { room: string };
@@ -790,8 +794,8 @@ export function roomRows(given: readonly ChatEntry[], opts: RoomListOpts): ListI
         const others = [...plain, ...chats.values()].filter((r) => r !== head);
         const count = Math.max(others.length, (all?.length ?? 0) - 1 - [...listed].filter((j) => j !== room).length, 0);
         // The newest message across the room's channels, and their unread (a muted channel's not).
-        const { row: shownHead, from } = rollUp(head, others, muted);
-        const item: ListItem = { ...shownHead, mux_place: { head: { room, channels: count, ...(live ? { live } : {}), ...(from ? { from } : {}) } } };
+        const { row: shownHead, from, quiet } = rollUp(head, others, muted);
+        const item: ListItem = { ...shownHead, mux_place: { head: { room, channels: count, quiet, ...(live ? { live } : {}), ...(from ? { from } : {}) } } };
         (live ? top : out).push(item);
         // The shown voice channels without a chat row (one with it stands where its chat's row stood).
         const own = new Set(groups.get(k)!.filter((r) => isVoiceChat(r, all)).map((r) => channelOfRow(r)));
@@ -893,18 +897,24 @@ export function foldable(c: ChatEntry): boolean {
 
 /**
  * The room's row with what its other channels hold: a newer last message
- * (and `from`, the channel it came from), and their unread and mentions, a muted channel's not.
+ * (and `from`, the channel it came from), and their unread (a muted channel's too) and mentions (a muted one's not).
  */
-function rollUp(head: ChatEntry, others: readonly ChatEntry[], muted: (c: ChatEntry) => boolean): { row: ChatEntry; from: string } {
-    if (!others.length) return { row: head, from: '' };
+function rollUp(head: ChatEntry, others: readonly ChatEntry[], muted: (c: ChatEntry) => boolean): { row: ChatEntry; from: string; quiet: boolean } {
+    if (!others.length) return { row: head, from: '', quiet: muted(head) };
+    // Every channel's unread, a muted one's too, as its own row shows it (the owner, 2026-12-17:
+    // the space's count the sum of its channels'); a mention a loud channel's alone, and the
+    // badge grey while no loud chat has any.
     const loud = others.filter((r) => !muted(r));
-    const unread = loud.reduce((n, r) => n + (r.unread ?? 0), 0);
+    const unread = others.reduce((n, r) => n + (r.unread ?? 0), 0);
     const mentions = loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0);
+    const loudUnread = (!muted(head) && (head.unread ?? 0) > 0) || loud.some((r) => (r.unread ?? 0) > 0);
+    const quiet = loudUnread ? false : muted(head) || unread > 0;
     const at = (r: ChatEntry) => r.last_message?.timestamp ?? r.last_activity ?? 0;
     const newest = others.reduce<ChatEntry | null>((a, r) => (r.last_message && (!a || at(r) > at(a)) ? r : a), null);
     const newer = !!newest && at(newest) > at(head);
-    if (!unread && !mentions && !newer) return { row: head, from: '' };
+    if (!unread && !mentions && !newer) return { row: head, from: '', quiet };
     return {
+        quiet,
         row: {
             ...head,
             unread: (head.unread ?? 0) + unread,

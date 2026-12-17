@@ -16589,7 +16589,7 @@ def view_switch_screens(theme, sfx):
             (f'groups bar{ph}{sfx}', width, height, [
                 *GROUPS_SETUP,
                 ('the bar: All, Groups, Duck pond, Work, All in front', f"[...{GROUPBAR}.querySelectorAll('.tab')].map((t) => t.querySelector('.name').textContent).join('|') === 'All|Groups|Duck pond|Work' && {GROUPBAR}.querySelector('.tab[aria-selected=true]').dataset.tab === 'all'"),
-                ('All counts the unread chats', f"!!{GROUPBAR}.querySelector('.tab[data-tab=all] .pill')"),
+                ('All counts the unread messages', f"!!{GROUPBAR}.querySelector('.tab[data-tab=all] .pill')"),
                 f"{GROUPBAR}.querySelector('.tab[data-tab=\"g:Duck pond\"]').click()",
                 "",
                 ('Duck pond: its contacts\' chats alone, no room', f"(() => {{ const j = [...{LIST}.querySelectorAll('.scroll > ul.chats > li')].map((l) => l.dataset.jid); return j.length > 0 && j.every((x) => ['pavel@another.im', 'mira@example.org'].includes(x) || x.startsWith('pavel')) && !j.some((x) => x.includes('conference')); }})()"),
@@ -16600,6 +16600,21 @@ def view_switch_screens(theme, sfx):
                 f"{GROUPBAR}.querySelector('.tab[data-tab=groups]').click()",
                 "",
                 ('Groups: the rooms alone', f"(() => {{ const L = [...{LIST}.querySelectorAll('.scroll > ul.chats > li')]; return L.length > 0 && L.every((l) => !!l.querySelector('.room-glyph') || l.classList.contains('mux-head') || l.classList.contains('mux-channel')); }})()"),
+            ], '', None, theme),
+            # The tabs' badges (the owner, 2026-12-17): the unread messages the
+            # tab's rows show, summed -- a room on mentions only (a room's
+            # default, its badge grey) adds its 166 -- in the muted grey pill.
+            (f'groups bar mentions{ph}{sfx}', width, height, [
+                *GROUPS_SETUP,
+                "{ const c = anotherim.store.state.chats.find((c) => c.jid === 'tacky@conference.another.im'); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, unread: 166, unread_mentions: 0, muted: 1, muted_until: '', notify: 'mentions' } } }); }",
+                "",
+                ('the mentions-only room\'s row: 166, grey', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"tacky@conference.another.im\"] .badge'); return b?.textContent === '166' && b.classList.contains('badge--muted'); }})()"),
+                ('All: the sum of the rows\' badges, the room\'s 166 in it, in the muted grey pill', f"(() => {{ const sum = [...{LIST}.querySelectorAll('.scroll > ul.chats > li[data-unread]')].reduce((n, l) => n + Number(l.dataset.unread), 0); const p = {GROUPBAR}.querySelector('.tab[data-tab=all] .badge'); return sum >= 166 && p?.textContent === String(sum) && p.classList.contains('badge--muted') && p.classList.contains('pill') && p.getAttribute('aria-label') === `${{sum}} unread messages`; }})()"),
+                f"{GROUPBAR}.querySelector('.tab[data-tab=groups]').click()",
+                "",
+                ('Groups: the sum of its rows\' badges too', f"(() => {{ const sum = [...{LIST}.querySelectorAll('.scroll > ul.chats > li[data-unread]')].reduce((n, l) => n + Number(l.dataset.unread), 0); return sum >= 166 && {GROUPBAR}.querySelector('.tab[data-tab=groups] .badge')?.textContent === String(sum); }})()"),
+                f"{GROUPBAR}.querySelector('.tab[data-tab=all]').click()",
+                "",
             ], '', None, theme),
             # A group holds rooms too (a Telegram folder's groups and
             # channels, libtacky's bookmarks set_groups): the room's row
