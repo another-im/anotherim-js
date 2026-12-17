@@ -222,6 +222,19 @@ describe('MucRoom', () => {
         expect(transport.calls('muc', 'people')).toHaveLength(asked);
     });
 
+    // Issue #253 K44: after Leave the sheet still said "You in this room", our nick and role.
+    it('forgets our nick and our own row on Left, so nothing reads as if we were still in', async () => {
+        const { transport, store } = await setup();
+        const room = new MucRoom(store, ACC, ROOM);
+        room.refresh();
+        await answerReads(transport);
+        expect(room.me?.role).toBe('moderator');
+        transport.event('muc', 'Left', { acc: ACC, jid: ROOM });
+        expect(room.state).toMatchObject({ joined: false, myNick: '' });
+        expect(room.me).toBeUndefined();
+        room.dispose();
+    });
+
     it('drops a read answered after the room was re-asked', async () => {
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, ROOM);

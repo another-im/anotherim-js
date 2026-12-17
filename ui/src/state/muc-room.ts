@@ -466,7 +466,10 @@ export class MucRoom extends Stateful<RoomState> {
         on('Error', (a) => this.#nickRefused(String(a.error ?? ''), String(a.stanza ?? '')));
         on('Joined', () => this.refresh());
         on('Left', () => {
-            this.patch({ joined: false });
+            // Our nick is ours only while in (`my_nick` says '' outside): without
+            // it no row is ours, so no card or menu reads as if we were still in
+            // (issue #253). The people stay for the next read; Joined asks again.
+            this.patch({ joined: false, myNick: '' });
             this.#readPeopleSoon();
         });
         on('Destroyed', () => this.#clear());
