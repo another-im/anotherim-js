@@ -8,17 +8,80 @@ import { muxVoice } from '../state/mux-voice.js';
 import { contribute } from './menus.js';
 import { levelLabel } from './mux-notify.js';
 import { voiceChatToggle } from './mux-voice.js';
+import { workspaces } from '../state/workspaces.js';
+import { tags } from '../state/tags.js';
+import type { TagFilter } from '../state/tag-filter.js';
+import { errorText } from '../state/observable.js';
 
 /*
  * A MUX room's channels and categories, managed where they are listed: the
- * room's page in the chat list (views/chat-list.ts; the user, 2026-12-01:
- * the room is a page, its channels no panel beside the chat). A category's
+ * room's page beside the chat (views/mux-space.ts) and a room's own window
+ * in the chat list (views/chat-list.ts). The room's own menu; a category's
  * heading opens our level for all its text channels at once and, for those
  * who manage channels, Rename…; a channel's menu, for them, Category… and a
  * voice channel's chat, Stage, Cameras and Screen sharing.
  */
 
 const low = (j: string) => roomOf(j).toLowerCase();
+
+/**
+ * A MUX room's menu, from its page's ⋯ (or its own window's title): what
+ * Discord's server menu offers -- the room's info, an invite and an
+ * invite link, a new channel and its settings for whoever may, a window of
+ * its own in the dock, and leaving it.
+ */
+export function roomMenuItems(store: Store, room: { acc: string; jid: string }): MenuItem[] {
+    const m = mux(store);
+    const p = m.permissions(room.acc, room.jid);
+    const can = (x: string) => !!p && (p.allow.includes(x) || p.allow.includes('administrator'));
+    const name = m.room(room.acc, room.jid)?.name || m.roomName(room.acc, room.jid);
+    const docked = workspaces(store).list.some((w) => {
+        const r = workspaces(store).muxRoom(w);
+        return !!r && r.jid === room.jid && r.acc === room.acc.toLowerCase();
+    });
+    return [
+        { label: t('Room info'), icon: 'info', run: () => store.ui.open('mux-room', { acc: room.acc, jid: room.jid }) },
+        ...(can('invite')
+            ? [
+                  { label: t('Invite…'), icon: 'personAdd', run: () => store.ui.open('muc-invite', { acc: room.acc, jid: room.jid, name }) } satisfies MenuItem,
+                  { label: t('Invite link…'), icon: 'link', run: () => store.ui.open('mux-invite', { acc: room.acc, jid: room.jid }) } satisfies MenuItem,
+              ]
+            : []),
+        ...(can('manage-channels') ? [{ label: t('New channel…'), icon: 'add', run: () => store.ui.open('mux-channel-new', { acc: room.acc, jid: room.jid }) } satisfies MenuItem] : []),
+        ...(can('manage-room') || (can('manage-channels') && m.hasDefaults(room.acc, room.jid))
+            ? [{ label: t('Room settings…'), icon: 'settings', run: () => store.ui.open('mux-settings', { acc: room.acc, jid: room.jid }) } satisfies MenuItem]
+            : []),
+        ...(docked ? [] : [{ label: t('Add to dock'), icon: 'dock', run: () => void dockRoom(store, room, name) } satisfies MenuItem]),
+        {
+            label: t('Leave room'),
+            icon: 'logout',
+            danger: true,
+            separator: true,
+            run: () =>
+                void store.ui
+                    .confirm({ title: t('Leave room'), text: t('Leave {room} and all its channels?', { room: name }), confirm: t('Leave'), danger: true })
+                    .then((ok) => (ok ? m.leave(room.acc, room.jid) : ''))
+                    .then((err) => err && store.ui.toast(err, 5000)),
+        },
+    ];
+}
+
+/**
+ * The room as a window of its own in the dock: a record taking its lobby
+ * (state/workspaces.ts muxRoom then holds the whole room), its tile the
+ * room's picture, put in front; its page put away, the window being it.
+ */
+async function dockRoom(store: Store, room: { acc: string; jid: string }, name: string): Promise<void> {
+    try {
+        // A window of the user's (its colour, the editor's default for a room's), docked; the windows' switch on for it.
+        const tag = await tags(store).save({ name, docked: true, filter: { color: 'purple', chats: [room.jid], chat_accounts: { [room.jid]: [room.acc.toLowerCase()] } } as TagFilter });
+        if (!workspaces(store).enabled) await workspaces(store).setEnabled(true);
+        mux(store).openPage('', null);
+        workspaces(store).select(tag.id);
+    } catch (err) {
+        store.ui.toast(errorText(err), 5000);
+    }
+}
 
 /** A category heading's menu: its channels' level (a member's), Rename… (manage-channels); [] for nothing to do. */
 export function categoryMenuItems(store: Store, acc: string, room: string, cat: string): MenuItem[] {

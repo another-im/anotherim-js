@@ -11,6 +11,7 @@ import { muxVoice } from '../src/state/mux-voice.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
+import '../src/views/mux-space.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -79,6 +80,15 @@ async function world() {
     return { backend, store };
 }
 
+/** The room's page, the panel (views/mux-space.ts), beside the chat. */
+async function panel(store: Store): Promise<ShadowRoot> {
+    const el = document.createElement('aim-mux-space');
+    Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, inline: true });
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el.shadowRoot!;
+}
+
 async function list(store: Store): Promise<{ el: AimChatList; root: ShadowRoot; off: () => void }> {
     const el = document.createElement('aim-chat-list') as AimChatList;
     Object.assign(el, { store, acc: ACC, chats: store.state.chats });
@@ -108,34 +118,29 @@ describe("a MUX room in the chat list and on its page (the mock)", () => {
         off();
     });
 
-    it('on its page: each channel one compact line, no picture or preview, dev bold with its badge, the one not joined dim', async () => {
+    it('on its page: each channel one plain row, its glyph and name, no preview, dev bold with its badge, the one not joined dim', async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { unjoined: ['another.releases@mux.another.im'] });
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        mux(store).openPage(ACC, MUX_ROOM);
-        const { root, off } = await list(store);
-        await waitUntil(() => root.querySelectorAll('li.compact').length >= 3);
-        const kids = [...root.querySelectorAll<HTMLElement>('ul.chats > li.compact')];
-        // No picture, no second line, no time on any of them.
-        expect(kids.every((li) => !li.querySelector('aim-avatar:not(.voice-faces aim-avatar), .preview, .when'))).toBe(true);
-        expect(kids.every((li) => !!li.querySelector('.kind-glyph'))).toBe(true);
-        const dev = root.querySelector<HTMLElement>(`li.compact[data-jid="${DEV}"]`)!;
+        const root = await panel(store);
+        await waitUntil(() => root.querySelectorAll('ul.channels li[data-jid]').length >= 3);
+        const kids = [...root.querySelectorAll<HTMLElement>('ul.channels > li[data-jid]')];
+        // No picture, no preview, no time on any of them: a glyph and a name.
+        expect(kids.every((li) => !li.querySelector('aim-avatar:not(aim-live-voice-occupant aim-avatar), .preview, .when'))).toBe(true);
+        expect(kids.every((li) => !!li.querySelector('.ic svg'))).toBe(true);
+        const dev = root.querySelector<HTMLElement>(`li[data-jid="${DEV}"] button.row`)!;
         expect(dev.classList.contains('unread')).toBe(true);
-        expect(dev.querySelector('.name')!.textContent).toBe('dev');
-        expect(dev.querySelector('.marks .badge')!.textContent).toBe('2');
-        // releases, never joined: dim and slanted, among them.
-        const rel = root.querySelector<HTMLElement>('li.compact.mux-ghost[data-jid="another.releases@mux.another.im"]')!;
+        expect(dev.querySelector('.t1')!.textContent).toBe('dev');
+        expect(dev.querySelector('.end .badge')!.textContent).toBe('2');
+        // releases, never joined: dim, saying so, among them.
+        const rel = root.querySelector<HTMLElement>('li.ghost[data-jid="another.releases@mux.another.im"] button.row')!;
         expect(rel.classList.contains('unjoined')).toBe(true);
-        // The lobby first, a chat row under the room's name; no room's row on the page.
-        expect(root.querySelector('ul.chats > li')!.getAttribute('data-jid')).toBe(MUX_ROOM);
-        expect(root.querySelector('li.mux-head, li.set-in')).toBeNull();
-        // A press on a compact line opens that channel, as any row's.
-        let opened: unknown = null;
-        root.host.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
-        dev.querySelector<HTMLButtonElement>('button.row')!.click();
-        expect(opened).toMatchObject({ acc: ACC, jid: DEV });
-        off();
+        // The lobby first.
+        expect(kids[0]!.getAttribute('data-jid')).toBe(MUX_ROOM);
+        // A press opens that channel, as any row's.
+        dev.click();
+        await waitUntil(() => store.state.openChat === DEV);
     });
 
     it("a voice channel on the room's page lists who is in its call under it (Discord's), the page watching it", async () => {
@@ -143,24 +148,19 @@ describe("a MUX room in the chat list and on its page (the mock)", () => {
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        mux(store).openPage(ACC, MUX_ROOM);
         const watch = vi.spyOn(muxVoice(store), 'watch');
         const unwatch = vi.spyOn(muxVoice(store), 'unwatch');
-        const { root, off } = await list(store);
-        const voice = () => root.querySelector<HTMLElement>(`li.compact.mux-ghost[data-jid="${VOICE}"]`);
+        const root = await panel(store);
+        const voice = () => root.querySelector<HTMLElement>(`li.ghost[data-jid="${VOICE}"]`);
         await waitUntil(() => !!voice());
-        expect(voice()!.classList.contains('unjoined')).toBe(false);
-        // The page watches its voice channels; once known, who is in each under it, the count after the name gone.
+        expect(voice()!.querySelector('button.row')!.classList.contains('unjoined')).toBe(false);
+        // The page watches its voice channels; once known, who is in each under it.
         await waitUntil(() => watch.mock.calls.some((c) => c[1] === VOICE));
         await waitUntil(() => (muxVoice(store).occupants(ACC, VOICE)?.length ?? 0) > 0);
-        (root.host as AimChatList).requestUpdate();
         await waitUntil(() => (voice()?.querySelectorAll('ul.voice-people aim-live-voice-occupant').length ?? 0) === muxVoice(store).occupants(ACC, VOICE)!.length);
-        expect(voice()!.querySelector('.in-voice')).toBeNull();
-        // Back to the list: no longer watched.
-        mux(store).openPage(ACC, null);
-        (root.host as AimChatList).requestUpdate();
+        // The page put away: no longer watched.
+        (root.host as HTMLElement).remove();
         await waitUntil(() => unwatch.mock.calls.some((c) => c[1] === VOICE));
-        off();
     });
 
     it("a channel on a row of its own: the room's picture and the room as a chip before the channel's name", async () => {

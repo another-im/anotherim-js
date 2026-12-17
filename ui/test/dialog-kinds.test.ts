@@ -84,6 +84,8 @@ const MAY_ATTACH = [
     'encryption-info',
     // A webxdc app's side pane (views/apphost-pane.ts, the owner's ruling of 2026-12-12).
     'apphost',
+    // A MUX room's page, the panel on the right (views/mux-space.ts, the owner, 2026-12-17).
+    'mux-space',
 ];
 
 describe('dialog kinds', () => {

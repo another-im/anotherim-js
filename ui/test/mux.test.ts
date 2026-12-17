@@ -31,6 +31,7 @@ import { DEFAULT_WORKSPACE } from '../src/protocol/mock/sync.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
+import type { AimMuxSpace } from '../src/views/mux-space.js';
 import type { AimMuxAccess, AimMuxInvite, AimMuxRoom } from '../src/views/mux.js';
 import type { AimRoomSheet } from '../src/views/room-sheet.js';
 import '../src/views/room-sheet.js';
@@ -493,7 +494,7 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
 }
 
 describe('MUX rooms against the mock', () => {
-    it("draws the room as one row in Chats, its channels' unread on it and a chevron; a press opens its page in the list's place, Back the list", async () => {
+    it("draws the room as one row in Chats, its channels' unread on it and a chevron; a press opens its page beside the chat, the list staying", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
@@ -509,144 +510,117 @@ describe('MUX rooms against the mock', () => {
         expect(root.querySelectorAll('li[data-jid$="@mux.another.im"]')).toHaveLength(1);
         expect(root.querySelector('.fold, li.set-in')).toBeNull();
         expect(lobby.querySelector('.go')).not.toBeNull();
-        // The list header is the account's, its ☰ there.
-        expect(root.querySelector('header .title.room-page')).toBeNull();
-        // A press opens no chat: the room's page in the list's place.
+        // A press opens no chat: the room's page, a panel of its own (views/mux-space.ts); the list stays the list.
         let opened: unknown = null;
         el.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
         lobby.querySelector<HTMLButtonElement>('button.row')!.click();
         expect(opened).toBeNull();
         expect(store.state.openChat).toBeFalsy();
         expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
-        await waitUntil(() => !!root.querySelector('header .title.room-page'));
-        const head = root.querySelector<HTMLElement>('header .title.room-page')!;
-        // Back, then the room's picture and name; no ☰ (the drawer is the list's).
-        expect(head.firstElementChild?.nextElementSibling?.matches('button.back')).toBe(true);
-        expect(head.querySelector('button.back')!.getAttribute('title')).toBe('Back to chats');
-        expect(head.querySelector('aim-avatar[room]')).not.toBeNull();
-        expect(head.querySelector('.heading .room-name')!.textContent).toBe('Another IM');
-        expect(head.querySelector('.menu')).toBeNull();
-        // The page: the lobby, then every channel by its own name, the rest of the list gone (Pavel's chat only under Direct messages).
-        await waitUntil(() => root.querySelectorAll('ul.chats li.mux-channel').length >= 2);
-        const lis = [...root.querySelectorAll<HTMLElement>('ul.chats:not(.room-dms) > li')];
-        expect(lis[0]!.dataset.jid).toBe(MUX_ROOM);
-        expect(lis.every((li) => !li.dataset.jid || li.dataset.jid.endsWith('@mux.another.im'))).toBe(true);
-        expect([...root.querySelectorAll('ul.chats li.mux-channel .name')].every((n) => !n.textContent!.includes(' · '))).toBe(true);
-        // The groups' bar and the drawer stay the list's.
-        expect(root.querySelector('aim-group-bar')).toBeNull();
-        // A channel opened from the page opens as any chat; the page stays.
-        const dev = root.querySelector<HTMLElement>('ul.chats li[data-jid^="another.dev@"] button.row')!;
-        dev.click();
-        expect(opened).toMatchObject({ acc: ACC, jid: expect.stringMatching(/^another\.dev@/) });
-        expect(mux(store).page).not.toBeNull();
-        // Back: the list again, the room one row.
-        head.querySelector<HTMLButtonElement>('button.back')!.click();
-        expect(mux(store).page).toBeNull();
-        await waitUntil(() => !root.querySelector('header .title.room-page') && !!root.querySelector(`li.mux-head[data-jid="${MUX_ROOM}"]`));
+        expect([...store.ui.state.attached, ...store.ui.state.sheets].some((d) => d.kind === 'mux-space')).toBe(true);
+        await el.updateComplete;
         expect(root.querySelector('header .back')).toBeNull();
+        expect(root.querySelector(`li.mux-head[data-jid="${MUX_ROOM}"]`)).not.toBeNull();
+        // The page: the lobby, then every channel by its own name, nothing of the rest of the list.
+        const panel = await mount<AimMuxSpace>('aim-mux-space', { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        const proot = panel.shadowRoot!;
+        await waitUntil(() => proot.querySelectorAll('ul.channels li[data-jid]').length >= 3);
+        const lis = [...proot.querySelectorAll<HTMLElement>('ul.channels > li[data-jid]')];
+        expect(lis[0]!.dataset.jid).toBe(MUX_ROOM);
+        expect(lis[0]!.querySelector('.t1')!.textContent).toBe('Lobby');
+        expect(lis.every((li) => li.dataset.jid!.endsWith('@mux.another.im'))).toBe(true);
+        expect([...proot.querySelectorAll('ul.channels .t1')].every((n) => !n.textContent!.includes(' · '))).toBe(true);
+        expect(proot.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Another IM');
+        // A channel opened from the page opens as any chat; the page beside it stays.
+        proot.querySelector<HTMLButtonElement>('ul.channels li[data-jid^="another.dev@"] button.row')!.click();
+        await waitUntil(() => store.state.openChat.startsWith('another.dev@'));
+        expect(mux(store).page).not.toBeNull();
+        // Put away (its ✕, Esc): the list as it was.
+        mux(store).openPage(ACC, null);
+        expect(mux(store).page).toBeNull();
         off();
     });
 
-    it("searches the room's channels alone on its page; Esc and Android's back leave the search, then the page", async () => {
+    it("searches the room's channels alone on its page; Esc empties the field", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
-        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
-        const off = store.subscribe(() => (el.chats = store.state.chats));
-        const root = el.shadowRoot!;
-        await waitUntil(() => !!root.querySelector(`li.mux-head[data-jid="${MUX_ROOM}"]`));
-        root.querySelector<HTMLButtonElement>(`li.mux-head[data-jid="${MUX_ROOM}"] button.row`)!.click();
-        await waitUntil(() => !!root.querySelector('header .title.room-page'));
-        // Words every chat of the account would match: the room's channels alone, by their names, no contacts nor messages.
+        const panel = await mount<AimMuxSpace>('aim-mux-space', { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        const root = panel.shadowRoot!;
+        await waitUntil(() => root.querySelectorAll('ul.channels li[data-jid]').length >= 3);
+        const input = root.querySelector<HTMLInputElement>('#channel-filter')!;
         const type = (v: string) => {
-            const input = root.querySelector<HTMLInputElement>('#chat-filter')!;
             input.value = v;
             input.dispatchEvent(new Event('input'));
         };
         type('e');
-        await waitUntil(() => root.querySelectorAll('ul.chats:not(.room-dms) > li').length > 0);
-        const found = [...root.querySelectorAll<HTMLElement>('ul.chats:not(.room-dms) > li')].map((li) => li.dataset.jid!);
+        await waitUntil(() => !root.querySelector('ul.channels li.cat'));
+        const found = [...root.querySelectorAll<HTMLElement>('ul.channels > li')].map((li) => li.dataset.jid!);
         expect(found.length).toBeGreaterThan(0);
         expect(found.every((j) => j.endsWith('@mux.another.im'))).toBe(true);
-        expect(root.querySelector('ul.contacts, aim-message-hits')).toBeNull();
-        expect(root.querySelector('.section')!.textContent).toBe('Channels');
         type('no such channel');
-        await waitUntil(() => !root.querySelector('ul.chats'));
-        expect(root.querySelector('.empty')?.textContent).toContain('Nothing matches.');
-        type('');
-        // A step back with nothing over the list: the page goes (state/shell.ts root layers), then nothing more.
-        const { dismissRootLayer } = await import('../src/state/shell.js');
-        expect(dismissRootLayer()).toBe(true);
-        expect(mux(store).page).toBeNull();
-        expect(dismissRootLayer()).toBe(false);
-        off();
+        await waitUntil(() => !root.querySelector('ul.channels > li'));
+        expect(root.querySelector('.empty-note')?.textContent).toContain('Nothing found');
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await waitUntil(() => !!root.querySelector('ul.channels li.cat'));
+        expect(input.value).toBe('');
     });
 
-    it("offers New channel from the room's menu (and a phone's pencil) to whoever may make channels, and leaves the page when the room is left", async () => {
+    it("offers New channel from the room's menu (its page's ⋯) to whoever may make channels, and puts the page away when the room is left", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
-        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
-        const off = store.subscribe(() => (el.chats = store.state.chats));
-        const root = el.shadowRoot!;
         mux(store).openPage(ACC, MUX_ROOM);
         await waitUntil(() => mux(store).can(ACC, MUX_ROOM, 'manage-channels') === true);
-        el.requestUpdate();
-        await waitUntil(() => !!root.querySelector('header .title.room-page .room-menu'));
-        // The room once, in the header: no pencil there; its name's menu (Discord's server menu).
-        expect(root.querySelector('header .compose')).toBeNull();
+        const panel = await mount<AimMuxSpace>('aim-mux-space', { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        const root = panel.shadowRoot!;
+        await waitUntil(() => !!root.querySelector('li[data-action="add-channels"]'));
         const labels = () => store.ui.state.menu!.items.map((i) => i.label);
-        root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
+        root.querySelector<HTMLButtonElement>('button.room-menu')!.click();
         expect(labels()).toEqual(expect.arrayContaining(['Room info', 'Invite…', 'Invite link…', 'New channel…', 'Add to dock', 'Leave room']));
         // Invite… picks people from the roster, as a plain room's does.
         store.ui.state.menu!.items.find((i) => i.label === 'Invite…')!.run!();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: MUX_ROOM, name: 'Another IM' } });
         store.ui.close();
         store.ui.closeMenu();
-        root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
+        root.querySelector<HTMLButtonElement>('button.room-menu')!.click();
         // New channel for the room: text, voice or stage (views/mux.ts).
         store.ui.state.menu!.items.find((i) => i.label === 'New channel…')!.run!();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-channel-new', props: { acc: ACC, jid: MUX_ROOM } });
-        // The header's + makes one too (the owner, 2026-12-03); no floating pencil on the page.
-        expect(root.querySelector('header .room-add')!.getAttribute('data-action')).toBe('new-channel');
-        expect(root.querySelector('.fab')).toBeNull();
         store.ui.close();
         store.ui.closeMenu();
-        // Without manage-channels: none in the menu, the header's + inviting instead.
+        // Without manage-channels: none in the menu, no Add channels, no category "+".
         const can = mux(store).can.bind(mux(store));
         mux(store).can = (a: string, j: string, p: string) => (p === 'manage-channels' ? false : can(a, j, p));
         const perms = mux(store).permissions;
         mux(store).permissions = () => ({ allow: [], deny: [] }) as never;
-        el.requestUpdate();
-        await el.updateComplete;
-        expect(root.querySelector('.fab')).toBeNull();
-        expect(root.querySelector('header .room-add')?.getAttribute('data-action') ?? 'invite').toBe('invite');
-        root.querySelector<HTMLButtonElement>('header .room-menu')!.click();
+        panel.requestUpdate();
+        await panel.updateComplete;
+        expect(root.querySelector('li[data-action="add-channels"], li.cat:not(.dm-head) .add')).toBeNull();
+        root.querySelector<HTMLButtonElement>('button.room-menu')!.click();
         expect(labels()).not.toContain('New channel…');
         mux(store).permissions = perms;
         // The room gone (its owner deleted it): the page with it.
         mux(store).can = can;
+        expect(mux(store).page).not.toBeNull();
         expect(await mux(store).destroy(ACC, MUX_ROOM)).toBe('');
         expect(mux(store).page).toBeNull();
-        off();
     });
 
-    it("draws a channel not joined on the room's page as one dim slanted line, never the room's address", async () => {
+    it("draws a channel not joined on the room's page as one dim line saying so, never the room's address", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
-        mux(store).openPage(ACC, MUX_ROOM);
         const chan = store.state.chats.find((c) => c.mux_room && !c.jid.startsWith(MUX_ROOM))!;
-        const bare = { ...chan, room_state: 'idle', autojoin: false, last_message: undefined, unread: 0, unread_mentions: 0, draft: '' } as typeof chan;
-        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats.map((c) => (c === chan ? bare : c)) });
-        const root = el.shadowRoot!;
+        Object.assign(chan, { room_state: 'idle', autojoin: false, last_message: undefined, unread: 0, unread_mentions: 0 });
+        const panel = await mount<AimMuxSpace>('aim-mux-space', { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        const root = panel.shadowRoot!;
         await waitUntil(() => !!root.querySelector(`li[data-jid="${chan.jid}"]`));
-        const li = root.querySelector(`li[data-jid="${chan.jid}"]`)!;
-        // One compact line: no picture, no preview, the name dimmed and slanted.
-        expect(li.classList.contains('compact')).toBe(true);
-        expect(li.classList.contains('unjoined')).toBe(true);
-        expect(li.querySelector('aim-avatar, .preview')).toBeNull();
-        expect(li.textContent).not.toContain('@');
+        const row = root.querySelector(`li[data-jid="${chan.jid}"] button.row`)!;
+        expect(row.classList.contains('unjoined')).toBe(true);
+        expect(row.querySelector('.t2')!.textContent).toBe('Not joined');
+        expect(row.querySelector('aim-avatar')).toBeNull();
+        expect(row.textContent).not.toContain('@');
     });
 
     it("drops a channel's rolled-up unread from the room's row once it is read elsewhere, the row following live", async () => {
