@@ -1107,8 +1107,11 @@ export class AimChatPicker extends LitElement {
         }
         const muc = this.#muc;
         if (!muc || !this.picked.length) return;
-        const order = this.rows().map((r) => r.jid);
+        const rows = this.rows();
+        const order = rows.map((r) => r.jid);
         const targets = [...this.picked].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        // Each one as their row names them (the button's "Invite Mari"), never a gateway's number address.
+        const who = (jid: string) => rows.find((r) => r.jid === jid)?.name ?? shortJid(jid);
         const store = this.store;
         const room = this.roomName || roomOf(this.room);
         // The page goes now; the room is kept until the invitations are out.
@@ -1118,8 +1121,8 @@ export class AimChatPicker extends LitElement {
             muc.dispose();
             const sent = out.sent.length;
             let text = tn('Invitation sent to {n} person', 'Invitations sent to {n} people', sent);
-            if (sent === 1) text = t('Invitation sent to {who}', { who: out.sent[0]! });
-            for (const f of out.failed) text += ` ${t('{who} could not be made a member of {room}: {why}', { who: f.jid, room, why: f.message })}`;
+            if (sent === 1) text = t('Invitation sent to {who}', { who: who(out.sent[0]!) });
+            for (const f of out.failed) text += ` ${t('{who} could not be made a member of {room}: {why}', { who: who(f.jid), room, why: f.message })}`;
             store.ui.toast(text, out.failed.length ? 6000 : 2600);
         });
     }

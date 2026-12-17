@@ -739,6 +739,29 @@ describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there
         expect(store.ui.state.toast).toBe('Invitations sent to 2 people');
     });
 
+    it('names the one invited by their name, not their address, and so a refused membership (issue #250 K216)', async () => {
+        const { store, el, row, action } = await inviting();
+        row(TELEGRAM_PEER).click();
+        await el.updateComplete;
+        const name = action().textContent!.trim().replace(/^Invite /, '');
+        expect(name).not.toContain('@');
+        action().click();
+        for (let i = 0; i < 10; i++) await flush();
+        expect(store.ui.state.toast).toBe(`Invitation sent to ${name}`);
+
+        const again = await inviting();
+        const request = again.store.backend.request.bind(again.store.backend);
+        vi.spyOn(again.store.backend, 'request').mockImplementation((m, f, a) =>
+            m === 'muc' && f === 'affiliation' ? Promise.reject(new Error('forbidden')) : request(m, f, a),
+        );
+        again.row(TELEGRAM_PEER).click();
+        await again.el.updateComplete;
+        again.action().click();
+        for (let i = 0; i < 10; i++) await flush();
+        expect(again.store.ui.state.toast).toContain(`${name} could not be made a member of`);
+        expect(again.store.ui.state.toast).not.toContain(TELEGRAM_PEER);
+    });
+
     it("has the account selector too: another account's contacts are listed and invited from the room's account", async () => {
         const { store, el, jids, row, action } = await inviting();
         vi.mocked(store.api.rosterGet).mockImplementation(async (acc) =>
