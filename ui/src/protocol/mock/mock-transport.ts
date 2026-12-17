@@ -15,7 +15,7 @@ import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
 import { quickOf } from './quick-replies.js';
 import { mockAnonymous } from './guests.js';
-import { MOCK_CEB_MESSAGES, checkMockCebPassword, readMockCebHeader } from './conversations.js';
+import { MOCK_CEB_MESSAGES, checkMockCebPassword, mockCebOmemoChoice, readMockCebHeader } from './conversations.js';
 import { wireBool } from '../coerce.js';
 import { toBase64 } from '../bytes.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
@@ -1273,27 +1273,35 @@ export class MockTransport implements Transport {
              * A Conversations backup (mock/conversations.ts): the header read
              * for real, the rest taken on trust. An import makes the account
              * (enabled unless asked not to) as `account add` would, with no
-             * history; one here already with an OMEMO key (the fixture
-             * account) is refused unless `replace_omemo`, as libtacky refuses
-             * a different identity.
+             * history. The fixture account has an OMEMO identity here (device
+             * 1, `omemo_device`) the backup's (4242) is not: its import is
+             * refused unless `omemo` says `keep` (the messages alone) or
+             * `replace` (`replace_omemo` its older name), as libtacky 1.4.1
+             * refuses and answers.
              */
             case 'account.inspect_conversations_backup': {
                 const path = String(args.path ?? '');
                 const h = readMockCebHeader(this.#xfer.get(path), path);
-                return { ...h, exists: this.#accounts.has(h.jid) } as unknown as JsonValue;
+                const exists = this.#accounts.has(h.jid);
+                return { ...h, exists, omemo_device: exists && h.jid === ACCOUNT ? 1 : 0 } as unknown as JsonValue;
             }
             case 'account.import_conversations_backup': {
+                const omemo = mockCebOmemoChoice(args.omemo, args.replace_omemo);
                 const path = String(args.path ?? '');
                 const h = readMockCebHeader(this.#xfer.get(path), path);
                 const password = String(args.password ?? '');
                 checkMockCebPassword(password);
                 const exists = this.#accounts.has(h.jid);
-                const replace = args.replace_omemo === true || args.replace_omemo === 1;
-                if (exists && h.jid === ACCOUNT && !replace) {
+                const here = exists && h.jid === ACCOUNT;
+                if (here && !omemo) {
                     throw new Error(
                         `${h.jid} has an OMEMO identity here (device 1) that is not the backup's (device 4242); importing would replace it`,
                     );
                 }
+                const outcome =
+                    omemo === 'keep'
+                        ? { omemo: here ? 'kept' : 'left_out', device: 0, sessions: 0, devices: 0 }
+                        : { omemo: here ? 'replaced' : 'imported', device: 4242, sessions: 2, devices: 2 };
                 if (this.#cebRunning) throw new Error('a Conversations import is already running');
                 this.#cebRunning = true;
                 // libtacky's job: the phases told one after another, the
@@ -1319,7 +1327,13 @@ export class MockTransport implements Transport {
                         }
                         // Enabled as `account enable` enables one: it connects.
                         if (args.enable !== false && args.enable !== 0) this.#call('account', 'enable', { acc: h.jid });
-                        this.#emit('account', 'ConversationsImported', { acc: h.jid, messages: MOCK_CEB_MESSAGES, chats: 3, omemo: 'imported', device: 4242 });
+                        this.#emit('account', 'ConversationsImported', {
+                            acc: h.jid,
+                            messages: MOCK_CEB_MESSAGES,
+                            chats: 3,
+                            omemo: outcome.omemo,
+                            device: outcome.device,
+                        });
                         resolve({
                             acc: h.jid,
                             app: h.app,
@@ -1328,10 +1342,7 @@ export class MockTransport implements Transport {
                             duplicates: 0,
                             chats: 3,
                             skipped: 0,
-                            omemo: 'imported',
-                            device: 4242,
-                            sessions: 2,
-                            devices: 2,
+                            ...outcome,
                         });
                     }, steps.length * this.cebStepMs);
                 });

@@ -40,6 +40,7 @@ import type {
     TrustedSender,
     ConversationsBackupInfo,
     ConversationsImport,
+    ConversationsImportOmemo,
     StorageExportArgs,
     StorageInfoReply,
     VcardCard,
@@ -412,8 +413,9 @@ export class TackyApi {
     /**
      * What a Conversations backup (`.ceb`, Android's Conversations and its
      * forks) says before its password: the app, the account, when it was
-     * made, and whether that account is here already. `path` is where the
-     * transport's file bridge put the picked file.
+     * made, whether that account is here already, and (libtacky 1.4.1) the
+     * device id of the OMEMO identity it has here, `omemo_device`, 0 for
+     * none. `path` is where the transport's file bridge put the picked file.
      */
     accountInspectConversationsBackup(path: string): Promise<ConversationsBackupInfo> {
         return this.wire.account.inspect_conversations_backup<ConversationsBackupInfo>({ path });
@@ -422,20 +424,22 @@ export class TackyApi {
     /**
      * Import a Conversations backup: the account (made when it is not here,
      * with the backup's password, which is the account's), its history, and
-     * its OMEMO device, which goes on here under the same id. `replaceOmemo`
-     * lets it replace an OMEMO identity the account already has here;
-     * without it such an import is refused and nothing changes. The account
-     * is enabled afterwards unless `enable` is false.
+     * its OMEMO device, which goes on here under the same id. Over an OMEMO
+     * identity of another device here, `omemo` says what to do (libtacky
+     * 1.4.1): `keep` imports the messages and chats alone and leaves the key
+     * here as it is, `replace` lets the backup's device replace it; left
+     * out, such an import is refused (`OMEMO_CONFLICT`) and nothing changes.
+     * The account is enabled afterwards unless `enable` is false.
      */
     accountImportConversationsBackup(
         path: string,
         password: string,
-        options: { replaceOmemo?: boolean; enable?: boolean } = {},
+        options: { omemo?: ConversationsImportOmemo; enable?: boolean } = {},
     ): Promise<ConversationsImport> {
         return this.wire.account.import_conversations_backup<ConversationsImport>({
             path,
             password,
-            replace_omemo: options.replaceOmemo ?? false,
+            ...(options.omemo ? { omemo: options.omemo } : {}),
             enable: options.enable ?? true,
         });
     }

@@ -1,5 +1,5 @@
 import { writeFile } from '../protocol/transport.js';
-import type { ConversationsBackupInfo, ConversationsImport } from '../protocol/generated/api.js';
+import type { ConversationsBackupInfo, ConversationsImport, ConversationsImportOmemo } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 
@@ -124,8 +124,18 @@ export class ConversationsImportControl extends Observable {
     }
 
     /**
+     * The OMEMO device the picked file's account has here (libtacky 1.4.1's
+     * `omemo_device`), 0 for none or before a file is picked: with one, the
+     * screen asks beforehand whether to keep it or take the backup's.
+     */
+    get omemoHere(): number {
+        return Number(this.#info?.omemo_device ?? 0) || 0;
+    }
+
+    /**
      * The backend's refusal is about an OMEMO identity the account already
-     * has here (`OMEMO_CONFLICT`): the screen offers to replace it.
+     * has here (`OMEMO_CONFLICT`, a state the screen did not foresee): the
+     * screen offers the same choice then.
      */
     get omemoConflict(): boolean {
         return /OMEMO identity here/.test(this.#error);
@@ -168,13 +178,15 @@ export class ConversationsImportControl extends Observable {
 
     /**
      * Import the picked file under `password` (the account's: Conversations
-     * seals each account's backup with its password). `replaceOmemo` lets
-     * the backup's OMEMO device replace one the account already has here.
+     * seals each account's backup with its password). `omemo` is the
+     * choice over an OMEMO identity the account already has here: `keep`
+     * (the messages alone) or `replace` (the backup's device takes its
+     * place); left out, the backend refuses an import that would replace it.
      * Resolves to the summary, or null with `error` set; the account
      * arrives as `account <Added>` (or was here), so nothing else has to
      * reload.
      */
-    async import(password: string, replaceOmemo = false): Promise<ConversationsImport | null> {
+    async import(password: string, omemo?: ConversationsImportOmemo): Promise<ConversationsImport | null> {
         if (this.#busy || !this.#path) return null;
         this.#busy = true;
         this.#error = '';
@@ -183,7 +195,7 @@ export class ConversationsImportControl extends Observable {
         this.#progress = null;
         this.changed();
         try {
-            this.#result = await this.#store.api.accountImportConversationsBackup(this.#path, password, { replaceOmemo });
+            this.#result = await this.#store.api.accountImportConversationsBackup(this.#path, password, omemo ? { omemo } : {});
             await this.#drop();
             this.#info = null;
         } catch (err) {
