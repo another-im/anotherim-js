@@ -1342,6 +1342,25 @@ export class AimMediaViewer extends LitElement {
         this.store.ui.open('forward', props);
     }
 
+    /**
+     * The shown item's place in timeline order (issue #254): `pagingOrder`
+     * turns an album so the tapped picture comes first, but the counter
+     * says where it stands in the chat, by its place in its message.
+     */
+    #position(): number {
+        const here = this.items[this.at];
+        if (!here?.source) return this.at;
+        let start = this.at;
+        while (start > 0 && sameAlbum(this.items[start - 1]!, here)) start--;
+        let end = this.at;
+        while (end < this.items.length - 1 && sameAlbum(this.items[end + 1]!, here)) end++;
+        const files = messageAttachments(here.source.message);
+        const place = (i: ViewerItem) => files.findIndex((a) => !!a.url && a.url === i.url);
+        const mine = place(here);
+        if (mine < 0) return this.at;
+        return start + this.items.slice(start, end + 1).filter((i) => place(i) < mine).length;
+    }
+
     // -- drawing ---------------------------------------------------------
 
     override render() {
@@ -1396,7 +1415,7 @@ export class AimMediaViewer extends LitElement {
                                   <span class="name">${title}</span>
                                   ${meta.length ? html`<span class="meta">${meta.map((x, i) => (i ? html` · ${x}` : x))}</span>` : nothing}
                               </div>
-                              ${n > 1 ? html`<span class="pos" aria-live="polite">${t('{n} of {total}', { n: this.at + 1, total: n })}</span>` : nothing}
+                              ${n > 1 ? html`<span class="pos" aria-live="polite">${t('{n} of {total}', { n: this.#position() + 1, total: n })}</span>` : nothing}
                           </div>`
                         : nothing}
                     <div class="tools">

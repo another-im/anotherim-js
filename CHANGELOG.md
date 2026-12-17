@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: the viewer counts an album's pictures by their place in the chat
+  ("2 of 2" for the second), not "1 of 2" for whichever was tapped.
 - Fixed: the media list's Show in chat no longer leaves the profile sheet
   over the chat, and the viewer's Forward… no longer leaves the media list
   over the chat forwarded to.

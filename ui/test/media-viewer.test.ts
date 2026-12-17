@@ -15,6 +15,7 @@ import {
     type ViewerItem,
     viewAttachment,
     viewable,
+    pagingOrder,
     viewerItemsOf,
 } from '../src/views/media-viewer.js';
 import { FileTooLarge } from '../src/state/android-files.js';
@@ -918,6 +919,25 @@ describe('the media viewer: Forward', () => {
         const el = await mountViewer(store, viewerItemsOf([album], CHAT, ACC), 1);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.forward')!.click();
         expect(store.ui.state.sheets[0]!.props).toMatchObject({ messageKey: keyOf(album), files: { [keyOf(album)]: [1] } });
+    });
+
+    // Issue #254 K227: tapping the second of an album's two pictures counted "1 of 2".
+    it("counts an album's picture by its place in the chat, though the paging starts on it", async () => {
+        const { store } = fakeStore();
+        const album = {
+            ...PHOTO,
+            content: {
+                type: 'media',
+                caption: 'two',
+                attachments: [attachment({ url: 'https://x/p1.jpg', type: 'image', name: 'p1.jpg', mime: 'image/jpeg' }), attachment({ url: 'https://x/p2.jpg', type: 'image', name: 'p2.jpg', mime: 'image/jpeg' })],
+            },
+        } as Message;
+        const paged = pagingOrder(viewerItemsOf([album], CHAT, ACC), 1);
+        const el = await mountViewer(store, paged.items, paged.index);
+        expect(el.shadowRoot!.querySelector('.pos')!.textContent).toBe('2 of 2');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.step.next')!.click();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.pos')!.textContent).toBe('1 of 2');
     });
 
     it('counts an encrypted file, for the question a plain target asks', async () => {
