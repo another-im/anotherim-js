@@ -718,6 +718,39 @@ WS_SWIPE = [
     "",
     ('three tiles, Default first', "anotherim.store.feature('workspaces').tiles.map((w) => w.name).join() === 'All chats,Unread,Groups'"),
 ]
+# A slow tab swipe on the chat list (tab-pager.ts), a frame between the
+# finger's steps: window.__tabSwipe(x0, x1, steps, lift) drags across the
+# list from x0 to x1 and samples every frame -- the list's scroll and first
+# row, the list area's top, the incoming page's top and first row -- into
+# window.__ts; lifted, it waits for the glide to land and records the rows
+# then. window.__tabLift() lets a held one go.
+TAB_SWIPE_SLOW = ("window.__tabSwipe = async (x0, x1, n, lift) => { window.__ts = null; "
+                  "const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const sc = L.querySelector('.scroll'); "
+                  "const raf = () => new Promise((r) => requestAnimationFrame(() => r())); "
+                  "const rows = (root) => [...root.querySelectorAll('ul.chats > li[data-jid]')].map((li) => [li.dataset.jid, Math.round(li.getBoundingClientRect().top)]); "
+                  "const first = () => { const top = sc.getBoundingClientRect().top; return rows(sc).find((r) => r[1] + 20 > top) || null; }; "
+                  "const before = { scrollTop: sc.scrollTop, row: first() }; const y = Math.round(sc.getBoundingClientRect().top + 150); "
+                  "const p = (t, x) => sc.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 11, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); "
+                  "window.__tabLift = () => p('pointerup', x1); "
+                  "const frames = []; p('pointerdown', x0); "
+                  "for (let i = 1; i <= n; i++) { p('pointermove', Math.round(x0 + (x1 - x0) * i / n)); await raf(); "
+                  "const pk = L.querySelector('.peek'); const pr = pk ? pk.getBoundingClientRect() : null; "
+                  "frames.push({ scrollTop: sc.scrollTop, row: first(), area: Math.round(sc.getBoundingClientRect().top), areaH: Math.round(sc.getBoundingClientRect().height), "
+                  "peekTop: pr ? Math.round(pr.top) : null, peekH: pr ? Math.round(pr.height) : null, peekRow: pk ? rows(pk)[0] || null : null }); } "
+                  "let after = null; if (lift) { p('pointerup', x1); for (let i = 0; i < 120 && L.host.hasAttribute('data-tab-slide'); i++) await raf(); await raf(); await raf(); "
+                  "after = { scrollTop: sc.scrollTop, rows: rows(sc) }; } "
+                  "window.__ts = { done: true, before, frames, after }; }")
+
+
+def TAB_SWIPE_SLOW_CHECKS(out, into):
+    """The frames of window.__tabSwipe: the list going out (`out`) and the page coming in (`into`)."""
+    return [
+        (f'{out}, going out, stays as scrolled every frame: its scroll and its first row where they were', "(() => { const t = window.__ts; const b = t.before; return !!b.row && t.frames.every((f) => f.scrollTop === b.scrollTop && !!f.row && f.row[0] === b.row[0] && f.row[1] === b.row[1]); })()"),
+        (f'{into}, coming in, is drawn from the list area\'s top every frame, under the header and the tabs, as tall as the list', "(() => { const t = window.__ts; const on = t.frames.filter((f) => f.peekTop !== null); return on.length >= t.frames.length - 4 && on.every((f) => Math.abs(f.peekTop - f.area) <= 1 && Math.abs(f.peekH - f.areaH) <= 1); })()"),
+        (f'{into}\'s rows never move up or down while it slides, its first under the list area\'s top', "(() => { const t = window.__ts; const on = t.frames.filter((f) => f.peekTop !== null); const r = on[0]?.peekRow; return !!r && r[1] >= on[0].area && on.every((f) => !!f.peekRow && f.peekRow[0] === r[0] && f.peekRow[1] === r[1]); })()"),
+    ]
+
+
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 # Contact info (contact-info.ts), one page for every person, oneself too.
 CI = f"{OVERLAYS}.querySelector('aim-contact-info').shadowRoot"
@@ -2102,6 +2135,33 @@ SCREENS = [
         ('the list has moved left with the finger (counted from the claim), the page abuts it on the right, both inside the list', f"(() => {{ const s = {LIST}.querySelector('.scroll'), p = {LIST}.querySelector('.peek'); const r = s.getBoundingClientRect(), q = p.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return h.left - r.left > 100 && h.left - r.left < 170 && Math.abs(q.left - r.right) <= 1 && Math.abs(q.top - r.top) <= 1 && {LIST}.host.hasAttribute('data-tab-slide') && getComputedStyle({LIST}.host).overflowX === 'clip'; }})()"),
         ('the workspace in front is still Default while the finger is down', f"{LIST_TAB} === 'All chats'"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
+    # A slow tab swipe over a long list scrolled into its middle, between
+    # the groups' tabs, the page served as the Tauri shell serves it (its
+    # policy, `&shellcsp`): frame by frame the list going out stays where it
+    # was scrolled, the page coming in is drawn from the list's own top,
+    # under the header and the tabs, its rows never moving up or down, and
+    # where the glide lands the rows are where its page showed them. In
+    # 0.10.2 the shell's policy refused the page's `style=` (a nonce for the
+    # start splash's <style> voided 'unsafe-inline', fixed by 92282e78d):
+    # the page coming in lost its top and height and slid in over the
+    # header and the tabs (the owner's recording, 2026-12-18).
+    *[(f'chat list swipe tab slow{suffix}', 380, 760, [
+        TAB_SWIPE_SLOW,
+        ('the groups\' tabs over a long list, All in front', f"!!{LIST}.querySelector('aim-group-bar') && anotherim.store.feature('chatlist-view').front === 'all' && anotherim.store.state.chats.length >= 100"),
+        f"(() => {{ const s = {LIST}.querySelector('.scroll'); s.scrollTop = Math.round((s.scrollHeight - s.clientHeight) / 2); }})()",
+        "",
+        ('All is scrolled into its middle', f"(() => {{ const s = {LIST}.querySelector('.scroll'); return s.scrollTop > 500 && s.scrollTop < s.scrollHeight - s.clientHeight - 500; }})()"),
+        "window.__tabSwipe(300, 40, 24, true)",
+        ('the swipe went through, slowly, a frame a step: Groups in front', "window.__ts?.done === true && window.__ts.frames.length === 24 && anotherim.store.feature('chatlist-view').front === 'groups'"),
+        *TAB_SWIPE_SLOW_CHECKS('All', 'Groups'),
+        ('landed, the rows are where its page showed them: no jump at the end', "(() => { const t = window.__ts; const [jid, top] = t.frames.at(-1).peekRow; const got = t.after.rows.find((r) => r[0] === jid); return !!got && Math.abs(got[1] - top) <= 1 && t.after.scrollTop === 0; })()"),
+        "",
+        "window.__tabSwipe(60, 300, 24, false)",
+        ('back toward All, the finger still down half way: Groups in front still', "window.__ts?.done === true && window.__ts.frames.length === 24 && anotherim.store.feature('chatlist-view').front === 'groups'"),
+        *TAB_SWIPE_SLOW_CHECKS('Groups', 'All'),
+        "window.__tabLift()",
+        ('let go: All in front, the slide over', f"anotherim.store.feature('chatlist-view').front === 'all' && !{LIST}.host.hasAttribute('data-tab-slide') && !{LIST}.querySelector('.peek')"),
+    ], '&big=100&shellcsp', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     ('chat list swipe close', 380, 760, [
         LIST_DRAG,
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
