@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: the media list's Show in chat no longer leaves the profile sheet
+  over the chat, and the viewer's Forward… no longer leaves the media list
+  over the chat forwarded to.
 - Fixed: an account's Privacy › Who sees my profile opens My profile at
   that setting, not at the top.
 - Fixed: the versions at the foot of the side menu open Settings on About.

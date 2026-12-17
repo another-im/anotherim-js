@@ -28,7 +28,7 @@ import { saveAttachment } from './file-actions.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import './sheet.js';
 import './voice-note.js';
-import { itemAuthor, openMediaViewer, pagingOrder, viewerItem } from './media-viewer.js';
+import { closeMediaSheets, itemAuthor, openMediaViewer, pagingOrder, viewerItem } from './media-viewer.js';
 import { listRow } from './jid.js';
 
 /*
@@ -532,8 +532,9 @@ export class AimMediaBrowser extends LitElement {
     /** Close the browser, open the chat and land on the message, as a search hit does. */
     async #showInChat(item: MediaItem) {
         const listJid = this.jid || (listRow(this.snapshot.chats, this.acc, item.chat)?.jid ?? item.chat);
-        // Over the window the browser goes; beside the chat it stays, on the chat it shows.
-        if (!this.inline) this.store.ui.closeKind('media-browser');
+        // Over the window the browser goes, and the profile sheet it was opened
+        // from with it (issue #253); beside the chat it stays, on the chat it shows.
+        if (!this.inline) closeMediaSheets(this.store, true);
         await this.store.openChat(listJid, this.acc || undefined);
         this.store.history.gotoTimestamp(item.ts, 'local');
     }

@@ -893,6 +893,18 @@ describe('the media viewer: Forward', () => {
         expect((sheets[0]!.props as { preview: { thumb: string } }).preview.thumb).toBe('data:image/webp;base64,UklGRg==');
     });
 
+    // Issue #253 K226: the media browser under the viewer stayed open over the chat forwarded to.
+    it('closes the media browser it was opened from too, as a sheet, not what lies under it', async () => {
+        const { store } = fakeStore();
+        const items = viewerItemsOf([PHOTO, CLIP, SONG], CHAT, ACC);
+        store.ui.open('contact-info', { acc: ACC, jid: CHAT });
+        store.ui.open('media-browser', { acc: ACC, jid: CHAT });
+        store.ui.open('media-viewer', { items, index: 1 });
+        const el = await mountViewer(store, items, 1);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.forward')!.click();
+        expect(store.ui.state.sheets.map((x) => x.kind)).toEqual(['contact-info', 'forward']);
+    });
+
     it('one picture of an album forwards that picture alone (the user, 2026-11-26)', async () => {
         const { store } = fakeStore();
         const album = {

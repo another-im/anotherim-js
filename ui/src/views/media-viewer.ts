@@ -1338,7 +1338,7 @@ export class AimMediaViewer extends LitElement {
         // The picture shown, not the whole album it is one of (`forwardProps`).
         const at = messageAttachments(m).findIndex((a) => !!a.url && a.url === item.url);
         const props = forwardProps(this.store, s.acc, s.chat, m, at < 0 ? undefined : at);
-        this.store.ui.closeKind('media-viewer');
+        closeMediaSheets(this.store);
         this.store.ui.open('forward', props);
     }
 
@@ -1581,6 +1581,16 @@ function centre(pts: Array<{ x: number; y: number }>): { x: number; y: number } 
 function spread(pts: Array<{ x: number; y: number }>): number {
     if (pts.length < 2) return 0;
     return Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+}
+
+/**
+ * Close the media sheets over the chat an action goes to (the viewer's
+ * Forward, the browser's Show in chat: issue #253), and with `profiles` the
+ * profile sheet the browser was opened from. Only the modal sheets: a column
+ * beside the chat (`ui.state.attached`) stays.
+ */
+export function closeMediaSheets(store: Store, profiles = false): void {
+    for (const kind of ['media-viewer', 'media-browser', ...(profiles ? ['contact-info', 'muc-details', 'muc-people'] : [])]) store.ui.closeKind(kind);
 }
 
 registerDialog('media-viewer', { surfaces: ['modal'] }, (props, { store }) => {
