@@ -63,6 +63,9 @@ describe('the main tier closed with the device', () => {
         await flush();
         expect(reloads).toBe(1);
         expect(noticeContext()[`${ANN}\u001f${MIRA}`]).toEqual({ name: 'Mira', room: false, quiet: 0 });
+        // The reload is left for the next page to say (boot-watch.ts): a reload no page comes of is otherwise silent.
+        expect(JSON.parse(localStorage.getItem('anotherim.reload.last') ?? '{}')).toMatchObject({ why: 'lock', hidden: false });
+        localStorage.removeItem('anotherim.reload.last');
     });
 
     it('publishes the words being typed as the chat’s draft when the device locks, before the reload (the audit of 2026-10-27, U12)', async () => {

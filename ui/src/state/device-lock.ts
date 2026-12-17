@@ -12,6 +12,7 @@ import { keepLastPresence } from './last-presence.js';
 import { keepAvatars } from './avatars.js';
 import { typing } from './typing.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
+import { noteReload } from '../boot-watch.js';
 import { isViewport, readViewport, restoreViewport, type Viewport } from './chat-viewport.js';
 
 /**
@@ -367,6 +368,9 @@ export class DeviceLock extends Observable {
         // The faces too, which the reloaded page would otherwise ask for one
         // by one behind the unlock's flood (state/avatars.ts keepAvatars).
         keepAvatars(store.avatars);
+        // Said to the page that comes back, or to the next start if none
+        // does (boot-watch.ts RELOAD_KEY).
+        noteReload('lock');
         // The desktop's XML console windows are windows of their own, and
         // show the stanzas of the messages: they go with the tier.
         if (inDesktopApp()) {
