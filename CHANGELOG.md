@@ -6,6 +6,27 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.3 — 2026-12-18
+
+Built on libtacky 1.4.2 (b680b67fe). A patch of the 0.10 line.
+
+- Faces without a picture (a letter in a coloured disc) are drawn in
+  their colour again (0.10.2): they came out see-through, black on the
+  night theme, in the chat list, a chat's header, the contact page, a
+  room's people, an unfolded space and the drawer.
+- A swipe between the chat list's folder tabs no longer draws the
+  incoming list over the header and the tabs, jumping down where the
+  swipe landed (0.10.2, Android).
+- A verified OMEMO shield keeps its check mark (0.10.2). Someone
+  else's verified shield on a sticker's pill shows its check too, in
+  the pill's words colour.
+- A chat's wallpaper pattern is drawn again (0.10.2): the chat showed
+  the bare background colour.
+- The cause of all four: 0.10.2's start spinner put a style element
+  into the page, and the app's shell then refused every inline style.
+  The spinner's styles now come from their own file; a test and the
+  smoke's shell-policy screens keep the page that way.
+
 ## 0.10.2 — 2026-12-17
 
 Built on libtacky 1.4.2 (b680b67fe). A patch of the 0.10 line.
