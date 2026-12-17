@@ -62,7 +62,7 @@ interface Layer {
     unasked: boolean;
     /** An unasked layer that came while another was in front: drawn no higher than this z-index, under all that was up. */
     cap?: number;
-    /** Came under another one and has not been in front yet: the focus goes into it when it comes to the front. */
+    /** Came under another one and has not been in front to stay yet: the focus goes into it when it comes to the front. */
     waited?: boolean;
     /** Until when (Date.now) its buttons take no click and no key (`GUARD_MS`). */
     guardUntil: number;
@@ -285,12 +285,15 @@ function refresh() {
         lastTop = top;
         if (top?.unasked) top.guardUntil = Date.now() + GUARD_MS;
         if (top?.waited) {
-            // Came to the front after waiting under the others: the focus goes into it.
-            top.waited = false;
+            // Came to the front after waiting under the others: the focus goes
+            // into it, once it is still in front at the end of the task (not
+            // only for the task a sheet swaps its template in); else it waits on.
             const l = top;
             queueMicrotask(() => {
+                if (topLayer() !== l || !l.waited) return;
+                l.waited = false;
                 const now = deepActive();
-                if (topLayer() !== l || (now && composedContains(l.el, now))) return;
+                if (now && composedContains(l.el, now)) return;
                 const take = (l.el as HTMLElement & { layerFocus?: () => void }).layerFocus;
                 if (take) take.call(l.el);
                 else l.el.focus({ preventScroll: true });

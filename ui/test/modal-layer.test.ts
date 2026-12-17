@@ -354,3 +354,45 @@ describe('the guard of a question that came by itself (review RVJ-1)', () => {
         }
     });
 });
+
+describe('a question waiting under a sheet that swaps its template (review RVJ-2)', () => {
+    const layer = (name: string, zIndex: number) => {
+        const el = document.createElement('div');
+        el.className = name;
+        el.tabIndex = -1;
+        el.style.position = 'fixed';
+        el.style.zIndex = String(zIndex);
+        el.innerHTML = `<button class="act">${name}</button>`;
+        document.body.append(el);
+        return el;
+    };
+    const tick = async () => {
+        for (let i = 0; i < 4; i++) await Promise.resolve();
+    };
+
+    it('takes the focus when it comes to the front to stay, not in the one task between the two sheets', async () => {
+        layer('list', 0).querySelector<HTMLElement>('.act')!.focus();
+        const s = layer('sheet', 20);
+        const relS = holdLayer(s);
+        s.querySelector<HTMLElement>('.act')!.focus();
+        const q = layer('question', 20);
+        const relQ = holdLayer(q, { unasked: true });
+        await tick();
+        // The swap: the old sheet off the page and released, the new one held, in one task.
+        s.remove();
+        relS();
+        const s2 = layer('sheet2', 20);
+        const relS2 = holdLayer(s2);
+        s2.querySelector<HTMLElement>('.act')!.focus();
+        await tick();
+        // Nothing taken from the sheet in front.
+        expect(q.inert).toBe(true);
+        expect(s2.contains(deepActiveElement())).toBe(true);
+        s2.remove();
+        relS2();
+        await tick();
+        expect(q.inert).toBe(false);
+        expect(q.contains(deepActiveElement())).toBe(true);
+        relQ();
+    });
+});
