@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed, Android: scrolling a chat no longer opens a message's menu now
+  and then; a touch that lands on a moving chat, or that the chat
+  scrolls under, is no long press.
 - Fixed: a MUX space's panel closes when its account is removed.
 - Fixed: a call in a MUX room no longer shows two call bars once the
   room's own window is put in front with its space panel open; the
