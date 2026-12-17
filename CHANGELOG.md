@@ -8,6 +8,23 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: dialogs that need an answer (Invite by address, New group,
+  Add sticker from link, Import pack) keep Add, Create or Import
+  disabled while the field is empty; New poll's Send waits for a
+  question and two options; Change password's Change for a new password.
+- Fixed: Saved messages offers no Audio or Video call, and its Disable
+  encryption? speaks of "Messages to yourself", not of your address.
+- Fixed: Add an account's "Modern sign-in protocol" stays ticked until
+  its "Turn off modern sign-in?" is answered.
+- Fixed: an invitation's toast names the person, not their address.
+- The chat row menu's "Delete bookmark…" is "Remove bookmark…" (its
+  confirm "Remove bookmark", button Remove), as everywhere else.
+- Fixed: Close and Delete… of selected chats say what happens to what is
+  selected (one room, one secret chat, contacts or rooms).
+- Fixed: an empty chat's "No messages here yet." sits in the middle of
+  the feed, clear of the cards over its top; on a phone a toast shows
+  above the bottom bar; a group made in Contacts goes with its last
+  member.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
