@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { SEND_CHAT_MARKERS } from '../src/state/readers.js';
+import { privacyChoices } from '../src/state/privacy-choices.js';
 import { setLanguage } from '../src/i18n/index.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -84,6 +85,7 @@ describe("a room row's ticks", () => {
 async function readersStore(list: Array<{ nick: string; timestamp: number; real_jid?: string; reader?: string }>) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    await privacyChoices(store).refresh(ACC);
     const { readers } = await import('../src/state/readers.js');
     readers(store).list(ACC, ROOM);
     transport.answer(
@@ -150,7 +152,7 @@ describe('the views line over our room message’s menu', () => {
         expect(viewsHead(store, ACC, ROOM_CHAT, read({ is_outgoing: false, from_jid: `${ROOM}/mira`, nick: 'mira' }))!.label).toBe('1 view');
         expect(viewsHead(store, ACC, ROOM_CHAT, read({ is_outgoing: false, from_jid: `${ROOM}/reed`, nick: 'reed' }))).toBeUndefined();
         expect(viewsHead(store, ACC, ROOM_CHAT, read({ server_status: 'sending' }))).toBeUndefined();
-        store.settings.set(SEND_CHAT_MARKERS, '0');
+        privacyChoices(store).set(ACC, SEND_CHAT_MARKERS, false);
         expect(viewsHead(store, ACC, ROOM_CHAT, read())).toBeUndefined();
     });
 

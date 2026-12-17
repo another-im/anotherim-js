@@ -35,6 +35,8 @@ export interface MockContext {
     file?(path: string): Uint8Array | undefined;
     /** Whether the mock has the account, and whether it is enabled: what libtacky's `Require` and `Row` read. */
     account?(acc: string): 'none' | 'disabled' | 'enabled';
+    /** Every account the mock has, enabled or not. */
+    accounts?(): string[];
     /** An enabled account built again and connected, as `account enable` does after an answer that changes how it dials. */
     reenable?(acc: string): void;
     /** The rooms in the list whose OMEMO members (`room_status`) include `jid`. */

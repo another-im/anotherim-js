@@ -3,7 +3,7 @@ import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
-import { copyText, drafts } from '../state/drafts.js';
+import { copyText, drafts, dropEdit } from '../state/drafts.js';
 import { forwardProps } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
@@ -933,7 +933,7 @@ shortcut('Escape', (e, store) => {
     if (modules.threads && threads(store).pane) return void threads(store).close();
     const d = drafts(store);
     const draft = d.get(acc, jid);
-    if (draft.editing) return void d.cancelEdit(acc, jid);
+    if (draft.editing) return void dropEdit(store, acc, jid);
     if (draft.reply) return void d.cancelReply(acc, jid);
     store.closeChat();
 });

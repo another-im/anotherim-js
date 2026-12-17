@@ -25,6 +25,15 @@ import { accChatKey } from './per-account.js';
  * displaces and gives it back when the edit is sent or cancelled; a second
  * edit straight after the first keeps the first stash, which is still the
  * reader's own words rather than the message being left.
+ *
+ * Nothing here throws typed words away for good (the owner, 2026-12-16): an
+ * edit left for a reply or another edit keeps its changed words as that
+ * message's edit draft (`#kept`), given back when it is edited again; a
+ * correction that did not go comes back as the edit it was; an edit whose
+ * message was retracted leaves its words as a plain draft (`editGone`); and
+ * words put in from outside go after the draft (`addWords`). Only a cancel
+ * of a changed edit asks first (`dropEdit`). The edit up in a chat outlives
+ * a restart on this device (`draft-sync.ts` EDIT_DRAFTS).
  */
 
 export interface ReplyTarget {
@@ -59,6 +68,8 @@ export interface Draft {
      * none: an empty caption removes it.
      */
     caption?: boolean;
+    /** The edited message's own words when the edit began: what "changed" is against. */
+    orig?: string;
     tray: QueuedFile[];
     /**
      * Messages picked in the forward picker for this chat alone, waiting
@@ -76,6 +87,18 @@ export interface Draft {
     at: number;
 }
 
+/** An edit in progress as kept across a restart: the message's key, the words in the field, the message's own. */
+export interface EditDraft {
+    key: MsgKey;
+    text: string;
+    orig: string;
+    caption?: boolean;
+}
+
+function keptKey(chat: string, key: MsgKey): string {
+    return `${chat}\u001f${key}`;
+}
+
 /** How long words go when the reader was asked (state/long-message.ts): as a text file, or split. */
 export type LongWay = 'file' | 'split';
 
@@ -86,12 +109,16 @@ export class Drafts extends Observable {
     #drafts = new Map<string, Draft>();
     /** The draft an edit displaced, per chat; absent when no edit is up. */
     #stash = new Map<string, string>();
+    /** Edits left with changed words (a reply or another edit begun), per chat and message: their words. */
+    #kept = new Map<string, string>();
     #holding = 0;
     #dirty = false;
     #seq = 0;
     /** The sync's ears (`draft-sync.ts`): the words changed by typing; a send went out. */
     onText: ((acc: string, jid: string, text: string) => void) | null = null;
     onSent: ((acc: string, jid: string) => void) | null = null;
+    /** The edit up in a chat began, changed or ended (`draft-sync.ts` keeps it on this device). */
+    onEdit: ((acc: string, jid: string) => void) | null = null;
 
     constructor(store: Store) {
         super();
@@ -107,6 +134,79 @@ export class Drafts extends Observable {
         if (this.get(acc, jid).text === text) return;
         this.#put(acc, jid, { text, at });
         this.onText?.(acc, jid, text);
+        if (this.get(acc, jid).editing) this.onEdit?.(acc, jid);
+    }
+
+    /**
+     * Words put in from outside (an app's "Put it in the message box", a
+     * share): after the chat's draft on a line of their own, never over it;
+     * during an edit, after the draft the edit parked.
+     */
+    addWords(acc: string, jid: string, words: string): void {
+        if (!words) return;
+        const join = (had: string) => (had.trim() ? `${had.replace(/\s+$/, '')}\n${words}` : words);
+        const k = accChatKey(acc, jid);
+        if (this.get(acc, jid).editing) {
+            this.#stash.set(k, join(this.#stash.get(k) ?? ''));
+            this.onText?.(acc, jid, this.words(acc, jid));
+        } else this.setText(acc, jid, join(this.get(acc, jid).text));
+    }
+
+    /** Whether the edit up in the chat holds words other than its message's own. */
+    editChanged(acc: string, jid: string): boolean {
+        const d = this.get(acc, jid);
+        return !!d.editing && d.text !== (d.orig ?? d.text);
+    }
+
+    /** The edit up in the chat, as kept across a restart; null for none. */
+    editDraft(acc: string, jid: string): EditDraft | null {
+        const d = this.get(acc, jid);
+        if (!d.editing) return null;
+        return { key: d.editing, text: d.text, orig: d.orig ?? d.text, ...(d.caption ? { caption: true } : {}) };
+    }
+
+    /**
+     * An edit kept from the last run (or a correction that did not go): up
+     * in the chat again, the chat's draft parked as any edit parks it. A
+     * chat with an edit of its own up already keeps that one, and this one's
+     * words are kept for its message.
+     */
+    restoreEdit(acc: string, jid: string, e: EditDraft): void {
+        const k = accChatKey(acc, jid);
+        const d = this.get(acc, jid);
+        if (d.editing === e.key) return;
+        if (d.editing) {
+            if (e.text !== e.orig) this.#kept.set(keptKey(k, e.key), e.text);
+            return;
+        }
+        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
+        this.#put(acc, jid, { reply: null, editing: e.key, caption: !!e.caption, text: e.text, orig: e.orig });
+        this.onEdit?.(acc, jid);
+    }
+
+    /**
+     * The message being edited was retracted: the edit ends, its changed
+     * words staying as a plain draft after the parked one (unchanged, they
+     * were the message's own and go with it).
+     */
+    editGone(acc: string, jid: string): void {
+        const k = accChatKey(acc, jid);
+        const d = this.get(acc, jid);
+        if (!d.editing) return;
+        const words = this.editChanged(acc, jid) ? d.text : '';
+        const back = this.#stash.get(k) ?? '';
+        this.#stash.delete(k);
+        this.#kept.delete(keptKey(k, d.editing));
+        const text = back.trim() && words ? `${back.replace(/\s+$/, '')}\n${words}` : back || words;
+        this.#put(acc, jid, { editing: '', caption: false, orig: undefined, text, at: Date.now() });
+        this.onText?.(acc, jid, text);
+        this.onEdit?.(acc, jid);
+    }
+
+    /** An edit left for something else (a reply, another edit): its changed words kept for its message. */
+    #park(acc: string, jid: string): void {
+        const d = this.get(acc, jid);
+        if (this.editChanged(acc, jid)) this.#kept.set(keptKey(accChatKey(acc, jid), d.editing), d.text);
     }
 
     /**
@@ -150,7 +250,8 @@ export class Drafts extends Observable {
 
     /** Answer a message: the banner goes up, the draft stays (a pending forward goes: one or the other). */
     replyTo(acc: string, jid: string, m: Message): void {
-        this.cancelEdit(acc, jid);
+        this.#park(acc, jid);
+        this.#endEdit(acc, jid);
         this.#dropThumb(this.get(acc, jid).forward);
         this.#put(acc, jid, {
             reply: { key: keyOf(m), body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' },
@@ -207,10 +308,26 @@ export class Drafts extends Observable {
     /** Put an own message's words in the field; sending sends an edit (a file's: its caption, `editCaption`). */
     edit(acc: string, jid: string, m: Message): void {
         if (m.content?.type === 'media' && !m.sticker) return this.editCaption(acc, jid, m);
+        this.#begin(acc, jid, m, false);
+    }
+
+    /**
+     * An edit begins: the draft parked (once), the edit up before it kept
+     * for its message, and this message's own kept words, if any, back in
+     * the field. Picked again while up, the edit keeps its words.
+     */
+    #begin(acc: string, jid: string, m: Message, caption: boolean): void {
         const k = accChatKey(acc, jid);
         const d = this.get(acc, jid);
+        const key = keyOf(m);
+        if (d.editing === key) return;
+        if (d.editing) this.#park(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: false, text: messageBody(m) });
+        const orig = messageBody(m);
+        const kept = this.#kept.get(keptKey(k, key));
+        this.#kept.delete(keptKey(k, key));
+        this.#put(acc, jid, { reply: null, editing: key, caption, text: kept ?? orig, orig });
+        this.onEdit?.(acc, jid);
     }
 
     /**
@@ -218,18 +335,31 @@ export class Drafts extends Observable {
      * sending sets it (`message set_caption`), and sending it empty removes it.
      */
     editCaption(acc: string, jid: string, m: Message): void {
-        const k = accChatKey(acc, jid);
-        const d = this.get(acc, jid);
-        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: keyOf(m), caption: true, text: messageBody(m) });
+        this.#begin(acc, jid, m, true);
     }
 
+    /**
+     * The edit ends, its words dropped (sent, or the reader said Discard,
+     * `dropEdit`): the field gets back the draft it parked.
+     */
     cancelEdit(acc: string, jid: string): void {
+        const d = this.get(acc, jid);
+        if (d.editing) this.#kept.delete(keptKey(accChatKey(acc, jid), d.editing));
+        this.#endEdit(acc, jid);
+    }
+
+    #endEdit(acc: string, jid: string): void {
         const k = accChatKey(acc, jid);
         if (!this.get(acc, jid).editing) return;
         const back = this.#stash.get(k) ?? '';
         this.#stash.delete(k);
-        this.#put(acc, jid, { editing: '', caption: false, text: back });
+        this.#put(acc, jid, { editing: '', caption: false, orig: undefined, text: back });
+        this.onEdit?.(acc, jid);
+    }
+
+    /** A correction (or a caption) that did not go: back up as the edit it was, or kept for its message. */
+    #unsent(acc: string, jid: string, e: EditDraft): void {
+        this.restoreEdit(acc, jid, e);
     }
 
     /**
@@ -292,17 +422,22 @@ export class Drafts extends Observable {
         let body = (d.editing && !d.caption) || words === undefined ? d.text.trim() : words;
         if (d.editing && d.caption) {
             const fit = fitMentions(body, mentions);
+            const was = this.editDraft(acc, jid)!;
             this.#store.api.wire.message.set_caption({ acc, chat: jid, ...keyArgs(d.editing), caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {
                 this.#store.ui.toast(errorText(err), 4000);
+                this.#unsent(acc, jid, was);
             });
             this.cancelEdit(acc, jid);
             return;
         }
         if (d.editing) {
             if (!body) return;
-            // An edit that did not go says so, never nothing.
+            // An edit that did not go says so, never nothing, and its words
+            // come back to be sent again.
+            const was = this.editDraft(acc, jid)!;
             this.#store.api.messageEdit(acc, jid, d.editing, body).catch((err: unknown) => {
                 this.#store.ui.toast(t('Edit not sent: {reason}', { reason: reason(err) }), 4000);
+                this.#unsent(acc, jid, was);
             });
             // The field gets back what the edit displaced.
             this.cancelEdit(acc, jid);
@@ -396,8 +531,10 @@ export class Drafts extends Observable {
             if (stash !== undefined) this.#stash.set(accChatKey(acc, to), stash);
             this.#put(acc, to, d);
             this.onText?.(acc, to, this.words(acc, to));
+            if (d.editing) this.onEdit?.(acc, to);
         }
         if (d) this.onText?.(acc, from, '');
+        if (d?.editing) this.onEdit?.(acc, from);
     }
 
     #put(acc: string, jid: string, part: Partial<Draft>): void {
@@ -513,6 +650,25 @@ export function sendQueued(
     }
     // Send took what went up (`Store.sendFile`, `sendAlbum`).
     for (const f of tray) store.unstageFile(f.id);
+}
+
+/**
+ * Cancel the edit up in a chat, as the cancel button, Esc and the back
+ * gesture do: words changed from the message's own are asked about first
+ * ("Discard changes?"); a No leaves the edit as it was. True when the edit
+ * ended (or there was none).
+ */
+export async function dropEdit(store: Store, acc: string, jid: string): Promise<boolean> {
+    const d = drafts(store);
+    const key = d.get(acc, jid).editing;
+    if (!key) return true;
+    if (d.editChanged(acc, jid)) {
+        const ok = await store.ui.confirm({ title: t('Discard changes?'), confirm: t('Discard'), danger: true });
+        // Answered after the edit went (sent, or another one begun): nothing of it to drop.
+        if (!ok || d.get(acc, jid).editing !== key) return false;
+    }
+    d.cancelEdit(acc, jid);
+    return true;
 }
 
 /** The store's one `Drafts`. */

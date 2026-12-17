@@ -290,7 +290,6 @@
   "Sign in on another device with a code": "Logi teises seadmes sisse koodiga",
   "Sound, rooms, microphone, camera": "Heli, ruumid, mikrofon, kaamera",
   "Stays offline until you enable it": "Võrgust väljas, kuni sa selle lubad",
-  "Strangers, receipts, IP, encryption": "Võõrad, lugemiskinnitused, IP, krüpteerimine",
   "Tabbed interface": "Vahekaardid",
   "Accounts and workspaces as tabs": "Kontod ja tööruumid vahekaartidena",
   "Away": "Eemal",
@@ -729,6 +728,7 @@
   "Domains": "Domeenid",
   "Don't ask again": "Ära enam küsi",
   "Don't have a chat account?": "Kas sul pole vestluskontot?",
+  "Don't sync privacy choices": "Ära sünkrooni privaatsusvalikuid",
   "Done": "Valmis",
   "Don’t trust the words, read the code": "Ära usalda sõnu, loe koodi",
   "Double Enter": "Topelt-Enter",
@@ -854,6 +854,7 @@
   "Fill in the required fields first.": "Täida kõigepealt kohustuslikud väljad.",
   "Fill in the required fields first: {fields}": "Täida enne kohustuslikud väljad: {fields}",
   "Filter": "Filtreeri",
+  "Filter by name or address": "Filtreeri nime või aadressi järgi",
   "Filter conversations": "Filtreeri vestlusi",
   "Filter notifications on the server": "Filtreeri teavitusi serveris",
   "Final results": "Lõpptulemused",
@@ -1186,6 +1187,7 @@
   "Link new device": "Seo uus seade",
   "Link preview: {title}": "Lingi eelvaade: {title}",
   "Link previews": "Lingi eelvaated",
+  "Link previews, IP, encryption": "Lingi eelvaated, IP, krüpteerimine",
   "Link this device again": "Seo see seade uuesti",
   "Link this device again through {host}?": "Kas siduda see seade uuesti hosti {host} kaudu?",
   "Link {network}": "Seo {network}",
@@ -1392,6 +1394,7 @@
   "Next match": "Järgmine vaste",
   "Nickname": "Hüüdnimi",
   "Night": "Öö",
+  "Night mode": "Öörežiim",
   "No": "Ei",
   "No GIFs yet. Save one from a chat.": "GIF-e veel pole. Salvesta mõni vestlusest.",
   "No UnifiedPush app is installed. Install ntfy or Sunup, then Retry.": "UnifiedPushi rakendust pole paigaldatud. Paigalda ntfy või Sunup, siis vajuta „Proovi uuesti“.",
@@ -1610,6 +1613,7 @@
   "Only with devices you verified": "Ainult seadmetega, mille oled kinnitanud",
   "Only your contacts see your picture, nickname and profile.": "Sinu pilti, hüüdnime ja profiili näevad ainult sinu kontaktid.",
   "Open": "Ava",
+  "Open a chat with {jid}?": "Kas avada vestlus kasutajaga {jid}?",
   "Open anyway": "Ava ikkagi",
   "Open as a window": "Ava eraldi aknana",
   "Open as text file": "Ava tekstifailina",
@@ -1729,6 +1733,7 @@
   "Previous match": "Eelmine vaste",
   "Privacy": "Privaatsus",
   "Privacy and security": "Privaatsus ja turvalisus",
+  "Privacy settings changed on another device": "Privaatsusseaded muudeti teises seadmes",
   "Private message": "Privaatsõnum",
   "Private message in {room}": "Privaatsõnum ruumis {room}",
   "Private: admins only": "Privaatne: ainult administraatorid",
@@ -1779,6 +1784,7 @@
   },
   "Read only": "Ainult lugemine",
   "Read receipts": "Lugemiskinnitused",
+  "Read receipts, typing, last seen": "Lugemiskinnitused, kirjutamine, viimati nähtud",
   "Reading the backup…": "Varukoopia lugemine…",
   "Reading the members' devices…": "Loen liikmete seadmeid…",
   "Reading…": "Lugemine…",
@@ -2518,6 +2524,7 @@
   "This device gets its key once the account has connected.": "See seade saab oma võtme, kui konto on ühendunud.",
   "This device is already signed in; sign-in codes are for a fresh install.": "See seade on juba sisse logitud; sisselogimiskoodid on mõeldud uue paigalduse jaoks.",
   "This device is linked again; connecting…": "See seade on uuesti seotud; ühendamine…",
+  "This device keeps its own; off, it takes the account's": "See seade hoiab enda omi; väljas võtab konto omad",
   "This device needs to be linked again": "See seade tuleb uuesti siduda",
   "This device no longer has the key that opens your messages.": "Selles seadmes pole enam võtit, mis sinu sõnumid avab.",
   "This device no longer has the key that opens your messages. Enter your passphrase.": "Selles seadmes pole enam võtit, mis sinu sõnumid avab. Sisesta oma paroolifraas.",
@@ -2814,7 +2821,7 @@
   "What to silence": "Mida vaigistada",
   "What to write": "Mida kirjutada",
   "What you are up to (optional)": "Mida sa teed (valikuline)",
-  "What your server offers and the services beside it. Tap one to look inside.": "Mida sinu server pakub ja selle kõrval olevad teenused. Sisse vaatamiseks puuduta üht neist.",
+  "Your server's services. Tap one to look inside.": "Sinu serveri teenused. Puuduta, et sisse vaadata.",
   "Whether this room can be encrypted is known once you join it.": "Kas seda tuba saab krüpteerida, selgub pärast liitumist.",
   "Which devices of this account are confirmed": "Millised selle konto seadmed on kinnitatud",
   "While another.im is closed": "Kui another.im on suletud",
@@ -3396,6 +3403,10 @@
     "one": "veel {n}",
     "other": "veel {n}"
   },
+  "{n} other device keeps its own": {
+    "one": "{n} teine seade hoiab enda omi",
+    "other": "{n} teist seadet hoiab enda omi"
+  },
   "{n} person": {
     "one": "{n} inimene",
     "other": "{n} inimest"
@@ -3501,6 +3512,7 @@
   "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} ei paku sisselogimist oma lehel. Logi hoopis sisse parooliga.",
   "{server} has no sign-in page of its own. Sign in with your password.": "Serveril {server} pole oma sisselogimislehte. Logi sisse parooliga.",
   "{server} was not found.": "Serverit {server} ei leitud.",
+  "{server} will see your address.": "Server {server} näeb sinu aadressi.",
   "{size} used": "Kasutusel {size}",
   "{subscription}, asked": "{subscription}, küsitud",
   "{theirs} and {mine}": "{theirs} ja {mine}",
@@ -3582,5 +3594,7 @@
   "Set, hidden": "Määratud, peidetud",
   "Changing these can break the app.": "Muudatused võivad rakenduse rikkuda.",
   "Default: {value}": "Vaikimisi: {value}",
-  "Refused: {why}": "Keeldutud: {why}"
+  "Refused: {why}": "Keeldutud: {why}",
+  "Discard changes?": "Kas loobuda muudatustest?",
+  "Discard": "Loobu"
 }

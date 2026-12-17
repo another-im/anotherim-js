@@ -43,7 +43,7 @@ class DoublePushTest {
     WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().setExecutor { }.build())
   }
 
-  private fun notice(key: String): Notification? = Robo.notices()[ChatNotices.key(key).hashCode()]
+  private fun notice(key: String): Notification? = Robo.chat(key)
 
   private fun senderless(): Notification? = notice("ann@x\u001f")
 

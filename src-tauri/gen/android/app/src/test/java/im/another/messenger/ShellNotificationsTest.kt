@@ -37,7 +37,7 @@ class ShellNotificationsTest {
 
   private fun idOf(key: String) = ChatNotices.key(key).hashCode()
 
-  private fun chat(key: String): Notification? = Robo.notices()[idOf(key)]
+  private fun chat(key: String): Notification? = Robo.chat(key)
 
   private fun summary(): Notification? = Robo.notices().values.firstOrNull { it.flags and Notification.FLAG_GROUP_SUMMARY != 0 }
 
@@ -437,5 +437,71 @@ class ShellNotificationsTest {
     assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(bob)!!))
     ShellNotifications.replied(app, "ann@x\u001fnobody@x", "x")
     assertNull(chat("ann@x\u001fnobody@x"))
+  }
+
+  // -- N3-1: who a notice is ------------------------------------------------------
+
+  /** A key of `acc` whose String.hashCode is `target`: the room's private chat with a resource built for it. */
+  private fun keyHashingTo(target: Int): String {
+    val prefix = "ann@x\u001froom@muc.x/"
+    var pow = 1
+    repeat(5) { pow *= 31 }
+    var t = (target - prefix.hashCode() * pow).toLong() and 0xffffffffL
+    val chars = CharArray(5)
+    var w = 923521L
+    for (i in 0 until 5) {
+      chars[i] = (t / w).toInt().toChar()
+      t %= w
+      w /= 31
+    }
+    val key = prefix + String(chars)
+    assertEquals(target, key.hashCode())
+    return key
+  }
+
+  @Test fun twoChatsWhoseKeysHashAlikeAreTwoNotices() {
+    val a = "ann@x\u001froom@muc.x/Aa"
+    val b = "ann@x\u001froom@muc.x/BB"
+    assertEquals(a.hashCode(), b.hashCode())
+    ShellNotifications.showMessage(app, a, "Aa", "one", "ann@x", "room@muc.x/Aa", unread = 1)
+    ShellNotifications.showMessage(app, b, "BB", "two", "ann@x", "room@muc.x/BB", unread = 1)
+    assertEquals("one", chat(a)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals("two", chat(b)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // their taps are two records
+    assertNotEquals(shadowOf(chat(a)!!.contentIntent).savedIntent.dataString, shadowOf(chat(b)!!.contentIntent).savedIntent.dataString)
+    // one withdrawn, the other stays
+    ShellNotifications.withdraw(app, b)
+    assertNull(chat(b))
+    assertNotNull(chat(a))
+  }
+
+  @Test fun noChatReachesTheCallsOrAServicesNotice() {
+    for (id in listOf(CallNotifier.ONGOING_ID, Background.NOTICE_ID, PushConnect.NOTICE_ID)) {
+      Robo.reset()
+      Robo.grantNotifications()
+      val service = NotificationCompat.Builder(app, ShellNotifications.CHANNEL).setSmallIcon(R.drawable.ic_stat_notify).setContentTitle("service").build()
+      Robo.nm.notify(id, service)
+      val key = keyHashingTo(id)
+      val jid = key.substringAfter('\u001f')
+      ShellNotifications.showMessage(app, key, "Eve", "hi", "ann@x", jid, unread = 1)
+      assertEquals("service", Robo.notices()[id]!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+      ShellNotifications.withdraw(app, key)
+      assertNotNull(Robo.notices()[id])
+    }
+  }
+
+  @Test fun anOlderBuildsUntaggedNoticeOfTheChatIsReplacedAndNoOtherOne() {
+    fun old(key: String, title: String) = NotificationCompat.Builder(app, ShellNotifications.CHANNEL).setSmallIcon(R.drawable.ic_stat_notify)
+      .setContentTitle(title).setContentText("old").setGroup(ShellNotifications.GROUP)
+      .addExtras(Bundle().apply { putString("im.another.messenger.key", key) }).build()
+    Robo.nm.notify(idOf(bob), old(bob, "Old bob"))
+    Robo.nm.notify(idOf(room), old(room, "Old room"))
+    ShellNotifications.showMessage(app, bob, "Bob", "new", "ann@x", "bob@x", unread = 1)
+    assertNull(Robo.notices()[idOf(bob)])
+    assertEquals("new", chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertNotNull(Robo.notices()[idOf(room)])
+    // and withdrawn, the old one of a chat goes too
+    ShellNotifications.withdraw(app, room)
+    assertNull(Robo.notices()[idOf(room)])
   }
 }

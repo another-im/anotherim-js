@@ -51,8 +51,12 @@ const SERVICES: MockService[] = [
         category: 'gateway',
         type: 'telegram',
         // Searchable: a public username answers with the person's address here.
-        features: [COMMANDS, GATEWAY, REGISTER, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
-        identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
+        // Its groups and channels are rooms of its own (tackygram's muc.tcl): conference/text beside the gateway identity.
+        features: [COMMANDS, GATEWAY, REGISTER, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'http://jabber.org/protocol/muc', 'vcard-temp'],
+        identities: [
+            { category: 'gateway', type: 'telegram', name: 'Telegram' },
+            { category: 'conference', type: 'text', name: 'Telegram' },
+        ],
     },
     {
         jid: SIP,

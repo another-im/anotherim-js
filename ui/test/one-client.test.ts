@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { privacyChoices } from '../src/state/privacy-choices.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
@@ -278,7 +279,7 @@ async function strangerPage() {
 describe('the contacts-first gate, a preference in every build', () => {
     it('is off until set: a stranger keeps their composer', async () => {
         const { backend, store, view, gate } = await strangerPage();
-        expect(contactsFirst(store)).toBe(false);
+        expect(contactsFirst(store, ACC)).toBe(false);
         expect(gate()).toBeNull();
         expect(view.shadowRoot!.querySelector('aim-composer')).not.toBeNull();
         await backend.stop();
@@ -286,9 +287,9 @@ describe('the contacts-first gate, a preference in every build', () => {
 
     it('once on, replaces a stranger\'s composer and sends the request', async () => {
         const { backend, store, view, frames, gate } = await strangerPage();
-        store.settings.set('contacts_first', '1');
+        privacyChoices(store).set(ACC, 'contacts_first', true);
         await view.updateComplete;
-        expect(contactsFirst(store)).toBe(true);
+        expect(contactsFirst(store, ACC)).toBe(true);
         expect(view.shadowRoot!.querySelector('aim-composer')).toBeNull();
         await gate()!.updateComplete;
         expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toBe(
@@ -314,19 +315,26 @@ describe('the contacts-first gate, a preference in every build', () => {
             await gate()!.updateComplete;
             expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toContain('Waiting for Kadri Kask');
         }, WAIT);
-        store.settings.set('contacts_first', '0');
+        privacyChoices(store).set(ACC, 'contacts_first', false);
         await view.updateComplete;
         expect(gate()).toBeNull();
         await backend.stop();
     });
 
-    it('is a switch in every Preferences, "Send messages to strangers", read inverted: on to begin with (the gate off), and turning it off writes 1', async () => {
+    it('is a switch on every account\'s page, "Send messages to strangers", read inverted: on to begin with (the gate off), and turning it off writes 1', async () => {
         build();
-        const { backend, store, shell } = await freshShell();
-        // One page per category since 2026-10-05: straight to the one this
-        // looks at, Privacy's since 2026-10-12. Since 2026-11-29 the switch
-        // asks the opposite question: on is the gate off.
-        store.ui.open('preferences', { section: 'privacy' });
+        // The account's own since libtacky issue #88: on its page under Accounts, so the mock keeps its account.
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await vi.waitFor(() => expect(store.state.accounts).toEqual([ACC]), WAIT);
+        // Since 2026-11-29 the switch asks the opposite question: on is the gate off.
+        const acc = ACC;
+        store.ui.open('preferences', { section: 'accounts', acc, card: 'strangers' });
         const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
         const box = await vi.waitFor(async () => {
             await overlays.updateComplete;
@@ -339,7 +347,8 @@ describe('the contacts-first gate, a preference in every build', () => {
         expect(box.closest('.row')!.querySelector('.title')!.textContent).toBe('Send messages to strangers');
         expect(box.getAttribute('aria-checked')).toBe('true');
         box.click();
-        expect(store.settings.get('contacts_first')).toBe('1');
+        expect(privacyChoices(store).on(acc, 'contacts_first')).toBe(true);
+        await vi.waitFor(async () => expect(await store.api.wire.setting.get({ acc, key: 'contacts_first' })).toBe('1'), WAIT);
         // And back on: the gate off again.
         const prefs = overlays.shadowRoot!.querySelector('aim-preferences')!;
         await vi.waitFor(async () => {
@@ -347,7 +356,8 @@ describe('the contacts-first gate, a preference in every build', () => {
             expect(prefs.shadowRoot!.querySelector('.contacts-first')!.getAttribute('aria-checked')).toBe('false');
         }, WAIT);
         prefs.shadowRoot!.querySelector<HTMLButtonElement>('.contacts-first')!.click();
-        expect(store.settings.get('contacts_first')).toBe('0');
+        expect(privacyChoices(store).on(acc, 'contacts_first')).toBe(false);
+        await vi.waitFor(async () => expect(await store.api.wire.setting.get({ acc, key: 'contacts_first' })).toBe('0'), WAIT);
         await backend.stop();
     });
     it('never stands in the chat with ourselves, which the server always delivers, and a message to it sends (the user, 2026-10-31)', async () => {
@@ -357,7 +367,7 @@ describe('the contacts-first gate, a preference in every build', () => {
         await backend.start();
         const store = new Store(backend);
         await store.begin();
-        store.settings.set('contacts_first', '1');
+        privacyChoices(store).set(ACC, 'contacts_first', true);
         await openSelfChat(store, ACC);
         const view = document.createElement('aim-chat-view') as AimChatView;
         const draw = () => {

@@ -81,8 +81,8 @@ class FcmTest {
   // told of the message is no second notice, in either order.
   @Test fun aSenderlessFcmPushBesideTheSessionsNoticeIsOneNotice() {
     val service = Robolectric.buildService(FcmService::class.java).create().get()
-    val chat = ChatNotices.key("ann@x\u001felena@y").hashCode()
-    val senderless = ChatNotices.key("ann@x\u001f").hashCode()
+    val chat = Pair(ChatNotices.key("ann@x\u001felena@y"), NoticeIds.CHAT_ID)
+    val senderless = Pair(ChatNotices.key("ann@x\u001f"), NoticeIds.CHAT_ID)
     val push = RemoteMessage(Bundle().apply { putString("apushKind", "message"); putString("apushTag", "T1") })
     val opened = """{"acc":"ann@x","jid":"","chat":"","kind":"alert","title":"another.im","body":"New message (ann@x)","count":1}"""
     NativeFake.appUp = true

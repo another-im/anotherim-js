@@ -181,7 +181,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-244 properties.
+246 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -287,7 +287,7 @@ the sources.
 | `--font` | `-webkit-system-font, "Segoe UI Variable Text"…` | `-webkit-system-font, "Segoe UI Variable Text"…` | chrome, app, avatar, shared-styles |
 | `--font-emoji` | — | — | emoji-picker |
 | `--font-mono` | `ui-monospace, "Cascadia Code", "Source Code P…` | `ui-monospace, "Cascadia Code", "Source Code P…` | call-view, certificate-prompt, command-sheet, device-verify +15 |
-| `--font-narrow` | `var(--font)` | `var(--font)` | chat-list |
+| `--font-narrow` | `var(--font)` | `var(--font)` | — |
 | `--font-size` | `14px` | `14px` | app, call-view, device-test, own-sessions +4 |
 | `--font-size-large` | `16px` | `16px` | call-view, data-form, form-styles, overlays +3 |
 | `--font-size-small` | `12px` | `12px` | account-fields, account-page, account-select, address-tag +99 |
@@ -303,6 +303,10 @@ the sources.
 | `--hairline-width` | `1px` | `1px` | attached-columns, audio-level-row, avatar, call-strip-styles +64 |
 | `--hairline2` | `color-mix(in srgb, var(--text-primary) 14%, v…` | `color-mix(in srgb, var(--text-primary) 14%, v…` | badge, primitives |
 | `--hat-h` | — | — | hats, room-hats |
+| `--head-face` | `44px` | `44px` | chat-list, chat-view |
+| `--head-name` | `16px` | `16px` | chat-list, chat-view |
+| `--head-name-font` | `var(--font-narrow)` | `var(--font-narrow)` | chat-list, chat-view |
+| `--head-status` | `13px` | `13px` | chat-list, chat-view |
 | `--header-height` | `53px` | `53px` | chat-list, chat-view, shared-styles, sheet +1 |
 | `--hover` | — | — | chrome, workspace-editor-sheet |
 | `--hover2` | `color-mix(in srgb, var(--text-primary) 7%, va…` | `color-mix(in srgb, var(--text-primary) 7%, va…` | primitives |
@@ -315,12 +319,9 @@ the sources.
 | `--level` | — | — | composer |
 | `--lift` | — | — | composer |
 | `--line` | — | — | chrome |
-| `--line-height` | `1.45` | `1.45` | chat-view, shared-styles |
+| `--line-height` | `1.45` | `1.45` | bubble-styles, chat-view, shared-styles |
 | `--list-face` | — | — | chat-list, contacts-sheet |
 | `--list-gutter` | `12px` | `12px` | blocked-strangers-card, calls-sheet, chat-list, chat-row-styles +9 |
-| `--list-head-face` | — | — | chat-list |
-| `--list-head-name` | — | — | chat-list |
-| `--list-head-status` | — | — | chat-list |
 | `--list-name` | — | — | chat-list, contacts-sheet |
 | `--list-sub` | — | — | chat-list, contacts-sheet |
 | `--list-tab` | — | — | group-bar |
@@ -365,7 +366,9 @@ the sources.
 | `--radius-sheet` | `8px` | `8px` | add-account, call-view, call-window-view, overlays +1 |
 | `--reaction-ring` | — | — | message-row |
 | `--read-eye-opacity` | — | — | message-row |
-| `--receipt` | `#ffffff` | `#ffffff` | chat-preview |
+| `--read-eye-shade` | — | — | message-row |
+| `--read-eye-share` | — | `20%` | message-row |
+| `--receipt` | `#ffffff` | `#ffffff` | chat-preview, message-row |
 | `--receipt-edge` | `#1d4fc4` | `#1d4fc4` | — |
 | `--recent-words-share` | `100%` | `75%` | chat-row-styles, profile-head |
 | `--reveal-dx` | — | — | chat-list |
@@ -390,7 +393,6 @@ the sources.
 | `--sheet-x-top` | — | — | sheet |
 | `--shield-cut` | — | — | shield |
 | `--shield-edge` | — | — | shield |
-| `--shield-warn-share` | `100%` | `65%` | message-row |
 | `--shot-blur` | — | — | message-row |
 | `--side-panel` | — | — | — |
 | `--sidebar-bg` | — | — | chat-list |

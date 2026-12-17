@@ -259,10 +259,8 @@ export class ShareIn {
         const on = this.#store.state.activeAccount || acc;
         const d = drafts(this.#store);
         const words = shareText(s);
-        if (words) {
-            const had = d.get(on, jid).text;
-            d.setText(on, jid, had.trim() ? `${had.replace(/\s+$/, '')}\n${words}` : words);
-        }
+        // After the draft, never over it (during an edit, after the one it parked).
+        if (words) d.addWords(on, jid, words);
         const files = s.files.map((f) => sharedFile(s.id, f));
         if (files.length) {
             this.#open.set(s.id, files);

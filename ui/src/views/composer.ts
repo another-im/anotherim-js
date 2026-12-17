@@ -2565,10 +2565,12 @@ export class AimComposer extends LitElement {
      * Enter sends. The arrow keys have a second job, the way other clients
      * give it to them (`ChatPage.qml` `typedUp`, `typedDown`, `typedEscape`):
      * Up in an empty field asks to pick up our newest message to correct it
-     * -- with words in the field it moves the caret as ever; Down on the last
-     * line of an edit puts the message back, higher up it walks the lines
-     * first, so a long correction is not lost to a key meant to move within
-     * it; Escape drops the edit or the reply outright. The field keeps a key
+     * -- with words in the field it moves the caret as ever; Down is the
+     * field's own in an edit too, on its last line as anywhere (it once put
+     * the message back there, and a tester pressing it for a new line lost
+     * his correction: the owner, 2026-12-16, never lose a draft); Escape
+     * drops the reply, and asks before dropping a changed edit
+     * (`state/drafts.ts` `dropEdit`). The field keeps a key
      * the page had no use for: `edit-newest` is cancelable, and only a
      * listener that took it stops the caret moving.
      *
@@ -2619,9 +2621,6 @@ export class AimComposer extends LitElement {
             const asked = new CustomEvent('edit-newest', { bubbles: true, composed: true, cancelable: true });
             this.dispatchEvent(asked);
             if (asked.defaultPrevented) e.preventDefault();
-        } else if (e.key === 'ArrowDown' && this.editing && this.#caretOnLastLine()) {
-            e.preventDefault();
-            this.#fire('cancel-banner', {});
         } else if (e.key === 'Escape' && this.banner) {
             // Taken here, so the window's Escape (selection mode) stays out of it.
             e.preventDefault();
@@ -2750,18 +2749,6 @@ export class AimComposer extends LitElement {
         } finally {
             this.#inserting = false;
         }
-    }
-
-    /**
-     * Whether the caret sits on the bottom line, the one Down has nowhere to
-     * go from. Lines as typed: a wrapped line's visual rows cannot be read
-     * off a textarea, and a correction long enough to wrap is a rare thing
-     * to be walking with Down.
-     */
-    #caretOnLastLine(): boolean {
-        const el = this.area;
-        if (!el) return true;
-        return !el.value.slice(el.selectionEnd ?? el.value.length).includes('\n');
     }
 
     #onSubmit(e: Event) {

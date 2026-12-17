@@ -140,6 +140,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - An account's page in the Settings pane, headed like My profile: the
   picture, the name renamed in place, Delete account… with a typed
   confirmation
+- Each account's privacy choices on its page (Unknown users; What the
+  people you talk to see), the same on all its devices unless "Don't sync
+  privacy choices" is on (libtacky 1.4)
 
 ## App
 

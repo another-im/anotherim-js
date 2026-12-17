@@ -5,6 +5,7 @@ import { Store } from '../src/state/store.js';
 import { readers } from '../src/state/readers.js';
 import { openReaders, readersOfRow, seenFaces, viewsHead } from '../src/views/room-views.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { privacyChoices } from '../src/state/privacy-choices.js';
 
 /*
  * #160 (Android 0.9.0): a room message's "Read by" list showed the nick and
@@ -41,6 +42,8 @@ const occupant = (nick: string, over: Record<string, unknown> = {}) => ({ nick, 
 async function room() {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // The account's privacy status read: until then no reader is counted (fail private).
+    await privacyChoices(store).refresh(ACC);
     readers(store).list(ACC, CHAT.jid);
     transport.answer('message', 'readers', [
         // Read as "reed", who is "Reed Richards" now.

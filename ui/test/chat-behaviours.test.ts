@@ -619,7 +619,7 @@ describe('the composer keys', () => {
         expect(asked).toBe(2);
     });
 
-    it('cancels an edit on Down from the last line only, and Escape drops the banner', async () => {
+    it('leaves Down to the field in an edit, on the last line too (never lose a draft), and Escape asks to drop the banner', async () => {
         const el = await mount(document.createElement('aim-composer'));
         el.editing = true;
         el.banner = { title: 'Editing message', body: '', cancel: 'Cancel edit' };
@@ -632,16 +632,16 @@ describe('the composer keys', () => {
         expect(key(area, 'ArrowDown').defaultPrevented).toBe(false);
         expect(cancelled).toBe(0);
         area.setSelectionRange(area.value.length, area.value.length);
-        expect(key(area, 'ArrowDown').defaultPrevented).toBe(true);
-        expect(cancelled).toBe(1);
+        expect(key(area, 'ArrowDown').defaultPrevented).toBe(false);
+        expect(cancelled).toBe(0);
         const esc = key(area, 'Escape');
         expect(esc.defaultPrevented).toBe(true);
-        expect(cancelled).toBe(2);
+        expect(cancelled).toBe(1);
         // Escape with nothing up is left alone, for whoever else wants it.
         el.banner = null;
         await el.updateComplete;
         expect(key(area, 'Escape').defaultPrevented).toBe(false);
-        expect(cancelled).toBe(2);
+        expect(cancelled).toBe(1);
     });
 
     it('does not fire Down while not editing', async () => {
@@ -727,7 +727,7 @@ describe('the chat page keys', () => {
         .sort((a, b) => b.timestamp - a.timestamp)
         .find((m) => m.is_outgoing && !m.retracted && m.content?.type !== 'call')!;
 
-    it('Up picks up the newest own message; Down puts it back; Escape leaves a reply', async () => {
+    it('Up picks up the newest own message; Down leaves it up; Escape puts it back, then leaves a reply', async () => {
         const { store, composer, done } = await page();
         let c = await composer();
         const area = () => c.shadowRoot!.querySelector('textarea')!;
@@ -736,9 +736,14 @@ describe('the chat page keys', () => {
         expect(drafts(store).get(ACC, PAVEL).editing).toBe(mockId(newestOwn.timestamp));
         expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Editing message');
         expect(area().value).toBe((newestOwn.content as { body: string }).body);
-        // Down from the end of the (one-line) correction cancels it.
+        // Down from the end of the (one-line) correction is the field's: the
+        // edit stays (the owner, 2026-12-16: a tester lost his correction to it).
         area().setSelectionRange(area().value.length, area().value.length);
         key(area(), 'ArrowDown');
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(mockId(newestOwn.timestamp));
+        // Escape puts the unchanged message back, unasked.
+        expect(key(area(), 'Escape').defaultPrevented).toBe(true);
         c = await composer();
         expect(drafts(store).get(ACC, PAVEL).editing).toBe('');
         expect(c.shadowRoot!.querySelector('.banner')).toBeNull();
@@ -775,7 +780,7 @@ describe('the chat page keys', () => {
         await done();
     });
 
-    it('Down after an edit begun from the menu gives back the draft it displaced', async () => {
+    it('Escape after an edit begun from the menu gives back the draft it displaced; Down never does', async () => {
         const { store, composer, done } = await page();
         drafts(store).setText(ACC, PAVEL, 'half a thought');
         drafts(store).edit(ACC, PAVEL, newestOwn);
@@ -783,6 +788,9 @@ describe('the chat page keys', () => {
         const area = c.shadowRoot!.querySelector('textarea')!;
         area.setSelectionRange(area.value.length, area.value.length);
         key(area, 'ArrowDown');
+        await composer();
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(keyOf(newestOwn));
+        key(area, 'Escape');
         await composer();
         expect(drafts(store).get(ACC, PAVEL)).toMatchObject({ editing: '', text: 'half a thought' });
         // Up with words in the field is the caret's, not an edit.

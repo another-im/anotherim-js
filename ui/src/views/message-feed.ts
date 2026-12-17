@@ -67,7 +67,7 @@ export function feedContext(
     hist: { marks: { key: MsgKey; ranges: TextRange[] }; highlight: string } | null,
     again: ReadonlySet<MsgKey> = NO_KEYS,
 ): FeedContext {
-    const counting = !store || readers(store).counting;
+    const counting = !store || readers(store).counting(acc);
     const eyes = counting && (!store || readEyes(store).shown(acc, jid));
     const readerList = eyes && store ? readers(store).list(acc, jid) : NO_READER_ROWS;
     const ownName = selfName(store, acc);

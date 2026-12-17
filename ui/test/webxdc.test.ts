@@ -592,6 +592,19 @@ describe('the controller', () => {
         expect(drafts(store).get(ACC, PAVEL).text).toBe('my score');
     });
 
+    it('puts what the app gives after the words typed, never over them (never lose a draft)', async () => {
+        const { store, m, a } = await onMock();
+        const f = fakeLink();
+        const host = new WebxdcHost(store, f.link, () => 0);
+        await host.open(ACC, PAVEL, m, a);
+        const { drafts } = await import('../src/state/drafts.js');
+        drafts(store).setText(ACC, PAVEL, 'half a thought');
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        f.chrome('app-1', { t: 'send-to-chat', id: 1, text: 'my score', name: '', base64: '' });
+        await waitUntil(() => !!f.last('sent'));
+        expect(drafts(store).get(ACC, PAVEL).text).toBe('half a thought\nmy score');
+    });
+
     it('asks one question at a time per app, and none for a while after a No', async () => {
         const { store, m, a } = await onMock();
         const f = fakeLink();

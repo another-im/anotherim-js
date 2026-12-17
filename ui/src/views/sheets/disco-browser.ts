@@ -12,6 +12,7 @@ import { reason } from '../../state/reason.js';
 import { modules } from '../../build-config.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, card, chevron, noteRow, settingsStyles } from '../settings-rows.js';
+import { searchField, searchFieldStyles } from '../list-row.js';
 import { icon } from '../icon.js';
 import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
@@ -102,6 +103,21 @@ export function isOwnNode(item: Pick<DiscoItem, 'jid' | 'node'>, here: DiscoPlac
     return !identities.some((id) => String(id.category ?? '') === 'pubsub');
 }
 
+/** Lower case with the marks taken off and compatibility forms folded, so "ё" finds "е", "Tõnu" "tonu", "Ｔ" "t". */
+export function foldText(text: string): string {
+    return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/** Whether an item's name or address (or any of `more`) holds the filter's words; an empty filter keeps all. */
+export function itemMatches(item: Pick<DiscoItem, 'jid' | 'name'>, filter: string, ...more: string[]): boolean {
+    const q = foldText(filter.trim());
+    if (!q) return true;
+    return [item.name ?? '', String(item.jid ?? ''), ...more].some((f) => !!f && foldText(f).includes(q));
+}
+
+/** A level lists more items than this before it gets a filter field over them. */
+export const FILTER_FROM = 8;
+
 /** How a transport stands with this account, for its row. */
 export type NetworkStanding = 'unlinked' | 'linked' | 'server';
 
@@ -155,6 +171,9 @@ const JID = /^(?:[^@\s/]+@)?[^@\s/.][^@\s/]*(?:\/\S+)?$/;
  * bottom, opens them as a page of this window (its back arrow, Esc and the
  * Android back gesture return), greyed with the reason when there are none.
  *
+ * Over a long list of items (more than FILTER_FROM: a gateway's chats),
+ * a filter by name and address, on what is listed (`itemMatches`).
+ *
  * Opened with `section: 'gateways'` (Add contact's way to link Telegram),
  * the gateways are scrolled into view once listed.
  */
@@ -163,6 +182,7 @@ export class AimDiscoBrowser extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        searchFieldStyles,
         css`
             :host {
                 display: contents;
@@ -245,6 +265,40 @@ export class AimDiscoBrowser extends LitElement {
                 margin: 0 0 12px;
             }
 
+            /* The items' filter, over their list: the glass inside, the count and the cross at its end. */
+            .filter {
+                margin: 0 0 8px;
+            }
+
+            .filter input {
+                height: 34px;
+                padding: 0 10px 0 30px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background-color: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
+
+            .filter.active input {
+                padding-right: 112px;
+            }
+
+            .filter .count {
+                position: absolute;
+                right: 36px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                pointer-events: none;
+            }
+
+            .filter .clear {
+                position: absolute;
+                right: 2px;
+                width: 30px;
+                height: 30px;
+            }
+
             .row.item .title {
                 overflow-wrap: anywhere;
             }
@@ -307,6 +361,8 @@ export class AimDiscoBrowser extends LitElement {
     @state() private items: DiscoItem[] | null = null;
     @state() private failed = '';
     @state() private showFeatures = false;
+    /** The words in the items' filter; a new level starts without. */
+    @state() private filter = '';
     /** The entity's commands once listed; null while asking, or when it advertises none. */
     @state() private commands: AdhocItem[] | null = null;
     @state() private commandsAsking = false;
@@ -394,6 +450,7 @@ export class AimDiscoBrowser extends LitElement {
         this.items = null;
         this.failed = '';
         this.showFeatures = false;
+        this.filter = '';
         this.commands = null;
         this.commandsAsking = false;
         this.commandsFailed = '';
@@ -538,7 +595,7 @@ export class AimDiscoBrowser extends LitElement {
     #level() {
         const here = this.here;
         const reason = this.#noCommands;
-        return html`<p class="caption intro">${t('What your server offers and the services beside it. Tap one to look inside.')}</p>
+        return html`<p class="caption intro">${t("Your server's services. Tap one to look inside.")}</p>
             <form class="where" @submit=${this.#go}>
                 <input
                     class="target"
@@ -688,12 +745,21 @@ export class AimDiscoBrowser extends LitElement {
         const skip = new Set(gws.map((g) => g.jid.toLowerCase()));
         const shown = items.filter((i) => !isOwnNode(i, this.here, ids) && !(top && !i.node && skip.has(String(i.jid).toLowerCase())));
         if (!shown.length && gws.length) return nothing;
-        return card(
+        const serviceAt = (item: DiscoItem) => (top && !item.node ? this.services.get(String(item.jid).toLowerCase()) : undefined);
+        const filtering = shown.length > FILTER_FROM;
+        const q = filtering ? this.filter : '';
+        const matched = q.trim()
+            ? shown.filter((item) => {
+                  const s = serviceAt(item);
+                  return itemMatches(item, q, ...(s ? [s.name, serviceWords(s, false)] : []));
+              })
+            : shown;
+        const list = card(
             { title: top ? t('Services') : t('Items'), cls: 'items' },
-            shown.length
-                ? shown.map((item) => {
+            matched.length
+                ? matched.map((item) => {
                       const jid = String(item.jid);
-                      const service = top && !item.node ? this.services.get(jid.toLowerCase()) : undefined;
+                      const service = serviceAt(item);
                       if (service) {
                           const words = serviceWords(service, false);
                           const name = item.name || service.name;
@@ -713,8 +779,41 @@ export class AimDiscoBrowser extends LitElement {
                           onClick: () => this.#open(item),
                       });
                   })
-                : [noteRow(t('None.'), { cls: 'no-items' })],
+                : [q.trim() ? noteRow(t('Nothing matches.'), { cls: 'no-match' }) : noteRow(t('None.'), { cls: 'no-items' })],
         );
+        return filtering ? html`${this.#filterField(matched.length, shown.length)}${list}` : list;
+    }
+
+    /**
+     * The items' filter: by name and address as it is typed, over what was
+     * listed (nothing asked again); "n of total" and a cross while it holds
+     * words. Esc empties it first, then is the sheet's.
+     */
+    #filterField(n: number, total: number) {
+        const active = !!this.filter.trim();
+        return searchField({
+            id: 'disco-filter',
+            cls: `filter${active ? ' active' : ''}`,
+            value: this.filter,
+            label: t('Filter'),
+            placeholder: t('Filter by name or address'),
+            onInput: (q) => (this.filter = q),
+            escClears: true,
+            after: this.filter
+                ? html`${active ? html`<span class="count" aria-live="polite">${t('{n} of {total}', { n, total })}</span>` : nothing}<button
+                          type="button"
+                          class="tool clear"
+                          title=${t('Clear')}
+                          aria-label=${t('Clear')}
+                          @click=${(e: Event) => {
+                              this.filter = '';
+                              ((e.currentTarget as HTMLElement).parentElement?.querySelector('input') as HTMLInputElement | null)?.focus();
+                          }}
+                      >
+                          ${icon('close', 14)}
+                      </button>`
+                : nothing,
+        });
     }
 
     /**

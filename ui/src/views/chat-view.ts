@@ -18,7 +18,7 @@ import { type Call, callOver } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
-import { drafts, label, type Draft, type LongWay } from '../state/drafts.js';
+import { drafts, dropEdit, label, type Draft, type LongWay } from '../state/drafts.js';
 import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
@@ -38,7 +38,8 @@ import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { hasPins } from './pin-entries.js';
-import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
+import { readers } from '../state/readers.js';
+import { privacyChoices } from '../state/privacy-choices.js';
 import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
@@ -722,8 +723,11 @@ export class AimChatView extends LitElement {
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                padding: 2px 6px;
-                margin: -2px -6px;
+                /* A pixel over and under the 44px picture (--head-face) in the
+                   bar's 4px: a strip of the bar stays above and below it, to
+                   drag the window by. */
+                padding: 1px 6px;
+                margin: -1px -6px;
                 border-radius: var(--radius-control);
                 text-align: left;
                 cursor: pointer;
@@ -788,9 +792,25 @@ export class AimChatView extends LitElement {
                 min-width: 0;
             }
 
+            /* The name, the picture and the status line in the one set both
+               headers read (theme.css --head-*: the chat list's, our
+               account's, is the same), 4px over and under the picture so the
+               bar keeps --header-height. */
+            header:not(.bare-bar) {
+                padding-block: 4px;
+            }
+
+            .who-button > aim-avatar {
+                --size: var(--head-face);
+                flex: none;
+            }
+
             .name {
                 display: block;
                 min-width: 0;
+                font-family: var(--head-name-font);
+                font-size: var(--head-name);
+                line-height: 1.15;
                 font-weight: 600;
                 white-space: nowrap;
                 overflow: hidden;
@@ -837,7 +857,8 @@ export class AimChatView extends LitElement {
             .under {
                 display: block;
                 min-width: 0;
-                height: calc(var(--font-size-small) * var(--line-height, 1.45));
+                font-size: var(--head-status);
+                height: calc(var(--head-status) * var(--line-height, 1.45));
                 overflow: hidden;
                 contain: paint;
             }
@@ -845,7 +866,7 @@ export class AimChatView extends LitElement {
             .subject {
                 display: block;
                 color: var(--text-dim);
-                font-size: var(--font-size-small);
+                font-size: var(--head-status);
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -2294,9 +2315,11 @@ export class AimChatView extends LitElement {
             this.#onConnState(store, bump),
             this.#onEnabled(store, bump),
             store.settings.subscribe((key) => {
-                // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === PROFILE_STYLES || key === 'contacts_first' || key === 'message_styling' || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
+                if (key === PROFILE_STYLES || key === 'message_styling' || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS) bump();
             }),
+            // The account's privacy choices (libtacky issue #88): `contacts_first` moves the
+            // composer gate (`composer-gates.ts`), `send_chat_markers` the read eyes.
+            privacyChoices(store).subscribe(bump),
         ];
         void store.settings.read(PROFILE_STYLES).catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
@@ -2504,7 +2527,22 @@ export class AimChatView extends LitElement {
         // entry too (its last message, its unread count), in the same
         // update, and still counts. A switch is not an arrival.
         if (changed.has('messages') && !switched && !this.#wasFollowing) this.#countArrivals(changed.get('messages') ?? []);
+        if (changed.has('messages')) this.#editTargetGone();
         this.#wasAtTail = this.hist?.atTail ?? true;
+    }
+
+    /**
+     * The message the composer's edit is of was retracted: the edit ends,
+     * its changed words staying as a plain draft (`Drafts.editGone`). A
+     * message not in the window is left alone: it may be further back.
+     */
+    #editTargetGone() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || !store.hasFeature('drafts')) return;
+        const key = drafts(store).get(this.acc, chat.jid).editing;
+        if (!key) return;
+        if (this.messages.some((m) => m.retracted && keyOf(m) === key)) drafts(store).editGone(this.acc, chat.jid);
     }
 
     /**
@@ -5144,7 +5182,8 @@ export class AimChatView extends LitElement {
             @view-tray=${(e: CustomEvent<{ id: string }>) => tapTray(store, drafts(store).get(this.acc, chat.jid).tray, e.detail.id, this.acc)}
             @banner-goto=${() => this.#gotoEdited()}
             @cancel-banner=${() => {
-                if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
+                // A changed edit is asked about first, never dropped unasked.
+                if (d.editing) void dropEdit(store, this.acc, chat.jid);
                 else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}

@@ -245,7 +245,11 @@ more:
 
 - Answer (on `IncomingCallActivity` or the notification) starts
   `MainActivity` over the lock screen (`answerCall`: `showWhenLocked`,
-  `__anotherOverLockScreen`), which starts the backend; the page's storage
+  `__anotherOverLockScreen`), which starts the backend; the window goes
+  over the keyguard only once `storage status` says `call` or `locked`,
+  or where no backend runs yet (a cold start), never at once and never on
+  no answer (`DeviceLock.tier`; a silent backend is asked again every two
+  seconds while the call is up, the window behind the keyguard); the page's storage
   gate asks the bridge for `open` (K1, no prompt), and a split store lands
   in status `call`: libtacky builds call-only clients (presence, caps,
   external services, calls) over a throwaway store, they sign in with the

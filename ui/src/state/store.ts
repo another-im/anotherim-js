@@ -2864,7 +2864,11 @@ export class Store {
         // reports a failure it was not asked about; surface it rather than
         // letting it vanish into the console.
         this.#backend.on('error', 'MethodError', (args) => {
-            console.error('anotherim: backend method error', args);
+            // Its module and method alone: its words and errorinfo name the
+            // call's arguments (bodies, addresses), and this goes into a
+            // log made to be shared (AUD-J B-2).
+            const word = (v: unknown) => (typeof v === 'string' && /^[A-Za-z_][\w-]{0,31}$/.test(v) ? v : '?');
+            console.error(`anotherim: backend method error in ${word(args.module)}.${word(args.method)}`);
         });
     }
 

@@ -64,7 +64,7 @@ describe('the delivery ticks', () => {
         expect(read.shadowRoot!.querySelector('.read-eye, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it('draws the eye in the meta line where the shield would be, inside the bubble, faint, on the row handed a count', async () => {
+    it('draws the eye at the start of our meta line, the ticks after it, inside the bubble, on the row handed a count', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read' });
         el.seenCount = 1;
@@ -72,19 +72,22 @@ describe('the delivery ticks', () => {
         await el.updateComplete;
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.parentElement!.classList.contains('meta')).toBe(true);
-        // No shield in a chat in the clear: the eye stands where it would, right before the time.
+        // Ours: the eye first, then the time and the ticks at the outer edge (the owner, 2026-12-16).
         expect(eye.previousElementSibling).toBeNull();
         expect(eye.nextElementSibling!.textContent).toMatch(/\d/);
+        expect(eye.parentElement!.lastElementChild!.classList.contains('tick--read')).toBe(true);
         expect(eye.querySelector('.read-count')!.textContent).toBe('1');
         expect(eye.closest('.bubble')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.row > .read-eye')).toBeNull();
-        // The ticks keep the meta line: the time, then the pair.
         expect(el.shadowRoot!.querySelector('.meta .tick--read svg.tick')).not.toBeNull();
         expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
         expect(eye.tagName).toBe('BUTTON');
-        // The eye's drawing: 16px, filled, edged in --shield-edge, the pupil cut in --shield-cut.
+        // 0.9's eye (the owner, 2026-12-16): filled, edged in --shield-edge, the pupil cut in
+        // --shield-cut; 16px as the shield, as in 0.9.
         const svg = eye.querySelector('svg[data-icon="eye"]')!;
         expect(svg.getAttribute('width')).toBe('16');
+        expect(svg.getAttribute('height')).toBe('16');
+        expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
         expect(svg.getAttribute('stroke-width')).toBe('2');
         const path = svg.querySelector('path')!;
         expect(path.getAttribute('fill')).toBe('currentColor');
@@ -97,6 +100,25 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.read-eye')).toBeNull();
     });
 
+    it("someone else's meta line mirrors ours: the time first, then the shield, the eye last", async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = msg({ is_outgoing: false, from_jid: 'pavel@another.im', encryption: 'omemo' });
+        el.senderTrust = 'verified';
+        el.seenCount = 2;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const meta = el.shadowRoot!.querySelector('.meta')!;
+        const kinds = [...meta.children].map((c) => (c.classList.contains('time') ? 'time' : c.classList.contains('omemo') ? 'shield' : c.classList.contains('read-eye') ? 'eye' : c.className));
+        expect(kinds).toEqual(['time', 'shield', 'eye']);
+        // And ours, the same message sent: the eye, the shield, the time, the ticks.
+        el.message = msg({ remote_status: 'read', encryption: 'omemo' });
+        await el.updateComplete;
+        const own = [...el.shadowRoot!.querySelector('.meta')!.children].map((c) =>
+            c.classList.contains('time') ? 'time' : c.classList.contains('omemo') ? 'shield' : c.classList.contains('read-eye') ? 'eye' : c.className.startsWith('tick') ? 'ticks' : c.className,
+        );
+        expect(own).toEqual(['eye', 'shield', 'time', 'ticks']);
+    });
+
     it("marks the eye beside a verified shield, which is the meta line's colour as the eye", async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read', encryption: 'omemo' });
@@ -107,7 +129,7 @@ describe('the delivery ticks', () => {
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.classList.contains('read-eye--verified')).toBe(true);
         expect(el.shadowRoot!.querySelector('.meta .shield--verified')).not.toBeNull();
-        // Right before the shield, in the meta line's group (the user, 2026-10-27).
+        // Right before the shield; the ticks after the time (the owner, 2026-12-16).
         expect(eye.nextElementSibling!.classList.contains('omemo')).toBe(true);
         el.senderTrust = 'trusted';
         await el.updateComplete;
@@ -119,11 +141,15 @@ describe('the delivery ticks', () => {
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; align-items: center; opacity: var(--read-eye-opacity, 0.5); --read-eye-shade: color-mix(in srgb, var(--text-dim) var(--read-eye-share), #000); color: var(--read-eye-shade, var(--text-dim)); }');
+        // The shield and the eye on one middle.
+        expect(flat).toContain('.meta .omemo svg, .meta .read-eye svg { display: block; }');
+        // The words trimmed to their figures, so the line's centring is theirs.
+        expect(flat).toContain('.meta > span, .meta > .edited, .meta .read-count { text-box: trim-both cap alphabetic; }');
+        expect(flat).not.toContain('meta-mark-drop');
         expect(flat).not.toMatch(/\.read-eye[^{]*\{[^}]*margin-inline-end: auto/);
-        expect(flat).not.toContain('.read-eye--verified {');
         expect(flat).not.toContain('.row > .read-eye');
-        expect(flat).toContain('.meta .shield--verified { color: inherit; }');
+        expect(flat).toContain('.row--own .meta .shield--verified { color: var(--receipt); }');
     });
 
     it('is an ellipsis while on its way, and no tick at all', async () => {

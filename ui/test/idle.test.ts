@@ -89,24 +89,43 @@ describe('the words under their name', () => {
 
 describe('our own idle time', () => {
     const ACC = 'ann@another.im';
+    const BOB = 'bob@example.org';
     let sent: number[];
-    let setting: string;
+    let told: Array<[string, number]>;
+    /** Each account's send_idle, as privacy_status's values say it; unset is on. */
+    let off: Set<string>;
+    /** Accounts whose privacy_status has not answered yet. */
+    let unread: Set<string>;
+    let fire: () => void;
     let report: IdleReport;
 
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(NOW);
         sent = [];
-        setting = '';
-        const store = {
-            state: { accounts: [ACC] },
-            subscribe: () => () => {},
-            settings: {
-                get: (key: string, fallback: string) => (key === SEND_IDLE && setting ? setting : fallback),
-                read: async () => setting,
-                subscribe: () => () => {},
+        told = [];
+        off = new Set();
+        fire = () => {};
+        // The account's privacy choices (state/privacy-choices.ts), stood in for.
+        unread = new Set();
+        const privacy = {
+            known: (acc: string) => !unread.has(acc),
+            on: (acc: string, key: string) => !(key === SEND_IDLE && off.has(acc)),
+            subscribe: (fn: () => void) => {
+                fire = fn;
+                return () => {};
             },
-            backend: { notify: (_m: string, _f: string, a: { since: number }) => sent.push(a.since) },
+        };
+        const store = {
+            state: { accounts: [ACC, BOB] },
+            subscribe: () => () => {},
+            feature: (key: string) => (key === 'privacy-choices' ? privacy : undefined),
+            backend: {
+                notify: (_m: string, _f: string, a: { acc: string; since: number }) => {
+                    if (a.acc === ACC) sent.push(a.since);
+                    told.push([a.acc, a.since]);
+                },
+            },
         } as unknown as Store;
         report = new IdleReport(store, window);
     });
@@ -127,9 +146,38 @@ describe('our own idle time', () => {
     });
 
     it('is not sent with the setting off', () => {
-        setting = '0';
+        off.add(ACC);
         report.check(true);
         expect(sent).toEqual([]);
+    });
+
+    it('tells an account nothing until its privacy status is read, then only what its send_idle allows (fail private)', () => {
+        unread.add(ACC);
+        unread.add(BOB);
+        off.add(ACC);
+        report.check(true);
+        expect(told).toEqual([]);
+        // The answers land: bob (on) gets the stamp held back, ann (off) nothing at all.
+        unread.clear();
+        fire();
+        expect(told).toEqual([[BOB, NOW * 1000]]);
+    });
+
+    it('follows each account\'s own send_idle (libtacky issue #88): one off, the other still told', () => {
+        off.add(BOB);
+        report.check(true);
+        expect(told).toEqual([[ACC, NOW * 1000]]);
+        // Turned off for ann too (a change from another device): she is told 0 again.
+        off.add(ACC);
+        fire();
+        expect(told).toEqual([
+            [ACC, NOW * 1000],
+            [ACC, 0],
+        ]);
+        // And on again for bob: told the idle time.
+        off.delete(BOB);
+        fire();
+        expect(told.at(-1)).toEqual([BOB, NOW * 1000]);
     });
 });
 

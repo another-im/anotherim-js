@@ -44,7 +44,14 @@ export const bubbleStyles = css`
         --size: 28px;
     }
 
+    /* min-width 0: the bubble is a flex item, whose floor is otherwise its
+       min-content -- a reply quote's one ellipsised line, a thread footer's
+       nowrap row -- so once a thread footer lifts the cap to the row's whole
+       width (message-row.ts, data-fit) it did not shrink beside the gutter
+       and ran past the screen's edge, its time and eye with it (a phone at
+       the app's 125 %, 2026-12-16). */
     .bubble {
+        min-width: 0;
         max-width: min(72ch, 78%);
         /* The browser keeps the vertical pan; a sideways one is the
            reply swipe and stays with the row. */
@@ -100,9 +107,12 @@ export const bubbleStyles = css`
         --text-selection-text: var(--bubble-out);
     }
 
+    /* min-height: the line's own height, so a line of words trimmed to
+       their figures (message-row.ts, text-box) is as tall as ever. */
     .meta {
         display: flex;
         align-items: center;
+        min-height: calc(var(--font-size-tiny) * var(--line-height, 1.45));
         gap: 5px;
         justify-content: flex-end;
         margin-top: 2px;

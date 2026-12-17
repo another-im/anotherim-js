@@ -152,6 +152,16 @@ pub(crate) fn tracing() -> bool {
 /// The running backend, once the app has one.
 struct Backend(Mutex<Option<Tacky>>);
 
+/// Whether webview `label` may read the native engine's video (the
+/// `tackyvideo` scheme): the page windows (`main`, `main-N`; on Android
+/// the one), which draw a call in the page, and the call windows
+/// (`call-N`). Never an app window (`app-N`: a webxdc app or a gateway's
+/// web app, in a window or attached in the page), an XML console, or
+/// anything else.
+pub(crate) fn plays_video(label: &str) -> bool {
+    page_windows::is_page(label) || call_windows::is_call_label(label)
+}
+
 /// Stop the backend, if one runs: `Tacky::drop` is `tacky_destroy`, which
 /// runs `taco destroy` -- the stores closed, every stream closed politely.
 ///
@@ -1693,8 +1703,21 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         // The native engine's video for the page (video_frames.rs): each
         // request on a thread of its own, since it may wait for a frame.
         // Only the backend's own streams, in its frame directory, are
-        // dialled; only the app's own page may read the answer.
+        // dialled; only the app's own page may read the answer, and only
+        // the windows that draw a call ask (`plays_video`): any other
+        // webview -- an app window's webxdc or web app, an XML console --
+        // is refused before a thread is spent on it.
         .register_asynchronous_uri_scheme_protocol("tackyvideo", |ctx, request, responder| {
+            if !plays_video(ctx.webview_label()) {
+                responder.respond(
+                    tauri::http::Response::builder()
+                        .status(403)
+                        .header("Cache-Control", "no-store")
+                        .body(Vec::new())
+                        .unwrap_or_default(),
+                );
+                return;
+            }
             let path = request.uri().path().to_owned();
             let query = request.uri().query().map(str::to_owned);
             let origin = request.headers().get("Origin").and_then(|v| v.to_str().ok()).map(str::to_owned);
@@ -1737,8 +1760,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         // No webview loads anything but the app's own page (navigation.rs):
         // a link or a file dropped where the page does not take it would
         // otherwise be loaded in the window in the app's place. Every webview's,
-        // the XML console's too, on every platform; the refused address is
-        // said on stderr.
+        // the XML console's too, on every platform; the refused address's
+        // scheme and host are said on stderr (`log_origin`: never its path,
+        // query or fragment).
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("navigation")
                 .on_navigation(|webview, url| {
@@ -1749,7 +1773,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                         crate::navigation::may_load(url.as_str())
                     };
                     if !ok {
-                        eprintln!("anotherim: {} refused to load {url}: not the app's own page", webview.label());
+                        eprintln!("anotherim: {} refused to load {}: not the app's own page", webview.label(), crate::navigation::log_origin(url.as_str()));
                     }
                     ok
                 })
@@ -1779,6 +1803,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
             crate::start_trace::step("setup");
+            // The transfer folders of runs gone, removed (files.rs, C3-1);
+            // the shell's own folders the user's alone (N3-3).
+            crate::files::sweep_xfer(app.handle());
+            crate::files::sweep_private(app.handle());
             // No file dropped on a window is read from the user's keys or
             // the app's own store (dropped.rs).
             if crate::files::NATIVE_DROPS {

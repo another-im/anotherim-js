@@ -45,36 +45,56 @@ export function probeRoom(backend: Backend, acc: string, jid: string): Promise<b
 type Dict = Record<string, JsonValue>;
 const isDict = (v: unknown): v is Dict => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Whether a disco#info (or a `search services` row) is a MUC service's: a conference/text identity and the MUC feature. */
+const identitiesOf = (info: Dict): Dict[] => (Array.isArray(info.identities) ? info.identities.filter(isDict) : []);
+
+/**
+ * Whether a disco#info (or a `search services` row) is a room service's: a
+ * conference/text identity or the MUC feature. A gateway that serves rooms
+ * (gateway/telegram beside conference/text) is one; a server is not, whatever
+ * features it lists.
+ */
 export function isMucService(info: JsonValue | undefined): boolean {
     if (!isDict(info)) return false;
-    const ids = Array.isArray(info.identities) ? info.identities : [];
+    const ids = identitiesOf(info);
+    if (ids.some((i) => i.category === 'server')) return false;
     const features = Array.isArray(info.features) ? info.features.map(String) : [];
-    return ids.some((i) => isDict(i) && i.category === 'conference' && i.type === 'text') && features.includes(MUC);
+    return ids.some((i) => i.category === 'conference' && i.type === 'text') || features.includes(MUC);
 }
 
 /**
- * The MUC service among a domain's services: `conference.<domain>` when it
- * is one of several, else the first; '' for none.
+ * Every room service among a domain's services, deduplicated: the server's
+ * own MUC first (`conference.<domain>` when it is one, else the first that is
+ * no gateway), then the other plain ones, then the gateways, each in the
+ * server's order.
  */
-export function pickMucService(services: readonly JsonValue[], domain: string): string {
-    const found = services.filter(isMucService).map((s) => String((s as Dict).jid ?? '').toLowerCase()).filter(Boolean);
-    return found.find((j) => j === `conference.${domain.toLowerCase()}`) ?? found[0] ?? '';
+export function mucServices(services: readonly JsonValue[], domain: string): string[] {
+    const plain: string[] = [];
+    const gateways: string[] = [];
+    for (const s of services) {
+        if (!isDict(s) || !isMucService(s)) continue;
+        const jid = String(s.jid ?? '').toLowerCase();
+        if (!jid) continue;
+        (identitiesOf(s).some((i) => i.category === 'gateway') ? gateways : plain).push(jid);
+    }
+    const main = `conference.${domain.toLowerCase()}`;
+    const first = plain.includes(main) ? [main] : [];
+    return [...new Set([...first, ...plain, ...gateways])];
 }
 
 /**
- * The room service of a domain, found by disco rather than guessed: the
- * domain itself when it is one (someone typed the service), else the item
- * of its disco#items that says it is (XEP-0045 §6.1-6.2). '' when none says
- * so or the domain does not answer.
+ * The room services of a domain, found by disco rather than guessed: the
+ * domain itself when it is one (someone typed the service), else the items
+ * of its disco#items that say they are (XEP-0045 §6.1-6.2), as
+ * `mucServices` orders them. Empty when none says so or the domain does not
+ * answer.
  */
-export async function domainRoomService(backend: Backend, acc: string, domain: string): Promise<string> {
+export async function domainRoomServices(backend: Backend, acc: string, domain: string): Promise<string[]> {
     const host = domain.trim().toLowerCase();
-    if (!acc || !host || host.includes('@')) return '';
+    if (!acc || !host || host.includes('@')) return [];
     const own = await backend.request<JsonValue>('disco', 'info', { acc, jid: host }).catch(() => null);
-    if (isMucService(own ?? undefined)) return host;
+    if (isMucService(own ?? undefined)) return [host];
     const items = await backend.request<JsonValue>('disco', 'items', { acc, jid: host }).catch(() => null);
-    if (!Array.isArray(items)) return '';
+    if (!Array.isArray(items)) return [];
     // The services, not the domain's own nodes; a server lists a handful.
     const jids = [...new Set(items.filter((i) => isDict(i) && !i.node && i.jid).map((i) => String((i as Dict).jid).toLowerCase()))]
         .filter((j) => j !== host && !j.includes('@'))
@@ -87,18 +107,24 @@ export async function domainRoomService(backend: Backend, acc: string, domain: s
             ),
         ),
     );
-    return pickMucService(infos.filter((v): v is Dict => !!v), host);
+    return mucServices(infos.filter((v): v is Dict => !!v), host);
+}
+
+/** A typed domain's room service: the first of `domainRoomServices`, '' for none. */
+export async function domainRoomService(backend: Backend, acc: string, domain: string): Promise<string> {
+    return (await domainRoomServices(backend, acc, domain))[0] ?? '';
 }
 
 /**
- * The account's own room service: what the domain walk (`search services`)
- * found, else what the domain's disco#items say. '' when neither names one.
+ * The account's own room services, its main MUC first and gateways after:
+ * what the domain walk (`search services`) found, else what the domain's
+ * disco#items say. Empty when neither names one.
  */
-export async function ownRoomService(backend: Backend, acc: string): Promise<string> {
+export async function ownRoomServices(backend: Backend, acc: string): Promise<string[]> {
     const domain = acc.slice(acc.indexOf('@') + 1).toLowerCase();
     const services = await backend.request<JsonValue>('search', 'services', { acc }).catch(() => null);
-    const listed = Array.isArray(services) ? pickMucService(services, domain) : '';
-    return listed || domainRoomService(backend, acc, domain);
+    const listed = Array.isArray(services) ? mucServices(services, domain) : [];
+    return listed.length ? listed : domainRoomServices(backend, acc, domain);
 }
 
 /** At most this many other servers' room services are remembered per account. */

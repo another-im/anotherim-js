@@ -598,6 +598,8 @@ export interface ActionRow {
     id?: string;
     /** `data-value` on the row: which of several alike rows it is (a test finds it by it). */
     value?: string;
+    /** More words Settings' search finds the row by (`data-keywords`, preferences.ts #filter), not drawn. */
+    keywords?: string;
 }
 
 /** The whole row is the button. */
@@ -611,6 +613,7 @@ export function actionRow(o: ActionRow): TemplateResult {
         aria-expanded=${o.expanded === undefined ? nothing : o.expanded ? 'true' : 'false'}
         aria-controls=${o.controls ?? nothing}
         data-value=${o.value ?? nothing}
+        data-keywords=${o.keywords ?? nothing}
         @click=${o.onClick}
     >
         ${o.glyph ? html`<span class="glyph">${icon(o.glyph, 20)}</span>` : nothing} ${text(o.title, o.subtitle)}

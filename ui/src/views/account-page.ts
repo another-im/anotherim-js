@@ -50,6 +50,8 @@ export interface AccountCard {
     card: string;
     title: string;
     subtitle: string;
+    /** More words the search finds the row by: the card's own rows. */
+    keywords?: string;
 }
 
 /** Built when asked, so the words are in the catalogue in force. */
@@ -59,6 +61,20 @@ export function accountCards(): AccountCard[] {
         { card: 'account-appearance', title: t('Appearance'), subtitle: t('Accent and background.') },
         { card: 'account', title: t('Account'), subtitle: t('Password, server and connection route.') },
         { card: 'push', title: t('Push'), subtitle: t('Also while another.im is closed') },
+        // The account's privacy choices (libtacky issue #88), synced to its devices.
+        {
+            card: 'strangers',
+            title: t('Unknown users'),
+            subtitle: t('Accept messages from strangers'),
+            keywords: `${t('Send messages to strangers')} ${t('Privacy')}`,
+        },
+        {
+            card: 'seen',
+            title: t('What the people you talk to see'),
+            subtitle: t('Read receipts, typing, last seen'),
+            keywords: `${t('Read receipts')} ${t('…in public rooms')} ${t('Typing indicator')} ${t('Last seen time')} ${t('Privacy')}`,
+        },
+        { card: 'privacy-sync', title: t("Don't sync privacy choices"), subtitle: '', keywords: t('Privacy') },
         { card: 'blocked', title: t('Blocked contacts'), subtitle: t('They cannot message or call you.') },
         { card: 'certificates', title: t('Certificates'), subtitle: t('Accepted without verification') },
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign in on another device with a code') },

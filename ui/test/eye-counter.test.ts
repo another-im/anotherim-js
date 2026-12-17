@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import { readers, readersOf, SEND_CHAT_MARKERS } from '../src/state/readers.js';
+import { privacyChoices } from '../src/state/privacy-choices.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -111,11 +112,18 @@ describe("a room's readers", () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         const r = readers(store);
-        expect(r.counting).toBe(true);
-        store.settings.set(SEND_CHAT_MARKERS, '0');
-        expect(r.counting).toBe(false);
-        store.settings.set(SEND_CHAT_MARKERS, '1');
-        expect(r.counting).toBe(true);
+        const pc = privacyChoices(store);
+        // Unread: no count (fail private); read, the account's own value.
+        expect(r.counting('ann@another.im')).toBe(false);
+        await pc.refresh('ann@another.im');
+        await pc.refresh('bob@example.org');
+        expect(r.counting('ann@another.im')).toBe(true);
+        pc.set('ann@another.im', SEND_CHAT_MARKERS, false);
+        expect(r.counting('ann@another.im')).toBe(false);
+        // Each account's own (libtacky issue #88): another account still counts.
+        expect(r.counting('bob@example.org')).toBe(true);
+        pc.set('ann@another.im', SEND_CHAT_MARKERS, true);
+        expect(r.counting('ann@another.im')).toBe(true);
     });
 });
 
@@ -173,9 +181,9 @@ describe('the eye in the chat view', () => {
         expect(read.length).toBeGreaterThan(0);
         expect(read.every((r) => r.shadowRoot!.querySelector('.read-eye .read-count')?.textContent === '1')).toBe(true);
         expect(rows().filter((r) => !(r.message!.is_outgoing && r.message!.remote_status === 'read')).every((r) => !r.shadowRoot!.querySelector('.read-eye'))).toBe(true);
-        p.store.settings.set(SEND_CHAT_MARKERS, '0');
+        privacyChoices(p.store).set(p.store.state.activeAccount, SEND_CHAT_MARKERS, false);
         await waitUntil(() => p.eye() === null);
-        p.store.settings.set(SEND_CHAT_MARKERS, '1');
+        privacyChoices(p.store).set(p.store.state.activeAccount, SEND_CHAT_MARKERS, true);
         await waitUntil(() => p.eye() !== null);
         await p.done();
     });

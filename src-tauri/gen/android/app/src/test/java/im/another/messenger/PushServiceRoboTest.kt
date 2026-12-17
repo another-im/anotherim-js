@@ -61,7 +61,7 @@ class PushServiceRoboTest {
     NativeFake.opened = json
   }
 
-  private fun chat(acc: String, jid: String): Notification? = Robo.notices()[ChatNotices.key("$acc\u001f$jid").hashCode()]
+  private fun chat(acc: String, jid: String): Notification? = Robo.chat("$acc\u001f$jid")
 
   private fun queued() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get()
 
@@ -416,7 +416,7 @@ class PushServiceRoboTest {
     assertTrue(queued().isEmpty())
   }
 
-  private fun requests(acc: String): Notification? = Robo.notices()[ShellNotifications.requestsKey(acc).hashCode()]
+  private fun requests(acc: String): Notification? = Robo.chat(ShellNotifications.requestsKey(acc))
 
   @Test fun manyContactRequestsAreOneNoticeAndNeverCrowdOutAMessage() {
     for (i in 1..60) {
@@ -435,7 +435,7 @@ class PushServiceRoboTest {
     PushServiceImpl.deliver(app, byteArrayOf(1))
     assertEquals("Reed", requests("bob@x")!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     // Swiped away (a while later): counted from one again.
-    Robo.nm.cancel(ShellNotifications.requestsKey("ann@x").hashCode())
+    Robo.nm.cancel(ShellNotifications.requestsKey("ann@x"), NoticeIds.CHAT_ID)
     val later = System.currentTimeMillis() + 3_600_000
     ShellNotifications.clock = { later }
     open("""{"acc":"ann@x","jid":"spam2@x","kind":"subscribe","title":"spam2","body":"Wants to be your contact","count":1}""")
