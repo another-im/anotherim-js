@@ -4,6 +4,7 @@ import { keyOf } from '../protocol/message-key.js';
 import { isNotice, type Message } from '../protocol/model.js';
 import { t, tn } from '../i18n/index.js';
 import { icon } from './icon.js';
+import { ownScroll } from './touch-press.js';
 
 /*
  * The feed's following rules, shared by the chat's timeline and a thread's
@@ -422,7 +423,11 @@ export class FeedFollow implements ReactiveController {
         const hands = this.handsOn;
         if (follow && !hands) {
             this.#pinned = true;
-            if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) {
+                // The app's scroll: a long press under way stays one (touch-press.ts).
+                ownScroll(el);
+                el.scrollTop = el.scrollHeight;
+            }
         } else if (older && this.#anchor && !hands && !this.#pinned) {
             // A page landed above: the row that was at the top stays there.
             // Under the finger the engine's scroll anchoring keeps it; a
@@ -446,7 +451,10 @@ export class FeedFollow implements ReactiveController {
     #grew(): void {
         const el = this.#src.scroller();
         if (!el || !this.#pinned || this.handsOn) return;
-        if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) {
+            ownScroll(el);
+            el.scrollTop = el.scrollHeight;
+        }
         this.#lastTop = el.scrollTop;
     }
 

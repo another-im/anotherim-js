@@ -104,7 +104,7 @@ async function page() {
         bubble.dispatchEvent(e);
         return e;
     };
-    return { store, pointer, scroll, contextmenu, elsewhere, rightClick, opened: () => opened, done };
+    return { store, view, feed, pointer, scroll, contextmenu, elsewhere, rightClick, opened: () => opened, done };
 }
 
 /** The feed coasting after a flick: a scroll event a frame for `ms`. */
@@ -345,6 +345,42 @@ describe('scrolling a chat is never a long press on a message', () => {
         } finally {
             clock.mockRestore();
         }
+        await p.done();
+    });
+
+    // RVL-3: the feed following a new message while a finger rests on a row
+    // is the app's own scroll: the press under way still opens its menu.
+    it('a new message landing while a finger rests, the feed following it: the menu opens', async () => {
+        const p = await page();
+        p.pointer('pointerdown');
+        await wait(150);
+        const last = p.store.state.messages[p.store.state.messages.length - 1]!;
+        p.view.messages = [...p.store.state.messages, { ...last, id: 'rvl3-new', server_id: 'rvl3-new', timestamp: last.timestamp + 1000, is_outgoing: false, content: { type: 'text', body: 'new' } }];
+        await p.view.updateComplete;
+        // The engine's scroll event for the feed's follow, a frame later.
+        await wait(16);
+        p.feed.dispatchEvent(new Event('scroll'));
+        await wait(400);
+        expect(p.store.ui.state.menu).toBeTruthy();
+        p.pointer('pointerup');
+        expect(p.opened()).toBe(1);
+        await p.done();
+    });
+
+    it('the feed following a new message, then a touch landing on a feed a finger set coasting: still no press', async () => {
+        const p = await page();
+        p.pointer('pointerdown');
+        p.pointer('pointercancel', 0, -40);
+        await coast(p, 100);
+        const last = p.store.state.messages[p.store.state.messages.length - 1]!;
+        p.view.messages = [...p.store.state.messages, { ...last, id: 'rvl3-new2', server_id: 'rvl3-new2', timestamp: last.timestamp + 1000, is_outgoing: false, content: { type: 'text', body: 'new' } }];
+        await p.view.updateComplete;
+        await coast(p, 60);
+        p.pointer('pointerdown');
+        await wait(600);
+        expect(p.store.ui.state.menu).toBeNull();
+        p.pointer('pointerup');
+        expect(p.opened()).toBe(0);
         await p.done();
     });
 });

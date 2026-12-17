@@ -10,6 +10,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 - A touch on a chat still coasting from a long drag is no long press,
   however long the drag ran (it was one again after 3 s).
+- A long press under way is no longer cancelled when the chat follows a
+  new message to the bottom.
 
 ## 0.10.0 — 2026-12-17
 

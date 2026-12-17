@@ -159,6 +159,7 @@ import { hereTip, membersTip, roomHeadcount, roomSubtitle } from '../state/room-
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
+import { ownScroll } from './touch-press.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
@@ -2012,7 +2013,7 @@ export class AimChatView extends LitElement {
             this.#resize = new ResizeObserver(() => {
                 const el = this.scroller;
                 if (!el) return;
-                if (this.#pinned) el.scrollTop = el.scrollHeight;
+                if (this.#pinned) this.#toEnd(el);
                 else if (!this.#placeHeld(el)) this.#keepBottomEdge(el);
                 this.#box = { w: el.clientWidth, h: el.clientHeight };
                 // A classic scrollbar come or gone narrows the box.
@@ -3015,13 +3016,14 @@ export class AimChatView extends LitElement {
             // answer up in the history stays up there until an answer comes.
             if (p.glide) {
                 this.#glideUntil = performance.now() + 1500;
+                ownScroll(el, 1500);
                 el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-            } else el.scrollTop = el.scrollHeight;
+            } else this.#toEnd(el);
             this.#pinned = true;
         } else if (this.#pinned && atTail) {
             // Held: a page landing above, a redraw for a receipt -- back to
             // the bottom, not to the row that was at the top.
-            el.scrollTop = el.scrollHeight;
+            this.#toEnd(el);
         } else if (this.#placeHeld(el)) {
             // The divider, or the row put back, where it was placed.
         } else if (this.#anchor) {
@@ -4598,7 +4600,7 @@ export class AimChatView extends LitElement {
             // content grew under the viewport, which goes back down.
             if (rose) this.#pinned = false;
             else {
-                el.scrollTop = el.scrollHeight;
+                this.#toEnd(el);
                 atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
             }
         }
@@ -4777,8 +4779,17 @@ export class AimChatView extends LitElement {
     /** All the way down, and held there until the reader moves the feed. */
     #pin(el: HTMLElement) {
         this.#hold = null;
-        el.scrollTop = el.scrollHeight;
+        this.#toEnd(el);
         this.#pinned = true;
+    }
+
+    /**
+     * The feed to its bottom, by the app: its scroll is not a finger's, so a
+     * long press under way on a row is still one (touch-press.ts, RVL-3).
+     */
+    #toEnd(el: HTMLElement) {
+        ownScroll(el);
+        el.scrollTop = el.scrollHeight;
     }
 
     /**
@@ -4891,7 +4902,7 @@ export class AimChatView extends LitElement {
      */
     #resume = () => {
         const el = this.scroller;
-        if (el && this.#pinned && document.visibilityState !== 'hidden') el.scrollTop = el.scrollHeight;
+        if (el && this.#pinned && document.visibilityState !== 'hidden') this.#toEnd(el);
         this.#reading();
     };
 
