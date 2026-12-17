@@ -8698,6 +8698,40 @@ def shield_align_screens(theme):
 
 SCREENS += shield_align_screens('night') + shield_align_screens('day')
 
+# A sticker not fetched (UI audit K219, #249): its tile's words -- the
+# failure's reason or the name, the size, Try again or Tap to load -- and its
+# time pill (shown, as a hover shows it) never cover each other, and the words
+# stay inside the tile; his and ours, failed and waiting. Night and Day,
+# desktop and phone.
+STICKER_TILES = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-sticker-tile'; "
+    "const add = (n, own, tr) => { const r = document.createElement('aim-message-row'); const url = `https://another.im/s/bear${n}.webp`; "
+    "r.message = { timestamp: 9200 + n, is_outgoing: own, from_jid: own ? '' : 'pavel@another.im', server_status: '', remote_status: own ? 'read' : '', reactions: {}, sticker: true, "
+    "content: { type: 'media', caption: '\\u{1f43b}', attachments: [{ type: 'image', url, name: 'bear.webp', mime: 'image/webp', size: 9000, width: n > 2 ? 0 : 512, height: n > 2 ? 0 : 512, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }; "
+    "r.transfers = tr ? { [url]: { state: tr, loaded: 0, total: 0, src: '', width: 0, height: 0, error: tr === 'failed' ? 'the request failed -- HTTP 404 Not Found' : '' } } : {}; box.append(r); }; "
+    "add(1, false, 'idle'); add(2, true, 'failed'); add(3, false, 'failed'); add(4, true, 'idle'); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; "
+    "requestAnimationFrame(() => box.querySelectorAll('aim-message-row').forEach((r) => { const m = r.shadowRoot.querySelector('.bubble--sticker .meta'); if (m) m.style.opacity = '1'; })); })()"
+)
+STICKER_TILE_ROWS = f"[...{CHAT}.querySelectorAll('#smoke-sticker-tile aim-message-row')]"
+
+
+def sticker_tile_screens(theme):
+    return [(f'sticker tile not fetched{kind} {theme}', w, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        STICKER_TILES,
+        "",
+        ('four sticker tiles, each with its words and its time pill', f"(() => {{ const r = {STICKER_TILE_ROWS}; return r.length === 4 && r.every((x) => !!x.shadowRoot.querySelector('.bubble--sticker .sticker-pic > .shot--waiting') && !!x.shadowRoot.querySelector('.bubble--sticker .meta')); }})()"),
+        ("the tile's words and the time pill do not overlap, the words inside the tile",
+         f"{STICKER_TILE_ROWS}.every((r) => {{ const s = r.shadowRoot; const tile = s.querySelector('.shot--waiting').getBoundingClientRect(); const p = s.querySelector('.bubble--sticker .meta').getBoundingClientRect(); "
+         "return [...s.querySelectorAll('.shot--waiting > span')].every((w) => { const b = w.getBoundingClientRect(); const apart = b.bottom <= p.top + 0.5 || b.top >= p.bottom - 0.5 || b.right <= p.left + 0.5 || b.left >= p.right - 0.5; "
+         "return apart && b.left >= tile.left - 0.5 && b.right <= tile.right + 0.5 && b.bottom <= tile.bottom + 0.5; }); })"),
+    ], '', None, theme) for kind, w in (('', 1100), (' phone', 380))]
+
+
+SCREENS += sticker_tile_screens('night') + sticker_tile_screens('day')
+
 # Our own row's shield on an account that kept every reinstall's device: the
 # mock gives our account thirteen more undecided devices (fourteen with the Qt
 # one) and Pavel seven more with his verified key only trusted now, so blind
