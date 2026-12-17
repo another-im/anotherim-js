@@ -4,6 +4,7 @@ import {
     ANDROID_FILE_PIECE,
     FileTooLarge,
     androidFiles,
+    logByPath,
     openBytes,
     saveToDownloads,
     shareBytes,
@@ -80,5 +81,29 @@ describe('Save and Share through the Android shell', () => {
 
         const share = fakeFileShell({ shareFile: 'error:the window did not answer' });
         await expect(shareBytes(share.shell, 'a', '', bytes(1), 't')).rejects.toThrow('the window did not answer');
+    });
+});
+
+describe("the log's Open and Send take the whole day's file (2026-12-17)", () => {
+    it('stages the file by its path and shares or opens it, never the bytes; false where the shell cannot', () => {
+        const told: string[] = [];
+        const shell = {
+            fileBegin: () => 'error:unused',
+            fileAppend: () => '',
+            fileAbort: () => undefined,
+            saveFile: () => 'error:unused',
+            fileFromLog: (path: string, name: string) => (told.push(`from ${path} ${name}`), 'id1'),
+            shareFile: (id: string, title: string) => (told.push(`share ${id} ${title}`), 'share'),
+            openFile: (id: string, title: string) => (told.push(`open ${id} ${title}`), 'view'),
+        };
+        const path = '/data/user/0/im.another.messenger/cache/libtacky/anotherim-2026-12-17.log';
+        expect(logByPath(shell, path, 'anotherim-2026-12-17.log', 'share', 'Send')).toBe(true);
+        expect(logByPath(shell, path, 'anotherim-2026-12-17.log', 'open', 'Log file')).toBe(true);
+        expect(told).toEqual([`from ${path} anotherim-2026-12-17.log`, 'share id1 Send', `from ${path} anotherim-2026-12-17.log`, 'open id1 Log file']);
+        // A refusal is said, not swallowed.
+        expect(() => logByPath({ ...shell, fileFromLog: () => 'error:not a log file' }, path, 'x', 'share', 'Send')).toThrow('not a log file');
+        // An older shell: the caller sends what `log read` gives.
+        const { fileFromLog: _gone, ...older } = shell;
+        expect(logByPath(older, path, 'x', 'share', 'Send')).toBe(false);
     });
 });

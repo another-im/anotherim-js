@@ -7043,6 +7043,39 @@ def settings_shots(pages):
 
 SCREENS += settings_shots(['appearance', 'notifications', 'storage', 'privacy', 'system', 'expert'])
 
+# A big public room on another server (mock/big-room.ts), as the owner opened
+# ru@chat.404.city on 2026-12-17 and 0.10.0's page froze on Android: 2000
+# long lines, 1500 of them unread, then the join's 500 presences in one
+# burst, no MUC/Sub. The page's main thread is watched throughout (a
+# MessageChannel loop; any gap is a task that held it) and the backend's
+# requests counted: one jump to the read point, not twenty pages back; our
+# role asked once a burst, not twice a presence; the room joined by nobody
+# here (libtacky joins it, once).
+BIG_ROOM = 'ru@chat.example.net'
+BIG_WATCH = ("(() => { const W = window.__big = { req: {}, gaps: [], last: performance.now(), on: true }; const b = anotherim.backend; const r = b.request.bind(b); "
+             "b.request = (m, f, a) => { const k = m + '.' + f; W.req[k] = (W.req[k] || 0) + 1; return r(m, f, a); }; "
+             "const ch = new MessageChannel(); ch.port1.onmessage = () => { const now = performance.now(); if (now - W.last > 50) W.gaps.push(Math.round(now - W.last)); W.last = now; if (W.on) ch.port2.postMessage(0); }; ch.port2.postMessage(0); "
+             "W.longest = () => Math.max(0, ...W.gaps); })()")
+SCREENS += [
+    ('big room opens without a long task', 412, 900, [
+        "anotherim.backend.notify('mock', 'bigRoom', { occupants: 500, messages: 2000, unread: 1500 })",
+        BIG_WATCH,
+        f"anotherim.store.openChat('{BIG_ROOM}')",
+        '',
+        "anotherim.backend.notify('mock', 'bigRoomJoin', {})",
+        '',
+        ('no task held the page 200 ms or more while the room opened and its 500 presences came in',
+         "window.__big.longest() < 200 || (console.warn('big room gaps', JSON.stringify(window.__big.gaps)), false)"),
+        ('the room opened with its newest page and one jump to the read point, not twenty pages back',
+         "(window.__big.req['message.history'] || 0) <= 2 && window.__big.req['message.goto'] === 1"),
+        ("our role asked once for the burst, not twice a presence", "(window.__big.req['muc.my_role'] || 0) <= 6 && (window.__big.req['muc.my_affiliation'] || 0) <= 6"),
+        ('the page joins nothing: libtacky joins the room once', "!window.__big.req['muc.join'] && !window.__big.req['bookmarks.join']"),
+        ('the "New messages" divider stands in the feed', f"!!{CHAT}.querySelector('.newmark')"),
+        ('the feed holds a few pages of rows, not the backlog', f"{ROWS}.length > 0 && {ROWS}.length <= 160"),
+        "window.__big.on = false",
+    ]),
+]
+
 # Expert settings, on the desktop dialog and at a phone's width. Its version
 # card went to the foot of the categories.
 for _theme in ('night', 'day'):

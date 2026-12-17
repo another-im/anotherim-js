@@ -26,6 +26,9 @@ import { onStoreOpen, type Store } from './store.js';
  */
 
 /** The timers offered, in seconds; 0 is off. */
+/** How long a room's PeopleChanged waits for the next before our role is asked again. */
+const ROLE_ASK_MS = 250;
+
 export const EPHEMERAL_CHOICES: readonly number[] = [0, 300, 3600, 28_800, 86_400, 604_800, 2_419_200];
 
 /** Telegram's month, as its auto-delete counts one (31 days). */
@@ -66,6 +69,8 @@ export class Ephemeral extends Observable {
     #store: Store;
     #timers = new Map<string, number>();
     #asked = new Set<string>();
+    /** A PeopleChanged burst's one role ask to come, by room. */
+    #roleSoon = new Map<string, ReturnType<typeof setTimeout>>();
     /** Accounts whose libtacky answered: the module is there. */
     #working = new Set<string>();
     /** Accounts whose libtacky has no such module. */
@@ -99,16 +104,32 @@ export class Ephemeral extends Observable {
         // timers' menu follows it without a reload. `PeopleChanged` covers every role and
         // affiliation seen in a presence, `AffiliationChanged` ours while we
         // were out, `Joined` a rejoin.
-        const onRoom = (a: Record<string, unknown>) => {
+        // A join's burst tells PeopleChanged once per occupant: asked once
+        // it is over (ROLE_ASK_MS), not twice a presence (2026-12-17).
+        const onRoom = (a: Record<string, unknown>, soon: boolean) => {
             const acc = typeof a.acc === 'string' ? a.acc : '';
             const room = typeof a.jid === 'string' ? roomOf(a.jid) : '';
             if (!acc || !room) return;
             const jid = `${room}?join`;
-            if (this.#asked.has(key(acc, jid))) void this.askRole(acc, jid);
+            if (!this.#asked.has(key(acc, jid))) return;
+            if (!soon) {
+                void this.askRole(acc, jid);
+                return;
+            }
+            const k = key(acc, jid);
+            if (this.#roleSoon.has(k)) return;
+            this.#roleSoon.set(
+                k,
+                setTimeout(() => {
+                    this.#roleSoon.delete(k);
+                    void this.askRole(acc, jid);
+                }, ROLE_ASK_MS),
+            );
         };
         for (const name of ['PeopleChanged', 'AffiliationChanged', 'Joined']) {
-            store.backend.on('muc', name, onRoom);
-            store.backend.on('muc', `<${name}>`, onRoom);
+            const soon = name === 'PeopleChanged';
+            store.backend.on('muc', name, (a) => onRoom(a, soon));
+            store.backend.on('muc', `<${name}>`, (a) => onRoom(a, soon));
         }
     }
 

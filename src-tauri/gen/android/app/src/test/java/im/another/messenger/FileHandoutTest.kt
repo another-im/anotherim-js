@@ -276,4 +276,36 @@ class FileHandoutTest {
       }
     }
   }
+
+  // The log's Open and Send: the whole day, what was moved aside first (2026-12-17: a 2 MiB tail lost the frozen process's lines).
+  @Test fun adoptLogHandsOutTheWholeDayAndWhatWasMovedAside() {
+    val data = tmp.newFolder("data")
+    val cache = File(data, "cache").apply { mkdirs() }
+    val logs = File(cache, "logs-dir").apply { mkdirs() }
+    val day = File(logs, "anotherim-2026-12-17.log").apply { writeText("new process\n") }
+    File(logs, "anotherim-2026-12-17.log.1").writeText("the process that froze\n")
+    val h = FileHandout(cache)
+    val id = h.adoptLog(day.path, day.name, data)
+    val s = h.take(id)
+    assertEquals("the process that froze\nnew process\n", s.file.readText())
+    assertEquals("anotherim-2026-12-17.log", s.name)
+    assertEquals("text/plain", s.mime)
+    // The backend's file stays where it is, being written.
+    assertTrue(day.isFile)
+  }
+
+  @Test fun adoptLogTakesNothingButADaysLogUnderTheAppsData() {
+    val data = tmp.newFolder("data2")
+    val cache = File(data, "cache").apply { mkdirs() }
+    val h = FileHandout(cache)
+    val other = File(cache, "store.db").apply { writeText("secret") }
+    val outside = File(tmp.newFolder("elsewhere"), "anotherim-2026-12-17.log").apply { writeText("x") }
+    for (p in listOf(other.path, outside.path, File(cache, "anotherim-2026-12-18.log").path)) {
+      try {
+        h.adoptLog(p, "x", data)
+        fail("took $p")
+      } catch (_: IOException) {
+      }
+    }
+  }
 }

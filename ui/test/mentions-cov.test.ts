@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { filterCandidates, mentionRooms, mentionSource, mentionsIn, uriJid } from '../src/state/mentions.js';
-import { PEOPLE_READ_MS } from '../src/state/muc-room.js';
+import { PEOPLE_READ_MS, PRESENCE_BATCH_MS } from '../src/state/muc-room.js';
 import { seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
 import { peopleAnswer } from './people-answer.js';
@@ -201,7 +201,7 @@ describe('the hats of a room\'s author lines (RV18 M3)', () => {
         for (const nick of ['Bob', 'Cy', 'Dee']) {
             transport.event('muc', 'Presence', { acc: ACC, jid: src.room, nick, occupant: { nick, role: 'participant' } });
         }
-        await new Promise((r) => setTimeout(r, PEOPLE_READ_MS + 20));
+        await new Promise((r) => setTimeout(r, PRESENCE_BATCH_MS + PEOPLE_READ_MS + 20));
         expect(people()).toEqual([false, true, false]);
         transport.answer('muc', 'people', peopleAnswer(['Ann', 'Bob', 'Cy', 'Dee'].map((nick) => ({ nick, role: 'participant' }))));
         await flush();
@@ -226,10 +226,12 @@ describe('the hats of a room\'s author lines (RV18 M3)', () => {
         transport.event('muc', 'Presence', { acc: ACC, jid: a.room, nick: 'Bob', occupant: { nick: 'Bob', role: 'participant' } });
         // Ann away, her presence carrying her hats as ever.
         transport.event('muc', 'Presence', { acc: ACC, jid: a.room, nick: 'Ann', occupant: { nick: 'Ann', role: 'participant', show: 'away', hats: [{ uri: 'urn:h', title: 'Host' }] } });
+        await new Promise((r) => setTimeout(r, PRESENCE_BATCH_MS + 10));
         expect(told).toHaveLength(1);
         expect(a.hatsOf!('Ann')!.map((h) => h.title)).toEqual(['Host']);
         // Ann's hats changed: told again.
         transport.event('muc', 'Presence', { acc: ACC, jid: a.room, nick: 'Ann', occupant: { nick: 'Ann', role: 'participant', hats: [{ uri: 'urn:d', title: 'Docs' }] } });
+        await new Promise((r) => setTimeout(r, PRESENCE_BATCH_MS + 10));
         expect(told).toEqual([`${ACC} ${a.room}`, `${ACC} ${a.room}`]);
     });
 

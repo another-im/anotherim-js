@@ -5,7 +5,7 @@ import type { Occupant } from '../src/protocol/model.js';
 import { MucRoom } from '../src/state/muc-room.js';
 import { Store } from '../src/state/store.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
-import '../src/views/muc-details.js';
+import { MEMBERS_FIRST } from '../src/views/muc-details.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { peopleAnswer } from './people-answer.js';
 
@@ -503,5 +503,20 @@ describe("the members find field's counter", () => {
         const pad = Number(/padding-right: (\d+)px/.exec(rule![1]!)?.[1] ?? 0);
         // The counter is set 10px from the end; "999 of 999" in the small type is under 60px.
         expect(pad).toBeGreaterThanOrEqual(70);
+    });
+});
+
+describe('a big room in the members pane (2026-12-17)', () => {
+    it('draws the first MEMBERS_FIRST people, the counts of all, and a mark that draws more when it comes into sight', async () => {
+        const many = Array.from({ length: 500 }, (_, i) => occ(`user${String(i).padStart(3, '0')}`));
+        const { root, el } = await mounted([occ('ann', { jid: ACC }), ...many], { page: true });
+        const rows = () => root.querySelectorAll('.members [data-section] :is([data-key], [data-nick])').length;
+        expect(rows()).toBe(MEMBERS_FIRST);
+        expect(Number(root.querySelector('.members [data-section] .sec .n')!.textContent)).toBe(501);
+        expect(root.querySelector('[data-testid=members-more]')).not.toBeNull();
+        // The mark in sight: the next share drawn.
+        (el as unknown as { drawn: number }).drawn += MEMBERS_FIRST;
+        await el.updateComplete;
+        expect(rows()).toBe(2 * MEMBERS_FIRST);
     });
 });

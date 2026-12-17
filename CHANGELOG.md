@@ -23,6 +23,23 @@ new words: the end-to-end tests find controls by their English labels.
   stamp) stays however the two events arrive.
 - "Reply in thread" on a room message just sent waits for the room's
   copy of it instead of saying the message has no id yet.
+- A big public room (hundreds of people, a long unread backlog, as
+  ru@chat.404.city) no longer freezes the app when opened: the chat
+  jumps once to where you stopped reading instead of loading up to
+  twenty pages of history into view; the room's join presences are
+  taken in one go; your role in the room is asked once per burst, not
+  twice per person; names' colours redraw only the rows waiting for
+  them; the members list draws the first 120 people and more as you
+  scroll; reading down a busy room sends your read position at most
+  twice a second instead of once per message.
+- Settings › Advanced › Logs and debug: Send and Open on Android hand over the whole day's
+  log (with what was moved aside from it), not only its last 2 MB, so a
+  log sent after a freeze still holds the lines from before it; and
+  picking another.im itself in the share sheet now offers the log to a
+  chat (nothing happened before).
+- With the log level at Debug or Verbose, the log notes the app's own
+  long pauses (200 ms or more) and what it was doing then, and after a
+  restart when the app was last heard from.
 
 ## 0.10.0 — 2026-12-17
 

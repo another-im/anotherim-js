@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { readers } from '../src/state/readers.js';
+import { PRESENCE_BATCH_MS } from '../src/state/muc-room.js';
 import { openReaders, readersOfRow, seenFaces, viewsHead } from '../src/views/room-views.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { privacyChoices } from '../src/state/privacy-choices.js';
@@ -109,6 +110,8 @@ describe('who read a room message, as who they are now (#160)', () => {
         // The room says "reed" is now "Reed Richards": the old row goes, the new presence comes.
         transport.event('muc', 'NickChanged', { acc: ACC, jid: ROOM, oldNick: 'reed', newNick: 'Reed Richards' });
         transport.event('muc', 'Presence', { acc: ACC, jid: ROOM, nick: 'Reed Richards', occupant: occupant('Reed Richards', { occupant_id: 'id-reed' }) });
+        // A burst's presences land together (PRESENCE_BATCH_MS).
+        await new Promise((r) => setTimeout(r, PRESENCE_BATCH_MS + 10));
         await flush();
         expect(told).toBeGreaterThan(0);
         const now = readersOfRow(store, ACC, CHAT, msg())[0]!;
@@ -117,6 +120,7 @@ describe('who read a room message, as who they are now (#160)', () => {
         // A status line that moves no one's name tells nothing.
         told = 0;
         transport.event('muc', 'Presence', { acc: ACC, jid: ROOM, nick: 'Reed Richards', occupant: occupant('Reed Richards', { occupant_id: 'id-reed', show: 'away' }) });
+        await new Promise((r) => setTimeout(r, PRESENCE_BATCH_MS + 10));
         await flush();
         expect(told).toBe(0);
     });

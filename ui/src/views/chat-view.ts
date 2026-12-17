@@ -1763,7 +1763,9 @@ export class AimChatView extends LitElement {
      * which the count holds and the window does not, cannot lift it; 0 while
      * it is being asked, -1 when it could not be had (the count alone then).
      */
-    #newMark: { unread: number; key: MsgKey; pages: number; readTs: number } | null = null;
+    #newMark: { unread: number; key: MsgKey; pages: number; readTs: number; jumped?: boolean } | null = null;
+    /** A jump of the divider's own (`#findNewMark`) on its way: its landing leaves the divider to place the feed. */
+    #markJump = false;
 
     /** The divider is still to be put near the top of the viewport, once drawn. */
     #toNewMark = false;
@@ -2229,6 +2231,12 @@ export class AimChatView extends LitElement {
                     this.requestUpdate();
                     return;
                 }
+                // The divider's own jump to the read point: the divider places the feed.
+                if (this.#markJump) {
+                    this.#markJump = false;
+                    this.requestUpdate();
+                    return;
+                }
                 if (!key) return;
                 this.#jumpTo = key;
                 // The reader's own jump wins over this visit's scroll to the
@@ -2508,6 +2516,7 @@ export class AimChatView extends LitElement {
             this.#againAsked = new Map();
             // No backend to ask (a view on its own): the count alone.
             this.#newMark = unread > 0 ? { unread, key: '', pages: 0, readTs: this.store ? 0 : -1 } : null;
+            this.#markJump = false;
             this.#toNewMark = this.#newMark !== null;
             if (this.#newMark && this.chat && this.store) this.#askReadPoint(this.#newMark, this.acc, this.chat.jid);
             // Opened again after the lock's reload: where the reader was,
@@ -2581,8 +2590,20 @@ export class AimChatView extends LitElement {
                 return;
             }
             if (!reached && h && this.store && !h.olderExhausted && !h.loadError && !h.offlineWait && mark.pages < 20) {
-                mark.pages++;
                 const history = this.store.history;
+                // Far back (more unread than JUMP_TO_MARK_UNREAD): one jump to
+                // the read point, a page around it, rather than every page
+                // between it and the newest -- a big room's backlog, read
+                // back twenty pages of long lines into the feed at once,
+                // froze the page for seconds (2026-12-17, Android). The rows
+                // below it come in as the reader scrolls down, as after any jump.
+                if (!mark.jumped && mark.unread > JUMP_TO_MARK_UNREAD) {
+                    mark.jumped = true;
+                    this.#markJump = true;
+                    queueMicrotask(() => history.gotoTimestamp(mark.readTs, 'local', false));
+                    return;
+                }
+                mark.pages++;
                 queueMicrotask(() => history.loadOlder());
                 return;
             }
@@ -2601,7 +2622,10 @@ export class AimChatView extends LitElement {
                 return;
             }
         }
-        if (h && this.store && !h.olderExhausted && !h.loadError && !h.offlineWait && mark.pages < 20) {
+        // With no read point to jump to, a far backlog reads two pages back
+        // at most and the divider stands over the oldest row held: twenty
+        // pages of a big room's lines froze the page (2026-12-17).
+        if (h && this.store && !h.olderExhausted && !h.loadError && !h.offlineWait && mark.pages < (mark.unread > JUMP_TO_MARK_UNREAD ? 2 : 20)) {
             mark.pages++;
             const history = this.store.history;
             queueMicrotask(() => history.loadOlder());
@@ -6834,6 +6858,12 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
 
 /** How long the reader's place kept over the lock's reload, or the divider still to be placed, may hold back the read point (`#reading`). */
 const RESTORE_WAIT_MS = 10_000;
+
+/**
+ * More unread than this (two pages) and the chat opens by one jump to its
+ * read point instead of reading every page back to it (`#findNewMark`).
+ */
+const JUMP_TO_MARK_UNREAD = 100;
 
 /** How many places the arrow keeps to go back to (`#returns`). */
 const RETURNS_MAX = 20;

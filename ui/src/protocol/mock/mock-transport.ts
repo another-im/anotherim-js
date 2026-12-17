@@ -1,3 +1,4 @@
+import { MOCK_READ_POINTS } from './big-room.js';
 import { eventIds, giveChatIds, giveIds, giveStanzaIds, idsToStamps, rowId, stanzaId } from './ids.js';
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import { mockExpiry } from './ephemeral.js';
@@ -1753,12 +1754,13 @@ export class MockTransport implements Transport {
                 });
                 return null;
             case 'message.own_read': {
-                // The mock keeps no read point: 0 says none, and the page
-                // places its "New messages" divider by the unread count.
+                // The mock keeps no read point but mock/big-room.ts's: 0 says
+                // none, and the page places its "New messages" divider by the
+                // unread count.
                 const chat = this.#chats.find((c) => c.jid === jid);
                 // The oldest row a correction made unread again, where the chat opens.
                 const again = (this.#history[jid] ?? []).filter((m) => m.unread_again).sort((a, b) => a.timestamp - b.timestamp)[0];
-                return { timestamp: 0, unread: chat?.unread ?? 0, ...(again ? { unread_again_id: rowId(again), unread_again_ts: again.timestamp } : {}) };
+                return { timestamp: MOCK_READ_POINTS.get(jid) ?? 0, unread: chat?.unread ?? 0, ...(again ? { unread_again_id: rowId(again), unread_again_ts: again.timestamp } : {}) };
             }
             case 'message.mark_own_read': {
                 // One thread read (a room's threads view): mock/room-threads.ts.

@@ -79,6 +79,9 @@ const GROUP_LABEL: Record<OccupantGroup, string> = {
 /** The members pane's section headings: the roles', those not here, then the ignored. */
 const SECTION_LABEL: Record<MemberSection, string> = { ...GROUP_LABEL, offline: t('Offline members'), ignored: t('Ignored') };
 
+/** The people the members pane draws before its end scrolls into sight, and how many more each time it does. */
+export const MEMBERS_FIRST = 120;
+
 /** Up to this many absent, the Offline section starts open (Fluux's OFFLINE_MEMBERS_EXPANDED_LIMIT). */
 export const OFFLINE_OPEN_UP_TO = 10;
 
@@ -499,6 +502,15 @@ export class AimMucDetails extends LitElement {
     /** Whether the Offline section is open; null until the user chose (`OFFLINE_OPEN_UP_TO`). */
     @state() private offlineOpen: boolean | null = null;
 
+    /**
+     * How many people the pane draws: `MEMBERS_FIRST` at first, a
+     * `MEMBERS_FIRST` more each time the end of the list scrolls into
+     * sight. A big public room's 500 rows, drawn and laid out again at every
+     * store change, were the join's longest work (2026-12-17's freeze).
+     */
+    @state() private drawn = MEMBERS_FIRST;
+    #moreSeen: IntersectionObserver | null = null;
+
 
     #muc: MucRoom | undefined;
 
@@ -564,6 +576,8 @@ export class AimMucDetails extends LitElement {
         this.#offStore?.();
         this.#offStore = null;
         this.#muc?.dispose();
+        this.#moreSeen?.disconnect();
+        this.#moreSeen = null;
     }
 
     /** The chat list's row, which carries the bookmark's `autojoin`. */
@@ -884,7 +898,16 @@ export class AimMucDetails extends LitElement {
     #sections(muc: MucRoom, shown: Occupant[], away: Occupant[] = []) {
         const blocked = blocking(this.store).list(this.acc);
         const ignored = (o: Occupant) => occupantIgnored(o, muc.room, blocked);
-        return memberSections(shown, ignored, away).map(({ section, occupants }) => {
+        // The first `drawn` people, in the sections' order; a mark after them draws more.
+        let left = this.drawn;
+        let more = false;
+        const cut = (list: Occupant[]) => {
+            const take = list.slice(0, Math.max(0, left));
+            left -= take.length;
+            if (take.length < list.length) more = true;
+            return take;
+        };
+        const sections = memberSections(shown, ignored, away).map(({ section, occupants }) => {
             if (section === 'offline') {
                 const open = this.offlineOpen ?? (occupants.length <= OFFLINE_OPEN_UP_TO || !!this.filter.trim());
                 return html`<section class="section" data-section=${section} aria-label=${SECTION_LABEL[section]}>
@@ -892,14 +915,31 @@ export class AimMucDetails extends LitElement {
                         <span><span class="label">${SECTION_LABEL[section]}</span> <span class="n">${occupants.length}</span></span>
                         ${icon(open ? 'keyboardArrowDown' : 'chevronRight', 16)}
                     </button>
-                    ${open ? occupants.map((o) => this.#occupant(muc, o)) : nothing}
+                    ${open ? cut(occupants).map((o) => this.#occupant(muc, o)) : nothing}
                 </section>`;
             }
             return html`<section class="section" data-section=${section} aria-label=${SECTION_LABEL[section]}>
                 <div class="sec group"><span class="label">${SECTION_LABEL[section]}</span> <span class="n">${occupants.length}</span></div>
-                ${occupants.map((o) => this.#occupant(muc, o, section === 'ignored'))}
+                ${cut(occupants).map((o) => this.#occupant(muc, o, section === 'ignored'))}
             </section>`;
         });
+        return more ? [...sections, html`<div class="members-more" data-testid="members-more" aria-hidden="true"></div>`] : sections;
+    }
+
+    override updated(changed: Map<PropertyKey, unknown>) {
+        super.updated?.(changed);
+        const mark = this.renderRoot.querySelector('.members-more');
+        if (!mark) {
+            this.#moreSeen?.disconnect();
+            this.#moreSeen = null;
+            return;
+        }
+        if (typeof IntersectionObserver === 'undefined') return;
+        this.#moreSeen ??= new IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) this.drawn += MEMBERS_FIRST;
+        });
+        this.#moreSeen.disconnect();
+        this.#moreSeen.observe(mark);
     }
 
     #occupant(muc: MucRoom, o: Occupant, ignored = false) {

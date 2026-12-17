@@ -34,11 +34,16 @@ import { onStoreOpen, type Store } from './store.js';
  * pin from it), and not in the self chat,
  * which has no one else to pin for.
  */
+/** How long a room's PeopleChanged waits for the next before our role is asked again. */
+const ROLE_ASK_MS = 250;
+
 export class SharedPins extends PinLists<SharedPin> {
     /** Rooms (acc\nroom) we moderate, as my_role/my_affiliation last said. */
     #moderates = new Set<string>();
     /** Rooms whose role has been asked, so the room's events ask again. */
     #asked = new Set<string>();
+    /** A PeopleChanged burst's one role ask to come, by room. */
+    #roleSoon = new Map<string, ReturnType<typeof setTimeout>>();
 
     constructor(store: Store) {
         super(
@@ -47,14 +52,30 @@ export class SharedPins extends PinLists<SharedPin> {
             (acc, jid) => store.api.chatSharedPins(acc, sharedPinJid(store, acc, jid)),
             (acc, jid) => chatJidOf(store, acc, jid),
         );
-        const onRoom = (a: Record<string, unknown>) => {
+        // PeopleChanged comes once per occupant in a join's burst: one ask
+        // once it is over (ROLE_ASK_MS), not two requests a presence (2026-12-17).
+        const onRoom = (a: Record<string, unknown>, soon: boolean) => {
             const acc = typeof a.acc === 'string' ? a.acc : '';
             const room = typeof a.jid === 'string' ? roomOf(a.jid.split('/')[0]!) : '';
-            if (acc && room && this.#asked.has(`${acc}\n${room}`)) void this.#askRole(acc, room);
+            const k = `${acc}\n${room}`;
+            if (!acc || !room || !this.#asked.has(k)) return;
+            if (!soon) {
+                void this.#askRole(acc, room);
+                return;
+            }
+            if (this.#roleSoon.has(k)) return;
+            this.#roleSoon.set(
+                k,
+                setTimeout(() => {
+                    this.#roleSoon.delete(k);
+                    void this.#askRole(acc, room);
+                }, ROLE_ASK_MS),
+            );
         };
         for (const name of ['PeopleChanged', 'AffiliationChanged', 'Joined']) {
-            store.backend.on('muc', name, onRoom);
-            store.backend.on('muc', `<${name}>`, onRoom);
+            const soon = name === 'PeopleChanged';
+            store.backend.on('muc', name, (a) => onRoom(a, soon));
+            store.backend.on('muc', `<${name}>`, (a) => onRoom(a, soon));
         }
     }
 

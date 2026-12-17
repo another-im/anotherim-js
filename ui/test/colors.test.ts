@@ -125,6 +125,52 @@ describe('<aim-avatar> tint', () => {
     });
 });
 
+describe('a batch of colours redraws only who waits for one of them', () => {
+    it('leaves the avatars already coloured, and those still waiting for another batch, alone (2026-12-17)', async () => {
+        const { transport, colors } = await setup();
+        useTints(colors);
+        try {
+            const mk = (jid: string) => {
+                const el = new AimAvatar();
+                el.jid = jid;
+                el.name = jid;
+                document.body.append(el);
+                return el;
+            };
+            const updates = { a: 0, b: 0 };
+            const count = (el: AimAvatar, k: 'a' | 'b') => {
+                const u = el.requestUpdate.bind(el);
+                el.requestUpdate = ((...args: Parameters<typeof u>) => {
+                    if (args.length === 0) updates[k]++;
+                    return u(...args);
+                }) as typeof el.requestUpdate;
+            };
+            // Two batches on their way: a's, then b's.
+            const a = mk('a@x');
+            await a.updateComplete;
+            await tick();
+            const b = mk('b@x');
+            await b.updateComplete;
+            await tick();
+            count(a, 'a');
+            count(b, 'b');
+            const [first, second] = transport.calls('color', 'batch');
+            // b's lands first: b redraws, a (waiting for the other batch) does not.
+            transport.deliver(['result', second![1]!, { 'b@x': '#00b11c' }]);
+            await flush();
+            expect(updates).toEqual({ a: 0, b: 1 });
+            await b.updateComplete;
+            // a's lands: a redraws, b (coloured already) does not.
+            transport.deliver(['result', first![1]!, { 'a@x': '#b11c00' }]);
+            await flush();
+            expect(updates).toEqual({ a: 1, b: 1 });
+            for (const el of [a, b]) el.remove();
+        } finally {
+            useTints(null);
+        }
+    });
+});
+
 describe('discHue', () => {
     it("is a colour's HSL hue in whole degrees, none for a grey or anything but #rrggbb", () => {
         expect(discHue('#ff0000')).toBe('0');

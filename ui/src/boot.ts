@@ -50,6 +50,7 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, mockPushAppsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
+import { watchLongTasks } from './long-tasks.js';
 import { consoleSink, forwardConsole } from './console-sink.js';
 import { webappLogSink } from './state/webapp-log.js';
 import { preferences } from './state/preferences.js';
@@ -587,6 +588,8 @@ export async function main(): Promise<void> {
         // (`traceFromLevel`).
         traceFromLevel(store);
     }
+    // Long tasks into the log with what the page was doing, while tracing is on (long-tasks.ts).
+    watchLongTasks();
 
     Object.defineProperty(globalThis, 'anotherim', {
         value: {

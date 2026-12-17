@@ -9,6 +9,7 @@ import { errorText } from './observable.js';
 import { learnLimit } from './long-message.js';
 import { wireStr } from '../protocol/coerce.js';
 import { isGuestAccount } from './guest-link.js';
+import { notePhase } from '../long-tasks.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -491,6 +492,7 @@ export class ChatHistory {
                 // row the slice holds at it is the one landed on.
                 const anchor = Number(res?.anchor) || 0;
                 const slice = Array.isArray(res?.messages) ? res.messages : [];
+                notePhase(`history goto ${slice.length}`);
                 const at = anchor ? keyOf(slice.find((m) => m && m.timestamp === anchor) ?? { timestamp: anchor }) : '';
                 if (at && !this.#state.messages.some((m) => keyOf(m) === at)) {
                     // A goto slice may not reach the tail, so it is not
@@ -518,6 +520,7 @@ export class ChatHistory {
     }
 
     #landed(dir: HistoryDir, page: Message[]): void {
+        notePhase(`history ${dir} ${page.length}`);
         const before = this.#state.messages.length;
         if (dir === 'catchup') {
             // A reconcile page that stops short of the tail has a hole after
