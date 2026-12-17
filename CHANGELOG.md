@@ -8,6 +8,7 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: My profile no longer offers to remove a picture already removed.
 - Fixed: the call screen names the other person as the chat does (a
   caller with no chat yet by the roster's name), and "Compare these with …"
   says their name, not their address's first part.

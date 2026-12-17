@@ -491,6 +491,8 @@ export class AimContactInfo extends LitElement {
             accountsState(this.store).subscribe(bump),
             covers(this.store).subscribe(bump),
             mutualRooms(this.store).subscribe(bump),
+            // Our own picture's hash, whether My profile offers to remove it (issue #253).
+            this.store.avatars.subscribe((changed) => (!changed || changed(this.acc, this.acc)) && this.jid === this.acc && bump()),
             profileStyles(this.store).subscribe(bump),
             this.store.colors.subscribe(bump),
             peerPresence(this.store).subscribe(bump),
