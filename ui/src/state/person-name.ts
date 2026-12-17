@@ -24,7 +24,7 @@ import { rosterName } from './member-name.js';
  */
 
 /** The fields a person's naming reads off a row. */
-export type PersonRow = Pick<ChatEntry, 'jid' | 'name'> & Partial<Pick<ChatEntry, 'name_source' | 'source' | 'groupchat' | 'pm' | 'peer' | 'kind' | 'acc'>>;
+export type PersonRow = Pick<ChatEntry, 'jid' | 'name'> & Partial<Pick<ChatEntry, 'name_source' | 'source' | 'groupchat' | 'pm' | 'peer' | 'kind' | 'acc' | 'room_name' | 'nick'>>;
 
 /** Whether the row is a secret chat with a contact (OTR's `secret`, a Telegram secret chat's `mtproto`). */
 function secretKind(c: PersonRow): boolean {
@@ -60,6 +60,21 @@ function cardName(store: Store | null | undefined, acc: string, jid: string): st
     return (v?.fn || v?.nickname || '').trim();
 }
 
+/** `name` unless it is only `jid` again (its bare or full form, any case); ''. */
+function notAddress(name: string | undefined, jid: string): string {
+    const n = (name ?? '').toLowerCase();
+    return n === jid.toLowerCase() || n === bareJid(jid).toLowerCase() ? '' : (name ?? '');
+}
+
+/**
+ * A room's row, or a room's private message: its own name, never its
+ * address (libtacky's stand-in when it has none) -- else the room's
+ * bookmark name a room's row carries, a private message's nick, or ''.
+ */
+function roomRowName(c: PersonRow): string {
+    return notAddress(c.name, c.jid) || notAddress(c.groupchat ? c.room_name : c.nick, c.jid);
+}
+
 /**
  * What to call the row's person (see above): the roster's name, else the
  * name they gave themselves, else '' for the caller to show the address.
@@ -67,7 +82,7 @@ function cardName(store: Store | null | undefined, acc: string, jid: string): st
  */
 export function personName(store: Store | null | undefined, acc: string, c: PersonRow | null | undefined): string {
     if (!c) return '';
-    if (!isPerson(c)) return c.name ?? '';
+    if (!isPerson(c)) return roomRowName(c);
     const own = ownName(store, acc, c);
     if (own) return own;
     const jid = personJid(c);

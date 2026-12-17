@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BackendError } from '../src/protocol/backend.js';
 import { errorText } from '../src/state/observable.js';
 import { reason } from '../src/state/reason.js';
+import { personName, type PersonRow } from '../src/state/person-name.js';
 
 /*
  * Lane "words" of the 0.10.0 UI audit (issue #250 and its neighbours): what
@@ -31,5 +32,29 @@ describe('K140/K159: the words of a refusal, without any prefix for the console'
 
     it('is one function under both names', () => {
         expect(errorText).toBe(reason);
+    });
+});
+
+describe("K208: a room's row is never named by its own address", () => {
+    const ROOM = 'design@conference.another.im';
+
+    it("drops a name that is the room's address, in any case", () => {
+        expect(personName(null, 'ann@another.im', { jid: ROOM, name: ROOM, groupchat: true })).toBe('');
+        expect(personName(null, 'ann@another.im', { jid: ROOM, name: 'Design@Conference.Another.IM', groupchat: true })).toBe('');
+    });
+
+    it('takes the room name the row carries instead', () => {
+        expect(personName(null, 'ann@another.im', { jid: ROOM, name: ROOM, groupchat: true, room_name: 'Design' } as PersonRow)).toBe('Design');
+    });
+
+    it("names a private message by the occupant's nick, not the room's address", () => {
+        const pm = { jid: `${ROOM}/bob`, name: ROOM, pm: true, nick: 'bob' } as PersonRow;
+        expect(personName(null, 'ann@another.im', pm)).toBe('bob');
+        expect(personName(null, 'ann@another.im', { jid: `${ROOM}/bob`, name: `${ROOM}/bob`, pm: true } as PersonRow)).toBe('');
+    });
+
+    it('keeps a real name', () => {
+        expect(personName(null, 'ann@another.im', { jid: ROOM, name: 'Design team', groupchat: true })).toBe('Design team');
+        expect(personName(null, 'ann@another.im', { jid: ROOM, name: '', groupchat: true })).toBe('');
     });
 });
