@@ -351,7 +351,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         Ok(k) => k.clone(),
         Err(_) => return,
     };
-    if token != keys.token {
+    if !crate::apphost_logic::same_secret(&keys.token, token) {
         return;
     }
     // A push start waits on (app.rs `linger`).
@@ -438,7 +438,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
 fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
     let up = app.state::<UnifiedPush>();
     let matched = up.with(|k| {
-        if k.token != token {
+        if !crate::apphost_logic::same_secret(&k.token, token) {
             return false;
         }
         k.endpoint = endpoint.to_owned();
@@ -457,7 +457,7 @@ fn on_unregistered(app: &AppHandle, token: &str) {
     // Another registration's word (a token not ours) changes nothing here and
     // tells the page nothing.
     let matched = up.with(|k| {
-        if k.token != token {
+        if !crate::apphost_logic::same_secret(&k.token, token) {
             return false;
         }
         k.endpoint.clear();

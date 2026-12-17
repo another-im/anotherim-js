@@ -149,11 +149,18 @@ pub fn is_ours(target: &str, state: &str) -> bool {
     if path != "/callback" || state.is_empty() {
         return false;
     }
-    if query_param(target, "state").as_deref() != Some(state) {
+    if !query_param(target, "state").is_some_and(|given| same_secret(&given, state)) {
         return false;
     }
     let present = |k| query_param(target, k).is_some_and(|v| !v.is_empty());
     present("code") || present("access_token") || present("error")
+}
+
+/// Whether `a` and `b` are the same secret, in a time that does not depend
+/// on where they differ (AUD-N C-4).
+fn same_secret(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 /// The whole HTTP response for either kind of hit, in the Qt client's colours.

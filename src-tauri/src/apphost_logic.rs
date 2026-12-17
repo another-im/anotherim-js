@@ -209,6 +209,13 @@ pub fn same_token(a: &str, b: &str) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// Whether `given` is the secret `kept`, compared as [`same_token`]; an
+/// empty secret is none, and matches nothing (the UnifiedPush connector's
+/// token, unifiedpush.rs).
+pub fn same_secret(kept: &str, given: &str) -> bool {
+    !kept.is_empty() && same_token(kept, given)
+}
+
 /// The chrome page's path with its query: `kind`, `label`, the frame's
 /// address, which the chrome loads into its iframe, and the window's
 /// `token`, which its two commands take (the frame cannot read the
@@ -1258,6 +1265,8 @@ mod tests {
         assert!(!same_token(I1, &I1[..31]));
         assert!(!same_token("", I1));
         assert!(same_token("", ""));
+        assert!(same_secret(I1, I1) && !same_secret(I1, I2) && !same_secret(I1, ""));
+        assert!(!same_secret("", ""), "an empty secret matches nothing");
         assert!(valid_token(I1) && !valid_token("") && !valid_token(&I1.to_uppercase()));
     }
 
