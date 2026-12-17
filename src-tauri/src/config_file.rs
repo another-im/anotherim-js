@@ -10,12 +10,47 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// `name` in the app's config directory; the system's temporary directory
-/// when there is none (no home), where a setting at least lasts the session.
+/// `name` in the app's config directory; when there is none (no home), in
+/// this process's own private directory (`session_dir`), where a setting
+/// at least lasts the session. Never the shared temporary directory
+/// itself, where another account could have left a file for us to read
+/// (AUD-N3 N3-5).
 #[cfg(feature = "desktop")]
 pub fn path(app: &tauri::AppHandle, name: &str) -> PathBuf {
     use tauri::Manager;
-    app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join(name)
+    app.path().app_config_dir().unwrap_or_else(|_| session_dir()).join(name)
+}
+
+/// A directory of this process alone under the system's temporary one:
+/// made fresh, 0700 on Unix, never one that was there before. Once per
+/// process; if none can be made, a name in it that does not exist.
+pub fn session_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let base = std::env::temp_dir();
+        fresh_private_dir(&base).unwrap_or_else(|_| base.join(format!("anotherim-{}-none", std::process::id())).join("none"))
+    })
+    .clone()
+}
+
+fn fresh_private_dir(base: &Path) -> io::Result<PathBuf> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+    let mut last = io::Error::other("no attempt");
+    for n in 0..16u32 {
+        let dir = base.join(format!("anotherim-{}-{nanos:08x}-{n}", std::process::id()));
+        // `create`, not `create_all`: a name someone made first is refused.
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 /// Write `bytes` to `path` whole or not at all, creating its directory.
@@ -90,6 +125,25 @@ mod tests {
         assert!(!temp_beside(&blocked).exists());
         assert_eq!(std::fs::read(&p).unwrap(), b"old");
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn without_a_config_directory_the_files_are_the_process_own() {
+        let d = dir("session");
+        std::fs::create_dir_all(&d).unwrap();
+        let a = fresh_private_dir(&d).unwrap();
+        let b = fresh_private_dir(&d).unwrap();
+        assert!(a != b && a.starts_with(&d) && a.is_dir());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&a).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+        let s = session_dir();
+        assert_eq!(s, session_dir());
+        assert!(s != std::env::temp_dir() && s.starts_with(std::env::temp_dir()) && s.is_dir());
+        std::fs::remove_dir_all(&d).unwrap();
+        let _ = std::fs::remove_dir(&s);
     }
 
     #[cfg(unix)]
