@@ -833,12 +833,12 @@ export class AimDrawer extends LitElement {
         </li>`;
     }
 
-    /** The app's and libtacky's versions with their commits; a press opens Settings, whose list ends with them. */
+    /** The app's and libtacky's versions with their commits; a press opens Settings on About (issue #253), which has them. */
     #foot() {
         const app = commitOf(__APP_COMMIT__);
         const tacky = tackyParts(__TACKY_VERSION__);
         return html`<footer>
-            <button class="about" title=${t('About')} @click=${() => this.#run(() => this.store.ui.open('preferences'))}>
+            <button class="about" title=${t('About')} @click=${() => this.#run(() => this.store.ui.open('preferences', { section: 'licenses' }))}>
                 <span><span class="app">another.im</span> ${__APP_VERSION__}${app ? html` <span class="commit">(${app})</span>` : nothing}</span>
                 <span>libtacky ${tacky.version || 'unknown'}${tacky.commit ? html` <span class="commit">(${tacky.commit})</span>` : nothing}</span>
             </button>

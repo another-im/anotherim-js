@@ -242,7 +242,8 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
         const foot = third.shadowRoot!.querySelector<HTMLButtonElement>('footer .about')!;
         expect(foot.textContent!.replace(/\s+/g, ' ')).toMatch(/another\.im \S+.*libtacky/);
         foot.click();
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['preferences', {}]]);
+        // Settings on About, not on its first page (issue #253 K180).
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['preferences', { section: 'licenses' }]]);
         await backend.stop();
     });
 
