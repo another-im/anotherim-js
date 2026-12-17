@@ -15843,6 +15843,26 @@ SCREENS += [
     ], '&showcase&shellcsp'),
 ]
 
+# The chat's wallpaper under the shell's policy (`&shellcsp`): the pattern's
+# tile is the wallpaper's background-image through a style="" (chat-view.ts
+# #wallpaper), so 0.10.2's refused inline styles left the chat on the bare
+# fill, the drawing gone (the owner's 0.10.2). Night and Day, desktop and
+# phone: the pattern behind the conversation, its tile a blob drawn in the
+# palette's ink over the chat side's fill.
+WALLPAPER_DRAWN = (f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); if (!p) return false; const cs = getComputedStyle(p); "
+                   f"const fill = getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--wallpaper-fill').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${{parseInt(r, 16)}}, ${{parseInt(g, 16)}}, ${{parseInt(b, 16)}})`); "
+                   "return (p.dataset.kind === 'pattern' && /^url\\(\"?blob:/.test(cs.backgroundImage) && cs.backgroundColor === fill && cs.backgroundRepeat === 'repeat') "
+                   "|| (() => { throw new Error('wallpaper ' + p.dataset.kind + ' ' + cs.backgroundImage.slice(0, 40) + ' on ' + cs.backgroundColor); })(); })()")
+SCREENS += [
+    *[(f'wallpaper shell policy{suffix}', width, height, [
+        OPEN_PAVEL,
+        '',
+        ('the pattern is drawn behind the conversation', WALLPAPER_DRAWN),
+    ], '&shellcsp', None, theme)
+      for theme, t in (('night', ''), ('day', ' day'))
+      for width, height, suffix in ((1100, 720, t), (412, 900, ' phone' + t))],
+]
+
 
 # -- unified dialogs (0.8): the companions beside the chat (W3) Design §3b's
 # kinds that gain a column: at 1100x720 under Auto each opens in the right
@@ -17926,6 +17946,16 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()
+    # Under the shell's policy every screen also says what the policy
+    # refused: a style="" refused is a picture gone (0.10.2's letter faces,
+    # tabs, shields and wallpaper), so none may be.
+    if 'shellcsp' in query.split('&'):
+        ucm.add_script(WebKit2.UserScript(
+            "window.__cspRefused = []; document.addEventListener('securitypolicyviolation', "
+            "(e) => window.__cspRefused.push(e.violatedDirective + ' ' + (e.sample || e.blockedURI || '')), true);",
+            WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+        steps = [*steps, ("the shell's policy refused nothing",
+                          "(window.__cspRefused || []).length === 0 || (() => { throw new Error('refused ' + window.__cspRefused.length + ': ' + [...new Set(window.__cspRefused)].slice(0, 4).join(' | ')); })()")]
     results = {}
     waited = [0.0]
     # load-changed can report FINISHED more than once for one page (a
