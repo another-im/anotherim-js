@@ -2581,6 +2581,7 @@
   "This server offers no web push service.": "See server ei paku veebi tõuketeavituste teenust.",
   "This server's push key is not valid. Tell its admin.": "Selle serveri tõukevõti pole kehtiv. Teata selle administraatorile.",
   "This service offers nothing to do.": "See teenus ei paku midagi teha.",
+  "This sign-in expired. On another device choose Link a device, then paste its code here.": "See sisselogimine aegus. Vali teises seadmes „Seo seade“ ja kleebi selle kood siia.",
   "This sign-in expired. On another device choose Link a device, then scan or paste its code here.": "See sisselogimine aegus. Vali teises seadmes „Seo seade“ ja skaneeri või kleebi selle kood siia.",
   "This sign-in needs the backend.": "See sisselogimine vajab taustteenust.",
   "This sticker names no pack.": "See kleeps ei nimeta ühtegi pakki.",

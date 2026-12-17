@@ -2663,6 +2663,7 @@
   "This server offers no web push service.": "Этот сервер не предоставляет веб-push.",
   "This server's push key is not valid. Tell its admin.": "Ключ push этого сервера недействителен. Сообщите его администратору.",
   "This service offers nothing to do.": "Этому сервису нечего предложить.",
+  "This sign-in expired. On another device choose Link a device, then paste its code here.": "Этот вход истёк. На другом устройстве выберите «Привязать устройство» и вставьте код здесь.",
   "This sign-in expired. On another device choose Link a device, then scan or paste its code here.": "Этот вход истёк. На другом устройстве выберите «Привязать устройство» и отсканируйте или вставьте код здесь.",
   "This sign-in needs the backend.": "Для этого входа нужен бэкенд.",
   "This sticker names no pack.": "У этого стикера не указан набор.",

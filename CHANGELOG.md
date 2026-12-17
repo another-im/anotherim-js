@@ -24,6 +24,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Fixed: a device verification refused on They don't match ends with
   "They didn't match" ("The emoji didn't match"), true for emoji, QR and
   fingerprint alike.
+- Fixed: Link this device again says "scan or paste its code" only where
+  the camera can read one; elsewhere "then paste its code here.".
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
