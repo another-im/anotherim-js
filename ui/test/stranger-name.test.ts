@@ -8,7 +8,8 @@ import { Notifications, type Alert, type Notifier } from '../src/state/notificat
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { gateText } from '../src/state/presence-gate.js';
 import { shortcutRows } from '../src/state/shell-shortcuts.js';
-import { splitAddress } from '../src/views/address-tag.js';
+import { render } from 'lit';
+import { addressTag, splitAddress } from '../src/views/address-tag.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
@@ -141,6 +142,21 @@ describe('whose names need the address', () => {
         // Not a name and a domain (a Matrix ID): its last ten characters stay.
         expect(splitAddress('@mallory.long:matrix.org')).toEqual(['@mallory.long:', '', 'matrix.org']);
         for (const a of ['support@another.im.evil.example', 'kadri.kask@another.im', '@mallory.long:matrix.org', 'x@y']) expect(splitAddress(a).join('')).toBe(a);
+    });
+
+    // RVL-6: an address too short to cut was allowed down to eight
+    // characters and drawn "x@another…", the .in that tells it from
+    // another.im gone. It may not get narrower than itself.
+    it('never lets an address too short to cut get narrower than itself', () => {
+        const floor = (a: string) => {
+            const box = document.createElement('div');
+            render(addressTag(a), box);
+            return parseFloat(box.querySelector<HTMLElement>('.addr')!.style.getPropertyValue('--addr-min'));
+        };
+        for (const a of ['x@another.in', 'bob@another.in', 'pd@another.io', 'abcdefghi@x.io']) {
+            expect(splitAddress(a)).toEqual([a, '', '']);
+            expect(floor(a)).toBeGreaterThan(a.length);
+        }
     });
 });
 

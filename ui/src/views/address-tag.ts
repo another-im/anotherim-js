@@ -194,12 +194,13 @@ export function addressTag(address: string, cls = '') {
     // is its whole text, overflow or not, so the floor is given rather than
     // left to min-width: auto), never wider than its line: a name part's
     // first letters, "@…" and the domain's last ten characters; the tail
-    // and a few letters of the head; a few letters.
+    // and a few letters of the head; an address too short to cut, whole
+    // (RVL-6: "x@another…" hid the .in).
     const floor = named
         ? Math.min(head.length, HEAD_MIN) + (mid.length > 1 ? 3.5 : 1.5) + Math.min(tail.length, TAIL_MIN)
         : tail
           ? Math.min(head.length, HEAD_MIN) + tail.length + 1
-          : Math.min(address.length, HEAD_MIN);
+          : address.length + 1;
     return html`<bdi class="addr ${cls}" dir=${address.includes('@') ? 'ltr' : 'auto'} title=${address} data-address=${address} style="--addr-min:${floor}ch" ${fitted(address)}
         ><span class="addr-head">${head}</span>${named
             ? html`<span class="addr-at">@</span>${mid.length > 1 ? html`<span class="addr-domain">${mid.slice(1)}</span>` : nothing}`
