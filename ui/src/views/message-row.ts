@@ -2939,7 +2939,8 @@ export class AimMessageRow extends LitElement {
             const blocks = quoteLeft(m) ? withoutQuoteBlocks(m.styled) : m.styled;
             // On one line: the body keeps its white space, so none may lie
             // around what is drawn in it.
-            const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)]);
+            // A code block's Copy goes as a card's does (`card-action`), to the chat's or the thread's copy (issue #256).
+            const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)], this.#copyBlock);
             return html`<div class="${cls} body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${lead}${drawn}</div>`;
         }
         const marks = this.#shifted(m, whole);
@@ -3009,6 +3010,11 @@ export class AimMessageRow extends LitElement {
         const cps = [...shown];
         return spans.map(({ begin, end, uri, ...rest }) => ({ ...rest, href: uri, text: cps.slice(begin, end).join('') }));
     }
+
+    /** A code block's Copy button: its text to the clipboard, "Copied" said, as a card's Copy is. */
+    #copyBlock = (text: string) => {
+        if (this.message) cardEvent(this, keyOf(this.message), { action: 'copy', text });
+    };
 
     /** A mention chip tapped: the occupant it names, opened as tapping their picture does; a spoiler tapped shows its words. */
     #onMention = (e: Event) => {

@@ -1,5 +1,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { t } from '../i18n/index.js';
 import type { StyledBlock, StyledRun } from '../protocol/model.js';
+import { icon } from './icon.js';
 import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from './linkify.js';
 
 /**
@@ -19,6 +21,10 @@ import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from
  * label; the fences are not in the text, the frame stands for them. A
  * quotation is a `<blockquote>` with a left rule, and its blocks are drawn
  * by the same function, so quotes nest as deep as the sender wrote them.
+ *
+ * A block has a Copy button (issue #256) when the caller gives `copy`: it
+ * hands over the block's own text from the tree, the text the `<code>`
+ * draws, with no fence, no language and nothing of the message around it.
  *
  * Addresses become links line by line (`styledLine`, over `linkify.ts`),
  * never inside a code span or a preformatted block: a URL in code is code.
@@ -85,13 +91,25 @@ export function mentionRangesIn(plain: string, mentions: readonly StyledMention[
     return out.sort((a, b) => a.start - b.start);
 }
 
+/** What a preformatted block's Copy button does with the block's text. */
+export type CopyBlock = (text: string) => void;
+
 /** One block: a line of runs, a preformatted frame, or a quotation of blocks. */
-function styledBlock(b: StyledBlock, mentions: readonly StyledMention[]): TemplateResult {
+function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: CopyBlock): TemplateResult {
     switch (b.kind) {
-        case 'pre':
-            return html`<pre class="pre">${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${b.text}</code></pre>`;
+        case 'pre': {
+            const text = b.text ?? '';
+            // On one line: the frame keeps its white space.
+            const button = copy
+                ? html`<button class="tool pre-copy" type="button" aria-label=${t('Copy code')} title=${t('Copy code')} @click=${(e: Event) => {
+                      e.stopPropagation();
+                      copy(text);
+                  }}>${icon('contentCopy', 16)}</button>`
+                : nothing;
+            return html`<pre class="pre">${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${text}</code>${button}</pre>`;
+        }
         case 'quote':
-            return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions))}</blockquote>`;
+            return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions, copy))}</blockquote>`;
         default:
             return html`<div class="line">${styledLine(b.runs ?? [], mentions)}</div>`;
     }
@@ -124,9 +142,9 @@ function styledLine(runs: StyledRun[], mentions: readonly StyledMention[] = []):
     }).flat();
 }
 
-/** The whole body, block by block, its mentions as chips. */
-export function styled(blocks: StyledBlock[], mentions: readonly StyledMention[] = []): TemplateResult {
-    return html`${blocks.map((b) => styledBlock(b, mentions))}`;
+/** The whole body, block by block, its mentions as chips; `copy` gives each preformatted block a Copy button. */
+export function styled(blocks: StyledBlock[], mentions: readonly StyledMention[] = [], copy?: CopyBlock): TemplateResult {
+    return html`${blocks.map((b) => styledBlock(b, mentions, copy))}`;
 }
 
 /** The classes `styled` puts out, for the element that draws a body. */
@@ -168,6 +186,29 @@ export const styledStyles = css`
         font-size: 0.94em;
         white-space: pre-wrap;
         overflow-wrap: anywhere;
+        position: relative;
+    }
+
+    /* Over the block's corner, out of its text's way and out of a selection;
+       on a desk shown on hover and focus, on a touch screen always. */
+    .pre-copy {
+        position: absolute;
+        top: 2px;
+        inset-inline-end: 2px;
+        background: inherit;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    @media (hover: hover) {
+        .pre-copy {
+            opacity: 0;
+        }
+
+        .pre:hover .pre-copy,
+        .pre:focus-within .pre-copy {
+            opacity: 1;
+        }
     }
 
     .pre .lang {
