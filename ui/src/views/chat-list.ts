@@ -1438,6 +1438,11 @@ export class AimChatList extends LitElement {
                 .fab {
                     display: grid;
                 }
+
+                /* Room under the last row for the button (16 + 52 + 16px), so it can be scrolled clear. */
+                .scroll {
+                    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+                }
             }
 
             /* The presence dot on the avatar's corner (CHATLIST.md §4),
