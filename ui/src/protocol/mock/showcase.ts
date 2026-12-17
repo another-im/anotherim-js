@@ -1,3 +1,4 @@
+import type { JsonValue } from '../frames.js';
 import type { Mention, OmemoTrust } from '../generated/api.js';
 import type { ChatEntry, Message, MessageContent, RosterItem } from '../model.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, TELEGRAM_PEER, attachment, nowUs } from './fixtures.js';
@@ -457,5 +458,12 @@ export function useShowcase(): void {
             );
         }
         KEYED.forEach((jid, i) => lists.set(`${ctx.acc}\n${jid}`, [key(310_000 + i, fingerprint(jid))]));
+        // Said, as libtacky says a list that changed: a page that read one
+        // before this ran (a chat kept over the lock's reload, opened before
+        // the session) holds the fixtures' undecided rows otherwise.
+        for (const [k, rows] of lists) {
+            const [acc, jid] = k.split('\n');
+            if (acc === ctx.acc) ctx.emit('omemo', 'TrustList', { acc, jid: jid ?? '', trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
+        }
     });
 }

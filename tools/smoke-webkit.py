@@ -15745,6 +15745,44 @@ SCREENS += [
     ], '&shellcsp', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
 ]
 
+# The shield's check under the shell's policy (`&shellcsp`), on the real rows
+# of a chat whose keys are all verified (the showcase's Lena): a text row's
+# and a sticker's pill, his and ours, as the page first draws them, after
+# the lock's reload and after a resume. The mark is stroked in `--shield-cut`
+# through a style="" (shield.ts), so 0.10.2's refused inline styles left it
+# in the fill's own colour: the shield whole, its check gone (the owner's
+# 0.10.2). Each verified shield's mark is another colour than its fill, a
+# words row's the bubble's.
+SHIELD_CHECKS = (f"(() => {{ const rows = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message?.encryption === 'omemo'); "
+                 "const s = rows.map((r) => [r, r.shadowRoot.querySelector('.meta .omemo svg.shield')]); "
+                 "const bad = s.filter(([r, x]) => { if (!x || x.dataset.trust !== 'verified') return true; const g = x.querySelector('g path'); const body = x.querySelector(':scope > path'); "
+                 "const k = getComputedStyle(g).stroke; const b = r.shadowRoot.querySelector('.bubble'); "
+                 "return k === getComputedStyle(body).fill || (!b.classList.contains('bubble--sticker') && k !== getComputedStyle(b).backgroundColor); }); "
+                 "const kinds = (o) => s.filter(([r]) => r.message.is_outgoing === o && !!r.message.sticker).length; "
+                 "return (s.length >= 6 && kinds(false) >= 1 && kinds(true) >= 0 && s.some(([r]) => r.message.is_outgoing) && s.some(([r]) => !r.message.is_outgoing) && !bad.length) "
+                 "|| (() => { throw new Error('shields ' + s.length + ', unchecked ' + bad.map(([r, x]) => (r.message.sticker ? 'sticker ' : '') + (r.message.is_outgoing ? 'ours ' : 'his ') + (x?.dataset.trust ?? 'none')).join()); })(); })()")
+SHIELD_CHECK_OPEN = ["anotherim.store.openChat('lena@example.org')", '', '']
+SCREENS += [
+    *[(f'shield check shell policy{suffix}', 412, 900, [
+        *SHIELD_CHECK_OPEN,
+        ('a verified shield keeps its check, cut in the bubble, on words and on a sticker, his and ours', SHIELD_CHECKS),
+    ], '&showcase&shellcsp', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    ('shield check shell policy reopen', 412, 900, [
+        *SHIELD_CHECK_OPEN,
+        "sessionStorage.setItem('aim-lock-chat', JSON.stringify({ acc: 'ann@another.im', jid: 'lena@example.org' })); anotherim.backend.notify('mock', 'emit', { module: 'storage', name: 'Locked', args: { reason: 'main' } })",
+        '', '', '',
+        ('back from the lock\'s reload on the kept chat', "performance.getEntriesByType('navigation')[0]?.type === 'reload' && anotherim.store.state.openChat === 'lena@example.org'"),
+        ('the shields keep their checks', SHIELD_CHECKS),
+    ], '&showcase&shellcsp'),
+    ('shield check shell policy resume', 412, 900, [
+        *SHIELD_CHECK_OPEN,
+        CALM_HIDE,
+        CALM_SHOW.replace('__calm.go(); ', ''),
+        '', '',
+        ('the shields keep their checks', SHIELD_CHECKS),
+    ], '&showcase&shellcsp'),
+]
+
 
 # -- unified dialogs (0.8): the companions beside the chat (W3) Design §3b's
 # kinds that gain a column: at 1100x720 under Auto each opens in the right
