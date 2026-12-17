@@ -53,9 +53,9 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
         <span class="marks">
           <span class="badge">
             "2"
-  <span aria-hidden="true" class="go">
-    <svg aria-hidden="true" class="icon" data-icon="chevronRight" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
-      <path d="m9 18 6-6-6-6">
+          <span aria-hidden="true" class="go">
+            <svg aria-hidden="true" class="icon" data-icon="chevronRight" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+              <path d="m9 18 6-6-6-6">
 
 <li aria-current="false" class="mux-voice" data-jid="another.voice@mux.another.im">
   <button aria-disabled="false" aria-label="Voice · Another IM, 3 in voice" class="row">
@@ -251,226 +251,110 @@ exports[`the chat list's rows, as markup > a MUX room one row, with a voice chan
 "
 `;
 
-exports[`the chat list's rows, as markup > a MUX room's page: compact channels, one not joined, a voice one with who is in it > mux page 1`] = `
-"<li aria-current="false" class="compact" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
-  <button class="row" part="chat-row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph" title="Lobby">
-            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
-              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
-          <span class="name name--joined">
-            "Lobby"
-        <span class="marks">
+exports[`the chat list's rows, as markup > a MUX room's page (the panel): its channels, one not joined, a voice one with who is in it > mux space page 1`] = `
+"<li data-jid="another@mux.another.im">
+  <button aria-current="false" class="row channel">
+    <span class="ic">
+      <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+        <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
+        <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
+    <span class="tx">
+      <span class="t1 name">
+        "Lobby"
+    <span class="end">
 
-<li class="mux-cat" data-category="Text">
-  <span class="face">
-  <button aria-expanded="true" class="label">
+<li class="sec cat" data-category="Text">
+  <button aria-expanded="true" class="fold">
     <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
         <path d="m6 9 6 6 6-6">
     <span class="cat-name">
       "Text"
 
-<li aria-current="false" class="mux-channel compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:246px;--reveal-dx:246">
-  <button class="row" part="chat-row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph" title="Channel">
-            <span class="privacy" data-privacy="public">
-              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-                <circle cx="12" cy="12" r="10">
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
-                <path d="M2 12h20">
-          <span class="name name--joined">
-            "dev"
-        <span class="marks">
-          <span class="badge">
-            "2"
+<li data-jid="another.dev@mux.another.im">
+  <button aria-current="false" class="row channel unread">
+    <span class="ic">
+      <span class="privacy" data-privacy="public">
+        <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+          <circle cx="12" cy="12" r="10">
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+          <path d="M2 12h20">
+    <span class="tx">
+      <span class="t1 name">
+        "dev"
+    <span class="end">
+      <span class="badge">
+        "2"
 
-<li class="mux-channel mux-ghost compact unjoined" data-jid="another.releases@mux.another.im">
-  <button aria-disabled="false" aria-label="releases, Not joined" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title" title="Not joined">
-          <span class="kind-glyph">
-            <span class="privacy" data-privacy="public">
-              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-                <circle cx="12" cy="12" r="10">
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
-                <path d="M2 12h20">
-          <span class="name">
-            "releases"
+<li class="ghost text" data-jid="another.releases@mux.another.im">
+  <div class="with">
+    <button aria-disabled="false" aria-label="releases, Not joined" class="row unjoined">
+      <span class="ic">
+        <span class="privacy" data-privacy="public">
+          <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+            <circle cx="12" cy="12" r="10">
+            <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+            <path d="M2 12h20">
+      <span class="tx">
+        <span class="t1 name">
+          "releases"
+        <span class="t2">
+          "Not joined"
 
-<li class="mux-cat" data-category="Voice">
-  <span class="face">
-  <button aria-expanded="true" class="label">
+<li class="sec cat" data-category="Voice">
+  <button aria-expanded="true" class="fold">
     <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
         <path d="m6 9 6 6 6-6">
     <span class="cat-name">
       "Voice"
 
-<li class="mux-channel mux-ghost compact" data-jid="another.voice@mux.another.im">
-  <button aria-disabled="false" aria-label="Voice, 3 in voice" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title" title="3 in voice">
-          <span class="kind-glyph">
-            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
-              <path d="M16 9a5 5 0 0 1 0 6">
-              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
-          <span class="name">
-            "Voice"
+<li class="ghost voice" data-jid="another.voice@mux.another.im">
+  <div class="with">
+    <button aria-disabled="false" aria-label="Voice, 3 in voice" class="row">
+      <span class="ic">
+        <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+          <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+          <path d="M16 9a5 5 0 0 1 0 6">
+          <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+      <span class="tx">
+        <span class="t1 name">
+          "Voice"
+        <span class="t2">
+          "3 in voice"
   <ul class="voice-people">
-    <li class="mux-occupant" data-occupant="occ-pavel">
+    <li class="people" data-occupant="occ-pavel">
       <aim-live-voice-occupant occupant="occ-pavel">
-    <li class="mux-occupant" data-occupant="occ-mira">
+    <li class="people" data-occupant="occ-mira">
       <aim-live-voice-occupant occupant="occ-mira">
-    <li class="mux-occupant" data-occupant="occ-kalev">
+    <li class="people" data-occupant="occ-kalev">
       <aim-live-voice-occupant occupant="occ-kalev">
 
-<li class="mux-channel mux-ghost compact" data-jid="another.stage@mux.another.im">
-  <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title" title="Voice channel">
-          <span class="kind-glyph">
-            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
-              <path d="M16 9a5 5 0 0 1 0 6">
-              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
-          <span class="name">
-            "Stage"
+<li class="ghost voice" data-jid="another.stage@mux.another.im">
+  <div class="with">
+    <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
+      <span class="ic">
+        <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+          <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+          <path d="M16 9a5 5 0 0 1 0 6">
+          <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+      <span class="tx">
+        <span class="t1 name">
+          "Stage"
+        <span class="t2">
+          "Voice channel"
 
-<li class="mux-cat dm-head" data-category="dms">
-  <span class="face">
-  <button aria-expanded="true" class="label">
+<li class="sec cat dm-head" data-category="dms">
+  <button aria-expanded="true" class="fold">
     <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
         <path d="m6 9 6 6 6-6">
     <span class="cat-name">
       "Direct messages"
-  <button aria-haspopup="menu" class="cat-add dm-add" title="Direct message">
+  <button aria-haspopup="menu" class="tool add dm-add" title="Direct message">
     <svg aria-hidden="true" class="icon" data-icon="add" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
       <path d="M5 12h14">
       <path d="M12 5v14">
-"
-`;
-
-exports[`the chat list's rows, as markup > a MUX room's page: compact channels, one not joined, a voice one with who is in it > mux page picking 1`] = `
-"<li aria-current="false" class="picking picked compact" data-jid="another@mux.another.im" data-selected="" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
-  <button aria-pressed="true" class="row" part="chat-row">
-    <span class="face">
-      <span aria-hidden="true" class="pick">
-        <svg aria-hidden="true" class="icon" data-icon="check" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
-          <path d="M20 6 9 17l-5-5">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph" title="Lobby">
-            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
-              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
-          <span class="name name--joined">
-            "Lobby"
-        <span class="marks">
-
-<li class="mux-cat" data-category="Text">
-  <span class="face">
-  <button aria-expanded="true" class="label">
-    <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
-        <path d="m6 9 6 6 6-6">
-    <span class="cat-name">
-      "Text"
-
-<li aria-current="false" class="picking mux-channel compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:246px;--reveal-dx:246">
-  <button aria-pressed="false" class="row" part="chat-row">
-    <span class="face">
-      <span aria-hidden="true" class="pick">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph" title="Channel">
-            <span class="privacy" data-privacy="public">
-              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-                <circle cx="12" cy="12" r="10">
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
-                <path d="M2 12h20">
-          <span class="name name--joined">
-            "dev"
-        <span class="marks">
-          <span class="badge">
-            "2"
-
-<li class="mux-channel mux-ghost compact unjoined" data-jid="another.releases@mux.another.im">
-  <button aria-disabled="false" aria-label="releases, Not joined" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title" title="Not joined">
-          <span class="kind-glyph">
-            <span class="privacy" data-privacy="public">
-              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-                <circle cx="12" cy="12" r="10">
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
-                <path d="M2 12h20">
-          <span class="name">
-            "releases"
-
-<li class="mux-cat" data-category="Voice">
-  <span class="face">
-  <button aria-expanded="true" class="label">
-    <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
-        <path d="m6 9 6 6 6-6">
-    <span class="cat-name">
-      "Voice"
-
-<li class="mux-channel mux-ghost compact" data-jid="another.voice@mux.another.im">
-  <button aria-disabled="false" aria-label="Voice, 3 in voice" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title" title="3 in voice">
-          <span class="kind-glyph">
-            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
-              <path d="M16 9a5 5 0 0 1 0 6">
-              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
-          <span class="name">
-            "Voice"
-  <ul class="voice-people">
-    <li class="mux-occupant" data-occupant="occ-pavel">
-      <aim-live-voice-occupant occupant="occ-pavel">
-    <li class="mux-occupant" data-occupant="occ-mira">
-      <aim-live-voice-occupant occupant="occ-mira">
-    <li class="mux-occupant" data-occupant="occ-kalev">
-      <aim-live-voice-occupant occupant="occ-kalev">
-
-<li class="mux-channel mux-ghost compact" data-jid="another.stage@mux.another.im">
-  <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title" title="Voice channel">
-          <span class="kind-glyph">
-            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
-              <path d="M16 9a5 5 0 0 1 0 6">
-              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
-          <span class="name">
-            "Stage"
 "
 `;
 
@@ -2107,129 +1991,115 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
 "
 `;
 
-exports[`the chat list's rows, as markup > the live voice channel of our call, with who is in it > live voice 1`] = `
-"<li aria-current="false" class="compact" data-jid="another@mux.another.im" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
-  <button class="row" part="chat-row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph" title="Lobby">
-            <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
-              <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
-          <span class="name name--joined">
-            "Lobby"
-        <span class="marks">
+exports[`the chat list's rows, as markup > the live voice channel of our call on its room's page, with who is in it > mux space live voice 1`] = `
+"<li data-jid="another@mux.another.im">
+  <button aria-current="false" class="row channel">
+    <span class="ic">
+      <svg aria-hidden="true" class="icon" data-icon="forum" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+        <path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z">
+        <path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1">
+    <span class="tx">
+      <span class="t1 name">
+        "Lobby"
+    <span class="end">
 
-<li class="mux-cat" data-category="Text">
-  <span class="face">
-  <button aria-expanded="true" class="label">
+<li class="sec cat" data-category="Text">
+  <button aria-expanded="true" class="fold">
     <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
         <path d="m6 9 6 6 6-6">
     <span class="cat-name">
       "Text"
 
-<li aria-current="false" class="mux-channel compact unread" data-jid="another.dev@mux.another.im" data-unread="2" style="--reveal-w:246px;--reveal-dx:246">
-  <button class="row" part="chat-row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph" title="Channel">
-            <span class="privacy" data-privacy="public">
-              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-                <circle cx="12" cy="12" r="10">
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
-                <path d="M2 12h20">
-          <span class="name name--joined">
-            "dev"
-        <span class="marks">
-          <span class="badge">
-            "2"
+<li data-jid="another.dev@mux.another.im">
+  <button aria-current="false" class="row channel unread">
+    <span class="ic">
+      <span class="privacy" data-privacy="public">
+        <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+          <circle cx="12" cy="12" r="10">
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+          <path d="M2 12h20">
+    <span class="tx">
+      <span class="t1 name">
+        "dev"
+    <span class="end">
+      <span class="badge">
+        "2"
 
-<li aria-current="false" class="mux-channel compact" data-jid="another.releases@mux.another.im" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
-  <button class="row" part="chat-row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph" title="Channel">
-            <span class="privacy" data-privacy="public">
-              <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-                <circle cx="12" cy="12" r="10">
-                <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
-                <path d="M2 12h20">
-          <span class="name name--joined">
-            "releases"
-        <span class="marks">
+<li data-jid="another.releases@mux.another.im">
+  <button aria-current="false" class="row channel">
+    <span class="ic">
+      <span class="privacy" data-privacy="public">
+        <svg aria-hidden="true" class="icon" data-icon="globe" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+          <circle cx="12" cy="12" r="10">
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20">
+          <path d="M2 12h20">
+    <span class="tx">
+      <span class="t1 name">
+        "releases"
+    <span class="end">
 
-<li class="mux-cat" data-category="Voice">
-  <span class="face">
-  <button aria-expanded="true" class="label">
+<li class="sec cat" data-category="Voice">
+  <button aria-expanded="true" class="fold">
     <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
         <path d="m6 9 6 6 6-6">
     <span class="cat-name">
       "Voice"
 
-<li class="mux-live-voice compact" data-jid="another.voice@mux.another.im">
-  <button aria-label="Voice, Live · 4 in voice" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title">
-          <span class="kind-glyph live-face">
-            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
-              <path d="M16 9a5 5 0 0 1 0 6">
-              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
-          <span class="name">
-            "Voice"
-          <span class="preview live-line">
-            "Live · 4 in voice"
-  <button aria-haspopup="menu" aria-label="Voice channel actions" class="head-button live-menu" title="Actions">
-    <svg aria-hidden="true" class="icon" data-icon="moreHoriz" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
-      <circle cx="12" cy="12" r="1">
-      <circle cx="19" cy="12" r="1">
-      <circle cx="5" cy="12" r="1">
+<li class="live" data-jid="another.voice@mux.another.im">
+  <div class="with">
+    <button aria-label="Voice, Live · 4 in voice" class="row">
+      <span class="ic">
+        <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+          <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+          <path d="M16 9a5 5 0 0 1 0 6">
+          <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+      <span class="tx">
+        <span class="t1 name">
+          "Voice"
+        <span class="t2 live-line">
+          "Live · 4 in voice"
+    <button aria-haspopup="menu" aria-label="Voice channel actions" class="tool live-menu" title="Actions">
+      <svg aria-hidden="true" class="icon" data-icon="moreHoriz" fill="none" focusable="false" height="18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="18">
+        <circle cx="12" cy="12" r="1">
+        <circle cx="19" cy="12" r="1">
+        <circle cx="5" cy="12" r="1">
 
-<li class="mux-occupant" data-occupant="occ-ann">
+<li class="people" data-occupant="occ-ann">
   <aim-live-voice-occupant occupant="occ-ann">
 
-<li class="mux-occupant" data-occupant="occ-pavel">
+<li class="people" data-occupant="occ-pavel">
   <aim-live-voice-occupant occupant="occ-pavel">
 
-<li class="mux-occupant" data-occupant="occ-mira">
+<li class="people" data-occupant="occ-mira">
   <aim-live-voice-occupant occupant="occ-mira">
 
-<li class="mux-occupant" data-occupant="occ-kalev">
+<li class="people" data-occupant="occ-kalev">
   <aim-live-voice-occupant occupant="occ-kalev">
 
-<li class="mux-channel mux-ghost compact" data-jid="another.stage@mux.another.im">
-  <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
-    <span class="face">
-    <span class="who">
-      <span class="line">
-        <span class="title" title="Voice channel">
-          <span class="kind-glyph">
-            <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
-              <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
-              <path d="M16 9a5 5 0 0 1 0 6">
-              <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
-          <span class="name">
-            "Stage"
+<li class="ghost voice" data-jid="another.stage@mux.another.im">
+  <div class="with">
+    <button aria-disabled="false" aria-label="Stage, Voice channel" class="row">
+      <span class="ic">
+        <svg aria-hidden="true" class="icon" data-icon="volumeUp" fill="none" focusable="false" height="20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="20">
+          <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z">
+          <path d="M16 9a5 5 0 0 1 0 6">
+          <path d="M19.364 18.364a9 9 0 0 0 0-12.728">
+      <span class="tx">
+        <span class="t1 name">
+          "Stage"
+        <span class="t2">
+          "Voice channel"
 
-<li class="mux-cat dm-head" data-category="dms">
-  <span class="face">
-  <button aria-expanded="true" class="label">
+<li class="sec cat dm-head" data-category="dms">
+  <button aria-expanded="true" class="fold">
     <span aria-hidden="true" class="chev">
-      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="14">
+      <svg aria-hidden="true" class="icon" data-icon="keyboardArrowDown" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
         <path d="m6 9 6 6 6-6">
     <span class="cat-name">
       "Direct messages"
-  <button aria-haspopup="menu" class="cat-add dm-add" title="Direct message">
+  <button aria-haspopup="menu" class="tool add dm-add" title="Direct message">
     <svg aria-hidden="true" class="icon" data-icon="add" fill="none" focusable="false" height="16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24" width="16">
       <path d="M5 12h14">
       <path d="M12 5v14">

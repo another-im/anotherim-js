@@ -15,8 +15,8 @@ import '../src/views/features.js';
 import '../src/views/calls.js';
 import '../src/views/mux.js';
 import '../src/views/chat-list.js';
+import '../src/views/mux-space.js';
 import type { AimMuxRoom } from '../src/views/mux.js';
-import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import { liveChannelMenu, voiceChatToggle } from '../src/views/mux-voice.js';
 import { muxNotifyEntry } from '../src/views/mux-notify.js';
@@ -184,20 +184,17 @@ describe("a voice channel's chat against the mock", () => {
         expect(groupCallGrid(store).call(gridKey(ACC, MUX_VOICE))).toBeNull();
     });
 
-    it("draws the chat on the voice channel on the room's page in the chat list, its press still the call, its button the chat", async () => {
+    it("draws the chat on the voice channel on the room's page, its press still the call, its button the chat", async () => {
         const { store, asked } = await world({ voiceChat: true });
-        mux(store).openPage(ACC, MUX_ROOM);
-        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const el = document.createElement('aim-mux-space');
+        Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        document.body.appendChild(el);
         const root = el.shadowRoot!;
-        const item = () => root.querySelector(`li.mux-ghost[data-jid="${MUX_VOICE}"]`);
-        await waitUntil(() => {
-            el.chats = store.state.chats;
-            return !!item()?.querySelector('.voice-chat-open');
-        });
-        expect(root.querySelectorAll(`ul.chats > li[data-jid="${MUX_VOICE}"]`)).toHaveLength(1);
+        const item = () => root.querySelector(`li.ghost[data-jid="${MUX_VOICE}"]`);
+        await waitUntil(() => !!item()?.querySelector('.voice-chat-open'));
+        expect(root.querySelectorAll(`ul.channels > li[data-jid="${MUX_VOICE}"]`)).toHaveLength(1);
         // Quiet (the room is on mentions) with a mention: the grey "@" pill, then the count (badge.ts unreadBadge).
-        expect([...item()!.querySelectorAll('.marks .badge')].map((b) => b.textContent)).toEqual(['@', '3']);
-        expect(item()!.getAttribute('aria-current')).toBe('false');
+        expect([...item()!.querySelectorAll('.end .badge')].map((b) => b.textContent)).toEqual(['@', '3']);
         item()!.querySelector<HTMLButtonElement>('.voice-chat-open')!.click();
         await waitUntil(() => store.state.openChat.toLowerCase().startsWith(MUX_VOICE));
         expect(asked('groupcall', 'join')).toEqual([]);
@@ -205,11 +202,8 @@ describe("a voice channel's chat against the mock", () => {
         await waitUntil(() => asked('groupcall', 'join').length === 1);
         expect(asked('groupcall', 'join')[0]).toEqual({ acc: ACC, jid: MUX_VOICE, video: false });
         // In the call: the live row carries the chat, Open chat in its menu.
-        await waitUntil(() => {
-            el.chats = store.state.chats;
-            return !!root.querySelector(`li.mux-live-voice[data-jid="${MUX_VOICE}"] .voice-chat-open`);
-        });
-        expect(root.querySelectorAll(`ul.chats > li[data-jid="${MUX_VOICE}"]`)).toHaveLength(1);
+        await waitUntil(() => !!root.querySelector(`li.live[data-jid="${MUX_VOICE}"] .voice-chat-open`));
+        expect(root.querySelectorAll(`ul.channels > li[data-jid="${MUX_VOICE}"]`)).toHaveLength(1);
         expect(liveChannelMenu(store, ACC, MUX_VOICE, MUX_ROOM).map((i) => i.label)).toContain('Open chat');
         expect(liveChannelMenu(store, ACC, STAGE, MUX_ROOM).map((i) => i.label)).not.toContain('Open chat');
     });

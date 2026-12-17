@@ -116,6 +116,9 @@ export const MEMBERS_PAGE = 100;
 /** The fold state of the nested list older versions kept (the list nests no more), removed once from this device. */
 const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.open'];
 
+/** The dialog kind of a room's page, the space panel (views/mux-space.ts). */
+export const SPACE_KIND = 'mux-space';
+
 /** Where a room page's folded categories are kept (`Mux.categoryFolded`). */
 const FOLDS_KEY = 'aim.mux.folds';
 
@@ -1049,15 +1052,15 @@ export class Mux extends Observable {
     }
 
     /**
-     * The rows as the chat list draws them: on a room's page (`page`), or in
-     * a window of one MUX room alone ("Mattermost mode", state/workspaces.ts
-     * muxRoom), that room's lobby and channels as rows of their own, under
-     * their categories on the page (protocol/mux.ts roomWorkspaceRows);
-     * anywhere else each room one row, what its channels hold rolled up
-     * onto it, a press its page (roomRows). The channels the user shows on
-     * their own ("Show in chat list", or a window's category rule) keep their
-     * own rows. The list and the keys that step through it (state/keys.ts)
-     * both take this.
+     * The rows as the chat list draws them: in a window of one MUX room
+     * alone ("Mattermost mode", state/workspaces.ts muxRoom), that room's
+     * lobby and channels as rows of their own, under their categories
+     * (protocol/mux.ts roomWorkspaceRows); anywhere else each room one row,
+     * what its channels hold rolled up onto it, a press its page beside
+     * the chat (`openPage`, views/mux-space.ts) (roomRows). The channels the
+     * user shows on their own ("Show in chat list", or a window's category
+     * rule) keep their own rows. The list and the keys that step through it
+     * (state/keys.ts) both take this.
      */
     flat(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
         const w = chatActions(this.#store).viewWorkspace();
@@ -1066,9 +1069,6 @@ export class Mux extends Observable {
         // The call we are in (state/mux-voice.ts).
         const voice = muxVoice(this.#store);
         const live = (acc: string, room: string) => voice.liveCall(acc, room);
-        const page = this.page;
-        // The page lists every channel in its place, a pinned one too (pins are the list's).
-        if (page) return roomWorkspaceRows(rows.map((c) => (c.pinned ? { ...c, pinned: 0 } : c)), page.acc, page.jid, { acc: accOf, channels, live, heads: true });
         const one = w ? workspaces(this.#store).muxRoom(w) : null;
         if (one) {
             const acc = this.#store.state.accounts.find((a) => normJid(a) === normJid(one.acc)) ?? one.acc;
@@ -1092,24 +1092,50 @@ export class Mux extends Observable {
     }
 
     /**
-     * The MUX room whose page the chat list shows in place of the list of
-     * chats (the user, 2026-12-01: a room is a page of its own, no nesting),
-     * null for none: its header the room's, Back to the list. This window's
-     * alone, kept until Back or the room is left.
+     * A room's page (views/mux-space.ts, the owner, 2026-12-17): its
+     * lobby, its channels under their categories and the call we are in
+     * there, every channel in its place, a pinned one too (pins are the
+     * list's). `rows` are the room's own (chatActions.pageRows).
      */
-    get page(): { acc: string; jid: string } | null {
-        return this.#page;
+    roomItems(rows: readonly ChatEntry[], acc: string, room: string): ListItem[] {
+        const voice = muxVoice(this.#store);
+        return roomWorkspaceRows(
+            rows.map((c) => (c.pinned ? { ...c, pinned: 0 } : c)),
+            acc,
+            low(room),
+            { acc: (c) => chatAcc(c, acc), channels: (a, r) => (a ? this.channels(a, r) : null), live: (a, r) => voice.liveCall(a, r), heads: true },
+        );
     }
 
-    #page: { acc: string; jid: string } | null = null;
+    /**
+     * The MUX room whose page is up (the space panel, views/mux-space.ts):
+     * beside the chat, or over the window where there is no room for it;
+     * null for none.
+     */
+    get page(): { acc: string; jid: string } | null {
+        const ui = this.#store.ui;
+        const up = ui.state.attached.find((a) => a.kind === SPACE_KIND) ?? [...ui.state.sheets].reverse().find((s) => s.kind === SPACE_KIND);
+        return up ? { acc: String(up.props.acc ?? ''), jid: String(up.props.jid ?? '') } : null;
+    }
 
-    /** Show the room's page in the chat list; null goes back to the list. */
+    /**
+     * Show the room's page (the space panel): beside the chat where the
+     * dialogs let it (state/dialogs.ts), else over the window -- a phone's
+     * whole screen. Null puts it away.
+     */
     openPage(acc: string, room: string | null): void {
-        const next = room ? { acc, jid: low(room) } : null;
-        if (next?.acc === this.#page?.acc && next?.jid === this.#page?.jid) return;
-        this.#page = next;
-        if (next) void this.channels(acc, next.jid);
-        this.changed();
+        const ui = this.#store.ui;
+        if (!room) {
+            for (const a of ui.state.attached.filter((x) => x.kind === SPACE_KIND)) ui.detach(a.id);
+            for (const x of ui.state.sheets.filter((y) => y.kind === SPACE_KIND)) ui.close(x.id);
+            return;
+        }
+        const at = this.#store.state.accounts.find((x) => normJid(x) === normJid(acc)) ?? acc;
+        const was = this.page;
+        if (was && normJid(was.acc) === normJid(at) && was.jid === low(room)) return;
+        if (was) this.openPage('', null);
+        void this.channels(at, low(room));
+        ui.show(SPACE_KIND, { acc: at, jid: low(room) });
     }
 
     /**
@@ -1148,7 +1174,8 @@ export class Mux extends Observable {
 
     /** The room left, destroyed or gone: its page goes back to the list. */
     #pageGone(acc: string, room: string): void {
-        if (this.#page && normJid(this.#page.acc) === normJid(acc) && this.#page.jid === low(room)) this.openPage(acc, null);
+        const p = this.page;
+        if (p && normJid(p.acc) === normJid(acc) && p.jid === low(room)) this.openPage(acc, null);
     }
 
     /**

@@ -8,7 +8,6 @@ import { errorText } from '../state/observable.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { workspaces, wsHue, type Workspace, type WsNotify } from '../state/workspaces.js';
-import { mux } from '../state/mux.js';
 import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
@@ -420,8 +419,6 @@ export class AimWorkspaceRail extends LitElement {
             this.#swallowClick = false;
             return;
         }
-        // A room's page open in the list gives way to the window picked (a room's window is its page already).
-        mux(this.store).openPage('', null);
         workspaces(this.store).select(w.id);
     }
 

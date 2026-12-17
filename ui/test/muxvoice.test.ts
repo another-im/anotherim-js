@@ -17,6 +17,8 @@ import '../src/views/rows/call-invite-row.js';
 import type { AimMuxRoom } from '../src/views/mux.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
+import '../src/views/mux-space.js';
+import type { AimMuxSpace } from '../src/views/mux-space.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import type { AimCallTile } from '../src/views/call-tile.js';
 import type { AimCallInviteRow } from '../src/views/rows/call-invite-row.js';
@@ -184,35 +186,29 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         });
         expect(root.querySelector('ul.chats > li')!.classList.contains('mux-live')).toBe(true);
         expect(root.querySelector('li.mux-live-voice, li.mux-occupant')).toBeNull();
-        mux(store).openPage(ACC, MUX_ROOM);
-        const live = () => root.querySelector<HTMLButtonElement>(`li.mux-live-voice[data-jid="${VOICE}"] button.row`);
-        await waitUntil(() => {
-            el.chats = store.state.chats;
-            return !!live() && root.querySelectorAll('ul.chats > li.mux-occupant').length === 4;
-        });
-        const lis = [...root.querySelectorAll('ul.chats > li')];
-        expect(root.querySelector(`li.mux-live-voice[data-jid="${VOICE}"] .preview`)!.textContent).toBe('Live · 4 in voice');
-        expect(row()).toBeNull();
-        expect((lis.find((x) => x.classList.contains('mux-occupant')) as HTMLElement).dataset.occupant).toBe('occ-ann');
+        // The room's page beside the chat (views/mux-space.ts).
+        const space = await mount<AimMuxSpace>('aim-mux-space', { store, acc: ACC, jid: MUX_ROOM, inline: true });
+        const proot = space.shadowRoot!;
+        const live = () => proot.querySelector<HTMLButtonElement>(`li.live[data-jid="${VOICE}"] button.row`);
+        await waitUntil(() => !!live() && proot.querySelectorAll('ul.channels > li.people').length === 4);
+        const lis = [...proot.querySelectorAll('ul.channels > li')];
+        expect(proot.querySelector(`li.live[data-jid="${VOICE}"] .t2`)!.textContent).toBe('Live · 4 in voice');
+        expect(proot.querySelector(`li.ghost[data-jid="${VOICE}"]`)).toBeNull();
+        expect((lis.find((x) => x.classList.contains('people')) as HTMLElement).dataset.occupant).toBe('occ-ann');
         store.ui.close();
-        // On a desk the room's channels end in the call's bar (Discord's "Voice connected"), the dock's then none.
-        await waitUntil(() => !!root.querySelector('aim-group-call-bar.voice-bar'));
-        expect((root.querySelector('aim-group-call-bar.voice-bar') as HTMLElement & { key: string }).key).toBe(gridKey(ACC, VOICE));
+        // Beside the chat the room's channels end in the call's bar (Discord's "Voice connected"), the dock's then none.
+        await waitUntil(() => !!proot.querySelector('aim-group-call-bar'));
+        expect((proot.querySelector('aim-group-call-bar') as HTMLElement & { key: string }).key).toBe(gridKey(ACC, VOICE));
         expect(minimizedGridCalls(store)).not.toContain(gridKey(ACC, VOICE));
-        mux(store).openPage(ACC, null);
-        el.requestUpdate();
-        await waitUntil(() => !root.querySelector('aim-group-call-bar.voice-bar'));
-        expect(minimizedGridCalls(store)).toContain(gridKey(ACC, VOICE));
-        mux(store).openPage(ACC, MUX_ROOM);
-        await waitUntil(() => {
-            el.chats = store.state.chats;
-            return !!live();
-        });
+        space.remove();
+        await waitUntil(() => minimizedGridCalls(store).includes(gridKey(ACC, VOICE)));
+        document.body.appendChild(space);
+        await waitUntil(() => !!live());
         live()!.click();
         expect(store.ui.state.sheets.at(-1)?.kind).toBe('groupcall');
         expect(asked('groupcall', 'join')).toHaveLength(1);
         // Mute for me on Mira: set_listen, nobody told; her row says so.
-        const mira = () => root.querySelector('li.mux-occupant[data-occupant="occ-mira"] aim-live-voice-occupant')!.shadowRoot!;
+        const mira = () => proot.querySelector('li.people[data-occupant="occ-mira"] aim-live-voice-occupant')!.shadowRoot!;
         mira().querySelector<HTMLButtonElement>('button.who')!.click();
         const items = store.ui.state.menu!.items;
         expect(items[0]!.label).toBe('Mute for me');
@@ -222,11 +218,8 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         await waitUntil(() => !!mira().querySelector('[data-mark=muted-for-me]'));
         // Leaving: the live row gone, back to the list its row of its own again, the mute forgotten.
         await groupCallGrid(store).leave(gridKey(ACC, VOICE));
-        await waitUntil(() => {
-            el.chats = store.state.chats;
-            return !live();
-        });
-        mux(store).openPage(ACC, null);
+        await waitUntil(() => !live());
+        space.remove();
         await waitUntil(() => {
             el.chats = store.state.chats;
             return !!row() && !root.querySelector('li.mux-live');
