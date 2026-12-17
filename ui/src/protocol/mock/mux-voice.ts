@@ -167,7 +167,8 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
         warning: '',
         preview: {},
         e2ee: 'none',
-        ...(c.joined && p !== 'ended' ? { listen_off: [...(c.listenOff ?? [])] } : {}),
+        // Always there, as muxvoice.tcl's StateExtra: empty with no session of ours.
+        listen_off: c.joined && p !== 'ended' ? [...(c.listenOff ?? [])] : [],
         ...(c.joined && mine && p !== 'ended' ? { voice: mine as unknown as JsonValue } : {}),
         participants: others.map((r) => ({
             nick: r.nick,

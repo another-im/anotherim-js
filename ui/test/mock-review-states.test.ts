@@ -119,6 +119,18 @@ describe('MUX', () => {
         await rig.call('muxvoice', 'set_listen', { acc, jid: VOICE, occupant_id: 'occ-pavel', enabled: true });
         expect(rig.seen('groupcall', 'State').at(-1)).toMatchObject({ listen_off: [] });
     });
+
+    it('a voice channel\'s State says listen_off, empty, when we are not in its call (muxvoice.tcl StateExtra)', async () => {
+        rig = await mockRig();
+        await rig.call('mock', 'mux_room', {});
+        const VOICE = 'another.voice@mux.another.im';
+        await rig.call('groupcall', 'join', { acc, jid: VOICE });
+        await rig.call('muxvoice', 'set_listen', { acc, jid: VOICE, occupant_id: 'occ-pavel', enabled: false });
+        await rig.call('groupcall', 'leave', { acc, jid: VOICE });
+        const states = rig.seen('groupcall', 'State').filter((s) => s.jid === VOICE);
+        expect(states.at(-1)!.phase).not.toBe('live');
+        expect(states.at(-1)!.listen_off).toEqual([]);
+    });
 });
 
 describe('secret chats', () => {
