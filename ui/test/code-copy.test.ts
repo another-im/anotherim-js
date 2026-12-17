@@ -11,15 +11,20 @@ import { threads } from '../src/state/threads.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
+import '../src/views/composer.js';
 import '../src/views/message-row.js';
 import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimComposer } from '../src/views/composer.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimThreadPane } from '../src/views/thread-pane.js';
+import { deepActiveElement } from '../src/views/sheet.js';
 
 /*
  * Issue #256: a ``` block in a message has a Copy button that copies the
  * block's text alone -- no fences, no language, its newlines kept, nothing
- * of the message around it -- through the chat's copy ("Copied").
+ * of the message around it -- through the chat's copy ("Copied"); and after
+ * a click in a block Ctrl+A (Cmd+A) picks that block alone, until Esc or a
+ * click elsewhere. The composer's Ctrl+A is its own.
  */
 
 const run = (text: string): StyledRun => ({ text, styles: [], marker: false });
@@ -62,7 +67,22 @@ function heard(): Array<Record<string, unknown>> {
     return out;
 }
 
-afterEach(() => document.body.replaceChildren());
+const ctrlA = (el: Element, meta = false) => {
+    const e = new KeyboardEvent('keydown', { key: 'a', ctrlKey: !meta, metaKey: meta, bubbles: true, cancelable: true, composed: true });
+    el.dispatchEvent(e);
+    return e;
+};
+
+/** The words selected, wherever they are. */
+function picked(): string {
+    const s = document.getSelection();
+    return s && s.rangeCount ? s.getRangeAt(0).toString() : '';
+}
+
+afterEach(() => {
+    document.getSelection()?.removeAllRanges();
+    document.body.replaceChildren();
+});
 
 describe("a code block's Copy button", () => {
     it('copies exactly the block: no fences, no language, newlines kept, nothing of the message', async () => {
@@ -152,6 +172,23 @@ describe("a code block's Copy button", () => {
         onTimeline.shadowRoot!.querySelector<HTMLButtonElement>('button.pre-copy')!.click();
         expect(copy).toHaveBeenCalledWith(CODE);
 
+        // On a desk a click in the block keeps the focus there for its Ctrl+A
+        // (the feed's click gives the caret back to the field elsewhere), and
+        // a character typed still starts the message.
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 1100;
+        try {
+            const pre = onTimeline.shadowRoot!.querySelector<HTMLElement>('pre.pre')!;
+            pre.focus();
+            pre.querySelector('code')!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+            expect(deepActiveElement()).toBe(pre);
+            expect(ctrlA(pre).defaultPrevented).toBe(true);
+            expect(picked()).toBe(CODE);
+            pre.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true, composed: true }));
+            expect(deepActiveElement()?.localName).toBe('textarea');
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+        }
 
         threads(store).openPane('oid-mallard', '', ROOT);
         await settle();
@@ -171,5 +208,65 @@ describe("a code block's Copy button", () => {
         inThread.shadowRoot!.querySelector<HTMLButtonElement>('button.pre-copy')!.click();
         await settle();
         expect(copy).toHaveBeenLastCalledWith(OTHER);
+    });
+});
+
+describe('Ctrl+A in a code block', () => {
+    it('after a click in the block, picks its text alone (Cmd+A too)', async () => {
+        const el = await drawRow(ONE);
+        const pre = el.shadowRoot!.querySelector<HTMLElement>('pre.pre')!;
+        // Focusable on a click, no tab stop.
+        expect(pre.getAttribute('tabindex')).toBe('-1');
+        pre.focus();
+        const e = ctrlA(pre);
+        expect(e.defaultPrevented).toBe(true);
+        expect(picked()).toBe(CODE);
+        document.getSelection()?.removeAllRanges();
+        expect(ctrlA(pre, true).defaultPrevented).toBe(true);
+        expect(picked()).toBe(CODE);
+    });
+
+    it('with the focus on the Copy button picks the block too', async () => {
+        const el = await drawRow(ONE);
+        const btn = el.shadowRoot!.querySelector<HTMLButtonElement>('button.pre-copy')!;
+        btn.focus();
+        expect(ctrlA(btn).defaultPrevented).toBe(true);
+        expect(picked()).toBe(CODE);
+    });
+
+    it('picks the block it is in, of two', async () => {
+        const el = await drawRow([
+            { kind: 'pre', text: CODE, lang: 'js', fence: true },
+            { kind: 'pre', text: OTHER, lang: 'sql', fence: true },
+        ]);
+        const second = el.shadowRoot!.querySelectorAll<HTMLElement>('pre.pre')[1]!;
+        second.focus();
+        ctrlA(second);
+        expect(picked()).toBe(OTHER);
+    });
+
+    it('means the page again after Esc and outside the block', async () => {
+        const el = await drawRow(ONE);
+        const pre = el.shadowRoot!.querySelector<HTMLElement>('pre.pre')!;
+        pre.focus();
+        expect(el.shadowRoot!.activeElement).toBe(pre);
+        pre.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, composed: true }));
+        expect(el.shadowRoot!.activeElement).toBeNull();
+        // Outside a block nothing takes Ctrl+A: the engine's select-all.
+        expect(ctrlA(document.body).defaultPrevented).toBe(false);
+        const line = el.shadowRoot!.querySelector('.line')!;
+        expect(ctrlA(line).defaultPrevented).toBe(false);
+    });
+
+    it("leaves the composer's Ctrl+A to the composer", async () => {
+        await drawRow(ONE);
+        const c = document.createElement('aim-composer') as AimComposer;
+        document.body.appendChild(c);
+        await c.updateComplete;
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        area.value = 'my draft';
+        area.focus();
+        expect(ctrlA(area).defaultPrevented).toBe(false);
+        expect(c.shadowRoot!.activeElement).toBe(area);
     });
 });

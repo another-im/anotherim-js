@@ -25,6 +25,9 @@ import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from
  * A block has a Copy button (issue #256) when the caller gives `copy`: it
  * hands over the block's own text from the tree, the text the `<code>`
  * draws, with no fence, no language and nothing of the message around it.
+ * The block takes the focus on a click (`tabindex=-1`, no tab stop), and
+ * while it has it Ctrl+A (Cmd+A) picks the block's text alone (`preKey`);
+ * Esc or a click elsewhere takes the focus and gives Ctrl+A back.
  *
  * Addresses become links line by line (`styledLine`, over `linkify.ts`),
  * never inside a code span or a preformatted block: a URL in code is code.
@@ -94,6 +97,24 @@ export function mentionRangesIn(plain: string, mentions: readonly StyledMention[
 /** What a preformatted block's Copy button does with the block's text. */
 export type CopyBlock = (text: string) => void;
 
+/**
+ * Ctrl+A (Cmd+A) with the focus in a block, on it or on its Copy button:
+ * the block's text alone is picked, not the page, so Ctrl+C copies the
+ * block. Esc lets the focus go, and Ctrl+A means the page again.
+ */
+export function preKey(e: KeyboardEvent): void {
+    const pre = e.currentTarget as HTMLElement;
+    if ((e.key === 'a' || e.key === 'A') && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        const code = pre.querySelector('code');
+        if (!code) return;
+        e.preventDefault();
+        e.stopPropagation();
+        pre.ownerDocument.getSelection()?.setBaseAndExtent(code, 0, code, code.childNodes.length);
+    } else if (e.key === 'Escape') {
+        pre.blur();
+    }
+}
+
 /** One block: a line of runs, a preformatted frame, or a quotation of blocks. */
 function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: CopyBlock): TemplateResult {
     switch (b.kind) {
@@ -106,7 +127,7 @@ function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: 
                       copy(text);
                   }}>${icon('contentCopy', 16)}</button>`
                 : nothing;
-            return html`<pre class="pre">${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${text}</code>${button}</pre>`;
+            return html`<pre class="pre" tabindex="-1" @keydown=${preKey}>${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${text}</code>${button}</pre>`;
         }
         case 'quote':
             return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions, copy))}</blockquote>`;
@@ -187,6 +208,11 @@ export const styledStyles = css`
         white-space: pre-wrap;
         overflow-wrap: anywhere;
         position: relative;
+    }
+
+    /* It takes the focus for Ctrl+A on a click, with no ring of its own. */
+    .pre:focus {
+        outline: none;
     }
 
     /* Over the block's corner, out of its text's way and out of a selection;
