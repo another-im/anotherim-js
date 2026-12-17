@@ -16,6 +16,7 @@ import { searchField, searchFieldStyles } from '../list-row.js';
 import { icon } from '../icon.js';
 import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
+import { touchWords } from '../pointer-words.js';
 import '../command-sheet.js';
 import './gateway-register.js';
 import { sheetBack } from '../sheet.js';
@@ -595,7 +596,7 @@ export class AimDiscoBrowser extends LitElement {
     #level() {
         const here = this.here;
         const reason = this.#noCommands;
-        return html`<p class="caption intro">${t("Your server's services. Tap one to look inside.")}</p>
+        return html`<p class="caption intro">${touchWords() ? t("Your server's services. Tap one to look inside.") : t("Your server's services. Click one to look inside.")}</p>
             <form class="where" @submit=${this.#go}>
                 <input
                     class="target"

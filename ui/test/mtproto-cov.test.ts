@@ -231,6 +231,20 @@ describe('the actions', () => {
         await forget;
     });
 
+    it('does not say an ended chat ends when it is deleted (issue #251, K72)', async () => {
+        const { store, m } = await world([chatRow({ jid: PEER, name: 'Mari Kask', mtproto_capable: true }), secretRow(CHAT, 'ended')]);
+        const text = () => (store.ui.state.dialog as { text: string }).text;
+        const kept = m.forget(ACC, CHAT, 'Mari Kask');
+        expect(text()).toBe("Mari Kask's side deletes the messages. Here they leave the chat but stay on this device.");
+        answer(store, false);
+        await kept;
+        store.settings.set('preserve_history', '0');
+        const gone = m.forget(ACC, CHAT, 'Mari Kask');
+        expect(text()).toBe("Its messages are deleted on Mari Kask's side and on this device too.");
+        answer(store, false);
+        await gone;
+    });
+
     it('asks for the key', async () => {
         const { transport, m } = await world();
         const p = m.fingerprint(ACC, CHAT);

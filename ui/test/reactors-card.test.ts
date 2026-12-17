@@ -105,6 +105,24 @@ describe("a reaction pill's hover card", () => {
         expect([...card.querySelectorAll<HTMLElement & { jid: string }>('li aim-avatar')].map((a) => a.jid)).toEqual(['pavel@another.im', ACC]);
     });
 
+    it('names our own reaction, never by our address: in a room "You", in the list by name (issue #250, K184)', async () => {
+        const el = await row({ '\u{1f44d}': { reactors: [ACC, 'reed'], mine: true }, '\u{1f602}': { reactors: ['reed'], mine: false } });
+        const card = (await hover(el))!;
+        expect(lines(card)).toEqual(['You|\u{1f44d}', 'reed|\u{1f44d}\u{1f602}']);
+        expect((card.querySelector('li aim-avatar') as HTMLElement & { jid: string }).jid).toBe(ACC);
+        // The folded pill's list: each kind's title names the givers as the card does.
+        const dm = await row(
+            { '\u{2764}\u{fe0f}': { reactors: ['pavel@another.im', ACC], mine: true }, '\u{1f602}': { reactors: ['pavel@another.im'], mine: false } },
+            false,
+            { [ACC]: 'Ann', 'pavel@another.im': 'Pavel' },
+        );
+        dm.shadowRoot!.querySelector<HTMLButtonElement>('.reaction--folded')!.click();
+        await dm.updateComplete;
+        const kinds = [...dm.shadowRoot!.querySelectorAll<HTMLElement>('.reactions-pop .reaction')];
+        expect(kinds.map((k) => k.title)).toEqual(['Pavel, Ann', 'Pavel']);
+        expect(kinds.map((k) => k.getAttribute('aria-label'))).toEqual(['\u{2764}\u{fe0f} Pavel, Ann', '\u{1f602} Pavel']);
+    });
+
     it('a touch shows no card, and a tap still opens the list; the open list hides the card', async () => {
         const el = await row({ '\u{1f525}': { reactors: ['desu'], mine: false }, '\u{2764}\u{fe0f}': { reactors: ['x'], mine: false } });
         expect(await hover(el, 'touch')).toBeNull();

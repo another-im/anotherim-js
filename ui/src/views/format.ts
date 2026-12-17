@@ -273,12 +273,13 @@ export function callSpan(ms: number): string {
     return tn('{n} minute', '{n} minutes', Math.floor(s / 60));
 }
 
-/** Bytes for a human: the unit that keeps the number short. */
+/**
+ * Bytes for a human: the unit that keeps the number short. One size reads
+ * one way wherever it is shown (a message, the viewer, the media sheet):
+ * this is `shortSize` (issue #251, K35).
+ */
 export function sizeText(bytes: number): string {
-    if (bytes < 1024) return t('{n} B', { n: bytes });
-    if (bytes < 1024 * 1024) return t('{n} KB', { n: Math.round(bytes / 1024) });
-    if (bytes < 1024 * 1024 * 1024) return t('{n} MB', { n: (bytes / (1024 * 1024)).toFixed(1) });
-    return t('{n} GB', { n: (bytes / (1024 * 1024 * 1024)).toFixed(1) });
+    return shortSize(bytes);
 }
 
 /**

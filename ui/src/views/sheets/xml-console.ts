@@ -815,7 +815,7 @@ export class AimXmlConsole extends LitElement {
                             ? // A row never changes once drawn: only the new ones are built.
                               repeat(rows, (e) => e.id, (e) => guard([e], () => this.#entry(e)))
                             : this.#draft === null
-                              ? html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`
+                              ? html`<p class="empty">${c.entries.length ? (c.dir === 'none' ? t('Sent and Received are both off.') : t('Nothing matches the filter.')) : t('Waiting for traffic…')}</p>`
                               : nothing}
                         ${this.#draftRow()}
                     </div>

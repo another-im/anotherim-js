@@ -701,6 +701,17 @@ describe('MUX rooms against the mock', () => {
         off();
     });
 
+    it('names the lobby Lobby on the room page, as the chat list does, not by its channel name (issue #251, P5-11)', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const page = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM });
+        const proot = page.shadowRoot!;
+        await waitUntil(() => !!proot.querySelector(`.channels li[data-jid="${MUX_ROOM}"] .l1`));
+        expect(proot.querySelector(`.channels li[data-jid="${MUX_ROOM}"] .l1`)!.textContent!.trim()).toBe('Lobby');
+        expect(proot.querySelector('.channels li[data-jid="another.dev@mux.another.im"] .l1')!.textContent!.trim()).toBe('dev');
+    });
+
     it("shows a channel the room page's menu designates as a row of its own, Channel · Room, and stops on the second press", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
@@ -776,7 +787,7 @@ describe('MUX rooms against the mock', () => {
         expect(root.querySelector('.room-name')!.textContent).toBe('Another IM');
         expect(root.querySelector('.members')!.textContent).toBe('42 members');
         expect(root.querySelector('.join-model')!.textContent).toBe('Anyone can join');
-        expect([...root.querySelectorAll('.channels li.text .l1')].map((n) => n.textContent)).toEqual(['general', 'dev', 'releases']);
+        expect([...root.querySelectorAll('.channels li.text .l1')].map((n) => n.textContent)).toEqual(['Lobby', 'dev', 'releases']);
         // Voice channels are no "Later" any more: each one a row of its own (test/muxvoice.test.ts has the rest).
         expect(root.querySelector('.channels li.later')).toBeNull();
         expect([...root.querySelectorAll('.channels li.voice')].map((n) => n.getAttribute('data-jid'))).toEqual(['another.voice@mux.another.im', 'another.stage@mux.another.im']);

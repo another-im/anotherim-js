@@ -39,6 +39,37 @@ new words: the end-to-end tests find controls by their English labels.
   the feed, clear of the cards over its top; on a phone a toast shows
   above the bottom bar; a group made in Contacts goes with its last
   member.
+- Fixed: on a computer, four hints said Tap where a mouse clicks: an
+  unfetched picture ("Click to load"), a spoiler bubble's veil ("Spoiler:
+  click to show"), a workspace's rules ("Click: show, again: leave out,
+  again: no rule.") and Service discovery ("Your server's services. Click
+  one to look inside."); a touch screen keeps Tap.
+- Fixed: a file's size reads the same on the message, in the viewer and
+  in the media sheet ("2.7 KB", not "2.7 kB" here and "3 KB" there).
+- Fixed: Settings' GIF autoplay says "Off, a GIF waits for a tap" only
+  while it is off.
+- Fixed: the XML console with Sent and Received both off says so ("Sent
+  and Received are both off."), not "Nothing matches the filter.".
+- Fixed: deleting a secret chat that has already ended no longer says
+  "The chat ends".
+- Fixed: a device verification refused on They don't match ends with
+  "They didn't match" ("The emoji didn't match"), true for emoji, QR and
+  fingerprint alike.
+- Fixed: Link this device again says "scan or paste its code" only where
+  the camera can read one; elsewhere "then paste its code here.".
+- Fixed, OMEMO keys: My keys is headed once with the section open (its
+  Clean up at the list's foot), its number counts every key the list
+  shows, Review devices keeps the window's title in view, and a contact's
+  "Remove unused keys?" reads "The keys of {n} device no longer listed
+  are deleted.".
+- Fixed: a workspace's Room page names its lobby "Lobby", as the chat
+  list does, not by its channel name ("general").
+- Fixed: Room settings opened before the room's details arrived fill in
+  its name, description and join rules once they do (what was typed
+  stays).
+- Fixed: reactions name people, never by address: our own in a room is
+  "You", and the reaction list's hints name the givers as the hover card
+  does.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

@@ -88,6 +88,30 @@ describe('Link this device again', () => {
     });
 });
 
+describe('Link this device again, its one line (issue #251, K19)', () => {
+    it('says only paste where there is no scanner, and scan or paste where the camera reads codes', async () => {
+        const r = await rig();
+        const overlays = await overlaysFor(r.store);
+        r.store.ui.open('relink-device', { acc: r.acc });
+        let el = await sheetEl<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-relink-sheet');
+        expect(QrScanner.supported).toBe(false);
+        expect(el.shadowRoot!.querySelector('.caption')!.textContent!.trim()).toBe(
+            'This sign-in expired. On another device choose Link a device, then paste its code here.',
+        );
+        r.store.ui.close();
+        await until(() => !overlays.shadowRoot!.querySelector('aim-relink-sheet'));
+        (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {};
+        vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: () => new Promise(() => {}) } });
+        expect(QrScanner.supported).toBe(true);
+        r.store.ui.open('relink-device', { acc: r.acc });
+        el = await sheetEl<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-relink-sheet');
+        expect(el.shadowRoot!.querySelector('.caption')!.textContent!.trim()).toBe(
+            'This sign-in expired. On another device choose Link a device, then scan or paste its code here.',
+        );
+        await r.stop();
+    });
+});
+
 describe("a stanza's XML laid out", () => {
     it('keeps a comment on its own line and trims loose text between elements', () => {
         expect(formatXml('<a><!-- note --><b/>  loose  <c/></a>')).toBe('<a>\n  <!-- note -->\n  <b/>\n  loose\n  <c/>\n</a>');

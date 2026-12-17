@@ -382,6 +382,24 @@ describe('Invite a guest (the New chat menu)', () => {
 });
 
 describe('room settings', () => {
+    it("fill in the room's name once its info arrives, keeping what was typed meanwhile (issue #253, K15)", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        const el = await mount<AimMuxSettings>('aim-mux-settings', { store, acc: ACC, jid: MUX_ROOM });
+        const root = el.shadowRoot!;
+        const field = (cls: string) => root.querySelector<HTMLInputElement>(`input.${cls}`)!;
+        // Opened before the room's info is in: empty, and a description typed at once.
+        expect(mux(store).room(ACC, MUX_ROOM)?.name ?? '').toBe('');
+        field('description').value = 'typed';
+        field('description').dispatchEvent(new Event('input'));
+        await mux(store).refreshRoom(ACC, MUX_ROOM);
+        await waitUntil(() => field('name').value === 'Another IM');
+        expect(field('description').value).toBe('typed');
+        expect(field('listed').checked).toBe(true);
+        expect(root.querySelector<HTMLSelectElement>('select.join-model')!.value).toBe('open');
+    });
+
     it('let an owner close a room to guests where its server has anonymous logins', async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});

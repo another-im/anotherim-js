@@ -340,7 +340,7 @@ describe('the cache rows on Data and storage', () => {
         // What they take, in the row that clears them (the review of 2026-10-27).
         const clear = () => p.root.querySelector('.cache .clear-cache .sub')?.textContent?.trim();
         expect(p.root.querySelector('.cache .clear-cache .title')?.textContent?.trim()).toBe('Clear cache…');
-        await until(() => clear() === '2 KB used');
+        await until(() => clear() === '2.0 KB used');
         // The Disk space card (Storage until 2026-11-29; the user, 2026-11-03): the limit, then Clear cache.
         const rows = [...p.root.querySelectorAll('.cache .rows > *')];
         expect(p.root.querySelector('.cache')!.getAttribute('aria-label')).toBe('Disk space');

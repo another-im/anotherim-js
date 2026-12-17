@@ -474,7 +474,7 @@ describe('the media viewer: its own close and the focus (#29, #31)', () => {
         const el = await mountViewer(store, [{ ...photos(1)[0]!, name: '', author: '', ts: 0, size: 2048 }]);
         const root = el.shadowRoot!;
         expect(root.querySelector('.info .name')!.textContent).toBe('Photo');
-        expect(root.querySelector('.info .meta')!.textContent).toBe('2 KB');
+        expect(root.querySelector('.info .meta')!.textContent).toBe('2.0 KB');
         expect(root.querySelector('.pos')).toBeNull();
         expect(root.querySelector('.step')).toBeNull();
     });

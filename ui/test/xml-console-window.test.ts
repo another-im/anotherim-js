@@ -145,7 +145,7 @@ describe('the console-only page', () => {
         await el.updateComplete;
         expect(root.querySelectorAll('.entry')).toHaveLength(2);
         expect(root.querySelector('.info .rx')!.textContent).toBe('← 1');
-        expect(root.querySelector('.info .traffic')!.getAttribute('title')).toContain('2 KB');
+        expect(root.querySelector('.info .traffic')!.getAttribute('title')).toContain('2.0 KB');
 
         // Copy has no store to toast through; the traffic bar says it.
         const write = vi.fn(async () => {});
