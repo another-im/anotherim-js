@@ -88,7 +88,7 @@ describe("the chat's header", () => {
 
     it("lets a stranger's long address give way before the presence after it", () => {
         const css = flat('aim-chat-view');
-        expect(css).toContain('.stranger-line .addr--lead { flex: 0 1000 auto; min-width: var(--addr-min, 0); overflow: hidden; }');
+        expect(css).toContain('.stranger-line .addr--lead { flex: 0 1000 auto; min-width: min(var(--addr-min, 0px), 100%); overflow: hidden; }');
         expect(css).toContain('.stranger-line > .rest { flex: 0 1 auto; min-width: 0;');
     });
 });

@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Security: a stranger's address beside their name, cut to fit, keeps
+  its name part's first letters and its domain's last ten characters
+  ("support@…il.example"); only the domain's front gives way.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
