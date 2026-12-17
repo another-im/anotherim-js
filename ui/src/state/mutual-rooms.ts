@@ -30,7 +30,13 @@ export class MutualRooms extends Observable {
     /** The rooms we share with `jid` on account `acc`, by their rows; null while they are asked (the first ask starts then). */
     rooms(acc: string, jid: string): ChatEntry[] | null {
         const key = `${acc}\n${bare(jid)}`;
-        const was = this.#seen.get(key);
+        let was = this.#seen.get(key);
+        if (was?.rooms) {
+            // A room we left, or whose bookmark went, since the answer is out of it at once (issue #253).
+            const joined = new Set(this.#joined(acc).map((c) => c.jid));
+            const still = was.rooms.filter((r) => joined.has(r.jid));
+            if (still.length !== was.rooms.length) this.#seen.set(key, (was = { at: was.at, rooms: still }));
+        }
         if (was && Date.now() - was.at < KEEP_MS) return was.rooms;
         if (!was || was.rooms !== null) {
             this.#seen.set(key, { at: Date.now(), rooms: was?.rooms ?? null });
@@ -39,10 +45,15 @@ export class MutualRooms extends Observable {
         return was?.rooms ?? null;
     }
 
-    async #ask(acc: string, jid: string, key: string): Promise<void> {
+    /** The account's rooms we are in, or on our way into: the ones asked. */
+    #joined(acc: string): ChatEntry[] {
         const s = this.#store.state;
+        return s.chats.filter((c) => c.groupchat && !isPm(c) && chatAcc(c, s.activeAccount) === acc && (c.room_state === 'joined' || c.room_state === 'joining'));
+    }
+
+    async #ask(acc: string, jid: string, key: string): Promise<void> {
         const who = bare(jid);
-        const mine = s.chats.filter((c) => c.groupchat && !isPm(c) && chatAcc(c, s.activeAccount) === acc && (c.room_state === 'joined' || c.room_state === 'joining'));
+        const mine = this.#joined(acc);
         const found: ChatEntry[] = [];
         let next = 0;
         const worker = async () => {

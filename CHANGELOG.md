@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: Contact info stops listing a room in common as soon as we leave
+  it or remove its bookmark.
 - Fixed: after leaving a room, its details no longer show "You in this
   room" with our nick and role, nor the verbs of a role we no longer hold.
 - Fixed: "Invitation sent to …" and "Could not invite …" name the person
