@@ -9,8 +9,9 @@ new words: the end-to-end tests find controls by their English labels.
 ## Unreleased
 
 - Fixed, Linux: the "App…" and "Add from file…" pickers list .xdc
-  files again, and every file picker has a "*" filter that shows all
-  files (issue #244).
+  files again, and a picker of the app's that lists some file types also
+  has a "*" filter that shows all files; other platforms unchanged
+  (issue #244).
 - Calls (issue #255): a call that is over stays over when a late event
   comes, and a second one-to-one call is not placed or answered while
   another is up or on its way: the running call is shown, or asked to end.
