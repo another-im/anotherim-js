@@ -4738,8 +4738,8 @@ export class AimMessageRow extends LitElement {
             @click=${this.#onShieldClick}
             @contextmenu=${this.#onShieldContext}
             @pointerdown=${this.#onShieldDown}
-            @pointerup=${this.#cancelShieldPress}
-            @pointercancel=${this.#cancelShieldPress}
+            @pointerup=${this.#onShieldUp}
+            @pointercancel=${this.#onShieldCancel}
             @pointermove=${this.#onShieldMove}
         >
             ${shield(trust, shieldFill(m.omemo_profiles), META_SHIELD)}
@@ -4897,6 +4897,12 @@ export class AimMessageRow extends LitElement {
     /** Set when a long press opened the menu, so the click (or context menu) that ends it opens nothing more. */
     #shieldSwallow = false;
     #shieldAt = { x: 0, y: 0 };
+    /** A finger is down on the shield: the engine's contextmenu is not the menu by itself. */
+    #shieldTouching = false;
+    /** When the last touch on the shield was found scrolling, as the bubble's `#scrolledAt`; 0 for never. */
+    #shieldScrolledAt = 0;
+    /** When a finger last went down on the shield or left it; -Infinity for never. */
+    #shieldTouchedAt = -Infinity;
 
     #onShieldContext = (e: MouseEvent) => {
         e.preventDefault();
@@ -4905,6 +4911,14 @@ export class AimMessageRow extends LitElement {
         // A finger's long press may bring this too: the menu opens once,
         // by whichever comes first.
         const pressing = this.#shieldPress !== undefined;
+        // The engine's contextmenu of a touch that scrolled, or that landed
+        // on a list still moving: swallowed, as the bubble's (RVL-4). A
+        // mouse's right click (or an untyped event with no touch lately) is
+        // the menu as ever.
+        const kind = (e as PointerEvent).pointerType;
+        const now = performance.now();
+        const touch = kind === 'touch' || (kind !== 'mouse' && (this.#shieldTouching || now - this.#shieldTouchedAt < 1000));
+        if (!pressing && touch && ((this.#shieldScrolledAt && now - this.#shieldScrolledAt < 1000) || scrolledLately(this))) return;
         this.#cancelShieldPress();
         if (this.#shieldSwallow && !pressing) return;
         if (pressing) this.#shieldSwallow = true;
@@ -4917,11 +4931,17 @@ export class AimMessageRow extends LitElement {
         this.#shieldSwallow = false;
         if (e.pointerType !== 'touch' || this.selecting) return;
         e.stopPropagation();
+        this.#shieldTouching = true;
+        this.#shieldTouchedAt = performance.now();
+        this.#shieldScrolledAt = 0;
         // As the bubble's: no press on a list still coasting, none once it scrolls.
-        if (scrolledLately(this)) return;
+        if (scrolledLately(this)) {
+            this.#shieldScrolledAt = performance.now();
+            return;
+        }
         const { clientX: x, clientY: y } = e;
         this.#shieldAt = { x, y };
-        this.#shieldUnwatch = watchScrolls(e.currentTarget as Element, this.#cancelShieldPress);
+        this.#shieldUnwatch = watchScrolls(e.currentTarget as Element, this.#shieldScrolled);
         this.#shieldPress = setTimeout(() => {
             this.#shieldPress = undefined;
             this.#shieldUnwatch?.();
@@ -4934,7 +4954,26 @@ export class AimMessageRow extends LitElement {
 
     #onShieldMove = (e: PointerEvent) => {
         if (!this.#shieldPress) return;
-        if (Math.hypot(e.clientX - this.#shieldAt.x, e.clientY - this.#shieldAt.y) > SLOP_PX) this.#cancelShieldPress();
+        if (Math.hypot(e.clientX - this.#shieldAt.x, e.clientY - this.#shieldAt.y) > SLOP_PX) this.#shieldScrolled();
+    };
+
+    #onShieldUp = () => {
+        this.#cancelShieldPress();
+        if (this.#shieldTouching) this.#shieldTouchedAt = performance.now();
+        this.#shieldTouching = false;
+    };
+
+    /** The engine took the touch (a pan): it was no press, and its contextmenu is none either. */
+    #onShieldCancel = () => {
+        this.#cancelShieldPress();
+        if (this.#shieldTouching) this.#shieldScrolledAt = this.#shieldTouchedAt = performance.now();
+        this.#shieldTouching = false;
+    };
+
+    /** The touch on the shield is scrolling, not pressing. */
+    #shieldScrolled = () => {
+        this.#cancelShieldPress();
+        this.#shieldScrolledAt = performance.now();
     };
 
     #cancelShieldPress = () => {
