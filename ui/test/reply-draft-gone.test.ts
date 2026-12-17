@@ -91,4 +91,28 @@ describe('a reply whose message goes', () => {
             expect(d.get(ANN, REED), id).toMatchObject({ reply: null, text: 'my answer' });
         }
     });
+
+    it('an unreadable run moved to a newer stamp (<Removed>, then <New> under the same id): the reply stays, on the row where it is now (RVK-7)', async () => {
+        const { d, transport } = await replying();
+        transport.event('message', 'Removed', { acc: ANN, jid: REED, id: 'p1', timestamp: 1700000000000001 });
+        transport.event('message', 'New', { acc: ANN, jid: REED, message: msg('p1', 1700000000000009) as never });
+        await flush();
+        await flush();
+        expect(d.get(ANN, REED)).toMatchObject({ reply: { key: 'p1' }, text: 'my answer' });
+        // Its stamp key, when the row is keyed by its stamp: the new one.
+        d.replyTo(ANN, REED, msg('', 1700000000000020));
+        expect(d.get(ANN, REED).reply?.key).toBe('@1700000000000020');
+        transport.event('message', 'Removed', { acc: ANN, jid: REED, timestamp: 1700000000000020, id: 'r9' });
+        transport.event('message', 'New', { acc: ANN, jid: REED, message: msg('r9', 1700000000000030) as never });
+        await flush();
+        expect(d.get(ANN, REED)).toMatchObject({ reply: { key: 'r9' }, text: 'my answer' });
+    });
+
+    it('a placeholder folded into a run (<Removed>, then another row): the reply is dropped, the words stay (RVK-7)', async () => {
+        const { d, transport } = await replying();
+        transport.event('message', 'Removed', { acc: ANN, jid: REED, id: 'p1', timestamp: 1700000000000001 });
+        transport.event('message', 'New', { acc: ANN, jid: REED, message: msg('run-1', 1700000000000009) as never });
+        await flush();
+        expect(d.get(ANN, REED)).toMatchObject({ reply: null, text: 'my answer' });
+    });
 });
