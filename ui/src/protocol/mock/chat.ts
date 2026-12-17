@@ -176,6 +176,8 @@ function tailMoved(ctx: MockContext, jid: string): void {
     const last = rows(ctx, jid).at(-1);
     if (last) chat.last_message = last;
     else delete chat.last_message;
+    // The row is dated by its newest message (chatlist.tcl MakeEntry), 0 with none.
+    chat.last_activity = last?.timestamp ?? 0;
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
 }
 

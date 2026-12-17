@@ -61,6 +61,8 @@ interface Channel {
     since?: number;
     /** The occupant ids whose screen we watch. */
     watching?: Set<string>;
+    /** The occupant ids we muted for ourselves (`set_listen`): State `listen_off`, cleared when the call ends. */
+    listenOff?: Set<string>;
 }
 
 const SELF = 'occ-ann';
@@ -165,6 +167,7 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
         warning: '',
         preview: {},
         e2ee: 'none',
+        ...(c.joined && p !== 'ended' ? { listen_off: [...(c.listenOff ?? [])] } : {}),
         ...(c.joined && mine && p !== 'ended' ? { voice: mine as unknown as JsonValue } : {}),
         participants: others.map((r) => ({
             nick: r.nick,
@@ -246,6 +249,7 @@ function unwatch(ctx: MockContext, c: Channel, id: string): void {
 function leave(ctx: MockContext, c: Channel, reason = ''): void {
     for (const id of [...(c.watching ?? [])]) unwatch(ctx, c, id);
     c.joined = false;
+    c.listenOff = undefined;
     c.rows = c.rows.filter((r) => r.occupant_id !== SELF);
     ctx.emit('groupcall', 'State', state(ctx, c, 'ended'));
     ctx.emit('groupcall', 'Left', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', reason });
@@ -351,6 +355,11 @@ mockHandler('muxvoice.set_listen', (args, ctx) => {
     const [c] = inCall(ctx, String(args.jid ?? ''));
     const id = String(args.occupant_id ?? '');
     if (!c.rows.some((x) => x.occupant_id === id && x.occupant_id !== SELF)) throw new Error(`set_listen: no participant ${id} in ${c.jid}`);
+    // Kept, and listed in the call's State (GroupcallState.listen_off); nobody else is told.
+    const off = (c.listenOff ??= new Set());
+    if (args.enabled === true || args.enabled === 1) off.delete(id);
+    else off.add(id);
+    tell(ctx, c);
     return '';
 });
 

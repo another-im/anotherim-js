@@ -78,8 +78,8 @@ function contactName(jid: string): string {
     return CHATS.find((c) => c.jid === bare(jid))?.name ?? bare(jid).split('@')[0] ?? jid;
 }
 
-function secretEntry(jid: string, s: Pick<Session, 'state' | 'trust'>): ChatEntry {
-    const tail = HISTORY[jid]?.at(-1);
+function secretEntry(jid: string, s: Pick<Session, 'state' | 'trust'>, history: Record<string, Message[]> = HISTORY): ChatEntry {
+    const tail = history[jid]?.at(-1);
     return {
         jid,
         kind: 'secret',
@@ -166,8 +166,9 @@ function stateOf(s: Session): OtrStateReply {
 function publish(ctx: MockContext, jid: string, s: Session): void {
     let entry = ctx.chats.find((c) => c.jid === jid);
     if (!entry) {
-        entry = secretEntry(jid, s);
-        entry.last_activity = nowUs();
+        // The chat as it is now: a forgotten one's rows went to the archive.
+        entry = secretEntry(jid, s, ctx.history);
+        if (!entry.last_message) entry.last_activity = nowUs();
         ctx.chats.push(entry);
     }
     entry.otr_state = s.state;
