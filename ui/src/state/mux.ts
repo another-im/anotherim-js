@@ -2,7 +2,10 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
+    asChild,
     channelOrder,
+    isCategoryHead,
+    isRow,
     roomRows,
     roomWorkspaceRows,
     presetChange,
@@ -40,6 +43,7 @@ import { chatActions } from './chat-actions.js';
 import { chatlistView } from './chatlist-view.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
+import { roomDms } from './mux-dms.js';
 import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -121,6 +125,9 @@ export const SPACE_KIND = 'mux-space';
 
 /** Where a room page's folded categories are kept (`Mux.categoryFolded`). */
 const FOLDS_KEY = 'aim.mux.folds';
+
+/** The spaces unfolded in the chat list, this device's alone (`Mux.unfolded`): `acc room` keys. */
+const UNFOLDED_KEY = 'aim.mux.unfolded';
 
 function foldKey(acc: string, room: string): string {
     return `${normJid(acc)} ${roomOf(room).toLowerCase()}`;
@@ -1081,7 +1088,7 @@ export class Mux extends Observable {
             const only = tab.startsWith('g:') ? (ch: MuxChannel) => (ch.category ?? '').trim() === tab.slice(2) : undefined;
             return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live, heads: true, ...(only ? { only } : {}) });
         }
-        return roomRows(rows, {
+        const items = roomRows(rows, {
             acc: accOf,
             listed: (acc, room) => {
                 const own = this.listed(acc, room);
@@ -1093,6 +1100,31 @@ export class Mux extends Observable {
             channels: (acc, room) => (live(acc, room) ? channels(acc, room) : (this.#account(acc).channels.get(low(room)) ?? null)),
             live,
         });
+        return this.#unfolded().size ? this.#withUnfolded(items, accOf) : items;
+    }
+
+    /**
+     * The spaces unfolded in the list (`unfold`, the owner, 2026-12-17):
+     * under each one's row its page's rows (`roomItems`: the lobby, every
+     * channel in the room's order, the call we are in there) without the
+     * categories' headings, then its Direct messages (state/mux-dms.ts),
+     * each marked `mux_child`; the space's row says it is `open`.
+     */
+    #withUnfolded(items: ListItem[], accOf: (c: ChatEntry) => string): ListItem[] {
+        const out: ListItem[] = [];
+        for (const x of items) {
+            const head = isRow(x) ? x.mux_place?.head : undefined;
+            const acc = head ? accOf(x as ChatEntry) : '';
+            if (!head || !this.unfolded(acc, head.room)) {
+                out.push(x);
+                continue;
+            }
+            out.push({ ...(x as ChatEntry), mux_place: { head: { ...head, open: true } } });
+            const rows = chatActions(this.#store).pageRows(this.#store.state.chats, { acc, jid: head.room });
+            for (const y of this.roomItems(rows, acc, head.room)) if (!isCategoryHead(y)) out.push(asChild(y));
+            for (const c of roomDms(this.#store, acc, head.room)) out.push(asChild({ ...c, mux_place: { dm: { room: head.room } } }));
+        }
+        return out;
     }
 
     /**
@@ -1165,6 +1197,35 @@ export class Mux extends Observable {
     }
 
     #foldsRead: Record<string, string[]> | null = null;
+
+    /**
+     * Whether a space is unfolded in the chat list (the owner, 2026-12-17):
+     * its channels and Direct messages as rows under its own row. This
+     * device's alone (`aim.mux.unfolded`); folded by default.
+     */
+    unfolded(acc: string, room: string): boolean {
+        return this.#unfolded().has(foldKey(acc, room));
+    }
+
+    /** Unfold a space in the chat list, or fold it back. */
+    unfold(acc: string, room: string, on: boolean): void {
+        const all = new Set(this.#unfolded());
+        const k = foldKey(acc, room);
+        if (on === all.has(k)) return;
+        if (on) all.add(k);
+        else all.delete(k);
+        this.#unfoldedRead = all;
+        localSetJson(UNFOLDED_KEY, all.size ? [...all] : null);
+        this.changed();
+    }
+
+    #unfoldedRead: Set<string> | null = null;
+
+    #unfolded(): Set<string> {
+        if (this.#unfoldedRead) return this.#unfoldedRead;
+        const v = localJson(UNFOLDED_KEY);
+        return (this.#unfoldedRead = new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []));
+    }
 
     #folds(): Record<string, string[]> {
         if (this.#foldsRead) return this.#foldsRead;

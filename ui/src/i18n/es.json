@@ -1651,6 +1651,7 @@
   "Open or save": "Abrir o guardar",
   "Open pack": "Abrir paquete",
   "Open picture": "Abrir imagen",
+  "Open room page": "Abrir la página de la sala",
   "Open source components": "Componentes de código abierto",
   "Open the sign-in page again": "Abrir de nuevo la página de inicio de sesión",
   "Open thread": "Abrir hilo",
@@ -3561,11 +3562,6 @@
     "other": "{n} dispositivos sin confirmar en tu cuenta"
   },
   "{n} unread": "{n} sin leer",
-  "{n} unread chat": {
-    "one": "{n} chat sin leer",
-    "many": "{n} chats sin leer",
-    "other": "{n} chats sin leer"
-  },
   "{n} unread in your other accounts": {
     "one": "{n} sin leer en tus otras cuentas",
     "many": "{n} sin leer en tus otras cuentas",
@@ -3574,6 +3570,11 @@
   "{n} unread mention, go to the next": {
     "one": "{n} mención sin leer, ir a la siguiente",
     "other": "{n} menciones sin leer, ir a la siguiente"
+  },
+  "{n} unread message": {
+    "one": "{n} mensaje sin leer",
+    "many": "{n} mensajes sin leer",
+    "other": "{n} mensajes sin leer"
   },
   "{n} unverified device in {name} can't read new messages": {
     "one": "{n} dispositivo sin verificar en {name} no puede leer los mensajes nuevos",

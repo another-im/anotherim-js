@@ -1639,6 +1639,7 @@
   "Open or save": "",
   "Open pack": "",
   "Open picture": "",
+  "Open room page": "",
   "Open source components": "",
   "Open the app on the other device": "",
   "Open the sign-in page again": "",
@@ -3525,10 +3526,6 @@
     "other": "{n} unconfirmed devices on your account"
   },
   "{n} unread": "",
-  "{n} unread chat": {
-    "one": "{n} unread chat",
-    "other": "{n} unread chats"
-  },
   "{n} unread in your other accounts": {
     "one": "{n} unread in your other accounts",
     "other": "{n} unread in your other accounts"
@@ -3536,6 +3533,10 @@
   "{n} unread mention, go to the next": {
     "one": "{n} unread mention, go to the next",
     "other": "{n} unread mentions, go to the next"
+  },
+  "{n} unread message": {
+    "one": "{n} unread message",
+    "other": "{n} unread messages"
   },
   "{n} unverified device in {name} can't read new messages": {
     "one": "{n} unverified device in {name} can't read new messages",

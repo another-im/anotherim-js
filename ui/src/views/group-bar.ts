@@ -10,8 +10,8 @@ import { badgeStyles, unreadBadge } from './badge.js';
 
 /**
  * The groups' tab bar over the chat list: "All", "Groups" (the group chats and rooms),
- * then one tab per roster group, each with the count of its chats that
- * wait unread (the muted ones dim when nothing else waits), the one in
+ * then one tab per roster group, each with the unread messages its rows
+ * show, summed (muted chats and rooms on mentions only too), the one in
  * front underlined. It narrows the workspace in front's chats
  * (state/chatlist-view.ts). Too many for the width scroll sideways, with
  * the mouse wheel too, and an edge with tabs hidden past it fades out.
@@ -202,8 +202,7 @@ export class AimGroupBar extends LitElement {
                 (tab) => tab.id,
                 (tab) => {
                     const on = tab.id === active;
-                    const { count, muted } = view.unread(tab.id, this.rows);
-                    const n = count || muted;
+                    const n = view.unread(tab.id, this.rows).messages;
                     return html`<button
                         class="tab"
                         role="tab"
@@ -215,8 +214,9 @@ export class AimGroupBar extends LitElement {
                     >
                         <span class="name">${tab.label}</span>
                         ${n
-                            ? // The muted chat's counter itself (badge.ts), whatever the tab counts (the owner, 2026-12-14).
-                              unreadBadge(n, { muted: true, cls: 'pill', label: tn('{n} unread chat', '{n} unread chats', n) })
+                            ? // The muted chat's counter itself (badge.ts), whatever the tab counts (the owner, 2026-12-14);
+                              // the unread messages its rows show, summed (the owner, 2026-12-17).
+                              unreadBadge(n, { muted: true, cls: 'pill', label: tn('{n} unread message', '{n} unread messages', n) })
                             : nothing}
                     </button>`;
                 },

@@ -83,12 +83,12 @@ describe("a voice channel's chat row in the list's model", () => {
         expect(roomRows(rows(), opts())[1]).toMatchObject({ mux_place: { head: { channels: 3 } } });
     });
 
-    it("rolls its unread up onto the room's row as a channel's, a quiet one's not", () => {
+    it("rolls its unread up onto the room's row as a channel's, a quiet one's too (its row shows it), its mention not", () => {
         const loud = roomRows(rows(), opts());
         expect(ids(loud)).toEqual(['a@x', 'p@m']);
         expect(loud[1]).toMatchObject({ unread: 5, unread_mentions: 1 });
         const quiet = roomRows(rows(voiceChat({ muted: 1, notify: 'mentions' })), { ...opts(), muted: (c: ChatEntry) => c.muted === 1 });
-        expect(quiet[1]).toMatchObject({ unread: 2, unread_mentions: 0 });
+        expect(quiet[1]).toMatchObject({ unread: 5, unread_mentions: 0 });
     });
 
     it("rides on its channel before the room's list is read", () => {

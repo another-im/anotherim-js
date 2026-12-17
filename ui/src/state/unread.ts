@@ -49,8 +49,10 @@ export class UnreadTotal extends Observable {
     /** acc -> jid -> the row's count and mute. */
     #rows = new Map<string, Map<string, Row>>();
     #total = 0;
-    /** acc -> its share of the total, for the account menu's counts. */
+    /** acc -> its share of the total. */
     #byAccount = new Map<string, number>();
+    /** acc -> its unread as its rows show them, muted chats too, for the drawer's and the header's counts (`shown`). */
+    #shownByAccount = new Map<string, number>();
     #accounts: readonly string[] | null = null;
     #chats: readonly ChatEntry[] | null = null;
     #expiry: ReturnType<typeof setTimeout> | null = null;
@@ -126,13 +128,21 @@ export class UnreadTotal extends Observable {
         return this.#total;
     }
 
-    /**
-     * One account's share of the total, on the same terms (an enabled
-     * account's chats, a muted chat counting none): what the account menu
-     * shows beside an account not in front, as Telegram's does.
-     */
+    /** One account's share of the total, on the same terms (an enabled account's chats, a muted chat counting none). */
     of(acc: string): number {
         return this.#byAccount.get(acc) ?? 0;
+    }
+
+    /**
+     * One account's unread as the chat list's rows show them: every listed
+     * chat's count summed, a muted one's and a room's on mentions only too
+     * (the owner, 2026-12-17, the folder tabs' rule): what the drawer shows
+     * beside an account not in front and the header's ☰ for the accounts
+     * the list does not show. The title and the launcher badge keep `total`,
+     * the chats that notify: a muted chat is muted there too.
+     */
+    shown(acc: string): number {
+        return this.#shownByAccount.get(acc) ?? 0;
     }
 
     /** Ask which accounts are enabled, and read each one's list. */
@@ -172,15 +182,18 @@ export class UnreadTotal extends Observable {
         const now = Date.now();
         let total = 0;
         const byAccount = new Map<string, number>();
+        const shownByAccount = new Map<string, number>();
         let nextExpiry = Infinity;
         for (const [acc, rows] of this.#rows) {
             if (!this.#enabled.has(acc)) continue;
             let mine = 0;
+            let shown = 0;
             for (const c of rows.values()) {
                 const unread = Number(c.unread) || 0;
                 if (unread <= 0) continue;
                 // Closed: out of the list until reopened (see the rule above).
                 if (isClosedChat(c)) continue;
+                shown += unread;
                 if (isMuted(c, now)) {
                     // A timed mute running out puts its count back.
                     const at = c.muted_until && c.muted_until !== 'never' ? Date.parse(c.muted_until) : NaN;
@@ -191,6 +204,7 @@ export class UnreadTotal extends Observable {
             }
             total += mine;
             if (mine) byAccount.set(acc, mine);
+            if (shown) shownByAccount.set(acc, shown);
         }
         if (this.#expiry) clearTimeout(this.#expiry);
         this.#expiry = null;
@@ -201,10 +215,11 @@ export class UnreadTotal extends Observable {
         }
         // A count moving between accounts leaves the total as it was and
         // still changes what the account menu shows.
-        const same = byAccount.size === this.#byAccount.size && [...byAccount].every(([a, n]) => this.#byAccount.get(a) === n);
-        if (total === this.#total && same) return;
+        const same = (a: Map<string, number>, b: Map<string, number>) => a.size === b.size && [...a].every(([k, n]) => b.get(k) === n);
+        if (total === this.#total && same(byAccount, this.#byAccount) && same(shownByAccount, this.#shownByAccount)) return;
         this.#total = total;
         this.#byAccount = byAccount;
+        this.#shownByAccount = shownByAccount;
         this.changed();
     }
 }
