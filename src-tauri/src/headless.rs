@@ -11,8 +11,8 @@
 //!
 //! # One backend per store
 //!
-//! libtacky refuses a second backend on one profile (its profile lock), so
-//! the two must never overlap. They do not: the slot below holds the one
+//! libtacky holds no lock of its own on a store, and two backends on one
+//! would both write it, so the two must never overlap. They do not: the slot below holds the one
 //! headless backend, `start` refuses while the app's own runs (`app_up`,
 //! read under the slot's lock), and the app's setup takes the headless one
 //! over instead of making its own (`adopt`). A frame then goes to the page
@@ -23,9 +23,13 @@
 //! runs with no bound on a reaper thread, and the mark goes only once the
 //! old backend is gone. `tacky_destroy`'s own two seconds are not enough
 //! for that: past them a slower backend is left to finish by itself, still
-//! closing the stores and streams (C-1). A start, the app's `adopt`
-//! included, waits for the mark (`HANDOVER_WAIT`) before it makes or
-//! takes a backend.
+//! closing the stores and streams (C-1). A start waits for the mark
+//! (`HANDOVER_WAIT`) before it makes a backend; the app's `adopt` waits for
+//! it with no bound, on a thread of its own (app.rs `start_backend`), so
+//! the window is never held by it and a second backend never joins one
+//! still closing the store. A destroy still running after CUT_AFTER has
+//! the sockets cut that it may be stuck on (backend_handover.rs, "A
+//! destroy that hangs").
 //!
 //! # Started early by the activity
 //!
@@ -48,7 +52,7 @@ use jni::sys::{jboolean, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 use crate::Tacky;
-use crate::backend_handover::Handover;
+use crate::backend_handover::{AFTER_CUT, CUT_AFTER, Handover, Sockets, Waited};
 use crate::jni_util::{ret, string};
 
 /// The headless backend while one runs.
@@ -58,16 +62,13 @@ static SLOT: Mutex<Option<Tacky>> = Mutex::new(None);
 /// lock, so whoever holds that lock and finds it clear finds the store free.
 static HANDOVER: Handover = Handover::new();
 
-/// How long a start (`start`, `adopt`) waits for a stop under way to end.
-/// `adopt` runs in the app's setup on the main thread, so this is what the
-/// main thread may wait at most for it; a destroy normally ends well
-/// within it (the desktop's quit gives one ten seconds, app.rs
-/// QUIT_WAIT_MS).
+/// How long a push job's or the early `start` waits for a stop under way
+/// to end before it refuses: past the stop's cut (CUT_AFTER) and most of
+/// the wait after it.
 const HANDOVER_WAIT: Duration = Duration::from_secs(10);
 
-/// How long `stop` holds its caller (a job's thread, never the main one)
-/// for the destroy; past it the reaper goes on by itself, the mark kept.
-const STOP_WAIT: Duration = Duration::from_secs(10);
+/// How often `adopt`'s wait with no bound says in the log that it waits.
+const ADOPT_SAY_EVERY: Duration = Duration::from_secs(5);
 
 /// Set once the app has taken the backend over: its frames go to the page
 /// from then on, and the job's poll returns at once.
@@ -94,9 +95,10 @@ struct Early {
     started: bool,
 }
 
-/// How long `adopt` waits for an early start: a backend's start, with room
-/// for a slow phone; past it the app makes its own (which the profile lock
-/// refuses only if the early one did come up after all).
+/// How often `adopt`'s wait for an early start says in the log that it
+/// waits. The wait has no bound: an early start that came up after the app
+/// had made its own would be a second backend on the store, and the early
+/// start's own wait is bounded (`start`, HANDOVER_WAIT).
 const EARLY_WAIT: Duration = Duration::from_secs(30);
 
 /// A job that stops polling (stopped by the system mid-run) must not let
@@ -141,6 +143,21 @@ fn slot_when_stopped(deadline: Instant) -> Option<std::sync::MutexGuard<'static,
         if !HANDOVER.wait_clear_until(deadline) {
             return None;
         }
+    }
+}
+
+/// SLOT's lock once no stop is under way, however long that takes (off the
+/// event-loop thread only: `adopt`).
+fn slot_once_stopped() -> std::sync::MutexGuard<'static, Option<Tacky>> {
+    loop {
+        let slot = SLOT.lock().unwrap_or_else(|e| e.into_inner());
+        if !HANDOVER.stopping() {
+            return slot;
+        }
+        drop(slot);
+        HANDOVER.wait_clear_saying(ADOPT_SAY_EVERY, |d| {
+            eprintln!("anotherim: the app's backend waits for the headless one's stop ({} s so far)", d.as_secs());
+        });
     }
 }
 
@@ -199,28 +216,36 @@ fn start_early(app_data: PathBuf, app_cache: PathBuf) -> bool {
     true
 }
 
-/// The app's setup, on Android: the headless backend, if one runs, now the
-/// app's. Called after the app has published its handle, so frames that
-/// arrive from here on have a page route to take. An early start still
-/// under way is waited for (EARLY_WAIT at most); the frames it queued go
-/// to the page, a push job's (which it polled) do not.
+/// The app's start of its backend, on Android: the headless backend, if
+/// one runs, now the app's; None when the store is free for the app's own.
+/// Called after the app has published its handle, so frames that arrive
+/// from here on have a page route to take. An early start still under way
+/// is waited for; the frames it queued go to the page, a push job's (which
+/// it polled) do not.
+///
+/// Never on Tauri's event-loop thread (app.rs `start_backend` runs it on a
+/// thread of its own): a stopped backend still being destroyed is waited
+/// for with no bound. The decision (0.10.0's black window, the owner's
+/// 2026-12-17): past any bound the choice is a second backend on a store
+/// the first may still be writing, or a window with no backend yet; the
+/// second is the one that loses data, so the app waits, its page under the
+/// shell's spinner, while the stop cuts the sockets a stuck destroy waits
+/// on (`stop`, CUT_AFTER) so the wait ends.
 pub fn adopt() -> Option<Tacky> {
-    // On the main thread: the stop's wait bounded from here (C-1).
-    let deadline = Instant::now() + HANDOVER_WAIT;
     let early = {
-        let guard = EARLY.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut guard, _) = EARLY_DONE
-            .wait_timeout_while(guard, EARLY_WAIT, |e| e.pending)
-            .unwrap_or_else(|e| e.into_inner());
+        let mut guard = EARLY.lock().unwrap_or_else(|e| e.into_inner());
+        while guard.pending {
+            let (g, waited) = EARLY_DONE.wait_timeout_while(guard, EARLY_WAIT, |e| e.pending).unwrap_or_else(|e| e.into_inner());
+            guard = g;
+            if waited.timed_out() {
+                eprintln!("anotherim: the app's backend still waits for the early start");
+            }
+        }
         std::mem::replace(&mut guard.started, false)
     };
-    // A stop under way: the app makes its own only once the old backend is
-    // gone. Past the bound (a destroy that hangs) it goes on, and libtacky's
-    // profile lock keeps the new one off the store while the old holds it.
-    let Some(mut slot) = slot_when_stopped(deadline) else {
-        eprintln!("anotherim: the headless backend is still stopping after {HANDOVER_WAIT:?}; starting the app's own");
-        return None;
-    };
+    // A stop under way: the app makes or takes a backend only once the old
+    // one is gone, however long that takes (see above).
+    let mut slot = slot_once_stopped();
     let tacky = slot.take()?;
     let mut frames = FRAMES.lock().unwrap_or_else(|e| e.into_inner());
     ADOPTED.store(true, Ordering::SeqCst);
@@ -244,9 +269,9 @@ pub fn send(frame: &str) -> Option<Result<(), String>> {
 
 fn stop() {
     // Taken out and the stop marked under the lock: a start that gets the
-    // lock after this waits for the mark, not for the lock (the main
-    // thread's `adopt` among them, which must not wait on a destroy
-    // without a bound).
+    // lock after this waits for the mark, not for the lock (a lock held
+    // through the destroy would hold anyone who only wants to look, the
+    // activity's `startEarly` on the main thread among them).
     let tacky = {
         let mut slot = SLOT.lock().unwrap_or_else(|e| e.into_inner());
         let tacky = slot.take();
@@ -257,10 +282,15 @@ fn stop() {
     };
     FRAMES.lock().unwrap_or_else(|e| e.into_inner()).clear();
     let Some(tacky) = tacky else { return };
+    // What the destroy may get stuck on, as the stop begins: the headless
+    // backend runs only in a process with no app and no WebView, so these
+    // are its streams (backend_handover.rs, "A destroy that hangs").
+    let sockets = Sockets::snapshot();
     // Destroyed with no bound (`tacky_destroy`'s two seconds leave a slower
     // backend running): the mark goes once the backend is truly gone. On a
     // thread of its own, so a destroy that hangs holds the mark, not the
-    // caller past STOP_WAIT.
+    // caller: past CUT_AFTER the caller cuts its sockets, and past
+    // AFTER_CUT leaves it to the reaper, the mark kept.
     let (tx, rx) = std::sync::mpsc::channel::<Tacky>();
     let reaper = std::thread::Builder::new().name("anotherim-reap".to_owned()).spawn(move || {
         if let Ok(tacky) = rx.recv() {
@@ -273,8 +303,12 @@ fn stop() {
             if let Err(std::sync::mpsc::SendError(tacky)) = tx.send(tacky) {
                 tacky.destroy_waiting(0);
                 HANDOVER.end();
-            } else if !HANDOVER.wait_clear(STOP_WAIT) {
-                eprintln!("anotherim: the headless backend is still stopping after {STOP_WAIT:?}");
+            } else {
+                match HANDOVER.wait_with_cut(CUT_AFTER, || sockets.shut(), AFTER_CUT) {
+                    Waited::Gone => {}
+                    Waited::GoneAfterCut(n) => eprintln!("anotherim: the headless backend stopped once {n} of its sockets were cut after {CUT_AFTER:?}"),
+                    Waited::Still(n) => eprintln!("anotherim: the headless backend is still stopping {AFTER_CUT:?} after {n} of its sockets were cut; every start waits for it"),
+                }
             }
         }
         Err(_) => {
@@ -363,8 +397,8 @@ pub extern "system" fn Java_im_another_messenger_HeadlessBackend_appUp(_env: JNI
 
 /// Stop the headless backend, if one runs and the app has not taken it:
 /// the streams and the stores closed, as the app's exit does. Blocks for
-/// the destroy (STOP_WAIT at most; a start waits for the rest), so Kotlin
-/// calls it off the main thread.
+/// the destroy (CUT_AFTER, the sockets' cut, AFTER_CUT at most; a start
+/// waits for the rest), so Kotlin calls it off the main thread.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_messenger_HeadlessBackend_stop(_env: JNIEnv, _this: JObject) {
     stop();

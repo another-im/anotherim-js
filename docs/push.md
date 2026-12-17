@@ -247,9 +247,14 @@ the pushes:
   strict passphrase mode it stays shut and the summaries show. If the
   activity is created while the job runs, the app's setup takes the
   running backend over (`headless::adopt`) instead of starting a second one on the store
-  (libtacky's profile lock would refuse that). The page then boots
+  (libtacky holds no lock of its own on a store, so the shell keeps the
+  two apart). The page then boots
   against sessions that are already up, and the job leaves without
-  stopping anything. A call's push keeps its own path (`pushRinging`).
+  stopping anything. A backend the job has stopped but that is still
+  being destroyed is waited for, however long it takes, on a thread of
+  the app's own: the window comes up at once, its page waits under the
+  shell's spinner, and a destroy still going after 5 s has its sockets
+  cut so it ends (`backend_handover.rs`). A call's push keeps its own path (`pushRinging`).
   The job is expedited, not a foreground service, because API 31+ does
   not allow a foreground service to start from the background. An
   expedited job may start there, has the network while it runs, and is
