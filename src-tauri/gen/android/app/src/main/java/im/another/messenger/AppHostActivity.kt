@@ -210,6 +210,15 @@ class AppHostActivity : ComponentActivity() {
       }
     }
 
+    /**
+     * Whether the chrome host answers `path` to a request: a page of ours
+     * only as the window's top document, never into a frame (a web app's
+     * page framing our own, AUD-N N-5); scripts, styles and pictures to the
+     * chrome's own loads. Pure.
+     */
+    fun chromeMayServe(path: String, mainFrame: Boolean): Boolean =
+      mainFrame || !AppHosts.mimeFor(path, "").startsWith("text/html")
+
     /** The answer to every request the WebView makes. */
     fun serve(e: AppHosts.Entry, request: WebResourceRequest): WebResourceResponse? {
       val url = request.url
@@ -217,6 +226,7 @@ class AppHostActivity : ComponentActivity() {
       if (url.scheme == "https" && url.host == AppHosts.CHROME_HOST && url.port == -1) {
         if (method != "GET" && method != "HEAD") return status(405)
         val path = AppHosts.cleanName(url.path ?: "") ?: return status(404)
+        if (!chromeMayServe(path, request.isForMainFrame)) return status(404)
         val frames = if (e.kind == "xdc") AppHosts.instanceOrigin(e.instance) else "https:"
         // The bytes and the policy of one read: their style nonces must match.
         val file = AppHosts.chromeFile(path, frames) ?: return status(404)
