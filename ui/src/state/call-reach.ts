@@ -30,10 +30,11 @@ export type CallReach = 'yes' | 'offline' | 'no';
 /** The reach of `chat` (null: no entry) for an account whose own bare JID is `own`. */
 export function callReach(chat: ChatEntry | null | undefined, own = ''): CallReach {
     if (!chat || chat.groupchat || chat.kind === 'secret' || chat.kind === 'mtproto' || isPm(chat)) return 'no';
+    // Ourselves, before `callable`: another device of ours may take calls, but our own address is never rung.
+    if (chat.self === 1 || chat.self === true || (own && bare(chat.jid) === bare(own))) return 'no';
     if (chat.callable === true) return 'yes';
     // A Matrix chat's `callable` is its gateway's: not "unknown", but "no calls there".
     if (rowAtGateway(chat) || chat.bot === true || chat.source !== 'roster') return 'no';
-    if (own && bare(chat.jid) === bare(own)) return 'no';
     // Online (as far as this session knows) and still not callable: their devices take no call.
     if (chat.presence && !chat.presence_stale) return 'no';
     return 'offline';
