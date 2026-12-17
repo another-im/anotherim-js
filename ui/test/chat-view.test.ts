@@ -685,6 +685,58 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.reactions-pop')).toBeNull();
     });
 
+    it('keeps the folded list open on a phone when the tap puts the keyboard down, at the pill where it went (tester, rc5)', async () => {
+        const real = window.matchMedia;
+        window.matchMedia = ((q: string) =>
+            ({ matches: /pointer:\s*coarse/.test(q) && !/any-pointer/.test(q), media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+        const field = document.body.appendChild(document.createElement('textarea'));
+        try {
+            // The keyboard up: the composer's field has the focus.
+            field.focus();
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false } } });
+            await el.updateComplete;
+            const root = el.shadowRoot!;
+            const pill = root.querySelector<HTMLButtonElement>('.reaction--folded')!;
+            const h = window.innerHeight;
+            let top = Math.round(h * 0.6);
+            pill.getBoundingClientRect = () => ({ top, bottom: top + 20, left: 40, right: 90, width: 50, height: 20, x: 40, y: top, toJSON() {} }) as DOMRect;
+            // The tap: the field loses the focus to the pill.
+            pill.focus();
+            pill.click();
+            await el.updateComplete;
+            await new Promise((r) => setTimeout(r));
+            expect(root.querySelector('.reactions-pop')).not.toBeNull();
+            // The keyboard goes: the page grows (the height alone resized) and the pinned
+            // feed is put back to its bottom (a scroll the app made), the pill moving down with it.
+            top = Math.round(h * 0.8);
+            window.dispatchEvent(new Event('resize'));
+            const feed = document.body.appendChild(document.createElement('div'));
+            feed.dispatchEvent(new Event('scroll'));
+            feed.remove();
+            await new Promise((r) => requestAnimationFrame(() => r(null)));
+            await el.updateComplete;
+            const pop = root.querySelector<HTMLElement>('.reactions-pop');
+            expect(pop).not.toBeNull();
+            // Placed at the pill where it is now, not where it was.
+            expect(pop!.style.bottom).toBe(`${Math.round(h - top + 6)}px`);
+            // A turn of the phone (the width changes) still closes it.
+            const width = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+            Object.defineProperty(window, 'innerWidth', { configurable: true, value: window.innerWidth + 100 });
+            try {
+                window.dispatchEvent(new Event('resize'));
+                await el.updateComplete;
+                expect(root.querySelector('.reactions-pop')).toBeNull();
+            } finally {
+                if (width) Object.defineProperty(window, 'innerWidth', width);
+                else delete (window as { innerWidth?: number }).innerWidth;
+            }
+        } finally {
+            field.remove();
+            window.matchMedia = real;
+        }
+    });
+
     it('lets a long press on the folded pill open the message menu, as on any pill', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, reactions: { '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
