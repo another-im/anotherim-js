@@ -3263,12 +3263,14 @@ export class AimMessageRow extends LitElement {
                 const way = replyWay(dx, dy);
                 if (way === 0) {
                     this.#swipe = null;
+                    // Scrolling, even where the list cannot move (RVL-10).
+                    this.#scrolled();
                 } else {
                     sw.way = way;
                     this.swiping = true;
                     (e.currentTarget as Element | null)?.setPointerCapture?.(sw.id);
+                    this.#cancelPress();
                 }
-                this.#cancelPress();
             }
             if (this.#swipe?.decided) {
                 sw.pull = replyPull(dx, sw.way);
