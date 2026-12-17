@@ -744,7 +744,8 @@ export class AimChatList extends LitElement {
                 width: 20px;
             }
 
-            ul.chats li.mux-child.mux-occupant aim-live-voice-occupant {
+            ul.chats li.mux-child.mux-occupant aim-live-voice-occupant,
+            ul.chats li.mux-child li.mux-occupant aim-live-voice-occupant {
                 --set-in: calc(20px + var(--list-gutter) + 22px);
             }
 
@@ -1073,20 +1074,33 @@ export class AimChatList extends LitElement {
                 color: var(--sidebar-read, var(--text-dim));
             }
 
-            /* A Direct message: the person's small picture, its presence dot on its corner. */
+            /* A Direct message: the person's small picture, its presence dot on
+               its corner -- the one corner mark (corner-mark.ts), placed in the
+               picture's own box (its glyph cell, positioned and the picture's
+               size, which both the cell and the picture take, as a row's .face
+               and its picture do in chat-row-styles.ts), so the dot stays on the picture wherever the row is drawn
+               (the room's sidebar, an unfolded space in the list). The 20 px
+               picture's mark held down to 8 px, the theme's 12 px least being
+               a 40 px row's. */
+            ul.chats li.dm .dm-pic,
             ul.chats li.dm .dm-pic aim-avatar {
                 --size: 20px;
             }
 
+            ul.chats li.dm .dm-pic {
+                --corner-mark-min: 8px;
+                --ring: var(--sidebar-bg, var(--surface));
+                position: relative;
+                width: var(--size);
+                height: var(--size);
+                align-self: center;
+            }
+
             ul.chats li.dm .dm-pic .dot {
-                position: absolute;
-                right: -2px;
-                bottom: -2px;
-                width: 8px;
-                height: 8px;
-                border-radius: 50%;
+                ${cornerMark}
+                right: var(--corner-mark-offset);
+                bottom: var(--corner-mark-offset);
                 background: var(--text-dim);
-                box-shadow: 0 0 0 2px var(--sidebar-bg, var(--surface));
             }
 
             ul.chats li.dm .dm-pic .dot--stale {
@@ -1184,7 +1198,14 @@ export class AimChatList extends LitElement {
             /* A voice channel with its chat (mux-voice-0 §12): the line's press is the call's, the chat's button after it. */
             ul.chats li.voice-chat {
                 display: flex;
+                flex-wrap: wrap;
                 align-items: center;
+            }
+
+            /* Who is in its call under the line, not beside it: the name keeps the line's room. */
+            ul.chats li.voice-chat > ul.voice-people {
+                flex: 1 0 100%;
+                min-width: 0;
             }
 
             ul.chats li.voice-chat > button.row {
