@@ -66,5 +66,9 @@ describe('the rooms in common', () => {
         (store.state as { chats: ChatEntry[] }).chats = [room('alpha@conference.another.im', { room_state: 'idle' }), room('zeta@conference.another.im')];
         expect(mr.rooms(ACC, PAVEL)!.map((r) => r.jid)).toEqual(['zeta@conference.another.im']);
         expect(ask.mock.calls.length).toBe(asked);
+        // Out of a room for a moment (a reconnect) and back in: it is in common again, nothing asked anew.
+        (store.state as { chats: ChatEntry[] }).chats = [room('alpha@conference.another.im'), room('zeta@conference.another.im')];
+        expect(mr.rooms(ACC, PAVEL)!.map((r) => r.jid)).toEqual(['alpha@conference.another.im', 'zeta@conference.another.im']);
+        expect(ask.mock.calls.length).toBe(asked);
     });
 });

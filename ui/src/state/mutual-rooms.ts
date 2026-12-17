@@ -30,19 +30,18 @@ export class MutualRooms extends Observable {
     /** The rooms we share with `jid` on account `acc`, by their rows; null while they are asked (the first ask starts then). */
     rooms(acc: string, jid: string): ChatEntry[] | null {
         const key = `${acc}\n${bare(jid)}`;
-        let was = this.#seen.get(key);
-        if (was?.rooms) {
-            // A room we left, or whose bookmark went, since the answer is out of it at once (issue #253).
-            const joined = new Set(this.#joined(acc).map((c) => c.jid));
-            const still = was.rooms.filter((r) => joined.has(r.jid));
-            if (still.length !== was.rooms.length) this.#seen.set(key, (was = { at: was.at, rooms: still }));
-        }
-        if (was && Date.now() - was.at < KEEP_MS) return was.rooms;
-        if (!was || was.rooms !== null) {
+        const was = this.#seen.get(key);
+        if (!(was && Date.now() - was.at < KEEP_MS) && (!was || was.rooms !== null)) {
             this.#seen.set(key, { at: Date.now(), rooms: was?.rooms ?? null });
             void this.#ask(acc, jid, key);
         }
-        return was?.rooms ?? null;
+        if (!was?.rooms) return null;
+        // A room we left, or whose bookmark went, since the answer is out of
+        // it at once (issue #253). The kept answer is not cut: a room left
+        // for a moment (a reconnect) is back in it once we are back in.
+        const joined = new Set(this.#joined(acc).map((c) => c.jid));
+        const still = was.rooms.filter((r) => joined.has(r.jid));
+        return still.length === was.rooms.length ? was.rooms : still;
     }
 
     /** The account's rooms we are in, or on our way into: the ones asked. */
