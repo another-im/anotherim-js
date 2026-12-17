@@ -12,6 +12,7 @@ import { gridKey, groupCallGrid } from '../src/state/group-call-grid.js';
 import '../src/views/features.js';
 import '../src/views/calls.js';
 import '../src/views/chat-list.js';
+import '../src/views/mux-space.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { waitUntil } from './timing.js';
 
@@ -19,10 +20,10 @@ import { waitUntil } from './timing.js';
  * The chat list's rows as markup, every kind the mock gives: a contact, a
  * room, a private message, the secret chats, the chat with oneself; picked
  * in selection mode, with a row's swipe buttons out, a pinned row dragged;
- * a MUX room's one row and its page (its compact channels under their
- * categories, a channel not joined, a voice channel with who is in it), a
- * voice channel shown on a row of its own, and the live channel of the
- * call we are in on its room's page. The list's
+ * a MUX room's one row and its page beside the chat (its channels under
+ * their categories, a channel not joined, a voice channel with who is in
+ * it), a voice channel shown on a row of its own, and the live channel of
+ * the call we are in on its room's page. The list's
  * search field too. A change to how the rows are built must leave this
  * markup as it is: the tests, the WebKit smoke, row-swipe.ts and
  * pin-drag.ts select on it.
@@ -94,6 +95,23 @@ async function list(store: Store): Promise<{ el: AimChatList; root: ShadowRoot; 
     return { el, root: el.shadowRoot!, off: () => (off(), offMux()), settle };
 }
 
+/** A MUX room's page, the panel beside the chat (views/mux-space.ts), and its rows as markup. */
+async function page(store: Store): Promise<{ root: ShadowRoot; settle: () => Promise<void> }> {
+    const el = document.createElement('aim-mux-space');
+    Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, inline: true });
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const settle = async () => {
+        el.requestUpdate();
+        await el.updateComplete;
+    };
+    return { root: el.shadowRoot!, settle };
+}
+
+function pageRows(root: ShadowRoot): string {
+    return [...root.querySelectorAll('ul.channels > li, ul.adds > li, ul.dms > li')].map((li) => serialize(li)).join('\n');
+}
+
 /** The mock's knocks and pictures land on timers; the rows are read once they have. */
 const quiet = () => new Promise((r) => setTimeout(r, 2200));
 
@@ -153,48 +171,40 @@ describe("the chat list's rows, as markup", () => {
         off();
     });
 
-    it("a MUX room's page: compact channels, one not joined, a voice one with who is in it", async () => {
+    it("a MUX room's page (the panel): its channels, one not joined, a voice one with who is in it", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { unjoined: [RELEASES] });
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        mux(store).openPage(ACC, MUX_ROOM);
         muxVoice(store).info(ACC, VOICE);
         await waitUntil(() => !!muxVoice(store).peekInfo(ACC, VOICE));
         muxVoice(store).watch(ACC, VOICE);
         await waitUntil(() => (muxVoice(store).occupants(ACC, VOICE)?.length ?? 0) > 0);
         await quiet();
-        const { root, off, settle } = await list(store);
-        await waitUntil(() => root.querySelectorAll('li.compact').length >= 3);
+        const { root, settle } = await page(store);
+        await waitUntil(() => root.querySelectorAll('ul.channels li[data-jid]').length >= 3);
         await settle();
-        expect(rows(root)).toMatchSnapshot('mux page');
-        chatSelection(store).start(chatKey(ACC, root.querySelector<HTMLElement>('li.compact:not(.mux-ghost)')!.dataset.jid!));
-        await settle();
-        expect(rows(root)).toMatchSnapshot('mux page picking');
-        chatSelection(store).clear();
+        expect(pageRows(root)).toMatchSnapshot('mux space page');
         muxVoice(store).unwatch(ACC, VOICE);
-        off();
     });
 
-    it('the live voice channel of our call, with who is in it', async () => {
+    it("the live voice channel of our call on its room's page, with who is in it", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { listed: [VOICE] });
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         void muxVoice(store).join(ACC, VOICE, MUX_ROOM);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
-        mux(store).openPage(ACC, MUX_ROOM);
         await quiet();
-        const { root, off, settle } = await list(store);
+        const { root, settle } = await page(store);
         await waitUntil(() => {
             void settle();
-            return !!root.querySelector(`li.mux-live-voice[data-jid="${VOICE}"]`) && root.querySelectorAll('li.mux-occupant').length === 4;
+            return !!root.querySelector(`li.live[data-jid="${VOICE}"]`) && root.querySelectorAll('ul.channels > li.people').length === 4;
         });
         await settle();
-        // The call's clock is not drawn in the list; Connecting… or Live only.
-        expect(rows(root)).toMatchSnapshot('live voice');
+        // The call's clock is not drawn on the page; Connecting… or Live only.
+        expect(pageRows(root)).toMatchSnapshot('mux space live voice');
         await groupCallGrid(store).leave(gridKey(ACC, VOICE));
-        off();
     });
     it('a long list of crafted rows without a store: windowed, mutes, mentions, a followed room, a failed send', async () => {
         const chats: ChatEntry[] = [];

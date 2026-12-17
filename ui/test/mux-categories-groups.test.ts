@@ -17,6 +17,8 @@ import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import { menuItems } from '../src/views/menus.js';
 import type { AimChatList } from '../src/views/chat-list.js';
+import '../src/views/mux-space.js';
+import type { AimMuxSpace } from '../src/views/mux-space.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -156,20 +158,18 @@ describe("a MUX room's categories as groups", () => {
 
     it("put a menu on a category's heading on the room's page: the levels, and Rename… for a manager; a channel's menu has Category…", async () => {
         const { store } = await world();
-        mux(store).openPage(ACC, MUX_ROOM);
-        const el = document.createElement('aim-chat-list') as AimChatList;
-        Object.assign(el, { store, acc: ACC, chats: store.state.chats });
+        const el = document.createElement('aim-mux-space') as AimMuxSpace;
+        Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, inline: true });
         document.body.appendChild(el);
-        cleanups.push(mux(store).subscribe(() => el.requestUpdate()));
         const root = el.shadowRoot!;
         await waitUntil(() => mux(store).can(ACC, MUX_ROOM, 'manage-channels') === true);
         el.requestUpdate();
-        await waitUntil(() => !!root.querySelector('li.mux-cat[data-category="Text"] button.label'));
+        await waitUntil(() => !!root.querySelector('li.cat[data-category="Text"] button.fold'));
         let menu: { title?: string; items: Array<{ label: string; checked?: boolean }> } | null = null;
         const was = store.ui.menu.bind(store.ui);
         store.ui.menu = ((o: typeof menu) => void (menu = o)) as typeof store.ui.menu;
         cleanups.push(() => (store.ui.menu = was));
-        root.querySelector<HTMLElement>('li.mux-cat[data-category="Text"] button.label')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 5 }));
+        root.querySelector<HTMLElement>('li.cat[data-category="Text"] button.fold')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 5 }));
         expect(menu!.title).toBe('Text');
         const labels = menu!.items.map((i) => i.label);
         expect(labels).toEqual(expect.arrayContaining(['All messages', 'Mentions', 'Nothing', 'Rename…']));
@@ -180,39 +180,38 @@ describe("a MUX room's categories as groups", () => {
 
     it("folds a category on a press of its heading (kept on this device), and its \"+\" makes a channel in it", async () => {
         const { store } = await world();
-        mux(store).openPage(ACC, MUX_ROOM);
-        const el = document.createElement('aim-chat-list') as AimChatList;
         // Nothing unread: a folded category keeps an unread channel in sight.
-        Object.assign(el, { store, acc: ACC, chats: store.state.chats.map((c) => ({ ...c, unread: 0, unread_mentions: 0 })) });
+        for (const c of store.state.chats) Object.assign(c, { unread: 0, unread_mentions: 0 });
+        const el = document.createElement('aim-mux-space') as AimMuxSpace;
+        Object.assign(el, { store, acc: ACC, jid: MUX_ROOM, inline: true });
         document.body.appendChild(el);
-        cleanups.push(mux(store).subscribe(() => el.requestUpdate()));
         cleanups.push(() => mux(store).foldCategory(ACC, MUX_ROOM, 'Text', false));
         const root = el.shadowRoot!;
         await waitUntil(() => mux(store).can(ACC, MUX_ROOM, 'manage-channels') === true);
         el.requestUpdate();
-        await waitUntil(() => !!root.querySelector('li.mux-cat[data-category="Text"] .cat-add'));
+        await waitUntil(() => !!root.querySelector('li.cat[data-category="Text"] .add'));
         // The channels under Text, then folded away with a press: the heading stays, its chevron turned.
         const under = () => {
             const out: string[] = [];
             let on = false;
-            for (const li of root.querySelectorAll<HTMLElement>('ul.chats > li')) {
-                if (li.classList.contains('mux-cat')) on = li.dataset.category === 'Text';
+            for (const li of root.querySelectorAll<HTMLElement>('ul.channels > li')) {
+                if (li.classList.contains('cat')) on = li.dataset.category === 'Text';
                 else if (on) out.push(li.dataset.jid ?? '');
             }
             return out;
         };
         await waitUntil(() => under().length > 0);
-        const head = root.querySelector<HTMLButtonElement>('li.mux-cat[data-category="Text"] button.label')!;
+        const head = root.querySelector<HTMLButtonElement>('li.cat[data-category="Text"] button.fold')!;
         expect(head.getAttribute('aria-expanded')).toBe('true');
         head.click();
         await waitUntil(() => under().length === 0);
         expect(mux(store).categoryFolded(ACC, MUX_ROOM, 'Text')).toBe(true);
-        expect(root.querySelector('li.mux-cat[data-category="Text"]')!.classList.contains('folded')).toBe(true);
+        expect(root.querySelector('li.cat[data-category="Text"] button.fold')!.getAttribute('aria-expanded')).toBe('false');
         expect(JSON.parse(localStorage.getItem('aim.mux.folds')!)).toEqual({ [`${ACC} ${MUX_ROOM}`]: ['Text'] });
-        root.querySelector<HTMLButtonElement>('li.mux-cat[data-category="Text"] button.label')!.click();
+        root.querySelector<HTMLButtonElement>('li.cat[data-category="Text"] button.fold')!.click();
         await waitUntil(() => under().length > 0);
         // "+": New channel, in that category.
-        root.querySelector<HTMLButtonElement>('li.mux-cat[data-category="Text"] .cat-add')!.click();
+        root.querySelector<HTMLButtonElement>('li.cat[data-category="Text"] .add')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-channel-new', props: { acc: ACC, jid: MUX_ROOM, category: 'Text' } });
         store.ui.close();
     });

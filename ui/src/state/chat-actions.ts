@@ -454,7 +454,7 @@ export class ChatActions extends Observable {
      */
     visible(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const chats = this.chats(rows, acc);
-        return this.#filter.trim() && !this.roomPage() ? [...chats, ...this.contacts(rows, acc)] : chats;
+        return this.#filter.trim() ? [...chats, ...this.contacts(rows, acc)] : chats;
     }
 
     /**
@@ -465,19 +465,13 @@ export class ChatActions extends Observable {
      */
     chats(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
-        // A MUX room's page (state/mux.ts `page`): its channels alone, the search among them.
-        const page = this.roomPage();
-        if (page) {
-            const of = this.pageRows(rows, page);
-            return q ? of.filter((c) => matchesFilter(c, q, page.acc, this.usernameOf(c.jid), this.#selfName(c, page.acc))) : of;
-        }
         const mine = this.untagged(rows, acc);
         if (q) return mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
         // The groups' tab in front narrows them (state/chatlist-view.ts).
         return chatlistView(this.#store).narrow(this.workspaceRows(rows, acc));
     }
 
-    /** A MUX room page's rows (its channels' chat rows), the search box aside. */
+    /** A MUX room page's rows (its channels' chat rows, views/mux-space.ts). */
     pageRows(rows: readonly ChatEntry[], page: { acc: string; jid: string }): ChatEntry[] {
         return this.untagged(rows, page.acc).filter((c) => inRoomPage(c, page.jid));
     }
@@ -536,11 +530,6 @@ export class ChatActions extends Observable {
      */
     viewWorkspace(): Workspace | null {
         return workspaces(this.#store).current;
-    }
-
-    /** The MUX room whose page the chat list shows (state/mux.ts `page`), null for the list of chats. */
-    roomPage(): { acc: string; jid: string } | null {
-        return this.#store.peekFeature<{ page: { acc: string; jid: string } | null }>('mux')?.page ?? null;
     }
 
     /**

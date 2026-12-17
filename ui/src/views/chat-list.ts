@@ -50,6 +50,8 @@ import { presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { roomDms } from '../state/mux-dms.js';
 import { openDmPicker } from './mux-dms.js';
+// A MUX room's page, the panel beside the chat its row opens.
+import './mux-space.js';
 
 /** The fold key of a room view's Direct messages among its categories' (a name no category can have). */
 const DM_FOLD = '\u0001dms';
@@ -81,14 +83,11 @@ import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, channelOfRow, isCategoryHead, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
-import { categoryMenuItems, channelManageItems } from './mux-channel-menus.js';
+import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-channel-menus.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
 import { chatlistView, underTab } from '../state/chatlist-view.js';
 import { workspaces, wsHue, type Workspace } from '../state/workspaces.js';
-import { tags } from '../state/tags.js';
 import './group-call-bar.js';
-import type { TagFilter } from '../state/tag-filter.js';
-import { errorText } from '../state/observable.js';
 import './group-bar.js';
 import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
@@ -360,11 +359,6 @@ export class AimChatList extends LitElement {
                the header's popover, after the same half second. */
             .me:focus-visible {
                 background: var(--menu-hover);
-            }
-
-            /* A room's page: Back before the room's picture, pointing to the start. */
-            :host(:dir(rtl)) .title.room-page .back svg {
-                transform: scaleX(-1);
             }
 
             .me:focus-visible {
@@ -696,76 +690,18 @@ export class AimChatList extends LitElement {
                 position: relative;
             }
 
-            /* A MUX room in the list (Discord's server, Telegram's
-               forum): the room's row is a chat row -- its picture, its name, the
-               room's newest message as the preview, the time, the rolled-up
-               badge -- with a small chevron pointing right after the name: the
-               row's tap opens the room's page (the user, 2026-12-01). The
-               row's grid shares its columns and rows with the li (subgrid):
-               picture | name | chevron | room | time over marks, the preview
-               under the name across to the marks. */
-            ul.chats li.mux-head {
-                display: grid;
-                grid-template-columns: auto minmax(0, max-content) auto minmax(0, 1fr) auto;
-                grid-template-rows: auto auto;
-                row-gap: 2px;
-                column-gap: 0;
-            }
-
-            ul.chats li.mux-head button.row {
-                grid-row: 1 / span 2;
-                grid-column: 1 / -1;
-                display: grid;
-                grid-template-columns: subgrid;
-                grid-template-rows: subgrid;
-                gap: 2px 0;
-                align-items: center;
-                min-width: 0;
-            }
-
-            ul.chats li.mux-head button.row .face {
-                grid-column: 1;
-                grid-row: 1 / span 2;
-                margin-inline-end: var(--list-gutter);
-            }
-
-            /* The first line's parts in the grid's columns; the second line whole under the name, to the end. */
-            ul.chats li.mux-head button.row .who,
-            ul.chats li.mux-head button.row .line:first-child {
-                display: contents;
-            }
-
-            ul.chats li.mux-head button.row .line:last-child {
-                grid-column: 2 / -1;
-                grid-row: 2;
-            }
-
-            ul.chats li.mux-head button.row .title {
-                grid-column: 2;
-                grid-row: 1;
-            }
-
-            ul.chats li.mux-head button.row .when {
-                grid-column: 5;
-                grid-row: 1;
-                justify-self: end;
-                margin-inline-start: 8px;
-            }
-
-            /* The chevron: the dim glyph after the name on its line, pointing
-               toward the page the tap opens (mirrored right to left). */
+            /* A MUX room in the list (Discord's server, Telegram's forum): a
+               chat row as any other -- its picture, its name, the room's
+               newest message as the preview (else what the room is), the
+               time, the rolled-up badge -- with a small chevron at the end
+               of its marks, pointing toward the page its press opens (the
+               owner, 2026-12-17; mirrored right to left). */
             ul.chats li.mux-head .go,
             ul.chats li.mux-head .live-mark {
-                grid-row: 1;
-                grid-column: 3;
-                align-self: end;
-                justify-self: start;
                 display: grid;
                 place-items: center;
-                width: 24px;
-                height: 22px;
-                margin-inline-start: 2px;
-                margin-block-end: -1px;
+                flex: none;
+                margin-inline-end: -4px;
                 pointer-events: none;
             }
 
@@ -775,12 +711,6 @@ export class AimChatList extends LitElement {
 
             :host(:dir(rtl)) ul.chats li.mux-head .go svg {
                 transform: scaleX(-1);
-            }
-
-            /* A row slid aside for its buttons takes its chevron along out of sight. */
-            ul.chats li.mux-head.swiping .go,
-            ul.chats li.mux-head.revealed .go {
-                visibility: hidden;
             }
 
             /* The channel the room's newest message came from, before it. */
@@ -1027,7 +957,7 @@ export class AimChatList extends LitElement {
                 border-right-color: color-mix(in srgb, var(--hairline) 50%, var(--text-dim) 50%);
             }
 
-            /* Find channel: full width, rounded, a subtle fill on the sidebar's surface. */
+            /* The room's own window's search: full width, rounded, a subtle fill on the sidebar's surface. */
             :host([room-view]) .search-row .search-box {
                 border-color: transparent;
                 border-radius: 8px;
@@ -1903,15 +1833,6 @@ export class AimChatList extends LitElement {
         if (this.store) accountAppearance(this.store).setListAccount(this.#soleAccount);
         this.#watchVoice(this.#voiceShown);
         this.#holdBar(this.#barKey);
-        // A room's page opened or left: its top, or the list where it was.
-        if (this.#scrollTo !== null) {
-            const sc = this.renderRoot.querySelector<HTMLElement>('.scroll');
-            if (sc && Math.round(sc.scrollTop) !== Math.round(this.#scrollTo)) {
-                this.#ownScroll = true;
-                sc.scrollTop = this.#scrollTo;
-            }
-            this.#scrollTo = null;
-        }
         // Whether a step back has the search to put away (Android's back, state/shell.ts).
         if (this.store && (changed.has('filter') || changed.has('searching'))) backMayChange(this.store);
         if (!(this.#rowsWindow.windowed || this.#foundWindow.windowed)) return;
@@ -1936,7 +1857,6 @@ export class AimChatList extends LitElement {
         super.connectedCallback();
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
         this.#offListSearch ??= addListSearch(this);
-        this.#offPageLayer ??= onRootLayer(this.#pageBack, () => !!this.#page);
         this.#offRootLayer ??= onRootLayer(this.#searchBack, () => this.#searchOpen);
         this.#offBarLayer ??= onRootLayer(this.#barBack, () => !!this.store && workspaces(this.store).pulled);
         this.#offSelectLayer ??= onRootLayer(this.#selectBack, () => this.#selecting);
@@ -2058,8 +1978,6 @@ export class AimChatList extends LitElement {
         // are read only when a search's first words are typed.
         const was = changed.get('acc') as string | undefined;
         if (was && was !== this.acc && this.#searchOpen) this.#closeSearch();
-        // ...and a room's page goes back to the list (the room is the other account's).
-        if (was && was !== this.acc && this.#page) mux(this.store!).openPage('', null);
         // The block list is loaded once the list draws an account's rows (NOTIFY.md §4).
         if ((changed.has('store') || changed.has('acc') || changed.has('chats')) && this.store) {
             const accs = new Set(this.chats.map((c) => chatAcc(c, this.acc)));
@@ -2135,8 +2053,6 @@ export class AimChatList extends LitElement {
         this.#offListSearch = undefined;
         this.#offRootLayer?.();
         this.#offRootLayer = undefined;
-        this.#offPageLayer?.();
-        this.#offPageLayer = undefined;
         this.#offBarLayer?.();
         this.#offBarLayer = undefined;
         this.#offSelectLayer?.();
@@ -2190,9 +2106,7 @@ export class AimChatList extends LitElement {
      *   workspaces off -- over how many accounts are
      *   connected (the account in front's connection while none is), or a
      *   room's workspace's channels. A room's workspace's name opens the
-     *   room's menu (`#roomMenu`), as its page's does.
-     *
-     * A MUX room's page in the list's place has its own (`#pageTitle`).
+     *   room's menu (mux-channel-menus.ts `roomMenuItems`), as its page's ⋯ does.
      *
      * Which workspace is in front, said by the header itself, with
      * Workspaces on, whatever the accounts:
@@ -2215,8 +2129,6 @@ export class AimChatList extends LitElement {
      * (`viewMenuItems`).
      */
     #title() {
-        const page = this.#page;
-        if (page) return this.#pageTitle(page);
         const acc = this.acc;
         const store = this.store;
         const a = store ? accountsState(store) : null;
@@ -2319,40 +2231,6 @@ export class AimChatList extends LitElement {
         </div>`;
     }
 
-    /**
-     * A MUX room's page in the list's place (the user, 2026-12-01): Back to
-     * the list, then the room once -- its picture and name with a chevron
-     * over how many members it has (the owner, 2026-12-01: the room shown
-     * once, its lobby a channel row under it) -- a press its menu
-     * (`#roomMenu`: info, invite, new channel, settings, the dock, leave),
-     * as Discord's server header; the glass searching its channels. No ☰:
-     * the drawer is the list's, not the room's.
-     */
-    #pageTitle(page: { acc: string; jid: string }) {
-        const store = this.store!;
-        const m = mux(store);
-        const r = m.room(page.acc, page.jid);
-        const name = r?.name || m.roomName(page.acc, page.jid);
-        const line =
-            r?.description?.trim() ||
-            (typeof r?.members === 'number' && r.members > 0 ? tn('{n} member', '{n} members', r.members) : tn('{n} channel', '{n} channels', m.order(page.acc, page.jid)?.length ?? 0));
-        return html`<div class="title room-page" data-window-drag>
-            <aim-window-controls side="start"></aim-window-controls>
-            <button class="tool back" title=${t('Back to chats')} @click=${this.#pageBack}>
-                ${icon('arrowBack', 20)}<span class="sr-only">${t('Back to chats')}</span>
-            </button>
-            <button class="me room-menu" data-window-drag-through aria-haspopup="menu" @click=${(e: MouseEvent) => this.#roomMenu(page, e)} @contextmenu=${(e: MouseEvent) => this.#roomMenu(page, e)}>
-                <span class="pic"><aim-avatar room .acc=${page.acc} .jid=${page.jid} .name=${name}></aim-avatar></span>
-                <span class="heading">
-                    <strong><span class="room-name">${name}</span><span class="chev" aria-hidden="true">${icon('keyboardArrowDown', 18)}</span></strong>
-                    ${line ? html`<span class="line"><span class="presence">${line}</span></span>` : nothing}
-                </span>
-            </button>
-            ${this.#roomAdd(page)}${this.#findButton()}
-            <aim-window-controls side="end"></aim-window-controls>
-        </div>`;
-    }
-
     /** A room view's Direct messages (state/mux-dms.ts), by the Find channel field's words while it holds some. */
     #roomDms(rv: { acc: string; jid: string }): ChatEntry[] {
         const all = roomDms(this.store!, rv.acc, rv.jid);
@@ -2376,7 +2254,7 @@ export class AimChatList extends LitElement {
         const add = !q && this.#mayAddChannel(rv);
         const invite = !q && m.can(rv.acc, rv.jid, 'invite') === true;
         const folded = !q && m.categoryFolded(rv.acc, rv.jid, DM_FOLD);
-        return html`${add ? html`<ul class="chats room-adds">${this.#footRow('add-channels', 'add', t('Add channels'), () => this.#newChannel())}</ul>` : nothing}
+        return html`${add ? html`<ul class="chats room-adds">${this.#footRow('add-channels', 'add', t('Add channels'), () => store.ui.open('mux-channel-new', { acc: rv.acc, jid: rv.jid }))}</ul>` : nothing}
             <ul class="chats room-dms" aria-label=${t('Direct messages')}>
                 <li class="mux-cat dm-head ${folded ? 'folded' : ''}" data-category="dms">
                     <span class="face"></span>
@@ -2442,150 +2320,37 @@ export class AimChatList extends LitElement {
         </li>`;
     }
 
-    /**
-     * The room header's "+" (the owner, 2026-12-03, Mattermost's): New
-     * channel for whoever may make channels, else Invite… for whoever may
-     * invite; nothing for others.
-     */
-    #roomAdd(page: { acc: string; jid: string }) {
-        const store = this.store!;
-        const add = this.#mayAddChannel(page);
-        const invite = !add && mux(store).can(page.acc, page.jid, 'invite') === true;
-        if (!add && !invite) return nothing;
-        const label = add ? t('New channel…') : t('Invite…');
-        return html`<button class="tool room-add" data-action=${add ? 'new-channel' : 'invite'} title=${label} aria-haspopup="dialog" @click=${() => (add ? this.#newChannel() : this.#invite(page))}>
-            ${icon('add', 20)}<span class="sr-only">${label}</span>
-        </button>`;
-    }
-
     /** Invite… to the room: people from the roster, as its menu's (`muc-invite`). */
     #invite(page: { acc: string; jid: string }) {
         const m = mux(this.store!);
         this.store!.ui.open('muc-invite', { acc: page.acc, jid: page.jid, name: m.room(page.acc, page.jid)?.name || m.roomName(page.acc, page.jid) });
     }
 
-    /**
-     * A MUX room's menu, from its name over its page (or its own window's
-     * title): what its sheet and Discord's server menu offer -- the room's
-     * info, an invite link, a new channel and its settings for whoever may,
-     * a window of its own in the dock (the rail is the rooms' rail, the
-     * owner, 2026-12-01), and leaving it.
-     */
+    /** A room's own window's menu, from its name (mux-channel-menus.ts `roomMenuItems`). */
     #roomMenu(room: { acc: string; jid: string }, e: MouseEvent) {
         e.preventDefault();
         const store = this.store!;
         const m = mux(store);
-        const p = m.permissions(room.acc, room.jid);
-        const can = (x: string) => !!p && (p.allow.includes(x) || p.allow.includes('administrator'));
-        const name = m.room(room.acc, room.jid)?.name || m.roomName(room.acc, room.jid);
-        const docked = workspaces(store).list.some((w) => {
-            const r = workspaces(store).muxRoom(w);
-            return !!r && r.jid === room.jid && r.acc === room.acc.toLowerCase();
-        });
-        const items: MenuItem[] = [
-            { label: t('Room info'), icon: 'info', run: () => store.ui.open('mux-room', { acc: room.acc, jid: room.jid }) },
-            ...(can('invite')
-                ? [
-                      { label: t('Invite…'), icon: 'personAdd', run: () => store.ui.open('muc-invite', { acc: room.acc, jid: room.jid, name }) } satisfies MenuItem,
-                      { label: t('Invite link…'), icon: 'link', run: () => store.ui.open('mux-invite', { acc: room.acc, jid: room.jid }) } satisfies MenuItem,
-                  ]
-                : []),
-            ...(can('manage-channels') ? [{ label: t('New channel…'), icon: 'add', run: () => store.ui.open('mux-channel-new', { acc: room.acc, jid: room.jid }) } satisfies MenuItem] : []),
-            ...(can('manage-room') || (can('manage-channels') && m.hasDefaults(room.acc, room.jid))
-                ? [{ label: t('Room settings…'), icon: 'settings', run: () => store.ui.open('mux-settings', { acc: room.acc, jid: room.jid }) } satisfies MenuItem]
-                : []),
-            ...(docked ? [] : [{ label: t('Add to dock'), icon: 'dock', run: () => void this.#dockRoom(room, name) } satisfies MenuItem]),
-            {
-                label: t('Leave room'),
-                icon: 'logout',
-                danger: true,
-                separator: true,
-                run: () =>
-                    void store.ui
-                        .confirm({ title: t('Leave room'), text: t('Leave {room} and all its channels?', { room: name }), confirm: t('Leave'), danger: true })
-                        .then((ok) => (ok ? m.leave(room.acc, room.jid) : ''))
-                        .then((err) => err && store.ui.toast(err, 5000)),
-            },
-        ];
         const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : below(e.currentTarget as Element);
-        store.ui.menu({ ...at, title: name, items });
+        store.ui.menu({ ...at, title: m.room(room.acc, room.jid)?.name || m.roomName(room.acc, room.jid), items: roomMenuItems(store, room) });
     }
 
     /**
-     * The room as a window of its own in the dock: a record taking its lobby
-     * (state/workspaces.ts muxRoom then holds the whole room), its tile the
-     * room's picture, put in front.
+     * The MUX room the list shows as its channels: the room a window of the
+     * dock holds alone ("Mattermost mode", chat-actions.ts viewRoom), which
+     * the rail goes to. A room's page is a panel of its own (views/mux-space.ts).
      */
-    async #dockRoom(room: { acc: string; jid: string }, name: string) {
-        const store = this.store!;
-        try {
-            // A window of the user's (its colour, the editor's default for a room's), docked; the windows' switch on for it.
-            const tag = await tags(store).save({ name, docked: true, filter: { color: 'purple', chats: [room.jid], chat_accounts: { [room.jid]: [room.acc.toLowerCase()] } } as TagFilter });
-            if (!workspaces(store).enabled) await workspaces(store).setEnabled(true);
-            mux(store).openPage('', null);
-            workspaces(store).select(tag.id);
-        } catch (err) {
-            store.ui.toast(errorText(err), 5000);
-        }
-    }
-
-    /** The MUX room whose page the list shows in its place (state/mux.ts `page`), null for the chats. */
-    get #page(): { acc: string; jid: string } | null {
-        return this.store ? mux(this.store).page : null;
-    }
-
-    /**
-     * The MUX room the list shows as its channels: its page (`#page`, Back to
-     * the list), or the room a window of the dock holds alone ("Mattermost
-     * mode", chat-actions.ts viewRoom), which the rail goes to.
-     */
-    get #roomView(): { acc: string; jid: string; back: boolean } | null {
+    get #roomView(): { acc: string; jid: string } | null {
         const store = this.store;
         if (!store) return null;
-        const p = mux(store).page;
-        if (p) return { ...p, back: true };
         const r = chatActions(store).viewRoom();
-        return r ? { acc: store.state.accounts.find((x) => x.toLowerCase() === r.acc) ?? r.acc, jid: r.jid, back: false } : null;
+        return r ? { acc: store.state.accounts.find((x) => x.toLowerCase() === r.acc) ?? r.acc, jid: r.jid } : null;
     }
 
     /** Whether we may make channels in the room (its manage-channels, or administrator). */
     #mayAddChannel(page: { acc: string; room?: string; jid: string }): boolean {
         return !!mux(this.store!).can(page.acc, page.room ?? page.jid, 'manage-channels');
     }
-
-    #newChannel = () => {
-        const page = this.#page;
-        if (page) this.store!.ui.open('mux-channel-new', { acc: page.acc, jid: page.jid });
-    };
-
-    /** Where the list of chats was scrolled when a room's page took its place, for Back. */
-    #listTop = 0;
-    /** The scroll to put back once the next drawing is done: the page's top, or the list's place. */
-    #scrollTo: number | null = null;
-
-    /** A room's row pressed: its page in the list's place, from its top. */
-    #openPage(acc: string, room: string) {
-        const store = this.store;
-        if (!store) return;
-        this.#listTop = this.renderRoot.querySelector<HTMLElement>('.scroll')?.scrollTop ?? 0;
-        this.#scrollTo = 0;
-        this.#rowSwipe.hide();
-        mux(store).openPage(acc, room);
-        backMayChange(store);
-    }
-
-    /** Back (the arrow, Esc, Android's back): the list of chats again, where it was. */
-    #pageBack = (): boolean => {
-        const store = this.store;
-        if (!store || !mux(store).page) return false;
-        this.#scrollTo = this.#listTop;
-        mux(store).openPage('', null);
-        backMayChange(store);
-        return true;
-    };
-
-    /** The room's page as a step back's layer, under the search (state/shell.ts `onRootLayer`). */
-    #offPageLayer: (() => void) | undefined;
 
     /**
      * The header line without an account (a list before the account in
@@ -2720,10 +2485,8 @@ export class AimChatList extends LitElement {
     override render() {
         this.toggleAttribute('room-view', !!this.#roomView);
         const rows = this.#filtered();
-        // A room's page searches its channels alone.
-        const page = this.#page;
-        const found = page ? [] : this.#contacts();
-        const listed = page ? { rows: [], more: 0, network: '' } : this.#gatewayFound(rows, found);
+        const found = this.#contacts();
+        const listed = this.#gatewayFound(rows, found);
         // Two accounts' self chats in this list: each its account's own contact, not two "Saved messages".
         this.#plainSelf = plainSelves([...rows, ...found, ...listed.rows], this.acc);
         const many = this.#accounts(rows) > 1;
@@ -2747,7 +2510,7 @@ export class AimChatList extends LitElement {
         const pulling = pull > 0 && (this.settleTop > 0 || !this.#searchShown);
         return html`
             <header data-window-drag>
-                ${this.#selecting ? this.#selectionBar() : this.acc || page ? this.#title() : this.#bareTitle()}
+                ${this.#selecting ? this.#selectionBar() : this.acc ? this.#title() : this.#bareTitle()}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <div
                     class="search-row ${pulling ? `pulling${pull >= REVEAL_AT ? ' ready' : ''}` : ''}"
@@ -2760,17 +2523,15 @@ export class AimChatList extends LitElement {
                             id="chat-filter"
                             class="search"
                             type="search"
-                            placeholder=${page ? t('Find channel') : t('Search')}
+                            placeholder=${t('Search')}
                             .value=${this.filter}
                             @input=${(e: Event) => this.#setFilter((e.target as HTMLInputElement).value)}
                             @keydown=${this.#filterKey}
                             @blur=${this.#searchBlur}
                         />
-                        ${page && !this.filter
-                            ? nothing
-                            : html`<button class="close-search" title=${t('Close search')} @mousedown=${this.#keepCaret} @click=${this.#closeSearch}>
-                                  ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
-                              </button>`}
+                        <button class="close-search" title=${t('Close search')} @mousedown=${this.#keepCaret} @click=${this.#closeSearch}>
+                            ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
+                        </button>
                     </div>
                 </div>
                 ${this.#groupsShown
@@ -2804,7 +2565,7 @@ export class AimChatList extends LitElement {
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${this.store ? html`<aim-blocked-strangers-card .store=${this.store} .acc=${this.acc}></aim-blocked-strangers-card>` : nothing}
                 ${rows.length || items.length
-                    ? html`${this.store && this.filter ? html`<div class="section">${page ? t('Channels') : t('Chats')}</div>` : nothing}
+                    ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>
                               ${repeat(shown.rows, this.#itemKey, (c, i) =>
                                   isCategoryHead(c)
@@ -2820,7 +2581,7 @@ export class AimChatList extends LitElement {
                                             : this.#row(c, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
                               )}
                           </ul>`
-                    : (this.store && this.filter && !page) || dms?.length
+                    : (this.store && this.filter) || dms?.length
                       ? nothing
                       : listEmpty(this.#emptyText())}
                 ${rv && dms ? this.#roomFoot(rv, dms) : nothing}
@@ -2839,7 +2600,7 @@ export class AimChatList extends LitElement {
                               ? listEmpty(tn('{n} more: type more of the name', '{n} more: type more of the name', listed.more), 'gateway-more')
                               : nothing}`
                     : nothing}
-                ${this.store && !page
+                ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
                           .acc=${this.acc}
@@ -2850,13 +2611,11 @@ export class AimChatList extends LitElement {
             </div>
             ${this.peekTab ? this.#peekPage() : nothing}
             ${this.#barKey ? html`<aim-group-call-bar class="voice-bar" .store=${this.store!} .key=${this.#barKey}></aim-group-call-bar>` : nothing}
-            ${page
-                ? nothing
-                : this.acc
-                  ? html`<button class="fab" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
-                        ${icon('compose', 26)}<span class="sr-only">${t('New chat, group or channel')}</span>
-                    </button>`
-                  : nothing}
+            ${this.acc
+                ? html`<button class="fab" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
+                      ${icon('compose', 26)}<span class="sr-only">${t('New chat, group or channel')}</span>
+                  </button>`
+                : nothing}
         `;
     }
 
@@ -2876,33 +2635,12 @@ export class AimChatList extends LitElement {
     #flat(rows: ChatEntry[]): ListItem[] {
         // Whether the server has a MUX service, read once connected: the pencil's menu offers its rooms then.
         if (this.store && this.acc && this.store.state.connState[this.acc] === 'connected') mux(this.store).services(this.acc);
-        // A search lists every channel it finds, each a row of its own; on a room's page by its channel's name.
-        if (this.store && this.filter.trim() && this.#page) return this.#findChannels(this.#page);
         if (!this.store || this.filter.trim()) return rows;
         // A room's own workspace draws its channels even before libtacky says a row is the room's.
-        if (!rows.some((c) => !!c.mux_room) && !chatActions(this.store).viewRoom() && !this.#page) return rows;
+        if (!rows.some((c) => !!c.mux_room) && !chatActions(this.store).viewRoom()) return rows;
         const items = mux(this.store).flat(rows, (c) => chatAcc(c, this.acc));
         const rv = this.#roomView;
         return rv ? this.#folded(this.#channelsHead(items, rv)) : items;
-    }
-
-    /**
-     * The Find channel field's hits on a room's page: every channel whose
-     * name holds the words, joined or not, one line each, no headings.
-     */
-    #findChannels(page: { acc: string; jid: string }): ListItem[] {
-        const store = this.store!;
-        const m = mux(store);
-        const q = this.filter.trim().toLowerCase();
-        const roomName = m.roomName(page.acc, page.jid);
-        const room = roomOf(page.jid).toLowerCase();
-        return m.flat(chatActions(store).pageRows(this.chats, page), (c) => chatAcc(c, this.acc)).filter((x) => {
-            if (isCategoryHead(x) || isLiveOccupant(x)) return false;
-            if (isGhost(x) || isVoiceRow(x) || isLiveVoice(x)) return x.name.toLowerCase().includes(q);
-            const lobby = roomOf(x.jid).toLowerCase() === room;
-            const name = lobby ? t('Lobby') : channelName(x, roomName, m.channel(page.acc, room, channelOfRow(x)));
-            return name.toLowerCase().includes(q);
-        });
     }
 
     /**
@@ -3492,8 +3230,8 @@ export class AimChatList extends LitElement {
                         return;
                     }
                     if (sel && this.#pickPress(e, key)) return;
-                    // A MUX room's row: its page, the room's channels (the user, 2026-12-01).
-                    if (head) this.#openPage(acc, head.room);
+                    // A MUX room's row: its page beside the chat (views/mux-space.ts; the owner, 2026-12-17).
+                    if (head) mux(this.store!).openPage(acc, head.room);
                     else this.#open(acc, c.jid);
                 }}
                 @contextmenu=${(e: MouseEvent) => {
@@ -3585,7 +3323,9 @@ export class AimChatList extends LitElement {
                                           >`
                                         : otr
                                           ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`
-                                          : mx
+                                          : head && this.store
+                                            ? html`<span class="room-line">${muxRoomLine(this.store, acc, muxRoom, head.channels)}</span>`
+                                            : mx
                                             ? inRoom(c)
                                                 ? nothing
                                                 : html`<span class="not-joined">${t('Not joined')}</span>`
@@ -3607,6 +3347,11 @@ export class AimChatList extends LitElement {
                             ${c.unread
                                 ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
                                 : nothing}
+                            ${head?.live
+                                ? html`<span class="live-mark" role="img" aria-label=${t('In a voice call')} title=${t('In a voice call')}>${icon('volumeUp', 18)}</span>`
+                                : head
+                                  ? html`<span class="go" aria-hidden="true">${icon('chevronRight', 18)}</span>`
+                                  : nothing}
                         </span>
                     </span>
                 </span>`}
@@ -3623,11 +3368,6 @@ export class AimChatList extends LitElement {
                       <button class="btn accept" @click=${() => secretChats(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
                   </div>`
                 : nothing}
-            ${head?.live
-                ? html`<span class="live-mark" role="img" aria-label=${t('In a voice call')} title=${t('In a voice call')}>${icon('volumeUp', 18)}</span>`
-                : head
-                  ? html`<span class="go" aria-hidden="true">${icon('chevronRight', 18)}</span>`
-                  : nothing}
         </li>`;
     }
 
@@ -3910,14 +3650,12 @@ export class AimChatList extends LitElement {
      * it holds a filter.
      */
     get #searchShown(): boolean {
-        // A room's page has its Find channel field always (the owner, 2026-12-03).
-        return this.barShown || this.searching || this.filter !== '' || !!this.#page;
+        return this.barShown || this.searching || this.filter !== '';
     }
 
     /** Whether the groups' bar is drawn: Show groups on, and an account to list. */
     get #groupsShown(): boolean {
-        // A room's page heads its channels by category, no bar of groups.
-        return !!this.store && !!this.acc && chatlistView(this.store).groupsShown && !this.#page;
+        return !!this.store && !!this.acc && chatlistView(this.store).groupsShown;
     }
 
     /**
@@ -3932,7 +3670,7 @@ export class AimChatList extends LitElement {
     /** The ids the swipe goes through, and the one in front. */
     #tabIds(): string[] {
         const store = this.store;
-        if (!store || !this.acc || this.#page) return [];
+        if (!store || !this.acc) return [];
         if (this.#groupsShown) return chatlistView(store).tabs(chatActions(store).workspaceRows(this.chats, this.acc)).map((x) => x.id);
         return chatlistView(store).workspacesShown ? workspaces(store).tiles.map((w) => w.id) : [];
     }
@@ -4060,12 +3798,27 @@ export class AimChatList extends LitElement {
     }
 }
 
-/** The tick's tooltip, in the bubble's words. */
+/**
+ * A MUX room's row with no message to show: what the room is -- its
+ * description, else how many channels and members it has.
+ */
+function muxRoomLine(store: Store, acc: string, room: string, channels: number): string {
+    const m = mux(store);
+    const r = m.room(acc, room);
+    const about = r?.description?.trim();
+    if (about) return about;
+    const n = m.order(acc, room)?.length || channels;
+    const parts = n ? [tn('{n} channel', '{n} channels', n)] : [];
+    if (typeof r?.members === 'number' && r.members > 0) parts.push(tn('{n} member', '{n} members', r.members));
+    return parts.join(' · ');
+}
+
 /** The room a channel on a row of its own belongs to, as a chip before its name: "Another IM ›". */
 function roomChip(room: string) {
     return html`<span class="room-chip" title=${room}><span class="chip-name">${room}</span>${icon('chevronRight', 12)}</span>`;
 }
 
+/** The tick's tooltip, in the bubble's words. */
 function tickTitle(tick: 'pending' | 'failed' | 'sent' | 'delivered' | 'read'): string {
     switch (tick) {
         case 'pending':

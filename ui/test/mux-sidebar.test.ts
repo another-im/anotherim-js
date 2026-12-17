@@ -8,17 +8,18 @@ import { mux } from '../src/state/mux.js';
 import { dmMembers, roomDms } from '../src/state/mux-dms.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
-import '../src/views/chat-list.js';
-import type { AimChatList } from '../src/views/chat-list.js';
+import '../src/views/mux-space.js';
+import type { AimMuxSpace } from '../src/views/mux-space.js';
 import { dmPickerItems } from '../src/views/mux-dms.js';
 import { waitUntil } from './timing.js';
 
 /*
- * A MUX room's page as a sidebar (the owner, 2026-12-03, against
- * Mattermost's): the Find channel field, the channels' globe or lock, Add
- * channels and Invite members, and Direct messages -- the room's members'
- * one-to-one chats, the chat list's own rows -- with "+" picking a member
- * to write to. Against the mock's `lovesyou` (mock mux_sidebar).
+ * A MUX room's page, the panel beside the chat (the owner, 2026-12-03
+ * against Mattermost's, and 2026-12-17 a panel on the right): the Find
+ * channel field, the channels' globe or lock, Add channels and Invite
+ * members, and Direct messages -- the room's members' one-to-one chats --
+ * with "+" picking a member to write to. Against the mock's `lovesyou`
+ * (mock mux_sidebar).
  */
 
 const ACC = 'ann@another.im';
@@ -38,13 +39,12 @@ async function page() {
     await waitUntil(() => store.state.chats.some((c) => c.jid === 'bob@work.example') && store.state.chats.filter((c) => c.mux_room === MUX_SIDEBAR).length === 3);
     await mux(store).refreshChannels(ACC, MUX_SIDEBAR);
     await mux(store).refreshMembers(ACC, MUX_SIDEBAR);
-    const el = document.createElement('aim-chat-list') as AimChatList;
-    Object.assign(el, { store, acc: ACC, chats: store.state.chats });
+    const el = document.createElement('aim-mux-space') as AimMuxSpace;
+    Object.assign(el, { store, acc: ACC, jid: MUX_SIDEBAR, inline: true });
     document.body.appendChild(el);
-    const off = store.subscribe(() => (el.chats = store.state.chats));
-    mux(store).openPage(ACC, MUX_SIDEBAR);
+    const off = () => undefined;
     const root = el.shadowRoot!;
-    await waitUntil(() => !!root.querySelector('ul.room-dms li.dm') && !!root.querySelector('li[data-jid="lovesyou.voice@mux.another.im"]'));
+    await waitUntil(() => !!root.querySelector('ul.dms li.dm') && !!root.querySelector('li[data-jid="lovesyou.voice@mux.another.im"]'));
     return { store, el, root, off };
 }
 
@@ -64,15 +64,13 @@ describe("a room's Direct messages", () => {
     });
 
     it('are drawn under Direct messages with Invite members after them; a press opens the chat itself', async () => {
-        const { store, root, el, off } = await page();
-        expect(root.querySelector('ul.room-dms .dm-head .cat-name')!.textContent).toBe('Direct messages');
-        expect(jids(root, 'ul.room-dms li.dm')).toEqual(roomDms(store, ACC, MUX_SIDEBAR).map((c) => c.jid));
-        expect(root.querySelector('ul.room-dms > li:last-child')!.getAttribute('data-action')).toBe('invite-members');
-        expect(root.querySelector('ul.room-adds li[data-action="add-channels"] .name')!.textContent).toBe('Add channels');
-        let opened: unknown = null;
-        el.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
+        const { store, root, off } = await page();
+        expect(root.querySelector('ul.dms .dm-head .cat-name')!.textContent).toBe('Direct messages');
+        expect(jids(root, 'ul.dms li.dm')).toEqual(roomDms(store, ACC, MUX_SIDEBAR).map((c) => c.jid));
+        expect(root.querySelector('ul.dms > li:last-child')!.getAttribute('data-action')).toBe('invite-members');
+        expect(root.querySelector('ul.adds li[data-action="add-channels"] .t1')!.textContent).toBe('Add channels');
         root.querySelector<HTMLButtonElement>('li.dm[data-jid="bob@work.example"] button.row')!.click();
-        expect(opened).toEqual({ acc: ACC, jid: 'bob@work.example' });
+        await waitUntil(() => store.state.openChat === 'bob@work.example');
         root.querySelector<HTMLButtonElement>('li[data-action="invite-members"] button.row')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: MUX_SIDEBAR } });
         off();
@@ -80,7 +78,7 @@ describe("a room's Direct messages", () => {
 
     it("'s + picks a member and opens or starts the one-to-one chat with them", async () => {
         const { store, root, off } = await page();
-        root.querySelector<HTMLButtonElement>('ul.room-dms .dm-add')!.click();
+        root.querySelector<HTMLButtonElement>('ul.dms .dm-add')!.click();
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('Direct message');
         expect(menu.search).toBe('Find people');
@@ -96,25 +94,24 @@ describe("a room's Direct messages", () => {
 describe("a room page's Find channel field and channels", () => {
     it('is always there; its words keep the channels whose names hold them, joined or not, and the chats they find', async () => {
         const { root, el, off } = await page();
-        const input = root.querySelector<HTMLInputElement>('#chat-filter')!;
+        const input = root.querySelector<HTMLInputElement>('#channel-filter')!;
         expect(input.placeholder).toBe('Find channel');
-        expect(root.querySelector('.search-row')!.hasAttribute('hidden')).toBe(false);
         const type = async (v: string) => {
             input.value = v;
             input.dispatchEvent(new Event('input'));
             await el.updateComplete;
         };
         await type('mod');
-        await waitUntil(() => jids(root, 'ul.chats:not(.room-dms) > li').join() === 'lovesyou.moderation@mux.another.im');
-        expect(root.querySelector('ul.room-dms')).toBeNull();
-        expect(root.querySelector('li.mux-cat')).toBeNull();
+        await waitUntil(() => jids(root, 'ul.channels > li').join() === 'lovesyou.moderation@mux.another.im');
+        expect(root.querySelector('ul.dms')).toBeNull();
+        expect(root.querySelector('li.cat')).toBeNull();
         // A voice channel never joined is found by its name too.
         await type('VOI');
-        await waitUntil(() => jids(root, 'ul.chats:not(.room-dms) > li').join() === 'lovesyou.voice@mux.another.im');
+        await waitUntil(() => jids(root, 'ul.channels > li').join() === 'lovesyou.voice@mux.another.im');
         // A person's name: no channel, their chat under Direct messages, no "Nothing matches.".
         await type('pav');
-        await waitUntil(() => jids(root, 'ul.room-dms li.dm').join() === 'pavel@another.im');
-        expect(root.querySelector('.empty')).toBeNull();
+        await waitUntil(() => jids(root, 'ul.dms li.dm').join() === 'pavel@another.im');
+        expect(root.querySelector('.empty-note')).toBeNull();
         expect(root.querySelector('li[data-action="invite-members"], li[data-action="add-channels"]')).toBeNull();
         await type('');
         await waitUntil(() => !!root.querySelector('li[data-action="add-channels"]'));
@@ -123,14 +120,14 @@ describe("a room page's Find channel field and channels", () => {
 
     it('marks a channel kept to some with a lock, one every member sees with a globe; Channels heads those outside a category, after the lobby', async () => {
         const { store, root, off } = await page();
-        const glyph = (jid: string) => root.querySelector(`li[data-jid="${jid}"] .kind-glyph [data-privacy]`)?.getAttribute('data-privacy');
+        const glyph = (jid: string) => root.querySelector(`li[data-jid="${jid}"] .ic [data-privacy]`)?.getAttribute('data-privacy');
         expect(glyph('lovesyou.test@mux.another.im')).toBe('public');
         expect(glyph('lovesyou.moderation@mux.another.im')).toBe('private');
         expect(isPrivateChannel(mux(store).channel(ACC, MUX_SIDEBAR, 'lovesyou.moderation@mux.another.im'))).toBe(true);
         expect(isPrivateChannel({ privacy: 'inherit' })).toBe(false);
         // A voice channel keeps its speaker, no lock while every member sees it.
-        expect(root.querySelector('li[data-jid="lovesyou.voice@mux.another.im"] .kind-glyph [data-private]')).toBeNull();
-        const order = [...root.querySelectorAll<HTMLElement>('ul.chats:not(.room-dms):not(.room-adds) > li')].map((li) => (li.classList.contains('mux-cat') ? `[${li.querySelector('.cat-name')!.textContent}]` : li.dataset.jid));
+        expect(root.querySelector('li[data-jid="lovesyou.voice@mux.another.im"] .ic [data-private]')).toBeNull();
+        const order = [...root.querySelectorAll<HTMLElement>('ul.channels > li')].map((li) => (li.classList.contains('cat') ? `[${li.querySelector('.cat-name')!.textContent}]` : li.dataset.jid));
         expect(order).toEqual([
             MUX_SIDEBAR,
             '[Channels]',
@@ -141,11 +138,11 @@ describe("a room page's Find channel field and channels", () => {
             '[Voice]',
             'lovesyou.voice@mux.another.im',
         ]);
-        // The header's +: New channel for an owner; no floating pencil on the page.
-        expect(root.querySelector('header .room-add')!.getAttribute('data-action')).toBe('new-channel');
-        expect(root.querySelector('.fab')).toBeNull();
-        root.querySelector<HTMLButtonElement>('header .room-add')!.click();
+        // Add channels: New channel for an owner; the room's menu behind the header's ⋯.
+        root.querySelector<HTMLButtonElement>('li[data-action="add-channels"] button.row')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-channel-new', props: { acc: ACC, jid: MUX_SIDEBAR } });
+        root.querySelector<HTMLButtonElement>('button.room-menu')!.click();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('New channel…');
         off();
     });
 });
