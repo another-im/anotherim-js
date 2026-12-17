@@ -203,6 +203,25 @@ function fetchable(url: string): boolean {
     return /^(https?|aesgcm):\/\//i.test(url);
 }
 
+/** A picture the page holds whole as a `data:` URI, as a link preview's (views/rows/link-card.ts `safeImage`). */
+const INLINE_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/;
+const INLINE_MAX = 64 * 1024;
+
+/** The bytes of such a URI, decoded here, or null for any other url: nothing is fetched for one. */
+export function inlineImageBytes(url: string): ArrayBuffer | null {
+    if (url.length > INLINE_MAX) return null;
+    const m = INLINE_IMAGE.exec(url);
+    if (!m) return null;
+    try {
+        const bin = atob(m[1]!);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes.buffer;
+    } catch {
+        return null;
+    }
+}
+
 /**
  * The address of a file of ours with no url (yet): a tray tile's
  * (`local:tray:<id>`), a pending upload's (`local:up:<id>`), a file sent by
@@ -1326,6 +1345,9 @@ export class Attachments {
      * acting on a reader's request.
      */
     async #plain(url: string): Promise<ArrayBuffer> {
+        // A link preview's picture (issue #236): already here, never asked of a server.
+        const inline = inlineImageBytes(url);
+        if (inline) return inline;
         // The account read before the first await.
         const acc = this.#account();
         const local = this.#local.get(url);
@@ -1615,6 +1637,8 @@ export class Attachments {
         const acc = this.#account();
         const local = this.#local.get(url) ?? this.#lent.get(url);
         if (local) return writeFile(files, 'xfer', name, local);
+        const inline = inlineImageBytes(url);
+        if (inline) return writeFile(files, 'xfer', name, new Blob([inline]));
         const own = this.#paths.get(url);
         if (own) {
             try {
