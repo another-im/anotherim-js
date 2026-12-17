@@ -434,6 +434,10 @@ export class AimContactInfo extends LitElement {
     /** XEP-0421, from the message, when it carried one. */
     @property({ type: String }) occupantId = '';
 
+    /** The class of a row to bring into view once it is drawn (a setting's shortcut here: Privacy's "Who sees my profile"). */
+    @property({ type: String }) show = '';
+    #shown = false;
+
     @state() private snapshot!: AppState;
 
     @state() private rev = 0;
@@ -487,6 +491,8 @@ export class AimContactInfo extends LitElement {
             accountsState(this.store).subscribe(bump),
             covers(this.store).subscribe(bump),
             mutualRooms(this.store).subscribe(bump),
+            // Our own picture's hash, whether My profile offers to remove it (issue #253).
+            this.store.avatars.subscribe((changed) => (!changed || changed(this.acc, this.acc)) && this.jid === this.acc && bump()),
             profileStyles(this.store).subscribe(bump),
             this.store.colors.subscribe(bump),
             peerPresence(this.store).subscribe(bump),
@@ -571,6 +577,13 @@ export class AimContactInfo extends LitElement {
     #tilesWidth = -1;
 
     override updated() {
+        if (this.show && !this.#shown) {
+            const row = this.renderRoot.querySelector(`.${CSS.escape(this.show)}`);
+            if (row) {
+                this.#shown = true;
+                row.scrollIntoView({ block: 'center' });
+            }
+        }
         const cover = this.renderRoot.querySelector<HTMLElement>('.head .cover');
         if (cover !== this.#coverEl) {
             this.#coverSeen?.disconnect();
@@ -1662,6 +1675,7 @@ registerDialog('contact-info', CONTACT_INFO_META, (props, { store, mode, subject
         .room=${String(props.room ?? '')}
         .nick=${String(props.nick ?? '')}
         .occupantId=${String(props.occupantId ?? '')}
+        .show=${String(props.show ?? '')}
     ></aim-contact-info>`;
 });
 

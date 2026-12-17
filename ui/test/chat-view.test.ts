@@ -1125,7 +1125,7 @@ describe('<aim-chat-view> with the store', () => {
         const before = store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions;
         store.ui.state.menu!.quick!.pick('+1');
         expect(frames('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(theirs.timestamp), emoji: '+1' }]);
-        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'), WAIT);
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: "+1" is not one emoji'), WAIT);
         expect(store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions).toEqual(before);
         await done();
     });
@@ -1695,6 +1695,28 @@ describe('<aim-chat-view> with the store', () => {
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information']);
         store.ui.state.menu!.items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        await done();
+    });
+
+    it("Saved messages' Disable encryption? speaks of no other person (issue #252 K22)", async () => {
+        const { store, view, overlays, done } = await page();
+        await settle();
+        // Pavel's row made the chat with oneself (the mock lists none): what the view is handed for Saved messages.
+        const self = { ...view.chat!, jid: ACC, name: '', self: 1 };
+        view.chat = self;
+        store.subscribe(() => (view.chat = self));
+        await view.updateComplete;
+        // Its OMEMO state asked for and come back.
+        await settle();
+        view.requestUpdate();
+        await view.updateComplete;
+        view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
+        store.ui.state.menu!.items.find((i) => i.label === 'No encryption')!.run();
+        await settle();
+        await overlays.updateComplete;
+        const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
+        expect(dlg.querySelector('h2')!.textContent).toBe('Disable encryption?');
+        expect(dlg.querySelector('p')!.textContent).toBe('Messages to yourself will be readable by the servers they pass through.');
         await done();
     });
 

@@ -167,7 +167,7 @@ describe('<aim-room-invites-card>', () => {
 
         const [a, b] = [rows[0]!, rows[1]!];
         expect(a.getAttribute('data-jid')).toBe(ROOM);
-        expect(a.querySelector('.name')!.textContent).toBe(ROOM);
+        expect(a.querySelector('.name')!.textContent).toBe('pond');
         expect(a.querySelector('.inviter')!.textContent).toBe('pavel@another.im invites you');
         expect(a.querySelector('.reason')!.textContent).toBe('Thursday');
         expect(a.querySelector('.password')!.textContent).toBe('Password: quack');
@@ -179,6 +179,23 @@ describe('<aim-room-invites-card>', () => {
         expect(b.querySelector('.password')).toBeNull();
         expect(b.querySelector('.accept')).not.toBeNull();
         expect(b.querySelector('.decline')).not.toBeNull();
+        el.remove();
+    });
+
+    it("is titled by the room's name, else its short name, never its address (issue #250, K131)", async () => {
+        const { transport, store, el } = await mount();
+        transport.event('muc', 'Invite', direct());
+        await el.updateComplete;
+        const title = () => el.shadowRoot!.querySelector(`.row[data-jid="${ROOM}"] .name`)!.textContent;
+        expect(title()).toBe('pond');
+        store.state.chats.push({ jid: `${ROOM}?join`, name: ROOM, groupchat: true, acc: ACC } as never);
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(title()).toBe('pond');
+        store.state.chats.splice(-1, 1, { jid: `${ROOM}?join`, name: 'The duck pond', groupchat: true, acc: ACC } as never);
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(title()).toBe('The duck pond');
         el.remove();
     });
 

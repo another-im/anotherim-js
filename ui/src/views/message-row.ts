@@ -15,7 +15,7 @@ import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
-import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize } from './format.js';
+import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
@@ -31,6 +31,7 @@ import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
 import { chosenAction, marksApp, ownOffer, rowActions, rowResponses, shownValue } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
+import { touchWords } from './pointer-words.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
@@ -2811,7 +2812,7 @@ export class AimMessageRow extends LitElement {
         const veiled = spoilerVeiled(m);
         return html`<div class="whole-spoiler ${veiled ? '' : 'revealed'}" data-testid="spoiler">
             ${veiled
-                ? html`<button type="button" class="spoiler-veil" data-testid="spoiler-veil" title=${t('Spoiler: tap to show')} @click=${(e: Event) => this.#showSpoiler(e, m)}>
+                ? html`<button type="button" class="spoiler-veil" data-testid="spoiler-veil" title=${touchWords() ? t('Spoiler: tap to show') : t('Spoiler: click to show')} @click=${(e: Event) => this.#showSpoiler(e, m)}>
                       ${icon('eyeOff', 16)}<span>${spoilerWord(m)}</span>
                   </button>`
                 : nothing}
@@ -4031,7 +4032,7 @@ export class AimMessageRow extends LitElement {
             ${icon('image', 18)}
             <span>${tr?.state === 'failed' ? (tr.error || t('Could not fetch it')) : a.name || t('Image')}</span>
             <span class="dim">${size(a.size)}</span>
-            <span class="link">${tr?.state === 'failed' ? t('Try again') : t('Tap to load')}</span>
+            <span class="link">${tr?.state === 'failed' ? t('Try again') : touchWords() ? t('Tap to load') : t('Click to load')}</span>
         </button>${this.#trustPill(tr, true)}`;
     }
 
@@ -4480,8 +4481,8 @@ export class AimMessageRow extends LitElement {
             ${reactionKinds(this.message?.reactions).map(
                 ([emoji, r]) => html`<button
                     class="reaction ${r.mine ? 'reaction--mine' : ''}"
-                    title=${r.reactors.join(', ')}
-                    aria-label=${`${emoji} ${r.reactors.join(', ')}`}
+                    title=${this.#reactors([[emoji, r]]).map((p) => p.name).join(', ')}
+                    aria-label=${`${emoji} ${this.#reactors([[emoji, r]]).map((p) => p.name).join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
                     @click=${(e: Event) => {
                         this.#closeReactions(true);
@@ -5028,8 +5029,10 @@ export class AimMessageRow extends LitElement {
                 let p = out.get(who);
                 if (!p) {
                     const full = this.showNick && /^[^/@\s]+@[^/\s]+\//.test(who);
-                    const name = this.showNick ? (full ? who.slice(who.indexOf('/') + 1) : who) : this.reactorNames[who] || who;
-                    const jid = this.showNick && !full ? (room ? `${room}/${who}` : '') : who;
+                    // Ours by our own address (a room's own reaction, from some sources): "You", our face (issue #250, K184).
+                    const self = this.showNick && !full && !!this.avatarAcc && who.toLowerCase() === this.avatarAcc.toLowerCase();
+                    const name = self ? t('You') : this.showNick ? (full ? who.slice(who.indexOf('/') + 1) : who) : this.reactorNames[who] || who;
+                    const jid = self ? who : this.showNick && !full ? (room ? `${room}/${who}` : '') : who;
                     p = { acc: this.avatarAcc, jid, name, emojis: [] };
                     out.set(who, p);
                 }
@@ -5232,15 +5235,7 @@ function percent(t: { loaded: number; total: number }): string {
 }
 
 function size(bytes: number): string {
-    if (!bytes) return '';
-    const units = ['B', 'kB', 'MB', 'GB'];
-    let n = bytes;
-    let u = 0;
-    while (n >= 1024 && u < units.length - 1) {
-        n /= 1024;
-        u++;
-    }
-    return `${n < 10 && u ? n.toFixed(1) : Math.round(n)} ${units[u]}`;
+    return bytes ? sizeText(bytes) : '';
 }
 
 /**

@@ -91,7 +91,7 @@ export function sessionLive(s: Pick<OwnSession, 'state'>): boolean {
 export function verifyEndText(s: Pick<VerifySession, 'reason' | 'by'>): string {
     switch (s.reason) {
         case 'mismatch':
-            return t("The emoji didn't match");
+            return t("They didn't match");
         case 'timeout':
             return t("The other device didn't answer");
         case 'peer':

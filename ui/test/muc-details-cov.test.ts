@@ -343,7 +343,10 @@ describe('the members pane, MM2', () => {
         expect(root.querySelector('[data-nick="bo"] .rank svg')!.getAttribute('data-icon')).toBe('person');
     });
 
-    it('counts every member in the title, online or not, but not those known only from their messages', async () => {
+    // Issue #254 K137: the title said 10 over 11 rows -- one known only from
+    // their messages was listed under Offline and not counted. The title
+    // counts the rows the pane lists: its sections' own counts added up.
+    it('counts in the title the rows it lists, online or not, one known only from their messages too; each heading its own', async () => {
         const people = [
             occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
             occ('bo', { jid: 'bo@x' }),
@@ -351,8 +354,39 @@ describe('the members pane, MM2', () => {
             away('di', { key: 'nick:di', subscribed: true }),
             away('lena', { key: 'nick:lena', sender: true }),
         ];
-        const { root } = await booted(people);
-        expect((root.querySelector('aim-sheet') as unknown as { count: number | null }).count).toBe(4);
+        const { el, root } = await booted(people);
+        const title = () => (root.querySelector('aim-sheet') as unknown as { count: number | null }).count;
+        const rows = (section = '') => root.querySelectorAll(`.members [data-section${section ? `=${section}` : ''}] :is([data-key], [data-nick])`).length;
+        const heads = () => [...root.querySelectorAll('.members [data-section]')].map((x) => [x.getAttribute('data-section'), Number(x.querySelector('.sec .n')!.textContent)]);
+        expect(rows()).toBe(5);
+        expect(title()).toBe(5);
+        expect(heads()).toEqual([
+            ['moderator', 1],
+            ['participant', 1],
+            ['offline', 3],
+        ]);
+        for (const [section, n] of heads()) expect(rows(String(section))).toBe(n);
+        // The one who only wrote here keeps their row, and its menu with it.
+        expect(root.querySelector('[data-key="nick:lena"]')).not.toBeNull();
+        // The find field hides rows, not the title's count; its own counter is of the same rows.
+        (el as unknown as { searching: boolean }).searching = true;
+        (el as unknown as { filter: string }).filter = 'cy';
+        await el.updateComplete;
+        expect(root.querySelector('.filter .count')!.textContent).toBe('1 of 5');
+        expect(title()).toBe(5);
+    });
+
+    it('counts the ignored under their own heading, not in the title', async () => {
+        const people = [occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }), occ('bo', { jid: 'bo@x' }), away('lena', { key: 'nick:lena', jid: 'lena@x', sender: true })];
+        const { store, el, root, transport } = await booted(people);
+        void store;
+        transport.event('blocking', 'Changed', { acc: ACC, list: ['bo@x'] });
+        await flush();
+        await el.updateComplete;
+        const n = (section: string) => Number(root.querySelector(`.members [data-section=${section}] .sec .n`)!.textContent);
+        expect((root.querySelector('aim-sheet') as unknown as { count: number | null }).count).toBe(2);
+        expect(n('moderator') + n('offline')).toBe(2);
+        expect(n('ignored')).toBe(1);
     });
 
     it('keeps the find field behind the search button: out and focused on a tap, Esc clears it, then puts it away; the button again closes it and clears it', async () => {
@@ -421,6 +455,28 @@ describe('the members pane, MM2', () => {
     });
 });
 
+// Issue #253 K13: the Mute tile said "Mute" over a room the user had muted.
+describe("the head's Mute tile", () => {
+    it('says Unmute for a room the user silenced and unmutes at once, Mute… for one at its default', async () => {
+        const { store, el, root, transport } = await mounted(PEOPLE);
+        const tile = () => root.querySelector<HTMLButtonElement>('.tiles .tile:nth-child(3)')!;
+        store.state.chats = [{ jid: ROOM, name: 'tacky', groupchat: true, muted: true, notify: 'none', muted_until: '', autojoin: true, unread: 0, unread_mentions: 0, approved: true, groups: [], last_activity: 1 } as never];
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(tile().textContent!.trim()).toBe('Unmute');
+        tile().click();
+        await flush();
+        expect(transport.calls('chats', 'unmute').map(([a]) => a.jid)).toEqual([ROOM]);
+        expect(store.ui.state.sheets.some((s) => s.kind === 'mute-chat')).toBe(false);
+        store.state.chats = [{ jid: ROOM, name: 'tacky', groupchat: true, muted: true, notify: 'mentions', autojoin: true, unread: 0, unread_mentions: 0, approved: true, groups: [], last_activity: 1 } as never];
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(tile().textContent!.trim()).toBe('Mute');
+        tile().click();
+        expect(store.ui.state.sheets.find((s) => s.kind === 'mute-chat')).toBeTruthy();
+    });
+});
+
 describe('a member row', () => {
     it('is a button opening their menu, from the keyboard too; our own row with nothing to offer is not', async () => {
         const people = [occ('ann', { jid: ACC }), occ('reed', { jid: 'reed@x' })];
@@ -432,5 +488,20 @@ describe('a member row', () => {
         // A key's click (detail 0) lands the menu under the row, not at the window's corner.
         open.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 0 }));
         expect(store.ui.state.menu?.title).toBe('reed');
+    });
+});
+
+// Issue #249 K151: the find field's "{n} of {total}" lay under the field's own clear button ("10 of").
+describe("the members find field's counter", () => {
+    it('keeps the end of the field free for the counter while it shows, so the clear button sits before it', () => {
+        const css = ((customElements.get('aim-muc-details') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles)
+            .map((x) => x.cssText)
+            .join('\n')
+            .replace(/\s+/g, ' ');
+        const rule = /\.filter:has\(\.count\) input \{([^}]*)\}/.exec(css);
+        expect(rule).not.toBeNull();
+        const pad = Number(/padding-right: (\d+)px/.exec(rule![1]!)?.[1] ?? 0);
+        // The counter is set 10px from the end; "999 of 999" in the small type is under 60px.
+        expect(pad).toBeGreaterThanOrEqual(70);
     });
 });

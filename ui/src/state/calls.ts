@@ -1,11 +1,11 @@
 import type { TackyApi } from '../protocol/api.js';
 import type { MediaEngine } from '../protocol/model.js';
-import { BackendError } from '../protocol/backend.js';
 import { fromBase64 } from '../protocol/bytes.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
+import { reason } from './reason.js';
 import { browserDisplayMedia, canCaptureScreen, newVideoTransceivers, videoSender } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 import {
@@ -568,8 +568,8 @@ export class Calls {
             return await this.#start(pending, acc, peer, video);
         } catch (err) {
             // The backend's own words, as `startFailed` carries them, without
-            // the `calls.start:` the request layer puts in front for the console.
-            const why = err instanceof BackendError ? message(err).replace(/^calls\.start: /, '') : message(err);
+            // the prefixes the request layer and the backend put in front.
+            const why = reason(err);
             this.notice(acc, peer, why || t('The call could not be started.'));
             return null;
         } finally {

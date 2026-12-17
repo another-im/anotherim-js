@@ -11,6 +11,7 @@ import { Stateful } from './observable.js';
 import { matchesQuery } from './order.js';
 import { isNickCharsRefusal, nickCharsRefusal } from './nick-chars.js';
 import { voiceRequests } from './voice-requests.js';
+import { personNameOf } from './person-name.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
 export type OccupantGroup = 'moderator' | 'participant' | 'visitor' | 'other';
@@ -297,7 +298,9 @@ export function watchInviteRefusals(store: Store): void {
         const to = String(args.to ?? '');
         const row = store.state.chats.find((c) => c.groupchat && roomOf(c.jid) === room);
         const why = inviteRefusalText(String(args.error ?? ''), String(args.text ?? ''));
-        store.ui.toast(t('Could not invite {who} to {room}: {why}', { who: to, room: row?.name || room, why }), 6000);
+        // The person as the chat names them, the address only for one with no name (issue #250).
+        const who = (to && personNameOf(store, String(args.acc ?? ''), to)) || to;
+        store.ui.toast(t('Could not invite {who} to {room}: {why}', { who, room: row?.name || room, why }), 6000);
     });
 }
 
@@ -463,7 +466,10 @@ export class MucRoom extends Stateful<RoomState> {
         on('Error', (a) => this.#nickRefused(String(a.error ?? ''), String(a.stanza ?? '')));
         on('Joined', () => this.refresh());
         on('Left', () => {
-            this.patch({ joined: false });
+            // Our nick is ours only while in (`my_nick` says '' outside): without
+            // it no row is ours, so no card or menu reads as if we were still in
+            // (issue #253). The people stay for the next read; Joined asks again.
+            this.patch({ joined: false, myNick: '' });
             this.#readPeopleSoon();
         });
         on('Destroyed', () => this.#clear());

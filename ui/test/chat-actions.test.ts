@@ -271,8 +271,8 @@ describe('the row menu', () => {
     });
 
     // The user, 2026-11-27: "too many close buttons". One Join where a Join
-    // tick and Force join request were; one way out; Delete bookmark… red.
-    it('offers a room we are in its verbs: no Join, Leave and close…, Delete bookmark… last', async () => {
+    // tick and Force join request were; one way out; Remove bookmark… red (issue #251 K86: the name it has everywhere else).
+    it('offers a room we are in its verbs: no Join, Leave and close…, Remove bookmark… last', async () => {
         const { store } = await seeded();
         const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks', room_state: 'joined' });
         expect(groups(store, room)).toEqual([
@@ -280,11 +280,11 @@ describe('the row menu', () => {
             ['Add to group', 'Select'],
             ['Edit name…', 'Refresh avatar'],
             ['Leave and close…', 'Clear history…'],
-            ['Delete bookmark…'],
+            ['Remove bookmark…'],
         ]);
         const labels = menuItems('chat-row', { acc: ACC, chat: room }, store).map((i) => i.label);
         expect(labels).not.toContain('Force join request');
-        expect(labels).not.toContain('Remove bookmark…');
+        expect(labels.filter((l) => l === 'Remove bookmark…')).toHaveLength(1);
     });
 
     it('offers a room we are out of Join; Join asks again for one set to join, else joins and remembers', async () => {
@@ -326,11 +326,12 @@ describe('the row menu', () => {
     it('deletes a bookmark only once it is confirmed, and closes the chat with it', async () => {
         const { transport, store } = await seeded();
         const room = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks' });
-        const item = () => menuItems('chat-row', { acc: ACC, chat: room }, store).find((i) => i.label === 'Delete bookmark…')!;
+        const item = () => menuItems('chat-row', { acc: ACC, chat: room }, store).find((i) => i.label === 'Remove bookmark…')!;
         expect(item().danger).toBe(true);
         item().run();
         const d = store.ui.state.dialog;
-        expect(d?.type === 'confirm' && d.title).toBe('Delete bookmark?');
+        expect(d?.type === 'confirm' && d.title).toBe('Remove bookmark');
+        expect(d?.type === 'confirm' && d.confirm).toBe('Remove');
         if (d?.type === 'confirm') d.resolve(false);
         await flush();
         expect(transport.sent).toEqual([]);
@@ -1490,6 +1491,23 @@ describe('Delete for everyone', () => {
         transport.answer('message', 'retract', '');
         await sent;
         expect(toast).not.toHaveBeenCalled();
+    });
+
+    // Issue #252 K125: Saved messages has no "everyone"; the same retraction, named for what it reaches.
+    it('reads "Delete on all my devices" in the chat with oneself, and retracts as elsewhere', async () => {
+        const { transport, store } = await seeded();
+        const own = { ...HISTORY['pavel@another.im']!.find((m) => m.is_outgoing)!, id: 'r2' };
+        const choose = vi.spyOn(store.ui, 'choose').mockResolvedValue('confirm');
+        const done = chooseDelete(store, ACC, { jid: ACC } as ChatEntry, [own]);
+        await vi.waitFor(() => expect(transport.calls('message', 'retract')).toHaveLength(1));
+        expect(choose.mock.calls[0]![0]).toMatchObject({ confirm: 'Delete on all my devices', alternate: 'Delete on this device' });
+        expect(transport.calls('message', 'retract')[0]![0]).toEqual({ acc: ACC, chat: ACC, id: 'r2' });
+        transport.answer('message', 'retract', '');
+        await done;
+        choose.mockClear();
+        void chooseDelete(store, ACC, { jid: 'pavel@another.im' } as ChatEntry, [own]);
+        await vi.waitFor(() => expect(choose).toHaveBeenCalled());
+        expect(choose.mock.calls[0]![0]).toMatchObject({ confirm: 'Delete for everyone' });
     });
 });
 

@@ -3965,7 +3965,7 @@ SCREENS = [
         ('each absent row: a mark for what they are, named by it, Last seen or Offline under the name (the user, 2026-12-03: no "Subscriber" words)', f"(() => {{ const r = {sheet('aim-muc-details')}; const m = (n) => {{ const k = r.querySelector(`.occupant.absent[data-nick=${{n}}] .rank`); return k ? `${{k.querySelector('svg').dataset.icon}}:${{k.title}}` : ''; }}; const l = (n) => r.querySelector(`.occupant.absent[data-nick=${{n}}] .l2`)?.textContent; return m('ilmar') === 'contactCard:Member' && m('kadri') === 'contactCard:Member · Subscriber' && m('lena') === 'chatBubble:Wrote here' && m('oskar') === 'notifications:Subscriber' && m('Tiiu') === 'shield:Admin' && l('Tiiu') === 'Last seen 2 days ago' && ['ilmar', 'kadri', 'lena', 'oskar'].every((n) => l(n) === 'Offline') && !r.textContent.includes('Subscriber'); }})()"),
         ('the label lines stay inside their rows, nothing cut but by an ellipsis', f"(() => {{ const r = {sheet('aim-muc-details')}; return [...r.querySelectorAll('.occupant.absent .l2')].every((l) => {{ const o = l.closest('.occupant').getBoundingClientRect(); const q = l.getBoundingClientRect(); return q.right <= o.right + 1 && q.height <= 18; }}); }})()"),
         ('hats after the name, inside the row, readable on their wash', f"(() => {{ const r = {sheet('aim-muc-details')}; const p = __pal; const hats = [...r.querySelectorAll('.occupant .hat')]; const ok = hats.every((h) => {{ const o = h.closest('.occupant').getBoundingClientRect(); const q = h.getBoundingClientRect(); return q.width > 10 && q.right <= o.right && p.cr(p.css(h, 'color'), p.px(getComputedStyle(h).backgroundColor, HAT_GROUND(h.parentElement))) >= 3; }}); return hats.map((h) => h.textContent).join() === 'Release captain,Docs' && ok; }})()"),
-        ('the count beside Members is every member, online or not, not one who only wrote here', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2 .heading-count').textContent === '10'"),
+        ('the count beside Members is every row listed, online or not, one who only wrote here too (issue #254)', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2 .heading-count').textContent === '11'"),
         ('a nick beside its hats is never cut (pavel whole)', f"(() => {{ const n = {sheet('aim-muc-details')}.querySelector('[data-nick=pavel] .nickline strong'); return n.scrollWidth <= n.clientWidth + 1; }})()"),
         ('nothing sideways', SIDEWAYS_NOT),
         f"{sheet('aim-muc-details')}.querySelector('[data-section=offline] button.group').click()",
@@ -5239,7 +5239,7 @@ SCREENS = [
         ('the checks and the bar fit the sheet', f"(() => {{ const sh = {CB}.querySelector('aim-sheet').shadowRoot; const c = sh.querySelector('.card').getBoundingClientRect(); const b = sh.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{CB}.querySelectorAll('.row-check, .selection-count, [slot=actions]')].every((x) => {{ const r = x.getBoundingClientRect(); return r.right <= c.right && r.left >= c.left; }}); }})()"),
         f"{CB}.querySelector('.batch').click()",
         "",
-        ("Actions: the contacts' verbs, the groups, the deletes, then Remove bookmarks… for the room", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l.includes('Move to group…') && l.includes('Add to group…') && l.includes('Remove from group') && l.at(-3) === 'Delete from roster' && l.at(-2) === 'Unsubscribe and delete' && l.at(-1) === 'Remove bookmarks…'; }})()"),
+        ("Actions: the contacts' verbs, the groups, the deletes, then Remove bookmarks… for the room", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l.includes('Move to group…') && l.includes('Add to group…') && l.includes('Remove from group') && l.at(-3) === 'Remove contacts' && l.at(-2) === 'Unsubscribe and delete' && l.at(-1) === 'Remove bookmarks…'; }})()"),
         "anotherim.store.ui.closeMenu()",
         ("the room ticked is every room: the Rooms heading's check is pressed", f"{CB}.querySelector('.group[data-section=rooms] .section-check').getAttribute('aria-pressed') === 'true'"),
         f"{CB}.querySelector('.group[data-section=rooms] .section-check').click()",
@@ -5472,7 +5472,7 @@ SCREENS = [
         *OPEN_KEYS,
         ('an open key of ours has Remove under it, the trust word on its name\'s line', f"(() => {{ const d = [...{TRUST}.querySelectorAll('.device.open')]; return d.length > 0 && d.every((x) => {{ const rm = x.querySelector('.key-tools .remove').getBoundingClientRect(); const k = x.querySelector('aim-fingerprint').getBoundingClientRect(); return rm.top >= k.bottom - 1 && !!x.querySelector('.controls button.trust'); }}); }})()"),
         # The owner, 2026-12-14: "My keys · n (m inactive)" and Clean up for the inactive ones.
-        ('My keys · 2 (1 inactive), Clean up beside it', f"(() => {{ const h = {TRUST}.querySelector('.sec.mine'); const b = h.querySelector('.clear-inactive'); return h.textContent.replace(/\\s+/g, ' ').trim().startsWith('My keys 2 (1 inactive)') && !!b && b.textContent.trim() === 'Clean up'; }})()"),
+        ('My keys · 3 (1 inactive): this device and the two others in use, as listed; Clean up beside it', f"(() => {{ const h = {TRUST}.querySelector('.sec.mine'); const b = h.querySelector('.clear-inactive'); return h.textContent.replace(/\\s+/g, ' ').trim().startsWith('My keys 3 (1 inactive)') && !!b && b.textContent.trim() === 'Clean up'; }})()"),
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the rows draw their keys in colour', f"[...{TRUST}.querySelectorAll('.device aim-fingerprint')].every((f) => f.hasAttribute('colored'))"),
     ]),
@@ -5720,6 +5720,29 @@ SCREENS = [
         ('the bar is 5px above and below its 40px strip', f"(() => {{ const c = {CHAT}.querySelector('aim-composer'); const cs = getComputedStyle(c); return cs.paddingTop === '5px' && cs.paddingBottom === '5px' && c.shadowRoot.querySelector('textarea').getBoundingClientRect().height === 40; }})()"),
         ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
+    # An empty feed's "No messages here yet." in the middle of the feed, clear
+    # of the cards over its top (issue #248 K130/K149), desk and phone.
+    *[(f'empty feed pill{ph}', width, height, [
+        "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('nobody@example.org')",
+        "void 0",
+        "anotherim.store.api.omemoSetEnabled('ann@another.im', 'nobody@example.org', false)",
+        "",
+        ('the feed says No messages here yet.', f"{CHAT}.querySelector('.scroll .blank p')?.textContent.trim() === 'No messages here yet.'"),
+        ('the pill sits in the middle of the feed, not at its top', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(), s = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return Math.abs((p.top + p.bottom) / 2 - (s.top + s.bottom) / 2) < 12; }})()"),
+        ('no card over it', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(); return [...{CHAT}.querySelectorAll('.feed > .plain-card .bar')].concat([...{CHAT}.querySelectorAll('aim-key-review-bar')].map((r) => r.shadowRoot?.querySelector('.bar')).filter(Boolean)).every((c) => {{ const b = c.getBoundingClientRect(); return b.bottom <= p.top || b.top >= p.bottom; }}); }})()"),
+        ('nothing scrolls in the empty feed', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight <= s.clientHeight; }})()"),
+    ]) for width, height, ph in ((1100, 720, ''), (380, 760, ' phone'))],
+    # A toast on a phone stands clear of the composer's bar, which it hid
+    # (issue #248 K4/K197); on a desk it stays 24px over the window's foot.
+    *[(f'toast clear of the bar{ph}', width, height, [
+        "anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        "anotherim.store.ui.toast('Copied', 60000)",
+        "",
+        ('the toast is up', f"{OVERLAYS}.querySelector('.toast')?.textContent.trim() === 'Copied'"),
+        *([('the toast is over the composer, not on it', f"{OVERLAYS}.querySelector('.toast').getBoundingClientRect().bottom <= {CHAT}.querySelector('aim-composer').getBoundingClientRect().top")]
+          if ph else [('the toast is 24px over the foot of the window', f"Math.abs(innerHeight - {OVERLAYS}.querySelector('.toast').getBoundingClientRect().bottom - 24) < 1")]),
+    ]) for width, height, ph in ((1100, 720, ''), (380, 760, ' phone'))],
     # "not end-to-end encrypted" as a card over the feed in the keys-to-review
     # card's style, closed for the chat on this device.
     ('not encrypted card up', 1100, 720, [
@@ -5897,7 +5920,7 @@ SCREENS = [
         OPEN_ROOM,
         "",
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
-        ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '10'; }})()"),
+        ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '11'; }})()"),
         # The count stays in the chat header with the members up.
         ('the header\'s People button keeps its count', f"{CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         ('the search button and the close in the header, inside the screen, no field yet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('.find-toggle').getBoundingClientRect(); return !r.querySelector('#occupant-filter') && b.left >= 0 && b.right <= innerWidth && b.width >= 28; }})()"),
@@ -13366,7 +13389,7 @@ def viewer_screens(width, theme):
             ('VP8 in WebM decodes here: its size is read', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.readyState >= 1 && v.videoWidth === 96; }})()"),
             ('the player fills the stage and no more', inside(VIEWER_STAGE, 'video.movie')),
             ("and ends above the band: its own controls are not under it", f"{VIEWER}.querySelector('video.movie').getBoundingClientRect().bottom <= {VIEWER_TOOLS if phone else VIEWER_BAND}.getBoundingClientRect().top + 1"),
-            *common('ducks.webm', '3 KB', False),
+            *common('ducks.webm', '2.8 KB', False),
             ('the tools: full screen, forward and save, no zoom or copy for a video', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).join() === 'fs,forward,save'"),
             ('Next is disabled on the last', f"{VIEWER}.querySelector('.next').disabled && !{VIEWER}.querySelector('.prev').disabled"),
             f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowLeft', bubbles: true, composed: true }}))",
@@ -14824,7 +14847,7 @@ SCREENS += [
         OPEN_ROOM,
         '',
         ('the members column, as wide as the chat list, at the right edge', f"(() => {{ const a = {SHELL}.querySelector('aim-chat-view > aside.details.members'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-muc-details[people][inline]') && r.width === 320 && Math.abs(r.right - innerWidth) <= 1; }})()"),
-        ('the count beside its heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '10'; }})()"),
+        ('the count beside its heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '11'; }})()"),
         ('no sheet over it', f"{OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
     ]),
     ('attached console docked', 1100, 720, [
@@ -14857,7 +14880,7 @@ SCREENS += [
         ('a room opens with no column at phone width', NO_COLUMNS),
         f"{CHAT}.querySelector('header .tool.people').click()",
         '',
-        ('the People button gives the full-window sheet, with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-muc-details[people]').shadowRoot.querySelector('aim-sheet'); return ({FULL_WINDOW})(s.shadowRoot.querySelector('.card')) && s.shadowRoot.querySelector('h2 .heading-count').textContent === '10'; }})()"),
+        ('the People button gives the full-window sheet, with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-muc-details[people]').shadowRoot.querySelector('aim-sheet'); return ({FULL_WINDOW})(s.shadowRoot.querySelector('.card')) && s.shadowRoot.querySelector('h2 .heading-count').textContent === '11'; }})()"),
         ('nothing in the panes', NO_COLUMNS),
     ]),
     ('attached console phone', 360, 720, [
@@ -16436,7 +16459,7 @@ SCREENS += category_screens('night', '') + category_screens('day', ' day')
 
 
 # The chat list's menus reworked and its selection mode. Each kind one way out,
-# Delete bookmark… red for a room; Show in window › with the workspaces
+# Remove bookmark… red for a room; Show in window › with the workspaces
 # ticked and Create new…; Select, a check on each row, the bar in the header's
 # place with its count and verbs; Ctrl+click, Shift+click and Esc on a desk; a
 # batch move, close and delete, asked once with the names. Night and Day, desk
@@ -16465,18 +16488,18 @@ def chatlist_menu_screens(theme, sfx):
                 "",
                 cm_menu_on('tacky'),
                 "",
-                ('a room we are in: no Join or Force join request; Show in window, Add to group, Select; Leave and close… with Clear history…; Delete bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Show in window,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Delete bookmark…$/.test(g) && !/Force join request|Remove bookmark|(^|[,|])Join([,|]|$)/.test(g); }})()"),
+                ('a room we are in: no Join or Force join request; Show in window, Add to group, Select; Leave and close… with Clear history…; Remove bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Show in window,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Remove bookmark…$/.test(g) && !/Force join request|(^|[,|])Join([,|]|$)/.test(g); }})()"),
                 ('a followed room\'s Unfollow and Leave, keep following are the header\'s, not the row\'s', f"!{MENU_ITEMS}.some((b) => /^(Unfollow|Leave, keep following)$/.test(b.textContent.trim()))"),
-                ('red: Leave and close… and Delete bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Delete bookmark…'"),
+                ('red: Leave and close… and Remove bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Remove bookmark…'"),
                 ('Show in window and Add to group open menus of their own', f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-haspopup') === 'menu').map((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim()).join() .includes('Show in window,Add to group')"),
                 MENU_INSIDE,
             ], '', None, theme),
             (f'chatlist menu delete bookmark{ph}{sfx}', width, height, [
                 cm_menu_on('tacky'),
                 "",
-                cm_pick('Delete bookmark…'),
+                cm_pick('Remove bookmark…'),
                 "",
-                ('asked once: Delete bookmark?, the room left and its chat closed', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Delete bookmark?') && d.textContent.includes('You leave the room and its chat closes.'); }})()"),
+                ('asked once: Remove bookmark, the room left and its chat closed', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Remove bookmark') && d.textContent.includes('You leave the room and its chat closes.'); }})()"),
                 f"{OS_DIALOG}.querySelector('button[type=submit]').click()",
                 "",
                 ('the room\'s row is gone from the list', f"!{cm_row('tacky')}"),
@@ -16639,7 +16662,7 @@ def chatlist_menu_screens(theme, sfx):
         "",
         f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()",
         "",
-        ('the lobby: Leave room… red with Clear history…, last; no Edit name…, no Delete bookmark…', f"/\\|Leave room…,Clear history…$/.test({MENU_GROUPS}) && !/Edit name…|Delete bookmark…|Leave and close…/.test({MENU_GROUPS})"),
+        ('the lobby: Leave room… red with Clear history…, last; no Edit name…, no Remove bookmark…', f"/\\|Leave room…,Clear history…$/.test({MENU_GROUPS}) && !/Edit name…|Remove bookmark…|Leave and close…/.test({MENU_GROUPS})"),
         MENU_INSIDE,
     ], '', None, theme))
     return out

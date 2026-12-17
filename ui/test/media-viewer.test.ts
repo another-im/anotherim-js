@@ -15,6 +15,7 @@ import {
     type ViewerItem,
     viewAttachment,
     viewable,
+    pagingOrder,
     viewerItemsOf,
 } from '../src/views/media-viewer.js';
 import { FileTooLarge } from '../src/state/android-files.js';
@@ -474,7 +475,7 @@ describe('the media viewer: its own close and the focus (#29, #31)', () => {
         const el = await mountViewer(store, [{ ...photos(1)[0]!, name: '', author: '', ts: 0, size: 2048 }]);
         const root = el.shadowRoot!;
         expect(root.querySelector('.info .name')!.textContent).toBe('Photo');
-        expect(root.querySelector('.info .meta')!.textContent).toBe('2 KB');
+        expect(root.querySelector('.info .meta')!.textContent).toBe('2.0 KB');
         expect(root.querySelector('.pos')).toBeNull();
         expect(root.querySelector('.step')).toBeNull();
     });
@@ -893,6 +894,18 @@ describe('the media viewer: Forward', () => {
         expect((sheets[0]!.props as { preview: { thumb: string } }).preview.thumb).toBe('data:image/webp;base64,UklGRg==');
     });
 
+    // Issue #253 K226: the media browser under the viewer stayed open over the chat forwarded to.
+    it('closes the media browser it was opened from too, as a sheet, not what lies under it', async () => {
+        const { store } = fakeStore();
+        const items = viewerItemsOf([PHOTO, CLIP, SONG], CHAT, ACC);
+        store.ui.open('contact-info', { acc: ACC, jid: CHAT });
+        store.ui.open('media-browser', { acc: ACC, jid: CHAT });
+        store.ui.open('media-viewer', { items, index: 1 });
+        const el = await mountViewer(store, items, 1);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.forward')!.click();
+        expect(store.ui.state.sheets.map((x) => x.kind)).toEqual(['contact-info', 'forward']);
+    });
+
     it('one picture of an album forwards that picture alone (the user, 2026-11-26)', async () => {
         const { store } = fakeStore();
         const album = {
@@ -906,6 +919,25 @@ describe('the media viewer: Forward', () => {
         const el = await mountViewer(store, viewerItemsOf([album], CHAT, ACC), 1);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.tool.forward')!.click();
         expect(store.ui.state.sheets[0]!.props).toMatchObject({ messageKey: keyOf(album), files: { [keyOf(album)]: [1] } });
+    });
+
+    // Issue #254 K227: tapping the second of an album's two pictures counted "1 of 2".
+    it("counts an album's picture by its place in the chat, though the paging starts on it", async () => {
+        const { store } = fakeStore();
+        const album = {
+            ...PHOTO,
+            content: {
+                type: 'media',
+                caption: 'two',
+                attachments: [attachment({ url: 'https://x/p1.jpg', type: 'image', name: 'p1.jpg', mime: 'image/jpeg' }), attachment({ url: 'https://x/p2.jpg', type: 'image', name: 'p2.jpg', mime: 'image/jpeg' })],
+            },
+        } as Message;
+        const paged = pagingOrder(viewerItemsOf([album], CHAT, ACC), 1);
+        const el = await mountViewer(store, paged.items, paged.index);
+        expect(el.shadowRoot!.querySelector('.pos')!.textContent).toBe('2 of 2');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.step.next')!.click();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.pos')!.textContent).toBe('1 of 2');
     });
 
     it('counts an encrypted file, for the question a plain target asks', async () => {

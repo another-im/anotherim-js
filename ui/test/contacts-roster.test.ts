@@ -179,11 +179,13 @@ describe('the roster in the Contacts window', () => {
 
     it("Groups…'s New group… puts the contact in the new group at once", async () => {
         const { store, contactMenu, pick, calls } = await mounted();
-        vi.spyOn(store.ui, 'prompt').mockResolvedValue('Bridged');
+        const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue('Bridged');
         await contactMenu('alice@tg.another.im');
         pick('Groups');
         pick('New group…');
         await flush();
+        // Create waits for a name (issue #252 K115).
+        expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', required: true });
         expect(calls()).toEqual([['item', { acc: ACC, jid: 'alice@tg.another.im', groups: ['Bridged', 'Telegram'] }]]);
     });
 
@@ -402,7 +404,7 @@ describe('the roster in the Contacts window', () => {
                 'Move to group…',
                 'Add to group…',
                 'Remove from group',
-                'Delete from roster',
+                'Remove contacts',
                 'Unsubscribe and delete',
             ]);
             expect(menu.items.at(-1)!.danger).toBe(true);
@@ -473,7 +475,7 @@ describe('the roster in the Contacts window', () => {
             pick('New group…');
             await flush();
             await el.updateComplete;
-            expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', text: 'The selected contacts move into it.' });
+            expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', text: 'The selected contacts move into it.', required: true });
             expect(calls()).toEqual([
                 ['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Family'] }],
                 ['item', { acc: ACC, jid: 'dave@example.org', groups: ['Family'] }],
@@ -511,19 +513,46 @@ describe('the roster in the Contacts window', () => {
             ]);
         });
 
-        it('Delete from roster asks once with the count, then removes each', async () => {
+        it("a group's head goes once Remove from group has taken its last members out (issue #253 K62)", async () => {
+            const m = await mounted();
+            expect(m.heads()).toContain('Work:2');
+            await select(m, 'carol@example.org', 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Remove from group');
+            await m.pushed(ROSTER.map((r) => (r.jid === 'carol@example.org' || r.jid === 'dave@example.org' ? { ...r, groups: [] } : r)));
+            expect(m.heads().map((h) => h.split(':')[0])).toEqual(['Telegram', 'No group']);
+        });
+
+        it('a group made here and filled, then emptied, goes too (issue #253 K62)', async () => {
+            const m = await mounted();
+            vi.spyOn(m.store.ui, 'prompt').mockResolvedValue('Duck pond');
+            await select(m, 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Add to group…');
+            m.pick('New group…');
+            await m.redraw();
+            await m.pushed(ROSTER.map((r) => (r.jid === 'dave@example.org' ? { ...r, groups: ['Duck pond', 'Work'] } : r)));
+            expect(m.heads()).toContain('Duck pond:1');
+            await select(m, 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Remove from group');
+            await m.pushed(ROSTER.map((r) => (r.jid === 'dave@example.org' ? { ...r, groups: [] } : r)));
+            expect(m.heads().map((h) => h.split(':')[0])).not.toContain('Duck pond');
+        });
+
+        it('Remove contacts asks once with the count, then removes each', async () => {
             const m = await mounted();
             const confirm = vi.spyOn(m.store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
             await select(m, 'alice@tg.another.im', 'dave@example.org');
             await actionsMenu(m);
-            m.pick('Delete from roster');
+            m.pick('Remove contacts');
             await flush();
             expect(m.calls()).toEqual([]);
             expect(count(m.root)).toBe('2 selected');
-            m.pick('Delete from roster');
+            m.pick('Remove contacts');
             await flush();
             expect(confirm).toHaveBeenCalledTimes(2);
-            expect(confirm.mock.calls[1]![0]).toMatchObject({ title: 'Delete from roster', text: 'Remove 2 contacts from your contacts?', danger: true });
+            expect(confirm.mock.calls[1]![0]).toMatchObject({ title: 'Remove contacts', text: 'Remove 2 contacts from your contacts?', danger: true });
             expect(m.calls()).toEqual([
                 ['remove', { acc: ACC, jid: 'alice@tg.another.im' }],
                 ['remove', { acc: ACC, jid: 'dave@example.org' }],
@@ -574,7 +603,7 @@ describe('the roster in the Contacts window', () => {
             await select(m, 'alice@tg.another.im', 'bob@tg.another.im');
             await actionsMenu(m);
             vi.useFakeTimers();
-            m.pick('Delete from roster');
+            m.pick('Remove contacts');
             for (let i = 0; i < 5; i++) await Promise.resolve();
             vi.advanceTimersByTime(ROSTER_CONFIRM_MS);
             await m.el.updateComplete;

@@ -47,7 +47,7 @@ describe('the connection info page', () => {
         expect(xepLabel(45)).toBe('XEP-0045');
         expect(xepLabel('xep-0363')).toBe('XEP-0363');
         expect(xepLabel('RFC 6121')).toBe('RFC 6121');
-        expect(maxSizeText(104857600)).toBe('100.0 MB');
+        expect(maxSizeText(104857600)).toBe('100 MB');
         expect(maxSizeText(512 * 1024)).toBe('512 KB');
         expect(maxSizeText(null)).toBe('No limit given');
         expect(toMs(1_700_000_000)).toBe(1_700_000_000_000);
@@ -97,7 +97,7 @@ describe('the connection info page', () => {
         expect(root.querySelector('.xep.x-RFC-6121 .sub')!.textContent).toBe('RFC 6121');
         expect(root.querySelector('.xep.x-0045 .sub')!.textContent).toBe('XEP-0045 · conference.another.im');
         expect(root.querySelector('.xep.x-0363 .sub')!.textContent).toContain('upload.another.im');
-        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('100.0 MB');
+        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('100 MB');
 
         expect(root.querySelector('.connection .direct-tls .value')!.textContent).toBe('Yes');
         expect(root.querySelector('.connection .endpoint-source .value')!.textContent).toBe('SRV records');
@@ -129,7 +129,7 @@ describe('the connection info page', () => {
         const text = serverInfoText(ACCOUNT, info);
         expect(text).toContain('[x] XEP-0198 Stream Management');
         expect(text).toContain('[ ] XEP-0484 Fast Authentication Streamlining Tokens');
-        expect(text).toContain('Maximum file size: 100.0 MB');
+        expect(text).toContain('Maximum file size: 100 MB');
         expect(text).toContain('[x] RFC 6121 Roster Versioning');
         expect(text).toContain('[x] XEP-0045 Multi-User Chat (conference.another.im)');
         expect(text).toContain('Direct TLS: Yes');
@@ -381,6 +381,34 @@ describe('the XML console', () => {
         el.remove();
     });
 
+    it('says Sent and Received are both off when both toggles are, not that nothing matches (issue #251, K127)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await flush();
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<a/>', bytes: 4, ts: 0 });
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<b/>', bytes: 4, ts: 0 });
+        await flush();
+        const root = el.shadowRoot!;
+        const empty = () => root.querySelector('.log .empty')?.textContent ?? null;
+        el.live!.setShown('in', false);
+        el.live!.setShown('out', false);
+        await el.updateComplete;
+        expect(empty()).toBe('Sent and Received are both off.');
+        // A real filter that matches nothing still says so.
+        el.live!.setShown('in', true);
+        el.live!.setShown('out', true);
+        el.live!.setFilter('nowhere');
+        await el.updateComplete;
+        expect(empty()).toBe('Nothing matches the filter.');
+        el.remove();
+    });
+
     it('sends raw XML from a row at the foot of the list: a tap for the send alone, the refusal said under the text', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -491,7 +519,7 @@ describe('the XML console', () => {
         const entries = root.querySelectorAll('.entry');
         expect(entries).toHaveLength(2);
         expect(entries[0]!.classList.contains('in')).toBe(true);
-        expect(entries[0]!.querySelector('.size')!.textContent).toBe('2 KB');
+        expect(entries[0]!.querySelector('.size')!.textContent).toBe('2.0 KB');
         expect(entries[0]!.querySelector('pre')!.textContent).toBe(
             "<message from='mira@another.im'>\n  <body>Hi</body>\n</message>",
         );
@@ -503,7 +531,7 @@ describe('the XML console', () => {
         expect(head.querySelector('.subheading .rx')!.textContent).toBe('← 1');
         expect(head.querySelector('.subheading .tx')!.textContent).toBe('→ 1');
         const tip = head.querySelector('.subheading .traffic')!.getAttribute('title')!;
-        expect(tip).toContain('Received: 1 stanza, 2 KB');
+        expect(tip).toContain('Received: 1 stanza, 2.0 KB');
         expect(tip).toContain('Sent: 1 stanza, 4 B');
 
         const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();

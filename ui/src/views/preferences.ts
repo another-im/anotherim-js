@@ -1885,9 +1885,10 @@ export class AimPreferences extends LitElement {
             // "Show stickers as pictures": always, no setting since 2026-12-14.
             nothing,
             // Off by default (battery): a GIF waits for a tap (views/gif-player.ts).
+            // The line says so only while it is true (issue #251, K170).
             toggleRow({
                 title: t('GIF autoplay'),
-                subtitle: t("Off, a GIF waits for a tap"),
+                subtitle: p.get(GIF_AUTOPLAY) === '1' ? undefined : t("Off, a GIF waits for a tap"),
                 checked: p.get(GIF_AUTOPLAY) === '1',
                 cls: 'gif-autoplay',
                 onChange: (on) => p.set(GIF_AUTOPLAY, on ? '1' : '0'),
@@ -2993,7 +2994,7 @@ export class AimPreferences extends LitElement {
         sh.ensure();
         const keeps = sh.keepsFor(acc);
         return card({ title: t('Privacy'), cls: 'account-privacy history' }, [
-            actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc }) }),
+            actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc, show: 'profile-visibility' }) }),
             toggleRow({
                 title: t('Keep history on the server'),
                 subtitle: keeps === null ? t('Offline, or the server decides this') : t('Other devices get what they missed'),

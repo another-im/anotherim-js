@@ -116,10 +116,9 @@ export class AimRelinkSheet extends LitElement {
     override render() {
         return html`<aim-sheet data-sheet="relink-device" heading=${t('Link this device again')}>
             <p class="caption">
-                ${t(
-                    'This sign-in expired. On another device choose Link a device, then scan or paste its code here.',
-                    { account: this.acc },
-                )}
+                ${this.canScan && this.cameraState !== 'failed'
+                    ? t('This sign-in expired. On another device choose Link a device, then scan or paste its code here.', { account: this.acc })
+                    : t('This sign-in expired. On another device choose Link a device, then paste its code here.', { account: this.acc })}
             </p>
             ${this.canScan && this.cameraState !== 'failed'
                 ? html`<div class="preview"><video autoplay muted playsinline></video></div>`

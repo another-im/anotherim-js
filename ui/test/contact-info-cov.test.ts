@@ -161,6 +161,11 @@ describe('My profile: our picture and our name', () => {
         await redraw();
         expect(q('.avatar-status')).toBeNull();
         expect(q('.chip-bar .set-avatar')).not.toBeNull();
+        // The picture gone (its <Update> with no hash): no × left to remove it (issue #253 K90).
+        transport.event('avatar', 'Update', { acc: ACC, jid: ACC, hash: '' });
+        await redraw();
+        expect(q('.chip-bar .remove-avatar')).toBeNull();
+        expect(q('.chip-bar .set-avatar')).not.toBeNull();
     });
 
     it('opens the file picker from either button, and says so in red when the picked file is no picture', async () => {

@@ -32,7 +32,7 @@ function state(over: Record<string, JsonValue>): JsonValue {
 }
 
 /** The window open on Reed, with every read answered; the overlays draw its confirms. */
-async function opened(chatState: JsonValue = state({}), theirs: unknown[] = THEIRS) {
+async function opened(chatState: JsonValue = state({}), theirs: unknown[] = THEIRS, setup: (el: AimEncryptionInfo) => void = () => {}) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     void store.begin();
@@ -43,6 +43,7 @@ async function opened(chatState: JsonValue = state({}), theirs: unknown[] = THEI
     el.store = store;
     el.acc = ACC;
     el.jid = PEER;
+    setup(el);
     document.body.appendChild(el);
     await el.updateComplete;
     transport.answer('omemo', 'chat_state', chatState);
@@ -324,6 +325,58 @@ describe('<aim-encryption-info> modern-only switch', () => {
     it('is not there while the chat is not encrypted', async () => {
         const { q, done } = await opened(state({ enabled: false, explicit: true, reason: 'off_by_user' }));
         expect(q('.modern-only-card')).toBeNull();
+        done();
+    });
+});
+
+describe('the OMEMO keys window, its words and counts (issue #251, #253, #254)', () => {
+    const INACTIVE = { device: 13, active: false, trust: 'trusted', fingerprint: FP, label: 'Gone', last_active: 0 };
+
+    it('says what Remove unused keys deletes for a contact in a readable sentence (K8)', async () => {
+        const { overlays, lists, done } = await opened(state({}), [...THEIRS, INACTIVE]);
+        const { theirs } = await lists();
+        theirs.querySelector<HTMLButtonElement>('.clear-inactive')!.click();
+        const dlg = (await dialog(overlays))!;
+        expect(dlg.textContent).toContain('Remove unused keys?');
+        expect(dlg.textContent).toContain('The keys of 1 device no longer listed are deleted. One still in use adds itself back.');
+        [...dlg.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.type !== 'submit')!.click();
+        await flush();
+        done();
+    });
+
+    it('draws My keys once with the section open, its number the keys it lists (K147, K162)', async () => {
+        const { transport, el, q, done } = await opened();
+        q('.my-keys .show-mine')!.click();
+        await el.updateComplete;
+        const mine = q('aim-trust-list.mine') as Shadowed;
+        for (const [args, token] of transport.calls('omemo', 'trust_list')) {
+            if (args.jid === ACC) transport.deliver(['result', token!, OURS as unknown as JsonValue]);
+        }
+        for (const [, token] of transport.calls('omemo', 'blind_trust')) transport.deliver(['result', token!, true]);
+        await flush();
+        await mine.updateComplete;
+        const heads = [...el.shadowRoot!.querySelectorAll('h3'), ...mine.shadowRoot.querySelectorAll('h3')].filter((h) =>
+            h.textContent!.trim().startsWith('My keys'),
+        );
+        expect(heads).toHaveLength(1);
+        // Every active key of ours is a row (one undecided among them), and this device when its key is known.
+        const rows = mine.shadowRoot.querySelectorAll('.devices:not(.inactive-devices) .device').length;
+        expect(rows).toBe(2);
+        const self = mine.shadowRoot.querySelector('aim-fingerprint.this-device') ? 1 : 0;
+        expect(q('.my-keys .n')!.textContent).toBe(String(rows + self));
+        done();
+    });
+
+    it('brings the first undecided device into view without pushing the heading out (K83)', async () => {
+        const blocks: unknown[] = [];
+        const spy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: HTMLElement, o?: boolean | ScrollIntoViewOptions) {
+            blocks.push(typeof o === 'object' ? o.block : o);
+        });
+        const { lists, done } = await opened(state({}), THEIRS, (el) => (el.review = true));
+        await lists();
+        await vi.waitFor(() => expect(blocks.length).toBeGreaterThan(0));
+        expect(blocks).toEqual(['nearest']);
+        spy.mockRestore();
         done();
     });
 });

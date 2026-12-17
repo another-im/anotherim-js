@@ -479,7 +479,7 @@ describe('the editor', () => {
         root.querySelector<HTMLButtonElement>('.chips.categories .chip[data-key="In progress"]')!.click();
         await el.updateComplete;
         expect(el.filter().room_categories).toEqual([{ acc: ACC, room: 'desk@mux.another.im', categories: ['New', 'In progress'] }]);
-        expect(root.querySelector('.ws-rules .note')!.textContent!.trim()).toBe('Tap: show, again: leave out, again: no rule.');
+        expect(root.querySelector('.ws-rules .note')!.textContent!.trim()).toBe('Click: show, again: leave out, again: no rule.');
         root.querySelector<HTMLButtonElement>('.drop-rule')!.click();
         await el.updateComplete;
         expect(el.filter().room_categories).toBeUndefined();
@@ -563,6 +563,47 @@ describe("the chat list's view switches and the groups' bar", () => {
         view.select('groups');
         view.setGroupsShown(false);
         expect(view.narrow(rows)).toHaveLength(4);
+    });
+
+    // Issue #254 K57, the owner 2026-12-17: the tabs' badges "as in Telegram".
+    // Case by case: the badge counts unread CHATS of its tab, All included;
+    // the loud ones while any is loud, else the muted ones; none, no badge.
+    it("a tab's badge counts its unread chats, Telegram's rule: the loud ones while any is loud, else the muted ones", async () => {
+        const { store } = await world();
+        const view = chatlistView(store);
+        const m = (over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>) => row({ ...over, muted: true } as Partial<ChatEntry> & Pick<ChatEntry, 'jid'>);
+        const rows = [
+            // Loud: 40 messages unread are one chat; so is a chat marked unread with none.
+            row({ jid: 'a@x', groups: ['Loud'], unread: 40 }),
+            row({ jid: 'b@x', groups: ['Loud'], marked_unread: true } as Partial<ChatEntry> & Pick<ChatEntry, 'jid'>),
+            // Read: nothing waits.
+            row({ jid: 'c@x', groups: ['Loud', 'Read'], unread: 0 }),
+            // Mixed: one loud and two muted.
+            row({ jid: 'd@x', groups: ['Mixed'], unread: 1 }),
+            m({ jid: 'e@x', groups: ['Mixed', 'Quiet'], unread: 7 }),
+            m({ jid: 'f@x', groups: ['Mixed', 'Quiet'], marked_unread: true } as Partial<ChatEntry> & Pick<ChatEntry, 'jid'>),
+            // A muted room with a mention of us is a muted chat still.
+            m({ jid: 'r@muc.x', kind: 'muc', groupchat: true, groups: ['Quiet'], unread: 3, unread_mentions: 1 }),
+            // A mute that ran out is loud again.
+            row({ jid: 'g@x', groups: ['Over'], unread: 2, muted: true, muted_until: '2000-01-01T00:00:00Z' } as Partial<ChatEntry> & Pick<ChatEntry, 'jid'>),
+        ];
+        expect(view.unread('g:Loud', rows)).toEqual({ count: 2, muted: 0 });
+        expect(view.unread('g:Read', rows)).toEqual({ count: 0, muted: 0 });
+        expect(view.unread('g:Mixed', rows)).toEqual({ count: 1, muted: 2 });
+        expect(view.unread('g:Quiet', rows)).toEqual({ count: 0, muted: 3 });
+        expect(view.unread('g:Over', rows)).toEqual({ count: 1, muted: 0 });
+        expect(view.unread('groups', rows)).toEqual({ count: 0, muted: 1 });
+        expect(view.unread('all', rows)).toEqual({ count: 4, muted: 3 });
+        // What the bar draws of them: the loud count, else the muted one, else nothing.
+        await import('../src/views/group-bar.js');
+        const bar = document.createElement('aim-group-bar');
+        bar.store = store;
+        bar.rows = rows;
+        document.body.appendChild(bar);
+        await bar.updateComplete;
+        const shown = Object.fromEntries([...bar.shadowRoot!.querySelectorAll('.tab')].map((x) => [x.getAttribute('data-tab'), x.querySelector('.badge')?.textContent?.trim() ?? '']));
+        expect(shown).toMatchObject({ all: '4', groups: '1', 'g:Loud': '2', 'g:Mixed': '1', 'g:Over': '1', 'g:Quiet': '3', 'g:Read': '' });
+        bar.remove();
     });
 
     it('Workspaces off hides the rail and the list is the account in front\'s', async () => {

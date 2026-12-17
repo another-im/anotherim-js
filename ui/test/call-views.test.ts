@@ -15,7 +15,7 @@ import { useCallGateways } from '../src/state/network-badge.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
-import { AimCallDock, stripStatus } from '../src/views/call-dock.js';
+import { AimCallDock, failureText, stripStatus } from '../src/views/call-dock.js';
 import { callSinks, sinkSids } from '../src/views/call-media.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { deepActiveElement, type AimSheet } from '../src/views/sheet.js';
@@ -431,6 +431,17 @@ describe('the call sheet', () => {
 });
 
 describe('a call ringing at us', () => {
+    // Issue #250 K205: a caller with no chat row was titled by their raw address.
+    it('names a caller with no chat row by the roster, the address only on hover', async () => {
+        const w = await window_();
+        w.store.state.roster = [...w.store.state.roster, { jid: 'olga@example.test', name: 'Olga', subscription: 'both', approved: true, groups: [] } as never];
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'o', from: 'olga@example.test', video: '' });
+        await w.settle();
+        const el = w.view()!;
+        expect(el.shadowRoot!.querySelector('.peer')!.textContent).toBe('Olga');
+        expect(el.shadowRoot!.querySelector('.peer')!.getAttribute('title')).toBe('olga@example.test');
+    });
+
     it('opens as the same sheet, says who and whether video, and the account when there are several', async () => {
         const w = await window_();
         w.transport.accounts = [ACC, 'other@example.test'];
@@ -584,6 +595,8 @@ describe('the strip', () => {
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
         await w.settle();
         w.esc(w.sheet()!.shadowRoot!.querySelector('.card')!);
+        // The window gone before the call connects: the calls' one tick starts with the strip's clock (state/second-tick.ts).
+        await w.settle();
         w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
         await w.settle();
         const strip = w.strip('s')!;
@@ -929,6 +942,8 @@ describe('the call screen', () => {
         let panel = root(w).querySelector('.panel--keys')!;
         expect(panel.querySelectorAll('.sas span')).toHaveLength(8);
         expect(panel.querySelector('[data-sas-weak]')).toBeNull();
+        // Named as the chat names them, not by their address's local part (issue #250 K161).
+        expect(panel.querySelector('.compare')!.textContent).toBe('Compare these with Pavel. If they differ, someone is between you.');
         w.transport.event('calls', 'Security', { ...eight, sas: eight.sas.slice(0, 7), sas_emoji: eight.sas_emoji.slice(0, 7), sas_names: eight.sas_names.slice(0, 7), sas_committed: false });
         await w.settle();
         await w.view()!.updateComplete;
@@ -1601,5 +1616,22 @@ describe('video added to a call, and the screen (#80, #81)', () => {
         expect(camera.stopped).toBe(true);
         expect(w.store.state.calls.s).toMatchObject({ state: 'active', video: false, cameraOff: true });
         expect(w.view()!.shadowRoot!.querySelector('[data-action=camera]')!.getAttribute('aria-pressed')).toBe('false');
+    });
+});
+
+// Issue #250 K152: "peer connection unavailable: Can't find variable: RTCPeerConnection" reached the call screen.
+describe('why a call failed, in words', () => {
+    it('never shows a script error, nor the page\u2019s own "peer connection unavailable"', () => {
+        const setUp = 'The call could not be set up.';
+        expect(failureText("peer connection unavailable: Can't find variable: RTCPeerConnection")).toBe(setUp);
+        expect(failureText('peer connection unavailable: Failed to construct')).toBe(setUp);
+        expect(failureText("Can't find variable: RTCPeerConnection")).toBe(setUp);
+        expect(failureText('RTCPeerConnection is not defined')).toBe(setUp);
+        expect(failureText("undefined is not an object (evaluating 'pc.addTrack')")).toBe(setUp);
+        expect(failureText("TypeError: Cannot read properties of undefined (reading 'addTrack')")).toBe(setUp);
+        // What the page says in words itself stays; the known engine reasons keep theirs.
+        expect(failureText('relay-unavailable')).toBe("Can't call: your server has no relay");
+        expect(failureText('media path failed (ICE/DTLS)')).toBe('The connection could not be made. Check the network and try again.');
+        expect(failureText('Microphone access was refused.')).toBe('Microphone access was refused.');
     });
 });

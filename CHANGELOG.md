@@ -31,6 +31,110 @@ new words: the end-to-end tests find controls by their English labels.
 - A code block in a message has a Copy button (issue #256): it copies the
   block alone, without its fences; after a click in a block, Ctrl+A picks
   that block alone.
+- Contacts' menu for several says "Remove contacts" (was "Delete from
+  roster"); a channel's details call its room "This channel's room"; in
+  Saved messages "Delete for everyone" reads "Delete on all my devices"
+  (issues #250, #251, #252).
+- Fixed: the MIT, ISC and BSD licence texts no longer open with the
+  template line "Copyright (c) <year> <copyright holders>" (issue #251).
+- Fixed: a refusal is said without the request's name in front
+  ("start: calls are unavailable"; issue #250).
+- Fixed: a room whose only name is its address is called by its short
+  name in the list and its header, not by the whole address (issue #250).
+- Fixed: a push setup that timed out in a browser no longer blames a
+  UnifiedPush app (issue #250).
+- Fixed: Manage members and Hats name you and the people you know by
+  name, not by address (issue #250).
+- Fixed: a room invitation over the chat list is titled by the room's
+  name, and on a phone its Accept and Decline go under the words rather
+  than cutting them (issues #250, #249).
+- Fixed, phone: a failure notice floats under the header instead of over
+  its buttons, and the last chat can be scrolled clear of the compose
+  button (issue #248).
+- Fixed: dialogs that need an answer (Invite by address, New group,
+  Add sticker from link, Import pack) keep Add, Create or Import
+  disabled while the field is empty; New poll's Send waits for a
+  question and two options; Change password's Change for a new password.
+- Fixed: Saved messages offers no Audio or Video call, and its Disable
+  encryption? speaks of "Messages to yourself", not of your address.
+- Fixed: Add an account's "Modern sign-in protocol" stays ticked until
+  its "Turn off modern sign-in?" is answered.
+- Fixed: an invitation's toast names the person, not their address.
+- The chat row menu's "Delete bookmark…" is "Remove bookmark…" (its
+  confirm "Remove bookmark", button Remove), as everywhere else.
+- Fixed: Close and Delete… of selected chats say what happens to what is
+  selected (one room, one secret chat, contacts or rooms).
+- Fixed: an empty chat's "No messages here yet." sits in the middle of
+  the feed, clear of the cards over its top; on a phone a toast shows
+  above the bottom bar; a group made in Contacts goes with its last
+  member.
+- Fixed: on a computer, four hints said Tap where a mouse clicks: an
+  unfetched picture ("Click to load"), a spoiler bubble's veil ("Spoiler:
+  click to show"), a workspace's rules ("Click: show, again: leave out,
+  again: no rule.") and Service discovery ("Your server's services. Click
+  one to look inside."); a touch screen keeps Tap.
+- Fixed: a file's size reads the same on the message, in the viewer and
+  in the media sheet ("2.7 KB", not "2.7 kB" here and "3 KB" there).
+- Fixed: Settings' GIF autoplay says "Off, a GIF waits for a tap" only
+  while it is off.
+- Fixed: the XML console with Sent and Received both off says so ("Sent
+  and Received are both off."), not "Nothing matches the filter.".
+- Fixed: deleting a secret chat that has already ended no longer says
+  "The chat ends".
+- Fixed: a device verification refused on They don't match ends with
+  "They didn't match" ("The emoji didn't match"), true for emoji, QR and
+  fingerprint alike.
+- Fixed: Link this device again says "scan or paste its code" only where
+  the camera can read one; elsewhere "then paste its code here.".
+- Fixed, OMEMO keys: My keys is headed once with the section open (its
+  Clean up at the list's foot), its number counts every key the list
+  shows, Review devices keeps the window's title in view, and a contact's
+  "Remove unused keys?" reads "The keys of {n} device no longer listed
+  are deleted.".
+- Fixed: a workspace's Room page names its lobby "Lobby", as the chat
+  list does, not by its channel name ("general").
+- Fixed: Room settings opened before the room's details arrived fill in
+  its name, description and join rules once they do (what was typed
+  stays).
+- Fixed: reactions name people, never by address: our own in a room is
+  "You", and the reaction list's hints name the givers as the hover card
+  does.
+- Fixed: Watch on someone's shared screen in a MatrixRTC group call brings
+  it to the big tile, as in a voice channel.
+- Fixed: My profile no longer offers to remove a picture already removed.
+- Fixed: the call screen names the other person as the chat does (a
+  caller with no chat yet by the roster's name), and "Compare these with …"
+  says their name, not their address's first part.
+- Fixed: a call that cannot start for want of the browser's WebRTC says
+  "The call could not be set up." instead of a script error.
+- Fixed: your own tile in a group call or voice channel shows your
+  initial, not a "Y" from its "You" label.
+- A room member's menu says "Remove membership" (was "Revoke
+  membership"), as an absent member's menu does for the same change.
+- Fixed: the Members find field's "n of total" is whole again; the field's
+  clear button sits before it instead of over it.
+- Fixed: a call's clock says the same time in the call window and in its
+  strip or bar (it could read 0:01 in one and 0:02 in the other).
+- Fixed: the viewer counts an album's pictures by their place in the chat
+  ("2 of 2" for the second), not "1 of 2" for whichever was tapped.
+- Fixed: the media list's Show in chat no longer leaves the profile sheet
+  over the chat, and the viewer's Forward… no longer leaves the media list
+  over the chat forwarded to.
+- Fixed: an account's Privacy › Who sees my profile opens My profile at
+  that setting, not at the top.
+- Fixed: the versions at the foot of the side menu open Settings on About.
+- Fixed: Room details' Mute tile says Unmute for a room you muted, and
+  unmutes it, as the chat menu and Contact info do.
+- Fixed: a group call's card says "You left" (was "You joined") after
+  leaving a call that goes on; Join stays.
+- Fixed: Contact info stops listing a room in common as soon as we leave
+  it or remove its bookmark.
+- Fixed: after leaving a room, its details no longer show "You in this
+  room" with our nick and role, nor the verbs of a role we no longer hold.
+- Fixed: "Invitation sent to …" and "Could not invite …" name the person
+  as the chat does, the address only for someone with no name.
+- Fixed: a room's Members title counts the people its pane lists, one
+  known only from their messages (under Offline) included.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

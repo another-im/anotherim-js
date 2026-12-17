@@ -338,12 +338,18 @@ export class Mtproto extends Observable {
 
     /** Delete the chat and its history on both sides, asked first. */
     async forget(acc: string, chat: string, name: string): Promise<void> {
+        // One already ended does not end again (issue #251, K72).
+        const ended = this.info(acc, chat).state === 'ended';
         const ok = await this.#store.ui.confirm({
             title: t('Delete the secret chat with {name}?', { name }),
             // Kept here only while preserve_history is on.
             text: preservesHistory(this.#store.settings)
-                ? t("The chat ends; {name}'s side deletes the messages. Here they leave the chat but stay on this device.", { name })
-                : t('The chat ends and its messages are deleted on {name}\'s side and on this device too.', { name }),
+                ? ended
+                    ? t("{name}'s side deletes the messages. Here they leave the chat but stay on this device.", { name })
+                    : t("The chat ends; {name}'s side deletes the messages. Here they leave the chat but stay on this device.", { name })
+                : ended
+                  ? t("Its messages are deleted on {name}'s side and on this device too.", { name })
+                  : t('The chat ends and its messages are deleted on {name}\'s side and on this device too.', { name }),
             confirm: t('Delete'),
             danger: true,
         });

@@ -1,5 +1,3 @@
-import { BackendError } from '../protocol/backend.js';
-
 /**
  * The smallest "tell me when you change" a feature controller needs: views
  * subscribe in `connectedCallback`, drop it in `disconnectedCallback`, and
@@ -89,14 +87,7 @@ export function signal(): Signal {
 }
 
 /**
- * A failure in the words the backend used, for a status line. The Qt client
- * shows the reply's error text as it came; a `BackendError` carries it behind
- * "module.method: ", which is for the console and not for the reader.
+ * A failure in the words the backend used, for a status line: the same
+ * function as `reason`, under the name its many importers know.
  */
-export function errorText(err: unknown): string {
-    if (err instanceof BackendError) {
-        const prefix = `${err.module}.${err.method}: `;
-        return err.message.startsWith(prefix) ? err.message.slice(prefix.length) : err.message;
-    }
-    return err instanceof Error ? err.message : String(err);
-}
+export { reason as errorText } from './reason.js';

@@ -14,7 +14,7 @@ import type {
 import type { Call } from '../src/state/calls.js';
 import { HISTORY, CHATS, attachment } from '../src/protocol/mock/fixtures.js';
 import { AimDataForm, control } from '../src/views/data-form.js';
-import { callSpan, clock, duration, shortJid, stamp } from '../src/views/format.js';
+import { callSpan, clock, duration, shortJid, shortSize, sizeText, stamp } from '../src/views/format.js';
 import { rowStamp } from '../src/views/chat-list.js';
 import { AimCallLogRow, callDetail, callTitle, callTone } from '../src/views/call-log-row.js';
 import { AimMessageRow } from '../src/views/message-row.js';
@@ -433,9 +433,33 @@ describe('<aim-message-row>', () => {
         const pill = el.shadowRoot!.querySelector('.bubble .reaction-foot .reaction')!;
         expect([pill.querySelector('.emoji')!.textContent, pill.querySelector('.count')!.textContent]).toEqual(['\u{1f44d}', '2']);
         expect(text(el)).toContain('y.jpg');
-        expect(text(el)).toContain('2.0 kB');
-        expect(text(el)).toContain('Tap to load');
+        expect(text(el)).toContain('2.0 KB');
+        // A mouse's word on a desktop; a finger's on a touch screen (issue #251, K80).
+        expect(text(el)).toContain('Click to load');
+        expect(text(el)).not.toContain('Tap to load');
         expect(el.shadowRoot!.querySelector('img')).toBeNull();
+    });
+
+    it('says a file size as the viewer and the media sheet do (issue #251, K35)', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage('https://x/y.jpg', { size: 2765 });
+        await el.updateComplete;
+        expect(text(el)).toContain('2.7 KB');
+        expect(sizeText(2765)).toBe('2.7 KB');
+        expect(sizeText(2765)).toBe(shortSize(2765));
+    });
+
+    it("says Tap to load on a touch screen with no mouse", async () => {
+        const real = window.matchMedia.bind(window);
+        const spy = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({ ...real(q), matches: /pointer:\s*coarse/.test(q) && !/any-pointer/.test(q), media: q }) as MediaQueryList);
+        try {
+            const el = await mount(document.createElement('aim-message-row'));
+            el.message = withImage();
+            await el.updateComplete;
+            expect(text(el)).toContain('Tap to load');
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     it('asks for an attachment when the placeholder is tapped', async () => {

@@ -52,4 +52,23 @@ describe('the rooms in common', () => {
         mr.rooms(ACC, PAVEL);
         expect(ask.mock.calls.length).toBe(asked);
     });
+
+    // Issue #253 K69: Contact info still listed a room after we left it or removed its bookmark.
+    it('drops a room from a kept answer once we leave it or its row goes', async () => {
+        const chats = [room('alpha@conference.another.im'), room('beta@conference.another.im'), room('zeta@conference.another.im')];
+        const all = Object.fromEntries(chats.map((c) => [c.jid, [{ nick: 'pavel', jid: PAVEL }]]));
+        const { store, ask } = storeWith(chats, all);
+        const mr = new MutualRooms(store);
+        mr.rooms(ACC, PAVEL);
+        await vi.waitFor(() => expect(mr.rooms(ACC, PAVEL)).toHaveLength(3));
+        const asked = ask.mock.calls.length;
+        // Left alpha; beta's bookmark removed (its row gone).
+        (store.state as { chats: ChatEntry[] }).chats = [room('alpha@conference.another.im', { room_state: 'idle' }), room('zeta@conference.another.im')];
+        expect(mr.rooms(ACC, PAVEL)!.map((r) => r.jid)).toEqual(['zeta@conference.another.im']);
+        expect(ask.mock.calls.length).toBe(asked);
+        // Out of a room for a moment (a reconnect) and back in: it is in common again, nothing asked anew.
+        (store.state as { chats: ChatEntry[] }).chats = [room('alpha@conference.another.im'), room('zeta@conference.another.im')];
+        expect(mr.rooms(ACC, PAVEL)!.map((r) => r.jid)).toEqual(['alpha@conference.another.im', 'zeta@conference.another.im']);
+        expect(ask.mock.calls.length).toBe(asked);
+    });
 });

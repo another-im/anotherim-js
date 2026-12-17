@@ -133,12 +133,25 @@ describe('a row and a cell', () => {
         const { root } = await opened(r, 'file');
         const file = root.querySelector('.row.file')!;
         expect(file.querySelector('.l1')!.textContent).toBe('notes.pdf');
-        expect(file.querySelector('.l2')!.textContent).toMatch(/^2 KB · /);
+        expect(file.querySelector('.l2')!.textContent).toMatch(/^2\.0 KB · /);
         file.querySelector<HTMLButtonElement>('.save')!.click();
         await until(() => saved.length > 0);
         expect(saved).toEqual(['https://x/notes.pdf']);
         expect(r.store.ui.state.toast).toBe('Saved');
         file.querySelector<HTMLButtonElement>('.show')!.click();
+        await until(() => r.store.state.openChat === MIRA);
+        expect(r.store.ui.state.sheets).toEqual([]);
+        await r.stop();
+    });
+
+    // Issue #253 K93: Show in chat left the profile sheet the browser was opened from over the chat.
+    it('Show in chat closes the profile sheet under it too, never an attached column', async () => {
+        const r = await rig();
+        r.answer('message', 'media', () => [row(5_000, { url: 'https://x/notes.pdf', name: 'notes.pdf', mime: 'application/pdf', size: 2048 })]);
+        r.store.ui.open('contact-info', { acc: r.acc, jid: MIRA });
+        const { root } = await opened(r, 'file');
+        expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['contact-info', 'media-browser']);
+        root.querySelector('.row.file')!.querySelector<HTMLButtonElement>('.show')!.click();
         await until(() => r.store.state.openChat === MIRA);
         expect(r.store.ui.state.sheets).toEqual([]);
         await r.stop();

@@ -1126,9 +1126,10 @@ export class AimSignInCard extends LitElement {
     async #setSasl2(box: HTMLInputElement) {
         const on = box.checked;
         const ui = this.store?.ui;
-        if (!on && (!ui || !(await confirmOlderSignIn(ui)))) {
+        if (!on) {
+            // Still on behind its own confirm: off once that is answered yes.
             box.checked = true;
-            return;
+            if (!ui || !(await confirmOlderSignIn(ui))) return;
         }
         this.sasl2 = on;
     }
