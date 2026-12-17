@@ -46,6 +46,8 @@ new words: the end-to-end tests find controls by their English labels.
   the next start.
 - Security, Flatpak: a save or folder dialog's answer is taken from the
   desktop portal alone, never from another program on the session bus.
+- A chat with many threads opens faster: its messages come first, the
+  threads' counts after them.
 
 ## 0.10.0-rc6 — 2026-12-16
 
