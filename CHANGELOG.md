@@ -19,6 +19,8 @@ new words: the end-to-end tests find controls by their English labels.
 - A stranger's address keeps its registrable domain whole:
   `…login-verify.co.uk`, not `…co.uk` (co.uk, com.au, co.jp and the
   like are known).
+- A reply begun on a row that moves (an unreadable run taking a newer
+  stamp) stays however the two events arrive.
 
 ## 0.10.0 — 2026-12-17
 
