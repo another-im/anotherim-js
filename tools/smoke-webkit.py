@@ -14837,7 +14837,8 @@ def invite_screens(theme):
             f"{INVITE}.shadowRoot.querySelector('button[data-action=join]').click()",
             ('Join asks first: the call room is not the group', f"!!{OVERLAYS}.querySelector('.dialog') && {OVERLAYS}.querySelector('.dialog').textContent.includes('Join this call?')"),
             f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
-            ('Join puts us in the call, and the card offers Leave', f"[...{INVITE}.shadowRoot.querySelectorAll('button')].map((b) => b.dataset.action).join() === 'leave' && {INVITE_CARD}.textContent.includes('You are in this call')"),
+            # The call ours and live (groupcall <State>, as libtacky tells a join): Return to call beside Leave.
+            ('Join puts us in the call, and the card offers Return to call and Leave', f"[...{INVITE}.shadowRoot.querySelectorAll('button')].map((b) => b.dataset.action).join() === 'show-call,leave' && {INVITE_CARD}.textContent.includes('You are in this call')"),
         ], '', 100, theme))
     return out
 
