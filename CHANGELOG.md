@@ -6,8 +6,22 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.10.2 — 2026-12-17
 
+Built on libtacky 1.4.2 (b680b67fe). A patch of the 0.10 line.
+
+- Android: reopening the app draws its first picture whole. After the
+  lock the chat you had open comes back with its messages in one go,
+  with no empty list, "No conversations yet." or Loading before it; the
+  chat list likewise. Reads that changed nothing redraw nothing.
+- A chat opened with new messages shows its stored history above them
+  at once. A gap in the stored history (left by a reconnect) kept the
+  new messages alone under "Loading" until the server's archive
+  answered; the gap is now filled from the archive in the background.
+- Android: after unlocking, a tapped notice no longer opens a black
+  window (0.10.0). The lock's reload of the page waits until the app is
+  back in sight; meanwhile the page is emptied and the notice's chat
+  waits for the page that comes.
 - Android: a contact picked in the system's share sheet (the row of
   conversations at its top) now opens that chat with the shared files
   and words in its composer, ready to send, on that contact's account.
@@ -36,6 +50,21 @@ new words: the end-to-end tests find controls by their English labels.
 - On a phone with the keyboard up, a tap on a message's reactions (to
   see who reacted) keeps the list open: the keyboard going down closed
   it again at once. The list now moves with the message.
+- A long chat list (200 chats or more) scrolled into its middle no
+  longer redraws itself every frame, which kept the app busy while it
+  stood there; likelier with 0.10's unfolded spaces.
+- An unfolded MUX space: a direct message's presence dot sits on the
+  person's picture, not at the row's end, and a voice channel's people
+  are listed under its line, so its name stays whole.
+- "Show profile styles" moved from Privacy and security to Appearance
+  and chats, Interface, before Status dots. Privacy names it under See
+  also; same switch, same behaviour.
+- A Conversations backup bigger than 512 MiB unpacked (years of
+  history) imports; it was refused as too large. libtacky 1.4.2 reads
+  it a slice at a time, its memory following the messages kept.
+- The log: long tasks, the page's heartbeat and its start are kept at
+  the default log level, and the lock's reload says whether a page came
+  of it, so a freeze or a black window can be read from a normal log.
 
 ## 0.10.1 — 2026-12-17
 

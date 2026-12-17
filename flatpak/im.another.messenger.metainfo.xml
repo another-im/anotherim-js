@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.10.2" date="2026-12-17" type="stable">
+      <description>
+        <p>
+          another.im 0.10.2, a patch on libtacky 1.4.2: a calm reopen on
+          Android with no black window after unlocking, a chat's stored
+          history shown at once over a gap, a long chat list that no
+          longer redraws every frame, and big Conversations backups
+          that import.
+        </p>
+      </description>
+    </release>
     <release version="0.10.1" date="2026-12-17" type="stable">
       <description>
         <p>
