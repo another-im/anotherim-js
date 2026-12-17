@@ -6,6 +6,12 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- On a phone with the keyboard up, a tap on a message's reactions (to
+  see who reacted) keeps the list open: the keyboard going down closed
+  it again at once. The list now moves with the message.
+
 ## 0.10.1 — 2026-12-17
 
 Built on libtacky 1.4.1 (020b5d8fa), as 0.10.0. A patch of the 0.10

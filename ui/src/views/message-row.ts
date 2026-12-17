@@ -4632,6 +4632,7 @@ export class AimMessageRow extends LitElement {
         const pill = e.currentTarget as HTMLElement;
         this.#reactionsPill = pill;
         this.reactionsAt = pill.getBoundingClientRect();
+        this.#reactionsWidth = innerWidth;
         // The keyboard goes into the list with it.
         this.#reactionsFocus = true;
         const away = (ev: Event) => {
@@ -4647,8 +4648,14 @@ export class AimMessageRow extends LitElement {
             document.addEventListener('pointerdown', away, true);
             document.addEventListener('wheel', away, true);
             document.addEventListener('keydown', this.#reactionsKey, true);
-            // Placed once, at the pill: a window that changes size closes it, as a scroll does.
+            // Placed at the pill: a window that changes size closes it, as a desktop's menus do
+            // (`#reactionsResize`), and a scroll the app makes while it is up moves it with the pill.
             window.addEventListener('resize', this.#reactionsResize);
+            for (let n: Node = pill.getRootNode(); ; n = (n as ShadowRoot).host.getRootNode()) {
+                n.addEventListener('scroll', this.#reactionsFollow, true);
+                this.#reactionsRoots.push(n);
+                if (!(n instanceof ShadowRoot)) break;
+            }
         });
     };
 
@@ -4659,7 +4666,36 @@ export class AimMessageRow extends LitElement {
         this.#closeReactions(true);
     };
 
-    #reactionsResize = () => this.#closeReactions();
+    /*
+     * A resize closes the list, its place being the pill's (audit R-3). On a
+     * touch screen the keyboard's going resizes the page's height alone, and
+     * the tap on the pill is what put it down (the field lost the focus, the
+     * tester's rc5 report): there only a change of width (a turn of the
+     * phone) closes it, as the message menu does (overlays.ts `#onResize`);
+     * otherwise it follows the pill, which the pinned feed moves.
+     */
+    #reactionsResize = () => {
+        const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+        if (!coarse || innerWidth !== this.#reactionsWidth) {
+            this.#closeReactions();
+            return;
+        }
+        this.#reactionsFollow();
+    };
+
+    /**
+     * Put the list at the pill again, once a frame: after the keyboard went, the feed
+     * kept at its newest, a picture loading above. A finger's scroll never gets here
+     * with the list up: its touch closed it first (`away`), as a wheel does.
+     */
+    #reactionsFollow = () => {
+        if (this.#reactionsFrame) return;
+        this.#reactionsFrame = requestAnimationFrame(() => {
+            this.#reactionsFrame = 0;
+            const pill = this.#reactionsPill;
+            if (pill?.isConnected && this.reactionsAt) this.reactionsAt = pill.getBoundingClientRect();
+        });
+    };
 
     /** Arrows, Home and End walk the list's kinds; Tab does too, in their order. */
     #reactionsListKey = (e: KeyboardEvent) => {
@@ -4678,6 +4714,11 @@ export class AimMessageRow extends LitElement {
     #reactionsAway: ((ev: Event) => void) | null = null;
     #reactionsPill: HTMLElement | null = null;
     #reactionsFocus = false;
+    /** The window's width at the open: a change of it closes the list on a touch screen too. */
+    #reactionsWidth = 0;
+    #reactionsFrame = 0;
+    /** The document and the shadow roots round the pill, heard for scrolls while the list is up. */
+    #reactionsRoots: Node[] = [];
 
     #closeReactions(refocus = false) {
         const pill = this.#reactionsPill;
@@ -4690,6 +4731,10 @@ export class AimMessageRow extends LitElement {
         }
         document.removeEventListener('keydown', this.#reactionsKey, true);
         window.removeEventListener('resize', this.#reactionsResize);
+        for (const n of this.#reactionsRoots) n.removeEventListener('scroll', this.#reactionsFollow, true);
+        this.#reactionsRoots = [];
+        if (this.#reactionsFrame) cancelAnimationFrame(this.#reactionsFrame);
+        this.#reactionsFrame = 0;
         if (this.reactionsAt) this.reactionsAt = null;
         if (refocus && pill?.isConnected) pill.focus();
     }

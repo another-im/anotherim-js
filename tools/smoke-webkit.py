@@ -9232,6 +9232,32 @@ def reaction_screens(theme):
         ('the list is open in the top layer with the nine kinds, most given first', f"(() => {{ const pop = {REACTED}[3].shadowRoot.querySelector('.reactions-pop'); if (!pop || !pop.matches(':popover-open')) return false; const c = [...pop.querySelectorAll('.reaction .count')].map((x) => x.textContent).join(); return c === '9,8,7,6,5,4,3,2,1' && pop.querySelectorAll('.reaction--mine').length === 1 && pop.querySelector('.reaction--mine').getAttribute('aria-pressed') === 'true'; }})()"),
         ('inside the window', f"(() => {{ const r = {REACTED}[3].shadowRoot.querySelector('.reactions-pop').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
     ], '', None, theme))
+    # The same tap with the keyboard up (the tester, rc5: the list showed for
+    # a moment, then the keyboard went and took it along). The keyboard is the
+    # page's lost height (MainActivity pads the WebView by the IME inset): the
+    # body 400 px of the 720 while the field has the focus; the tap takes the
+    # focus, the keyboard goes, the page grows (a resize of the height alone)
+    # and the pinned feed follows to its newest. The list stays, at the pill.
+    pop12 = f"{REACTED}[12].shadowRoot.querySelector('.reactions-pop')"
+    pill12 = f"{REACTED}[12].shadowRoot.querySelector('.reaction--folded')"
+    at_newest = f"(() => {{ const f = {CHAT}.querySelector('.scroll'); return f.scrollHeight - f.scrollTop - f.clientHeight < 10; }})()"
+    out.append((f'reactions list phone keyboard {theme}', 360, 720, [
+        pointer_as(True),
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "document.body.style.height = '400px'",
+        REACTION_ROWS,
+        f"{COMPOSER}.querySelector('textarea').focus()",
+        '',
+        ('the keyboard up: the field focused, the feed at its newest', f"{DEEP_ACTIVE} === {COMPOSER}.querySelector('textarea') && {at_newest}"),
+        f"(() => {{ const p = {pill12}; p.focus(); p.click(); }})()",
+        '',
+        ('the tap opened the list', f"!!{pop12} && {pop12}.matches(':popover-open')"),
+        "document.body.style.height = ''; window.dispatchEvent(new Event('resize')); window.visualViewport?.dispatchEvent(new Event('resize'))",
+        '', '', '',
+        ('the keyboard gone, the feed followed to its newest, the list still open', f"!!{pop12} && {pop12}.matches(':popover-open') && {at_newest}"),
+        ('the list is at the pill where it went, inside the window', f"(() => {{ const r = {pop12}.getBoundingClientRect(); const p = {pill12}.getBoundingClientRect(); const near = r.bottom <= p.top + 1 ? p.top - r.bottom <= 12 : r.top >= p.bottom - 1 && r.top - p.bottom <= 12; return near && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+    ], '', None, theme))
     return out
 
 
