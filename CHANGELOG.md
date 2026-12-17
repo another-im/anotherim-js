@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Send of a day's log in Settings, picked back into another.im itself:
+  the chat picked now opens with the log in its composer, as a share
+  from any other app does. It went into the chat behind Settings.
 - Android: the app's window no longer stays black when it comes up
   (a notice tapped after a push woke the app, 2026-12-17). A spinner
   shows from the first moment; a start that has not finished after 20

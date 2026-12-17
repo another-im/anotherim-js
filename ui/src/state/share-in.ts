@@ -254,17 +254,11 @@ export class ShareIn {
         if (!s || s.id !== id) return;
         this.#pending = null;
         this.#settled.add(id);
-        // The chat first, so it is there while the files are read in.
-        await this.#store.openChat(jid, acc).catch(() => undefined);
-        const on = this.#store.state.activeAccount || acc;
-        const d = drafts(this.#store);
-        const words = shareText(s);
-        // After the draft, never over it (during an edit, after the one it parked).
-        if (words) d.addWords(on, jid, words);
         const files = s.files.map((f) => sharedFile(s.id, f));
+        await shareInto(this.#store, acc, jid, files, shareText(s));
         if (files.length) {
+            // Counted once they are in the tray: before, a redraw would find them in none and drop the share.
             this.#open.set(s.id, files);
-            d.attach(on, jid, files);
             try {
                 this.#shell.shareTaken(s.id);
             } catch {
@@ -314,6 +308,26 @@ export class ShareIn {
             // The shell removes what is left at its next share.
         }
     }
+}
+
+/**
+ * A share put into the chat picked for it -- another app's (`ShareIn.pick`)
+ * or the page's own (Settings' log, Send, the chat picker's `attach`): every
+ * sheet goes first, so the chat is what shows and not the Settings a Send
+ * came from, whose share the shell hands back to this same page (the
+ * owner's 2026-12-17: the log went into the tray of a chat behind
+ * Settings). Then the chat opens on its account, the words go in its
+ * field after any it holds (during an edit, after the one it parked), and
+ * the files into its tray. Nothing is sent.
+ */
+export async function shareInto(store: Store, acc: string, jid: string, files: readonly File[], words = ''): Promise<void> {
+    store.ui.closeAll();
+    // The chat first, so it is there while the files are read in.
+    await store.openChat(jid, acc).catch(() => undefined);
+    const on = store.state.activeAccount || acc;
+    const d = drafts(store);
+    if (words) d.addWords(on, jid, words);
+    if (files.length) d.attach(on, jid, files);
 }
 
 /** The page's share intake, where the Android shell made one (`installShareIn`). */

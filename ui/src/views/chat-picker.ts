@@ -13,7 +13,7 @@ import { registerDialog } from './sheets/registry.js';
 import type { DialogMeta } from '../state/dialogs.js';
 import { onStatusDots, presenceDot, type DotSource } from '../state/presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
-import { shareIn } from '../state/share-in.js';
+import { shareIn, shareInto } from '../state/share-in.js';
 import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
 import { drafts } from '../state/drafts.js';
 import { isMtproto } from '../state/mtproto.js';
@@ -794,9 +794,8 @@ export class AimChatPicker extends LitElement {
     }
 
     /** The page's own files (`attach`) into the picked chat's tray, opened on its account; nothing sent. */
-    async #attachTo(acc: string, jid: string) {
-        await this.store.openChat(jid, acc).catch(() => undefined);
-        drafts(this.store).attach(this.store.state.activeAccount || acc, jid, this.attach);
+    #attachTo(acc: string, jid: string): Promise<void> {
+        return shareInto(this.store, acc, jid, this.attach);
     }
 
     /** The cross in the search field: empties it and gives the field the caret back. */

@@ -10792,6 +10792,22 @@ SCREENS += [
         ('the selector in the header, compact', account_select_in_header(sheet('aim-chat-picker'))),
         ('ann shown', account_select_named(PK, 'ann')),
     ], '', None, 'night'),
+    # Settings' Send of the day's log, picked back into another.im itself
+    # (the owner's 2026-12-17): the chat picked shows, Settings gone, the
+    # log in its tray -- as a share from any other app. Phone and desktop.
+    *[(f'share over settings {_w}', _w, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'advanced' })",
+        "",
+        "anotherim.store.ui.open('share-to', { files: [new File(['hello'], 'another-2026-12-17.log', { type: 'text/plain' })] })",
+        "",
+        ('the picker over Settings', "anotherim.store.ui.state.sheets.map((s) => s.kind).join() === 'preferences,share-to'"),
+        f"{PK}.querySelector('.picker-row[data-jid=\"pavel@another.im\"]').click()",
+        "",
+        f"{PK}.querySelector('.picker-action').click()",
+        "",
+        "",
+        ("Settings closed, pavel's chat open, the log in its tray", f"anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'pavel@another.im' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').tray.map((f) => f.name).join() === 'another-2026-12-17.log'"),
+    ], '', None, 'night') for _w in (1100, 360)],
     *[(f'contacts account select {_w} {_t}', _w, 720, [
         *TWO_ACCOUNTS,
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
