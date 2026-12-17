@@ -65,6 +65,18 @@ afterEach(() => {
 });
 
 describe('the open chat’s threads’ list asked again', () => {
+    it('once for a thread message in a room read as a timeline, not once at once and once after the burst', async () => {
+        const { backend, store, lists, threadMessage } = await onMock();
+        await store.openChat(ROOM);
+        await vi.waitFor(() => expect(lists.length).toBe(1), WAIT);
+        await settle(400);
+        lists.length = 0;
+        threadMessage(ROOM, 1);
+        await settle(700);
+        expect(lists).toEqual([{ acc: ACC, chat: ROOM, light: true }]);
+        await backend.stop();
+    });
+
     it('while thread messages keep coming closer together than the wait, not only once they stop', async () => {
         const { backend, store, lists, threadMessage } = await onMock();
         await store.openChat(MIRA);

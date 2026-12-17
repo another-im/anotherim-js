@@ -8,7 +8,7 @@ import { ROOM_VIEW_KEY } from './local-keys.js';
 import { isPm } from './muc-pm.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
-import { threadList } from './thread-list.js';
+import { Soon, threadList } from './thread-list.js';
 
 /*
  * A room's threads view: a group chat whose messages carry XEP-0201 threads
@@ -30,9 +30,6 @@ export type RoomView = 'threads' | 'timeline';
 
 /** A thread with fewer messages than this in the last 30 days (ThreadRow `recent`) folds under "Other". */
 export const OTHER_RECENT_MIN = 2;
-
-/** How long a burst of `<New>` in the open room waits before its list is asked for again. */
-export const REFRESH_DEBOUNCE_MS = 250;
 
 /** The list as drawn: General first, the active threads newest first, the quiet ones under "Other". */
 export interface ThreadShelves {
@@ -85,7 +82,7 @@ export class RoomThreads extends Observable {
     #light = false;
     #refreshing = false;
     #again = false;
-    #soon: ReturnType<typeof setTimeout> | undefined;
+    #soon = new Soon(() => void this.refresh());
     /** The thread picked in each room ('' General), this session. */
     #picked = new Map<string, string>();
     /** The rooms whose list a phone shows again (its back), the thread still open behind it. */
@@ -315,7 +312,9 @@ export class RoomThreads extends Observable {
     #onThreads(args: Record<string, JsonValue>): void {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
         if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
-        void this.refresh();
+        // Read as a timeline, the light list is the footers' too: asked with theirs (threads.ts), once.
+        if (this.active(acc, jid)) void this.refresh();
+        else this.#soon.poke();
     }
 
     /** A message on the open room's timeline moves General, which `<Threads>` does not tell: asked again after a burst. */
@@ -323,8 +322,7 @@ export class RoomThreads extends Observable {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
         if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
         if (!isRoom(this.#entry(acc, jid))) return;
-        clearTimeout(this.#soon);
-        this.#soon = setTimeout(() => void this.refresh(), REFRESH_DEBOUNCE_MS);
+        this.#soon.poke();
     }
 }
 
