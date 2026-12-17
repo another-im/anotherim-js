@@ -105,6 +105,12 @@ describe("a reaction pill's hover card", () => {
         expect([...card.querySelectorAll<HTMLElement & { jid: string }>('li aim-avatar')].map((a) => a.jid)).toEqual(['pavel@another.im', ACC]);
     });
 
+    it("names a room's reactor who came by a bare address as the room or roster knows them, the address only with no name (issue #250)", async () => {
+        const el = await row({ '\u{1f44d}': { reactors: ['pavel@another.im', 'stranger@example.com', 'reed'], mine: false } }, true, { 'pavel@another.im': 'Pavel' });
+        const card = (await hover(el))!;
+        expect(lines(card)).toEqual(['Pavel|\u{1f44d}', 'stranger@example.com|\u{1f44d}', 'reed|\u{1f44d}']);
+    });
+
     it('names our own reaction, never by our address: in a room "You", in the list by name (issue #250, K184)', async () => {
         const el = await row({ '\u{1f44d}': { reactors: [ACC, 'reed'], mine: true }, '\u{1f602}': { reactors: ['reed'], mine: false } });
         const card = (await hover(el))!;

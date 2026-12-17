@@ -182,7 +182,7 @@ describe('AuthorNames', () => {
 });
 
 describe('OmemoChats', () => {
-    it('reads chat_state, prepares an encrypted chat once, switches by notify, and follows <Enabled> and <ChatState>', async () => {
+    it('reads chat_state, prepares an encrypted chat once, switches by request, and follows <Enabled> and <ChatState>', async () => {
         const { transport, store } = await begun();
         const omemo = new OmemoChats(store);
         expect(omemo.get(ACC, PAVEL)).toMatchObject({ known: false, enabled: false });
@@ -192,7 +192,7 @@ describe('OmemoChats', () => {
         expect(omemo.get(ACC, PAVEL)).toEqual({ known: true, enabled: true, explicit: false, peerSupports: 'yes', reason: 'default', profiles: [], legacyJids: [] });
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: PAVEL }, undefined]]);
         omemo.setEnabled(ACC, PAVEL, false);
-        expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 0 }, undefined]]);
+        expect(transport.calls('omemo', 'set_enabled').map(([a]) => a)).toEqual([{ acc: ACC, jid: PAVEL, value: 0 }]);
         expect(omemo.get(ACC, PAVEL)).toMatchObject({ enabled: false, explicit: true, reason: 'off_by_user' });
         transport.event('omemo', 'Enabled', { acc: ACC, jid: PAVEL, value: true });
         expect(omemo.get(ACC, PAVEL)).toMatchObject({ enabled: true, reason: 'explicit' });
@@ -347,9 +347,28 @@ describe('OmemoChats', () => {
         transport.answer('omemo', 'chat_state', { jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' });
         await flush();
         omemo.setEnabled(ACC, PAVEL, true);
-        expect(transport.calls('omemo', 'set_enabled')).toEqual([[{ acc: ACC, jid: PAVEL, value: 1 }, undefined]]);
+        expect(transport.calls('omemo', 'set_enabled').map(([a]) => a)).toEqual([{ acc: ACC, jid: PAVEL, value: 1 }]);
         omemo.setEnabled(ACC, PAVEL, true);
         expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
+    });
+
+    it('puts the padlock back when the switch is refused, not over a newer word from libtacky (AUD-J B-4)', async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        omemo.get(ACC, PAVEL);
+        transport.answer('omemo', 'chat_state', { jid: PAVEL, enabled: false, explicit: false, peer_supports: 'yes', reason: 'peer_unsupported' });
+        await flush();
+        omemo.setEnabled(ACC, PAVEL, true);
+        expect(omemo.get(ACC, PAVEL)).toMatchObject({ enabled: true, explicit: true });
+        transport.fail('omemo', 'set_enabled', 'not-allowed');
+        await flush();
+        expect(omemo.get(ACC, PAVEL)).toMatchObject({ known: true, enabled: false, explicit: false, reason: 'peer_unsupported' });
+        // A refusal that comes after libtacky said more leaves what it said.
+        omemo.setEnabled(ACC, PAVEL, true);
+        transport.event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { jid: PAVEL, enabled: true, explicit: true, peer_supports: 'yes', reason: 'explicit' } });
+        transport.fail('omemo', 'set_enabled', 'not-allowed');
+        await flush();
+        expect(omemo.get(ACC, PAVEL)).toMatchObject({ enabled: true, reason: 'explicit' });
     });
 });
 

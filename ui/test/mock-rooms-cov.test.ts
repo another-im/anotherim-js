@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mockRig, type MockRig } from './mock-cov-helpers.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
-import { MOCK_GATEWAY_ROOM } from '../src/protocol/mock/rooms.js';
+import { MOCK_GATEWAY_ROOM, absentCaps, withCaps } from '../src/protocol/mock/rooms.js';
 
 /*
  * The MUC side of the mock (protocol/mock/rooms.ts), as the room page, the
@@ -255,5 +255,21 @@ describe('the gateway\'s room', () => {
         await expect(rig.call('muc', 'occupants', { acc, jid: MOCK_GATEWAY_ROOM })).resolves.toHaveLength(3);
         await expect(rig.call('omemo', 'room_status', { acc, jid: MOCK_GATEWAY_ROOM })).resolves.toMatchObject({ eligible: false, reasons: ['gateway'] });
         await expect(rig.refused('omemo', 'set_enabled', { acc, jid: MOCK_GATEWAY_ROOM, value: 1 })).resolves.toBe('OMEMO ROOM_NOT_ELIGIBLE gateway');
+    });
+});
+
+describe("what we may do, as libtacky's OccupantCaps and AbsentCaps reckon it", () => {
+    it('lets an admin make a moderator of, and a moderator silence, an admin who is a plain participant', () => {
+        const mine = { nick: 'ann', role: 'moderator', affiliation: 'admin', show: '', status: '' };
+        const them = { nick: 'ilmar', jid: 'ilmar@another.im', role: 'participant', affiliation: 'admin', show: '', status: '' };
+        expect(withCaps(them, mine).caps).toMatchObject({ make_moderator: true, revoke_voice: true, kick: false, ban: false });
+    });
+
+    it('offers Unsubscribe for an absent subscriber to a moderator who is a member, only where the room does MUC/Sub', () => {
+        const mine = { nick: 'ann', role: 'moderator', affiliation: 'member', show: '', status: '' };
+        const them = { nick: 'kadri', jid: 'kadri@example.org', role: 'none', affiliation: 'member', show: '', status: '', subscribed: true };
+        expect(absentCaps(them, mine, true).unsubscribe).toBe(true);
+        expect(absentCaps(them, mine, false).unsubscribe).toBe(false);
+        expect(absentCaps(them, { ...mine, role: 'participant' }, true).unsubscribe).toBe(false);
     });
 });

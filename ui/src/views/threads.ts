@@ -1,4 +1,4 @@
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { isNotice, sameChat, type ThreadRow } from '../protocol/model.js';
 import { label } from '../state/drafts.js';
@@ -116,11 +116,14 @@ export class AimThreadsSheet extends LitElement {
     }
 
     override render() {
-        const list = threads(this.store).list;
+        // The light list has no roots' words: nothing until the whole one is in, not "Thread <id>".
+        const list = threads(this.store).whole ? threads(this.store).list : null;
         // Beside the chat the heading names the chat whose threads these
         // are; the column goes when another chat is opened.
         return html`<aim-sheet data-sheet="threads" ?inline=${this.inline} ?take-focus=${this.inline} heading=${this.inline && this.#name() ? t('Threads — {name}', { name: this.#name() }) : t('Threads')}>
-            ${list.length
+            ${!list
+                ? nothing
+                : list.length
                 ? html`<ul>
                       ${list.map(
                           (row) => html`<li>

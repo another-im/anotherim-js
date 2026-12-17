@@ -11,6 +11,7 @@ import { sharedPins } from '../state/shared-pins.js';
 import { gifAutoplay, linkPreviewMode } from '../state/preferences.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { readers } from '../state/readers.js';
+import { personNameOf } from '../state/person-name.js';
 import { selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import type { AimMessageRow, OpenWho } from './message-row.js';
@@ -153,7 +154,7 @@ export function messageRow(
         .avatarJid=${o.avatarJid ?? ''}
         .avatarNick=${o.avatarNick ?? ''}
         ?showAvatar=${o.showAvatar}
-        .reactorNames=${f.reactorNames}
+        .reactorNames=${groupchat ? roomReactorNames(f, m) : f.reactorNames}
         .threadFooter=${o.threadFooter ?? null}
         ?highlighted=${!!f.highlight && f.highlight === mk}
         ?again=${!!m.unread_again || f.again.has(mk)}
@@ -194,6 +195,33 @@ const NO_NAMES: readonly string[] = [];
 const NO_MARK_SET: { key: MsgKey; ranges: TextRange[] } = { key: '', ranges: [] };
 const NO_READER_ROWS: readonly MessageReader[] = [];
 const NO_NAME_MAP: Readonly<Record<string, string>> = {};
+
+/**
+ * A room row's reactors who came by a bare address (not a nick, not us):
+ * named as the room knows them (its people: the roster's name, else the
+ * nick), else as the roster or their card does; with no name known the
+ * address stays. Nicks are drawn as given.
+ */
+export function roomReactorNames(f: Pick<FeedContext, 'store' | 'acc' | 'people'>, m: Pick<Message, 'reactions'>): Readonly<Record<string, string>> {
+    const own = f.acc.toLowerCase();
+    const bare = Object.values(m.reactions ?? {})
+        .flatMap((r) => r.reactors)
+        .filter((w) => /^[^/@\s]+@[^/\s]+$/.test(w) && w.toLowerCase() !== own);
+    if (!bare.length || !f.store) return NO_NAME_MAP;
+    const people = f.people?.people() ?? [];
+    const out: Record<string, string> = {};
+    for (const w of bare) {
+        const p = people.find((x) => !x.byJid && x.jid?.toLowerCase() === w.toLowerCase());
+        const name = p ? p.name || p.nick : personNameOf(f.store, f.acc, w);
+        if (name) out[w] = name;
+    }
+    // The same names as last time are the same map, so a redraw does not draw the row again.
+    const was = lastReactorNames.get(m.reactions);
+    if (was && Object.keys(was).length === Object.keys(out).length && Object.entries(out).every(([k, v]) => was[k] === v)) return was;
+    lastReactorNames.set(m.reactions, out);
+    return out;
+}
+const lastReactorNames = new WeakMap<object, Readonly<Record<string, string>>>();
 
 /**
  * A name or a picture tapped in a feed (`open-occupant`): ourselves, our

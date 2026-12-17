@@ -237,9 +237,20 @@ export class OmemoChats extends Observable {
         if (on && !this.#rooms.has(accChatKey(acc, jid)) && gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
         const s = this.#read(acc, jid);
         if (s.known && s.enabled === on && s.explicit) return;
-        this.#reading.delete(accChatKey(acc, jid));
-        this.#set(acc, jid, { ...s, known: true, enabled: on, explicit: true, reason: on ? 'explicit' : 'off_by_user' });
-        this.#store.api.omemoSetEnabled(acc, jid, on);
+        const k = accChatKey(acc, jid);
+        this.#reading.delete(k);
+        const now: OmemoChatState = { ...s, known: true, enabled: on, explicit: true, reason: on ? 'explicit' : 'off_by_user' };
+        this.#set(acc, jid, now);
+        this.#store.api.omemoSetEnabledAsked(acc, jid, on).catch((err) => {
+            // Refused: the padlock shows what holds again, unless libtacky has told more since.
+            console.warn('anotherim: omemo set_enabled refused:', err instanceof Error ? err.message : String(err));
+            if (this.#state.get(k) !== now) return;
+            if (s.known) this.#set(acc, jid, s);
+            else {
+                this.#state.delete(k);
+                this.changed();
+            }
+        });
     }
 
     /** The chat's mode, asked for on first use; null until it is read. */

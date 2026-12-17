@@ -24,6 +24,7 @@ import '../src/views/calls.js';
 import '../src/views/call-dock.js';
 import '../src/views/overlays.js';
 import { FakeTransport, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /** Some other sheet, for the call to be put under and restored over. */
 registerSheet('other', () => html`<aim-sheet heading="Other"></aim-sheet>`);
@@ -52,6 +53,8 @@ class BootTransport extends FakeTransport {
     accounts = [ACC];
     /** What `calls status` answers: '' (an older backend) unless a test sets it. */
     status: JsonValue = '';
+    /** What `roster get` answers: nobody unless a test sets it. */
+    roster: JsonValue = [];
     constructor(private readonly engine: MediaEngine) {
         super();
     }
@@ -84,13 +87,15 @@ class BootTransport extends FakeTransport {
         };
         const key = `${module}.${method}`;
         if (key === 'calls.status') answers[key] = this.status;
+        if (key === 'roster.get') answers[key] = this.roster;
         const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
         queueMicrotask(() => this.deliver(['result', token, value]));
     }
 }
 
-async function booted(engine: MediaEngine = 'native') {
+async function booted(engine: MediaEngine = 'native', roster: JsonValue = []) {
     const transport = new BootTransport(engine);
+    transport.roster = roster;
     const backend = new Backend(transport, { timeoutMs: 1000 });
     const store = new Store(backend);
     await backend.start();
@@ -163,8 +168,8 @@ describe('<aim-audio-level-row>', () => {
  * The window as the shell mounts it for a call: the dock above the panes
  * and the overlays the sheets are drawn in, over one booted store.
  */
-async function window_(engine: MediaEngine = 'native') {
-    const b = await booted(engine);
+async function window_(engine: MediaEngine = 'native', roster: JsonValue = []) {
+    const b = await booted(engine, roster);
     const dock = document.createElement('aim-call-dock') as AimCallDock;
     dock.store = b.store;
     await mount(dock);
@@ -381,6 +386,14 @@ describe('the call sheet', () => {
         expect(w.store.ui.state.sheets).toEqual([]);
         expect(w.strips()).toEqual([]);
         expect(sinkSids()).toEqual([]);
+    });
+
+    it('names in its heading a caller with no chat row by the roster, as the call screen does (issue #250)', async () => {
+        const w = await window_('native', [{ jid: 'irja@example.test', name: 'Irja', subscription: 'both', groups: [] }]);
+        await vi.waitFor(() => expect(w.store.state.roster.length).toBe(1), WAIT);
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'irja@example.test' });
+        await w.settle();
+        expect(w.sheet()!.getAttribute('heading')).toBe('Call — Irja');
     });
 
     it('shows the failure reason in red and keeps the peer in the heading', async () => {
