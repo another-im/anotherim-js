@@ -47,7 +47,7 @@ export interface MockContext {
     encrypts?(jid: string): boolean;
 }
 
-export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void;
+export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void | Promise<JsonValue>;
 
 const handlers = new Map<string, MockHandler>();
 

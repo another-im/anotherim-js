@@ -557,16 +557,17 @@ export class MockTransport implements Transport {
             if (module === 'file' && method === 'upload' && Number(args.id ?? 0) < 0 && !wireBool(args.personal)) {
                 result = this.#uploadFile(args, wireBool(args.encrypt));
             }
+            if (result === UNIMPLEMENTED) {
+                const handler = findMockHandler(`${module}.${method}`);
+                if (handler) result = handler(args, this.#context(module, args)) ?? null;
+            }
+            // An answer that comes later (the switch's uploads, a handler's archive page).
             if (result instanceof Promise) {
                 result.then(
                     (r) => token !== undefined && this.#send(['result', token, structuredClone(r)]),
                     (err: unknown) => token !== undefined && this.#send(['error', token, err instanceof Error ? err.message : String(err)]),
                 );
                 return;
-            }
-            if (result === UNIMPLEMENTED) {
-                const handler = findMockHandler(`${module}.${method}`);
-                if (handler) result = handler(args, this.#context(module, args)) ?? null;
             }
             if (result === UNIMPLEMENTED) {
                 // Every token gets a reply (libtacky's docs/using.md): never go quiet. A notify has no token to answer, so

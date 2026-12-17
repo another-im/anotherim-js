@@ -777,3 +777,96 @@ describe('ChatHistory and untrusted_sender', () => {
         expect(history.state.messages[0]!.untrusted_sender).toBeUndefined();
     });
 });
+
+describe('ChatHistory reachBack (the store\'s rows under a first page a hole cut short)', () => {
+    it('draws the local rows around the stamp under the window and asks the archive for the stretch between', async () => {
+        const { transport, history } = await opened(false, [row(900), row(1000)]);
+        history.reachBack(300);
+        // A page back waits for them: it would ask the archive across the hole.
+        history.loadOlder();
+        expect(transport.calls('message', 'history')).toHaveLength(1);
+        expect(transport.calls('message', 'goto')[0]![0]).toMatchObject({ date: 300, source: 'local', tag: `${CHAT}/below` });
+        expect(history.state.loadingOlder).toBe(false);
+        transport.answer('message', 'goto', { anchor: 300, messages: json([row(100), row(200), row(300)]) });
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300, 900, 1000]);
+        expect(history.state.atTail).toBe(true);
+        // The gap, from its upper edge down, no pill for it.
+        expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ before: 900, tag: `${CHAT}/gap` });
+        expect(history.state.loadingOlder).toBe(false);
+        transport.answer('message', 'history', json([row(200), row(300), row(500), row(700)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300, 500, 700, 900, 1000]);
+        // It reached the lower edge: no more asked.
+        expect(transport.calls('message', 'history')).toHaveLength(2);
+    });
+
+    it('asks for no gap when the local rows meet the window, and pages back when the store has none below', async () => {
+        const { transport, history } = await opened(false, [row(300), row(400)]);
+        history.reachBack(250);
+        transport.answer('message', 'goto', { anchor: 200, messages: json([row(100), row(200), row(300)]) });
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        expect(transport.calls('message', 'history')).toHaveLength(1);
+
+        const b = await opened(false, [row(300), row(400)]);
+        b.history.reachBack(250);
+        b.transport.answer('message', 'goto', { anchor: 300, messages: json([row(300), row(400)]) });
+        await flush();
+        expect(b.transport.calls('message', 'history')[1]![0]).toMatchObject({ before: 300, tag: `${CHAT}/old` });
+    });
+
+    it('drops the gap when the window lost an edge, and pages down it again on a retry after a failure', async () => {
+        const { transport, history } = await opened(false, [row(900), row(1000)]);
+        history.reachBack(300);
+        transport.answer('message', 'goto', { anchor: 300, messages: json([row(200), row(300)]) });
+        await flush();
+        transport.fail('message', 'history', 'offline');
+        await flush();
+        expect(history.state.loadError).toBe('');
+        history.retry();
+        expect(transport.calls('message', 'history')).toHaveLength(3);
+        expect(transport.calls('message', 'history')[2]![0]).toMatchObject({ before: 900, tag: `${CHAT}/gap` });
+        // Jumped away meanwhile: the window is another, the gap with it.
+        history.gotoTimestamp(5000);
+        transport.answer('message', 'goto', { anchor: 5000, messages: json([row(5000)]) });
+        await flush();
+        transport.answer('message', 'history', json([row(500)]));
+        await flush();
+        expect(ts(history)).toEqual([5000]);
+    });
+});
+
+describe('ChatHistory: the first page a hole cut short (HistoryHooks.readPoint)', () => {
+    it('asks the read point ahead of the page and comes with the store\'s rows below it, one window', async () => {
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend), { readPoint: true });
+        const done = history.open(ACC, CHAT, false);
+        expect(transport.calls('message', 'own_read')).toHaveLength(1);
+        transport.answer('message', 'own_read', { timestamp: 300, unread: 2 });
+        transport.answer('message', 'history', json([row(900), row(1000)]));
+        await flush();
+        // Still the first page's: nothing drawn yet, and no page back across the hole.
+        expect(transport.calls('message', 'goto')[0]![0]).toMatchObject({ date: 300, source: 'local', tag: `${CHAT}/init` });
+        expect(history.state.messages).toEqual([]);
+        expect(history.state.loadingOlder).toBe(true);
+        transport.answer('message', 'goto', { anchor: 300, messages: json([row(200), row(300)]) });
+        await done;
+        expect(ts(history)).toEqual([200, 300, 900, 1000]);
+        expect(history.state.atTail).toBe(true);
+        expect(history.state.loadingOlder).toBe(false);
+        expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ before: 900, tag: `${CHAT}/gap` });
+        expect(history.readPoint(ACC, CHAT)).not.toBeNull();
+    });
+
+    it('draws a full first page, or one reaching the read point, as it comes', async () => {
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend), { readPoint: true });
+        const done = history.open(ACC, CHAT, false);
+        transport.answer('message', 'own_read', { timestamp: 100, unread: 1 });
+        transport.answer('message', 'history', json([row(100), row(200)]));
+        await done;
+        expect(ts(history)).toEqual([100, 200]);
+        expect(transport.calls('message', 'goto')).toHaveLength(0);
+    });
+});

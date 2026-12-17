@@ -1763,7 +1763,7 @@ export class AimChatView extends LitElement {
      * which the count holds and the window does not, cannot lift it; 0 while
      * it is being asked, -1 when it could not be had (the count alone then).
      */
-    #newMark: { unread: number; key: MsgKey; pages: number; readTs: number; jumped?: boolean } | null = null;
+    #newMark: { unread: number; key: MsgKey; pages: number; readTs: number; jumped?: boolean; back?: boolean; newer?: boolean } | null = null;
     /** A jump of the divider's own (`#findNewMark`) on its way: its landing leaves the divider to place the feed. */
     #markJump = false;
 
@@ -2603,9 +2603,32 @@ export class AimChatView extends LitElement {
                     queueMicrotask(() => history.gotoTimestamp(mark.readTs, 'local', false));
                     return;
                 }
+                // Otherwise the store's rows from the read point down, under
+                // the window at once, whatever hole lies between them and the
+                // newest page (history `reachBack`); a page back would ask the
+                // archive across it, the read rows above the new ones waiting
+                // on "Loading" (the owner's 0.10.1, 2026-12-17).
+                if (!mark.back) {
+                    mark.back = true;
+                    queueMicrotask(() => history.reachBack(mark.readTs));
+                    return;
+                }
+                if (history.inflight('below')) return;
                 mark.pages++;
                 queueMicrotask(() => history.loadOlder());
                 return;
+            }
+            // The jump landed on the read point with nothing past it: the
+            // store's rows past it are across a hole above it, and come with
+            // the page forward, which the divider waits for.
+            const history = this.store?.history;
+            if (mark.jumped && history && h && !h.atTail && h.chat === chat.jid) {
+                if (!mark.newer) {
+                    mark.newer = true;
+                    queueMicrotask(() => history.loadNewer());
+                    return;
+                }
+                if (history.inflight('new')) return;
             }
             // Nothing counted past the read point in the window.
             this.#newMark = null;
@@ -2664,8 +2687,8 @@ export class AimChatView extends LitElement {
      * the same visit's mark is still the one in force.
      */
     #askReadPoint(mark: { readTs: number }, acc: string, chat: string) {
-        this.store!.api
-            .messageOwnRead(acc, chat)
+        // The one the chat's first page was asked with, when it was.
+        (this.store!.history.readPoint(acc, chat) ?? this.store!.api.messageOwnRead(acc, chat))
             .then(
                 (r) => {
                     const ts = Number(r?.timestamp ?? 0);
@@ -4902,7 +4925,15 @@ export class AimChatView extends LitElement {
         // earns the next one, an empty one waits for the reader to come back.
         const here = `${this.acc}\n${this.chat?.jid ?? ''}\n${keyOf(this.messages[0])}`;
         if (el.scrollTop > 0 || !h.olderExhausted) this.#edgeTried = '';
-        if (el.scrollTop < threshold && !h.olderExhausted) store.history.loadOlder();
+        // While the "New messages" divider is still being found, its search
+        // pages back (`#findNewMark`): the store's rows from the read point
+        // first, where a page back from a short first page -- ended at a
+        // hole in the store -- would ask the archive and hold the divider
+        // and the read rows above it on "Loading".
+        const marking = !!this.#newMark && !this.#newMark.key && Date.now() - this.#openedAt < RESTORE_WAIT_MS;
+        if (marking) {
+            // The divider's search pages back on its own.
+        } else if (el.scrollTop < threshold && !h.olderExhausted) store.history.loadOlder();
         else if (el.scrollTop <= 0 && h.olderExhausted && this.#edgeTried !== here) {
             this.#edgeTried = here;
             store.history.loadOlder();

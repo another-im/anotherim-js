@@ -7089,6 +7089,34 @@ SCREENS += [
     ]),
 ]
 
+# A chat opened with new messages over a hole in libtacky's store (a
+# reconnect's, above what was its newest row; the mock's MockHoles, the
+# archive answering across it 6 s later): 300 read rows, then 2 new. The
+# owner's 0.10.1 on Android (2026-12-17) showed the 2 and "Loading" above
+# them till the archive answered; the read rows are the store's and come
+# within a frame of the first paint, the divider between, no Loading.
+# A frame watcher notes the frame of the first row drawn, of the rows above
+# the divider, and any frame with rows and the older-history pill over them.
+HOLE_WATCH = ("(() => { const W = window.__hole = { frame: 0, first: -1, filled: -1, loading: 0, t0: performance.now(), on: true }; "
+              f"const tick = () => {{ W.frame++; const c = {CHAT}; const rows = c ? [...c.querySelectorAll('[data-ts]')] : []; const d = c?.querySelector('.newmark'); "
+              "if (rows.length && W.first < 0) W.first = W.frame; "
+              "const above = d ? rows.filter((r) => r.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING).length : 0; "
+              "if (above >= 25 && W.filled < 0) W.filled = W.frame; "
+              "if (rows.length && c.querySelector('.older:not(.net)') && performance.now() - W.t0 < 6000) W.loading++; "
+              "if (W.on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()")
+SCREENS += [
+    ('chat opens with its stored history over a hole', 412, 900, [
+        "anotherim.backend.notify('mock', 'bigRoom', { occupants: 5, messages: 302, unread: 2, hole: 'read', archiveMs: 6000 })",
+        HOLE_WATCH,
+        f"anotherim.store.openChat('{BIG_ROOM}')",
+        ('the read rows are drawn above the divider within a frame of the first paint, the archive not yet answered',
+         "window.__hole.filled >= 0 && window.__hole.filled - window.__hole.first <= 1 && performance.now() - window.__hole.t0 < 6000 || (console.warn('hole frames', JSON.stringify(window.__hole)), false)"),
+        ('two rows under the divider', f"(() => {{ const d = {CHAT}.querySelector('.newmark'); return !!d && [...{CHAT}.querySelectorAll('[data-ts]')].filter((r) => d.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING).length === 2; }})()"),
+        ('no Loading above them at any frame', "window.__hole.loading === 0"),
+        "window.__hole.on = false",
+    ]),
+]
+
 # Expert settings, on the desktop dialog and at a phone's width. Its version
 # card went to the foot of the categories.
 for _theme in ('night', 'day'):
