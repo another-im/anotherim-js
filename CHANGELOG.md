@@ -21,6 +21,8 @@ new words: the end-to-end tests find controls by their English labels.
   like are known).
 - A reply begun on a row that moves (an unreadable run taking a newer
   stamp) stays however the two events arrive.
+- "Reply in thread" on a room message just sent waits for the room's
+  copy of it instead of saying the message has no id yet.
 
 ## 0.10.0 — 2026-12-17
 
