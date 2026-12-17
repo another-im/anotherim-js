@@ -16,6 +16,7 @@ import '../sheet.js';
 // "Manage members", the room menu's sibling of "Hats…": registered with it, as muc-details imports this.
 import './room-members.js';
 import { shownJid } from '../../protocol/jid.js';
+import { memberName } from '../../state/member-name.js';
 
 /**
  * A room's hats, for its owners and admins (Fluux's RoomHatsModal, the
@@ -148,20 +149,22 @@ export class AimRoomHats extends LitElement {
                                 </div>
                                 ${wearers.length
                                     ? html`<ul class="wearers">
-                                          ${wearers.map(
-                                              (w) => html`<li data-jid=${w.jid}>
-                                                  <span>${shownJid(w.jid)}</span>
+                                          ${wearers.map((w) => {
+                                              // The name the user knows them by, else the address.
+                                              const who = memberName(this.store, this.acc, { jid: w.jid, nick: '', name: '' });
+                                              return html`<li data-jid=${w.jid}>
+                                                  <span>${who || shownJid(w.jid)}</span>
                                                   <button
                                                       type="button"
                                                       class="head-button unassign"
                                                       title=${t('Take off')}
-                                                      aria-label=${`${t('Take off')}: ${h.title}, ${w.jid}`}
+                                                      aria-label=${`${t('Take off')}: ${h.title}, ${who || w.jid}`}
                                                       @click=${() => void hats.toggle(this.acc, this.jid, w.jid, h.uri, false)}
                                                   >
                                                       ${icon('close', 16)}
                                                   </button>
-                                              </li>`,
-                                          )}
+                                              </li>`;
+                                          })}
                                       </ul>`
                                     : nothing}
                             </li>`;

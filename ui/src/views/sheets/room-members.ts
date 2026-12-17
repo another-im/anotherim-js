@@ -6,6 +6,8 @@ import type { Occupant } from '../../protocol/model.js';
 import { roomOf } from '../../protocol/model.js';
 import { sameJid, shownJid } from '../../protocol/jid.js';
 import { errorText } from '../../state/observable.js';
+import { memberName } from '../../state/member-name.js';
+import { selfName } from '../../state/self-chat.js';
 import {
     LIST_WHAT,
     addChoices,
@@ -231,11 +233,11 @@ export class AimRoomMembers extends LitElement {
         if (!this.lists[tab]) void this.#load(tab);
     }
 
-    /** A row's name: its nick, else the contact's name in our roster, else its JID. */
+    /** A row's name: its nick, else ours (we are the row), else the contact's name the user knows, else its JID. */
     #name(item: MemberItem): string {
         if (item.nick) return item.nick;
-        const roster = this.acc === this.store.state.activeAccount ? this.store.state.roster : [];
-        return (item.jid && roster.find((r) => sameJid(r.jid, item.jid))?.name) || item.jid;
+        if (this.#self(item)) return selfName(this.store, this.acc);
+        return (item.jid && memberName(this.store, this.acc, { jid: item.jid, nick: '', name: '' })) || item.jid;
     }
 
     #self(item: MemberItem): boolean {
