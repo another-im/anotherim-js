@@ -220,12 +220,17 @@ describe('whose names need the address', () => {
             }
         });
 
-        it('cuts a longer domain only at a label, never below its last two labels', () => {
+        it('cuts a longer domain only at a label, never below its registrable domain', () => {
             expect(squeeze('support@another.im.evil.example', 60).kept).toBe('evil.example');
             expect(squeeze('support@another.im.evil.example', 60).floor).toBe(7 + 3.5 + 'evil.example'.length);
             expect(squeeze('someone@mail.evil-another.im', 60).kept).toBe('evil-another.im');
             expect(squeeze('security@another.im.login-verify.co.uk', 300).kept).toBe('login-verify.co.uk');
-            expect(squeeze('security@another.im.login-verify.co.uk', 100).kept).toBe('co.uk');
+            // Never below the registrable domain: co.uk is a public suffix, login-verify.co.uk the name.
+            expect(squeeze('security@another.im.login-verify.co.uk', 100)).toMatchObject({ kept: 'login-verify.co.uk', tight: true });
+            expect(squeeze('support@another.im.secure-login.com.au', 100).kept).toBe('secure-login.com.au');
+            expect(squeeze('support@mail.secure.example.co.jp', 60).kept).toBe('example.co.jp');
+            // Above it, whole labels still go: a.b.evil.co.uk down to evil.co.uk.
+            expect(squeeze('support@another.im.mail.evil-login.co.uk', 100).kept).toBe('evil-login.co.uk');
             // The name part gives way first: room for three of its letters, the end stays whole.
             expect(squeeze('security@another.im.login-verify.co.uk', (3 + 1 + 2 + 18) * PX).kept).toBe('login-verify.co.uk');
         });

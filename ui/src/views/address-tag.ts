@@ -2,6 +2,7 @@ import { css, html, noChange, nothing } from 'lit';
 import { AsyncDirective, directive, PartType, type ElementPart, type PartInfo } from 'lit/async-directive.js';
 import type { StrangerHint } from '../state/stranger-name.js';
 import { networkColors, networkMark } from './network-marks.js';
+import { registrableStart } from './public-suffix.js';
 
 /*
  * The address beside a stranger's self-chosen name (state/stranger-name.ts):
@@ -13,11 +14,13 @@ import { networkColors, networkMark } from './network-marks.js';
  * is never cut (RVL-5: "anothe…@…another.im" read as ours when it was
  * evil-another.im). A longer one: its front gives way first, to
  * "support@…evil.example"; then the name part, down to its first letters;
- * then the domain's end, by whole labels at its start, never below its last
- * two ("security@…co.uk"), never inside a label. Only an end that is one
- * label longer than sixteen characters, which no line can show whole, is
- * cut inside it, its last ten characters kept. Anything else (a Matrix ID)
- * is cut in the middle, its last ten characters kept. CSS has no middle
+ * then the domain's end, by whole labels at its start, never below its
+ * registrable domain (its public suffix and one label more,
+ * public-suffix.ts: "security@…login-verify.co.uk", never "…co.uk"), never
+ * inside a label. Only a registrable domain longer than sixteen characters
+ * (and what a suffix of several labels adds, tailMax), which no line can
+ * show whole, is cut inside, its last ten characters kept. Anything else
+ * (a Matrix ID) is cut in the middle, its last ten characters kept. CSS has no middle
  * ellipsis and no reliable one at a text's start, so the cut is made here:
  * the address is split into spans (splitAddress), and the domain's end is
  * cut at its start by measuring it (fitAddress). The whole address stays
@@ -36,23 +39,30 @@ const TAIL_MAX = 16;
 const HEAD_MIN = 8;
 const NAME_MIN = 3;
 
-/** Where a domain's last two labels start ("evil.example", "co.uk"). */
-function lastTwo(d: string): number {
-    const dot = d.lastIndexOf('.');
-    return dot <= 0 ? 0 : d.lastIndexOf('.', dot - 1) + 1;
+/**
+ * The most characters of a domain's end drawn: TAIL_MAX, and as many more
+ * as a public suffix of several labels takes beyond one ("co.uk" three more
+ * than "uk"), so login-verify.co.uk is as whole as login-verify.uk would be.
+ */
+function tailMax(d: string): number {
+    const reg = registrableStart(d);
+    const suffix = d.length - d.indexOf('.', reg) - 1;
+    const tld = d.length - d.lastIndexOf('.') - 1;
+    return TAIL_MAX + Math.max(0, suffix - tld);
 }
 
 /**
  * A domain's end: all of a domain of up to TAIL_MAX characters; else its
- * last labels, at least two, as many as reach TAIL_MIN characters
- * ("evil.example", "login-verify.co.uk"), so it holds the registrable
- * name, not only its suffix. Only when its last two labels are longer than
- * TAIL_MAX (one long label), its last TAIL_MAX characters.
+ * registrable domain ("evil.example", "login-verify.co.uk") and as many
+ * labels before it as reach TAIL_MIN characters. Only when the registrable
+ * domain is longer than that (one long label), its last tailMax
+ * characters.
  */
 function domainEnd(d: string): string {
     if (d.length <= TAIL_MAX) return d;
-    if (d.length - lastTwo(d) > TAIL_MAX) return d.slice(-TAIL_MAX);
-    let i = lastTwo(d);
+    const most = tailMax(d);
+    if (d.length - registrableStart(d) > most) return d.slice(-most);
+    let i = registrableStart(d);
     while (i > 0 && d.length - i < TAIL_MIN) {
         const dot = d.lastIndexOf('.', i - 2);
         i = dot < 0 ? 0 : dot + 1;
@@ -62,7 +72,7 @@ function domainEnd(d: string): string {
 
 /**
  * Where a drawn domain end may start, as offsets into it: at a label's
- * start, down to its last two labels; inside one only for an end cut from
+ * start, down to its registrable domain; inside one only for an end cut from
  * one long label (its front not ending at a dot), down to TAIL_MIN.
  * None for a domain of up to TAIL_MAX characters.
  */
@@ -73,8 +83,8 @@ function endCuts(front: string, end: string): number[] {
         for (let k = 1; k <= end.length - TAIL_MIN; k++) cuts.push(k);
         return cuts;
     }
-    const two = lastTwo(end);
-    for (let k = 1; k <= two; k++) if (end[k - 1] === '.') cuts.push(k);
+    const reg = registrableStart(end);
+    for (let k = 1; k <= reg; k++) if (end[k - 1] === '.') cuts.push(k);
     return cuts;
 }
 
@@ -124,11 +134,13 @@ function drawn(el: Element, from: number, to: number): number {
 export function fitAddress(a: HTMLElement) {
     const head = a.querySelector<HTMLElement>(':scope > .addr-head');
     const tail = a.querySelector<HTMLElement>(':scope > .addr-tail');
-    if (!head || !tail || !a.querySelector(':scope > .addr-at')) return;
+    if (!head) return;
     a.classList.remove('addr--cut', 'addr--tight');
-    tail.style.removeProperty('--addr-cut');
-    tail.style.removeProperty('--addr-kept');
-    if (!a.isConnected || head.scrollWidth <= head.clientWidth + 1) return;
+    tail?.style.removeProperty('--addr-cut');
+    tail?.style.removeProperty('--addr-kept');
+    if (!a.isConnected) return;
+    measureFloor(a, head, tail);
+    if (!tail || !a.querySelector(':scope > .addr-at') || head.scrollWidth <= head.clientWidth + 1) return;
     const name = head.textContent ?? '';
     const end = tail.textContent ?? '';
     const front = a.querySelector(':scope > .addr-domain');
@@ -160,6 +172,41 @@ export function fitAddress(a: HTMLElement) {
     a.classList.add('addr--cut');
     tail.style.setProperty('--addr-cut', `${cut}px`);
     tail.style.setProperty('--addr-kept', `${whole - cut}px`);
+}
+
+/**
+ * The address's floor by its drawn width (`--addr-px`), beside the one in
+ * characters the tag is drawn with (`--addr-min`); the larger holds. Wide
+ * glyphs (CJK, emoji, a w or an m) are wider than a `ch`, and an end that
+ * may not be cut further was clipped at its END by a floor counted in
+ * characters (RVL-7: "…wmmwwmm." for wwmmwwmm.mw). The same parts as the
+ * floor in characters: the name part's first letters, the "@", the least
+ * of the domain's end ever drawn; a Matrix ID's tail; a short address
+ * whole. What has no text to measure (the ellipses) is reckoned at half
+ * an em each.
+ */
+function measureFloor(a: HTMLElement, head: HTMLElement, tail: HTMLElement | null) {
+    a.style.removeProperty('--addr-px');
+    const name = head.textContent ?? '';
+    const at = a.querySelector<HTMLElement>(':scope > .addr-at');
+    const front = a.querySelector(':scope > .addr-domain');
+    a.classList.add('addr--measure');
+    let px: number;
+    let marks: number;
+    if (!tail) {
+        px = drawn(head, 0, name.length);
+        marks = 1;
+    } else {
+        const end = tail.textContent ?? '';
+        const cuts = at ? endCuts(front?.textContent ?? '', end) : [];
+        const least = cuts.length ? cuts[cuts.length - 1]! : 0;
+        px = drawn(head, 0, Math.min(name.length, HEAD_MIN)) + (at ? drawn(at, 0, 1) : 0) + drawn(tail, least, end.length);
+        marks = at && front ? 3 : 1;
+    }
+    a.classList.remove('addr--measure');
+    if (!(px > 0)) return;
+    const em = parseFloat(getComputedStyle(a).fontSize) || 0;
+    a.style.setProperty('--addr-px', `${Math.ceil(px + (marks * em) / 2)}px`);
 }
 
 /* Fitted again whenever the address's line or the address changes size, once a frame. */
@@ -375,7 +422,7 @@ export const addressStyles = css`
        (its 3em, about 4em of the smaller address type with the gap). */
     .title .addr {
         flex: 0 1000 auto;
-        min-width: min(var(--addr-min, 0px), calc(100% - 4em));
+        min-width: min(max(var(--addr-min, 0px), var(--addr-px, 0px)), calc(100% - 4em));
         overflow: hidden;
         font-size: var(--font-size-small);
     }

@@ -56,7 +56,6 @@ describe('a reply whose message goes', () => {
         const gone: Array<[string, Record<string, JsonValue>]> = [
             ['Deleted', { ids: ['p1'] }],
             ['Expired', { message_id: 'p1' }],
-            ['Removed', { id: 'p1' }],
             ['Cleared', {}],
         ];
         for (const [name, args] of gone) {
@@ -64,6 +63,17 @@ describe('a reply whose message goes', () => {
             transport.event('message', name, { acc: ANN, jid: REED, ...args });
             await flush();
             expect(d.get(ANN, REED), name).toMatchObject({ reply: null, text: 'my answer' });
+        }
+    });
+
+    it('removed with no row coming back (<Removed>, then any other event of that chat): the same', async () => {
+        for (const next of ['Edited', 'Retracted', 'Confirmed', 'Removed']) {
+            const { d, transport } = await replying();
+            transport.event('message', 'Removed', { acc: ANN, jid: REED, id: 'p1', timestamp: 1700000000000001 });
+            await flush();
+            transport.event('message', next, { acc: ANN, jid: REED, id: 'p7', timestamp: 1700000000000007, message: msg('p7', 1700000000000007) as never });
+            await flush();
+            expect(d.get(ANN, REED), next).toMatchObject({ reply: null, text: 'my answer' });
         }
     });
 
@@ -114,5 +124,24 @@ describe('a reply whose message goes', () => {
         transport.event('message', 'New', { acc: ANN, jid: REED, message: msg('run-1', 1700000000000009) as never });
         await flush();
         expect(d.get(ANN, REED)).toMatchObject({ reply: null, text: 'my answer' });
+    });
+
+    // RVL-8: the <New> was awaited a setTimeout(0) only, so a transport
+    // handing the two events over in separate tasks (a run of frames split
+    // between them) dropped the reply. The next event of the chat decides,
+    // however late it comes; nothing else does.
+    it('<Removed> and its <New> in separate tasks, the <New> late: the reply stays, on the row', async () => {
+        const { d, transport } = await replying();
+        transport.event('message', 'Removed', { acc: ANN, jid: REED, id: 'p1', timestamp: 1700000000000001 });
+        await flush();
+        await new Promise((r) => setTimeout(r, 20));
+        // Another chat's events meanwhile decide nothing here.
+        transport.event('message', 'Cleared', { acc: ANN, jid: OTHER });
+        transport.event('roster', 'Changed', { acc: ANN, jid: REED });
+        await flush();
+        expect(d.get(ANN, REED).reply?.key).toBe('p1');
+        transport.event('message', 'New', { acc: ANN, jid: REED, message: msg('p1', 1700000000000009) as never });
+        await flush();
+        expect(d.get(ANN, REED)).toMatchObject({ reply: { key: 'p1' }, text: 'my answer' });
     });
 });

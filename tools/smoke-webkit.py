@@ -11318,20 +11318,34 @@ SCREENS += stranger_header_screens('night') + stranger_header_screens('day')
 # sixteen characters whole (RVL-5: "anothe…@…another.im" read as ours when it
 # was evil-another.im); a longer one by whole labels, its last two at least,
 # the front giving way to "support@…evil.example", never "support@another.i…"
-# nor "…il.example"; only an end of one long label cut inside it, its last ten
+# nor "…il.example", never below its registrable domain ("…login-verify.co.uk",
+# not "…co.uk"); only an end of one long label cut inside it, its last ten
 # characters kept.
 # The drawn end of an address tag: the characters at its end all drawn.
 ADDR_DRAWN_END = ("((a, stop) => { const t = a.textContent.replace(/\\s+/g, ''); let i = t.length; "
                   f"while (i > 0 && {ADDR_SHOWS}(a, i - 1, i, stop)) i--; return t.slice(i); }})")
 
 
+# The multi-label public suffixes of LOOKALIKES (ui/src/views/public-suffix.ts has the list).
+MULTI_SUFFIXES = {'co.uk', 'com.au', 'co.jp'}
+
+
+def registrable(d):
+    """The domain's registrable end: its public suffix and one label more ("login-verify.co.uk", "evil.example")."""
+    labels = d.split('.')
+    n = 3 if '.'.join(labels[-2:]) in MULTI_SUFFIXES else 2
+    return '.'.join(labels[-n:])
+
+
 def addr_end_whole(box, jid, name=True):
     """The "@" drawn, the name part's first letters (if `name`), and the domain's end as the rule says."""
     d = jid[jid.rindex('@') + 1:]
-    two = d[d.rindex('.', 0, d.rindex('.')) + 1:] if d.count('.') >= 2 else d
+    two = registrable(d)
+    # As address-tag.ts tailMax: sixteen, and what a suffix of several labels adds over one.
+    most = 16 + max(0, len(two) - len(two.split('.')[0]) - 1 - len(d.split('.')[-1]))
     if len(d) <= 16:
         least, whole_labels = len(d) + 1, True
-    elif len(two) > 16:
+    elif len(two) > most:
         least, whole_labels = 10, False
     else:
         least, whole_labels = len(two), True
@@ -11345,10 +11359,14 @@ def addr_end_whole(box, jid, name=True):
 # Last two labels of sixteen characters (accounts.example) take about all
 # of a phone's header line or a list row's address: the name part may go
 # there, before any of them.
-NAME_GOES = {'pavel.ivanov.the.real.one@another.im.accounts.example'}
+# An end too wide in wide letters for a phone's header line even with no name part.
+TOO_WIDE = {'office.support@another.im.wwmmwwmm.mw'}
+NAME_GOES = {'pavel.ivanov.the.real.one@another.im.accounts.example', 'security@another.im.login-verify.co.uk', 'office.support@another.im.wwmmwwmm.mw'}
 LOOKALIKES = [
     ('support@another.im.evil.example', 'Another IM Support'),
     ('security@another.im.login-verify.co.uk', 'another.im Security'),
+    # Wide letters: the floor measured by drawn width keeps the end's last letters (RVL-7: "…wmmwwmm." lost its mw).
+    ('office.support@another.im.wwmmwwmm.mw', 'Office Support of another.im'),
     ('pavel.ivanov.the.real.one@another.im.accounts.example', 'Pavel Ivanov from the office, the real one'),
     ('admin@another-im-official-support-team.example', 'another.im admin'),
     ('another-im-support@evil-another.im', 'Another IM Support Team, the official account'),
@@ -11366,7 +11384,12 @@ def lookalike_screens(theme):
         if w == 360:
             for jid, _ in LOOKALIKES:
                 steps += [f"anotherim.store.openChat('{jid}')", "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()", "",
-                          (f"{jid}'s header shows its name part's first three letters, its @ and its domain's end, never cut inside a label", addr_end_whole(f"{CHAT}.querySelector('header .who .stranger-line')", jid, jid not in NAME_GOES)),
+                          (f"{jid}'s header shows its name part's first three letters, its @ and its domain's end, never cut inside a label", addr_end_whole(f"{CHAT}.querySelector('header .who .stranger-line')", jid, jid not in NAME_GOES))
+                          if jid not in TOO_WIDE else
+                          # Wider than the 144px line even with no name part: the name part gone, the "@" and the end
+                          # from its start drawn; never its start shaved, which would let wide letters before
+                          # "another.im" be the part that goes (RVL-5).
+                          (f"{jid}'s header shows its @ and its domain's end from its start, the name part gone", f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); if (!a) return false; const s = {len(jid) - len(registrable(jid[jid.rindex('@') + 1:]))}; return a.classList.contains('addr--tight') && {ADDR_SHOWS}(a, {jid.rindex('@')}, {jid.rindex('@') + 1}, l) && {ADDR_SHOWS}(a, s, s + 8, l); }})()"),
                           ('and the presence after it never draws over it', PRESENCE_AFTER),
                           "anotherim.store.closeChat()", ""]
         out.append((f'stranger lookalike {"phone" if w == 360 else "desk"} {theme}', w, 760, steps, '', None, theme))

@@ -1,5 +1,6 @@
 import type { Backend } from '../protocol/backend.js';
 import { keyOf } from '../protocol/message-key.js';
+import { sameJid } from '../protocol/jid.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Message, type ThreadRow } from '../protocol/model.js';
 import type { Mention } from '../protocol/generated/api.js';
@@ -60,6 +61,9 @@ export interface ThreadSummary {
 
 /** The faces a footer shows. */
 export const REPLIERS_MAX = 3;
+
+/** How long "Reply in thread" on a room send of ours waits for the room's stanza-id (its reflection) before it says there is none. */
+export const STANZA_WAIT_MS = 15_000;
 
 /** How many of a thread's newest rows are read for who replied. */
 export const REPLIERS_PAGE = 20;
@@ -403,20 +407,59 @@ export class Threads extends Observable {
      * cannot anchor one, and says so.
      */
     async open(m: Message): Promise<void> {
-        const { activeAccount: acc, openChat: jid } = this.#store.state;
+        const { activeAccount: acc, openChat: jid, chats } = this.#store.state;
         if (!acc || !jid || !keyOf(m)) return;
+        // A room names a thread by the room's stanza-id alone. A send of ours
+        // may be <Confirmed> first by the stream's ack, with none, and only
+        // then by the room's reflection, with it (libtacky TellServerId):
+        // asked in between, tacky answers "". Such a row is waited for, its
+        // <Confirmed> with the stanza-id listened for from now, so one that
+        // lands while the first answer is on its way is not missed.
+        const room = chats.find((c) => sameChat(c, acc, jid))?.groupchat ?? false;
+        const now = this.#store.history.state.messages.find((x) => keyOf(x) === keyOf(m)) ?? m;
+        const stanza = room && now.is_outgoing && !now.server_id && now.server_status !== 'failed' ? this.#stanzaId(acc, jid, now) : null;
         let id: { thread: string; parent: string };
         try {
             id = await this.#store.api.messageThreadId(acc, jid, keyOf(m));
+            const at = !id?.thread && stanza ? await stanza.got : 0;
+            // Asked again under the row's key now (a row keyed by its stamp follows its move).
+            if (at) id = await this.#store.api.messageThreadId(acc, jid, keyOf({ ...now, timestamp: at }));
         } catch (err) {
             this.#store.ui.toast(errorText(err) || t('Could not open the thread'));
             return;
+        } finally {
+            stanza?.stop();
         }
         if (!id?.thread) {
             this.#store.ui.toast(t('This message has no id yet, so it cannot open a thread.'));
             return;
         }
         this.openPane(id.thread, id.parent ?? '', m);
+    }
+
+    /**
+     * Whether a room send of ours (`m`, confirmed or not yet) gets its
+     * stanza-id: the <Confirmed> that carries one, followed across a first
+     * <Confirmed> that moved its stamp. `got` is the row's stamp then, 0 once
+     * STANZA_WAIT_MS pass without it.
+     */
+    #stanzaId(acc: string, jid: string, m: Message): { got: Promise<number>; stop: () => void } {
+        let ts = m.timestamp;
+        let done: (at: number) => void = () => undefined;
+        const got = new Promise<number>((resolve) => (done = resolve));
+        const off = this.#store.backend.on('message', 'Confirmed', (a) => {
+            if (!sameJid(String(a.acc ?? ''), acc) || !sameJid(String(a.jid ?? ''), jid)) return;
+            if (Number(a.timestamp) !== ts && Number(a.newtimestamp) !== ts && !(m.id && a.id === m.id)) return;
+            if (Number(a.newtimestamp)) ts = Number(a.newtimestamp);
+            if (typeof a.server_id === 'string' && a.server_id) stop(ts);
+        });
+        const timer = setTimeout(() => stop(0), STANZA_WAIT_MS);
+        const stop = (at: number) => {
+            off();
+            clearTimeout(timer);
+            done(at);
+        };
+        return { got, stop: () => stop(0) };
     }
 
     /** Open a pane on a thread by id, with what is known of its root. */

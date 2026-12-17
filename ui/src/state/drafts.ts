@@ -137,34 +137,40 @@ export class Drafts extends Observable {
         });
         // A row <Removed> may come straight back: an unreadable run moved to
         // a newer stamp, a row relocated, each a <New> under the same id
-        // next (history.ts). The reply then stays, on the row's new key;
-        // anything else next, or nothing, and it goes (RVK-7).
-        store.backend.on('message', 'Removed', (a) => this.#rowRemoved(a));
-        store.backend.on('message', 'New', (a) => this.#rowBack(a));
+        // next (history.ts; libtacky's HANDBOOK: "which comes next as
+        // <New>"). The reply then stays, on the row's new key; any other
+        // event of that chat next and it goes (RVK-7). The chat's next event
+        // decides, however late it comes and whatever task the transport
+        // hands it over in: no timer races it (RVL-8).
+        store.backend.on('message', null, (a, _module, name) => {
+            if (name === 'Removed') this.#rowRemoved(a);
+            else if (name === 'New') this.#rowBack(a);
+            else this.#settle(accChatKey(String(a.acc ?? ''), String(a.jid ?? a.chat ?? '')), false);
+        });
         // By its key, else by a stanza id (`id`), as history.ts takes the row (RVK-6).
         on('Expired', (a, k, r) => eventKey(a, 'message_id') === k || (typeof a.id === 'string' && a.id !== '' && (a.id === k || !!r.ids?.includes(a.id))));
         on('Deleted', (a, k) => Array.isArray(a.ids) && a.ids.map(String).includes(k));
         on('Cleared', () => true);
     }
 
-    /** Replies whose row <Removed> took, by chat: the id it may come back under, and the drop if it does not. */
-    #moving = new Map<string, { acc: string; jid: string; id: string; key: MsgKey; drop: ReturnType<typeof setTimeout> }>();
+    /** Replies whose row <Removed> took, by chat: the id it may come back under, until the chat's next event. */
+    #moving = new Map<string, { acc: string; jid: string; id: string; key: MsgKey }>();
 
     #rowRemoved(a: Record<string, unknown>): void {
         const acc = String(a.acc ?? '');
         const jid = String(a.jid ?? a.chat ?? '');
+        const k = accChatKey(acc, jid);
+        // Another row of the chat removed first: the moving one did not come back.
+        this.#settle(k, false);
         const reply = jid ? this.get(acc, jid).reply : null;
         const ts = Number(a.timestamp ?? 0) || 0;
         if (!reply || (reply.key !== eventKey(a) && reply.key !== (ts ? `@${ts}` : ''))) return;
         const id = typeof a.id === 'string' ? a.id : '';
-        const k = accChatKey(acc, jid);
-        this.#settle(k, false);
         if (!id) {
             this.#replyGone(acc, jid, (key) => key === reply.key);
             return;
         }
-        // The <New> comes in the same run of frames; a turn of the loop is room enough.
-        this.#moving.set(k, { acc, jid, id, key: reply.key, drop: setTimeout(() => this.#settle(k, false), 0) });
+        this.#moving.set(k, { acc, jid, id, key: reply.key });
     }
 
     #rowBack(a: Record<string, unknown>): void {
@@ -180,7 +186,6 @@ export class Drafts extends Observable {
     #settle(k: string, back: boolean, key = ''): void {
         const mv = this.#moving.get(k);
         if (!mv) return;
-        clearTimeout(mv.drop);
         this.#moving.delete(k);
         const reply = this.get(mv.acc, mv.jid).reply;
         if (!reply || reply.key !== mv.key) return;

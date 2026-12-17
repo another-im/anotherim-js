@@ -9,10 +9,12 @@
  * - when it lands on content still moving, a flick's coasting that the touch
  *   stops: what the touch is for is the next flick (`scrolledLately`).
  *
- * Only a finger's scrolls count: one while a finger is down, or the coasting
- * of a flick it let go of (`FLING_MS`). The app's own (the feed following
- * the newest message, a jump) are no scrolling of the user's, and a press
- * right after one is a press.
+ * Only a finger's scrolls count: one while a finger is down, the coasting
+ * of a flick it let go of (`FLING_MS`), or any scroll that carries on a
+ * finger's with no pause of `MOMENTUM_MS` (a long drag and its coasting can
+ * outlast `FLING_MS`: the engine's pointercancel comes when the pan starts,
+ * RVL-2). The app's own (the feed following the newest message, a jump) are
+ * no scrolling of the user's, and a press right after one is a press.
  *
  * `scroll` does not bubble and is not composed, so it is heard in the capture
  * phase on each root a pressed element lies in: the document and every shadow
@@ -57,6 +59,7 @@ if (typeof window !== 'undefined') {
     const lift = (e: Event) => {
         const { pointerType, pointerId } = e as PointerEvent;
         if (pointerType !== 'touch' && !fingers.has(pointerId)) return;
+        if (e.type === 'pointercancel') touchGen++;
         fingers.delete(pointerId);
         liftedAt = performance.now();
     };
@@ -64,6 +67,15 @@ if (typeof window !== 'undefined') {
     window.addEventListener('pointerup', lift, { capture: true, passive: true });
     window.addEventListener('pointercancel', lift, { capture: true, passive: true });
 }
+
+/**
+ * The app's own scrolls under way (`ownScroll`): until when a scroller's
+ * scroll events are the app's, and the touch generation that set it. A
+ * touch the engine takes for a pan (pointercancel) starts a new one, so
+ * from then on the finger's scrolls count again.
+ */
+const own = new WeakMap<EventTarget, { until: number; gen: number }>();
+let touchGen = 0;
 
 /** When each scroller last scrolled under a finger, by `performance.now()`. */
 const lastScroll = new WeakMap<EventTarget, number>();
@@ -88,7 +100,16 @@ const onScroll = (e: Event) => {
     const target = e.target;
     if (!target) return;
     const now = performance.now();
-    if (!fingerScrolls(now)) return;
+    // Still moving from a finger's scroll (no pause since): the same motion.
+    const last = lastScroll.get(target);
+    const momentum = last !== undefined && now - last < MOMENTUM_MS;
+    if (!momentum) {
+        // The app moving the feed (it follows a new message, or keeps to the
+        // bottom as the box changes): a press under way is still one (RVL-3).
+        const mine = own.get(target);
+        if (mine && mine.gen === touchGen && now < mine.until) return;
+        if (!fingerScrolls(now)) return;
+    }
     lastScroll.set(target, now);
     for (const [el, cancel] of [...presses]) if (holds(target, el)) cancel();
 };
@@ -133,6 +154,22 @@ export function watchScrolls(el: Element, cancel: () => void): () => void {
         if (presses.get(el) === cancel) presses.delete(el);
     };
 }
+
+/**
+ * The app is about to move `el` itself (it sets `scrollTop`, or glides with
+ * `scrollTo`): its scroll events for the next `ms` are not a finger's, so
+ * they stand no press down and leave no momentum behind. A touch the engine
+ * takes for a pan meanwhile ends that. Call it where the app follows the
+ * newest message or holds a feed to its bottom.
+ */
+export function ownScroll(el: EventTarget, ms = OWN_SCROLL_MS): void {
+    const until = performance.now() + ms;
+    const was = own.get(el);
+    own.set(el, { until: was && was.gen === touchGen ? Math.max(was.until, until) : until, gen: touchGen });
+}
+
+/** How long a scroll the app sets is taken as its own: the engine's scroll event comes a frame or so later. */
+export const OWN_SCROLL_MS = 250;
 
 /** Whether a touch that went down at (x0, y0) and is now at (x, y) has left the slop. */
 export function pastSlop(x0: number, y0: number, x: number, y: number): boolean {

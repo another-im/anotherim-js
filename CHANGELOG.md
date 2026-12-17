@@ -6,6 +6,24 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- A touch on a chat still coasting from a long drag is no long press,
+  however long the drag ran (it was one again after 3 s).
+- A long press under way is no longer cancelled when the chat follows a
+  new message to the bottom.
+- A touch on a message's lock shield while the chat scrolls no longer
+  opens the key's menu.
+- A stranger's address in wide letters (Chinese, Japanese, emoji) keeps
+  its domain's end whole on a narrow line.
+- A stranger's address keeps its registrable domain whole:
+  `…login-verify.co.uk`, not `…co.uk` (co.uk, com.au, co.jp and the
+  like are known).
+- A reply begun on a row that moves (an unreadable run taking a newer
+  stamp) stays however the two events arrive.
+- "Reply in thread" on a room message just sent waits for the room's
+  copy of it instead of saying the message has no id yet.
+
 ## 0.10.0 — 2026-12-17
 
 Built on libtacky 1.4.1 (020b5d8fa). It sums up 0.10.0-beta1 to rc6;
