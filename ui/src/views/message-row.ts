@@ -65,6 +65,9 @@ export const SEEN_FACES = 5;
  * text selection keeps that of the system.
  */
 const LONG_PRESS_MS = 500;
+/** How long a failed file's Retry reads "Retrying…" at least, and at most while its fetch has not answered. */
+const RETRY_HOLD_MS = 1200;
+const RETRY_WAIT_MS = 15_000;
 
 /** How far a finger drags the bubble, either way, before letting go answers it (`replyCommit`). */
 export const REPLY_COMMIT_PX = 48;
@@ -2510,6 +2513,8 @@ export class AimMessageRow extends LitElement {
         this.#closeReactions();
         clearTimeout(this.#tick);
         this.#tick = undefined;
+        clearTimeout(this.#retryTimer);
+        this.#retryTimer = undefined;
         this.#fitWatch?.disconnect();
         this.#fitWatch = null;
         unwatchTints(this);
@@ -3644,7 +3649,12 @@ export class AimMessageRow extends LitElement {
         // A file here to open: a click on its name asks Open or Save…
         // (chat-actions.ts openOrSave).
         const here = tr?.state === 'done';
-        return html`<div class="attachment">
+        // A download that failed says so in place of the size, why in its
+        // tooltip; its Retry reads "Retrying…" for a moment (`#retrying`),
+        // so a press is seen even when the fetch fails again at once.
+        const failed = tr?.state === 'failed';
+        const retrying = failed && this.#retrying(a.url, tr);
+        return html`<div class="attachment ${failed ? 'attachment--failed' : ''}">
             ${icon('attachFile', 18)}
             ${here
                 ? html`<button
@@ -3655,7 +3665,9 @@ export class AimMessageRow extends LitElement {
                       ${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}
                   </button>`
                 : html`<span class="grow">${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
-            <span class="dim">${size(a.size)}</span>
+            ${failed && !retrying
+                ? html`<span class="dim why" role="status" title=${tr.error || t('Could not fetch it')}>${t('Download failed')}</span>`
+                : html`<span class="dim">${size(a.size)}</span>`}
             ${here
                 ? html`<button
                       class="link"
@@ -3664,10 +3676,48 @@ export class AimMessageRow extends LitElement {
                   >
                       ${t('Save')}
                   </button>`
-                : html`<button class="link" @click=${() => this.#load(a)}>
-                        ${tr?.state === 'failed' ? t('Retry') : t('Download')}
+                : html`<button class="link" ?disabled=${retrying} @click=${() => this.#retry(a, tr)}>
+                        ${retrying ? t('Retrying…') : failed ? t('Retry') : t('Download')}
                     </button>`}
         </div>`;
+    }
+
+    /** A file's Retry pressed: the failed transfer it was pressed on, and when, by url. */
+    #retries = new Map<string, { from: Transfer | undefined; at: number }>();
+    #retryTimer: ReturnType<typeof setTimeout> | undefined;
+    #retryDue = 0;
+
+    /** Download a file, or try a failed one again (`#retrying` then shows the press). */
+    #retry(a: Attachment, tr: Transfer | undefined) {
+        if (tr?.state === 'failed') {
+            this.#retries.set(a.url, { from: tr, at: Date.now() });
+            this.requestUpdate();
+        }
+        this.#load(a);
+    }
+
+    /**
+     * Whether a failed file's Retry still reads "Retrying…": while its
+     * fetch has not answered (the same failed state as at the press, up to
+     * RETRY_WAIT_MS), and for RETRY_HOLD_MS from the press even when it
+     * failed again at once. A redraw is asked for when that ends.
+     */
+    #retrying(url: string, tr: Transfer): boolean {
+        const r = this.#retries.get(url);
+        if (!r) return false;
+        const until = r.at + (tr === r.from ? RETRY_WAIT_MS : RETRY_HOLD_MS);
+        const left = until - Date.now();
+        if (left <= 0) {
+            this.#retries.delete(url);
+            return false;
+        }
+        // One timer for the row, at the soonest of its files' ends.
+        if (!this.#retryTimer || until < this.#retryDue) {
+            clearTimeout(this.#retryTimer);
+            this.#retryDue = until;
+            this.#retryTimer = setTimeout(() => ((this.#retryTimer = undefined), this.requestUpdate()), left);
+        }
+        return true;
     }
 
     /**
