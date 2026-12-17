@@ -191,11 +191,15 @@ describe('the preferences sheet', () => {
             expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
         }, WAIT);
 
-        // "Avatars beside messages" gave way to Privacy's "Show profile styles" (2026-12-14).
+        // "Avatars beside messages" gave way to "Show profile styles" (2026-12-14), on Interface
+        // before "Status dots" since 2026-12-17; Privacy only names it under "See also".
+        await go(el, 'privacy');
+        expect(root.querySelector('.profile-styles')).toBeNull();
+        expect(root.querySelector('.see-also [data-to=".profile-styles"]')).not.toBeNull();
         await go(el, 'appearance');
         expect(root.querySelector('.chat-avatars')).toBeNull();
-        await go(el, 'privacy');
-        const styles = () => root.querySelector<HTMLButtonElement>('.privacy.sites .profile-styles')!;
+        const styles = () => root.querySelector<HTMLButtonElement>('.card.appearance .profile-styles')!;
+        expect(styles().closest('.row')!.nextElementSibling!.querySelector('.status-dots')).not.toBeNull();
         expect(styles().getAttribute('role')).toBe('switch');
         expect(styles().getAttribute('aria-checked')).toBe('true');
         expect(styles().closest('.row')!.querySelector('.title')!.textContent!.trim()).toBe('Show profile styles');
@@ -410,8 +414,9 @@ describe('the preferences sheet', () => {
             expect(root.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts')).toBeNull();
         }, WAIT);
         const order = [...root.querySelectorAll('.card.appearance .switch')].map((x) => x.classList[1]);
-        // Visual effects, Use system fonts (2026-12-14), then Workspaces.
+        // Visual effects, Use system fonts (2026-12-14), then Workspaces; Show profile styles before Status dots (2026-12-17).
         expect(order.slice(order.indexOf('depth'), order.indexOf('depth') + 3)).toEqual(['depth', 'system-font', 'workspaces-on']);
+        expect(order[order.indexOf('profile-styles') + 1]).toBe('status-dots');
         // Every switch in Interface has its one short line under the title (the owner, 2026-12-15).
         const bare = [...root.querySelectorAll('.card.appearance .switch')].filter((x) => !x.closest('.row')!.querySelector('.text .sub')?.textContent?.trim());
         expect(bare.map((x) => x.classList[1])).toEqual([]);
@@ -1794,7 +1799,7 @@ describe('the settings categories', () => {
             'autofetch-stickers': 'appearance',
             // The developer's one switch (2026-11-28), in the Display card.
             'workspaces-on': 'appearance',
-            'profile-styles': 'privacy',
+            'profile-styles': 'appearance',
             'status-dots': 'appearance',
             'network-badges': 'appearance',
             'contact-time-in-chat': 'appearance',

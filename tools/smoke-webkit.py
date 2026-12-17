@@ -6595,7 +6595,7 @@ SCREENS = [
         ('Appearance\'s first card headed Interface, not the page title again, and no picture rows on the pattern', f"{PREFS}.querySelector('.appearance > header h3')?.textContent.trim().startsWith('Interface') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, text formatting and stickers shown among it, on Appearance (Appearance is how things look, Behaviour what they do).
         # Two cards under grey headings (the owner, 2026-12-14): Interface, the accent first, then Behaviour, sending first; no folds.
-        ('Appearance and chats: Interface, then Behaviour, no folds; their switches in the owner\'s order', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Interface,Behaviour' && !{PREFS}.querySelector('.pane .fold-head') && sw('.pane .card.appearance') === 'depth,system-font,workspaces-on,status-dots,network-badges,contact-time-in-chat,message-styling' && sw('.pane .card.behaviour') === 'use-threads,send-offline,muc-legacy-mentions,preserve-history,autofetch-stickers,gif-autoplay'; }})()"),
+        ('Appearance and chats: Interface, then Behaviour, no folds; their switches in the owner\'s order', f"(() => {{ const k = [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')); const sw = (sel) => [...{PREFS}.querySelectorAll(sel + ' .switch')].map((x) => x.classList[1]).join(); return k.join() === 'Interface,Behaviour' && !{PREFS}.querySelector('.pane .fold-head') && sw('.pane .card.appearance') === 'depth,system-font,workspaces-on,profile-styles,status-dots,network-badges,contact-time-in-chat,message-styling' && sw('.pane .card.behaviour') === 'use-threads,send-offline,muc-legacy-mentions,preserve-history,autofetch-stickers,gif-autoplay'; }})()"),
         ('Interface opens with Accent colour; Behaviour with Sending a message, then Threads; GIF autoplay right after Sticker auto-download', f"(() => {{ const t = (sel) => [...{PREFS}.querySelectorAll(sel + ' .rows > .row .title')].map((x) => x.textContent.trim()); const i = t('.pane .card.appearance'); const b = t('.pane .card.behaviour'); return i[0] === 'Accent colour' && b[0] === 'Sending a message' && b[1] === 'Threads' && b.indexOf('GIF autoplay') === b.indexOf('Sticker auto-download') + 1; }})()"),
         ('no forward avatars, Saved messages or side panel switch, no Show stickers as pictures', f"!{PREFS}.querySelector('.pane .forward-avatars, .pane .saved-messages, .pane [data-group=\"dialog-mode\"], .pane .show-stickers')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
@@ -6834,25 +6834,42 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy.sites .ice-relay-only').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # Privacy's "Show profile styles" (profile_styles, unset is on; it took
-    # Appearance's "Avatars beside messages"): one short line under it.
+    # Interface's "Show profile styles" (profile_styles, unset is on; it took
+    # "Avatars beside messages"; Privacy's until 2026-12-17, which now names it
+    # under "See also"): before "Status dots", one short line under it.
     ('settings profile styles', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-        f"{PREFS}.querySelector('.privacy.sites .profile-styles').scrollIntoView()",
-        ('on while unset, with its one line', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes('Show profile styles') && {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').textContent.includes('Off: no pictures or covers are fetched')"),
-        f"{PREFS}.querySelector('.privacy.sites .profile-styles').click()",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        f"{PREFS}.querySelector('.card.appearance .profile-styles').scrollIntoView()",
+        ('on Interface, right before Status dots', f"{PREFS}.querySelector('.card.appearance .profile-styles').closest('.row').nextElementSibling.querySelector('.status-dots') !== null"),
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.card.appearance .profile-styles').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.card.appearance .profile-styles').closest('.row').textContent.includes('Show profile styles') && {PREFS}.querySelector('.card.appearance .profile-styles').closest('.row').textContent.includes('Off: no pictures or covers are fetched')"),
+        f"{PREFS}.querySelector('.card.appearance .profile-styles').click()",
         "",
-        ('off writes 0', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('profile_styles') === '0'"),
-        f"{PREFS}.querySelector('.privacy.sites .profile-styles').click()",
+        ('off writes 0', f"{PREFS}.querySelector('.card.appearance .profile-styles').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('profile_styles') === '0'"),
+        f"{PREFS}.querySelector('.card.appearance .profile-styles').click()",
         "",
-        ('on again writes 1', f"{PREFS}.querySelector('.privacy.sites .profile-styles').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('profile_styles') === '1'"),
+        ('on again writes 1', f"{PREFS}.querySelector('.card.appearance .profile-styles').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('profile_styles') === '1'"),
     ]),
     ('settings profile styles phone', 360, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-        f"{PREFS}.querySelector('.privacy.sites .profile-styles').scrollIntoView()",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        f"{PREFS}.querySelector('.card.appearance .profile-styles').scrollIntoView()",
         "",
-        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy.sites .profile-styles').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.card.appearance .profile-styles').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
+    ('settings profile styles privacy see also', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "",
+        ('not on Privacy, named under See also', f"!{PREFS}.querySelector('.profile-styles') && !!{PREFS}.querySelector('.see-also [data-to=\".profile-styles\"]')"),
+        f"{PREFS}.querySelector('.see-also [data-to=\".profile-styles\"]').click()",
+        "",
+        ('the link opens Interface at the row', f"!!{PREFS}.querySelector('.card.appearance .profile-styles')"),
+    ]),
+    ('settings search profile styles', 1440, 960, [
+        "anotherim.store.ui.open('preferences')",
+        f"{PREFS}.querySelector('.search-toggle').click()",
+        f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'profile styles'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the search finds Show profile styles on Appearance and chats alone', f"(() => {{ const g = [...{PREFS}.querySelectorAll('.result-group')].filter((x) => !x.classList.contains('search-miss') && !!x.querySelector('.profile-styles')); return g.length === 1 && g[0].dataset.section === 'appearance'; }})()"),
+    ], '&tray'),
     # Privacy and security's Encryption card, "Always encrypt files before
     # sending" (file_never_plain, unset is on): one short line under it.
     ('settings never plain', 1100, 720, [
