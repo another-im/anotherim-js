@@ -9,6 +9,7 @@ import {
     readFrameMessage,
     readToChrome,
     type ChromeLabels,
+    type LogLevel,
     type ToMain,
     type WebInit,
 } from './protocol.js';
@@ -29,6 +30,9 @@ import {
 export interface ChromeLink {
     post(message: string): void;
 }
+
+/** How long a web app may take to say it is ready before the log notes it did not. */
+export const READY_WAIT_MS = 20_000;
 
 @customElement('aim-apphost-chrome')
 export class AimApphostChrome extends LitElement {
@@ -262,6 +266,11 @@ export class AimApphostChrome extends LitElement {
     @state() private popup: WebPopup | null = null;
     @state() private askClose = false;
     #bridge: TelegramBridge | null = null;
+    /** The app's log is watched (init `log`); null until the init says. */
+    #log: boolean | null = null;
+    /** What the frame did before the init said whether to tell it. */
+    #early: Array<Extract<ToMain, { t: 'log' }>> = [];
+    #readyTimer: ReturnType<typeof setTimeout> | null = null;
     #resize: ResizeObserver | null = null;
     #observed: HTMLIFrameElement | null = null;
 
@@ -309,6 +318,9 @@ export class AimApphostChrome extends LitElement {
         if (!m) return;
         let out: ToMain;
         switch (m.kind) {
+            case 'console':
+                this.#logEvent(m.level, 'console', '', m.text);
+                return;
             case 'listen':
                 this.frameState = 'listening';
                 out = { t: 'listen', serial: m.serial };
@@ -361,6 +373,8 @@ export class AimApphostChrome extends LitElement {
         window.removeEventListener('resize', this.#onResize);
         window.visualViewport?.removeEventListener('resize', this.#onResize);
         this.removeEventListener('keydown', this.#onKey);
+        if (this.#readyTimer) clearTimeout(this.#readyTimer);
+        this.#readyTimer = null;
         this.#resize?.disconnect();
         this.#resize = null;
         this.#observed = null;
@@ -452,6 +466,42 @@ export class AimApphostChrome extends LitElement {
         this.link?.post(JSON.stringify(m));
     }
 
+    /**
+     * An event for the app's log: what this parent sees of its frame (a
+     * cross-origin page shows nothing else) and an xdc app's console. Its
+     * address without query or fragment already here; the main page
+     * redacts the rest. Kept until the init says whether to tell them.
+     */
+    #logEvent(level: LogLevel, event: string, url: string, message: string): void {
+        if (this.#log === false) return;
+        const m: Extract<ToMain, { t: 'log' }> = { t: 'log', level, event, url: url.split(/[?#]/)[0] ?? '', status: 0, message };
+        if (this.#log) this.#post(m);
+        else if (this.#early.length < 20) this.#early.push(m);
+    }
+
+    /** Where the frame's page is: the app's own address (relayed or framed). */
+    #pageAddress(): string {
+        return this.relay || this.frame;
+    }
+
+    #onFrameLoad = () => this.#logEvent('info', 'frame-load', this.#pageAddress(), 'loaded (a refused page loads too: the parent cannot tell)');
+    #onFrameError = () => this.#logEvent('error', 'frame-error', this.#pageAddress(), 'the frame did not load');
+
+    /** The init said whether the log is watched: what waited goes, and a web app that never says it is ready is noted. */
+    #startLog(on: boolean): void {
+        if (this.#log !== null) return;
+        this.#log = on;
+        const early = this.#early.splice(0);
+        if (!on) return;
+        for (const m of early) this.#post(m);
+        if (this.kind === 'web' && !this.#readyTimer) {
+            this.#readyTimer = setTimeout(() => {
+                this.#readyTimer = null;
+                if (this.frameState !== 'ready') this.#logEvent('warning', 'timeout', this.#pageAddress(), `no ready from the app in ${READY_WAIT_MS / 1000} s`);
+            }, READY_WAIT_MS);
+        }
+    }
+
     /** A message from the main page. */
     receive(text: string): void {
         const m = readToChrome(text);
@@ -466,6 +516,7 @@ export class AimApphostChrome extends LitElement {
                 if (!this.frame && m.frame) this.frame = m.frame;
                 for (const [k, v] of Object.entries(m.theme ?? {})) this.style.setProperty(k, v);
                 if (this.kind === 'web' && m.web && !this.#bridge) this.#startBridge(m.web);
+                this.#startLog(m.log === true);
                 return;
             case 'web-theme':
                 this.#bridge?.setTheme(m.theme);
@@ -617,8 +668,8 @@ export class AimApphostChrome extends LitElement {
                     ? html`<div class="failed">${this.error}</div>`
                     : ok
                       ? this.relay
-                          ? html`<iframe class="relay" src=${this.frame} allow="" referrerpolicy="no-referrer" title=${this.name}></iframe>`
-                          : html`<iframe src=${this.frame} sandbox=${sandbox} allow="" referrerpolicy="no-referrer" title=${this.name}></iframe>`
+                          ? html`<iframe class="relay" src=${this.frame} allow="" referrerpolicy="no-referrer" title=${this.name} @load=${this.#onFrameLoad} @error=${this.#onFrameError}></iframe>`
+                          : html`<iframe src=${this.frame} sandbox=${sandbox} allow="" referrerpolicy="no-referrer" title=${this.name} @load=${this.#onFrameLoad} @error=${this.#onFrameError}></iframe>`
                       : nothing}
                 ${this.#popupView()} ${this.#askCloseView()}
             </div>
@@ -677,6 +728,8 @@ export class AimApphostChrome extends LitElement {
                         allow=""
                         referrerpolicy="no-referrer"
                         title=${this.name}
+                        @load=${this.#onFrameLoad}
+                        @error=${this.#onFrameError}
                     ></iframe>`
                   : nothing}`;
     }

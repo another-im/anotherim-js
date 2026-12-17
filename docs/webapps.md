@@ -178,6 +178,20 @@ page learns there is no OAuth here. Anything unknown is dropped.
   third-party (the frame's top is our chrome), as in Safari. Pages
   generally rely on tgWebAppData and localStorage instead.
 
+## In the log
+
+With Settings › Advanced › Enable logging on, a web app's (and a webxdc
+app's) console and network go into the day's log as `[webapp <name>]
+<level> <event> <url> <status>: <message>` lines (`frontend.webapp`), so a
+tester sends the log rather than opening DevTools: Android's WebView hooks,
+WebView2's navigations, responses (X-Frame-Options, CSP frame-ancestors)
+and console over the DevTools protocol, WebKitGTK's loads and resources
+(no console: it has no signal for one), the chrome's frame load and ready
+timeout everywhere (all a browser tab sees), webxdc.js's console hook.
+Addresses lose their query and fragment, known secrets are masked, no body
+or cookie is written; about 200 lines an app, then one "suppressed N"
+(`ui/src/state/webapp-log.ts`, `src-tauri/src/webapp_log.rs`, `WebAppLog.kt`).
+
 ## The seal, observed (`make apphost-seal`, the real-chrome runs)
 
 `tools/apphost-seal.sh` with `APPHOST_REAL=1` serves `src-tauri/tests/apphost-web/`

@@ -205,6 +205,9 @@ class MainActivity : TauriActivity() {
     AppHosts.toPage = { label, message ->
       page("window.__anotherAppHostMessage && window.__anotherAppHostMessage(" + JSONObject.quote(label) + "," + JSONObject.quote(message) + ")")
     }
+    AppHosts.logToPage = { label, level, line ->
+      page("window.__anotherAppHostLog && window.__anotherAppHostLog(" + JSONObject.quote(label) + "," + JSONObject.quote(level) + "," + JSONObject.quote(line) + ")")
+    }
     AppHosts.closedToPage = { label ->
       page("window.__anotherAppHostClosed && window.__anotherAppHostClosed(" + JSONObject.quote(label) + ")")
     }

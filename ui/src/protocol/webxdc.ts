@@ -223,7 +223,17 @@ export interface WebxdcScriptConfig {
      * frame's origin is its own (the shells): the engine's storage is used.
      */
     storage?: Record<string, string>;
+    /**
+     * The app's log is watched (Settings › Advanced › Enable logging):
+     * its console, uncaught errors and rejections go to the chrome as
+     * `console {level, text}`, at most CONSOLE_POSTS of them
+     * (state/webapp-log.ts).
+     */
+    log?: boolean;
 }
+
+/** Console lines webxdc.js posts at most, then it stops (the page's budget counts the rest anyway). */
+export const CONSOLE_POSTS = 300;
 
 /**
  * `webxdc.js` for one instance: the API over postMessage to the window
@@ -234,7 +244,8 @@ export interface WebxdcScriptConfig {
  * Frame → chrome (`{webxdc: kind, ...}`): `listen {serial}`; `update
  * {payload, info, document, summary}` (the payload already JSON text);
  * `realtime-join`, `realtime-leave`, `realtime {data}` (a Uint8Array);
- * `send-to-chat {id, text, name, base64}`; `link {url}`; `storage {data}`.
+ * `send-to-chat {id, text, name, base64}`; `link {url}`; `storage {data}`;
+ * `console {level, text}` (the config's `log` alone).
  * Chrome → frame: `updates {list, backlog}` (each `{serial, max_serial,
  * payload, info, document, summary}`, the payload JSON text); `realtime
  * {data}`; `sent {id, ok, error}`.
@@ -245,6 +256,8 @@ export function webxdcScript(cfg: WebxdcScriptConfig): string {
         selfName: cfg.selfName,
         isAppSender: cfg.isAppSender,
         storage: cfg.storage ?? null,
+        log: cfg.log === true,
+        consolePosts: CONSOLE_POSTS,
         maxPayload: MAX_PAYLOAD,
         maxRealtime: MAX_REALTIME,
         interval: SEND_UPDATE_INTERVAL,
@@ -316,6 +329,43 @@ export const WEBXDC_API = String.raw`function (window, cfg) {
       else n += 3;
     }
     return n;
+  }
+  // The app's console for the app's log, while it is watched: each call
+  // still said as before, its words posted to the chrome, bounded.
+  if (cfg.log) {
+    var posts = 0;
+    var words = function (args) {
+      var out = [];
+      for (var i = 0; i < args.length; i++) {
+        var a = args[i];
+        if (typeof a === 'string') out.push(a);
+        else if (a && typeof a === 'object' && typeof a.message === 'string') out.push(String(a.name || 'Error') + ': ' + a.message);
+        else { try { out.push(JSON.stringify(a)); } catch (e) { out.push(String(a)); } }
+      }
+      return out.join(' ').slice(0, 2000);
+    };
+    var tell = function (level, text) {
+      if (posts >= cfg.consolePosts) return;
+      posts++;
+      try { post({ webxdc: 'console', level: level, text: String(text) }); } catch (e) {}
+    };
+    var con = window.console;
+    if (con) {
+      var levels = { log: 'log', info: 'info', warn: 'warning', error: 'error', debug: 'debug' };
+      Object.keys(levels).forEach(function (name) {
+        var orig = typeof con[name] === 'function' ? con[name].bind(con) : null;
+        con[name] = function () {
+          tell(levels[name], words(arguments));
+          if (orig) return orig.apply(null, arguments);
+        };
+      });
+    }
+    window.addEventListener('error', function (ev) {
+      tell('error', 'uncaught: ' + (ev && ev.message ? ev.message : 'error') + (ev && ev.filename ? ' at ' + ev.filename + ':' + ev.lineno : ''));
+    });
+    window.addEventListener('unhandledrejection', function (ev) {
+      tell('error', 'unhandled rejection: ' + words([ev ? ev.reason : '']));
+    });
   }
   // Storage where the frame has no origin of its own (a browser tab): a
   // stand-in with what the host kept, its changes posted back.

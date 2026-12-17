@@ -8,6 +8,7 @@ import { bytesToBase64, readToMain, type ChromeLabels, type ToChrome, type Updat
 import { ATTACHED_UNSUPPORTED, platformLink, type AppFile, type AppHostLink, type AppHostSpec } from './apphost-link.js';
 import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneModel, type PaneRect } from './apphost-pane.js';
 import { appCards, cardKey, instanceKey } from './webxdc-cards.js';
+import { WebAppLogSession, webappLogging } from './webapp-log.js';
 import { eventKey, keyOf } from '../protocol/message-key.js';
 import { wireBool } from '../protocol/coerce.js';
 import { omemoChats } from './omemo-chat.js';
@@ -69,6 +70,8 @@ interface Session {
     pumping: Promise<void>;
     /** The update allowance (`Bucket`). */
     bucket: Bucket;
+    /** Its log, while Enable logging is on (state/webapp-log.ts). */
+    log: WebAppLogSession | null;
     off: Array<() => void>;
 }
 
@@ -381,7 +384,9 @@ export class WebxdcHost {
                 files.push({ name: f.name, mime: mimeOf(f.name), data: await this.#file(acc, chat, appId, f.name, src, m.id ?? '') });
             }
             const direct = this.#link.kind === 'direct';
+            const logging = webappLogging();
             const script = webxdcScript({
+                ...(logging ? { log: true } : {}),
                 selfAddr: app.self_addr ?? '',
                 selfName: app.self_name ?? '',
                 isAppSender: !!m.is_outgoing,
@@ -411,11 +416,12 @@ export class WebxdcHost {
                 joined: false,
                 pumping: Promise.resolve(),
                 bucket: new Bucket(),
+                log: logging ? new WebAppLogSession(name) : null,
                 off: [],
             };
             this.#sessions.set(instance, s);
             try {
-                await this.#start(s, { instance, kind: 'xdc', title: name, files });
+                await this.#start(s, { instance, kind: 'xdc', title: name, files, ...(logging ? { log: true } : {}) });
             } catch (err) {
                 this.#sessions.delete(instance);
                 this.#hidePane(s);
@@ -652,7 +658,11 @@ export class WebxdcHost {
                     ...(this.#link.kind === 'android' ? { frame: `https://${s.instance}.xdc.localhost/index.html` } : {}),
                     theme: themeOf(typeof document === 'undefined' ? undefined : document),
                     attachable: s.mode === 'window' && !!this.#link.reattach,
+                    ...(s.log ? { log: true } : {}),
                 });
+                return;
+            case 'log':
+                s.log?.event(m.level, m.event, m.url, m.status, m.message);
                 return;
             case 'listen':
                 s.listening = true;
@@ -793,6 +803,7 @@ export class WebxdcHost {
     #ended(s: Session): void {
         if (this.#sessions.get(s.instance) !== s) return;
         this.#sessions.delete(s.instance);
+        s.log?.end();
         for (const off of s.off.splice(0)) off();
         this.#hidePane(s);
     }

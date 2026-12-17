@@ -5,13 +5,17 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -121,6 +125,7 @@ class AppHostActivity : ComponentActivity() {
       }
 
       override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+        AppHosts.log(e.label, WebAppLog.navigation(e.title, url, finished = false))
         // The top frame is the chrome or nothing: anything else closes the app.
         if (!url.startsWith(AppHosts.CHROME_ORIGIN + "/apphost.html")) {
           Log.w(TAG, "${e.label} left its chrome for ${LogUrls.origin(url)}: closed")
@@ -129,9 +134,36 @@ class AppHostActivity : ComponentActivity() {
         }
         AppHosts.detach(e.label)
       }
+
+      // The log's hooks (AppHosts.log says nothing unless the app is watched).
+      override fun onPageFinished(view: WebView, url: String) = AppHosts.log(e.label, WebAppLog.navigation(e.title, url, finished = true))
+
+      override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) =
+        AppHosts.log(e.label, WebAppLog.loadError(e.title, request.url.toString(), request.isForMainFrame, error.errorCode, error.description?.toString()))
+
+      override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) =
+        AppHosts.log(
+          e.label,
+          WebAppLog.httpError(e.title, request.url.toString(), request.isForMainFrame, response.statusCode, response.reasonPhrase, response.mimeType, response.responseHeaders),
+        )
+
+      override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+        AppHosts.log(e.label, WebAppLog.sslError(e.title, error.url, error.primaryError))
+        // Refused, as the WebView's own answer is.
+        handler.cancel()
+      }
     }
     wv.webChromeClient = object : WebChromeClient() {
       override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+
+      // The console of a web app's frame and of the chrome (Chromium says a frame refused by its
+      // headers there); an xdc app's own frame is webxdc.js's, not said twice.
+      override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+        if (e.log && !(e.kind == "xdc" && m.sourceId().orEmpty().startsWith(AppHosts.instanceOrigin(e.instance)))) {
+          AppHosts.log(e.label, WebAppLog.console(e.title, m.messageLevel()?.name, m.sourceId(), m.lineNumber(), m.message()))
+        }
+        return super.onConsoleMessage(m)
+      }
       override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) = callback.invoke(origin, false, false)
       override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message): Boolean = false
       override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {

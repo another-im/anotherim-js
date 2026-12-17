@@ -195,6 +195,7 @@ pub async fn apphost_open(
     width: Option<f64>,
     height: Option<f64>,
     attach: Option<Rect>,
+    log: Option<bool>,
 ) -> Result<String, String> {
     page_only(&webview)?;
     let kind = Kind::parse(&kind).ok_or("kind is xdc or web")?;
@@ -203,7 +204,7 @@ pub async fn apphost_open(
     }
     #[cfg(mobile)]
     {
-        let _ = (app, kind, title, url, width, height, attach);
+        let _ = (app, kind, title, url, width, height, attach, log);
         Err("apps open in their own activity here".to_owned())
     }
     #[cfg(desktop)]
@@ -239,6 +240,10 @@ pub async fn apphost_open(
         let token = format!("{:032x}", rand::random::<u128>());
         let opener = webview.label().to_owned();
         HOSTS.made(&label, Entry { instance: instance.clone(), kind, opener: opener.clone(), token: token.clone(), attached: attach.is_some() });
+        // Its console and network for the log (Enable logging on): watched from its first load.
+        if log == Some(true) {
+            crate::apphost_log::start(&label, &opener, &title);
+        }
         let made = match attach {
             Some(rect) => make_child(&app, &opener, &label, kind, &instance, &frame, &token, rect),
             None => make_window(&app, &label, kind, &instance, &frame, &token, &title, width, height),
@@ -270,6 +275,7 @@ fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: 
     let app_ = app.clone();
     let builder = sealed!(builder, app, kind, instance).on_page_load(move |w, payload| on_page_load(&app_, w.label(), payload.url().as_str()));
     let window = builder.build().map_err(|e| e.to_string())?;
+    crate::apphost_log::watch(app, window.as_ref(), kind);
     crate::screen_protect::dress(&window);
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
@@ -353,6 +359,7 @@ fn make_child(app: &AppHandle, opener: &str, label: &str, kind: Kind, instance: 
         .map_err(|e| e.to_string())?;
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     seal_webkit(&child, kind);
+    crate::apphost_log::watch(app, &child, kind);
     place_child(&child, rect, true);
     Ok(())
     }
@@ -501,6 +508,11 @@ async fn move_app(app: AppHandle, webview: Webview, label: String, attach: Optio
         let token = format!("{:032x}", rand::random::<u128>());
         let new = HOSTS.replace(&label, token.clone(), attach.is_some()).ok_or("the app is gone")?;
         INBOX.forget(&label);
+        // Still watched under its new label, a session of its own.
+        if let Some(name) = crate::apphost_log::name_of(&label) {
+            crate::apphost_log::end(&app, &label);
+            crate::apphost_log::start(&new, &entry.opener, &name);
+        }
         // The old one goes without a word: the answer names its successor.
         if let Some(w) = app.get_webview_window(&label) {
             let _ = w.destroy();
@@ -869,6 +881,7 @@ pub async fn apphost_post(app: AppHandle, webview: Webview, token: String, messa
 /// An app window is gone: forgotten with its files, and its opener told.
 pub(crate) fn gone(app: &AppHandle, label: &str) {
     INBOX.forget(label);
+    crate::apphost_log::end(app, label);
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     PLACES.lock().unwrap_or_else(|p| p.into_inner()).remove(label);
     if let Some(entry) = HOSTS.remove(label) {

@@ -51,6 +51,9 @@ object AppHosts {
     @Volatile var reply: ((String) -> Unit)? = null
     val queue = ArrayList<String>()
     @Volatile var activity: AppHostActivity? = null
+    /** Its console and network go to the log (the page opened it with logging on), within [budget]. */
+    @Volatile var log = false
+    val budget = WebAppLog.Budget()
   }
 
   private val files = ConcurrentHashMap<String, MutableMap<String, File>>()
@@ -63,6 +66,8 @@ object AppHosts {
   /** Where messages from the chrome go: the main page (set by MainActivity). */
   @Volatile var toPage: ((String, String) -> Unit)? = null
   @Volatile var closedToPage: ((String) -> Unit)? = null
+  /** Where an app's log lines go: the main page, `(label, level, line)` (set by MainActivity). */
+  @Volatile var logToPage: ((String, String, String) -> Unit)? = null
 
   fun validInstance(id: String) = id.length == 32 && id.all { it in '0'..'9' || it in 'a'..'f' }
 
@@ -168,6 +173,7 @@ object AppHosts {
     val label = "app-" + next++
     val title = o.optString("title").filter { !it.isISOControl() }.take(200)
     val e = Entry(label, instance, kind, title, frame)
+    e.log = o.optBoolean("log", false)
     windows[label] = e
     return e to ""
   }
@@ -255,9 +261,17 @@ object AppHosts {
     windows[label]?.let { synchronized(it) { it.reply = null } }
   }
 
+  /** One event of `label`'s for the log, while its app is watched and its budget lasts. */
+  fun log(label: String, event: WebAppLog.Event) {
+    val e = windows[label] ?: return
+    if (!e.log || !e.budget.take()) return
+    logToPage?.invoke(label, event.level, event.line)
+  }
+
   /** `label`'s activity is gone: forgotten, its files dropped, the page told. */
   fun gone(label: String) {
     val e = windows.remove(label) ?: return
+    if (e.log) e.budget.endLine(e.title)?.let { logToPage?.invoke(label, "warning", it) }
     if (windows.values.none { it.instance == e.instance }) {
       files.remove(e.instance)
       if (forgetOnClose.remove(e.instance)) deleteStorage(e.instance)
