@@ -32,6 +32,7 @@ import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
 import { matrixKeyGroups, matrixKeyHex } from '../src/views/encryption-info.js';
+import { expireLayerGuards } from '../src/views/modal-layer.js';
 
 /*
  * Matrix end-to-end encryption in the app, the design's WP5
@@ -260,7 +261,8 @@ describe('the SAS sheet', () => {
         el.store = w.store;
         document.body.append(el);
         await el.updateComplete;
-        const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+        // Asked for a control to press: past the moment a request's buttons wait (modal-layer.ts GUARD_MS).
+        const q = (sel: string) => (expireLayerGuards(), el.shadowRoot!.querySelector<HTMLElement>(sel));
         const redraw = async () => {
             await settle();
             await el.updateComplete;

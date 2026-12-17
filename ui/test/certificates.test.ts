@@ -11,6 +11,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { expireLayerGuards } from '../src/views/modal-layer.js';
 
 const ACC = 'me@example.org';
 const SHA = Array(32).fill('AB').join(':');
@@ -165,6 +166,7 @@ describe('the certificate prompt', () => {
             'Ignore for 7 days',
             'Trust this certificate',
         ]);
+        expireLayerGuards(); // past the moment the question's buttons wait (modal-layer.ts GUARD_MS)
         root.querySelector<HTMLButtonElement>('.trust')!.click();
         expect(transport.calls('account', 'trust_certificate')).toHaveLength(1);
     });
@@ -201,6 +203,7 @@ describe('the certificate prompt', () => {
         transport.event('account', 'CertificateUntrusted', report({ exception_ended: true }));
         await sheetOf(el);
         expect(el.shadowRoot!.querySelector('.ended')).not.toBeNull();
+        expireLayerGuards(); // past the moment the question's buttons wait (modal-layer.ts GUARD_MS)
         el.shadowRoot!.querySelector<HTMLButtonElement>('.cancel')!.click();
         await flush();
         expect(certs.pending).toBeNull();

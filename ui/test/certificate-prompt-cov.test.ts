@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { AimCertificatePrompt } from '../src/views/certificate-prompt.js';
+import { expireLayerGuards } from '../src/views/modal-layer.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
@@ -82,6 +83,7 @@ describe('Ignore for 7 days', () => {
         transport.event('account', 'CertificateUntrusted', report());
         await el.updateComplete;
         const ignore = el.shadowRoot!.querySelector<HTMLButtonElement>('.ignore')!;
+        expireLayerGuards();
         ignore.click();
         ignore.click();
         expect(transport.calls('account', 'ignore_certificate_errors').map(([a]) => a)).toEqual([{ acc: ACC, host: 'example.org', sha256: SHA }]);

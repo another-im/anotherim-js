@@ -5,7 +5,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { androidShell } from '../state/android-shell.js';
-import { holdLayer, scrimPress, trapTab } from './modal-layer.js';
+import { holdLayer, isFrontLayer, rearmLayer, scrimPress, trapTab } from './modal-layer.js';
 import { cssPerWindowPx } from '../state/scale.js';
 import { SHEET_MIN_HEIGHT, SHEET_MIN_WIDTH, keepSheetSize, keptSheetSize, type SheetSize } from '../state/sizes.js';
 
@@ -445,6 +445,15 @@ export class AimSheet extends LitElement {
 
     /** Hide the close button, for a sheet that must be answered (the PIN gate). */
     @property({ type: Boolean }) sticky = false;
+    /**
+     * A question opened by an event, not by the user (modal-layer.ts
+     * `holdLayer`'s `unasked`): what it asks, as a key -- a contact's device,
+     * a certificate. Empty for a dialog the user opened. Coming while
+     * another layer is up it waits under it; in front, its buttons ignore
+     * clicks and keys for a moment, again when the key changes (the next
+     * device asked in the same window).
+     */
+    @property({ type: String }) unasked = '';
 
     /** Draw the close button before the title, as a full-height picker does. */
     @property({ type: Boolean, reflect: true, attribute: 'close-first' }) closeFirst = false;
@@ -529,7 +538,7 @@ export class AimSheet extends LitElement {
         this.addEventListener('keydown', this.#onKey);
         this.addEventListener('input', this.#onInput);
         this.addEventListener('pointerdown', this.#press.down);
-        if (!this.inline) this.#release = holdLayer(this);
+        if (!this.inline) this.#release = holdLayer(this, { unasked: !!this.unasked });
         else if (this.takeFocus) {
             const was = deepActiveElement();
             this.#returnTo = was instanceof HTMLElement && was !== document.body ? was : null;
@@ -565,15 +574,24 @@ export class AimSheet extends LitElement {
     override firstUpdated() {
         // A column beside the chat leaves the focus in the composer, unless the reader opened it.
         if (this.inline && !this.takeFocus) return;
-        // Focus the first field, else the card, so Esc and Tab land here.
-        // On a phone not a field: focusing one pops the keyboard before
-        // anything was asked for.
+        // Not a modal waiting under another layer (an unasked question that
+        // came while something was up): it takes the focus when it comes to
+        // the front (modal-layer.ts calls `layerFocus`).
         queueMicrotask(() => {
-            const first = this.querySelector<HTMLElement>('[autofocus]');
-            const field = !!first?.matches('input, textarea, [contenteditable]');
-            if (first && !(field && innerWidth < 600)) first.focus();
-            else this.renderRoot.querySelector<HTMLElement>('.card')?.focus();
+            if (this.inline || isFrontLayer(this)) this.layerFocus();
         });
+    }
+
+    /**
+     * Focus the first field, else the card, so Esc and Tab land here. On a
+     * phone not a field: focusing one pops the keyboard before anything was
+     * asked for.
+     */
+    layerFocus() {
+        const first = this.querySelector<HTMLElement>('[autofocus]');
+        const field = !!first?.matches('input, textarea, [contenteditable]');
+        if (first && !(field && innerWidth < 600)) first.focus();
+        else this.renderRoot.querySelector<HTMLElement>('.card')?.focus();
     }
 
     override render() {
@@ -733,8 +751,9 @@ export class AimSheet extends LitElement {
             if (this.inline) {
                 this.#release?.(false);
                 this.#release = null;
-            } else if (!this.#release) this.#release = holdLayer(this);
+            } else if (!this.#release) this.#release = holdLayer(this, { unasked: !!this.unasked });
         }
+        if (changed.has('unasked') && changed.get('unasked') && this.unasked) rearmLayer(this);
         // The scrim is the host, and only a click pressed and let go on it
         // missed the card: one pressed in the card and let go on the scrim
         // (a text selection dragged out) lands on the host too.

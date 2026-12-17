@@ -232,7 +232,7 @@ export class AimDeviceVerify extends LitElement {
         if (w.offer) return this.#offer(v, w.acc, w.offer);
         const s = w.sid ? v.session(w.sid) : null;
         if (!s) return this.#pick(v, w.acc);
-        return html`<aim-sheet data-sheet="device-verify" data-state=${s.state} heading=${t('Verify your device')} @close=${() => this.#close()}>
+        return html`<aim-sheet data-sheet="device-verify" data-state=${s.state} unasked=${s.role === 'responder' ? s.sid : ''} heading=${t('Verify your device')} @close=${() => this.#close()}>
             ${this.#account(t('Your other device on {jid}.'), s.acc)} ${this.#who(s.acc, s, s.fingerprint)} ${this.#body(v, s)}
         </aim-sheet>`;
     }
@@ -256,7 +256,7 @@ export class AimDeviceVerify extends LitElement {
 
     /** A new device of ours: Decline or Verify, which goes on here. */
     #offer(v: OwnVerify, acc: string, o: OwnOffer) {
-        return html`<aim-sheet data-sheet="device-verify" data-state="offer" heading=${t('Verify your device')} @close=${() => this.#close()}>
+        return html`<aim-sheet data-sheet="device-verify" data-state="offer" unasked=${`${acc} ${o.device}`} heading=${t('Verify your device')} @close=${() => this.#close()}>
             ${this.#account(t('A new device signed in to {jid}.'), acc)} ${this.#who(acc, o, o.fingerprint)}
             <button slot="actions" type="button" class="btn btn--danger decline" @click=${() => v.decline()}>${t('Decline')}</button>
             <button slot="actions" type="button" class="btn verify" ?disabled=${v.starting} @click=${() => void v.start(acc, o.device)}>${t('Verify')}</button>

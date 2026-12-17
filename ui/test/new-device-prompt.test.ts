@@ -11,6 +11,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { expireLayerGuards } from '../src/views/modal-layer.js';
 
 const ACC = 'me@another.im';
 const PEER = 'pavel@another.im';
@@ -45,7 +46,9 @@ async function sheetOf(el: AimNewDevicePrompt) {
     return sheet;
 }
 
+/** A button of the question, past the moment its buttons wait (modal-layer.ts GUARD_MS). */
 function button(el: AimNewDevicePrompt, cls: string): HTMLButtonElement {
+    expireLayerGuards();
     return el.shadowRoot!.querySelector<HTMLButtonElement>(`button.${cls}`)!;
 }
 

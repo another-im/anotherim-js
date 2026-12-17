@@ -17,6 +17,7 @@ import type { AimTrustList } from '../src/views/trust-list.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 import { mockRig, type MockRig } from './mock-cov-helpers.js';
 import { WAIT } from './timing.js';
+import { expireLayerGuards } from '../src/views/modal-layer.js';
 
 /*
  * The owner's second ruling of 2026-12-12: the account's own devices are
@@ -117,6 +118,7 @@ describe('a new device of our own', () => {
         transport.event('omemo', 'NewDevice', own);
         transport.event('omemo', 'NewDevice', { ...own, device: 771002 });
         await el.updateComplete;
+        expireLayerGuards(); // past the moment the question's buttons wait (modal-layer.ts GUARD_MS)
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.verify')!.click();
         expect(transport.calls('verify', 'start').map(([a]) => a)).toEqual([{ acc: ACC, device: 771001 }]);
         expect(transport.calls('omemo', 'trust')).toEqual([]);
@@ -126,6 +128,7 @@ describe('a new device of our own', () => {
         v.close();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.who .name')!.textContent).toBe('Device 771002');
+        expireLayerGuards(); // past the moment the question's buttons wait (modal-layer.ts GUARD_MS)
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.decline')!.click();
         expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: ACC, device: 771002, state: 'untrusted' }]);
         expect(v.window).toBeNull();

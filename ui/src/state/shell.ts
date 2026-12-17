@@ -8,6 +8,7 @@ import { threads } from './threads.js';
 import { modules } from '../build-config.js';
 import { androidShell, type AndroidShell } from './android-shell.js';
 import { clearTextSelection } from '../views/text-selection.js';
+import { topLayerElement } from '../views/modal-layer.js';
 
 /**
  * The Android shell's back gesture (and button), answered by the page.
@@ -163,13 +164,30 @@ function installBackHandled(store: Store): void {
  */
 export function dismissTopLayer(store: Store): boolean {
     const ui = store.ui;
+    // A question the shell draws (the new-device prompt, the verify window,
+    // the Matrix emoji, the certificate) in front (views/modal-layer.ts) is
+    // the one put away, as Esc in it does, before anything under it; a
+    // sticky one (the Matrix emoji while asked) is left up, and nothing
+    // under it put away either (issue #241). The overlays' own go by their
+    // state, below.
+    const top = topLayerElement();
+    if (top?.localName === 'aim-sheet' && !inOverlays(top)) {
+        if (clearTextSelection()) return true;
+        if (!(top as HTMLElement & { sticky?: boolean }).sticky) {
+            top.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true, detail: { back: true } }));
+        }
+        return true;
+    }
     if (ui.state.menu) {
         ui.closeMenu();
         return true;
     }
     if (ui.cancelDialog()) return true;
+    // The certificate question by its state only when nothing is drawn in
+    // front: drawn and in front it went above; drawn under another layer it
+    // waits there (views/modal-layer.ts), and that layer goes first.
     const certs = certificates(store);
-    if (certs.pending) {
+    if (certs.pending && !top) {
         certs.dismiss();
         return true;
     }
@@ -178,6 +196,12 @@ export function dismissTopLayer(store: Store): boolean {
     if (clearTextSelection()) return true;
     if (ui.back()) return true;
     for (const step of [...lowerLayers.keys()].reverse()) if (step()) return true;
+    return false;
+}
+
+/** Whether `el` is drawn by the overlays (`<aim-overlays>`), through the shadow roots on its way up. */
+function inOverlays(el: Element): boolean {
+    for (let n: Node | null = el; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) if ((n as Element).localName === 'aim-overlays') return true;
     return false;
 }
 

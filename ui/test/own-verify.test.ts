@@ -9,6 +9,7 @@ import { AimOwnReview } from '../src/views/own-review.js';
 import { AimNewDevicePrompt } from '../src/views/new-device-prompt.js';
 import { newDevicePrompts } from '../src/state/omemo-prompt.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+import { expireLayerGuards } from '../src/views/modal-layer.js';
 
 /*
  * The verification of the account's own devices (libtacky's `verify`,
@@ -471,6 +472,8 @@ describe('one prompt for a device of ours', () => {
         expect(text(win, '.account .jid')).toBe(LONG);
         // No label known yet: the name says the id.
         expect(text(win, '.who .name')).toBe('Device 771001');
+        // Past the moment an unasked question's buttons wait (modal-layer.ts GUARD_MS).
+        expireLayerGuards();
         q(win, 'button.verify')!.click();
         transport.answer('verify', 'start', session({ acc: LONG, state: 'ready', emoji: EMOJI, names: NAMES }));
         await redraw(win);
