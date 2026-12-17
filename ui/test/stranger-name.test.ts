@@ -127,12 +127,13 @@ describe('whose names need the address', () => {
         expect(plainName(store, ACC, mx)).toBe('Mallory (@mallory:matrix.org)');
     });
 
-    it('cuts an address in the middle, keeping the domain whole when it is short', () => {
+    it("cuts an address at its '@', the name part kept and the domain giving way (K54); anything else in the middle", () => {
         expect(splitAddress('a@b.example')).toEqual(['a@b.example', '']);
+        expect(splitAddress('kadri.kask@another.im')).toEqual(['kadri.kask', '@another.im']);
         expect(splitAddress('mallory.the.long.one@evil.example')).toEqual(['mallory.the.long.one', '@evil.example']);
-        const [head, tail] = splitAddress('someone@a-very-long-subdomain.of.an.evil.example');
-        expect(tail).toBe('il.example');
-        expect(head + tail).toBe('someone@a-very-long-subdomain.of.an.evil.example');
+        expect(splitAddress('someone@a-very-long-subdomain.of.an.evil.example')).toEqual(['someone', '@a-very-long-subdomain.of.an.evil.example']);
+        // Not a name and a domain (a Matrix ID): its last ten characters stay.
+        expect(splitAddress('@mallory.long:matrix.org')).toEqual(['@mallory.long:', 'matrix.org']);
     });
 });
 
@@ -193,12 +194,12 @@ describe('the chat list row', () => {
         expect(row(EVIL).querySelector('.addr')!.getAttribute('data-address')).toBe(EVIL);
     });
 
-    it('cuts a long address in the middle: a head that ellipsises, a tail that stays', async () => {
+    it('cuts a long address at its @: a name part and a domain, which gives way first', async () => {
         const long = chatRow({ jid: 'mallory.the.long.one@evil.example', name: 'Mom', name_source: 'carried', source: 'free' });
         const { row } = await list([long]);
         const r = row(long.jid);
         expect(r.querySelector('.addr-head')!.textContent).toBe('mallory.the.long.one');
-        expect(r.querySelector('.addr-tail')!.textContent).toBe('@evil.example');
+        expect(r.querySelector('.addr-domain')!.textContent).toBe('@evil.example');
     });
 });
 

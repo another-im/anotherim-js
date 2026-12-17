@@ -4,35 +4,44 @@ import { networkColors, networkMark } from './network-marks.js';
 
 /*
  * The address beside a stranger's self-chosen name (state/stranger-name.ts):
- * dim, one line, and cut in the middle when it does not fit, so both ends
- * stay -- "mallory.long…@evil.example" -- the domain being what tells one
- * address from another. CSS has no middle ellipsis, so the address is two
- * spans: a head that ellipsises and a tail that never does.
+ * dim, one line, and cut when it does not fit. An address of a name and a
+ * domain keeps its name part readable and gives the domain way first, cut
+ * at its end -- "kadri.kask@anoth…" -- never the name part gone whole
+ * ("k…@another.im" told nothing, UI audit K54); the whole address is its
+ * title. Anything else (a Matrix ID) is cut in the middle, its last ten
+ * characters kept. CSS has no middle ellipsis, so the address is two spans:
+ * a head and the domain, which both ellipsise, the domain first; or a head
+ * that ellipsises and a tail that never does.
  */
 
-/** Where an address is cut for its middle ellipsis: [head, tail], the tail '' for one too short to cut. */
+/** Where an address is cut: [head, tail], at its '@' for one of a name and a domain, the tail '' for one too short to cut. */
 export function splitAddress(a: string): [string, string] {
     if (a.length <= 14) return [a, ''];
     const at = a.lastIndexOf('@');
-    // "@domain" whole when it is short enough, else the last ten characters.
-    const cut = at > 0 && a.length - at <= 18 ? at : a.length - 10;
+    const cut = at > 0 ? at : a.length - 10;
     return cut > 0 ? [a.slice(0, cut), a.slice(cut)] : [a, ''];
 }
 
+/** The fewest characters of a name part kept before its ellipsis. */
+const HEAD_MIN = 8;
+
 /**
- * The address as one dim, middle-ellipsised run. An address (one with an
- * @) is isolated left to right, so a right-to-left name before it cannot
- * reorder it; anything else follows the page's direction.
+ * The address as one dim, cut run. An address (one with an @) is isolated
+ * left to right, so a right-to-left name before it cannot reorder it;
+ * anything else follows the page's direction.
  */
 export function addressTag(address: string, cls = '') {
     if (!address) return nothing;
     const [head, tail] = splitAddress(address);
-    // How narrow it may get beside a name: the tail and a few letters of the
-    // head, in ch (a box's intrinsic minimum is its whole text, overflow or
-    // not, so the floor is given rather than left to min-width: auto).
-    const floor = tail ? tail.length + 1 : Math.min(address.length, 8);
+    const named = !!tail && address.lastIndexOf('@') > 0;
+    // How narrow it may get beside a name, in ch (a box's intrinsic minimum
+    // is its whole text, overflow or not, so the floor is given rather than
+    // left to min-width: auto): a name part's first letters and the
+    // domain's "@x…"; the tail and a few letters of the head; a few letters.
+    const headMin = Math.min(head.length, HEAD_MIN);
+    const floor = named ? headMin + 4.5 : tail ? tail.length + 1 : Math.min(address.length, HEAD_MIN);
     return html`<bdi class="addr ${cls}" dir=${address.includes('@') ? 'ltr' : 'auto'} title=${address} data-address=${address} style="--addr-min:${floor}ch"
-        ><span class="addr-head">${head}</span>${tail ? html`<span class="addr-tail">${tail}</span>` : nothing}</bdi
+        ><span class="addr-head">${head}</span>${named ? html`<span class="addr-domain">${tail}</span>` : tail ? html`<span class="addr-tail">${tail}</span>` : nothing}</bdi
     >`;
 }
 
@@ -96,6 +105,16 @@ export const addressStyles = css`
     .addr-head {
         flex: 0 1 auto;
         min-width: 1.5em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* An address's domain gives way before its name part, all of the way
+       down to its "@x…" (a share of the squeeze, however small, would
+       ellipsise a name part that fits). */
+    .addr-domain {
+        flex: 0 1000000 auto;
+        min-width: 3ch;
         overflow: hidden;
         text-overflow: ellipsis;
     }

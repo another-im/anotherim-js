@@ -8698,6 +8698,40 @@ def shield_align_screens(theme):
 
 SCREENS += shield_align_screens('night') + shield_align_screens('day')
 
+# A sticker not fetched (UI audit K219, #249): its tile's words -- the
+# failure's reason or the name, the size, Try again or Tap to load -- and its
+# time pill (shown, as a hover shows it) never cover each other, and the words
+# stay inside the tile; his and ours, failed and waiting. Night and Day,
+# desktop and phone.
+STICKER_TILES = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-sticker-tile'; "
+    "const add = (n, own, tr) => { const r = document.createElement('aim-message-row'); const url = `https://another.im/s/bear${n}.webp`; "
+    "r.message = { timestamp: 9200 + n, is_outgoing: own, from_jid: own ? '' : 'pavel@another.im', server_status: '', remote_status: own ? 'read' : '', reactions: {}, sticker: true, "
+    "content: { type: 'media', caption: '\\u{1f43b}', attachments: [{ type: 'image', url, name: 'bear.webp', mime: 'image/webp', size: 9000, width: n > 2 ? 0 : 512, height: n > 2 ? 0 : 512, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }; "
+    "r.transfers = tr ? { [url]: { state: tr, loaded: 0, total: 0, src: '', width: 0, height: 0, error: tr === 'failed' ? 'the request failed -- HTTP 404 Not Found' : '' } } : {}; box.append(r); }; "
+    "add(1, false, 'idle'); add(2, true, 'failed'); add(3, false, 'failed'); add(4, true, 'idle'); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; "
+    "requestAnimationFrame(() => box.querySelectorAll('aim-message-row').forEach((r) => { const m = r.shadowRoot.querySelector('.bubble--sticker .meta'); if (m) m.style.opacity = '1'; })); })()"
+)
+STICKER_TILE_ROWS = f"[...{CHAT}.querySelectorAll('#smoke-sticker-tile aim-message-row')]"
+
+
+def sticker_tile_screens(theme):
+    return [(f'sticker tile not fetched{kind} {theme}', w, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        STICKER_TILES,
+        "",
+        ('four sticker tiles, each with its words and its time pill', f"(() => {{ const r = {STICKER_TILE_ROWS}; return r.length === 4 && r.every((x) => !!x.shadowRoot.querySelector('.bubble--sticker .sticker-pic > .shot--waiting') && !!x.shadowRoot.querySelector('.bubble--sticker .meta')); }})()"),
+        ("the tile's words and the time pill do not overlap, the words inside the tile",
+         f"{STICKER_TILE_ROWS}.every((r) => {{ const s = r.shadowRoot; const tile = s.querySelector('.shot--waiting').getBoundingClientRect(); const p = s.querySelector('.bubble--sticker .meta').getBoundingClientRect(); "
+         "return [...s.querySelectorAll('.shot--waiting > span')].every((w) => { const b = w.getBoundingClientRect(); const apart = b.bottom <= p.top + 0.5 || b.top >= p.bottom - 0.5 || b.right <= p.left + 0.5 || b.left >= p.right - 0.5; "
+         "return apart && b.left >= tile.left - 0.5 && b.right <= tile.right + 0.5 && b.bottom <= tile.bottom + 0.5; }); })"),
+    ], '', None, theme) for kind, w in (('', 1100), (' phone', 380))]
+
+
+SCREENS += sticker_tile_screens('night') + sticker_tile_screens('day')
+
 # Our own row's shield on an account that kept every reinstall's device: the
 # mock gives our account thirteen more undecided devices (fourteen with the Qt
 # one) and Pavel seven more with his verified key only trusted now, so blind
@@ -11006,9 +11040,9 @@ def stranger_name_screens(theme):
             "",
             f"anotherim.store.openChat('{LONG_JID}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ('the long address leads the header line, cut in the middle, the presence after it',
+            ('the long address leads the header line, its name part and its domain each cut, the presence after it',
              f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); return !!a && a.dataset.address === {LONG_JID!r} "
-             f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-tail').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
+             f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-domain').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
             # The address gives way first, before the presence.
             ('and the presence after it is drawn, a word at least, inside the line',
              f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
@@ -11022,6 +11056,28 @@ def stranger_name_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += stranger_name_screens('night') + stranger_name_screens('day')
+
+# A stranger's header at a phone's width (UI audit K54, #249): an address of
+# ordinary length keeps its name part readable; it was cut to "k…@another.im",
+# the domain whole and the name part gone. The domain gives way first, and
+# the presence after it is still drawn.
+def stranger_header_screens(theme):
+    return [(f'stranger name phone header {theme}', 360, 760, [
+        MEET_STRANGERS,
+        "",
+        "anotherim.store.openChat('kadri.kask@another.im')",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "",
+        ("the header's address keeps its name part whole: kadri.kask, not k…",
+         f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); const h = a && a.querySelector('.addr-head'); "
+         "const d = a && a.querySelector('.addr-domain'); return !!h && !!d && a.dataset.address === 'kadri.kask@another.im' && h.textContent === 'kadri.kask' && h.scrollWidth <= h.clientWidth + 1 "
+         "&& d.textContent === '@another.im' && d.clientWidth > 0 && a.getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; })()"),
+        ('and the presence after it is drawn, a word at least, inside the line',
+         f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); return p.width >= 30 && p.right <= l.getBoundingClientRect().right + 1; }})()"),
+    ], '', None, theme)]
+
+
+SCREENS += stranger_header_screens('night') + stranger_header_screens('day')
 
 # Adding a stranger never copies their own name into the roster unasked
 # (state/contact-name.ts): Send contact request on
