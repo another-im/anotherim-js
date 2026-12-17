@@ -441,7 +441,7 @@ export class AimMuxRoom extends LitElement {
                             cls: `${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}`,
                             data: { jid: c.jid },
                             lead: megolmMode(c) ? megolmGlyph(16) : text || lacks.length ? icon('tag', 16) : icon('forum', 16),
-                            title: c.name || c.jid,
+                            title: shownChannel(c, this.jid),
                             ...(text ? {} : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
                             disabled: !text,
                             onOpen: () => this.#open(c),
@@ -450,8 +450,8 @@ export class AimMuxRoom extends LitElement {
                                       type="button"
                                       class="head-button access"
                                       title=${t('Who can see and write')}
-                                      aria-label=${`${t('Who can see and write')}: ${c.name || c.jid}`}
-                                      @click=${() => this.store.ui.open('mux-access', { acc: this.acc, jid: roomOf(this.jid), channel: c.jid, name: c.name ?? '' })}
+                                      aria-label=${`${t('Who can see and write')}: ${shownChannel(c, this.jid)}`}
+                                      @click=${() => this.store.ui.open('mux-access', { acc: this.acc, jid: roomOf(this.jid), channel: c.jid, name: shownChannel(c, this.jid) })}
                                   >
                                       ${icon('lock', 16)}
                                   </button>`
@@ -1402,4 +1402,13 @@ declare global {
         'aim-mux-access': AimMuxAccess;
         'aim-mux-invite': AimMuxInvite;
     }
+}
+
+/**
+ * A channel's name as the client says it: the lobby (the channel at the
+ * room's own address) is "Lobby", as the chat list names it, whatever its
+ * channel name (issue #251, P5-11); any other its name.
+ */
+function shownChannel(c: MuxChannel, room: string): string {
+    return roomOf(c.jid).toLowerCase() === roomOf(room).toLowerCase() ? t('Lobby') : c.name || c.jid;
 }

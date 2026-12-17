@@ -31,6 +31,8 @@ new words: the end-to-end tests find controls by their English labels.
   shows, Review devices keeps the window's title in view, and a contact's
   "Remove unused keys?" reads "The keys of {n} device no longer listed
   are deleted.".
+- Fixed: a workspace's Room page names its lobby "Lobby", as the chat
+  list does, not by its channel name ("general").
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
