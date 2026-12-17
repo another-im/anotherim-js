@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.10.0" date="2026-12-17" type="stable">
+      <description>
+        <p>
+          another.im 0.10.0, built on libtacky 1.4.1: apps in chats
+          (WebXDC) and Telegram bots' web apps, own devices verified by
+          comparison, history from another device, privacy choices per
+          account, files encrypted exactly when their message is. The
+          update from 0.9 is one-way: update every device.
+        </p>
+      </description>
+    </release>
     <release version="0.10.0~rc6" date="2026-12-16" type="development">
       <description>
         <p>

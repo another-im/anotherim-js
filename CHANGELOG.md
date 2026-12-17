@@ -6,195 +6,151 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.10.0 — 2026-12-17
 
-- Security (audit leftovers): no page of ours can be framed, the trace
-  hides tokens, form values and searches, secrets compare in constant time.
-- Fixed, Linux: an autostart entry under a path with "%" starts the app.
-- Threads: the sheet no longer flashes "Thread <id>" rows, and counts move during a burst.
-- The call sheet's heading names the person as the call screen does.
-- A chat's padlock goes back if turning encryption on or off is refused.
-- Fixed, Linux: the "App…" and "Add from file…" pickers list .xdc
-  files again, and a picker of the app's that lists some file types also
-  has a "*" filter that shows all files; other platforms unchanged
-  (issue #244).
-- Calls (issue #255): a call that is over stays over when a late event
-  comes, and a second one-to-one call is not placed or answered while
-  another is up or on its way: the running call is shown, or asked to end.
-- Fixed: a file attached in a chat that is not end-to-end encrypted goes up
-  only at Send, after "Send unencrypted?" (issue #259); under OMEMO it still
-  goes up encrypted as it is attached.
-- A link preview's picture opens in the media viewer on a tap, with nothing fetched; the rest of the card still opens the link (issue #236).
-- Import from Conversations… over an account with its own encryption key
-  here (issue #239) asks first: "Import messages only, keep my key here"
-  (the default) or "Replace my key with the backup’s" (was the checkbox
-  "Replace this account’s encryption key here with the one from the
-  backup", shown only after a refusal).
-- Fixed: of two windows stacked (Verify your device and a contact's
-  New device), the one in front takes the clicks and keys; a click no
-  longer goes through it to the one under it (issue #241). A question
-  that comes by itself waits behind what is open, and its buttons (and a
-  click beside it) do nothing for half a second when it comes to the front.
-- A code block in a message has a Copy button (issue #256): it copies the
-  block alone, without its fences; after a click in a block, Ctrl+A picks
-  that block alone.
-- Contacts' menu for several says "Remove contacts" (was "Delete from
-  roster"); a channel's details call its room "This channel's room"; in
-  Saved messages "Delete for everyone" reads "Delete on all my devices"
-  (issues #250, #251, #252).
-- Fixed: the MIT, ISC and BSD licence texts no longer open with the
-  template line "Copyright (c) <year> <copyright holders>" (issue #251).
-- Fixed: a refusal is said without the request's name in front
-  ("start: calls are unavailable"; issue #250).
-- Fixed: a room whose only name is its address is called by its short
-  name in the list and its header, not by the whole address (issue #250).
-- Fixed: a push setup that timed out in a browser no longer blames a
-  UnifiedPush app (issue #250).
-- Fixed: Manage members and Hats name you and the people you know by
-  name, not by address (issue #250).
-- Fixed: a room invitation over the chat list is titled by the room's
-  name, and on a phone its Accept and Decline go under the words rather
-  than cutting them (issues #250, #249).
-- Fixed, phone: a failure notice floats under the header instead of over
-  its buttons, and the last chat can be scrolled clear of the compose
-  button (issue #248).
-- Fixed: dialogs that need an answer (Invite by address, New group,
-  Add sticker from link, Import pack) keep Add, Create or Import
-  disabled while the field is empty; New poll's Send waits for a
-  question and two options; Change password's Change for a new password.
-- Fixed: Saved messages offers no Audio or Video call, and its Disable
-  encryption? speaks of "Messages to yourself", not of your address.
-- Fixed: Add an account's "Modern sign-in protocol" stays ticked until
-  its "Turn off modern sign-in?" is answered.
-- Fixed: an invitation's toast names the person, not their address.
-- The chat row menu's "Delete bookmark…" is "Remove bookmark…" (its
-  confirm "Remove bookmark", button Remove), as everywhere else.
-- Fixed: Close and Delete… of selected chats say what happens to what is
-  selected (one room, one secret chat, contacts or rooms).
-- Fixed: an empty chat's "No messages here yet." sits in the middle of
-  the feed, clear of the cards over its top; on a phone a toast shows
-  above the bottom bar; a group made in Contacts goes with its last
-  member.
-- Fixed: on a computer, four hints said Tap where a mouse clicks: an
-  unfetched picture ("Click to load"), a spoiler bubble's veil ("Spoiler:
-  click to show"), a workspace's rules ("Click: show, again: leave out,
-  again: no rule.") and Service discovery ("Your server's services. Click
-  one to look inside."); a touch screen keeps Tap.
-- Fixed: a file's size reads the same on the message, in the viewer and
-  in the media sheet ("2.7 KB", not "2.7 kB" here and "3 KB" there).
-- Fixed: Settings' GIF autoplay says "Off, a GIF waits for a tap" only
-  while it is off.
-- Fixed: the XML console with Sent and Received both off says so ("Sent
-  and Received are both off."), not "Nothing matches the filter.".
-- Fixed: deleting a secret chat that has already ended no longer says
-  "The chat ends".
-- Fixed: a device verification refused on They don't match ends with
-  "They didn't match" ("The emoji didn't match"), true for emoji, QR and
-  fingerprint alike.
-- Fixed: Link this device again says "scan or paste its code" only where
-  the camera can read one; elsewhere "then paste its code here.".
-- Fixed, OMEMO keys: My keys is headed once with the section open (its
-  Clean up at the list's foot), its number counts every key the list
-  shows, Review devices keeps the window's title in view, and a contact's
-  "Remove unused keys?" reads "The keys of {n} device no longer listed
-  are deleted.".
-- Fixed: a workspace's Room page names its lobby "Lobby", as the chat
-  list does, not by its channel name ("general").
-- Fixed: Room settings opened before the room's details arrived fill in
-  its name, description and join rules once they do (what was typed
-  stays).
-- Fixed: reactions name people, never by address: our own in a room is
-  "You", and the reaction list's hints name the givers as the hover card
-  does.
-- Fixed: Watch on someone's shared screen in a MatrixRTC group call brings
-  it to the big tile, as in a voice channel.
-- Fixed: My profile no longer offers to remove a picture already removed.
-- Fixed: the call screen names the other person as the chat does (a
-  caller with no chat yet by the roster's name), and "Compare these with …"
-  says their name, not their address's first part.
-- Fixed: a call that cannot start for want of the browser's WebRTC says
-  "The call could not be set up." instead of a script error.
-- Fixed: your own tile in a group call or voice channel shows your
-  initial, not a "Y" from its "You" label.
-- A room member's menu says "Remove membership" (was "Revoke
-  membership"), as an absent member's menu does for the same change.
-- Fixed: the Members find field's "n of total" is whole again; the field's
-  clear button sits before it instead of over it.
-- Fixed: a call's clock says the same time in the call window and in its
-  strip or bar (it could read 0:01 in one and 0:02 in the other).
-- Fixed: the viewer counts an album's pictures by their place in the chat
-  ("2 of 2" for the second), not "1 of 2" for whichever was tapped.
-- Fixed: the media list's Show in chat no longer leaves the profile sheet
-  over the chat, and the viewer's Forward… no longer leaves the media list
-  over the chat forwarded to.
-- Fixed: an account's Privacy › Who sees my profile opens My profile at
-  that setting, not at the top.
-- Fixed: the versions at the foot of the side menu open Settings on About.
-- Fixed: Room details' Mute tile says Unmute for a room you muted, and
-  unmutes it, as the chat menu and Contact info do.
-- Fixed: a group call's card says "You left" (was "You joined") after
-  leaving a call that goes on; Join stays.
-- Fixed: Contact info stops listing a room in common as soon as we leave
-  it or remove its bookmark.
-- Fixed: after leaving a room, its details no longer show "You in this
-  room" with our nick and role, nor the verbs of a role we no longer hold.
-- Fixed: "Invitation sent to …" and "Could not invite …" name the person
-  as the chat does, the address only for someone with no name.
-- Fixed: a room's Members title counts the people its pane lists, one
-  known only from their messages (under Offline) included.
-- Fixed, Android: scrolling a chat no longer opens a message's menu now
-  and then; a touch that lands on a moving chat, or that the chat
-  scrolls under, is no long press.
-- Fixed: a MUX space's panel closes when its account is removed.
-- Fixed: a call in a MUX room no longer shows two call bars once the
-  room's own window is put in front with its space panel open; the
-  panel gives way to the window.
-- Security: a stranger's address beside their name, cut to fit, keeps
-  its domain's end: a domain of up to sixteen characters whole
-  ("anoth…@evil-another.im"), a longer one by whole labels, its last two
-  at least ("support@…evil.example"); the domain's front and then the
-  name part give way first. An address of fourteen characters or fewer
-  is never cut.
+Built on libtacky 1.4.1 (020b5d8fa). It sums up 0.10.0-beta1 to rc6;
+the entries below keep the detail.
+
+**The update from 0.9 is one-way**: a device of the account still on
+0.9 stops sharing the mute list, pinned chats, unread marks, room
+groups, trusted senders, per-chat encryption choices and key trust with
+updated devices until it is updated too (nothing is lost; its lists
+join then). Update every device; there is no way back to 0.9 with the
+same data.
+
+- Apps in chats: WebXDC apps (the .xdc apps of Delta Chat, Cheogram and
+  Monocles Chat), sealed off from the network, saved apps following the
+  account; a Telegram bot's web apps beside its chat (tackygram 0.6).
+- Your own devices are verified by comparing emoji, a QR code or
+  fingerprints; a verified device gets the encrypted history from
+  another device by itself.
+- Privacy choices are each account's, on the account's page, and follow
+  it to its other devices.
+- A file is encrypted exactly when its message is: into a chat in the
+  clear it is asked about first and goes as a plain upload.
+- One look for every dialog, panel and sheet; settings regrouped; a
+  tabbed interface and workspaces on the desktop; a threads view for
+  rooms.
+
+### Since 0.10.0-rc6
+
+#### Changed
+
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
-  each account's page under Accounts, where two accounts can differ. They
-  follow the account to its other devices; a change made on another
-  device shows a short notice ("Privacy settings changed on another
-  device"). A new switch, "Don't sync privacy choices", keeps this
-  device's own; a line says how many other devices keep theirs. Privacy
-  and security's subtitle is now "Link previews, IP, encryption"
-  ("Strangers, receipts, IP, encryption").
-- Fixed, Android: opening the app just as a push's background connection
-  ends no longer starts a second backend on the store while the first is
-  still closing it.
-- Fixed, Android: a call answered on a locked phone shows over the lock
-  screen only once the messages are known to be locked; until then, or
-  when the app gives no answer, the call goes on behind the lock screen.
-- Security: a web app or WebXDC app can no longer ask for a call's video
-  (only the app's own windows and call windows get it), and the logs name
-  a refused address by its site alone, never its path or the secrets a
-  web app carries in it.
-- Security: the log no longer keeps a late reply or an unreadable frame
-  from the backend whole (message text, names), only its kind, nor a
-  call's TURN usernames and credentials.
-- Security: a chat or contact link asks first ("Open a chat with …?",
-  "Add … as a contact?") before the app checks the address, which tells
-  its server who followed the link; chats and contacts you already have
-  open as before.
-- Security, Android: a sender can no longer pick an address whose chat
-  notice replaces or takes down another chat's, a call's or the app's own
-  notice, nor share another chat's Reply.
-- Security, Android: with the app not opened since a boot or a push, a
-  message's notice is still sealed when the phone locks.
-- Fixed: two instances running at once (a profile beside the default) no
-  longer download into one file.
-- Security, desktop: the app's transfer, outbox and notice-picture folders
-  are readable by you alone, and a killed run's leftovers in them go at
-  the next start.
-- Security, Flatpak: a save or folder dialog's answer is taken from the
-  desktop portal alone, never from another program on the session bus.
-- A chat with many threads opens faster: its messages come first, the
+  each account's page under Accounts. They follow the account to its
+  other devices, and a change made on another one shows "Privacy
+  settings changed on another device". A new switch, "Don't sync privacy
+  choices", keeps this device's own. Privacy and security's subtitle is
+  now "Link previews, IP, encryption" (was "Strangers, receipts, IP,
+  encryption").
+- A file attached in a chat that is not end-to-end encrypted goes up
+  only at Send, after "Send unencrypted?" (issue #259); under OMEMO it
+  still goes up encrypted as it is attached.
+- Import from Conversations… over an account with its own encryption key
+  here asks first (issue #239): "Import messages only, keep my key here"
+  (the default) or "Replace my key with the backup’s" (was the checkbox
+  "Replace this account’s encryption key here with the one from the
+  backup").
+- Calls (issue #255): a call that is over stays over when a late event
+  comes; a second one-to-one call is not placed or answered while
+  another is up or on its way.
+- A code block in a message has a Copy button that copies the block
+  without its fences; after a click in a block, Ctrl+A picks that block
+  alone (issue #256).
+- A link preview's picture opens in the media viewer on a tap, with
+  nothing fetched; the rest of the card still opens the link (issue
+  #236).
+- Words (issues #250-#252): Contacts' menu for several says "Remove
+  contacts" (was "Delete from roster"); the chat row menu's "Delete
+  bookmark…" is "Remove bookmark…"; a room member's "Revoke membership"
+  is "Remove membership"; in Saved messages "Delete for everyone" is
+  "Delete on all my devices"; a channel's details call its room "This
+  channel's room".
+- On a computer, four hints say Click where they said Tap (an unfetched
+  picture, a spoiler, a workspace's rules, Service discovery); a touch
+  screen keeps Tap.
+- A chat with many threads opens faster: its messages first, the
   threads' counts after them.
+
+#### Fixed
+
+- Of two windows stacked (Verify your device and a contact's New
+  device), the one in front takes the clicks and keys (issue #241); a
+  question that comes by itself waits behind what is open, and its
+  buttons do nothing for half a second when it comes to the front.
+- Linux: the "App…" and "Add from file…" pickers list .xdc files again,
+  with a "*" filter for all files (issue #244); an autostart entry under
+  a path with "%" starts the app.
+- Android: scrolling a chat no longer opens a message's menu now and
+  then; opening the app as a push's background connection ends no
+  longer starts a second backend; a call answered on a locked phone
+  shows over the lock screen only once the messages are known to be
+  locked.
+- Phone: a failure notice floats under the header, the last chat scrolls
+  clear of the compose button (issue #248), a toast shows above the
+  bottom bar.
+- Names, not addresses (issue #250): rooms known only by their address
+  (by the short name), Manage members and Hats, a room invitation, an
+  invitation's toast, "Invitation sent to …", the call screen and the
+  call sheet's heading, "Compare these with …". Your own reaction in a
+  room is "You"; the folded reaction list names the givers as the hover
+  card does.
+- A refusal is said without the request's name in front (issue #250); a
+  push setup that timed out in a browser no longer blames a UnifiedPush
+  app; the MIT, ISC and BSD licence texts lose their template line
+  (issue #251).
+- Dialogs that need an answer keep Add, Create, Import, Send or Change
+  disabled until it is given (Invite by address, New group, Add sticker
+  from link, Import pack, New poll, Change password).
+- Saved messages offers no calls, and its Disable encryption? speaks of
+  "Messages to yourself"; Add an account's "Modern sign-in protocol"
+  stays ticked until "Turn off modern sign-in?" is answered; a chat's
+  padlock goes back if the change is refused.
+- Close and Delete… of selected chats say what happens to what is
+  selected; deleting an ended secret chat no longer says "The chat
+  ends"; a refused device verification ends with "They didn't match";
+  Link this device again asks to scan a code only where the camera can.
+- Rooms: Room settings opened early fill in once the details arrive; a
+  workspace's lobby is "Lobby"; the Members title counts whom its pane
+  lists and its find field's "n of total" is whole; Room details' Mute
+  tile says Unmute for a muted room; after leaving a room its details
+  and Contact info drop it at once.
+- Calls: one clock in the call window and its bar; your own tile shows
+  your initial; "You left" on a group call's card after leaving; Watch
+  on a shared screen in a MatrixRTC call brings it to the big tile; a
+  browser without WebRTC says "The call could not be set up."; a MUX
+  room's call shows one call bar, and a space's panel closes with its
+  account.
+- Media: a file's size reads the same everywhere ("2.7 KB"); the viewer
+  counts an album by its place in the chat; Show in chat and Forward…
+  no longer leave a sheet over the chat; My profile no longer offers to
+  remove a removed picture.
+- Smaller: an empty chat's "No messages here yet." sits in the middle;
+  the GIF autoplay hint, the XML console with Sent and Received both
+  off, My OMEMO keys' heading and count, Privacy › Who sees my profile,
+  the side menu's versions (open About), the Threads sheet's rows and
+  counts.
+- Two instances running at once no longer download into one file.
+
+#### Security
+
+- A stranger's address beside their name, cut to fit, keeps its
+  domain's end ("anoth…@evil-another.im", "support@…evil.example"); one
+  of fourteen characters or fewer is never cut.
+- A chat or contact link asks first ("Open a chat with …?", "Add … as a
+  contact?") before the app checks the address with its server.
+- A web app or WebXDC app can no longer ask for a call's video.
+- No page of ours can be framed; secrets compare in constant time; the
+  logs and the trace keep no tokens, form values, searches, message
+  text, TURN credentials or a refused address's path.
+- Android: a sender can no longer pick an address whose notice replaces
+  another chat's, a call's or the app's own, nor share another chat's
+  Reply; a message's notice is sealed when the phone locks even with
+  the app not opened since a boot or a push.
+- Desktop: the transfer, outbox and notice-picture folders are readable
+  by you alone; Flatpak: a save or folder dialog's answer is taken from
+  the desktop portal alone.
 
 ## 0.10.0-rc6 — 2026-12-16
 
