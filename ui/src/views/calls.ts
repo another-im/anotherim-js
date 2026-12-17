@@ -2,6 +2,7 @@ import { html } from 'lit';
 import { t } from '../i18n/index.js';
 import { sameChat } from '../protocol/model.js';
 import type { CallWindowMode } from '../state/call-window.js';
+import { personNameOf } from '../state/person-name.js';
 import { registerDialog } from './sheets/registry.js';
 import './call-view.js';
 import './group-call-view.js';
@@ -31,8 +32,8 @@ registerDialog('call', { surfaces: ['modal', 'window'], width: '820px', height: 
         return html`<aim-call-view .store=${store} .sid=${sid} .windowTools=${(props.windowTools as CallWindowMode | undefined) ?? null}></aim-call-view>`;
     }
     const call = store.state.calls[sid];
-    // The contact's name, as the chat list has it (it is the dialog's accessible name too); the address without one.
-    const peer = call ? store.state.chats.find((x) => sameChat(x, call.acc, call.peer))?.name || call.peer : '';
+    // Named as the call screen names them (it is the dialog's accessible name too): personNameOf, the row's name, the address without one.
+    const peer = call ? personNameOf(store, call.acc, call.peer) || store.state.chats.find((x) => sameChat(x, call.acc, call.peer))?.name || call.peer : '';
     // Closing the sheet -- the header's chevron, Esc, the scrim -- leaves
     // the call running and puts it in the strip (see call-view.ts); only a
     // call that is over has nothing left to show, so it goes with its view.
