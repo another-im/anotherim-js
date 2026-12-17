@@ -171,7 +171,7 @@ fn read_loop<R: Read>(mut r: R, shared: Shared) -> u64 {
         r.read_exact(&mut bytes[HEADER_BYTES..]).map_err(|e| e.to_string())?;
         seq += 1;
         let (lock, cv) = &*shared;
-        let mut slot = lock.lock().unwrap();
+        let mut slot = locked(lock);
         slot.latest = Some(Frame { seq, bytes: Arc::new(bytes) });
         cv.notify_all();
         if slot.asked.is_some_and(|t| t.elapsed() > IDLE) {
@@ -180,7 +180,7 @@ fn read_loop<R: Read>(mut r: R, shared: Shared) -> u64 {
     })();
     let _ = result;
     let (lock, cv) = &*shared;
-    let mut slot = lock.lock().unwrap();
+    let mut slot = locked(lock);
     slot.closed = true;
     slot.latest = None;
     cv.notify_all();
@@ -240,8 +240,8 @@ impl Streams {
     /// Every ended stream is swept from the map first: a call's streams are
     /// never asked for again by name once it is over.
     fn slot(&self, name: &str) -> Option<Shared> {
-        let mut map = self.map.lock().unwrap();
-        map.retain(|_, s| !s.0.lock().unwrap().closed);
+        let mut map = locked(&self.map);
+        map.retain(|_, s| !locked(&s.0).closed);
         if let Some(s) = map.get(name) {
             return Some(s.clone());
         }
@@ -261,7 +261,7 @@ impl Streams {
         }
         let shared = self.slot(name).ok_or(())?;
         let (lock, cv) = &*shared;
-        let mut slot = lock.lock().unwrap();
+        let mut slot = locked(lock);
         slot.asked = Some(Instant::now());
         let deadline = Instant::now() + wait;
         loop {
@@ -275,8 +275,47 @@ impl Streams {
             if now >= deadline {
                 return Ok(None);
             }
-            slot = cv.wait_timeout(slot, deadline - now).unwrap().0;
+            slot = cv.wait_timeout(slot, deadline - now).unwrap_or_else(std::sync::PoisonError::into_inner).0;
         }
+    }
+}
+
+/// A lock whose holder panicked is still the slot's: a frame or a flag,
+/// never half-written state (AUD-N C-3).
+fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// How many `tackyvideo` requests run at once (`Pool`): a call's streams,
+/// a group call's included, with room; more wait their turn.
+pub const REQUEST_THREADS: usize = 32;
+
+/// A fixed set of threads the `tackyvideo` requests run on (app.rs), each
+/// waiting up to `WAIT` for a frame: a thread per request had no bound
+/// (AUD-N C-3). A job that panics does not take its thread with it.
+pub struct Pool {
+    jobs: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
+}
+
+impl Pool {
+    pub fn new(threads: usize) -> Self {
+        let (jobs, rx) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+        let rx = Arc::new(Mutex::new(rx));
+        for i in 0..threads.max(1) {
+            let rx = rx.clone();
+            let _ = std::thread::Builder::new().name(format!("tackyvideo-{i}")).spawn(move || {
+                loop {
+                    let Ok(job) = locked(&rx).recv() else { return };
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                }
+            });
+        }
+        Pool { jobs }
+    }
+
+    /// Run `job` on the next free thread.
+    pub fn run(&self, job: impl FnOnce() + Send + 'static) {
+        let _ = self.jobs.send(Box::new(job));
     }
 }
 
@@ -301,6 +340,32 @@ pub fn respond(streams: &Streams, path: &str, query: Option<&str>, wait: Duratio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_run_on_a_bounded_pool_and_a_panic_keeps_its_thread() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let pool = Pool::new(3);
+        let (now, most, done) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        for _ in 0..3 {
+            pool.run(|| panic!("a job that fails"));
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        for _ in 0..24 {
+            let (now, most, done, tx) = (now.clone(), most.clone(), done.clone(), tx.clone());
+            pool.run(move || {
+                most.fetch_max(now.fetch_add(1, SeqCst) + 1, SeqCst);
+                std::thread::sleep(Duration::from_millis(5));
+                now.fetch_sub(1, SeqCst);
+                done.fetch_add(1, SeqCst);
+                let _ = tx.send(());
+            });
+        }
+        for _ in 0..24 {
+            rx.recv_timeout(Duration::from_secs(10)).expect("every job runs");
+        }
+        assert_eq!(done.load(SeqCst), 24);
+        assert!(most.load(SeqCst) <= 3, "{}", most.load(SeqCst));
+    }
 
     #[test]
     fn a_header_of_version_0_or_shorter_than_40_bytes_is_refused() {

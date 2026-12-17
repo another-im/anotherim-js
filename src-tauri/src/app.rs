@@ -1794,7 +1794,8 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             let query = request.uri().query().map(str::to_owned);
             let origin = request.headers().get("Origin").and_then(|v| v.to_str().ok()).map(str::to_owned);
             let app = ctx.app_handle().clone();
-            std::thread::spawn(move || {
+            static POOL: std::sync::OnceLock<crate::video_frames::Pool> = std::sync::OnceLock::new();
+            POOL.get_or_init(|| crate::video_frames::Pool::new(crate::video_frames::REQUEST_THREADS)).run(move || {
                 static STREAMS: std::sync::OnceLock<crate::video_frames::Streams> = std::sync::OnceLock::new();
                 let streams = STREAMS.get_or_init(|| crate::video_frames::Streams::under(frame_dir(&app)));
                 let (status, body, seq) =
