@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: an account's Privacy › Who sees my profile opens My profile at
+  that setting, not at the top.
 - Fixed: the versions at the foot of the side menu open Settings on About.
 - Fixed: Room details' Mute tile says Unmute for a room you muted, and
   unmutes it, as the chat menu and Contact info do.

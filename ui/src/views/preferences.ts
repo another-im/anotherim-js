@@ -2993,7 +2993,7 @@ export class AimPreferences extends LitElement {
         sh.ensure();
         const keeps = sh.keepsFor(acc);
         return card({ title: t('Privacy'), cls: 'account-privacy history' }, [
-            actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc }) }),
+            actionRow({ title: t('Who sees my profile'), cls: 'peracc-profile', onClick: () => this.store.ui.open('contact-info', { acc, jid: acc, show: 'profile-visibility' }) }),
             toggleRow({
                 title: t('Keep history on the server'),
                 subtitle: keeps === null ? t('Offline, or the server decides this') : t('Other devices get what they missed'),

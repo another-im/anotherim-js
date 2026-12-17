@@ -737,3 +737,29 @@ describe("the account page's head and Delete account (the user, 2026-11-29)", ()
         await backend.stop();
     });
 });
+
+// Issue #253 K7: Privacy's "Who sees my profile" opened My profile at its top, the setting out of sight below.
+describe("the account page's Who sees my profile", () => {
+    it('opens My profile with the setting brought into view once drawn', async () => {
+        const { backend, store, overlays } = await opened();
+        const { prefs } = await own(store, overlays);
+        const scrolled: Element[] = [];
+        const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            scrolled.push(this);
+        });
+        prefs.shadowRoot!.querySelector<HTMLButtonElement>('.peracc-profile')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
+        const { ci, root } = await profile(overlays);
+        await vi.waitFor(async () => {
+            await ci.updateComplete;
+            expect(scrolled).toContain(root.querySelector('.profile-visibility'));
+        }, WAIT);
+        // Once: a later draw leaves the scroll where the user takes it.
+        const n = scrolled.length;
+        (ci as unknown as { requestUpdate(): void }).requestUpdate();
+        await ci.updateComplete;
+        expect(scrolled).toHaveLength(n);
+        spy.mockRestore();
+        await backend.stop();
+    });
+});
