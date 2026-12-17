@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: a call in a MUX room no longer shows two call bars once the
+  room's own window is put in front with its space panel open; the
+  panel gives way to the window.
 - Security: a stranger's address beside their name, cut to fit, keeps
   its name part's first letters and its domain's last ten characters
   ("support@…il.example"); only the domain's front gives way.

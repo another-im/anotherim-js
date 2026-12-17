@@ -655,13 +655,17 @@ export class GroupCallGrid extends Observable {
     /**
      * A call whose put-aside bar a view draws in its own place (a MUX room's
      * channels on a desk, views/chat-list.ts: Discord's "Voice connected"
-     * over the channels): the dock draws no second one.
+     * over the channels; the space panel, views/mux-space.ts): the dock
+     * draws no second one. Counted by holder, so one view letting go leaves
+     * the call held by another (RVK-3).
      */
     holdBar(key: string, held: boolean): void {
-        if (held === this.#barHeld.has(key)) return;
-        if (held) this.#barHeld.add(key);
+        const n = this.#barHeld.get(key) ?? 0;
+        if (!held && !n) return;
+        const now = held ? n + 1 : n - 1;
+        if (now) this.#barHeld.set(key, now);
         else this.#barHeld.delete(key);
-        this.changed();
+        if (!n || !now) this.changed();
     }
 
     /** Whether a view draws the call's bar itself (`holdBar`). */
@@ -669,7 +673,7 @@ export class GroupCallGrid extends Observable {
         return this.#barHeld.has(key);
     }
 
-    #barHeld = new Set<string>();
+    #barHeld = new Map<string, number>();
 
     /**
      * Where a call's screen goes instead of its sheet when a shell draws it
