@@ -429,6 +429,80 @@ describe('the Android shell’s close (the audit of 2026-10-27)', () => {
         delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
     });
 
+    it('the messages closed while the page is out of sight: the reload waits until it is in sight, the page emptied meanwhile (a push while the phone is locked, then the notice tapped; 2026-12-17)', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}' };
+        let visibility = 'hidden';
+        Object.defineProperty(document, 'visibilityState', { get: () => visibility, configurable: true });
+        const lines: string[] = [];
+        traceSink((level, text, obj) => lines.push(`${level} ${obj} ${text}`));
+        vi.useFakeTimers();
+        try {
+            let reloads = 0;
+            const lock = new DeviceLock(store, () => reloads++);
+            document.body.append(document.createElement('aim-app-shell'));
+            let taken = 0;
+            androidCallbacks().__anotherActivate = () => void taken++;
+            // The phone locks behind the stopped activity (or the lock's word comes as a push wakes the process).
+            transport.event('storage', 'Locked', { reason: 'main' });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(reloads).toBe(0);
+            expect(lock.reloadDeferred).toBe(true);
+            // Nothing of the messages left to draw when the window comes back; what the notices need is kept.
+            expect(document.body.children).toHaveLength(0);
+            expect(noticeContext()[`${ANN}\u001f${MIRA}`]).toEqual({ name: 'Mira', room: false, quiet: 0 });
+            expect(localStorage.getItem('anotherim.reload.last')).toBeNull();
+            expect(lines).toEqual(['warning frontend.boot the reload for the lock waits until the page is in sight']);
+            // However long it stays away, and whatever else closes: no reload into a stopped window.
+            transport.event('storage', 'Locked', { reason: 'main' });
+            await vi.advanceTimersByTimeAsync(20 * 60_000);
+            expect(reloads).toBe(0);
+            // The phone unlocked, the notice tapped: the shell tells the page only if it listens
+            // (`window.__anotherActivate && …`), and this one no longer does, so the chat waits
+            // in the shell for the page that comes (MainActivity.pendingActivation).
+            expect(androidCallbacks().__anotherActivate).toBeUndefined();
+            expect(taken).toBe(0);
+            // The window in front: the page reloads at once, once.
+            visibility = 'visible';
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(reloads).toBe(1);
+            expect(lock.reloadDeferred).toBe(false);
+            expect(JSON.parse(localStorage.getItem('anotherim.reload.last') ?? '{}')).toMatchObject({ why: 'lock', hidden: false });
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(reloads).toBe(1);
+        } finally {
+            vi.useRealTimers();
+            traceSink(null);
+            localStorage.removeItem('anotherim.reload.last');
+            delete (document as { visibilityState?: unknown }).visibilityState;
+            document.body.replaceChildren();
+        }
+    });
+
+    it('in sight, Android reloads at once as before; and so does a hidden page anywhere else', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [] });
+        let visibility = 'visible';
+        Object.defineProperty(document, 'visibilityState', { get: () => visibility, configurable: true });
+        try {
+            (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}' };
+            let reloads = 0;
+            const lock = new DeviceLock(store, () => reloads++);
+            transport.event('storage', 'Locked', { reason: 'main' });
+            await flush();
+            expect([reloads, lock.reloadDeferred]).toEqual([1, false]);
+            delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+            visibility = 'hidden';
+            let others = 0;
+            new DeviceLock(store, () => others++);
+            transport.event('storage', 'Locked', { reason: 'main' });
+            await flush();
+            expect(others).toBe(1);
+        } finally {
+            localStorage.removeItem('anotherim.reload.last');
+            delete (document as { visibilityState?: unknown }).visibilityState;
+        }
+    });
+
     it('tells the shell the drafts are out only once libtacky has answered a request sent after them (finding 11)', async () => {
         const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
         const seqs: number[] = [];

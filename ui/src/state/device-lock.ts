@@ -95,6 +95,7 @@ export class DeviceLock extends Observable {
     #reload: () => void;
     #store: Store;
     #settle: ReturnType<typeof setTimeout> | undefined;
+    #reloadDeferred = false;
 
     constructor(store: Store, reload: () => void = () => location.reload()) {
         super();
@@ -118,6 +119,8 @@ export class DeviceLock extends Observable {
             document.addEventListener('visibilitychange', () => {
                 // Out of sight, Android's WebView runs no timer: the pause is said now.
                 if (document.visibilityState === 'hidden') pauseTyping(this.#store);
+                // The lock's reload that waited for this goes first, and alone.
+                else if (this.#reloadIfDeferred()) return;
                 else this.#backInSight();
                 this.#askPhone();
             });
@@ -372,9 +375,12 @@ export class DeviceLock extends Observable {
         // The faces too, which the reloaded page would otherwise ask for one
         // by one behind the unlock's flood (state/avatars.ts keepAvatars).
         keepAvatars(store.avatars);
-        // Said to the page that comes back, or to the next start if none
-        // does (boot-watch.ts RELOAD_KEY).
-        noteReload('lock');
+        // Android, the page out of sight: the reload waits until it is back
+        // in sight (`#deferReload`).
+        if (androidShell() && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            this.#deferReload();
+            return;
+        }
         // The desktop's XML console windows are windows of their own, and
         // show the stanzas of the messages: they go with the tier.
         if (inDesktopApp()) {
@@ -388,6 +394,49 @@ export class DeviceLock extends Observable {
     }
 
     /**
+     * Android closed the messages while the page is out of sight (the
+     * phone locked behind a stopped activity, or the lock's word reached a
+     * process a push had just woken): the reload waits until the page is
+     * in sight again. A reload asked there, into the WebView of a stopped
+     * activity in a process the system freezes again, left no page at all
+     * on 2026-12-17 (14:25 and 15:01: a black window at the notice's tap,
+     * until the app was swiped away; the owner's ruling of that day). What
+     * the reload is for holds meanwhile: the page is emptied now, so
+     * nothing of the messages is drawn when the window comes back, and the
+     * first thing the page does in sight is reload, into the gate, which
+     * opens by itself where the phone's unlock opened the messages already.
+     * The notice tapped is the shell's to keep for the page that comes
+     * (MainActivity.pendingActivation).
+     */
+    #deferReload(): void {
+        if (this.#reloadDeferred) return;
+        this.#reloadDeferred = true;
+        try {
+            document.body?.replaceChildren();
+        } catch {
+            // Reloaded all the same.
+        }
+        // A notice tapped meanwhile is for the page that comes: this one,
+        // told of it, would take it from the shell and open it in a page
+        // about to go (state/notifications.ts AndroidNotifier).
+        delete androidCallbacks().__anotherActivate;
+        report('boot', 'the reload for the lock waits until the page is in sight');
+    }
+
+    /** Whether the lock's reload waits for the page to come into sight (Android). */
+    get reloadDeferred(): boolean {
+        return this.#reloadDeferred;
+    }
+
+    /** The page is in sight: a reload that waited for it goes now. Whether one did. */
+    #reloadIfDeferred(): boolean {
+        if (!this.#reloadDeferred) return false;
+        this.#reloadDeferred = false;
+        this.#reloadWatched();
+        return true;
+    }
+
+    /**
      * The reload, and a look whether it took this page away. A reload is
      * done when the new page's first bytes come; until then this page
      * runs on, and on 2026-12-17 it still wrote into the log four seconds
@@ -397,6 +446,9 @@ export class DeviceLock extends Observable {
      * still has the log, and asks once more.
      */
     #reloadWatched(): void {
+        // Said to the page that comes back, or to the next start if none
+        // does (boot-watch.ts RELOAD_KEY).
+        noteReload('lock');
         this.#reload();
         if (typeof setTimeout !== 'function') return;
         setTimeout(() => {
