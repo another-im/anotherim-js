@@ -293,7 +293,11 @@ export class AimGroupCallView extends LitElement {
 
     override willUpdate(): void {
         // A screen newly watched comes up focused (Discord's stream view); one let go leaves the grid as it was.
-        const now = new Set(this.call ? watchedScreens(this.call).map((p) => screenTileId(p.occupantId || p.nick)) : []);
+        // A MatrixRTC call's screen is its sharer's own tile (issue #253).
+        const c = this.call;
+        const now = new Set(
+            !c ? [] : c.kind === 'matrixrtc' ? c.participants.filter((p) => p.watching).map((p) => p.nick) : watchedScreens(c).map((p) => screenTileId(p.occupantId || p.nick)),
+        );
         for (const id of now) if (!this.#screens.has(id)) this.spotlight = id;
         this.#screens = now;
     }

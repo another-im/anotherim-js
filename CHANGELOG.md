@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: Watch on someone's shared screen in a MatrixRTC group call brings
+  it to the big tile, as in a voice channel.
 - Fixed: My profile no longer offers to remove a picture already removed.
 - Fixed: the call screen names the other person as the chat does (a
   caller with no chat yet by the roster's name), and "Compare these with …"
