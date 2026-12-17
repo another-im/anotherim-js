@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: the call screen names the other person as the chat does (a
+  caller with no chat yet by the roster's name), and "Compare these with …"
+  says their name, not their address's first part.
 - Fixed: a call that cannot start for want of the browser's WebRTC says
   "The call could not be set up." instead of a script error.
 - Fixed: your own tile in a group call or voice channel shows your

@@ -9,7 +9,7 @@ import { copyText } from '../state/clipboard.js';
 import { sameChat, type MediaEngine } from '../protocol/model.js';
 import type { CallRow, MediaStatus } from '../protocol/generated/api.js';
 import { t, tn } from '../i18n/index.js';
-import { duration, shortJid } from './format.js';
+import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
@@ -25,6 +25,7 @@ import { gatewayChats } from '../state/gateway-chat.js';
 import { callGateway, networkName } from '../state/network-badge.js';
 import type { CallWindowMode } from '../state/call-window.js';
 import { onSecond, tickNow } from '../state/second-tick.js';
+import { personNameOf } from '../state/person-name.js';
 
 /**
  * The call itself: one screen in the sheet frame every dialog has
@@ -1397,7 +1398,8 @@ export class AimCallView extends LitElement {
         this.several = s.accounts.length > 1;
         this.engine = s.mediaEngine;
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;
-        this.peerName = entry?.name || (c ? c.peer : '');
+        // Named as the chat names them (personNameOf: the roster's, their own), the address only with no name (issue #250).
+        this.peerName = c ? personNameOf(this.store, c.acc, c.peer) || entry?.name || c.peer : '';
         this.peerHint = c && entry?.name ? strangerHint(this.store, c.acc, entry) : NO_HINT;
         if (c && callOver(c)) this.panel = '';
     }
@@ -1647,7 +1649,7 @@ export class AimCallView extends LitElement {
                     ${c.sas.map((e) => html`<span>${e.emoji}${e.name ? html`<small>${e.name}</small>` : nothing}</span>`)}
                 </div>
                 ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same emoji, the call is end-to-end encrypted.')}</p>
-                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>
+                      <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: this.peerName || c.peer })}</div>
                       ${c.sasWeak ? html`<div class="verdict verdict--unverified" data-sas-weak>${t("An older, weaker code: their app does not support the newer one.")}</div>` : nothing}`}
                 ${verdict}
             </div>

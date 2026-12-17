@@ -431,6 +431,17 @@ describe('the call sheet', () => {
 });
 
 describe('a call ringing at us', () => {
+    // Issue #250 K205: a caller with no chat row was titled by their raw address.
+    it('names a caller with no chat row by the roster, the address only on hover', async () => {
+        const w = await window_();
+        w.store.state.roster = [...w.store.state.roster, { jid: 'olga@example.test', name: 'Olga', subscription: 'both', approved: true, groups: [] } as never];
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'o', from: 'olga@example.test', video: '' });
+        await w.settle();
+        const el = w.view()!;
+        expect(el.shadowRoot!.querySelector('.peer')!.textContent).toBe('Olga');
+        expect(el.shadowRoot!.querySelector('.peer')!.getAttribute('title')).toBe('olga@example.test');
+    });
+
     it('opens as the same sheet, says who and whether video, and the account when there are several', async () => {
         const w = await window_();
         w.transport.accounts = [ACC, 'other@example.test'];
@@ -931,6 +942,8 @@ describe('the call screen', () => {
         let panel = root(w).querySelector('.panel--keys')!;
         expect(panel.querySelectorAll('.sas span')).toHaveLength(8);
         expect(panel.querySelector('[data-sas-weak]')).toBeNull();
+        // Named as the chat names them, not by their address's local part (issue #250 K161).
+        expect(panel.querySelector('.compare')!.textContent).toBe('Compare these with Pavel. If they differ, someone is between you.');
         w.transport.event('calls', 'Security', { ...eight, sas: eight.sas.slice(0, 7), sas_emoji: eight.sas_emoji.slice(0, 7), sas_names: eight.sas_names.slice(0, 7), sas_committed: false });
         await w.settle();
         await w.view()!.updateComplete;
