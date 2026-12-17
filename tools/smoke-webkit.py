@@ -3863,7 +3863,7 @@ SCREENS = [
         ('each absent row: a mark for what they are, named by it, Last seen or Offline under the name (the user, 2026-12-03: no "Subscriber" words)', f"(() => {{ const r = {sheet('aim-muc-details')}; const m = (n) => {{ const k = r.querySelector(`.occupant.absent[data-nick=${{n}}] .rank`); return k ? `${{k.querySelector('svg').dataset.icon}}:${{k.title}}` : ''; }}; const l = (n) => r.querySelector(`.occupant.absent[data-nick=${{n}}] .l2`)?.textContent; return m('ilmar') === 'contactCard:Member' && m('kadri') === 'contactCard:Member · Subscriber' && m('lena') === 'chatBubble:Wrote here' && m('oskar') === 'notifications:Subscriber' && m('Tiiu') === 'shield:Admin' && l('Tiiu') === 'Last seen 2 days ago' && ['ilmar', 'kadri', 'lena', 'oskar'].every((n) => l(n) === 'Offline') && !r.textContent.includes('Subscriber'); }})()"),
         ('the label lines stay inside their rows, nothing cut but by an ellipsis', f"(() => {{ const r = {sheet('aim-muc-details')}; return [...r.querySelectorAll('.occupant.absent .l2')].every((l) => {{ const o = l.closest('.occupant').getBoundingClientRect(); const q = l.getBoundingClientRect(); return q.right <= o.right + 1 && q.height <= 18; }}); }})()"),
         ('hats after the name, inside the row, readable on their wash', f"(() => {{ const r = {sheet('aim-muc-details')}; const p = __pal; const hats = [...r.querySelectorAll('.occupant .hat')]; const ok = hats.every((h) => {{ const o = h.closest('.occupant').getBoundingClientRect(); const q = h.getBoundingClientRect(); return q.width > 10 && q.right <= o.right && p.cr(p.css(h, 'color'), p.px(getComputedStyle(h).backgroundColor, HAT_GROUND(h.parentElement))) >= 3; }}); return hats.map((h) => h.textContent).join() === 'Release captain,Docs' && ok; }})()"),
-        ('the count beside Members is every member, online or not, not one who only wrote here', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2 .heading-count').textContent === '10'"),
+        ('the count beside Members is every row listed, online or not, one who only wrote here too (issue #254)', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2 .heading-count').textContent === '11'"),
         ('a nick beside its hats is never cut (pavel whole)', f"(() => {{ const n = {sheet('aim-muc-details')}.querySelector('[data-nick=pavel] .nickline strong'); return n.scrollWidth <= n.clientWidth + 1; }})()"),
         ('nothing sideways', SIDEWAYS_NOT),
         f"{sheet('aim-muc-details')}.querySelector('[data-section=offline] button.group').click()",
@@ -5370,7 +5370,7 @@ SCREENS = [
         *OPEN_KEYS,
         ('an open key of ours has Remove under it, the trust word on its name\'s line', f"(() => {{ const d = [...{TRUST}.querySelectorAll('.device.open')]; return d.length > 0 && d.every((x) => {{ const rm = x.querySelector('.key-tools .remove').getBoundingClientRect(); const k = x.querySelector('aim-fingerprint').getBoundingClientRect(); return rm.top >= k.bottom - 1 && !!x.querySelector('.controls button.trust'); }}); }})()"),
         # The owner, 2026-12-14: "My keys · n (m inactive)" and Clean up for the inactive ones.
-        ('My keys · 2 (1 inactive), Clean up beside it', f"(() => {{ const h = {TRUST}.querySelector('.sec.mine'); const b = h.querySelector('.clear-inactive'); return h.textContent.replace(/\\s+/g, ' ').trim().startsWith('My keys 2 (1 inactive)') && !!b && b.textContent.trim() === 'Clean up'; }})()"),
+        ('My keys · 3 (1 inactive): this device and the two others in use, as listed; Clean up beside it', f"(() => {{ const h = {TRUST}.querySelector('.sec.mine'); const b = h.querySelector('.clear-inactive'); return h.textContent.replace(/\\s+/g, ' ').trim().startsWith('My keys 3 (1 inactive)') && !!b && b.textContent.trim() === 'Clean up'; }})()"),
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the rows draw their keys in colour', f"[...{TRUST}.querySelectorAll('.device aim-fingerprint')].every((f) => f.hasAttribute('colored'))"),
     ]),
@@ -5818,7 +5818,7 @@ SCREENS = [
         OPEN_ROOM,
         "",
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
-        ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '10'; }})()"),
+        ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '11'; }})()"),
         # The count stays in the chat header with the members up.
         ('the header\'s People button keeps its count', f"{CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         ('the search button and the close in the header, inside the screen, no field yet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('.find-toggle').getBoundingClientRect(); return !r.querySelector('#occupant-filter') && b.left >= 0 && b.right <= innerWidth && b.width >= 28; }})()"),
@@ -14714,7 +14714,7 @@ SCREENS += [
         OPEN_ROOM,
         '',
         ('the members column, as wide as the chat list, at the right edge', f"(() => {{ const a = {SHELL}.querySelector('aim-chat-view > aside.details.members'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-muc-details[people][inline]') && r.width === 320 && Math.abs(r.right - innerWidth) <= 1; }})()"),
-        ('the count beside its heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '10'; }})()"),
+        ('the count beside its heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '11'; }})()"),
         ('no sheet over it', f"{OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
     ]),
     ('attached console docked', 1100, 720, [
@@ -14747,7 +14747,7 @@ SCREENS += [
         ('a room opens with no column at phone width', NO_COLUMNS),
         f"{CHAT}.querySelector('header .tool.people').click()",
         '',
-        ('the People button gives the full-window sheet, with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-muc-details[people]').shadowRoot.querySelector('aim-sheet'); return ({FULL_WINDOW})(s.shadowRoot.querySelector('.card')) && s.shadowRoot.querySelector('h2 .heading-count').textContent === '10'; }})()"),
+        ('the People button gives the full-window sheet, with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-muc-details[people]').shadowRoot.querySelector('aim-sheet'); return ({FULL_WINDOW})(s.shadowRoot.querySelector('.card')) && s.shadowRoot.querySelector('h2 .heading-count').textContent === '11'; }})()"),
         ('nothing in the panes', NO_COLUMNS),
     ]),
     ('attached console phone', 360, 720, [
