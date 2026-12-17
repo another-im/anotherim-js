@@ -16,6 +16,9 @@ new words: the end-to-end tests find controls by their English labels.
   opens the key's menu.
 - A stranger's address in wide letters (Chinese, Japanese, emoji) keeps
   its domain's end whole on a narrow line.
+- A stranger's address keeps its registrable domain whole:
+  `…login-verify.co.uk`, not `…co.uk` (co.uk, com.au, co.jp and the
+  like are known).
 
 ## 0.10.0 — 2026-12-17
 
