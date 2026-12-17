@@ -17,6 +17,8 @@ new words: the end-to-end tests find controls by their English labels.
   in the media sheet ("2.7 KB", not "2.7 kB" here and "3 KB" there).
 - Fixed: Settings' GIF autoplay says "Off, a GIF waits for a tap" only
   while it is off.
+- Fixed: the XML console with Sent and Received both off says so ("Sent
+  and Received are both off."), not "Nothing matches the filter.".
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

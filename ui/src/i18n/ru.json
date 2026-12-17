@@ -2106,6 +2106,7 @@
   "Sending a message": "Отправка сообщения",
   "Sending as {account}": "Вы пишете от имени {account}",
   "Sent": "Отправлено",
+  "Sent and Received are both off.": "«Отправлено» и «Получено» выключены.",
   "Sent by you": "Отправлено вами",
   "Sent directly to another device": "Отправлено напрямую на другое устройство",
   "Sent directly to {device}": "Отправлено напрямую на {device}",

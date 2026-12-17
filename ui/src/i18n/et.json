@@ -2042,6 +2042,7 @@
   "Sending a message": "Sõnumi saatmine",
   "Sending as {account}": "Kirjutad kontolt {account}",
   "Sent": "Saadetud",
+  "Sent and Received are both off.": "„Saadetud“ ja „Vastu võetud“ on mõlemad väljas.",
   "Sent by you": "Saatsid sina",
   "Sent directly to another device": "Saadetud otse teise seadmesse",
   "Sent directly to {device}": "Saadetud otse seadmesse {device}",

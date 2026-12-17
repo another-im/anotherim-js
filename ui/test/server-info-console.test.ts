@@ -381,6 +381,34 @@ describe('the XML console', () => {
         el.remove();
     });
 
+    it('says Sent and Received are both off when both toggles are, not that nothing matches (issue #251, K127)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await flush();
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<a/>', bytes: 4, ts: 0 });
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<b/>', bytes: 4, ts: 0 });
+        await flush();
+        const root = el.shadowRoot!;
+        const empty = () => root.querySelector('.log .empty')?.textContent ?? null;
+        el.live!.setShown('in', false);
+        el.live!.setShown('out', false);
+        await el.updateComplete;
+        expect(empty()).toBe('Sent and Received are both off.');
+        // A real filter that matches nothing still says so.
+        el.live!.setShown('in', true);
+        el.live!.setShown('out', true);
+        el.live!.setFilter('nowhere');
+        await el.updateComplete;
+        expect(empty()).toBe('Nothing matches the filter.');
+        el.remove();
+    });
+
     it('sends raw XML from a row at the foot of the list: a tap for the send alone, the refusal said under the text', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
