@@ -7138,6 +7138,143 @@ SCREENS += [
     ]),
 ]
 
+# A reopen on Android, calm (the owner, 2026-12-17): the page reloaded at
+# the lock (state/device-lock.ts) or brought back from the background, over
+# a world of a hundred chats and a long chat open, its backend answering one
+# request at a time as a phone's does (`?latency`), over a backend that ran
+# on (`?reopened`). Every frame from the reopen on is looked at
+# (CALM_PROBE, injected at the start of every page of these screens): the
+# pane shown -- the start screen, the list or the chat -- the rows in it
+# and where they stand, the faces drawn as pictures, anything that says
+# Loading; and the backend's requests are counted. A reopen draws its first
+# picture whole and leaves it: one picture of the list or of the chat, no
+# list before the chat kept, no "No conversations yet." or empty feed while
+# libtacky's store answers, nothing moving (a layout shift score as CLS
+# reckons one, from the rows' places frame by frame: WebKitGTK has no
+# layout-shift entries), and the chat list and roster each read once or
+# twice, not once per ask. tools/perf/reopen-chromium.mjs measures the same
+# in Chromium, the Android WebView's engine.
+CALM_PROBE = r"""(() => {
+  const C = window.__calm = { req: {}, frames: [], shift: 0, on: false, t0: 0 };
+  const def = Object.defineProperty;
+  Object.defineProperty = function (o, k, d) {
+    if (o === globalThis && k === 'anotherim' && d && d.value && d.value.backend) {
+      const b = d.value.backend; const r = b.request.bind(b);
+      b.request = (m, f, a) => { const key = m + '.' + f; if (key === 'setting.get' && /^omemo_modes_reset:/.test(a && a.key)) return Promise.resolve('1'); if (C.on) C.req[key] = (C.req[key] || 0) + 1; return r(m, f, a); };
+    }
+    return def.call(this, o, k, d);
+  };
+  let prev = null;
+  const sample = () => {
+    const s = document.querySelector('aim-app-shell')?.shadowRoot; const f = { t: Math.round(performance.now() - C.t0) };
+    const list = s?.querySelector('aim-chat-list'); const chat = s?.querySelector('aim-chat-view');
+    const vis = (el) => { const r = el?.getBoundingClientRect(); return !!r && r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth; };
+    f.pane = !s ? 'none' : s.querySelector('aim-welcome, aim-storage-gate') ? 'cover' : chat?.shadowRoot && vis(chat) && window.anotherim?.store?.state?.openChat ? 'chat' : vis(list) ? 'list' : 'other';
+    const at = new Map();
+    let pics = 0;
+    if (f.pane === 'list') {
+      const L = list.shadowRoot;
+      const lis = [...L.querySelectorAll('li[data-jid]')].filter((li) => { const r = li.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
+      for (const li of lis) { const r = li.getBoundingClientRect(); at.set(li.dataset.jid, [r.top, r.height]); }
+      f.sig = lis.map((li) => li.dataset.jid + '|' + li.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)).join(',');
+      f.loading = lis.length === 0 || !!L.querySelector('p.empty, .spinner');
+      for (const a of L.querySelectorAll('aim-avatar')) if (a.shadowRoot?.querySelector('img')) pics++;
+    } else if (f.pane === 'chat') {
+      const V = chat.shadowRoot;
+      const rows = [...V.querySelectorAll('aim-message-row')].filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; });
+      for (const r of rows) { const b = r.getBoundingClientRect(); at.set(r.getAttribute('data-key') || '', [b.top, b.height]); }
+      f.sig = rows.map((r) => r.getAttribute('data-key')).join(',');
+      f.loading = rows.length === 0 || [...V.querySelectorAll('.history-status, .spinner')].some((e) => e.getBoundingClientRect().height > 0);
+      for (const a of V.querySelectorAll('aim-avatar')) if (a.shadowRoot?.querySelector('img')) pics++;
+    }
+    f.pics = pics;
+    // The rows of the last frame that moved in this one: the part of the window they cover times how far the most moved went.
+    if (prev && prev.pane === f.pane && prev.at) {
+      let area = 0, far = 0;
+      for (const [k, [top, h]] of at) { const was = prev.at.get(k); if (!was || Math.abs(was[0] - top) < 1) continue; area += h + Math.abs(was[0] - top); far = Math.max(far, Math.abs(was[0] - top)); }
+      if (far) C.shift += Math.min(1, area / innerHeight) * Math.min(1, far / innerHeight);
+    }
+    prev = { pane: f.pane, at };
+    C.frames.push(f);
+  };
+  const tick = () => { if (!C.on) return; try { sample(); } catch (e) { C.err = String(e); } if (performance.now() - C.t0 > 2500) { C.on = false; return; } requestAnimationFrame(tick); };
+  C.go = () => { C.on = true; C.t0 = performance.now(); C.req = {}; C.frames = []; C.shift = 0; prev = null; requestAnimationFrame(tick); };
+  // What was drawn, in order, each picture once: [pane, rows] while it changed.
+  C.pictures = () => { const out = []; for (const f of C.frames) { const k = f.pane + ' ' + (f.sig ?? ''); if (!out.length || out[out.length - 1].k !== k) out.push({ k, pane: f.pane, loading: f.loading }); } return out; };
+  C.panes = () => C.pictures().map((p) => p.pane).filter((p, i, a) => p !== a[i - 1] && p !== 'none' && p !== 'cover');
+  C.drawn = () => C.pictures().filter((p) => p.pane === 'list' || p.pane === 'chat').length;
+  C.faces = () => { let pops = 0; for (let i = 1; i < C.frames.length; i++) { const a = C.frames[i - 1], b = C.frames[i]; if (a.pane === b.pane && a.sig === b.sig && b.pics > a.pics) pops++; } return pops; };
+  C.say = () => JSON.stringify({ panes: C.panes(), drawn: C.drawn(), shift: +C.shift.toFixed(4), faces: C.faces(), req: Object.fromEntries(Object.entries(C.req).filter(([k]) => /^(chatlist|roster|account|calls|message)\./.test(k))), pictures: C.pictures().map((p) => p.pane + (p.loading ? '(loading)' : '')) });
+  if (sessionStorage.getItem('__calm_go') === '1') { sessionStorage.removeItem('__calm_go'); C.go(); C.t0 = 0; }
+})()"""
+CALM_QUERY = '&big=100,300,600&reopened&latency=8'
+CALM_LONG = 'long@another.im'
+# The lock: the chat on screen kept for the reloaded page (keepLockChat), then libtacky's close of the messages.
+CALM_LOCK = ("sessionStorage.setItem('__calm_go', '1'); "
+             "anotherim.backend.notify('mock', 'emit', { module: 'storage', name: 'Locked', args: { reason: 'main' } })")
+CALM_SETTLED = ('the page came back and its first seconds were watched',
+                "!!window.__calm && __calm.frames.length > 0 && !__calm.on && !!document.querySelector('aim-app-shell')")
+CALM_SAY = "(() => { throw new Error('calm reopen ' + __calm.say()); })()"
+CALM_STILL = ('nothing moved once drawn: a layout shift score under 0.02, no face popping in after its row',
+              f"(__calm.shift < 0.02 && __calm.faces() === 0) || {CALM_SAY}")
+CALM_READS = ('the chat list read twice at most (the open, the session up), the roster and the calls once, not once per ask',
+              f"((__calm.req['chatlist.get'] || 0) <= 2 && (__calm.req['roster.get'] || 0) <= 1 && (__calm.req['calls.list'] || 0) <= 1) || {CALM_SAY}")
+# The background and back: the page hidden and the stream gone with it, then in sight and the stream up again.
+CALM_HIDE = ("Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__vis || 'visible' }); "
+             "Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__vis === 'hidden' }); "
+             "window.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('blur')); "
+             "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'connecting' } })")
+CALM_SHOW = ("__calm.go(); window.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); "
+             "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'connected' } })")
+for _n in ('android reopen is calm', 'android reopen is calm list', 'android resume is calm', 'android resume is calm list'):
+    PRE_BOOT[_n] = CALM_PROBE
+SCREENS += [
+    ('android reopen is calm', 412, 900, [
+        f"anotherim.store.openChat('{CALM_LONG}')",
+        '',
+        '',
+        f"sessionStorage.setItem('aim-lock-chat', JSON.stringify({{ acc: 'ann@another.im', jid: '{CALM_LONG}' }})); {CALM_LOCK}",
+        CALM_SETTLED,
+        ('the kept chat is the first picture: no list before it, no empty feed or Loading while the store answers',
+         f"(__calm.panes().join() === 'chat' && !__calm.pictures().some((p) => p.loading)) || {CALM_SAY}"),
+        ('and it is drawn once, its rows in place, not row by row', f"__calm.drawn() <= 2 || {CALM_SAY}"),
+        CALM_STILL,
+        CALM_READS,
+        ('the chat open is the one kept', f"anotherim.store.state.openChat === '{CALM_LONG}'"),
+    ], CALM_QUERY),
+    ('android reopen is calm list', 412, 900, [
+        "sessionStorage.removeItem('aim-lock-chat')",
+        f"sessionStorage.removeItem('aim-lock-chat'); {CALM_LOCK}",
+        CALM_SETTLED,
+        ('the list is the first picture, whole: no "No conversations yet." or empty list while the store answers',
+         f"(__calm.panes().join() === 'list' && !__calm.pictures().some((p) => p.loading)) || {CALM_SAY}"),
+        ('and it is drawn once', f"__calm.drawn() === 1 || {CALM_SAY}"),
+        CALM_STILL,
+        CALM_READS,
+    ], CALM_QUERY),
+    ('android resume is calm', 412, 900, [
+        f"anotherim.store.openChat('{CALM_LONG}')",
+        '',
+        '',
+        CALM_HIDE,
+        CALM_SHOW,
+        CALM_SETTLED,
+        ('back in sight with nothing new, the chat is as it was: one picture, nothing redrawn', f"(__calm.panes().join() === 'chat' && __calm.drawn() === 1) || {CALM_SAY}"),
+        CALM_STILL,
+        ('the open chat is not read again', f"!__calm.req['message.history'] || {CALM_SAY}"),
+        CALM_READS,
+    ], CALM_QUERY),
+    ('android resume is calm list', 412, 900, [
+        '',
+        CALM_HIDE,
+        CALM_SHOW,
+        CALM_SETTLED,
+        ('back in sight with nothing new, the list is as it was: one picture', f"(__calm.panes().join() === 'list' && __calm.drawn() === 1) || {CALM_SAY}"),
+        CALM_STILL,
+        CALM_READS,
+    ], CALM_QUERY),
+]
+
 # Expert settings, on the desktop dialog and at a phone's width. Its version
 # card went to the foot of the categories.
 for _theme in ('night', 'day'):

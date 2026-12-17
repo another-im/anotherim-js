@@ -508,7 +508,7 @@ export class MockTransport implements Transport {
                 this.#emit('conn', 'State', { acc, state: 'connected' });
                 // Once a run, as `#goOnline` asks: a network back later starts nothing again.
                 this.#startedUp.add(acc);
-                for (const fn of mockStartups()) fn(this.#context('', { acc }));
+                if (!this.reopened) for (const fn of mockStartups()) fn(this.#context('', { acc }));
             }, upgradeMs + 400);
         }
         if (this.#autoScript) {
@@ -522,8 +522,31 @@ export class MockTransport implements Transport {
         // A copy, as the wire would make one: a row the app sent stays the
         // app's, whatever the handler keeps of it or the app does to it later.
         const sent = structuredClone(args ?? {});
+        if (this.serialMs > 0) {
+            // One request at a time, each taking `serialMs`, as libtacky's one
+            // thread answers a phone's page (`?latency=`).
+            const now = performance.now();
+            this.#busyUntil = Math.max(now, this.#busyUntil) + this.serialMs;
+            this.#later(() => this.#dispatch(module, method, sent, token), this.#busyUntil - now);
+            return;
+        }
         this.#later(() => this.#dispatch(module, method, sent, token));
     }
+
+    /**
+     * Every request answered `serialMs` after the one before it was (0: at
+     * once): a backend on one thread, slow as a phone's, for timing what
+     * the page draws while it waits (`?latency=8`, tools/perf/reopen-chromium.mjs).
+     */
+    serialMs = 0;
+
+    /**
+     * The page is one reloaded over a backend that ran on (`?reopened`): the
+     * first session's start (the scripted subscription request, the
+     * gateway's notices) happened before it, and is not told again.
+     */
+    reopened = false;
+    #busyUntil = 0;
 
     async stop(): Promise<void> {
         for (const t of this.#timers) clearTimeout(t);

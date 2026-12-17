@@ -47,6 +47,7 @@ import './sticker-pack-sheet.js';
 import './call-dock.js';
 import './voice-place.js';
 import { voicePlace } from '../state/voice-place.js';
+import { firstPaint } from '../state/first-paint.js';
 import './chat-list.js';
 import './chat-view.js';
 import './contact-info.js';
@@ -234,6 +235,8 @@ export class AimAppShell extends LitElement {
     #unsubscribe: (() => void) | undefined;
     #offWs: (() => void) | undefined;
     #offPlace: (() => void) | undefined;
+    /** The first picture's hold ending (state/first-paint.ts). */
+    #offFirstPaint: (() => void) | undefined;
     #offConnected: (() => void) | undefined;
     #offBackup: (() => void) | undefined;
     #backup: BackupControl | undefined;
@@ -368,6 +371,9 @@ export class AimAppShell extends LitElement {
             place = now;
             this.requestUpdate();
         });
+        // The panes come out from under the start screen whole (state/first-paint.ts).
+        const paint = firstPaint(this.store);
+        if (paint.held) this.#offFirstPaint = paint.subscribe(() => this.requestUpdate());
         this.addEventListener('workspaces-pull', this.#onBarPull as EventListener);
         this.addEventListener('pointerdown', this.#pressBesideBar, true);
         this.snapshot = this.store.state;
@@ -419,6 +425,7 @@ export class AimAppShell extends LitElement {
         window.removeEventListener('pagehide', this.#onPageHide);
         this.#offWs?.();
         this.#offPlace?.();
+        this.#offFirstPaint?.();
         this.removeEventListener('workspaces-pull', this.#onBarPull as EventListener);
         this.removeEventListener('pointerdown', this.#pressBesideBar, true);
         this.#unsubscribe?.();
@@ -676,7 +683,11 @@ export class AimAppShell extends LitElement {
         const own = s.accounts.some(isGuestAccount) ? s.accounts.filter((acc) => !isGuestAccount(acc)) : s.accounts;
         const phase = welcomePhase(own === s.accounts ? s : { ...s, accounts: own });
         const held = this.pendingSignIn || own.every((acc) => acc === this.refusedSignIn);
-        return phase === 'done' && held && s.accountsKnown && !s.storageBlocked && !s.fatal ? 'signin' : phase;
+        if (phase === 'done' && held && s.accountsKnown && !s.storageBlocked && !s.fatal) return 'signin';
+        // The chats still coming in from the store: the start screen stays
+        // over them until their first picture is whole (state/first-paint.ts).
+        if (phase === 'done' && !s.storageBlocked && !s.fatal && own.length && firstPaint(this.store).held) return 'boot';
+        return phase;
     }
 
     override updated() {

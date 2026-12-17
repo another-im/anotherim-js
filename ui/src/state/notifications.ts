@@ -904,7 +904,31 @@ export class Notifications {
      */
     reopen(acc: string, jid: string): void {
         if (this.#pendingTap) return;
-        this.activate(acc, jid);
+        // The chat kept is the list's own row, spelt as the list had it
+        // (store.state.openChat), not a notice's address: once its row is
+        // listed it opens at once, with no wait for the bookmarks a bare
+        // room address needs (`#openTapped`). That wait, behind the
+        // unlock's flood of requests, showed the chat list for a second or
+        // more before the chat came back over it (the owner's calm reopen,
+        // 2026-12-17).
+        const exact = () => {
+            const ours = this.#ours(acc);
+            if (!ours || !this.#store.state.chats.some((c) => c.acc === ours && c.jid === jid)) return false;
+            this.#tapSeq++;
+            this.#openTap(jid, ours);
+            return true;
+        };
+        if (this.#settled(acc)) {
+            if (!exact()) this.activate(acc, jid);
+            return;
+        }
+        const off = this.#store.subscribe(() => {
+            if (!this.#settled(acc)) return;
+            off();
+            this.#pendingTap = undefined;
+            if (!exact()) this.#openTapped(acc, jid);
+        });
+        this.#pendingTap = off;
     }
 
     /** Counts the taps carried out: one waiting on the bookmarks yields to a later one. */

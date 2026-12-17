@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { firstPaint } from './first-paint.js';
 import { onStoreOpen } from './store.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
@@ -547,6 +548,8 @@ export function reopenLockChat(store: Store, open: (acc: string, jid: string) =>
         const kept = takeLockChat();
         if (!kept) return;
         if (kept.view) restoreViewport(kept.acc, kept.jid, kept.view);
+        // The page's first picture is this chat, with its rows, not the list first (state/first-paint.ts).
+        firstPaint(store).reopening(kept.acc, kept.jid);
         open(kept.acc, kept.jid);
     });
 }
