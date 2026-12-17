@@ -28,6 +28,9 @@ new words: the end-to-end tests find controls by their English labels.
   longer goes through it to the one under it (issue #241). A question
   that comes by itself waits behind what is open, and its buttons ignore
   clicks for half a second when it comes to the front.
+- A code block in a message has a Copy button (issue #256): it copies the
+  block alone, without its fences; after a click in a block, Ctrl+A picks
+  that block alone.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

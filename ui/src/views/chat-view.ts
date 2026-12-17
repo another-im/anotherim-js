@@ -2826,7 +2826,8 @@ export class AimChatView extends LitElement {
         let active: Element | null = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
-        if (active && active !== document.body && active.matches(takes)) return;
+        // A code block holds the focus for its Ctrl+A alone (styled.ts): typing still starts the message.
+        if (active && active !== document.body && active.matches(takes) && !active.matches('pre.pre')) return;
         // With a thread open beside the chat, the words are the thread's:
         // a reply picked in it, or one about to be, goes out in it.
         const pane = modules.threads && threads(store).pane && !this.#shared() ? this.renderRoot.querySelector('aim-thread-pane') : null;

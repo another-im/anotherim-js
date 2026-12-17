@@ -2883,6 +2883,40 @@ SCREENS = [
         "getSelection().removeAllRanges(); window.__menu()",
         ('with nothing picked, the menu copies the whole message: Copy text', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy text') && !t.includes('Copy selection'); }})()"),
     ]),
+    # Issue #256: a ``` block's Copy button and its Ctrl+A. Pavel sends, under
+    # OMEMO, words, a ```sh block with a long line and a quote with a block
+    # in it. The button sits in the block's corner, hidden until hover or
+    # focus on a desk, and copies the block's text alone; a real click in
+    # the block and a real Ctrl+A pick the block alone; Esc gives Ctrl+A back.
+    ('code block copy', 1100, 720, [
+        OPEN_PAVEL,
+        "(() => { const r = (text) => ({ text, styles: [], marker: false }); const code = 'ls -la\\n  cd /srv/' + 'a'.repeat(160); window.__code = code; "
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, encryption: 'omemo', content: { type: 'text', body: 'Try this:\\n```sh\\n' + code + '\\n```\\n> ```\\n> quoted\\n> ```' }, "
+        "styled: [{ kind: 'plain', runs: [r('Try this:')] }, { kind: 'pre', text: code, lang: 'sh', fence: true }, { kind: 'quote', depth: 1, blocks: [{ kind: 'pre', text: 'quoted', lang: '', fence: true }] }] } }); })()",
+        "",
+        f"window.__row = () => {ROWS}.find((r) => r.message?.content?.body?.startsWith('Try this:'))",
+        "window.__pre = () => window.__row().shadowRoot.querySelector('.body > pre.pre')",
+        "window.__sel = () => { const s = getSelection(); const roots = []; const walk = (n) => { for (const e of n.querySelectorAll('*')) if (e.shadowRoot) { roots.push(e.shadowRoot); walk(e.shadowRoot); } }; walk(document); const c = s.getComposedRanges ? s.getComposedRanges({ shadowRoots: roots })[0] : s.rangeCount && s.getRangeAt(0); if (!c || c.collapsed) return ''; const r = document.createRange(); r.setStart(c.startContainer, c.startOffset); r.setEnd(c.endContainer, c.endOffset); return r.toString(); }",
+        "window.__copied = []; anotherim.store.ui.copy = (t) => { window.__copied.push(t); return Promise.resolve(); }",
+        "window.__row().scrollIntoView({ block: 'center' })",
+        ('each block has its Copy button, the quoted one too', "(() => { const s = window.__row().shadowRoot; return s.querySelectorAll('pre.pre button.pre-copy').length === 2 && !!s.querySelector('blockquote pre.pre button.pre-copy') && s.querySelector('button.pre-copy').getAttribute('aria-label') === 'Copy code'; })()"),
+        ('the button sits in the block\'s top corner, the text where it was', "(() => { const p = window.__pre(); const b = p.querySelector('.pre-copy').getBoundingClientRect(); const r = p.getBoundingClientRect(); const c = p.querySelector('code').getBoundingClientRect(); const l = p.querySelector('.lang').getBoundingClientRect(); return b.right <= r.right && b.top >= r.top && b.top - r.top < 8 && r.right - b.right < 8 && Math.abs(c.left - l.left) < 1 && c.left - r.left < 12; })()"),
+        ('the long line wraps inside the bubble, nothing sticks out', "(() => { const p = window.__pre(); const b = window.__row().shadowRoot.querySelector('.bubble').getBoundingClientRect(); return p.getBoundingClientRect().right <= b.right + 1 && document.documentElement.scrollWidth <= innerWidth + 1; })()"),
+        ('hidden at rest where a pointer hovers, always shown on a touch screen', "getComputedStyle(window.__pre().querySelector('.pre-copy')).opacity === (matchMedia('(hover: none)').matches ? '1' : '0')"),
+        GtkClick("window.__pre().querySelector('code')"),
+        ('a click in the block keeps the focus there and shows the button', "window.__row().shadowRoot.activeElement === window.__pre() && getComputedStyle(window.__pre().querySelector('.pre-copy')).opacity === '1'"),
+        GtkKeys('ctrl+a'),
+        ('Ctrl+A picks the block alone', "window.__sel() === window.__code"),
+        GtkKeys('Escape'),
+        ('Esc drops the words and the block lets the focus go', "window.__sel() === '' && window.__row().shadowRoot.activeElement !== window.__pre()"),
+        GtkKeys('ctrl+a'),
+        ('Ctrl+A means the page again', "window.__sel() !== window.__code"),
+        "getSelection().removeAllRanges()",
+        GtkClick("window.__pre().querySelector('.pre-copy')"),
+        ('Copy copies the block alone, no fence, no language', "window.__copied.length === 1 && window.__copied[0] === window.__code && !anotherim.store.ui.state.menu"),
+        GtkClick("window.__row().shadowRoot.querySelector('blockquote pre.pre .pre-copy')"),
+        ('the quoted block copies its own text', "window.__copied[1] === 'quoted'"),
+    ]),
     # A file's own menu and the words': Pavel sends three
     # pictures (two named alike) with a caption. A right-click on the third
     # is its menu alone (one Save…/Copy URL, its own url, Forward… of it
