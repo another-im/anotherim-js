@@ -266,7 +266,8 @@ export class AimCallInviteRow extends LitElement {
         if (inv.active) return t('You are in this call');
         switch (inv.state) {
             case 'joined':
-                return inv.live === false ? t('Call ended') : t('You joined');
+                // Not `active`: we are out of it again; a call that goes on must not read as ours (issue #253).
+                return inv.live === false ? t('Call ended') : inv.live === true ? t('You left') : t('You joined');
             case 'declined':
                 return t('Declined');
             case 'missed':

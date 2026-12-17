@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: a group call's card says "You left" (was "You joined") after
+  leaving a call that goes on; Join stays.
 - Fixed: Contact info stops listing a room in common as soon as we leave
   it or remove its bookmark.
 - Fixed: after leaving a room, its details no longer show "You in this
