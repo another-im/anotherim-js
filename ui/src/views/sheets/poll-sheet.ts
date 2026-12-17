@@ -301,7 +301,7 @@ export class AimPollSheet extends LitElement {
                 ${this.problem ? html`<p class="error" role="alert">${this.problem}</p>` : nothing}
             </form>
             <button slot="actions" type="button" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
-            <button slot="actions" type="submit" form="poll-sheet" class="btn send" ?disabled=${this.busy}>${t('Send')}</button>
+            <button slot="actions" type="submit" form="poll-sheet" class="btn send" ?disabled=${this.busy || !!pollProblem(d)}>${t('Send')}</button>
         </aim-sheet>`;
     }
 

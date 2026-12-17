@@ -737,6 +737,8 @@ describe('the Stickers page', () => {
         expect(items.map((i) => i.label)).toEqual(['Add sticker from link…', 'Import pack from address…']);
         const answer = async (value: string) => {
             await flush();
+            // Its Add or Import waits for a link (issue #252 K33).
+            expect(store.ui.state.dialog).toMatchObject({ required: true });
             store.ui.state.dialog!.resolve(value as never);
             await flush();
         };

@@ -1698,6 +1698,28 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    it("Saved messages' Disable encryption? speaks of no other person (issue #252 K22)", async () => {
+        const { store, view, overlays, done } = await page();
+        await settle();
+        // Pavel's row made the chat with oneself (the mock lists none): what the view is handed for Saved messages.
+        const self = { ...view.chat!, jid: ACC, name: '', self: 1 };
+        view.chat = self;
+        store.subscribe(() => (view.chat = self));
+        await view.updateComplete;
+        // Its OMEMO state asked for and come back.
+        await settle();
+        view.requestUpdate();
+        await view.updateComplete;
+        view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true, clientX: 1, clientY: 2 }));
+        store.ui.state.menu!.items.find((i) => i.label === 'No encryption')!.run();
+        await settle();
+        await overlays.updateComplete;
+        const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
+        expect(dlg.querySelector('h2')!.textContent).toBe('Disable encryption?');
+        expect(dlg.querySelector('p')!.textContent).toBe('Messages to yourself will be readable by the servers they pass through.');
+        await done();
+    });
+
     it('switches between OMEMO and No encryption from the right-click selector, off only after the confirm', async () => {
         const { store, view, overlays, frames, done } = await page();
         await settle();

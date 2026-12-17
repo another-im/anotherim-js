@@ -253,6 +253,8 @@ export type DialogSpec =
           address?: string;
           /** A warning under the field for what is typed ('' for none): it does not stop the answer. */
           hint?: (value: string) => string;
+          /** The answer cannot be empty: the confirm button is disabled, and Enter does nothing, while the field is blank. */
+          required?: boolean;
           resolve: (value: string | null) => void;
       };
 
@@ -718,6 +720,7 @@ export class Ui {
         secret?: boolean;
         address?: string;
         hint?: (value: string) => string;
+        required?: boolean;
     }): Promise<string | null> {
         return new Promise((resolve) => {
             this.#cancelDialog();
@@ -735,6 +738,7 @@ export class Ui {
                     secret: opts.secret,
                     address: opts.address,
                     hint: opts.hint,
+                    required: opts.required,
                     resolve: (value) => {
                         this.#patch({ dialog: null });
                         resolve(value);

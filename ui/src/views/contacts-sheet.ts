@@ -555,7 +555,11 @@ export class AimContactsSheet extends LitElement {
                 this.#again = true;
                 continue;
             }
-            if (roster) this.roster = roster;
+            if (roster) {
+                this.roster = roster;
+                // A group made here is the roster's once an item carries it: it goes with its last member, as any group.
+                this.#fresh = this.#fresh.filter((g) => !roster.some((r) => r.groups?.includes(g)));
+            }
         } while (this.#again);
         this.#reading = false;
         for (const [jid, p] of this.#pending) {
@@ -1057,6 +1061,7 @@ export class AimContactsSheet extends LitElement {
                 label: t('Name'),
                 value: '',
                 confirm: t('Create'),
+                required: true,
             })
         )?.trim();
         if (!name) return;
@@ -1158,7 +1163,7 @@ export class AimContactsSheet extends LitElement {
 
     /** Groups…'s New group…: a name, and the contact put in it. */
     async #newGroup(r: RosterItem) {
-        const name = (await this.store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create') }))?.trim();
+        const name = (await this.store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create'), required: true }))?.trim();
         if (!name) return;
         if (!this.groups().includes(name)) this.#fresh = [...this.#fresh, name];
         this.#folded.delete(name);

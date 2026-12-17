@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry, RosterItem } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -65,6 +65,14 @@ describe('Groups on the chat row menu (a group is a folder: people and rooms)', 
         expect(accountGroups(store, ACC)).toEqual(['Books', 'Family', 'Work']);
         (groupsEntry(ACC, ROOM, store) as { run: () => void }).run();
         expect(opened(store)).toEqual({ title: 'Add to group', items: ['[x] Books', '[ ] Family', '[ ] Work', 'New group…'] });
+    });
+
+    it('New group… asks for a name that cannot be empty (issue #252 K115)', async () => {
+        const { store } = await seeded();
+        const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue(null);
+        (groupsEntry(ACC, ALICE, store) as { run: () => void }).run();
+        store.ui.state.menu!.items.find((i) => i.label === 'New group…')!.run();
+        expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', required: true });
     });
 
     it("a room's tick sets its bookmark's groups; a contact's its roster item's, the whole list each time", async () => {

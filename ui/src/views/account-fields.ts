@@ -417,7 +417,7 @@ export class AimAccountFields extends LitElement {
                     html`<div class="save-row">
                         <span class="status" role="status">${pc.busy ? pc.status : ''}</span>
                         <button type="button" class="btn btn--quiet cancel" @click=${() => this.#closePassword()}>${t('Cancel')}</button>
-                        <button type="button" class="btn change" ?disabled=${pc.busy || !online} @click=${() => void this.#changePassword(s)}>
+                        <button type="button" class="btn change" ?disabled=${pc.busy || !online || !this.pwNext} @click=${() => void this.#changePassword(s)}>
                             ${t('Change password')}
                         </button>
                     </div>`,

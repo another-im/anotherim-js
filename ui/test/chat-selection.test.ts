@@ -168,20 +168,20 @@ describe('the row menu per kind', () => {
         expect(at(row({ jid: 'x@y.org', source: 'free' }))).toEqual({ kind: 'stranger', exit: 'Close chat', remove: null });
         expect(at(row({ jid: ACC, self: 1 }))).toEqual({ kind: 'self', exit: null, remove: null });
         expect(at(row({ jid: `${ROOM}/Kalev`, source: 'free', pm: true, room: ROOM }))).toEqual({ kind: 'pm', exit: 'Close chat', remove: null });
-        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks', room_state: 'joined', autojoin: true }))).toEqual({ kind: 'room', exit: 'Leave and close…', remove: 'Delete bookmark…' });
-        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks' }))).toEqual({ kind: 'room', exit: 'Close chat', remove: 'Delete bookmark…' });
+        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks', room_state: 'joined', autojoin: true }))).toEqual({ kind: 'room', exit: 'Leave and close…', remove: 'Remove bookmark…' });
+        expect(at(row({ jid: ROOM, groupchat: true, source: 'bookmarks' }))).toEqual({ kind: 'room', exit: 'Close chat', remove: 'Remove bookmark…' });
         const lobby = row({ jid: 'r@mux.x', groupchat: true, source: 'bookmarks', mux_room: 'r@mux.x', room_state: 'joined', autojoin: true });
         expect(at(lobby)).toEqual({ kind: 'mux-lobby', exit: 'Leave room…', remove: null });
         expect(at({ ...lobby, room_state: undefined, autojoin: false })).toEqual({ kind: 'mux-lobby', exit: 'Close chat', remove: null });
         expect(at(row({ jid: 'c@mux.x', groupchat: true, source: 'bookmarks', mux_room: 'r@mux.x' }))).toEqual({ kind: 'mux-channel', exit: 'Close chat', remove: null });
     });
 
-    it('a MUX lobby: no Edit name…, no Delete bookmark…; Leave room… red last', async () => {
+    it('a MUX lobby: no Edit name…, no Remove bookmark…; Leave room… red last', async () => {
         const { store } = await world();
         const lobby = row({ jid: 'r@mux.x', groupchat: true, source: 'bookmarks', mux_room: 'r@mux.x', room_state: 'joined', autojoin: true });
         const g = groups(menuItems('chat-row', { acc: ACC, chat: lobby }, store));
         expect(g.flat()).not.toContain('Edit name…');
-        expect(g.flat()).not.toContain('Delete bookmark…');
+        expect(g.flat()).not.toContain('Remove bookmark…');
         expect(g.at(-1)).toEqual(['Leave room…', 'Clear history…']);
         expect(menuItems('chat-header', { acc: ACC, chat: lobby }, store).at(-1)!.label).toBe('Leave room…');
     });
@@ -256,6 +256,14 @@ describe('the batch verbs', () => {
         expect(items.filter((i) => i.danger).map((i) => i.label)).toEqual(['Delete…']);
     });
 
+    it("Add to group's New group… asks for a name that cannot be empty (issue #252 K115)", async () => {
+        const { store } = await world();
+        const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue(null);
+        batchItems(store, targetsOf(store, [PAVEL, MIRA])).find((i) => i.label === 'Add to group')!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'New group…')!.run();
+        expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', required: true });
+    });
+
     it('Pin pins the ones not pinned, Unpin when all are; Mark read reads each; the mode ends', async () => {
         const { store } = await world();
         chatSelection(store).start('x');
@@ -309,6 +317,28 @@ describe('the batch verbs', () => {
         await closeMany(store, targetsOf(store, [PAVEL, MIRA]));
         expect(store.ui.state.dialog).toBeNull();
         expect(transport.sent.filter(([m]) => m === 'chatlist').length).toBe(2);
+    });
+
+    it('Close and Delete… say what happens to what is selected, one room or one secret chat alike (issue #251 K48)', async () => {
+        const { store } = await world();
+        const textOf = async (go: (t: Target[]) => Promise<boolean>, targets: Target[]) => {
+            const going = go(targets);
+            await settle();
+            const d = store.ui.state.dialog!;
+            const text = d.type === 'confirm' ? d.text : '';
+            d.resolve(false as never);
+            await going;
+            return text;
+        };
+        const one = (jid: string) => targetsOf(store, [jid]);
+        const secret: Target[] = [{ acc: ACC, chat: row({ jid: 'zoe@example.org', kind: 'secret', source: 'free' }) }];
+        expect(await textOf((x) => closeMany(store, x), one(ROOM))).toBe('You leave the room; its bookmark is kept.');
+        expect(await textOf((x) => closeMany(store, x), targetsOf(store, [PAVEL, ROOM]))).toBe('You leave the room; its bookmark is kept.');
+        expect(await textOf((x) => deleteMany(store, x), secret)).toBe('The chat closes; its messages stay on this device.');
+        expect(await textOf((x) => deleteMany(store, x), one(PAVEL))).toBe('The person is removed from your contacts.');
+        expect(await textOf((x) => deleteMany(store, x), targetsOf(store, [PAVEL, MIRA]))).toBe('They are removed from your contacts.');
+        expect(await textOf((x) => deleteMany(store, x), one(ROOM))).toBe('You leave the room; its bookmark is deleted.');
+        expect(await textOf((x) => deleteMany(store, x), targetsOf(store, [PAVEL, ROOM]))).toBe('Contacts are removed, rooms left and their bookmarks deleted.');
     });
 
     it("Delete… asks once with the count and the names; contacts removed, a room's bookmark deleted, each closed", async () => {

@@ -33,7 +33,7 @@ import { muteChoiceLabel } from './quiet-actions.js';
  *   channel: as a room;
  * - the chat with oneself: none.
  * and at most one red removal (`removeEntry`): a contact's Remove…, a
- * plain room's Delete bookmark… (left, the bookmark gone and the row
+ * plain room's Remove bookmark… (left, the bookmark gone and the row
  * closed, in one go).
  */
 
@@ -94,12 +94,12 @@ export function exitEntry(acc: string, chat: ChatEntry, store: Store): MenuItem 
     return chatActions(store).closeEntry(acc, chat);
 }
 
-/** The red removal: Remove… for a contact, Delete bookmark… for a plain room; none for the rest. */
+/** The red removal: Remove… for a contact, Remove bookmark… for a plain room; none for the rest. */
 export function removeEntry(acc: string, chat: ChatEntry, store: Store, remove: (store: Store, acc: string, chat: ChatEntry) => Promise<void>): MenuItem | null {
     const kind = rowKind(acc, chat);
     if (kind === 'contact') return { label: t('Remove…'), icon: 'trash', danger: true, run: () => void remove(store, acc, chat) };
     if (kind === 'room' && chat.source === 'bookmarks') {
-        return { label: t('Delete bookmark…'), icon: 'trash', danger: true, run: () => void deleteBookmarks(store, [{ acc, chat }]) };
+        return { label: t('Remove bookmark…'), icon: 'trash', danger: true, run: () => void deleteBookmarks(store, [{ acc, chat }]) };
     }
     return null;
 }
@@ -117,17 +117,17 @@ function nameOf(store: Store, { acc, chat }: Target): string {
 }
 
 /**
- * Delete bookmark…: asked once (the rooms named), then each room left, its
+ * Remove bookmark…: asked once (the rooms named), then each room left, its
  * bookmark removed and its chat closed.
  */
 export async function deleteBookmarks(store: Store, rooms: readonly Target[]): Promise<boolean> {
     if (!rooms.length) return false;
     const one = rooms.length === 1;
     const ok = await store.ui.confirm({
-        title: one ? t('Delete bookmark?') : tn('Delete {n} bookmark?', 'Delete {n} bookmarks?', rooms.length),
+        title: one ? t('Remove bookmark') : t('Remove bookmarks'),
         text: t('You leave the room and its chat closes.'),
         ...(one ? {} : { list: rooms.map((r) => nameOf(store, r)) }),
-        confirm: t('Delete'),
+        confirm: t('Remove'),
         danger: true,
         safeFocus: true,
     });
@@ -287,7 +287,7 @@ function groupsBatchMenu(store: Store, targets: readonly Target[], at = menuAt(s
 }
 
 async function newGroupFor(store: Store, targets: readonly Target[], now: Map<string, string[]>): Promise<void> {
-    const name = (await store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create') }))?.trim();
+    const name = (await store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create'), required: true }))?.trim();
     if (!name) return;
     for (const x of targets) {
         const mine = now.get(chatKey(x.acc, x.chat.jid)) ?? [];
@@ -392,7 +392,7 @@ export async function closeMany(store: Store, targets: readonly Target[]): Promi
     if (rooms.length) {
         const ok = await store.ui.confirm({
             title: tn('Close {n} chat?', 'Close {n} chats?', targets.length),
-            text: t('You leave the rooms among them; their bookmarks are kept.'),
+            text: rooms.length === 1 ? t('You leave the room; its bookmark is kept.') : t('You leave the rooms among them; their bookmarks are kept.'),
             list: rooms.map((r) => nameOf(store, r)),
             confirm: t('Close'),
             danger: true,
@@ -421,10 +421,24 @@ export function deleteBatch(store: Store, targets: readonly Target[]): MenuItem 
     return { label: t('Delete…'), icon: 'trash', danger: true, separator: true, run: () => void deleteMany(store, can) };
 }
 
+/** What Delete… does to `targets`, in words that fit what is selected: contacts, rooms, both, or only chats that close. */
+function deleteText(store: Store, targets: readonly Target[]): string {
+    const contacts = targets.filter(({ acc, chat }) => rowKind(acc, chat) === 'contact').length;
+    const rooms = targets.filter(({ acc, chat }) => {
+        const kind = rowKind(acc, chat);
+        return (kind === 'room' && chat.source === 'bookmarks') || (kind === 'mux-lobby' && muxMember(store, acc, chat)) || (chat.groupchat && inRoom(chat));
+    }).length;
+    if (contacts && rooms) return t('Contacts are removed, rooms left and their bookmarks deleted.');
+    // One or more, not a plural by count: the words name no number (a Russian "one" is 21 too).
+    if (contacts) return contacts === 1 ? t('The person is removed from your contacts.') : t('They are removed from your contacts.');
+    if (rooms) return rooms === 1 ? t('You leave the room; its bookmark is deleted.') : t('You leave the rooms; their bookmarks are deleted.');
+    return targets.length === 1 ? t('The chat closes; its messages stay on this device.') : t('The chats close; their messages stay on this device.');
+}
+
 export async function deleteMany(store: Store, targets: readonly Target[]): Promise<boolean> {
     const ok = await store.ui.confirm({
         title: tn('Delete {n} chat?', 'Delete {n} chats?', targets.length),
-        text: t('Contacts are removed, rooms left and their bookmarks deleted.'),
+        text: deleteText(store, targets),
         list: targets.map((x) => nameOf(store, x)),
         confirm: t('Delete'),
         danger: true,

@@ -5618,6 +5618,29 @@ SCREENS = [
         ('the bar is 5px above and below its 40px strip', f"(() => {{ const c = {CHAT}.querySelector('aim-composer'); const cs = getComputedStyle(c); return cs.paddingTop === '5px' && cs.paddingBottom === '5px' && c.shadowRoot.querySelector('textarea').getBoundingClientRect().height === 40; }})()"),
         ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
+    # An empty feed's "No messages here yet." in the middle of the feed, clear
+    # of the cards over its top (issue #248 K130/K149), desk and phone.
+    *[(f'empty feed pill{ph}', width, height, [
+        "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('nobody@example.org')",
+        "void 0",
+        "anotherim.store.api.omemoSetEnabled('ann@another.im', 'nobody@example.org', false)",
+        "",
+        ('the feed says No messages here yet.', f"{CHAT}.querySelector('.scroll .blank p')?.textContent.trim() === 'No messages here yet.'"),
+        ('the pill sits in the middle of the feed, not at its top', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(), s = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return Math.abs((p.top + p.bottom) / 2 - (s.top + s.bottom) / 2) < 12; }})()"),
+        ('no card over it', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(); return [...{CHAT}.querySelectorAll('.feed > .plain-card .bar')].concat([...{CHAT}.querySelectorAll('aim-key-review-bar')].map((r) => r.shadowRoot?.querySelector('.bar')).filter(Boolean)).every((c) => {{ const b = c.getBoundingClientRect(); return b.bottom <= p.top || b.top >= p.bottom; }}); }})()"),
+        ('nothing scrolls in the empty feed', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight <= s.clientHeight; }})()"),
+    ]) for width, height, ph in ((1100, 720, ''), (380, 760, ' phone'))],
+    # A toast on a phone stands clear of the composer's bar, which it hid
+    # (issue #248 K4/K197); on a desk it stays 24px over the window's foot.
+    *[(f'toast clear of the bar{ph}', width, height, [
+        "anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        "anotherim.store.ui.toast('Copied', 60000)",
+        "",
+        ('the toast is up', f"{OVERLAYS}.querySelector('.toast')?.textContent.trim() === 'Copied'"),
+        *([('the toast is over the composer, not on it', f"{OVERLAYS}.querySelector('.toast').getBoundingClientRect().bottom <= {CHAT}.querySelector('aim-composer').getBoundingClientRect().top")]
+          if ph else [('the toast is 24px over the foot of the window', f"Math.abs(innerHeight - {OVERLAYS}.querySelector('.toast').getBoundingClientRect().bottom - 24) < 1")]),
+    ]) for width, height, ph in ((1100, 720, ''), (380, 760, ' phone'))],
     # "not end-to-end encrypted" as a card over the feed in the keys-to-review
     # card's style, closed for the chat on this device.
     ('not encrypted card up', 1100, 720, [
@@ -16303,7 +16326,7 @@ SCREENS += category_screens('night', '') + category_screens('day', ' day')
 
 
 # The chat list's menus reworked and its selection mode. Each kind one way out,
-# Delete bookmark… red for a room; Show in window › with the workspaces
+# Remove bookmark… red for a room; Show in window › with the workspaces
 # ticked and Create new…; Select, a check on each row, the bar in the header's
 # place with its count and verbs; Ctrl+click, Shift+click and Esc on a desk; a
 # batch move, close and delete, asked once with the names. Night and Day, desk
@@ -16332,18 +16355,18 @@ def chatlist_menu_screens(theme, sfx):
                 "",
                 cm_menu_on('tacky'),
                 "",
-                ('a room we are in: no Join or Force join request; Show in window, Add to group, Select; Leave and close… with Clear history…; Delete bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Show in window,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Delete bookmark…$/.test(g) && !/Force join request|Remove bookmark|(^|[,|])Join([,|]|$)/.test(g); }})()"),
+                ('a room we are in: no Join or Force join request; Show in window, Add to group, Select; Leave and close… with Clear history…; Remove bookmark… red and last', f"(() => {{ const g = {MENU_GROUPS}; return /\\|Show in window,Add to group,Select\\|Edit name…,Refresh avatar\\|/.test(g) && /\\|Leave and close…,Clear history…\\|Remove bookmark…$/.test(g) && !/Force join request|(^|[,|])Join([,|]|$)/.test(g); }})()"),
                 ('a followed room\'s Unfollow and Leave, keep following are the header\'s, not the row\'s', f"!{MENU_ITEMS}.some((b) => /^(Unfollow|Leave, keep following)$/.test(b.textContent.trim()))"),
-                ('red: Leave and close… and Delete bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Delete bookmark…'"),
+                ('red: Leave and close… and Remove bookmark…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Leave and close…,Remove bookmark…'"),
                 ('Show in window and Add to group open menus of their own', f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-haspopup') === 'menu').map((b) => (b.querySelector('.line1') ?? b.querySelector('.label')).textContent.trim()).join() .includes('Show in window,Add to group')"),
                 MENU_INSIDE,
             ], '', None, theme),
             (f'chatlist menu delete bookmark{ph}{sfx}', width, height, [
                 cm_menu_on('tacky'),
                 "",
-                cm_pick('Delete bookmark…'),
+                cm_pick('Remove bookmark…'),
                 "",
-                ('asked once: Delete bookmark?, the room left and its chat closed', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Delete bookmark?') && d.textContent.includes('You leave the room and its chat closes.'); }})()"),
+                ('asked once: Remove bookmark, the room left and its chat closed', f"(() => {{ const d = {OS_DIALOG}; return !!d && d.textContent.includes('Remove bookmark') && d.textContent.includes('You leave the room and its chat closes.'); }})()"),
                 f"{OS_DIALOG}.querySelector('button[type=submit]').click()",
                 "",
                 ('the room\'s row is gone from the list', f"!{cm_row('tacky')}"),
@@ -16506,7 +16529,7 @@ def chatlist_menu_screens(theme, sfx):
         "",
         f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()",
         "",
-        ('the lobby: Leave room… red with Clear history…, last; no Edit name…, no Delete bookmark…', f"/\\|Leave room…,Clear history…$/.test({MENU_GROUPS}) && !/Edit name…|Delete bookmark…|Leave and close…/.test({MENU_GROUPS})"),
+        ('the lobby: Leave room… red with Clear history…, last; no Edit name…, no Remove bookmark…', f"/\\|Leave room…,Clear history…$/.test({MENU_GROUPS}) && !/Edit name…|Remove bookmark…|Leave and close…/.test({MENU_GROUPS})"),
         MENU_INSIDE,
     ], '', None, theme))
     return out

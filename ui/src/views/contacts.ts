@@ -174,7 +174,7 @@ contribute('chat-header', 1000, ({ acc, chat }, store) => {
     return [item && { ...item, separator: true }];
 });
 
-// Red and last: Remove… for a contact, Delete bookmark… for a plain room (left, deleted and closed in one go).
+// Red and last: Remove… for a contact, Remove bookmark… for a plain room (left, deleted and closed in one go).
 contribute('chat-row', 510, ({ acc, chat }, store) => [removeEntry(acc, chat, store, remove)], 'remove');
 
 /*
