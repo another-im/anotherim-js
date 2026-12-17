@@ -1078,7 +1078,11 @@ export class AimPreferences extends LitElement {
                     this.#sitesCard(),
                     this.#database(p),
                     this.#section(t('Certificates'), 'app-certificates', this.#certRows()),
-                    this.#seeAlso([{ label: t('Backup'), section: 'storage', row: '.row.backup', where: t('Data and storage') }]),
+                    // "Show profile styles" also keeps others' pictures from being fetched; it is Interface's since 2026-12-17.
+                    this.#seeAlso([
+                        { label: t('Backup'), section: 'storage', row: '.row.backup', where: t('Data and storage') },
+                        { label: t('Show profile styles'), section: 'appearance', row: '.profile-styles', where: t('Appearance and chats') },
+                    ]),
                 ],
             },
             {
@@ -1113,7 +1117,7 @@ export class AimPreferences extends LitElement {
                     return [
                         searching ? nothing : html`<aim-chat-preview class="chat-preview" .avatars=${true}></aim-chat-preview>`,
                         // Interface and Behaviour (the owner, 2026-12-14), each a card under its grey heading; Interface opens with the accent and ends with the language.
-                        card({ title: t('Interface'), cls: 'appearance' }, [this.#accentRow(), l[0], l[1], l[3], l[2], l[4], this.#depthRow(), this.#systemFontRow(), beh[2], chat[1], chat[2], chat[4], chat[5], systemPage ? nothing : l[5]]),
+                        card({ title: t('Interface'), cls: 'appearance' }, [this.#accentRow(), l[0], l[1], l[3], l[2], l[4], this.#depthRow(), this.#systemFontRow(), beh[2], this.#profileStylesRow(), chat[1], chat[2], chat[4], chat[5], systemPage ? nothing : l[5]]),
                         card({ title: t('Behaviour'), mark: onDevice(), cls: 'behaviour' }, [this.#enterRow(p), beh[1], this.#threadAutoRow(p), beh[3], beh[6], beh[4], this.#preserveHistory(), beh[0], chat[7]]),
                     ];
                 },
@@ -1845,7 +1849,7 @@ export class AimPreferences extends LitElement {
     /** How the chats look on Appearance: the pictures, their marks, the text's formatting, the stickers, and where the dialogs open. */
     #chatLookRows(p: Preferences): unknown[] {
         return [
-            // Was "Avatars beside messages": the pictures now go with Privacy's "Show profile styles" (#profileStylesRow).
+            // Was "Avatars beside messages": the pictures now go with Interface's "Show profile styles" (#profileStylesRow).
             nothing,
             toggleRow({
                 title: t('Status dots'),
@@ -2632,12 +2636,6 @@ export class AimPreferences extends LitElement {
         });
     }
 
-    /**
-     * "Show profile styles" (`profile_styles`, on by default): off, other
-     * people's pictures, covers, profile styles, moods and the like are
-     * neither fetched nor shown, initials instead; libtacky stops asking the
-     * server for them. Our own stay as they are.
-     */
     /** The accent of the account in front, as its page has it (account-color-card.ts): back on Interface (the owner, 2026-12-14). */
     #accentRow() {
         const acc = this.store.state.activeAccount;
@@ -2676,6 +2674,11 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /**
+     * "Show profile styles" (`profile_styles`, on by default), on Interface after the layout switches and before the avatars'
+     * marks, Status dots and Network badges (the owner, 2026-12-17; it was Privacy's): off, other people's pictures, covers, profile styles, moods and the like are neither fetched nor shown,
+     * initials instead; libtacky stops asking the server for them. Our own stay as they are.
+     */
     #profileStylesRow() {
         return toggleRow({
             title: t('Show profile styles'),
@@ -3067,7 +3070,7 @@ export class AimPreferences extends LitElement {
     }
 
     #sitesCard() {
-        return card({ title: t('What sites and servers see'), mark: onDevice(), cls: 'privacy sites' }, [this.#linkPreviewsRow(), this.#relayOnlyRow(), this.#profileStylesRow(), this.#networkRows(this.#prefs!)[4]]);
+        return card({ title: t('What sites and servers see'), mark: onDevice(), cls: 'privacy sites' }, [this.#linkPreviewsRow(), this.#relayOnlyRow(), this.#networkRows(this.#prefs!)[4]]);
     }
 
     /**
