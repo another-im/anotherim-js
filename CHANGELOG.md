@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: Room details' Mute tile says Unmute for a room you muted, and
+  unmutes it, as the chat menu and Contact info do.
 - Fixed: a group call's card says "You left" (was "You joined") after
   leaving a call that goes on; Join stays.
 - Fixed: Contact info stops listing a room in common as soon as we leave

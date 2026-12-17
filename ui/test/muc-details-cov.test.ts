@@ -443,6 +443,28 @@ describe('the members pane, MM2', () => {
     });
 });
 
+// Issue #253 K13: the Mute tile said "Mute" over a room the user had muted.
+describe("the head's Mute tile", () => {
+    it('says Unmute for a room the user silenced and unmutes at once, Mute… for one at its default', async () => {
+        const { store, el, root, transport } = await mounted(PEOPLE);
+        const tile = () => root.querySelector<HTMLButtonElement>('.tiles .tile:nth-child(3)')!;
+        store.state.chats = [{ jid: ROOM, name: 'tacky', groupchat: true, muted: true, notify: 'none', muted_until: '', autojoin: true, unread: 0, unread_mentions: 0, approved: true, groups: [], last_activity: 1 } as never];
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(tile().textContent!.trim()).toBe('Unmute');
+        tile().click();
+        await flush();
+        expect(transport.calls('chats', 'unmute').map(([a]) => a.jid)).toEqual([ROOM]);
+        expect(store.ui.state.sheets.some((s) => s.kind === 'mute-chat')).toBe(false);
+        store.state.chats = [{ jid: ROOM, name: 'tacky', groupchat: true, muted: true, notify: 'mentions', autojoin: true, unread: 0, unread_mentions: 0, approved: true, groups: [], last_activity: 1 } as never];
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(tile().textContent!.trim()).toBe('Mute');
+        tile().click();
+        expect(store.ui.state.sheets.find((s) => s.kind === 'mute-chat')).toBeTruthy();
+    });
+});
+
 describe('a member row', () => {
     it('is a button opening their menu, from the keyboard too; our own row with nothing to offer is not', async () => {
         const people = [occ('ann', { jid: ACC }), occ('reed', { jid: 'reed@x' })];

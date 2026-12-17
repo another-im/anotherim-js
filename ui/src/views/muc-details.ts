@@ -1,6 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t, tn } from '../i18n/index.js';
+import { t, tc, tn } from '../i18n/index.js';
+import { isMutedByUser } from '../state/mute.js';
+import { muteEntry } from './quiet-actions.js';
 import { roomOf, type Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -720,9 +722,22 @@ export class AimMucDetails extends LitElement {
             html`<button type="button" class="tile ${cls}" @click=${run}>${icon(glyph, 20)}<span class="word">${word}</span></button>`;
         return html`<div class="tiles">
             ${tile('people', 'group', t('Members'), () => this.#showPeople())} ${tile('invite', 'personAdd', t('Invite'), () => this.#openInvite())}
-            ${tile('mute', 'notificationsOff', t('Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }))}
+            ${this.#muteTile(muc, tile)}
             ${tile('more', 'moreHoriz', t('More'), this.#roomMenu)}
         </div>`;
+    }
+
+    /**
+     * Mute or Unmute as the chat menus have it (quiet-actions.ts `muteEntry`,
+     * as Contact info's tile): Unmute at once for a room the user silenced
+     * (issue #253), else the sheet of durations.
+     */
+    #muteTile(muc: MucRoom, tile: (cls: string, glyph: IconName, word: string, run: (e: MouseEvent) => void) => unknown) {
+        const row = this.#row();
+        if (!row) return tile('mute', 'notificationsOff', t('Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }));
+        const muted = isMutedByUser(row);
+        const entry = muteEntry(this.acc, row, this.store);
+        return tile('mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat notifications', 'Unmute') : t('Mute'), () => entry.run());
     }
 
     /**
