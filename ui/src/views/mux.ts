@@ -554,15 +554,28 @@ export class AimMuxSettings extends LitElement {
     @state() private guests = false;
     @state() private saving = false;
 
+    /** The fields the person has changed: the room's info, arriving later, leaves them be. */
+    #touched = new Set<'name' | 'description' | 'listed' | 'model' | 'guests'>();
+
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = mux(this.store).subscribe(() => this.requestUpdate());
+        // Opened before the room's info is in, the fields fill in when it arrives (issue #253, K15).
+        this.#off = mux(this.store).subscribe(() => {
+            this.#seed();
+            this.requestUpdate();
+        });
+        this.#seed();
+    }
+
+    /** The room's info copied into every field the person has not touched. */
+    #seed() {
         const r = mux(this.store).room(this.acc, this.jid);
-        this.guests = r?.guests === true;
-        this.name = r?.name ?? '';
-        this.description = r?.description ?? '';
-        this.listed = !!r?.public;
-        this.model = (JOIN_MODELS as readonly string[]).includes(r?.join_model ?? '') ? (r!.join_model as MuxJoinModel) : 'invite';
+        const kept = this.#touched;
+        if (!kept.has('guests')) this.guests = r?.guests === true;
+        if (!kept.has('name')) this.name = r?.name ?? '';
+        if (!kept.has('description')) this.description = r?.description ?? '';
+        if (!kept.has('listed')) this.listed = !!r?.public;
+        if (!kept.has('model')) this.model = (JOIN_MODELS as readonly string[]).includes(r?.join_model ?? '') ? (r!.join_model as MuxJoinModel) : 'invite';
     }
 
     #off: () => void = () => undefined;
@@ -594,7 +607,10 @@ export class AimMuxSettings extends LitElement {
         return html`<form id="mux-settings" @submit=${this.#save}>
                 <label class="field"
                     ><span>${t('Name')}</span>
-                    <input type="text" class="name" maxlength="100" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                    <input type="text" class="name" maxlength="100" .value=${this.name} @input=${(e: Event) => {
+                        this.#touched.add('name');
+                        this.name = (e.target as HTMLInputElement).value;
+                    }}
                 /></label>
                 <label class="field"
                     ><span>${t('Description')}</span>
@@ -604,22 +620,47 @@ export class AimMuxSettings extends LitElement {
                         maxlength="1000"
                         placeholder=${t('optional')}
                         .value=${this.description}
-                        @input=${(e: Event) => (this.description = (e.target as HTMLInputElement).value)}
+                        @input=${(e: Event) => {
+                            this.#touched.add('description');
+                            this.description = (e.target as HTMLInputElement).value;
+                        }}
                 /></label>
                 <label class="field"
                     ><span>${t('Who can join')}</span>
-                    <select class="join-model" @change=${(e: Event) => (this.model = (e.target as HTMLSelectElement).value as MuxJoinModel)}>
+                    <select
+                        class="join-model"
+                        @change=${(e: Event) => {
+                            this.#touched.add('model');
+                            this.model = (e.target as HTMLSelectElement).value as MuxJoinModel;
+                        }}
+                    >
                         ${JOIN_MODELS.map((m) => html`<option value=${m} ?selected=${m === this.model}>${joinModelLabel(m)}</option>`)}
                     </select></label
                 >
                 <label class="tick"
-                    ><input type="checkbox" class="listed" .checked=${this.listed} @change=${(e: Event) => (this.listed = (e.target as HTMLInputElement).checked)} />${t(
+                    ><input
+                        type="checkbox"
+                        class="listed"
+                        .checked=${this.listed}
+                        @change=${(e: Event) => {
+                            this.#touched.add('listed');
+                            this.listed = (e.target as HTMLInputElement).checked;
+                        }}
+                    />${t(
                         'Listed on the server',
                     )}</label
                 >
                 ${mux(this.store).policyOf(this.acc, this.jid)?.anonymous_users
                     ? html`<label class="tick"
-                          ><input type="checkbox" class="guests" .checked=${this.guests} @change=${(e: Event) => (this.guests = (e.target as HTMLInputElement).checked)} />${t(
+                          ><input
+                              type="checkbox"
+                              class="guests"
+                              .checked=${this.guests}
+                              @change=${(e: Event) => {
+                                  this.#touched.add('guests');
+                                  this.guests = (e.target as HTMLInputElement).checked;
+                              }}
+                          />${t(
                               'Guests can join',
                           )}</label
                       >`
