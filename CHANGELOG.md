@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a contact picked in the system's share sheet (the row of
+  conversations at its top) now opens that chat with the shared files
+  and words in its composer, ready to send, on that contact's account.
+  It brought up another.im's own "Share to…" picker with the contact
+  ticked. A blocked chat, or one no longer there, still gets the picker.
 - Send of a day's log in Settings, picked back into another.im itself:
   the chat picked now opens with the log in its composer, as a share
   from any other app does. It went into the chat behind Settings.

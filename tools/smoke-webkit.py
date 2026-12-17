@@ -1545,6 +1545,10 @@ def ROOM_LEVEL(acc, muted, notify):
             f"anotherim.backend.notify('mock', 'emit', {{ module: 'chatlist', name: 'Item', args: {{ acc: '{acc}', item: {{ ...c, muted: {muted}, muted_until: {'\'never\'' if muted else '\'\''}, notify: '{notify}' }} }} }}); }}")
 
 
+# What a screen sets up before the page boots, by name (a shell's object the
+# page looks for once, at its start).
+PRE_BOOT = {}
+
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -10768,6 +10772,14 @@ def ACCOUNT_SELECT_MENU(ticked):
 
 PK = sheet('aim-chat-picker')
 FORWARD_OPEN = "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })"
+
+# The Android shell as the share needs it: a share handed out once announced (`__anotherShare`), its settling recorded.
+for _w in (1100, 360):
+    PRE_BOOT[f'share over settings direct {_w}'] = (
+        "window.__dshare = ''; window.AndroidShell = new Proxy({ pushStatus: () => '', takeShare: () => window.__dshare, "
+        "shareTaken: (id) => { window.__dshareTaken = id; window.__dshare = ''; }, shareDiscard: (id) => { window.__dshareDiscarded = id; window.__dshare = ''; } }, "
+        "{ get: (t, k) => (k in t ? t[k] : () => '') })")
+
 SCREENS += [
     *[(f'forward account select {_w} {_t}', _w, 720, [
         *TWO_ACCOUNTS,
@@ -10825,6 +10837,20 @@ SCREENS += [
         "",
         ("Settings closed, pavel's chat open, the log in its tray", f"anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'pavel@another.im' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').tray.map((f) => f.name).join() === 'another-2026-12-17.log'"),
     ], '', None, 'night') for _w in (1100, 360)],
+    # Android's Direct Share (the owner's 2026-12-17): pavel picked in the
+    # system's share sheet, the share names his chat (ChatShortcuts.kt): his
+    # chat opens with the file in its tray, Settings gone, no picker ever.
+    # The phone's Keystore stand-in, as a page with the Android shell starts.
+    *[(f'share over settings direct {_w}', _w, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'advanced' })",
+        "",
+        "window.__kinds = new Set(); anotherim.store.ui.subscribe(() => anotherim.store.ui.state.sheets.forEach((s) => window.__kinds.add(s.kind)))",
+        "window.__dshare = JSON.stringify({ id: 'd1', text: 'look', subject: '', files: [{ path: '/cache/incoming/d1/0', name: 'another-2026-12-17.log', mime: 'text/plain', size: 5 }], skipped: 0, acc: 'ann@another.im', jid: 'pavel@another.im' }); window.__anotherShare()",
+        "",
+        "",
+        ("Settings closed, pavel's chat open, the log in its tray and the words in its field, no picker", f"anotherim.store.ui.state.sheets.length === 0 && !window.__kinds.has('share-to') && anotherim.store.state.openChat === 'pavel@another.im' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').tray.map((f) => f.name).join() === 'another-2026-12-17.log' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').text === 'look'"),
+        ('the shell told it was taken', "window.__dshareTaken === 'd1' && !window.__dshareDiscarded"),
+    ], '&keyring=android', None, 'night') for _w in (1100, 360)],
     *[(f'contacts account select {_w} {_t}', _w, 720, [
         *TWO_ACCOUNTS,
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
@@ -17488,6 +17514,9 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         ucm.add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.language', {json.dumps(lang)}) }} catch (e) {{}}",
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+    if name in PRE_BOOT:
+        ucm.add_script(WebKit2.UserScript(
+            PRE_BOOT[name], WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     if name in TEXT_ZOOM:
         view.get_settings().set_zoom_text_only(True)
         view.set_zoom_level(TEXT_ZOOM[name])
