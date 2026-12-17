@@ -14,6 +14,18 @@ import { t, tn } from '../i18n/index.js';
 type FileRef = Pick<Attachment, 'url' | 'name'> & { mime?: string };
 
 /**
+ * The name a file goes out under: its own, else an MTProto file's, else --
+ * for a picture drawn from a `data:` URI with no name (a link preview's,
+ * shown alone in the viewer) -- "Photo" with the extension of the URI's
+ * own image type, never words of the link; else "file".
+ */
+function fileName(a: FileRef): string {
+    if (a.name) return a.name;
+    const m = /^data:image\/(png|jpeg|gif|webp);base64,/.exec(a.url);
+    return mtprotoFileName(a.url) || (m ? `${t('Photo')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}` : t('file'));
+}
+
+/**
  * "Save…": through the host's file save (the desktop shell's save dialog,
  * the Android app's public Downloads) or as the page's own download. The
  * word says where it went when the host says (the path the reader chose in
@@ -21,7 +33,7 @@ type FileRef = Pick<Attachment, 'url' | 'name'> & { mime?: string };
  */
 export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
     try {
-        const where = await store.saveAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '');
+        const where = await store.saveAttachment(a.url, fileName(a), a.mime ?? '');
         if (androidFiles()) store.ui.toast(t('Saved to Downloads'));
         else if (where) store.ui.toast(t('Saved to {path}.', { path: where }), 5000);
         else store.ui.toast(t('Saved'));
@@ -55,7 +67,7 @@ export async function saveAll(store: Store, files: readonly FileRef[]): Promise<
     let failed: unknown = null;
     for (const a of files) {
         try {
-            await store.saveAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '', folder ? { folder: folder.id } : { quiet: true });
+            await store.saveAttachment(a.url, fileName(a), a.mime ?? '', folder ? { folder: folder.id } : { quiet: true });
             saved++;
         } catch (err) {
             if (saveCancelled(err)) return;
@@ -70,7 +82,7 @@ export async function saveAll(store: Store, files: readonly FileRef[]): Promise<
 /** Share: the Android share sheet (`store.canShareFiles`). */
 export async function shareAttachment(store: Store, a: FileRef): Promise<void> {
     try {
-        await store.shareAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '');
+        await store.shareAttachment(a.url, fileName(a), a.mime ?? '');
     } catch (err) {
         store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to share from here.') : failure(err, t('Could not share the file.')), 5000);
     }
