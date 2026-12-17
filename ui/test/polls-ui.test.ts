@@ -146,6 +146,24 @@ describe('the poll sheet', () => {
         await r.stop();
     });
 
+    it('keeps Send disabled while the poll cannot be sent, with no error before a try (issue #252 K64)', async () => {
+        const { r, root, redraw } = await open();
+        const send = () => root.querySelector<HTMLButtonElement>('button.send')!;
+        expect(send().disabled).toBe(true);
+        type(root.querySelector('input.question'), 'Lunch?');
+        type(root.querySelectorAll('input.option')[0], 'Pizza');
+        await redraw();
+        expect(send().disabled).toBe(true);
+        expect(root.querySelector('.error')).toBeNull();
+        type(root.querySelectorAll('input.option')[1], 'Ramen');
+        await redraw();
+        expect(send().disabled).toBe(false);
+        type(root.querySelector('input.question'), ' ');
+        await redraw();
+        expect(send().disabled).toBe(true);
+        await r.stop();
+    });
+
     it('a refusal is said in words and the sheet stays open', async () => {
         const { r, root, redraw } = await open();
         r.answer('polls', 'send', () => {
