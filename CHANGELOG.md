@@ -12,7 +12,7 @@ new words: the end-to-end tests find controls by their English labels.
   hides tokens, form values and searches, secrets compare in constant time.
 - Fixed, Linux: an autostart entry under a path with "%" starts the app.
 - Threads: the sheet no longer flashes "Thread <id>" rows, and counts move during a burst.
-- A room's reactions and the call sheet's heading name people, not addresses, where a name is known.
+- The call sheet's heading names the person as the call screen does.
 - A chat's padlock goes back if turning encryption on or off is refused.
 - Fixed, Linux: the "App…" and "Add from file…" pickers list .xdc
   files again, and a picker of the app's that lists some file types also
