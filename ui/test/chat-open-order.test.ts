@@ -47,6 +47,14 @@ describe('the threads’ list of a chat opened', () => {
         const at = (w: string) => asked.findIndex((x) => x.what === w);
         expect(at('message.history')).toBeLessThan(at('message.threads'));
         expect(threads(store).list.length).toBeGreaterThan(0);
+        // As libtacky 1.4.0 answers `light`: title and unread left out, not "" and 0.
+        for (const r of threads(store).list) {
+            expect(r).not.toHaveProperty('title');
+            expect(r).not.toHaveProperty('unread');
+            expect(r).not.toHaveProperty('root');
+            expect(r).not.toHaveProperty('last');
+            expect(r.root_ts).toBe(0);
+        }
         expect(roomThreads(store).offered(ACC, ROOM)).toBe(true);
         await backend.stop();
     });
