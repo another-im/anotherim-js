@@ -76,4 +76,19 @@ describe('a reply whose message goes', () => {
         await flush();
         expect(d.get(ANN, REED).reply?.key).toBe('p1');
     });
+
+    it('expired by its stanza id alone (server_id, own_id or origin_id): the same (RVK-6)', async () => {
+        for (const id of ['srv-1', 'own-1', 'org-1']) {
+            const seeded = await seededStore({ [ANN]: [chatRow({ jid: REED })] });
+            const d = drafts(seeded.store);
+            d.setText(ANN, REED, 'my answer');
+            d.replyTo(ANN, REED, { ...msg('p1', 1700000000000001), server_id: 'srv-1', own_id: 'own-1', origin_id: 'org-1' } as Message);
+            seeded.transport.event('message', 'Expired', { acc: ANN, jid: REED, id: 'srv-x' });
+            await flush();
+            expect(d.get(ANN, REED).reply?.key, id).toBe('p1');
+            seeded.transport.event('message', 'Expired', { acc: ANN, jid: REED, id });
+            await flush();
+            expect(d.get(ANN, REED), id).toMatchObject({ reply: null, text: 'my answer' });
+        }
+    });
 });
