@@ -884,10 +884,12 @@ export class AimChatView extends LitElement {
                and a few letters of its head, address-tag.ts), and only then
                the presence after it: the other way round, "Not available"
                was drawn 0px wide beside a long address at a phone's width
-               (the UI audit of 2026-10-27, C3). */
+               (the UI audit of 2026-10-27, C3). The floor is never wider
+               than the line, so the domain's end it keeps is never cut off
+               by the line itself (RVK-2). */
             .stranger-line .addr--lead {
                 flex: 0 1000 auto;
-                min-width: var(--addr-min, 0);
+                min-width: min(var(--addr-min, 0px), 100%);
                 overflow: hidden;
             }
 

@@ -541,6 +541,24 @@ describe('MUX rooms against the mock', () => {
         off();
     });
 
+    it("puts the room's page away when its account is removed, not when another one is (RVK-4)", async () => {
+        const transport = new MockTransport({ autoScript: false, accounts: [ACC, 'work@another.im'] });
+        const backend = new Backend(transport, { timeoutMs: 4000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        mux(store).openPage(ACC, MUX_ROOM);
+        expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
+        await backend.request('account', 'remove', { acc: 'work@another.im' });
+        await waitUntil(() => !store.state.accounts.includes('work@another.im'));
+        expect(mux(store).page).toEqual({ acc: ACC, jid: MUX_ROOM });
+        await backend.request('account', 'remove', { acc: ACC });
+        await waitUntil(() => mux(store).page === null);
+        expect([...store.ui.state.attached, ...store.ui.state.sheets].some((d) => d.kind === 'mux-space')).toBe(false);
+    });
+
     it("searches the room's channels alone on its page; Esc empties the field", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});

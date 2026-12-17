@@ -142,6 +142,13 @@ new words: the end-to-end tests find controls by their English labels.
   as the chat does, the address only for someone with no name.
 - Fixed: a room's Members title counts the people its pane lists, one
   known only from their messages (under Offline) included.
+- Fixed: a MUX space's panel closes when its account is removed.
+- Fixed: a call in a MUX room no longer shows two call bars once the
+  room's own window is put in front with its space panel open; the
+  panel gives way to the window.
+- Security: a stranger's address beside their name, cut to fit, keeps
+  its name part's first letters and its domain's last ten characters
+  ("support@…il.example"); only the domain's front gives way.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

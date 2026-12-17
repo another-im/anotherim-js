@@ -44,6 +44,8 @@ export interface ReplyTarget {
     outgoing: boolean;
     /** Who wrote it, as the row names them (`from_jid`). */
     author: string;
+    /** Its stanza ids (`server_id`, `own_id`, `origin_id`), which an <Expired> may name it by. */
+    ids?: string[];
 }
 
 /** A file picked but not sent yet: the tray over the field (`ChatSession::attach`). */
@@ -126,24 +128,72 @@ export class Drafts extends Observable {
         // The message a reply is to going -- retracted (a room's moderation
         // too), deleted here, expired, its row removed, the chat cleared --
         // takes the reply off the draft; the words stay (UI audit K96).
-        const on = (name: string, gone: (args: Record<string, unknown>, key: MsgKey) => boolean) =>
-            store.backend.on('message', name, (args) => this.#replyGone(String(args.acc ?? ''), String(args.jid ?? args.chat ?? ''), (k) => gone(args, k)));
+        const on = (name: string, gone: (args: Record<string, unknown>, key: MsgKey, reply: ReplyTarget) => boolean) =>
+            store.backend.on('message', name, (args) => this.#replyGone(String(args.acc ?? ''), String(args.jid ?? args.chat ?? ''), (k, r) => gone(args, k, r)));
         on('Retracted', (a, k) => eventKey(a) === k);
         on('Edited', (a, k) => {
             const m = a.message as Message | undefined;
             return !!m?.retracted && keyOf(m) === k;
         });
-        on('Removed', (a, k) => eventKey(a) === k);
-        on('Expired', (a, k) => eventKey(a, 'message_id') === k || a.id === k);
+        // A row <Removed> may come straight back: an unreadable run moved to
+        // a newer stamp, a row relocated, each a <New> under the same id
+        // next (history.ts). The reply then stays, on the row's new key;
+        // anything else next, or nothing, and it goes (RVK-7).
+        store.backend.on('message', 'Removed', (a) => this.#rowRemoved(a));
+        store.backend.on('message', 'New', (a) => this.#rowBack(a));
+        // By its key, else by a stanza id (`id`), as history.ts takes the row (RVK-6).
+        on('Expired', (a, k, r) => eventKey(a, 'message_id') === k || (typeof a.id === 'string' && a.id !== '' && (a.id === k || !!r.ids?.includes(a.id))));
         on('Deleted', (a, k) => Array.isArray(a.ids) && a.ids.map(String).includes(k));
         on('Cleared', () => true);
     }
 
+    /** Replies whose row <Removed> took, by chat: the id it may come back under, and the drop if it does not. */
+    #moving = new Map<string, { acc: string; jid: string; id: string; key: MsgKey; drop: ReturnType<typeof setTimeout> }>();
+
+    #rowRemoved(a: Record<string, unknown>): void {
+        const acc = String(a.acc ?? '');
+        const jid = String(a.jid ?? a.chat ?? '');
+        const reply = jid ? this.get(acc, jid).reply : null;
+        const ts = Number(a.timestamp ?? 0) || 0;
+        if (!reply || (reply.key !== eventKey(a) && reply.key !== (ts ? `@${ts}` : ''))) return;
+        const id = typeof a.id === 'string' ? a.id : '';
+        const k = accChatKey(acc, jid);
+        this.#settle(k, false);
+        if (!id) {
+            this.#replyGone(acc, jid, (key) => key === reply.key);
+            return;
+        }
+        // The <New> comes in the same run of frames; a turn of the loop is room enough.
+        this.#moving.set(k, { acc, jid, id, key: reply.key, drop: setTimeout(() => this.#settle(k, false), 0) });
+    }
+
+    #rowBack(a: Record<string, unknown>): void {
+        const k = accChatKey(String(a.acc ?? ''), String(a.jid ?? a.chat ?? ''));
+        const mv = this.#moving.get(k);
+        if (!mv) return;
+        const m = a.message as Message | undefined;
+        if (m && m.id === mv.id) this.#settle(k, true, keyOf(m));
+        else this.#settle(k, false);
+    }
+
+    /** A moving reply's row came back (on `key`), or did not: the reply follows it, or goes. */
+    #settle(k: string, back: boolean, key = ''): void {
+        const mv = this.#moving.get(k);
+        if (!mv) return;
+        clearTimeout(mv.drop);
+        this.#moving.delete(k);
+        const reply = this.get(mv.acc, mv.jid).reply;
+        if (!reply || reply.key !== mv.key) return;
+        if (back) {
+            if (key !== reply.key) this.#put(mv.acc, mv.jid, { reply: { ...reply, key } });
+        } else this.#replyGone(mv.acc, mv.jid, (x) => x === mv.key);
+    }
+
     /** The reply up in a chat (every chat of the account for `jid` '') is to a message gone: it ends, the words staying. */
-    #replyGone(acc: string, jid: string, gone: (key: MsgKey) => boolean): void {
+    #replyGone(acc: string, jid: string, gone: (key: MsgKey, reply: ReplyTarget) => boolean): void {
         const own = jid ? accChatKey(acc, jid) : accChatKey(acc, '');
         for (const [k, d] of [...this.#drafts]) {
-            if (!d.reply || !(jid ? k === own : k.startsWith(own)) || !gone(d.reply.key)) continue;
+            if (!d.reply || !(jid ? k === own : k.startsWith(own)) || !gone(d.reply.key, d.reply)) continue;
             this.#put(acc, k.slice(acc.length + 1), { reply: null });
         }
     }
@@ -277,7 +327,7 @@ export class Drafts extends Observable {
         this.#endEdit(acc, jid);
         this.#dropThumb(this.get(acc, jid).forward);
         this.#put(acc, jid, {
-            reply: { key: keyOf(m), body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' },
+            reply: { key: keyOf(m), body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '', ids: [m.server_id, m.own_id, m.origin_id].filter((x): x is string => !!x) },
             forward: null,
         });
     }
