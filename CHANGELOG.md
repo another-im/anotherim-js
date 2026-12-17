@@ -26,8 +26,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Fixed: of two windows stacked (Verify your device and a contact's
   New device), the one in front takes the clicks and keys; a click no
   longer goes through it to the one under it (issue #241). A question
-  that comes by itself waits behind what is open, and its buttons ignore
-  clicks for half a second when it comes to the front.
+  that comes by itself waits behind what is open, and its buttons (and a
+  click beside it) do nothing for half a second when it comes to the front.
 - A code block in a message has a Copy button (issue #256): it copies the
   block alone, without its fences; after a click in a block, Ctrl+A picks
   that block alone.

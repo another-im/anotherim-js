@@ -177,15 +177,17 @@ function giveBack(layer: Layer, el: HTMLElement): void {
 /*
  * While `guardUntil` runs, a click on one of the layer's controls, and
  * Enter or Space on one, are taken before they reach it: capture listeners
- * on the layer's element, which every event inside it passes first. Its ✕
- * (`.x`, `.shut`) and the scrim still close it, and Esc is untouched.
+ * on the layer's element, which every event inside it passes first. A
+ * click on the layer itself (the scrim beside the card) is taken too, so
+ * a stray click cannot close or postpone it unseen. Its ✕ (`.x`, `.shut`)
+ * still closes it, and Esc is untouched.
  */
 function guard(layer: Layer): () => void {
     const el = layer.el;
     const control = (e: Event) =>
         e.composedPath().some((n) => n instanceof HTMLElement && n !== el && composedContains(el, n) && n.matches(GUARDED) && !n.matches('.x, .shut'));
     const onClick = (e: Event) => {
-        if (Date.now() >= layer.guardUntil || !control(e)) return;
+        if (Date.now() >= layer.guardUntil || (e.composedPath()[0] !== el && !control(e))) return;
         e.preventDefault();
         e.stopImmediatePropagation();
     };
