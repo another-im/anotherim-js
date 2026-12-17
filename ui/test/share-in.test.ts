@@ -306,6 +306,44 @@ describe('a share in the running app', () => {
     });
 });
 
+describe("a share that comes in over Settings (the owner's 2026-12-17: Send of the day's log, to another.im itself)", () => {
+    it('the chat picked shows: Settings closes, the chat opens with the file in its tray, nothing sent', async () => {
+        const store = await aStore([ACC]);
+        const send = vi.spyOn(store, 'sendFile');
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        // Settings › Advanced › the day's log › Send: the shell's share sheet, another.im picked, the share back in this page.
+        store.ui.open('preferences', { section: 'advanced' });
+        shell.offer(aShare({ text: '', subject: '', files: [{ path: '/cache/incoming/s1/0', name: 'another-2026-12-17.log', mime: 'text/plain', size: 5 }] }));
+        expect(sheets(store)).toEqual(['preferences', 'share-to']);
+        const { row, action } = await drawPicker(store);
+        row(PAVEL).click();
+        await flush();
+        action().click();
+        await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(1), WAIT);
+        expect(store.state.openChat).toBe(PAVEL);
+        expect(sheets(store)).toEqual([]);
+        expect(drafts(store).get(ACC, PAVEL).tray[0]!.name).toBe('another-2026-12-17.log');
+        expect(send).not.toHaveBeenCalled();
+        expect(shell.shareTaken).toHaveBeenCalledWith('s1');
+        expect(shell.shareDiscard).not.toHaveBeenCalled();
+    });
+
+    it("the page's own share (Send where there is no share sheet) goes the same way", async () => {
+        const store = await aStore([ACC]);
+        store.ui.open('preferences', { section: 'advanced' });
+        const log = new File(['hello'], 'another-2026-12-17.log', { type: 'text/plain' });
+        store.ui.open('share-to', { files: [log] });
+        const { row, action } = await drawPicker(store);
+        row(PAVEL).click();
+        await flush();
+        action().click();
+        await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(1), WAIT);
+        expect(store.state.openChat).toBe(PAVEL);
+        expect(sheets(store)).toEqual([]);
+    });
+});
+
 describe('a share that starts the app', () => {
     it('waits for the accounts before the picker comes up', async () => {
         const store = await aStore([ACC], false);
