@@ -8,8 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Fixed: a refusal is said in the server's words alone, without a
-  condition or method name in front ("not-allowed: ..."; issue #250).
+- Fixed: a refusal is said without the request's name in front
+  ("start: calls are unavailable"; issue #250).
 - Fixed: a room whose only name is its address is called by its short
   name in the list and its header, not by the whole address (issue #250).
 - Fixed: a push setup that timed out in a browser no longer blames a

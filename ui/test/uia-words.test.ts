@@ -10,24 +10,19 @@ import { personName, type PersonRow } from '../src/state/person-name.js';
  * the reader sees in place of addresses and the backend's console prefixes.
  */
 
-describe('K140/K159: the words of a refusal, without any prefix for the console', () => {
+describe('K140: the words of a refusal, without the method names put in front for the console', () => {
     it("drops the backend's own method name after module.method", () => {
         const err = new BackendError('calls', 'start', 'start: calls are unavailable');
         expect(reason(err)).toBe('calls are unavailable');
         expect(errorText(err)).toBe('calls are unavailable');
+        expect(reason(new BackendError('message', 'react', 'react: "+1" is not one emoji'))).toBe('"+1" is not one emoji');
     });
 
-    it('drops an XMPP condition in front of the words', () => {
-        expect(reason(new BackendError('muc', 'leave', "not-allowed: the room's only owner cannot leave"))).toBe("the room's only owner cannot leave");
-        expect(reason(new BackendError('muc', 'join', 'forbidden: banned'))).toBe('banned');
-        expect(reason(new Error('item-not-found: no such node'))).toBe('no such node');
-    });
-
-    it('keeps a condition that is all there is, and words with spaces or capitals', () => {
+    it('keeps an XMPP condition, which callers tell a refusal by, and a prefix that is all there is', () => {
+        expect(reason(new BackendError('muc', 'leave', "not-allowed: the room's only owner cannot leave"))).toBe("not-allowed: the room's only owner cannot leave");
         expect(reason(new BackendError('muc', 'join', 'remote-server-not-found'))).toBe('remote-server-not-found');
-        expect(reason(new BackendError('muc', 'join', 'not-allowed: '))).toBe('not-allowed: ');
-        expect(reason(new Error('Removed by vm: spam'))).toBe('Removed by vm: spam');
-        expect(reason(new Error('the server said: no'))).toBe('the server said: no');
+        expect(reason(new BackendError('calls', 'start', 'start: '))).toBe('start: ');
+        expect(reason(new Error('start: words'))).toBe('start: words');
         expect(reason('plain words')).toBe('plain words');
     });
 

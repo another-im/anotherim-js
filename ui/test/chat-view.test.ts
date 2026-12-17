@@ -1125,7 +1125,7 @@ describe('<aim-chat-view> with the store', () => {
         const before = store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions;
         store.ui.state.menu!.quick!.pick('+1');
         expect(frames('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(theirs.timestamp), emoji: '+1' }]);
-        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'), WAIT);
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: "+1" is not one emoji'), WAIT);
         expect(store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions).toEqual(before);
         await done();
     });
