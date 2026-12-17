@@ -8,6 +8,7 @@ import { ROOM_VIEW_KEY } from './local-keys.js';
 import { isPm } from './muc-pm.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
+import { threadList } from './thread-list.js';
 
 /*
  * A room's threads view: a group chat whose messages carry XEP-0201 threads
@@ -80,6 +81,8 @@ export class RoomThreads extends Observable {
     /** The open room's threads, and whose they are. */
     #list: ThreadRow[] = [];
     #listFor = '';
+    /** The list is the light one: whether the room has threads, not what its threads view draws. */
+    #light = false;
     #refreshing = false;
     #again = false;
     #soon: ReturnType<typeof setTimeout> | undefined;
@@ -109,6 +112,7 @@ export class RoomThreads extends Observable {
             // The room said it is threaded only now (its disco#info came after it opened).
             if (threaded !== lastThreaded) {
                 lastThreaded = threaded;
+                this.#dropLight();
                 this.changed();
                 this.#store.rescope();
                 void this.refresh();
@@ -162,6 +166,7 @@ export class RoomThreads extends Observable {
         const map = all && typeof all === 'object' && !Array.isArray(all) ? { ...(all as Record<string, unknown>) } : {};
         map[viewKey(acc, jid)] = view;
         localSetJson(ROOM_VIEW_KEY, map);
+        this.#dropLight();
         this.changed();
         this.#store.rescope();
         void this.refresh();
@@ -252,7 +257,20 @@ export class RoomThreads extends Observable {
         return cur ? { thread: cur } : { general: true };
     }
 
-    /** Ask `message threads` for the open room; one request out at a time. */
+    /** A light list has no General to choose by (`current`): none until the whole one is in. */
+    #dropLight(): void {
+        const { activeAccount: acc, openChat: jid } = this.#store.state;
+        if (!this.#light || !this.active(acc, jid)) return;
+        this.#list = [];
+        this.#listFor = '';
+        this.#light = false;
+    }
+
+    /**
+     * Ask `message threads` for the open room; one request out at a time.
+     * A room read as a timeline asks only whether it has threads
+     * (`offered`), with the timeline's own list (thread-list.ts).
+     */
     async refresh(): Promise<void> {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
         const k = viewKey(acc, jid);
@@ -265,15 +283,18 @@ export class RoomThreads extends Observable {
             return;
         }
         if (this.#refreshing) {
-            this.#again = true;
+            if (this.active(acc, jid) || !threadList(this.#store).waiting(acc, jid)) this.#again = true;
             return;
         }
         this.#refreshing = true;
         const before = this.scope(acc, jid);
         try {
-            const rows = await this.#store.api.messageThreads(acc, jid, { general: true });
+            const whole = this.active(acc, jid);
+            const rows = whole ? await this.#store.api.messageThreads(acc, jid, { general: true }) : await threadList(this.#store).ask(acc, jid);
             const s = this.#store.state;
-            if (s.activeAccount === acc && s.openChat === jid) {
+            // A light list for a room turned to its threads meanwhile is no list for it (`setMode` asked again).
+            if (rows && s.activeAccount === acc && s.openChat === jid && (whole || !this.active(acc, jid))) {
+                this.#light = !whole;
                 this.#list = Array.isArray(rows) ? rows : [];
                 this.#listFor = k;
             }

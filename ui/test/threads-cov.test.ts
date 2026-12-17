@@ -45,7 +45,7 @@ describe('threads the backend will not list', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const store = await withThreads(['message.threads']);
         await threads(store).refresh();
-        expect(warn).toHaveBeenCalledWith('anotherim: message threads failed:', 'message.threads refused');
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: message threads failed:', 'message.threads refused'), WAIT);
         expect(threads(store).list).toEqual([]);
     });
 

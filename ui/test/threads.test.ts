@@ -37,7 +37,7 @@ const IN_TCL9 = HISTORY[ROOM]!.filter((m) => m.thread === 'sid-tcl9');
 const ROOT = HISTORY[MIRA]!.find((m) => m.own_id === 'oid-mallard')!;
 const IN_THREAD = HISTORY[MIRA]!.filter((m) => m.thread === 'oid-mallard');
 
-const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+const settle = (ms = 80) => new Promise((r) => setTimeout(r, ms));
 
 async function mount<T extends HTMLElement>(el: T): Promise<T> {
     document.body.appendChild(el);
@@ -78,9 +78,9 @@ describe('threads on the timeline', () => {
         for (const m of IN_THREAD) expect(shown).not.toContain(m.timestamp);
         const th = threads(store);
         await settle();
-        expect(requests('message', 'threads')).toEqual([{ acc: ACC, chat: MIRA }]);
+        expect(requests('message', 'threads')).toEqual([{ acc: ACC, chat: MIRA, light: true }]);
         expect(th.list).toHaveLength(1);
-        expect(th.list[0]).toMatchObject({ thread: 'oid-mallard', count: 2, root_ts: ROOT.timestamp });
+        expect(th.list[0]).toMatchObject({ thread: 'oid-mallard', count: 2 });
         expect(th.countFor(ROOT)).toBe(2);
         expect(th.countFor(HISTORY[MIRA]![0]!)).toBe(0);
         await backend.stop();
@@ -111,7 +111,7 @@ describe('threads on the timeline', () => {
         expect(th.pane).toMatchObject({ acc: ACC, jid: MIRA, thread: 'oid-mallard', parent: '' });
         expect(th.pane!.root?.timestamp).toBe(ROOT.timestamp);
         await settle();
-        expect(requests('message', 'history').at(-1)).toMatchObject({ chat: MIRA, thread: 'oid-mallard', tag: `${MIRA}/init` });
+        expect(requests('message', 'history').filter((r) => r.tag).at(-1)).toMatchObject({ chat: MIRA, thread: 'oid-mallard', tag: `${MIRA}/init` });
         expect(th.history.state.messages.map((m) => m.timestamp)).toEqual(IN_THREAD.map((m) => m.timestamp));
         // The timeline's own window is untouched by the pane's page.
         expect(store.state.messages.map((m) => m.timestamp)).toContain(ROOT.timestamp);
@@ -137,7 +137,8 @@ describe('threads on the timeline', () => {
         expect(th.reply).toBeNull();
         // The mock echoes the sends as <New> rows in the thread: the pane
         // shows them, the timeline does not, and the count on the root moves.
-        await settle(50);
+        // Asked again once the burst is over.
+        await settle(400);
         expect(th.history.state.messages).toHaveLength(4);
         expect(store.state.messages.some((m) => m.thread === 'oid-mallard')).toBe(false);
         expect(th.countFor(ROOT)).toBe(4);
@@ -203,8 +204,9 @@ describe('<aim-chat-view> with threads', () => {
 
     it('draws the footer on the root and opens the pane from it', async () => {
         const { store, view, footerOf, done } = await page();
+        // The list is asked for once the chat is on screen: a frame and a beat after the page.
+        await vi.waitFor(async () => expect(await footerOf(ROOT.timestamp)).toBeTruthy(), WAIT);
         const chip = (await footerOf(ROOT.timestamp))!;
-        expect(chip).toBeTruthy();
         expect(chip.querySelector('.replies')?.textContent?.trim()).toBe('2 replies');
         expect(view.shadowRoot!.querySelector('aim-thread-pane')).toBeNull();
         chip.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
@@ -308,10 +310,16 @@ describe('<aim-chat-view> with threads', () => {
     it('lists the threads in a sheet and opens one from it', async () => {
         const { store, view, done } = await page();
         store.ui.open('threads', { acc: ACC, chat: MIRA });
-        await settle();
         const overlays = document.querySelector('aim-overlays')!;
-        const sheet = overlays.shadowRoot!.querySelector('aim-threads-sheet')!;
-        await sheet.updateComplete;
+        const sheetOf = () => overlays.shadowRoot!.querySelector('aim-threads-sheet');
+        // The sheet asks for the whole list (roots' words), which comes after the light one.
+        await vi.waitFor(async () => {
+            const sheet = sheetOf();
+            expect(sheet).toBeTruthy();
+            await sheet!.updateComplete;
+            expect(sheet!.shadowRoot!.querySelector('li .root')?.textContent).toBe('Lovely. Is that the mallard?');
+        }, WAIT);
+        const sheet = sheetOf()!;
         const items = [...sheet.shadowRoot!.querySelectorAll('li')];
         expect(items).toHaveLength(1);
         expect(items[0]!.querySelector('.root')?.textContent).toBe('Lovely. Is that the mallard?');
@@ -425,7 +433,7 @@ describe('a root’s thread footer', () => {
         const th = threads(store);
         // The list and the root's page of repliers are two answers apart from the mount.
         await vi.waitFor(() => expect(th.summaryFor(TCL9)?.repliers).toHaveLength(3), WAIT);
-        expect(th.list.find((r) => r.thread === 'sid-tcl9')).toMatchObject({ count: 3, root_ts: TCL9.timestamp });
+        expect(th.list.find((r) => r.thread === 'sid-tcl9')).toMatchObject({ count: 3 });
         expect(requests('message', 'history').filter((r) => r.thread === 'sid-tcl9')).toEqual([
             { acc: ACC, chat: ROOM, thread: 'sid-tcl9', limit: REPLIERS_PAGE },
         ]);
