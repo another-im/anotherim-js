@@ -4447,6 +4447,19 @@ SCREENS = [
         "{ const c = anotherim.store.state.chats.find((c) => c.jid === 'another.dev@mux.another.im'); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, unread: 2 } } }); }",
         "",
         ('unfolded again for the picture, dev unread again with its own badge', f"{LIST}.querySelector('li.mux-child[data-jid=\"another.dev@mux.another.im\"] .badge')?.textContent === '2'"),
+        # A Direct message's person online and who is in Voice known (the
+        # tester, 0.10.1: the dot "crawled away" to the row's far corner; the
+        # voice channel with its chat had its name cut to "vo…" by its people
+        # beside it).
+        "anotherim.backend.notify('mock', 'mux_room', { voice_chat: true })",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        f"{{ const L = {LIST}; for (const k of L.querySelectorAll('li.mux-child.dm')) {{ const c = anotherim.store.state.chats.find((c) => c.jid === k.dataset.jid); if (c) anotherim.backend.notify('mock', 'emit', {{ module: 'chatlist', name: 'Item', args: {{ acc: 'ann@another.im', item: {{ ...c, presence: 'available' }} }} }}); }} anotherim.store.feature('mux-voice').watch('ann@another.im', 'another.voice@mux.another.im'); }}",
+        "",
+        ('every child row one line, its kind\'s glyph (or picture) and its name side by side and the name not cut while the row has room: Lobby, a text channel, Voice, a Direct message', f"(() => {{ const L = {LIST}; const kids = [...L.querySelectorAll('ul.chats > li.mux-child[data-jid]')]; const kinds = ['another@mux.another.im', 'another.dev@mux.another.im', 'another.voice@mux.another.im'].every((j) => kids.some((k) => k.dataset.jid === j)) && kids.some((k) => k.classList.contains('dm')); return kinds && kids.every((k) => {{ const g = k.querySelector('.kind-glyph').getBoundingClientRect(); const n = k.querySelector('.name'); const b = n.getBoundingClientRect(); return g.width > 0 && g.right <= b.left + 0.5 && Math.abs((g.top + g.bottom) / 2 - (b.top + b.bottom) / 2) < 4 && n.scrollWidth <= n.clientWidth + 1; }}); }})()"),
+        ('a Direct message\'s presence dot on its picture\'s bottom end corner: its box within or touching the picture\'s', f"(() => {{ const L = {LIST}; const ds = [...L.querySelectorAll('ul.chats > li.mux-child.dm')].filter((k) => k.querySelector('.dm-pic .dot')); return ds.length > 0 && ds.every((k) => {{ const a = k.querySelector('.dm-pic aim-avatar').getBoundingClientRect(); const d = k.querySelector('.dm-pic .dot').getBoundingClientRect(); const cx = (d.left + d.right) / 2; const cy = (d.top + d.bottom) / 2; return a.width >= 16 && d.width > 0 && d.width < a.width && d.left <= a.right + 0.5 && d.right >= a.left - 0.5 && d.top <= a.bottom + 0.5 && d.bottom >= a.top - 0.5 && cx > (a.left + a.right) / 2 && cy > (a.top + a.bottom) / 2; }}); }})()"),
+        ('who is in Voice (its chat\'s button beside it) under its line, not beside it: the line the row\'s width, the name whole', f"(() => {{ const v = {LIST}.querySelector('li.mux-child.voice-chat[data-jid=\"another.voice@mux.another.im\"]'); const p = v?.querySelector('ul.voice-people'); if (!p?.querySelector('aim-live-voice-occupant') || !v.querySelector('.voice-chat-open')) return false; const row = v.querySelector('button.row').getBoundingClientRect(); const n = v.querySelector('.name'); return p.getBoundingClientRect().top >= row.bottom - 0.5 && row.width >= v.getBoundingClientRect().width * 0.7 && n.scrollWidth <= n.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # The room's page beside an open channel and the call we are in: dev
     # open, its header a room's ("# dev", the topic under it); the page
