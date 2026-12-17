@@ -19,6 +19,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Fixed: a room invitation over the chat list is titled by the room's
   name, and on a phone its Accept and Decline go under the words rather
   than cutting them (issues #250, #249).
+- Fixed, phone: a failure notice floats under the header instead of over
+  its buttons, and the last chat can be scrolled clear of the compose
+  button (issue #248).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They

@@ -259,4 +259,11 @@ export const floatNoticeStyles = css`
         transform: translateX(-50%);
         width: min(420px, calc(100% - 24px));
     }
+
+    /* On a phone the page's header is the whole width: under it, so its buttons stay free. */
+    @media (max-width: 720px) {
+        :host {
+            top: calc(var(--header-height) + 10px);
+        }
+    }
 `;
