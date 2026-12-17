@@ -449,6 +449,7 @@ export class Store {
             else this.ui.toast(text, 5000);
         });
         this.history = new ChatHistory(backend, this.api, {
+            readPoint: true,
             onMessages: (messages) => {
                 this.#patch({ messages });
                 this.#checkLocalFiles(messages);

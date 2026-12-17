@@ -60,6 +60,8 @@ mockHandler('message.history', (args, ctx) => {
     if (mockAnonymous(ctx.state).has(ctx.acc) && /\?join$/.test(ctx.jid) && !all.length) {
         throw new Error('You do not have access to that archive');
     }
+    const holed = holesOf(ctx);
+    if (holed) return holedPage(ctx, holed, all, args, limit);
     if (args.before !== undefined) {
         const older = all.filter((m) => m.timestamp < Number(args.before));
         return older.slice(-limit) as unknown as JsonValue;
@@ -70,7 +72,100 @@ mockHandler('message.history', (args, ctx) => {
     return all.slice(-limit) as unknown as JsonValue;
 });
 
-mockHandler('message.goto', (args, ctx) => around(scoped(args, ctx), Number(args.date ?? 0), Number(args.limit ?? 50)));
+mockHandler('message.goto', (args, ctx) => {
+    const all = scoped(args, ctx);
+    const date = Number(args.date ?? 0);
+    const limit = Number(args.limit ?? 50);
+    const holed = holesOf(ctx);
+    // The store's rows around the stamp, bounded by its holes either side (`messagestore get around`).
+    if (holed && String(args.source ?? 'local') === 'local') return aroundBounded(all, holed.at, date, limit);
+    return around(all, date, limit);
+});
+
+/**
+ * Holes in a chat's stored history, as libtacky's store keeps them
+ * (messagestore `hole`): stamps no row sits at, where what the archive
+ * holds is unknown -- a reconnect's above the chat's newest row, a capped
+ * catch-up's below the newest page it peeked. A page ends at one (`get
+ * latest`, `get before`), and a page back across one with fewer rows than
+ * asked asks the archive, which answers `archiveMs` later and sweeps the
+ * holes its page covers. Set by `mock bigRoom` (`hole`).
+ */
+export interface MockHoles {
+    at: number[];
+    archiveMs: number;
+}
+
+export function mockSetHoles(ctx: MockContext, jid: string, holes: MockHoles | null): void {
+    let all = ctx.state.get('holes') as Map<string, MockHoles> | undefined;
+    if (!all) ctx.state.set('holes', (all = new Map()));
+    if (holes && holes.at.length) all.set(jid, holes);
+    else all.delete(jid);
+}
+
+function holesOf(ctx: MockContext): MockHoles | undefined {
+    const h = (ctx.state.get('holes') as Map<string, MockHoles> | undefined)?.get(ctx.jid);
+    return h && h.at.length ? h : undefined;
+}
+
+function holedPage(ctx: MockContext, holed: MockHoles, all: Message[], args: Record<string, unknown>, limit: number): JsonValue | Promise<JsonValue> {
+    const json = (rows: Message[]) => rows as unknown as JsonValue;
+    const archive = (rows: () => Message[]) =>
+        new Promise<JsonValue>((resolve) => ctx.later(() => resolve(json(rows())), holed.archiveMs));
+    if (args.before !== undefined) {
+        const cursor = Number(args.before);
+        const below = holed.at.filter((h) => h < cursor);
+        const hole = below.length ? Math.max(...below) : undefined;
+        if (hole === undefined) return json(all.filter((m) => m.timestamp < cursor).slice(-limit));
+        const local = all.filter((m) => m.timestamp > hole && m.timestamp < cursor).slice(-limit);
+        if (local.length >= limit) return json(local);
+        return archive(() => {
+            const page = all.filter((m) => m.timestamp < cursor).slice(-limit);
+            const floor = page.length < limit ? -Infinity : page[0]!.timestamp;
+            holed.at = holed.at.filter((h) => !(h > floor && h < cursor));
+            return page;
+        });
+    }
+    if (args.after !== undefined) {
+        const cursor = Number(args.after);
+        const above = holed.at.filter((h) => h > cursor);
+        const hole = above.length ? Math.min(...above) : undefined;
+        if (hole === undefined) return json(all.filter((m) => m.timestamp > cursor).slice(0, limit));
+        const local = all.filter((m) => m.timestamp > cursor && m.timestamp < hole).slice(0, limit);
+        if (local.length >= limit) return json(local);
+        return archive(() => {
+            const page = all.filter((m) => m.timestamp > cursor).slice(0, limit);
+            const ceiling = page.length < limit ? Infinity : page[page.length - 1]!.timestamp;
+            holed.at = holed.at.filter((h) => !(h > cursor && h < ceiling));
+            return page;
+        });
+    }
+    const newest = all.at(-1)?.timestamp ?? 0;
+    const under = holed.at.filter((h) => h < newest);
+    const trunc = under.length ? Math.max(...under) : -Infinity;
+    return json(all.filter((m) => m.timestamp > trunc).slice(-limit));
+}
+
+/** `around`, each side stopping at the nearest hole (messagestore PageBefore / PageAfter). */
+function aroundBounded(all: Message[], holes: number[], date: number, limit: number) {
+    let at = all.findIndex((m) => m.timestamp >= date);
+    if (at < 0) at = all.length - 1;
+    const target = all[at];
+    if (!target) return { messages: [], anchor: '', bounded_before: false, bounded_after: false } as unknown as JsonValue;
+    const half = Math.floor(limit / 2);
+    const below = holes.filter((h) => h < target.timestamp);
+    const above = holes.filter((h) => h > target.timestamp);
+    const lo = below.length ? Math.max(...below) : -Infinity;
+    const hi = above.length ? Math.min(...above) : Infinity;
+    const before = all.slice(0, at).filter((m) => m.timestamp > lo).slice(-half);
+    const after = all.slice(at + 1).filter((m) => m.timestamp < hi).slice(0, half);
+    return {
+        messages: [...before, target, ...after],
+        anchor: target.timestamp,
+        bounded_before: lo !== -Infinity && before.length < half,
+        bounded_after: hi !== Infinity && after.length < half,
+    } as unknown as JsonValue;
+}
 
 mockHandler('message.goto_reply', (args, ctx) => {
     const all = rows(ctx);

@@ -3,6 +3,7 @@ import { rawReason } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js';
+import type { MessageOwnReadReply } from '../protocol/generated/api.js';
 import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protocol/message-key.js';
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
@@ -34,11 +35,15 @@ import { notePhase } from '../long-tasks.js';
  * moves keeps its place in every map and only moves in the order.
  */
 
-export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust' | 'fill';
+export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust' | 'fill' | 'below' | 'gap';
 
 export const PAGE = 50;
 
-const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust', 'fill'];
+const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust', 'fill', 'below', 'gap'];
+
+/** How many archive pages `#gapLanded` reads into one gap at most; the reader's own paging goes on from there. */
+const GAP_PAGES = 4;
+
 
 /**
  * The window's bound (`trim`): past TRIM_AT rows, those more than
@@ -125,6 +130,12 @@ export interface HistoryHooks {
      * right whatever the backend hands it.
      */
     offRecord?: (acc: string, chat: string) => boolean;
+    /**
+     * The chat's own window (not a thread pane's): it asks the read point
+     * with its first page, and a first page a hole in the store cut short
+     * comes with the store's rows below it (`#belowFirstPage`).
+     */
+    readPoint?: boolean;
 }
 
 type Listener = (s: HistoryState) => void;
@@ -202,6 +213,14 @@ export class ChatHistory {
      * (history/0), a little older than the placeholder's.
      */
     #liveUnreadable = new Set<MsgKey>();
+    /**
+     * A stretch the window spans without its rows (`reachBack`): the store's
+     * rows at and below `lo` drawn under rows from `hi` up, a hole in the
+     * store between them that the archive is asked for (`#gapLanded`).
+     */
+    #gap: { lo: MsgKey; hi: MsgKey; loTs: number; hiTs: number; pages: number } | null = null;
+    /** The read point asked with the first page (`readPoint`), and its stamp once in (0 not yet, -1 none). */
+    #readAsk: { acc: string; chat: string; reply: Promise<MessageOwnReadReply>; ts: number } | null = null;
     /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
     #trustSoon: ReturnType<typeof setTimeout> | undefined;
     #fade: ReturnType<typeof setTimeout> | undefined;
@@ -275,6 +294,23 @@ export class ChatHistory {
         // tail and takes live rows again; otherwise only the next message's
         // <Tail> would say so, and that message would be dropped.
         this.#api.messagePullTail(acc, chat);
+        // The read point, asked ahead of the first page so its answer comes
+        // first: a first page a hole cut short takes the store's rows down
+        // from it before it is drawn (`#issue`).
+        this.#readAsk = null;
+        if (this.#hooks.readPoint && (thread === '' || thread === null)) {
+            const ask = { acc, chat, reply: this.#api.messageOwnRead(acc, chat), ts: 0 };
+            this.#readAsk = ask;
+            ask.reply.then(
+                (r) => {
+                    const ts = Number(r?.timestamp ?? 0);
+                    ask.ts = Number.isFinite(ts) && ts > 0 ? ts : -1;
+                },
+                () => {
+                    ask.ts = -1;
+                },
+            );
+        }
         return this.#issue('init');
     }
 
@@ -284,8 +320,99 @@ export class ChatHistory {
 
     /** Page back from the oldest row, unless that direction failed or is out. */
     loadOlder(): void {
-        if (!this.#state.messages.length || this.#failed.has('old')) return;
+        // The store's rows below are on their way (`reachBack`): a page back
+        // now would ask the archive across the hole for them.
+        if (!this.#state.messages.length || this.#failed.has('old') || this.#inflight.has('below')) return;
         void this.#issue('old');
+    }
+
+    /**
+     * Draw the store's rows at and below `ts` -- a stamp the store holds,
+     * the chat's read point -- under the window at once, when the window
+     * stops above it. libtacky's store may hold a hole between them (a
+     * reconnect's, above what was the chat's newest row then): its newest
+     * page ends at the hole, and a page back from it asks the archive, the
+     * rows below the hole -- the history the reader had read -- waiting on
+     * the answer, an archive across a slow link or a session coming up
+     * (the owner's 0.10.1, 2026-12-17). A jump of the store's own (`message
+     * goto`, local) is not bounded by the hole above its anchor; what it
+     * brings goes under the window, and the archive is asked for the
+     * stretch between (`#gapLanded`), its rows put in their place as they
+     * come. Nothing below in the store: a page back, as ever.
+     */
+    reachBack(ts: number): void {
+        const { acc, chat, messages } = this.#state;
+        if (!acc || !chat || !messages.length || ts <= 0 || messages[0]!.timestamp <= ts || this.#inflight.has('below')) return;
+        const gen = this.#start('below');
+        this.#api.messageGoto(acc, chat, ts, { limit: PAGE, tag: this.#tag('below'), source: 'local', ...this.#scope() }).then(
+            (res) => {
+                if (this.#inflight.get('below') !== gen) return;
+                this.#finish('below');
+                if (!this.#underWindow(res)) this.loadOlder();
+            },
+            () => {
+                if (this.#inflight.get('below') !== gen) return;
+                this.#finish('below');
+                this.loadOlder();
+            },
+        );
+    }
+
+    /**
+     * A local jump's slice (`reachBack`, the first page's own) put under the
+     * window: its rows older than the window's oldest, and the archive asked
+     * for the stretch between unless the slice met that row. False when it
+     * brought nothing below.
+     */
+    #underWindow(res: GotoResult | undefined): boolean {
+        const top = this.#state.messages[0];
+        const slice = (Array.isArray(res?.messages) ? res.messages : []).filter((m) => m && m.timestamp);
+        const under = top ? slice.filter((m) => m.timestamp < top.timestamp) : [];
+        if (!top || !under.length) return false;
+        // Met the window's oldest row: one stretch, nothing between.
+        const met = slice.some((m) => keyOf(m) === keyOf(top));
+        this.#apply(slice.filter((m) => m.timestamp <= top.timestamp));
+        if (met) return true;
+        const lo = under.reduce((a, b) => (b.timestamp > a.timestamp ? b : a));
+        this.#gap = { lo: keyOf(lo), hi: keyOf(top), loTs: lo.timestamp, hiTs: top.timestamp, pages: 0 };
+        void this.#issue('gap');
+        return true;
+    }
+
+    /**
+     * The chat's read point (`message own_read`), asked with its first page
+     * by the chat's own window (`HistoryHooks.readPoint`), for the view's
+     * divider too; null for another chat or none asked.
+     */
+    readPoint(acc: string, chat: string): Promise<MessageOwnReadReply> | null {
+        const r = this.#readAsk;
+        return r && r.acc === acc && r.chat === chat ? r.reply : null;
+    }
+
+    /**
+     * A page of the gap `reachBack` left landed: its rows between the two
+     * edges go in their place. A page that did not reach the lower edge
+     * asks for the next one down from its oldest row, a few at most; a
+     * window that lost either edge meanwhile (trimmed, read again) drops
+     * the gap with it.
+     */
+    #gapLanded(page: Message[]): void {
+        const gap = this.#gap;
+        if (!gap) return;
+        const rows = this.#state.messages;
+        if (!rows.some((m) => keyOf(m) === gap.lo) || !rows.some((m) => keyOf(m) === gap.hi)) {
+            this.#gap = null;
+            return;
+        }
+        const inside = page.filter((m) => m && m.timestamp > gap.loTs && m.timestamp < gap.hiTs);
+        if (inside.length) this.#apply(inside);
+        const oldest = page.reduce((n, m) => (m && m.timestamp ? Math.min(n, m.timestamp) : n), Infinity);
+        if (!inside.length || oldest <= gap.loTs || ++gap.pages >= GAP_PAGES) {
+            this.#gap = null;
+            return;
+        }
+        gap.hiTs = oldest;
+        void this.#issue('gap');
     }
 
     /** Page forward from the newest row; nothing to do while at the tail. */
@@ -302,6 +429,7 @@ export class ChatHistory {
         if (failed.includes('fresh')) this.#refresh();
         if (failed.includes('old')) void this.#issue('old');
         if (failed.includes('new')) void this.#issue('new');
+        if (failed.includes('gap') && this.#gap) void this.#issue('gap');
     }
 
     /**
@@ -402,7 +530,7 @@ export class ChatHistory {
     trim(first: MsgKey, last: MsgKey): void {
         const rows = this.#state.messages;
         if (rows.length <= TRIM_AT) return;
-        if ((['init', 'goto', 'fresh', 'catchup', 'fill'] as const).some((d) => this.#inflight.has(d))) return;
+        if ((['init', 'goto', 'fresh', 'catchup', 'fill', 'below', 'gap'] as const).some((d) => this.#inflight.has(d))) return;
         const at = (key: MsgKey) => (key ? rows.findIndex((m) => keyOf(m) === key) : -1);
         const i = at(first);
         const j = at(last);
@@ -449,6 +577,10 @@ export class ChatHistory {
         if (dir === 'old') opts.before = messages[0]?.timestamp ?? 0;
         if (dir === 'new') opts.after = messages[messages.length - 1]?.timestamp ?? 0;
         if (dir === 'catchup') opts.after = this.#synced;
+        if (dir === 'gap') {
+            if (!this.#gap) return;
+            opts.before = this.#gap.hiTs;
+        }
         const gen = this.#start(dir);
         let page: Message[];
         try {
@@ -471,8 +603,32 @@ export class ChatHistory {
             return;
         }
         if (this.#inflight.get(dir) !== gen) return; // cancelled, or another chat
+        const rows = Array.isArray(page) ? page : [];
+        const readTs = this.#readAsk?.ts ?? 0;
+        const short = dir === 'init' && readTs > 0 && rows.length > 0 && rows.length < opts.limit && rows.every((m) => !m?.timestamp || m.timestamp > readTs);
+        const below = short ? await this.#belowFirstPage(readTs) : undefined;
+        if (this.#inflight.get(dir) !== gen) return;
         this.#finish(dir);
-        this.#landed(dir, Array.isArray(page) ? page : []);
+        this.#landed(dir, rows);
+        if (below) this.#underWindow(below);
+    }
+
+    /**
+     * A first page shorter than asked whose oldest row is newer than the
+     * read point (asked ahead of it, so in by then): libtacky's store ended
+     * it at a hole (`get latest`), and the rows the reader had read lie
+     * below it. The store's own around the read point, read before the page
+     * is drawn, one local round trip, so the chat is never drawn as its new
+     * rows alone over "Loading". A read point not in yet is the view's to
+     * use (`reachBack`).
+     */
+    async #belowFirstPage(readTs: number): Promise<GotoResult | undefined> {
+        const { acc, chat } = this.#state;
+        try {
+            return await this.#api.messageGoto(acc, chat, readTs, { limit: PAGE, tag: this.#tag('init'), source: 'local', ...this.#scope() });
+        } catch {
+            return undefined;
+        }
     }
 
     /** `flash` false lands without the tint: the reader put back where they were (state/chat-viewport.ts), not a jump. */
@@ -535,6 +691,10 @@ export class ChatHistory {
         }
         if (dir === 'fresh') {
             this.#swapIn(page);
+            return;
+        }
+        if (dir === 'gap') {
+            this.#gapLanded(page);
             return;
         }
         this.#apply(page, true);
@@ -618,6 +778,7 @@ export class ChatHistory {
 
     #cancelAll(): void {
         for (const dir of DIRS) this.#cancel(dir);
+        this.#gap = null;
         this.#syncLoading();
     }
 

@@ -3,6 +3,7 @@ import type { ChatEntry, Message } from '../model.js';
 import { ACCOUNT, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { mockAddRoom, mockRoomOccupants, withCaps } from './rooms.js';
+import { mockSetHoles } from './chat.js';
 
 /*
  * Not tacky calls: a big public room on another server, as the owner opened
@@ -16,6 +17,7 @@ import { mockAddRoom, mockRoomOccupants, withCaps } from './rooms.js';
  *     anotherim.backend.notify('mock', 'bigRoom', { occupants: 500, messages: 1000, unread: 300 })
  *     anotherim.store.openChat(MOCK_BIG_ROOM)
  *     anotherim.backend.notify('mock', 'bigRoomJoin', {})
+ *     anotherim.backend.notify('mock', 'bigRoom', { messages: 302, unread: 2, hole: 'read', archiveMs: 3000 })
  *
  * `bigRoom` puts the room in the list, joined but with nobody in it yet,
  * its history in the store; `bigRoomJoin` plays the join's presences, each
@@ -95,6 +97,14 @@ mockHandler('mock.bigRoom', (args: Args, ctx: MockContext) => {
     const read = list[list.length - unread - 1];
     if (Number(args.readPoint ?? 1) && read) MOCK_READ_POINTS.set(jid, read.timestamp);
     else MOCK_READ_POINTS.delete(jid);
+    // A hole in the store (mock/chat.ts MockHoles), the archive answering
+    // across it `archiveMs` later: `read` just above the read point (a
+    // reconnect's, the unread rows stored above it since), `peek` under the
+    // newest `peek` rows (a catch-up's that stopped short).
+    const hole = String(args.hole ?? '');
+    const peeked = list[list.length - Number(args.peek ?? 50)];
+    const holeAt = hole === 'read' && read ? read.timestamp + 1 : hole === 'peek' && peeked ? peeked.timestamp - 1 : 0;
+    mockSetHoles(ctx, jid, holeAt ? { at: [holeAt], archiveMs: Number(args.archiveMs ?? 1500) } : null);
     const entry: ChatEntry = {
         jid,
         name: 'ru',
