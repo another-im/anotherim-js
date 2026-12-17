@@ -659,6 +659,13 @@ impl Hosts {
         self.lock().windows.get(label).cloned()
     }
 
+    /// Whether page window `caller` may close app window `label`: the one
+    /// that opened it (as for send, focus and place); a label no window
+    /// holds any more is nobody's, and closing it is a no-op.
+    pub fn may_close(&self, label: &str, caller: &str) -> bool {
+        is_app_label(label) && self.lock().windows.get(label).is_none_or(|e| e.opener == caller)
+    }
+
     /// The window is gone: forgotten, and its instance's files dropped.
     pub fn remove(&self, label: &str) -> Option<Entry> {
         let mut st = self.lock();
@@ -946,6 +953,18 @@ mod tests {
         // Labels are never handed out twice.
         let Opened::New(c) = h.open(I1) else { panic!() };
         assert_eq!(c, "app-4", "app-3 went to the move");
+    }
+
+    #[test]
+    fn an_app_window_is_closed_by_its_opener_alone() {
+        let h = Hosts::new();
+        let Opened::New(a) = h.open(I1) else { panic!() };
+        h.made(&a, Entry { instance: I1.into(), kind: Kind::Xdc, opener: "main".into(), token: I2.into(), attached: false });
+        assert!(h.may_close(&a, "main"));
+        assert!(!h.may_close(&a, "main-2"));
+        assert!(!h.may_close("main", "main"));
+        h.remove(&a);
+        assert!(h.may_close(&a, "main-2"), "a window that is gone is nobody's");
     }
 
     #[test]

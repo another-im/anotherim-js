@@ -820,12 +820,15 @@ fn present(app: &AppHandle, window: &tauri::WebviewWindow) {
     }
 }
 
-/// Close an app window.
+/// Close an app window: the opener's own alone.
 #[tauri::command]
 pub async fn apphost_close(app: AppHandle, webview: Webview, label: String) -> Result<(), String> {
     page_only(&webview)?;
     if !logic::is_app_label(&label) {
         return Err("not an app window".to_owned());
+    }
+    if !HOSTS.may_close(&label, webview.label()) {
+        return Err("not this window's app".to_owned());
     }
     close(&app, &label);
     Ok(())
