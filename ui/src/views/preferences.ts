@@ -1885,9 +1885,10 @@ export class AimPreferences extends LitElement {
             // "Show stickers as pictures": always, no setting since 2026-12-14.
             nothing,
             // Off by default (battery): a GIF waits for a tap (views/gif-player.ts).
+            // The line says so only while it is true (issue #251, K170).
             toggleRow({
                 title: t('GIF autoplay'),
-                subtitle: t("Off, a GIF waits for a tap"),
+                subtitle: p.get(GIF_AUTOPLAY) === '1' ? undefined : t("Off, a GIF waits for a tap"),
                 checked: p.get(GIF_AUTOPLAY) === '1',
                 cls: 'gif-autoplay',
                 onChange: (on) => p.set(GIF_AUTOPLAY, on ? '1' : '0'),
