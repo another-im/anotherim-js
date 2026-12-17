@@ -107,8 +107,9 @@ class RendererGuard(
    * How many renderer deaths are recovered from: a recreate each time, but
    * not more than [MAX] within [WINDOW_MS] -- a page that kills its renderer
    * as soon as it loads would otherwise recreate the activity for ever. Past
-   * that the activity is finished; the process and the backend stay, and the
-   * launcher brings the page back. Plain JVM, for the tests.
+   * that the shell shows its own screen with Retry (MainActivity.showStuck);
+   * the activity is not finished, since its end ends the Tauri app and the
+   * process, the backend and any call with it. Plain JVM, for the tests.
    */
   class Policy(private val now: () -> Long = System::currentTimeMillis) {
     private val deaths = ArrayDeque<Long>()
@@ -121,6 +122,10 @@ class RendererGuard(
       deaths.addLast(t)
       return deaths.size <= MAX
     }
+
+    /** The person asked for another go (MainActivity.showStuck): counted afresh. */
+    @Synchronized
+    fun forget() = deaths.clear()
 
     companion object {
       const val MAX = 3

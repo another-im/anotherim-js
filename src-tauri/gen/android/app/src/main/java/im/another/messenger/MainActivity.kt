@@ -50,8 +50,8 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : TauriActivity() {
   private var webView: WebView? = null
   private val bars = BarsDrawable()
-  /** A notice tapped before the page was up: handed over when it asks (takeActivation). */
-  private val pendingActivation = AtomicReference<JSONObject?>(null)
+  /** A notice tapped before the page was up: handed over when it asks (takeActivation); the process's, so a window recreated meanwhile (a renderer gone) still has it. */
+  private val pendingActivation get() = activation
   /** An xmpp: URI the activity was opened with, until the page takes it (takeDeepLink). */
   private val pendingDeepLink = AtomicReference<String?>(null)
   /** The OAuth sign-in's way back from the browser (OAUTH_REDIRECT?…), until the page takes it (takeOAuthRedirect). */
@@ -95,6 +95,13 @@ class MainActivity : TauriActivity() {
     val now = calls.coordinator.hasCalls()
     if (!now) overLock(false)
   }
+
+  /** The page's start watched from the shell (BootWatch): its looks, on the main thread. */
+  private val bootHandler by lazy { Handler(Looper.getMainLooper()) }
+  /** The spinner over a window whose page has drawn nothing yet, and the screen of a page given up on (BootWatch). */
+  private val bootCover by lazy { BootCover(this) }
+  /** The number of the look under way: an answer or a timeout of an earlier one counts for nothing. */
+  private var bootAsk = 0
 
   /** The re-ask of the store's tier for a call (DeviceLock.REASK_MS): once after the window first went over the keyguard, for the cold start's race, and while the store gives no answer. */
   private val reaskHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -252,6 +259,9 @@ class MainActivity : TauriActivity() {
     // background, as moveTaskToBack did, and 15/16 animate the predictive
     // back-to-home, which a callback that is always on never let them.
     onBackPressedDispatcher.addCallback(this, backCallback)
+    // Something alive over the window's bare colour until the page draws
+    // (BootWatch); wry's WebView, when it comes, is shown again under it.
+    bootCover.show()
   }
 
   private val padGuard get() = KeyboardTouchpad.guard
@@ -357,11 +367,17 @@ class MainActivity : TauriActivity() {
     // away: listed again when the page next asks, which the line below makes it do.
     PushServiceImpl.forgetDistributors()
     page("window.__anotherBackgroundChanged && window.__anotherBackgroundChanged(" + ConnectedService.status(this) + ")")
+    // In front: the page is looked at in a while, and not left black (BootWatch).
+    boots.resumed()
+    lookAtBoot(BootWatch.FIRST_ASK_MS)
   }
 
   override fun onPause() {
     super.onPause()
     inFront = false
+    // Out of sight a page runs no script: no look until it is back.
+    bootAsk++
+    bootHandler.removeCallbacksAndMessages(null)
     calls.coordinator.inFront = false
     if (NetworkWatch.watching) NetworkWatch.foreground(false)
     else page("window.__anotherPaused && window.__anotherPaused()")
@@ -389,6 +405,7 @@ class MainActivity : TauriActivity() {
     if (isFinishing && !isChangingConfigurations) DeviceLock.taskRemoved(this)
     super.onDestroy()
     reaskHandler.removeCallbacks(reask)
+    bootHandler.removeCallbacksAndMessages(null)
     calls.coordinator.removeListener(callsChanged)
     if (current?.get() === this) current = null
   }
@@ -681,8 +698,103 @@ class MainActivity : TauriActivity() {
     this.webView = webView
     // A new page (a renderer recreated) is asked until it says otherwise.
     backCallback.isEnabled = true
+    pageDrawn = false
     webView.addJavascriptInterface(ShellBridge(), "AndroidShell")
     RendererGuard.wrap(webView, ::rendererGone)
+    // wry puts the WebView in the window right after this (setContentView),
+    // which takes the cover away: put back on the next turn, until the page draws.
+    bootHandler.post { if (!isDestroyed && webView === this.webView && !pageDrawn) bootCover.show() }
+  }
+
+  /** Whether the page has said it drew its shell (or the gate) since the WebView was made (ShellBridge.bootPhase). */
+  @Volatile private var pageDrawn = false
+
+  /**
+   * A look at the page's start (BootWatch) in [delayMs]: asked
+   * `__anotherBoot()`, given [BootWatch.ANSWER_MS] to answer, and what it
+   * said (or that it said nothing) acted on ([actOnBoot]).
+   */
+  private fun lookAtBoot(delayMs: Long) {
+    val ask = ++bootAsk
+    bootHandler.postDelayed({
+      if (ask != bootAsk || isDestroyed || !inFront) return@postDelayed
+      val wv = webView
+      if (wv == null) {
+        actOnBoot(boots.verdict(hasPage = false, answer = null), "")
+        return@postDelayed
+      }
+      var answered = false
+      try {
+        wv.evaluateJavascript(BootWatch.ASK) { reply ->
+          if (ask != bootAsk || answered) return@evaluateJavascript
+          answered = true
+          val said = BootWatch.parse(reply)
+          actOnBoot(boots.verdict(hasPage = true, answer = said), said)
+        }
+      } catch (e: RuntimeException) {
+        Log.w(TAG, "the page could not be asked how its start goes: $e")
+      }
+      bootHandler.postDelayed({
+        if (ask != bootAsk || answered || isDestroyed) return@postDelayed
+        answered = true
+        actOnBoot(boots.verdict(hasPage = true, answer = null), null)
+      }, BootWatch.ANSWER_MS)
+    }, delayMs)
+  }
+
+  /** What [BootWatch.verdict] said, done; [said] the page's answer (null: none), for the log. */
+  private fun actOnBoot(action: BootWatch.Action, said: String?) {
+    val what = when (said) {
+      null -> "no answer within ${BootWatch.ANSWER_MS} ms"
+      "" -> "no page of ours"
+      else -> said
+    }
+    when (action) {
+      BootWatch.Action.NONE -> {
+        if (said == BootWatch.READY) bootCover.hide()
+      }
+      BootWatch.Action.ASK_AGAIN -> lookAtBoot(BootWatch.AGAIN_MS)
+      BootWatch.Action.RELOAD -> {
+        ShellLog.warn("boot watch: the page is not up in front ($what, last phase '$lastPhase'); reloading it")
+        reloadPage()
+        lookAtBoot(BootWatch.FIRST_ASK_MS)
+      }
+      BootWatch.Action.RECREATE -> {
+        ShellLog.warn("boot watch: the window has no page in front (last phase '$lastPhase'); recreating it")
+        recreate()
+      }
+      BootWatch.Action.GIVE_UP -> {
+        ShellLog.warn("boot watch: the page did not come up after ${BootWatch.Policy.MAX} tries ($what, last phase '$lastPhase'); the shell's own screen")
+        showStuck()
+      }
+    }
+  }
+
+  /** The app's page loaded again in the WebView there is: reloaded where it is the app's, loaded afresh where it is not (blank, an error page). */
+  private fun reloadPage() {
+    val wv = webView ?: return
+    pageDrawn = false
+    lastPhase = ""
+    bootCover.show()
+    if (RendererGuard.ownPage(wv.url)) wv.reload() else wv.loadUrl(APP_URL)
+  }
+
+  /**
+   * The shell's own screen over a page it gave up on (BootWatch, a renderer
+   * that keeps dying): one line and Retry, which counts afresh and builds
+   * the window again (recreate: wry's WebView and the page anew). Never
+   * finish(): the window's end ends the Tauri app and the process with it,
+   * the backend, its sessions and any call; and closes the messages as the
+   * task's end does (DeviceLock).
+   */
+  private fun showStuck() {
+    bootCover.stuck(getString(R.string.window_stuck), getString(R.string.window_retry)) {
+      boots.policy.forget()
+      renderers.forget()
+      bootCover.hide()
+      ShellLog.info("boot watch: Retry; the window is built again")
+      recreate()
+    }
   }
 
   /**
@@ -690,21 +802,45 @@ class MainActivity : TauriActivity() {
    * window and destroyed, as Chromium asks, and the activity recreated --
    * wry builds a new WebView and loads the page again, the backend and its
    * sessions untouched. A renderer that keeps dying is given up on
-   * (RendererGuard.Policy): the activity finishes, the process stays.
+   * (RendererGuard.Policy): the shell's own screen with Retry (showStuck),
+   * never finish(), whose end would take the process down with the window.
    */
   private fun rendererGone(view: WebView, crashed: Boolean) {
     Log.w(TAG, "the page's renderer is gone (" + (if (crashed) "crashed" else "killed, most likely for memory") + "); recreating the window")
     if (webView === view) webView = null
     (view.parent as? ViewGroup)?.removeView(view)
     view.destroy()
+    pageDrawn = false
+    ShellLog.warn("the page's renderer is gone (" + (if (crashed) "crashed" else "killed") + ", last phase '$lastPhase')")
     if (renderers.recover()) recreate() else {
-      Log.w(TAG, "the renderer died ${RendererGuard.Policy.MAX + 1} times in a minute; closing the window, the app stays running")
-      finish()
+      ShellLog.warn("the renderer died ${RendererGuard.Policy.MAX + 1} times in a minute; the shell's own screen, the app stays running")
+      showStuck()
     }
   }
 
+  /** The last phase of its start the page reported (ShellBridge.bootPhase), for the shell's lines. */
+  @Volatile private var lastPhase = ""
+
   /** What the page may ask of the shell; kept through R8 by proguard-rules.pro. */
   inner class ShellBridge {
+    // -- the page's start (BootWatch) -------------------------------------------
+
+    /**
+     * How far the page's start got (ui/src/boot-watch.ts): `script` first,
+     * `shell` once the shell (or the gate) is drawn, `ready` once the store
+     * answered. From `shell` on the cover goes.
+     */
+    @JavascriptInterface
+    fun bootPhase(phase: String) {
+      val p = phase.take(40)
+      lastPhase = p
+      Log.d(TAG, "page start: $p")
+      if (BootWatch.drawn(p)) {
+        pageDrawn = true
+        runOnUiThread { bootCover.hide() }
+      }
+    }
+
     // -- notices (state/notifications.ts, AndroidNotifier) --------------------
 
     @JavascriptInterface
@@ -1657,6 +1793,23 @@ class MainActivity : TauriActivity() {
 
     /** Renderer deaths recovered from, across the activity's recreations. */
     private val renderers = RendererGuard.Policy()
+
+    /** The page's start watched (BootWatch), across the activity's recreations, so a recreate loop is counted too. */
+    private val boots = BootWatch { android.os.SystemClock.elapsedRealtime() }
+
+    /** A notice tapped before the page was up (pendingActivation): kept across a recreated window. */
+    private val activation = AtomicReference<JSONObject?>(null)
+
+    /** The app's page, for a WebView that has none (BootWatch's reload): Tauri's origin on Android. */
+    const val APP_URL = "http://tauri.localhost/"
+
+    /** The process-wide state above, as a fresh process has it (src/test). */
+    internal fun forgetProcessState() {
+      activation.set(null)
+      boots.policy.forget()
+      boots.resumed()
+      renderers.forget()
+    }
 
     /** The UnifiedPush connector's calls from the bridge, in order, off the main thread. */
     private val pushWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-push") }

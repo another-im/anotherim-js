@@ -3054,6 +3054,7 @@
   "another.im could not verify the certificate of {host}.": "",
   "another.im failed to start: {error}": "",
   "another.im is already open in another tab. Use that tab, or close it and reload this one.": "",
+  "another.im is taking too long to start.": "",
   "another.im keeps running when its window is closed.": "",
   "another.im stays connected in the background.": "",
   "another.im stays connected in the tray when closed.": "",

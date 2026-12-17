@@ -3035,6 +3035,7 @@
   "another.im could not verify the certificate of {host}.": "another.im no pudo verificar el certificado de {host}.",
   "another.im failed to start: {error}": "another.im no pudo iniciarse: {error}",
   "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im ya está abierto en otra pestaña. Usa esa pestaña, o ciérrala y recarga esta.",
+  "another.im is taking too long to start.": "another.im está tardando demasiado en iniciarse.",
   "another.im keeps running when its window is closed.": "another.im sigue funcionando con la ventana cerrada.",
   "another.im stays connected in the background.": "another.im sigue conectado en segundo plano.",
   "another.im stays connected in the tray when closed.": "another.im sigue conectado en la bandeja con la ventana cerrada.",

@@ -82,6 +82,31 @@ let beat: ReturnType<typeof setInterval> | undefined;
 let toldPrevious = false;
 
 /**
+ * The last heartbeat the previous page left, written once as soon as the
+ * log is reachable (boot.ts), whatever the topics: the first beat of this
+ * page waits for tracing to be on (`log get_level`, asked beside the
+ * store's first request) and for `BEAT_MS`, and a page that stops before
+ * either never wrote it (the black window of 2026-12-17). At `debug`, as
+ * the beats are left only while tracing. Nothing when the previous page
+ * went as a page goes (`pagehide` takes its beat).
+ */
+export function reportPreviousBeat(
+    write: (level: string, text: string, obj: string) => void,
+    storage: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null,
+): void {
+    if (toldPrevious) return;
+    toldPrevious = true;
+    try {
+        const was = storage?.getItem(BEAT_KEY);
+        if (!was) return;
+        const b = JSON.parse(was) as { at?: number; phases?: string };
+        write('debug', `previous page last heard at=${new Date(Number(b.at) || 0).toISOString()} phases=${b.phases || 'none noted'}`, 'frontend.perf');
+    } catch {
+        // No storage, or a beat that is not ours: nothing to say.
+    }
+}
+
+/**
  * One heartbeat: the last one the previous page left written once (the
  * first beat with tracing on), then this page's left in its place.
  */

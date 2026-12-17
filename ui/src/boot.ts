@@ -50,7 +50,8 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, mockPushAppsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
-import { watchLongTasks } from './long-tasks.js';
+import { reportPreviousBeat, watchLongTasks } from './long-tasks.js';
+import { bootPhase, bootReady, bootSink } from './boot-watch.js';
 import { consoleSink, forwardConsole } from './console-sink.js';
 import { webappLogSink } from './state/webapp-log.js';
 import { preferences } from './state/preferences.js';
@@ -197,6 +198,7 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 export async function main(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const transport = await pickTransport(params);
+    bootPhase('transport');
     // The page's warnings and errors into the backend's log (console-sink.ts),
     // where its stderr is not this console: held until the backend is up.
     if (transport instanceof TauriTransport) forwardConsole();
@@ -474,6 +476,15 @@ export async function main(): Promise<void> {
     document.body.textContent = '';
     document.body.append(shell);
     startMark('shell');
+    bootPhase('shell');
+    // Through at the store's first answer (`storage status`): the gate or
+    // the chats are drawn from there, whatever they wait for next.
+    const offReady = store.subscribe(() => {
+        if (store.state.storageStatus !== '' || store.state.fatal) {
+            bootReady();
+            queueMicrotask(() => offReady());
+        }
+    });
     if (tracingStart) {
         const root = (el: Element | null | undefined) => el?.shadowRoot ?? null;
         watchStart({
@@ -528,6 +539,7 @@ export async function main(): Promise<void> {
 
     await backend.start();
     startMark('backend');
+    bootPhase('backend');
     // The page engine's own online/offline, read once the backend is up: an
     // offline start (a gap after an unlock, a handover, Doze) is said to it
     // then, never into a boot still under way.
@@ -569,6 +581,11 @@ export async function main(): Promise<void> {
      * one flag is the whole point.
      */
     traceSink((level, text, obj) => store.api.logWrite(level, text, obj));
+    // The start's phases so far, and where the previous start stopped
+    // (boot-watch.ts); the previous page's last heartbeat (long-tasks.ts):
+    // whatever the topics, at their levels.
+    bootSink((level, text, obj) => store.api.logWrite(level, text, obj));
+    reportPreviousBeat((level, text, obj) => store.api.logWrite(level, text, obj));
     consoleSink((level, text) => store.api.logWrite(level, text, 'frontend.console'));
     // A hosted app's console and network (state/webapp-log.ts), while Enable logging is on.
     webappLogSink((level, line) => store.api.logWrite(level, line, 'frontend.webapp'), () => preferences(store).logToFile);
@@ -603,9 +620,12 @@ export async function main(): Promise<void> {
         configurable: true,
     });
 
+    bootPhase('traces');
+
     // A window beside the main one opens on the account it was opened for.
     await store.begin(win.acc);
     startMark('begun');
+    bootReady();
 
     // Opened from a notification with no window left to raise: the service
     // worker names the chat in the URL (push/sw.ts, `focusChat`).

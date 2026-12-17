@@ -2993,6 +2993,7 @@
   "another.im could not verify the certificate of {host}.": "another.im ei suutnud kontrollida hosti {host} sertifikaati.",
   "another.im failed to start: {error}": "another.im-i käivitamine ebaõnnestus: {error}",
   "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im on juba teisel kaardil avatud. Kasuta seda kaarti või sulge see ja laadi see kaart uuesti.",
+  "another.im is taking too long to start.": "another.im-i käivitamine võtab liiga kaua aega.",
   "another.im keeps running when its window is closed.": "another.im töötab edasi ka suletud aknaga.",
   "another.im stays connected in the background.": "another.im püsib taustal ühendatud.",
   "another.im stays connected in the tray when closed.": "another.im jääb suletud aknaga salve ühendatuks.",

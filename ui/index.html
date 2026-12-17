@@ -45,6 +45,51 @@
     </head>
     <body>
         <!--
+            Something alive from the first paint, before any script (boot-watch.ts):
+            a spinner on the night or day background, where a start that has
+            not drawn yet would leave the window bare -- black on a phone.
+            The start empties the body as it puts the shell in; boot-watch.ts
+            takes it away at `ready` where it is still there. Styles inline:
+            no stylesheet is loaded yet.
+        -->
+        <div id="boot-splash" role="status" aria-label="another.im">
+            <style>
+                #boot-splash {
+                    position: fixed;
+                    inset: 0;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 16px;
+                    background: #121212;
+                    color: #a3a3a3;
+                    font: 15px/1.4 system-ui, sans-serif;
+                }
+                #boot-splash i {
+                    width: 32px;
+                    height: 32px;
+                    border: 3px solid #6091ef55;
+                    border-top-color: #6091ef;
+                    border-radius: 50%;
+                    animation: boot-splash-turn 0.9s linear infinite;
+                }
+                @keyframes boot-splash-turn {
+                    to {
+                        transform: rotate(360deg);
+                    }
+                }
+                @media (prefers-color-scheme: light) {
+                    #boot-splash {
+                        background: #ffffff;
+                        color: #696969;
+                    }
+                }
+            </style>
+            <i></i>
+            <span>another.im</span>
+        </div>
+        <!--
             Two classic scripts before the module bundle, in this order:
             boot-probe.js, written in the syntax the bundle is built to
             (vite.config.ts's BUILD_TARGET), and boot-guard.js, ES5, which

@@ -3079,6 +3079,7 @@
   "another.im could not verify the certificate of {host}.": "another.im не удалось проверить сертификат {host}.",
   "another.im failed to start: {error}": "another.im не удалось запустить: {error}",
   "another.im is already open in another tab. Use that tab, or close it and reload this one.": "another.im уже открыт в другой вкладке. Перейдите в неё или закройте её и перезагрузите эту.",
+  "another.im is taking too long to start.": "another.im слишком долго запускается.",
   "another.im keeps running when its window is closed.": "another.im продолжает работать после закрытия окна.",
   "another.im stays connected in the background.": "another.im остаётся на связи в фоне.",
   "another.im stays connected in the tray when closed.": "another.im остаётся на связи в трее, когда окно закрыто",

@@ -19,11 +19,26 @@ import org.robolectric.android.controller.ActivityController
 class PageView(context: Context) : WebView(context) {
   val scripts = ArrayList<String>()
   var answer: String? = "0"
+  /** A page whose thread is wedged: scripts are taken and never answered. */
+  var silent = false
+  /** What the page answers BootWatch's question (`__anotherBoot()`), JSON as evaluateJavascript gives it; "0" (no page of ours) by default, as [answer]. */
+  var boot: String? = null
+  /** The shell's reloads and loads of the page, in order (`reload`, or the URL loaded). */
+  val loads = ArrayList<String>()
   private var client: WebViewClient = WebViewClient()
 
   override fun evaluateJavascript(script: String, resultCallback: ValueCallback<String>?) {
     scripts.add(script)
-    resultCallback?.onReceiveValue(answer)
+    if (silent) return
+    resultCallback?.onReceiveValue(if (script == BootWatch.ASK) (boot ?: answer) else answer)
+  }
+
+  override fun reload() {
+    loads.add("reload")
+  }
+
+  override fun loadUrl(url: String) {
+    loads.add(url)
   }
 
   override fun getWebViewClient(): WebViewClient = client
