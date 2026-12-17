@@ -179,6 +179,22 @@ describe('scrolling a chat is never a long press on a message', () => {
         await p.done();
     });
 
+    // RVL-10: an upward or downward move past the slop, the swipe not yet
+    // decided, on a feed too short to scroll (no scroll event follows): the
+    // touch scrolled all the same, and the engine's late contextmenu is
+    // swallowed.
+    it('a vertical move past the slop on a feed that cannot scroll, then the late contextmenu: no menu', async () => {
+        const p = await page();
+        p.pointer('pointerdown');
+        p.pointer('pointermove', 0, -30);
+        p.pointer('pointerup', 0, -30);
+        expect(p.contextmenu().defaultPrevented).toBe(true);
+        await wait(550);
+        expect(p.store.ui.state.menu).toBeNull();
+        expect(p.opened()).toBe(0);
+        await p.done();
+    });
+
     it('a pointercancel (the engine took the touch for a pan) and then its contextmenu: no menu', async () => {
         const p = await page();
         p.pointer('pointerdown');
@@ -205,6 +221,26 @@ describe('scrolling a chat is never a long press on a message', () => {
         await wait(140);
         expect(p.store.ui.state.menu).toBeTruthy();
         p.pointer('pointerup', 2, 3);
+        expect(p.opened()).toBe(1);
+        await p.done();
+    });
+
+    // RVL-1: with the keyboard up, the engine's own long press (Android's
+    // ViewConfiguration, 400 ms) lets go of the field; the keyboard goes,
+    // the WebView grows and the pinned feed is put back: a scroll under a
+    // finger that rests. The engine has said the finger rested, so that
+    // scroll no longer stands the press down.
+    it("the engine's contextmenu on a resting finger, then the feed moving as the keyboard goes: the menu opens", async () => {
+        const p = await page();
+        p.pointer('pointerdown');
+        await wait(400);
+        expect(p.contextmenu().defaultPrevented).toBe(true);
+        expect(p.store.ui.state.menu).toBeNull();
+        await wait(50);
+        p.scroll();
+        await wait(110);
+        expect(p.store.ui.state.menu).toBeTruthy();
+        p.pointer('pointerup');
         expect(p.opened()).toBe(1);
         await p.done();
     });

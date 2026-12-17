@@ -3139,8 +3139,16 @@ export class AimMessageRow extends LitElement {
         // after it the engine raises the keyboard if the field with the
         // caret holds text, so the field lets go of it now: the menu coming
         // would take it anyway, and the keyboard would rise under it.
+        // The engine sends it only for a finger that rested (it drops its
+        // long press when it starts a pan), so the scroll watch stops here:
+        // the keyboard going moves the feed under that finger (RVL-1). The
+        // slop still stands it down.
         if (this.#touching) {
-            if (!this.#scrolledAt) releaseField(document);
+            if (!this.#scrolledAt) {
+                releaseField(document);
+                this.#unwatch?.();
+                this.#unwatch = undefined;
+            }
             return;
         }
         // That of a touch that scrolled (the engine's long press can come
@@ -3255,12 +3263,14 @@ export class AimMessageRow extends LitElement {
                 const way = replyWay(dx, dy);
                 if (way === 0) {
                     this.#swipe = null;
+                    // Scrolling, even where the list cannot move (RVL-10).
+                    this.#scrolled();
                 } else {
                     sw.way = way;
                     this.swiping = true;
                     (e.currentTarget as Element | null)?.setPointerCapture?.(sw.id);
+                    this.#cancelPress();
                 }
-                this.#cancelPress();
             }
             if (this.#swipe?.decided) {
                 sw.pull = replyPull(dx, sw.way);
