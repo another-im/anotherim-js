@@ -1313,6 +1313,7 @@
   "Messages in {name} will be readable by the servers they pass through.": "Sõnumeid vestluses {name} saavad lugeda serverid, mida need läbivad.",
   "Messages may not arrive while another.im is closed.": "Kui another.im on suletud, ei pruugi sõnumid kohale jõuda.",
   "Messages this device cannot read": "Sõnumid, mida see seade ei saa lugeda",
+  "Messages to yourself will be readable by the servers they pass through.": "Sõnumeid iseendale saavad lugeda serverid, mida need läbivad.",
   "Messages to {name} are end-to-end encrypted.": "Sõnumid kasutajale {name} on otspunktkrüpteeritud.",
   "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Sõnumid kasutajale {name} on otspunktkrüpteeritud. Tema võtmeid tuuakse.",
   "Messages to {name} will be readable by the servers they pass through.": "Sõnumeid kontaktile {name} saavad lugeda serverid, mida need läbivad.",

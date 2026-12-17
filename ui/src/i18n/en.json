@@ -1300,6 +1300,7 @@
   "Messages in {name} will be readable by the servers they pass through.": "",
   "Messages may not arrive while another.im is closed.": "",
   "Messages this device cannot read": "",
+  "Messages to yourself will be readable by the servers they pass through.": "",
   "Messages to {name} are end-to-end encrypted.": "",
   "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "",
   "Messages to {name} will be readable by the servers they pass through.": "",

@@ -6433,10 +6433,12 @@ export class AimChatView extends LitElement {
                       'Messages in {name} will be readable by the servers they pass through.',
                       { name },
                   )
-                : t(
-                      'Messages to {name} will be readable by the servers they pass through.',
-                      { name },
-                  ),
+                : isSelfChat(chat, this.acc)
+                  ? t('Messages to yourself will be readable by the servers they pass through.')
+                  : t(
+                        'Messages to {name} will be readable by the servers they pass through.',
+                        { name },
+                    ),
             confirm: t('Disable encryption'),
             danger: true,
             safeFocus: true,

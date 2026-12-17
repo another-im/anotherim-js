@@ -1363,6 +1363,7 @@
   "Messages in {name} will be readable by the servers they pass through.": "Сообщения в {name} смогут читать серверы, через которые они проходят.",
   "Messages may not arrive while another.im is closed.": "Пока another.im закрыт, сообщения могут не приходить.",
   "Messages this device cannot read": "Сообщения, которые это устройство не может прочитать",
+  "Messages to yourself will be readable by the servers they pass through.": "Сообщения себе смогут читать серверы, через которые они проходят.",
   "Messages to {name} are end-to-end encrypted.": "Сообщения для {name} защищены сквозным шифрованием.",
   "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Сообщения для {name} защищены сквозным шифрованием. Получаем их ключи.",
   "Messages to {name} will be readable by the servers they pass through.": "Сообщения для {name} смогут читать серверы, через которые они проходят.",

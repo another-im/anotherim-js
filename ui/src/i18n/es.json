@@ -1337,6 +1337,7 @@
   "Messages in {name} will be readable by the servers they pass through.": "Los mensajes en {name} podrán leerlos los servidores por los que pasan.",
   "Messages may not arrive while another.im is closed.": "Puede que los mensajes no lleguen mientras another.im está cerrado.",
   "Messages this device cannot read": "Mensajes que este dispositivo no puede leer",
+  "Messages to yourself will be readable by the servers they pass through.": "Los mensajes que te envías podrán leerlos los servidores por los que pasan.",
   "Messages to {name} are end-to-end encrypted.": "Los mensajes a {name} están cifrados de extremo a extremo.",
   "Messages to {name} are end-to-end encrypted. Their keys are being fetched.": "Los mensajes a {name} están cifrados de extremo a extremo. Se están obteniendo sus claves.",
   "Messages to {name} will be readable by the servers they pass through.": "Los mensajes a {name} podrán leerlos los servidores por los que pasan.",
