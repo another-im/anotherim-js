@@ -3144,6 +3144,40 @@ SCREENS = [
         ('closing it leaves the caret out of the field', f"!{COMPOSER}.querySelector('textarea').matches(':focus')"),
         "document.getElementById('smoke-coarse').remove()",
     ], '', None, 'day'),
+    # Scrolling a chat is never a long press on a message (the tester, rc6 on a
+    # OnePlus Nord 3: the menu opened now and then while she scrolled). A flick
+    # whose finger travels and whose feed moves; a touch that lands on the feed
+    # still coasting (it stops it, then rests while the next flick is aimed --
+    # her video); a touch the engine takes for a pan (pointercancel) and its
+    # late contextmenu: no menu from any. A finger that rests on a still feed
+    # is the menu as ever, Select text right before Copy text (#231).
+    ('scroll not long press phone', 380, 720, [
+        OPEN_PAVEL,
+        ('the touch rules are found and applied as on a phone', COARSE_ON),
+        f"""window.__lp = (() => {{ const row = {ROWS}.filter((r) => r.message && !r.message.retracted).at(-2); const bubble = row.shadowRoot.querySelector('.bubble'); const feed = {CHAT}.querySelector('.scroll'); const b = bubble.getBoundingClientRect(); const x = Math.round(b.left + b.width / 2), y = Math.round(b.top + b.height / 2); const lp = {{ bubble, feed, x, y, scrolled: -1e9, p: (type, dy = 0) => bubble.dispatchEvent(new PointerEvent(type, {{ bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 21, isPrimary: true, clientX: x, clientY: y + dy }})), scroll: (by) => {{ feed.scrollTop += by; feed.dispatchEvent(new Event('scroll')); lp.scrolled = performance.now(); }}, menu: () => {{ const e = new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y }}); bubble.dispatchEvent(e); return e.defaultPrevented; }} }}; return lp; }})()""",
+        ('the feed scrolls, the bubble in it', "window.__lp.feed.scrollHeight > window.__lp.feed.clientHeight && window.__lp.feed.contains(window.__lp.bubble.getRootNode().host)"),
+        # A flick: down, the finger travels in 3 px steps past the slop, the feed moving with it.
+        "(() => { const lp = window.__lp; lp.p('pointerdown'); for (let d = 3; d <= 30; d += 3) { lp.p('pointermove', -d); lp.scroll(-3); } })()",
+        ('a flick held past the long press opens no menu', f"!anotherim.store.ui.state.menu && !{OVERLAYS}.querySelector('.menu')"),
+        "window.__lp.p('pointerup', -30)",
+        # The feed coasting on, the next touch lands on it and rests.
+        "(() => { const lp = window.__lp; for (let i = 0; i < 4; i++) lp.scroll(-12); lp.p('pointerdown'); })()",
+        ('a touch that stops the coasting feed and rests opens no menu', "!anotherim.store.ui.state.menu"),
+        "window.__lpEngine = window.__lp.menu()",
+        ("nor does the engine's own long press of it", "window.__lpEngine === true && !anotherim.store.ui.state.menu"),
+        "window.__lp.p('pointerup')",
+        # The engine takes a touch for a pan: pointercancel, the feed moving, its late contextmenu.
+        "(() => { const lp = window.__lp; lp.p('pointerdown'); lp.p('pointercancel'); lp.scroll(-20); window.__lpEngine = lp.menu(); })()",
+        ("a touch the engine took for a pan opens no menu, its contextmenu swallowed", "window.__lpEngine === true && !anotherim.store.ui.state.menu"),
+        # The feed long still: a finger that rests is the menu.
+        ('the feed has been still a while', "performance.now() - window.__lp.scrolled > 300"),
+        "window.__lp.p('pointerdown')",
+        ("a finger resting on a still feed opens the bubble's menu, Select text right before Copy text", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.indexOf('Select text') >= 0 && t.indexOf('Copy text') === t.indexOf('Select text') + 1 && !anotherim.store.feature('selection').count; }})()"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', pointerId: 21, isPrimary: true }))",
+        ('its release leaves the menu open', f"!!{OVERLAYS}.querySelector('.menu') && !!anotherim.store.ui.state.menu"),
+        "anotherim.store.ui.closeMenu()",
+        "document.getElementById('smoke-coarse').remove()",
+    ], '', None, 'day'),
     ('selection phone', 380, 720, [
         OPEN_PAVEL,
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
