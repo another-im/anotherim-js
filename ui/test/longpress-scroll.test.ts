@@ -209,6 +209,26 @@ describe('scrolling a chat is never a long press on a message', () => {
         await p.done();
     });
 
+    // RVL-1: with the keyboard up, the engine's own long press (Android's
+    // ViewConfiguration, 400 ms) lets go of the field; the keyboard goes,
+    // the WebView grows and the pinned feed is put back: a scroll under a
+    // finger that rests. The engine has said the finger rested, so that
+    // scroll no longer stands the press down.
+    it("the engine's contextmenu on a resting finger, then the feed moving as the keyboard goes: the menu opens", async () => {
+        const p = await page();
+        p.pointer('pointerdown');
+        await wait(400);
+        expect(p.contextmenu().defaultPrevented).toBe(true);
+        expect(p.store.ui.state.menu).toBeNull();
+        await wait(50);
+        p.scroll();
+        await wait(110);
+        expect(p.store.ui.state.menu).toBeTruthy();
+        p.pointer('pointerup');
+        expect(p.opened()).toBe(1);
+        await p.done();
+    });
+
     it('a scroller that does not hold the row moving meanwhile: the menu still opens', async () => {
         const p = await page();
         p.pointer('pointerdown');
