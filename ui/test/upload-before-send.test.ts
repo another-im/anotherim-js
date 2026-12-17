@@ -200,6 +200,22 @@ describe('a file attached in a chat under OMEMO', () => {
     });
 });
 
+describe('an early upload that libtacky itself refuses', () => {
+    it('asks for an encrypted upload only, and a chat that turned to the clear after our last look gets no file and no failed tile', async () => {
+        const { transport, store, acc, d, tile, setOmemo } = await open();
+        await setOmemo(PAVEL, false);
+        await store.openChat(PAVEL);
+        // The page is told the chat is under OMEMO every time it asks; libtacky knows better at the upload.
+        vi.spyOn(store.api, 'messageUploadEncrypt').mockImplementation(async () => true);
+        d.attach(acc, PAVEL, [pic()]);
+        const id = tile(PAVEL);
+        await waitUntil(() => transport.stagedCalls.length > 0);
+        await settle();
+        expect(transport.stagedCalls.map((c) => c.encrypt)).toEqual([true]);
+        expect(store.state.staged[id]).toBeUndefined();
+    });
+});
+
 describe('a file attached in a members-only room that opens while the draft waits', () => {
     it('goes up encrypted, is asked about at Send, and a No uploads nothing in the clear', async () => {
         const { transport, store, acc, d, sent, uploads, tile, setOmemo } = await open();

@@ -1082,8 +1082,9 @@ export class TackyApi {
      * encrypted, for a later `send_file -url`. Asked by name until this
      * client's generated wire has it.
      */
-    messageUploadFile(acc: string, chat: string, path: string, name: string, id: number): Promise<UploadedFile> {
-        return this.#backend.request<UploadedFile>('message', 'upload_file', { acc, chat, path, name, id });
+    messageUploadFile(acc: string, chat: string, path: string, name: string, id: number, encrypt = false): Promise<UploadedFile> {
+        // `encrypt` (libtacky 1.4.1): put it up only if it goes up encrypted now, else nothing and UPLOAD_CLEAR.
+        return this.#backend.request<UploadedFile>('message', 'upload_file', { acc, chat, path, name, id, ...(encrypt ? { encrypt: true } : {}) });
     }
 
     /** Whether a file for the chat goes up encrypted now (`message upload_encrypt`). */

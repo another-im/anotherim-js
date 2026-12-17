@@ -330,7 +330,9 @@ export class Staging {
         } catch (err) {
             this.#ticks.delete(e.id);
             if (e.dropped || cancelled(err)) return null;
-            if (refusedRoute(err) || err instanceof ClearBeforeSend) {
+            // UPLOAD_CLEAR: libtacky's own refusal of an early upload whose chat turned to the clear
+            // between our question and its upload (issue #259).
+            if (refusedRoute(err) || err instanceof ClearBeforeSend || /UPLOAD_CLEAR/.test(errorText(err))) {
                 e.off = true;
                 this.#forgetView(e);
                 this.#cleanup(e);
@@ -398,7 +400,7 @@ export class Staging {
         // Saved messages': the upload service, never libtacky's personal upload (#192).
         const up = !!this.#deps.saved?.(e.acc, e.chat)
             ? await this.#savedUpload(e, path, !!held)
-            : await this.#deps.api.messageUploadFile(e.acc, e.chat, path, e.file.name, e.wire);
+            : await this.#deps.api.messageUploadFile(e.acc, e.chat, path, e.file.name, e.wire, e.early);
         const { thumb, durationMs } = await extras;
         return {
             url: String(up.url ?? ''),

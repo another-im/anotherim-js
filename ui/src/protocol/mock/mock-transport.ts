@@ -2177,6 +2177,10 @@ export class MockTransport implements Transport {
         const plainFile = fileUpload !== undefined;
         if (!plainFile) this.stagedCalls.push(structuredClone(args) as Record<string, JsonValue>);
         const jid = String(args.chat ?? '');
+        // `upload_file encrypt` (libtacky 1.4.1): a file that would go up in the clear is refused, nothing asked.
+        if (!plainFile && wireBool(args.encrypt) && !this.#omemoOn(jid)) {
+            return Promise.reject(new Error("upload_file: UPLOAD_CLEAR, the chat's file would go up in the clear; nothing was uploaded"));
+        }
         const path = String(args.path ?? '');
         const id = Number(args.id ?? 0);
         const name = String(args.name ?? '') || path.split('/').pop() || 'file';
