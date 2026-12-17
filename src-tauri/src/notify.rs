@@ -243,7 +243,8 @@ pub(crate) fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
     let (bytes, ext) = crate::notify_icon::decode(url)?;
     let dir = app.path().app_cache_dir().ok()?.join(crate::notify_icon::DIR);
     // Named by the bytes the page sent, so a WebP's PNG is made once (D-6).
-    let path = dir.join(crate::notify_icon::file_name(&bytes, crate::notify_icon::stored_ext(ext)));
+    let digest: [u8; 32] = <sha2::Sha256 as sha2::Digest>::digest(&bytes).into();
+    let path = dir.join(crate::notify_icon::file_name(&digest, crate::notify_icon::stored_ext(ext)));
     if path.exists() {
         crate::notify_icon::touch(&path);
     } else {

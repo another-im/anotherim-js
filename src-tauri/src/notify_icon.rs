@@ -52,17 +52,14 @@ pub fn stored_ext(ext: &'static str) -> &'static str {
     if ext == "webp" { "png" } else { ext }
 }
 
-/// The file name a picture is kept under: 16 hex digits of its bytes'
-/// hash, and its extension.
-pub fn file_name(bytes: &[u8], ext: &str) -> String {
-    // FNV-1a, 64 bits: stable across runs and builds (std's DefaultHasher is
-    // not promised to be), and a name, not a defence.
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    format!("{h:016x}.{ext}")
+/// The file name a picture is kept under: the first 128 bits of its
+/// bytes' SHA-256 (`digest`, notify.rs), in hex, and its extension. A
+/// cryptographic hash, since a file of that name is reused: a picture
+/// crafted to share another's name would stand in for it beside that
+/// contact's notices (AUD-N3 N3-7; FNV-1a was a name, not a defence).
+pub fn file_name(digest: &[u8; 32], ext: &str) -> String {
+    let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
+    format!("{hex}.{ext}")
 }
 
 /// Mark the picture at `path` as used now, so `prune` keeps it.
@@ -154,10 +151,11 @@ mod tests {
 
     #[test]
     fn the_same_bytes_name_the_same_file_and_others_another() {
-        let a = file_name(b"avatar one", "png");
-        assert_eq!(a, file_name(b"avatar one", "png"));
-        assert_ne!(a, file_name(b"avatar two", "png"));
-        assert!(a.ends_with(".png") && a.len() == 16 + 4);
+        let (one, two) = ([0xab; 32], [0xcd; 32]);
+        let a = file_name(&one, "png");
+        assert_eq!(a, file_name(&one, "png"));
+        assert_ne!(a, file_name(&two, "png"));
+        assert_eq!(a, format!("{}.png", "ab".repeat(16)));
     }
 
     #[test]
