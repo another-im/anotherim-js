@@ -36,7 +36,7 @@ everywhere, the Android app in front included.
 | `shell_frames.rs` | `src-tauri/src/` | the shell's own requests to the backend: `shell-N` tokens, replies taken off the stream before the page sees them; plain `std`, `make test-shell` |
 | `native_calls.rs` | `src-tauri/src/` | Android only: the JNI entries `NativeCalls.attach` (resolves the VM, a global ref to the class and `onCallEvent`'s method id, once, on the Java thread) and `.request`, and `on_frame`, which attaches the backend thread and calls the cached static method; see "The JNI contract" below |
 | `app.rs` | `src-tauri/src/` | `shell_request` (a frame of the shell's, 30 s wait), the emit callback delivering shell replies and calling `on_frame`; `tacky_send` refuses a page frame with a `shell-` token |
-| `NativeCalls.kt`, `CallEvent.kt` | `gen/android/.../desktop/` | the JNI class (`attach`/`request` instance methods, `onCallEvent` `@JvmStatic`); `onCallEvent` posts to the main looper and returns -- the emit callback must not block or re-enter the backend; `CallEvent.parse` reads the event's JSON for the coordinator, plain Kotlin |
+| `NativeCalls.kt`, `CallEvent.kt` | `gen/android/.../im/another/messenger/` | the JNI class (`attach`/`request` instance methods, `onCallEvent` `@JvmStatic`); `onCallEvent` posts to the main looper and returns -- the emit callback must not block or re-enter the backend; `CallEvent.parse` reads the event's JSON for the coordinator, plain Kotlin |
 | `CallCoordinator.kt` | | the decisions: calls by sid, pushed calls by account+caller, Answer/Decline/Hang up, the page's own answer, in front or not, the 30 s push deadline; behind `CallUi`, `CallBackend`, `Scheduler` |
 | `CallsShell.kt` | | one coordinator per process over `CallNotifier`, the JNI backend (requests on their own thread) and the main looper; made by whichever entry runs first |
 | `CallNotifier.kt` | | the notifications: `CallStyle.forIncomingCall` with the ringtone channel, `FLAG_INSISTENT` and the full-screen intent; `CallStyle.forOngoingCall` with Hang up, Mute/Unmute and the chronometer; a missed call; the Android 14 full-screen permission query/setting; with notifications off, `IncomingCallActivity` started directly and the service started all the same |
@@ -419,9 +419,9 @@ the call is in Telecom (`SystemCalls.onReady` → `RingService.retry`).
   with and without the passphrase, `off` forgets both; a passing Keystore
   failure or a failed prompt on `on` leaves the kept K2, an invalidated or
   corrupt one is replaced; `deviceUnlockHardware`'s answer kept once a key
-  exists); `PushConnectTest` -- a push run on a split store is broken by
-  `storage info` before any unlock, and one whose store opened for calls
-  only ends in the summaries.
+  exists); `PushConnectTest` -- a push run on a split store (`storage
+  info`) goes on in the call tier, and one whose store opened for calls
+  only goes on and shows the push's own summaries.
 - `make test-ui`: `ui/test/native-calls.test.ts` -- the null object
   without a shell, the bridge needing the whole call half, `callAccepted`
   on the page's own answer and not on the backend's, the microphone asked
