@@ -6,8 +6,38 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
-## Unreleased
+## 0.10.1 — 2026-12-17
 
+Built on libtacky 1.4.1 (020b5d8fa), as 0.10.0. A patch of the 0.10
+line.
+
+- A big public room (hundreds of people, a long unread backlog, as
+  ru@chat.404.city) no longer freezes the app when opened: the chat
+  jumps once to where you stopped reading instead of loading up to
+  twenty pages of history into view; the room's join presences are
+  taken in one go; your role in the room is asked once per burst, not
+  twice per person; names' colours redraw only the rows waiting for
+  them; the members list draws the first 120 people and more as you
+  scroll; reading down a busy room sends your read position at most
+  twice a second instead of once per message.
+- A MUX space unfolds in place in the chat list: a press on its row
+  shows its Lobby, channels and direct messages just under it, each
+  with its own badge, and a second press folds them. The chevron at the
+  row's end opens the space's page (the row's press did before).
+- The folder tabs (All, Groups, each group) show the sum of the unread
+  counts their rows show, muted chats and mentions-only rooms included,
+  in grey; a quiet room with 166 unread added nothing before. The
+  window title and the app's badge still count only chats that notify.
+- Android: two accounts of the device calling each other no longer
+  take each other's call down. Answer on the call notification or the
+  lock screen during another call now ends that call first, as "Leave
+  the current call?" does; two calls could be live at once (W255).
+- A file whose download failed says "Download failed" in place of its
+  size, the reason in its tooltip; Retry reads "Retrying…" while it
+  tries (K105).
+- A server's refusal is said in short words: "Not allowed (the room's
+  only owner cannot leave)", not "not-allowed: …"; likewise "Not
+  found", "Server not found", "The server did not answer" (K159).
 - A touch on a chat still coasting from a long drag is no long press,
   however long the drag ran (it was one again after 3 s).
 - A long press under way is no longer cancelled when the chat follows a
@@ -23,23 +53,17 @@ new words: the end-to-end tests find controls by their English labels.
   stamp) stays however the two events arrive.
 - "Reply in thread" on a room message just sent waits for the room's
   copy of it instead of saying the message has no id yet.
-- A big public room (hundreds of people, a long unread backlog, as
-  ru@chat.404.city) no longer freezes the app when opened: the chat
-  jumps once to where you stopped reading instead of loading up to
-  twenty pages of history into view; the room's join presences are
-  taken in one go; your role in the room is asked once per burst, not
-  twice per person; names' colours redraw only the rows waiting for
-  them; the members list draws the first 120 people and more as you
-  scroll; reading down a busy room sends your read position at most
-  twice a second instead of once per message.
-- Settings › Advanced › Logs and debug: Send and Open on Android hand over the whole day's
-  log (with what was moved aside from it), not only its last 2 MB, so a
-  log sent after a freeze still holds the lines from before it; and
-  picking another.im itself in the share sheet now offers the log to a
-  chat (nothing happened before).
+- Settings › Advanced › Logs and debug: Send and Open on Android hand
+  over the whole day's log (with what was moved aside from it), not
+  only its last 2 MB, so a log sent after a freeze still holds the
+  lines from before it; and picking another.im itself in the share
+  sheet now offers the log to a chat (nothing happened before).
 - With the log level at Debug or Verbose, the log notes the app's own
   long pauses (200 ms or more) and what it was doing then, and after a
   restart when the app was last heard from.
+- With logging on, a gateway's web app or a WebXDC app leaves its load
+  errors, refused frames and (where the engine tells) console lines in
+  the day's log, so a log file shows why "<site> refused to connect".
 
 ## 0.10.0 — 2026-12-17
 
