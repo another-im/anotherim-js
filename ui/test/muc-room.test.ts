@@ -1229,6 +1229,11 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'dave@x', error: 'not-allowed', text: 'Invitations are not allowed in this conference' });
         await flush();
         expect(store.ui.state.toast).toBe(`Could not invite dave@x to ${ROOM}: Invitations are not allowed in this conference`);
+        // Issue #250 K216: a contact is named as the chat names them, not by the address.
+        store.state.chats = [chatRow({ acc: ACC, jid: 'erin@x', name: 'Erin', name_source: 'roster' })];
+        transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'erin@x', error: 'not-allowed', text: '' });
+        await flush();
+        expect(store.ui.state.toast).toBe(`Could not invite Erin to ${ROOM}: This room does not let you invite people`);
         expect(inviteRefusalText('item-not-found', '')).toBe('The room is gone');
         // Never the bare condition (FX UI note): short words, else "Refused".
         expect(inviteRefusalText('undefined-condition', '')).toBe('Refused');
