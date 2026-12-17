@@ -166,6 +166,10 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         if (params.has('stagehold')) mock.stageHold = true;
         // `?uploadhold`: a file the backend uploads stays at 9%, for the ring's numbers.
         if (params.has('uploadhold')) mock.uploadHold = true;
+        // `?latency=8`: every request answered 8 ms after the one before it, as a phone's backend on its one thread.
+        if (params.get('latency')) mock.serialMs = Number(params.get('latency')) || 0;
+        // `?reopened`: a page reloaded over a backend that ran on, whose first session's start is behind it.
+        if (params.has('reopened')) mock.reopened = true;
         if (params.has('stagefail')) mock.stageFailure = 'file exceeds server limit (2097152 > 1048576)';
         // `?guestserver=noanon.example`: the guest page signs in there instead
         // of the web app's own server (guest-link.ts guestServer), for its

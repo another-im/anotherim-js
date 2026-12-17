@@ -7,7 +7,7 @@ NPM    ?= $(if $(wildcard /usr/share/nodejs/npm/bin/npm-cli.js),node /usr/share/
 CARGO  ?= cargo
 PYTHON ?= python3
 NODE   ?= node
-# The tools that open a WebSocket (web-smoke, bench-store, scale-smoke, webapp-viewport-smoke) need
+# The tools that open a WebSocket (web-smoke, bench-store, scale-smoke, reopen-bench, webapp-viewport-smoke) need
 # node's global one: built in from 22, behind --experimental-websocket on 20
 # (Debian trixie's, the container's). Added only when node lacks it.
 NODE_WS = $(NODE)$(if $(shell $(NODE) -e 'process.exit(typeof WebSocket === "function" ? 0 : 1)' 2>/dev/null && echo y),, --experimental-websocket)
@@ -299,7 +299,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke webapp-viewport-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing reopen-bench perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke webapp-viewport-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -801,6 +801,12 @@ webapp-viewport-smoke: $(UI_MODULES)
 ##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)
 media-smoke:
 	$(PYTHON) tools/smoke-media-webkit.py $(if $(GST_PLUGINS),--plugins $(GST_PLUGINS)) --play tools/media-samples
+
+## reopen-bench: a phone's reopen in Chromium on the mock, after the lock's reload and back from the background: layout
+##   shifts, pictures drawn, Loading shown, requests (tools/perf/reopen-chromium.mjs; REOPEN_RUNS=reload-chat,reload-list,
+##   resume-chat,resume-list REOPEN_LATENCY=8 REOPEN_JSON=out.json)
+reopen-bench: build-mock
+	CHROME=$(CHROME) $(NODE_WS) tools/perf/reopen-chromium.mjs $(MOCKDIST)
 
 ## scale-smoke: the interface scale's 75-150% in Chromium on the mock (CHROME=..., chromium in the image)
 scale-smoke: build-mock

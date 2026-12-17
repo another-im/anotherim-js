@@ -2125,8 +2125,14 @@ export class Store {
         this.#rowsIn.deleteWhere((_k, r) => r.acc === acc);
         const others = this.#state.chats.filter((c) => c.acc !== acc);
         const listed = this.#state.chatsListed;
+        const mine = rows.map((r) => this.#stampFollowed(this.#presence.take(acc, { ...r, acc })));
+        // The same rows as held, read again (the session up, a reload's
+        // reads): nothing to draw again. Every listener of the store went
+        // round for it, the list redrawn whole for a list that had not
+        // changed (the owner's calm reopen, 2026-12-17).
+        if (listed.includes(acc) && sameRows(this.#state.chats.filter((c) => c.acc === acc), mine)) return;
         this.#patch({
-            chats: byActivity([...others, ...rows.map((r) => this.#stampFollowed(this.#presence.take(acc, { ...r, acc })))]),
+            chats: byActivity([...others, ...mine]),
             chatsListed: listed.includes(acc) ? listed : [...listed, acc],
         });
     }
@@ -2772,7 +2778,17 @@ export class Store {
             if (!this.#mirror) this.#calls.handle(name, args);
         });
 
-        this.#backend.on('account', 'Added', () => detach(this.#loadAccounts(), 'account.list'));
+        // An account the list holds already, said again as the backend
+        // builds its client (a start, the unlock after the lock's reload):
+        // the list is the same, and its chats are read again as its session
+        // comes up (`connected`). Read the whole list for it, every
+        // account's chats, roster and calls were asked again for each.
+        this.#backend.on('account', 'Added', (args) => {
+            const acc = wireStr(args.acc);
+            const { accounts, accountsKnown } = this.#state;
+            if (acc && accountsKnown && accounts.includes(acc)) return;
+            detach(this.#loadAccounts(), 'account.list');
+        });
         this.#backend.on('account', 'Removed', () => detach(this.#loadAccounts(), 'account.list'));
         // A restored backup brings its accounts in one go and leaves the
         // store encrypted: the list and the status are both stale.
@@ -3031,7 +3047,41 @@ export class Store {
         );
     }
 
-    async #loadAccounts(): Promise<void> {
+    /** The accounts' read in flight, and whether another was asked for while it was out (`#loadAccounts`). */
+    #accountsLoad: { again: boolean; asked: boolean; done: Promise<void> } | null = null; // asked: the list answered
+
+    /**
+     * Read the accounts and every account's chats, once at a time: asked
+     * again while a read is out (a backend's `account <Added>` for each of
+     * its accounts as it starts, the store's open beside them), one more
+     * read follows it rather than one beside it for each ask -- a reopen
+     * asked for the accounts seven times, and every account's chats, roster
+     * and calls with each (the owner's calm reopen, 2026-12-17).
+     */
+    #loadAccounts(): Promise<void> {
+        const out = this.#accountsLoad;
+        if (out) {
+            // Heard before the list's answer, the ask is in that answer.
+            if (out.asked) out.again = true;
+            return out.done;
+        }
+        const entry = { again: false, asked: false, done: Promise.resolve() };
+        this.#accountsLoad = entry;
+        entry.done = (async () => {
+            try {
+                do {
+                    entry.again = false;
+                    entry.asked = false;
+                    await this.#readAccounts(entry);
+                } while (entry.again);
+            } finally {
+                this.#accountsLoad = null;
+            }
+        })();
+        return entry.done;
+    }
+
+    async #readAccounts(entry: { asked: boolean }): Promise<void> {
         // The three asked at once, one round trip rather than three in a
         // row before the chats can even be asked for; applied in the same
         // order as ever.
@@ -3046,6 +3096,8 @@ export class Store {
         await policy;
         if (engine) this.#patch({ mediaEngine: await engine });
         const accounts = await listed;
+        // Replies come in the backend's order: an ask heard before this answer is in it.
+        entry.asked = true;
         const last = this.#remembersFront ? (localGet(FRONT_KEY) ?? '') : '';
         // Kept as it was spelt then: a libtacky that normalised the stored
         // address since lists the same account in lower case.
@@ -3208,7 +3260,8 @@ export class Store {
                 const entry = this.#rosterReads.get(acc)!;
                 entry.again = false;
                 const roster = await this.api.rosterGet(acc).catch(() => null);
-                if (roster && acc === this.#state.activeAccount) this.#patch({ roster });
+                // The same roster read again is no change to draw.
+                if (roster && acc === this.#state.activeAccount && !sameRows(this.#state.roster, roster)) this.#patch({ roster });
                 if (!entry.again || acc !== this.#state.activeAccount) return;
             }
         };
@@ -3364,6 +3417,22 @@ type IncomingRow = (ChatEntry & { acc: string }) | { acc: string; jid: string; g
 /** A chat's identity across accounts, as `sameChat` has it. */
 function rowKey(acc: string, jid: string): string {
     return `${acc}\u001f${jid}`;
+}
+
+/**
+ * Whether a list read again holds what is held already: the same rows by
+ * JID, each the same. Order aside: the list's is the store's sort.
+ */
+function sameRows<T extends { jid: string }>(held: readonly T[], next: readonly T[]): boolean {
+    if (held.length !== next.length) return false;
+    const by = new Map<string, T>();
+    for (const r of held) by.set(r.jid, r);
+    if (by.size !== held.length) return false;
+    for (const r of next) {
+        const h = by.get(r.jid);
+        if (!h || (h !== r && JSON.stringify(h) !== JSON.stringify(r))) return false;
+    }
+    return true;
 }
 
 /** Rows newest first, across accounts; a stable sort, so equal stamps keep their order. */

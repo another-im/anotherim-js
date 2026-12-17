@@ -76,7 +76,9 @@ describe('the welcome screen in the shell', () => {
 
         const populated = await boot();
         expect(populated.store.state.accounts).toEqual([ACCOUNT]);
-        expect(welcomeOf(populated.shell)).toBeNull();
+        // Gone once the chats' first picture is whole (state/first-paint.ts), a frame after the list is in.
+        expect(populated.store.state.chatsListed).toContain(ACCOUNT);
+        await until(populated.shell, () => expect(welcomeOf(populated.shell)).toBeNull());
         await populated.backend.stop();
     });
 
