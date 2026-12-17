@@ -69,6 +69,15 @@ describe('the licences list', () => {
         expect(has('Fira Sans, Fira Sans Condensed and Fira Mono (Latin, Latin Extended and Cyrillic subsets)')).toBe(true);
     });
 
+    // Issue #251 K222: MIT's text opened with SPDX's template, "Copyright (c) <year> <copyright holders>".
+    it("shows no licence text with the template's placeholder copyright line at its head", () => {
+        for (const id of doc.texts) {
+            const head = readFileSync(resolve(DIR, `${id}.txt`), 'utf8').split('\n').slice(0, 4).join('\n');
+            expect(head, id).not.toMatch(/^Copyright\b.*<(year|owner|copyright holders?)>/im);
+        }
+        expect(readFileSync(resolve(DIR, 'MIT.txt'), 'utf8')).toMatch(/^MIT License\n\nPermission is hereby granted/);
+    });
+
     it('bundles every text it names: each licence, the native terms, the notices', () => {
         expect(doc.app.license).toBe('MPL-2.0');
         expect(doc.libtacky.license).toBe('GPL-3.0-or-later');

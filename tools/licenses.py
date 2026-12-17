@@ -4,7 +4,8 @@ texts it opens, into ui/public/licenses/:
 
   components.json   every third-party component the app and libtacky ship,
                     with its version and licence (SPDX expression)
-  <SPDX id>.txt     each licence's full text, from SPDX's licence list
+  <SPDX id>.txt     each licence's full text, from SPDX's licence list, without
+                    the template's placeholder copyright line at its head
   NOTICES.txt       the components' own licence and notice files (their
                     copyright lines), identical texts given once
   tcl-terms.txt, tcllib-terms.txt, sqlcipher-LICENSE.txt, libwebrtc-NOTICE.txt
@@ -135,9 +136,30 @@ def spdx_ids(expr):
     return [x for x in re.split(r'[\s()/]+', expr.replace(' WITH ', ' ')) if x and x not in ('AND', 'OR', 'WITH') and not x.startswith('LLVM-exception')]
 
 
+# SPDX's text of a licence that opens with a notice (MIT, ISC, the BSDs, NCSA)
+# has the notice's template there: "Copyright (c) <year> <copyright holders>".
+PLACEHOLDER = re.compile(r'^Copyright\b[^\n]*<(year|owner|copyright holders?)>[^\n]*$', re.I)
+
+
+def without_placeholder(text):
+    """A licence's text without the template's copyright line at its head
+    (issue #251): a placeholder is nobody's notice, and the components' real
+    ones are in NOTICES.txt. Only the head: the "how to apply" appendix of
+    Apache-2.0 or the GPL is the licence's own text and stays."""
+    lines = text.split('\n')
+    for i, line in enumerate(lines[:4]):
+        if PLACEHOLDER.match(line.strip()):
+            del lines[i]
+            # One blank line where there were two around it, none at the very top.
+            if i < len(lines) and not lines[i].strip() and (i == 0 or not lines[i - 1].strip()):
+                del lines[i]
+            break
+    return '\n'.join(lines)
+
+
 def fetch(lid):
     with urllib.request.urlopen(SPDX_TEXT.format(lid), timeout=30) as r:
-        return r.read().decode()
+        return without_placeholder(r.read().decode())
 
 
 def main():
