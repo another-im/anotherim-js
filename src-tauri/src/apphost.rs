@@ -275,6 +275,7 @@ fn make_window(app: &AppHandle, label: &str, kind: Kind, instance: &str, frame: 
     {
         seal_webkit(window.as_ref(), kind);
         crate::app::no_native_menu(&window, false);
+        crate::app::own_file_chooser(&window);
     }
     // In front of the page window whose Open asked for it.
     present(app, &window);

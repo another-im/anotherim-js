@@ -416,6 +416,7 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
         allow_own_capture(window);
         no_pinch_zoom(window);
         no_native_menu(window, true);
+        own_file_chooser(window);
         no_empty_paste(window);
         if crate::files::NATIVE_DROPS {
             own_drags(window);
@@ -630,6 +631,77 @@ pub(crate) fn no_native_menu(window: &tauri::WebviewWindow, has_picker: bool) {
     });
     if let Err(err) = done {
         eprintln!("anotherim: the webview's own context menu stays, the webview was not reached: {err}");
+    }
+}
+
+/// The page's file pickers (`<input type=file>`) opened by the shell, not by
+/// WebKitGTK: its own filters by the MIME types of `accept` alone, as the one
+/// filter of the dialog, so a type the system does not know (a stock system
+/// has no `application/webxdc+zip`) showed no file at all and offered nothing
+/// else (issue #244). Here the filters are src/file_chooser.rs's: what was
+/// asked, a known type's suffix glob with it (`*.xdc`), then every file. An
+/// `accept` with no type keeps WebKitGTK's picker, which filters nothing. The
+/// native dialog goes through the desktop portal where GTK does (Flatpak).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) fn own_file_chooser(window: &tauri::WebviewWindow) {
+    let done = window.with_webview(|wv| {
+        use gtk::prelude::*;
+        use std::{cell::RefCell, rc::Rc};
+        use webkit2gtk::{FileChooserRequestExt, WebViewExt};
+        wv.inner().connect_run_file_chooser(|view, request| {
+            let asked: Vec<String> = request.mime_types().iter().map(|m| m.to_string()).collect();
+            let filters = crate::file_chooser::filters(&asked);
+            if filters.is_empty() {
+                return false;
+            }
+            let multiple = request.selects_multiple();
+            let title = webkit2gtk::glib::dgettext(Some(crate::context_menu::WEBKIT_DOMAIN), if multiple { "Select Files" } else { "Select File" });
+            let parent = view.toplevel().and_then(|w| w.downcast::<gtk::Window>().ok());
+            let dialog = gtk::FileChooserNative::new(Some(&title), parent.as_ref(), gtk::FileChooserAction::Open, None, None);
+            dialog.set_modal(true);
+            dialog.set_select_multiple(multiple);
+            for (i, f) in filters.iter().enumerate() {
+                let filter = gtk::FileFilter::new();
+                filter.set_name(Some(&f.name));
+                for m in &f.mime_types {
+                    filter.add_mime_type(m);
+                }
+                for p in &f.patterns {
+                    filter.add_pattern(p);
+                }
+                dialog.add_filter(filter.clone());
+                if i == 0 {
+                    dialog.set_filter(&filter);
+                }
+            }
+            if !multiple {
+                if let Some(file) = request.selected_files().first() {
+                    dialog.set_filename(file.as_str());
+                }
+            }
+            // Kept until it answers (WebKitGTK holds a reference the same way).
+            let held = Rc::new(RefCell::new(Some(dialog.clone())));
+            let request = request.clone();
+            dialog.connect_response(move |d, response| {
+                let files: Vec<String> = if response == gtk::ResponseType::Accept {
+                    d.filenames().iter().filter_map(|p| p.to_str().map(str::to_owned)).collect()
+                } else {
+                    Vec::new()
+                };
+                if files.is_empty() {
+                    request.cancel();
+                } else {
+                    request.select_files(&files.iter().map(String::as_str).collect::<Vec<_>>());
+                }
+                d.destroy();
+                held.borrow_mut().take();
+            });
+            dialog.show();
+            true
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: the page's file pickers stay WebKitGTK's, the webview was not reached: {err}");
     }
 }
 
