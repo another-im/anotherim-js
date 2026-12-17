@@ -84,7 +84,8 @@ shells), never the page's. `allow=""`: no camera, microphone, location.
 
 The app's files get the de-facto webxdc policy (Delta Chat's,
 Cheogram's): its own files, inline code, data and blob URLs, nothing on
-the network, `webrtc 'block'`.
+the network, `webrtc 'block'`. The shells add `base-uri 'self'` and
+`form-action 'self'`.
 
 ### A browser tab
 

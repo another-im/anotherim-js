@@ -53,6 +53,8 @@ script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; \
 connect-src 'self' data: blob:; \
 img-src 'self' data: blob:; \
 media-src 'self' data: blob:; \
+base-uri 'self'; \
+form-action 'self'; \
 webrtc 'block'";
 
 /// The name of an instance's webview data directory at `generation`: the
@@ -788,6 +790,25 @@ mod tests {
         assert!(XDC_CSP.contains("connect-src 'self' data: blob:;"));
         assert!(XDC_CSP.ends_with("webrtc 'block'"));
         assert!(!XDC_CSP.contains("http"));
+        assert!(XDC_CSP.contains("base-uri 'self';") && XDC_CSP.contains("form-action 'self';"));
+    }
+
+    /// The policy Tauri serves every page of ours with (tauri.conf.json):
+    /// no page of ours may be framed (a web app's page framing our own,
+    /// AUD-N N-5; `frame-ancestors` counts only in a header, not in the
+    /// pages' meta), no `<base>`, no form posted elsewhere, no plugin. An
+    /// app window's chrome keeps all four through its narrowing.
+    #[test]
+    fn no_page_of_ours_can_be_framed() {
+        let conf = include_str!("../tauri.conf.json");
+        let key = "\"csp\": \"";
+        let start = conf.find(key).expect("tauri.conf.json has a csp") + key.len();
+        let base = &conf[start..start + conf[start..].find('"').unwrap()];
+        let chrome = chrome_csp(base, &frame_sources(Kind::Web, I1, false));
+        for d in ["frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'"] {
+            assert!(base.split(';').any(|x| x.trim() == d), "{base}");
+            assert!(chrome.split(';').any(|x| x.trim() == d), "{chrome}");
+        }
     }
 
     #[test]
