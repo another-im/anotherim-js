@@ -115,7 +115,7 @@ export class AimNewDevicePrompt extends LitElement {
         const heading = t('New device for {name}', { name: this.#name(d) });
         const versions = profileNames(d.profiles);
         const more = p.waiting - 1;
-        return html`<aim-sheet data-sheet="new-device" heading=${heading} @close=${() => p.later()}>
+        return html`<aim-sheet data-sheet="new-device" unasked=${`${d.acc} ${d.jid} ${d.device}`} heading=${heading} @close=${() => p.later()}>
             <p class="lead">
                 <span class="glyph">${icon('shieldQuestion', 20)}</span>
                 ${t('{jid} has a new device. Compare its key with what it shows before you trust it.', { jid: d.jid })}

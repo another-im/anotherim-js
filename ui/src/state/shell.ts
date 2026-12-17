@@ -183,8 +183,11 @@ export function dismissTopLayer(store: Store): boolean {
         return true;
     }
     if (ui.cancelDialog()) return true;
+    // The certificate question by its state only when nothing is drawn in
+    // front: drawn and in front it went above; drawn under another layer it
+    // waits there (views/modal-layer.ts), and that layer goes first.
     const certs = certificates(store);
-    if (certs.pending) {
+    if (certs.pending && !top) {
         certs.dismiss();
         return true;
     }

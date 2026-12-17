@@ -163,7 +163,7 @@ export class AimCertificatePrompt extends LitElement {
         const c = this.#certs?.pending;
         if (!c) return nothing;
         const heading = c.changed ? t('The certificate of {host} has changed', { host: c.host }) : t('Untrusted certificate');
-        return html`<aim-sheet data-sheet="certificate" heading=${heading} @close=${() => this.#certs?.dismiss()}>
+        return html`<aim-sheet data-sheet="certificate" unasked=${`${c.acc} ${c.host} ${c.sha256}`} heading=${heading} @close=${() => this.#certs?.dismiss()}>
             ${c.changed ? this.#alarm(c) : nothing}
             <p class="lead">${leadText(c)} ${reasonText(c.reason)}</p>
             <dl>

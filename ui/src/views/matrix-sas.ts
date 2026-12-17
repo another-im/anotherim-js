@@ -109,7 +109,7 @@ export class AimMatrixSas extends LitElement {
         if (!s) return nothing;
         const name = this.#name(s);
         const asked = !s.ours && s.stage === 'requested';
-        return html`<aim-sheet class="matrix-sas" data-sheet="matrix-sas" data-stage=${s.stage} heading=${this.#heading(s, name)} ?sticky=${asked} @close=${() => this.#close(s)}>
+        return html`<aim-sheet class="matrix-sas" data-sheet="matrix-sas" data-stage=${s.stage} unasked=${s.ours ? '' : s.txn} heading=${this.#heading(s, name)} ?sticky=${asked} @close=${() => this.#close(s)}>
             ${this.#body(s, name)}
         </aim-sheet>`;
     }

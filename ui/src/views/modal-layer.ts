@@ -56,7 +56,24 @@ interface Layer {
     under: Layer | null;
     /** Closed, still on the page until its host draws again (`letGo`). */
     leaving?: boolean;
+    /** Its place among the layers of its z-index: the later, the nearer the front. */
+    seq: number;
+    /** Opened by an event, not by the user's own act (`holdLayer`'s `unasked`). */
+    unasked: boolean;
+    /** An unasked layer that came while another was in front: drawn no higher than this z-index, under all that was up. */
+    cap?: number;
+    /** Came under another one and has not been in front yet: the focus goes into it when it comes to the front. */
+    waited?: boolean;
+    /** Until when (Date.now) its buttons take no click and no key (`GUARD_MS`). */
+    guardUntil: number;
 }
+
+/**
+ * How long a question that comes to the front by itself (`unasked`) ignores
+ * a click or a key on its buttons: one aimed at what was there a moment
+ * ago must not trust or decline a device (issue #241).
+ */
+export const GUARD_MS = 500;
 
 const layers: Layer[] = [];
 /** The elements this module made inert, to give back exactly those. */
@@ -65,6 +82,12 @@ const made = new Set<HTMLElement>();
 let pendingBack: { layer: Layer; el: HTMLElement } | null = null;
 /** The z-index `restack` set on an element, with the inline one it had before, to give back. */
 const raised = new Map<HTMLElement, string>();
+/** The order the layers came in (`Layer.seq`). */
+let seqs = 0;
+/** The layer in front at the last `refresh`, to tell when another comes to the front. */
+let lastTop: Layer | undefined;
+/** The place of an unasked layer that just went, for one that comes in its place in the same task (a question turning into the next page of itself). */
+let goneUnasked: { seq: number; cap?: number } | null = null;
 /** Watches the top layer's way up for elements added beside it. */
 let watcher: MutationObserver | null = null;
 let refreshQueued = false;
@@ -74,8 +97,15 @@ let refreshQueued = false;
  * puts it away, giving back the focus to what had it before when the focus
  * was in the layer (or fell to the body as it went) and the layer was the
  * top one. `focusBack` false leaves the focus alone (the caller gives it).
+ *
+ * `unasked`: opened by an event, not by the user's own act (a contact's new
+ * device, the verify window a device of ours opened, a certificate, a Matrix
+ * request). One that comes while another layer is up waits under all of
+ * them, inert, and comes to the front when they have gone, the first come
+ * the first; whenever it comes to the front its buttons ignore clicks and
+ * keys for `GUARD_MS`, Esc and its ✕ excepted.
  */
-export function holdLayer(el: HTMLElement): (focusBack?: boolean) => void {
+export function holdLayer(el: HTMLElement, opts: { unasked?: boolean } = {}): (focusBack?: boolean) => void {
     let returnTo = deepActive();
     let under = layers.find((l) => returnTo && composedContains(l.el, returnTo)) ?? null;
     // In the place of a layer that just went (a sheet swapping its
@@ -85,16 +115,39 @@ export function holdLayer(el: HTMLElement): (focusBack?: boolean) => void {
         under = pendingBack.layer.under;
         pendingBack = null;
     }
-    const layer: Layer = { el, returnTo, under };
+    const unasked = !!opts.unasked;
+    const layer: Layer = { el, returnTo, under, seq: ++seqs, unasked, guardUntil: 0 };
+    if (unasked && goneUnasked) {
+        // In the place of a question that just went: its place, not a wait.
+        layer.seq = goneUnasked.seq;
+        layer.cap = goneUnasked.cap;
+    } else if (unasked) {
+        const { order, rank } = stacked();
+        if (order.length) {
+            layer.cap = Math.min(...order.map((l) => rank.get(l)!));
+            layer.seq = Math.min(...order.map((l) => l.seq)) - 1;
+            layer.waited = true;
+        }
+    }
     layers.push(layer);
+    const offGuard = unasked ? guard(layer) : null;
     refresh();
     let done = false;
     return (focusBack = true) => {
         if (done) return;
         done = true;
+        offGuard?.();
         const at = layers.indexOf(layer);
-        const top = topLayer() === layer || !layers.slice(at + 1).some((l) => l.el.isConnected && !l.leaving);
+        // In front, or gone from the page or closed (`letGo`) while it was the last of those still up.
+        const top = topLayer() === layer || ((!!layer.leaving || !el.isConnected) && !layers.slice(at + 1).some((l) => l.el.isConnected && !l.leaving));
         if (at >= 0) layers.splice(at, 1);
+        if (unasked) {
+            const gone = { seq: layer.seq, cap: layer.cap };
+            goneUnasked = gone;
+            queueMicrotask(() => {
+                if (goneUnasked === gone) goneUnasked = null;
+            });
+        }
         refresh();
         if (!focusBack || !top) return;
         const now = deepActive();
@@ -119,6 +172,59 @@ function giveBack(layer: Layer, el: HTMLElement): void {
     // pops the keyboard uninvited (soft-keyboard.ts).
     if (back.matches('input, textarea, [contenteditable]') && keyboardPops()) return;
     back.focus({ preventScroll: true });
+}
+
+/*
+ * While `guardUntil` runs, a click on one of the layer's controls, and
+ * Enter or Space on one, are taken before they reach it: capture listeners
+ * on the layer's element, which every event inside it passes first. Its ✕
+ * (`.x`, `.shut`) and the scrim still close it, and Esc is untouched.
+ */
+function guard(layer: Layer): () => void {
+    const el = layer.el;
+    const control = (e: Event) =>
+        e.composedPath().some((n) => n instanceof HTMLElement && n !== el && composedContains(el, n) && n.matches(GUARDED) && !n.matches('.x, .shut'));
+    const onClick = (e: Event) => {
+        if (Date.now() >= layer.guardUntil || !control(e)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    };
+    const onKey = (e: KeyboardEvent) => {
+        if (Date.now() >= layer.guardUntil || (e.key !== 'Enter' && e.key !== ' ') || !control(e)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    };
+    el.addEventListener('click', onClick, true);
+    el.addEventListener('keydown', onKey, true);
+    el.addEventListener('keyup', onKey, true);
+    return () => {
+        el.removeEventListener('click', onClick, true);
+        el.removeEventListener('keydown', onKey, true);
+        el.removeEventListener('keyup', onKey, true);
+    };
+}
+
+/** What `guard` holds back: the controls a click or a key acts on. */
+const GUARDED = 'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"]';
+
+/**
+ * The unasked layer `el` asks something new in the same window (the next
+ * device in the new-device prompt): if it is in front, its buttons wait
+ * `GUARD_MS` again.
+ */
+export function rearmLayer(el: HTMLElement): void {
+    const l = layers.find((x) => x.el === el);
+    if (l?.unasked && topLayer() === l) l.guardUntil = Date.now() + GUARD_MS;
+}
+
+/** Every guard run out at once, as if `GUARD_MS` had passed (for tests that press a question's buttons). */
+export function expireLayerGuards(): void {
+    for (const l of layers) l.guardUntil = 0;
+}
+
+/** Whether `el` is the layer in front (a sheet takes the focus only then). */
+export function isFrontLayer(el: HTMLElement): boolean {
+    return topLayer()?.el === el;
 }
 
 /**
@@ -173,6 +279,22 @@ function refresh() {
     const { order, targetOf } = stacked();
     const want = new Set<HTMLElement>();
     const top = order.at(-1);
+    if (top !== lastTop) {
+        lastTop = top;
+        if (top?.unasked) top.guardUntil = Date.now() + GUARD_MS;
+        if (top?.waited) {
+            // Came to the front after waiting under the others: the focus goes into it.
+            top.waited = false;
+            const l = top;
+            queueMicrotask(() => {
+                const now = deepActive();
+                if (topLayer() !== l || (now && composedContains(l.el, now))) return;
+                const take = (l.el as HTMLElement & { layerFocus?: () => void }).layerFocus;
+                if (take) take.call(l.el);
+                else l.el.focus({ preventScroll: true });
+            });
+        }
+    }
     if (top) {
         const keep = new Set(deepAll(document.documentElement, KEEP));
         const keepUp = new Set<Element>();
@@ -207,26 +329,41 @@ function refresh() {
 /*
  * The layers on the page and not closed, in the order they are drawn, the
  * one in front last: by the z-index of the element each is stacked by
- * (`stackTarget`), then in the order they came. A layer drawn inside
+ * (`stackTarget`; an unasked one that waits no higher than its `cap`),
+ * then by `seq`: the order they came, a waiting one under those that were
+ * up when it came. A layer drawn inside
  * another one (a sheet a sheet draws) is stacked with it, after it.
  */
-function stacked(): { order: Layer[]; targetOf: Map<Layer, HTMLElement> } {
+function stacked(): { order: Layer[]; targetOf: Map<Layer, HTMLElement>; rank: Map<Layer, number> } {
     const live = layers.filter((l) => l.el.isConnected && !l.leaving);
     const targetOf = new Map<Layer, HTMLElement>();
-    if (live.length < 2) {
-        for (const l of live) targetOf.set(l, l.el);
-        return { order: live, targetOf };
-    }
     const rank = new Map<Layer, number>();
+    if (live.length < 2) {
+        for (const l of live) {
+            targetOf.set(l, l.el);
+            rank.set(l, Math.min(baseZ(l.el) ?? 0, l.cap ?? Infinity));
+        }
+        return { order: live, targetOf, rank };
+    }
+    const outerOf = new Map<Layer, Layer>();
     for (const l of live) {
         let outer = l;
         for (let up = live.find((o) => o !== outer && flatContains(o.el, outer.el)); up; up = live.find((o) => o !== outer && flatContains(o.el, outer.el))) outer = up;
         const target = targetOf.get(outer) ?? stackTarget(outer, live);
         targetOf.set(outer, target);
         targetOf.set(l, target);
-        rank.set(l, baseZ(target) ?? 0);
+        outerOf.set(l, outer);
+        rank.set(l, Math.min(baseZ(target) ?? 0, outer.cap ?? Infinity));
     }
-    return { order: [...live].sort((a, b) => rank.get(a)! - rank.get(b)!), targetOf };
+    // A layer inside another comes right after it: its container's place, then its own.
+    const key = (l: Layer) => [rank.get(l)!, outerOf.get(l)!.seq, outerOf.get(l) === l ? 0 : 1, l.seq];
+    const order = [...live].sort((a, b) => {
+        const ka = key(a);
+        const kb = key(b);
+        for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i]! - kb[i]!;
+        return 0;
+    });
+    return { order, targetOf, rank };
 }
 
 /*

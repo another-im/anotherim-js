@@ -40,7 +40,12 @@ host's choice, never the content's.
   Of modals stacked, the one drawn in front is the one awake: sheets
   under the menu under the confirm dialog, and of the same kind the one
   that came last, wherever it sits on the page; nothing under it takes a
-  click or a key (`views/modal-layer.ts`, issue #241).
+  click or a key (`views/modal-layer.ts`, issue #241). A question that
+  comes by itself (a contact's new device, the verify window a device of
+  ours opens, a certificate, a Matrix request: `<aim-sheet unasked>`)
+  while anything is up waits under all of it and comes to the front when
+  that has gone, the first come the first; whenever it comes to the front
+  its buttons ignore clicks and keys for half a second.
 - **Attached**: a column beside the chat, in a slot: `details`, the right
   column (a conversation's page, a room's people, or another companion
   such as Contacts or service discovery) or `console` (the XML console, at
