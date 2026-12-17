@@ -31,6 +31,7 @@ import http.server
 import json
 import os
 import pathlib
+import re
 import socket
 import shutil
 import subprocess
@@ -291,6 +292,33 @@ XDC_FRAME_CSP = ("default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' '
                  "frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-modals")
 
 
+TAURI_CONF = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'src-tauri' / 'tauri.conf.json').read_text())
+
+
+def shell_page(html):
+    """index.html and its policy as Tauri 2 serves them (tauri-utils html.rs
+    inject_nonce_token, tauri manager replace_csp_nonce): each <style> given
+    a nonce, and the nonces added to style-src, unless the config's
+    dangerousDisableAssetCspModification leaves style-src alone."""
+    sec = TAURI_CONF['app']['security']
+    off = sec.get('dangerousDisableAssetCspModification', False)
+    csp = sec['csp']
+    if off is True or (isinstance(off, list) and 'style-src' in off):
+        return html, csp
+    n = [0]
+
+    def nonce(_m):
+        n[0] += 1
+        return f'<style nonce="smoke{n[0]}"'
+    # Elements only: a comment's text that names <style> is no element.
+    html = ''.join(part if part.startswith('<!--') else re.sub(r'<style(?=[\s>])', nonce, part)
+                   for part in re.split(r'(<!--.*?-->)', html, flags=re.S))
+    if n[0]:
+        add = ' '.join(f"'nonce-smoke{i}'" for i in range(1, n[0] + 1))
+        csp = re.sub(r"style-src ([^;]*)", lambda m: f'style-src {m.group(1)} {add}', csp)
+    return html, csp
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(root), **kw)
@@ -317,6 +345,21 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         key = self.path.split('?')[0]
+        # `&shellcsp`: the page as the Tauri shell serves it (desktop and
+        # Android), under src-tauri/tauri.conf.json's policy, which Tauri
+        # rewrites as it serves: a nonce on every <style> of the page and in
+        # style-src -- where a nonce turns 'unsafe-inline' off, and with it
+        # every style="" lit sets (0.10.2's see-through letter faces).
+        if key in ('/', '/index.html') and 'shellcsp' in self.path.partition('?')[2].split('&'):
+            html, csp = shell_page((root / 'index.html').read_text())
+            body = html.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Content-Security-Policy', csp)
+            self.end_headers()
+            self.wfile.write(body)
+            return
         # A hostile webxdc app's ways out (mock `webxdc {hostile}`, the
         # "webxdc seal" screens): every /leak-* asked of this server, on
         # either of its names, kept with how it was asked, for the page to
@@ -1349,6 +1392,37 @@ def faces_on_circle(root, need_dot=True, need_badge=False):
             f"return ok && {'dots > 0' if need_dot else 'true'} && {'nets > 0' if need_badge else 'true'}; }})()")
 
 
+# Every letter face under `root` (shadow roots walked) filled with its
+# XEP-0392 colour as views/avatar.ts draws it: the colour's HSL hue at 42 %
+# and 40 %, a grey colour as itself -- never the page through it, never
+# black (0.10.2 on Android: the letter faces black after the lock's
+# reload). The colour is the store's (anotherim.store.colors.peek), so a
+# face whose colour never came fails too. At least `least` faces seen.
+LETTER_DISCS_JS = r"""((root, least) => {
+  const walk = (r, out) => { for (const e of r.querySelectorAll('*')) { if (e.localName === 'aim-avatar') out.push(e); if (e.shadowRoot) walk(e.shadowRoot, out); } return out; };
+  const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hue = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); if (d < 1e-6) return null; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return Math.round((h * 60 + 360) % 360); };
+  const hsl = (h, s, l) => { const k = (n) => (n + h / 30) % 12; const a = s * Math.min(l, 1 - l); return [0, 8, 4].map((n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))))); };
+  const bad = [];
+  const faces = walk(root, []).map((a) => [a, a.shadowRoot?.querySelector('.shape--letters')]).filter(([, s]) => s && s.getBoundingClientRect().width > 0);
+  for (const [a, s] of faces) {
+    const key = a.nick ? 'n' + a.nick : 'j' + (a.jid || a.name);
+    const hex = anotherim.store.colors.peek(key);
+    const m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(getComputedStyle(s).backgroundColor);
+    const got = m && (m[4] === undefined || +m[4] === 1) ? [+m[1], +m[2], +m[3]] : null;
+    const h = hex ? hue(rgb(hex)) : null;
+    const want = !hex ? null : h === null ? rgb(hex) : hsl(h, 0.42, 0.40);
+    if (!got || !want || got.every((v) => v === 0) || got.some((v, i) => Math.abs(v - want[i]) > 2)) bad.push(key.slice(1) + ':' + getComputedStyle(s).backgroundColor + '/' + (hex || String(hex)));
+  }
+  return faces.length >= least && !bad.length ? true : 'letter faces ' + faces.length + ', wrong: ' + bad.slice(0, 6).join(' ');
+})"""
+
+
+def LETTER_DISCS(root, least=1, where=''):
+    return (f"letter faces{where} in their XEP-0392 colour, none black or see-through",
+            f"{LETTER_DISCS_JS}({root}, {least}) === true || (() => {{ throw new Error({LETTER_DISCS_JS}({root}, {least})); }})()")
+
+
 # The card of the sheet of `kind` (overlays.ts draws each in a
 # `.sheet-slot[data-kind]`): its <aim-sheet> is the slot's element itself
 # or, mostly, inside that element's shadow root.
@@ -1561,7 +1635,8 @@ SCREENS = [
         ('every lead ahead of a preview, "Me:" or a nick, in one plain colour and weight', f"(() => {{ const l = [...{LIST}.querySelectorAll('.preview .lead')]; const k = (x) => getComputedStyle(x).color + ' ' + getComputedStyle(x).fontWeight; return l.length >= 2 && l.some((x) => x.textContent.trim() !== 'Me:') && l.every((x) => k(x) === k(l[0]) && !x.getAttribute('style')); }})()"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
-    ]),
+        LETTER_DISCS(LIST, 2),
+    ], '&shellcsp'),
     # The list's type in one clear order (the owner, 2026-12-14, on rc4):
     # the account name the largest, the tabs a chat's name's size in the
     # regular weight (2026-12-16), then the preview, then the time; the
@@ -7251,7 +7326,8 @@ SCREENS += [
         ('and it is drawn once', f"__calm.drawn() === 1 || {CALM_SAY}"),
         CALM_STILL,
         CALM_READS,
-    ], CALM_QUERY),
+        LETTER_DISCS(LIST, 3, ' after the reload'),
+    ], CALM_QUERY + '&shellcsp'),
     ('android resume is calm', 412, 900, [
         f"anotherim.store.openChat('{CALM_LONG}')",
         '',
@@ -7272,7 +7348,8 @@ SCREENS += [
         ('back in sight with nothing new, the list is as it was: one picture', f"(__calm.panes().join() === 'list' && __calm.drawn() === 1) || {CALM_SAY}"),
         CALM_STILL,
         CALM_READS,
-    ], CALM_QUERY),
+        LETTER_DISCS(LIST, 3, ' back in sight'),
+    ], CALM_QUERY + '&shellcsp'),
 ]
 
 # Expert settings, on the desktop dialog and at a phone's width. Its version
@@ -15628,6 +15705,44 @@ SCREENS += [
         '',
         ('the People button gives the full-window sheet', f"!!{PEOPLE_SHEET} && ({FULL_WINDOW})({CARD_OF}({PEOPLE_SHEET}))"),
     ]),
+]
+
+
+# Letter faces under the shell's policy (`&shellcsp`: tauri.conf.json's,
+# as Tauri serves the page): every face without a picture filled with its
+# XEP-0392 colour wherever one is drawn -- the chat list, the chat's header,
+# the contact page, a room's people, a space unfolded in the list and the
+# drawer. 0.10.2 put a <style> into index.html; Tauri gave it a nonce,
+# style-src's 'unsafe-inline' went with it, and every style="" lit sets was
+# refused: the faces see-through, black on the night theme.
+UNFOLD_SPACE = (f"(() => {{ const b = {LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]').querySelector('button.row'); const r = b.getBoundingClientRect(); "
+                "const at = { pointerType: 'mouse', pointerId: 7, isPrimary: true, clientX: r.left + 60, clientY: r.top + 20, bubbles: true, composed: true, cancelable: true }; "
+                "b.dispatchEvent(new PointerEvent('pointerdown', at)); b.dispatchEvent(new PointerEvent('pointerup', at)); b.click(); })()")
+SCREENS += [
+    *[(f'letter faces shell policy{suffix}', 1100, 720, [
+        LETTER_DISCS(LIST, 2, ' in the chat list'),
+        "anotherim.store.openChat('lena@example.org')",
+        '',
+        LETTER_DISCS(f"{CHAT}.querySelector('header')", 1, " in the chat's header"),
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'lena@example.org' })",
+        '',
+        LETTER_DISCS(CI, 1, ' on the contact page'),
+        'anotherim.store.ui.closeAll()',
+        OPEN_ROOM,
+        '',
+        LETTER_DISCS(MEMBERS_COL, 2, " in a room's people"),
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        '',
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "localStorage.removeItem('aim.mux.unfolded')",
+        UNFOLD_SPACE,
+        '',
+        ('the space is unfolded', f"!!{LIST}.querySelector('li.mux-child')"),
+        LETTER_DISCS(f"{LIST}.querySelector('ul.chats')", 2, ' with a space unfolded'),
+        OPEN_DRAWER,
+        '',
+        LETTER_DISCS(DRAWER, 1, ' in the drawer'),
+    ], '&shellcsp', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
 ]
 
 
