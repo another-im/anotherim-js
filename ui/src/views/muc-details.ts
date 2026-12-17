@@ -252,6 +252,11 @@ export class AimMucDetails extends LitElement {
                 background: var(--field);
             }
 
+            /* The counter at the field's end: the text and the clear button stop before it (issue #249). */
+            .filter:has(.count) input {
+                padding-right: 76px;
+            }
+
             .filter .count {
                 position: absolute;
                 right: 10px;

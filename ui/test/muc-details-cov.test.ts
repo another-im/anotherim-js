@@ -478,3 +478,18 @@ describe('a member row', () => {
         expect(store.ui.state.menu?.title).toBe('reed');
     });
 });
+
+// Issue #249 K151: the find field's "{n} of {total}" lay under the field's own clear button ("10 of").
+describe("the members find field's counter", () => {
+    it('keeps the end of the field free for the counter while it shows, so the clear button sits before it', () => {
+        const css = ((customElements.get('aim-muc-details') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles)
+            .map((x) => x.cssText)
+            .join('\n')
+            .replace(/\s+/g, ' ');
+        const rule = /\.filter:has\(\.count\) input \{([^}]*)\}/.exec(css);
+        expect(rule).not.toBeNull();
+        const pad = Number(/padding-right: (\d+)px/.exec(rule![1]!)?.[1] ?? 0);
+        // The counter is set 10px from the end; "999 of 999" in the small type is under 60px.
+        expect(pad).toBeGreaterThanOrEqual(70);
+    });
+});

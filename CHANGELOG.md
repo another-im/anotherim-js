@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: the Members find field's "n of total" is whole again; the field's
+  clear button sits before it instead of over it.
 - Fixed: a call's clock says the same time in the call window and in its
   strip or bar (it could read 0:01 in one and 0:02 in the other).
 - Fixed: the viewer counts an album's pictures by their place in the chat
