@@ -102,6 +102,12 @@ export interface UploadHooks {
     gateway?: boolean;
     /** The chat is Saved messages, the chat with oneself: its file goes to the upload service (`savedSlot`). */
     saved?: boolean;
+    /**
+     * A tray's file put up ahead of Send (state/staging.ts): only into a
+     * slot that encrypts. A slot in the clear is not PUT into
+     * (`ClearBeforeSend`): such a file waits for Send (issue #259).
+     */
+    sealedOnly?: boolean;
     /** Words under the file (`send_file -caption`), and the message it answers. */
     caption?: string;
     replyTo?: MsgKey;
@@ -224,6 +230,7 @@ export async function uploadOnly(
     const slot = hooks.saved
         ? await savedSlot(api, acc, chat, { name: file.name, size: file.size, mime })
         : await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
+    if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
 
     /*
      * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for
@@ -290,8 +297,21 @@ export function putStallForTest(ms = PUT_STALL_MS): void {
 
 type Put = { ok: true; body: Blob | ArrayBuffer; secret: MediaSecret | null } | { ok: false; error: unknown };
 
+/**
+ * A file put up ahead of Send whose chat's files go in the clear now: it is
+ * not put up before Send, and its question if one is asked there (issue #259).
+ */
+export class ClearBeforeSend extends Error {
+    override name = 'ClearBeforeSend';
+    constructor() {
+        super('the file goes up in the clear: it waits for Send');
+    }
+}
+
 /** Encrypt into `slot` if it says so, and PUT there: the file itself in pieces, or its ciphertext. */
 async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: string, hooks: UploadHooks, acc: string): Promise<Put> {
+    // Thrown, not a failed PUT: a gateway's slot in the clear is not tried again in our own.
+    if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
     let body: Blob | ArrayBuffer = file;
     let secret: MediaSecret | null = null;
     if (slot.encrypt) {
@@ -416,8 +436,11 @@ export async function savedUpload(
     path: string,
     name: string,
     id: number,
+    sealedOnly = false,
 ): Promise<{ url: string; encrypt: boolean }> {
     const encrypt = wireBool(await api.messageUploadEncrypt(acc, chat));
+    // Ahead of Send (state/staging.ts): only encrypted, else at Send (issue #259).
+    if (sealedOnly && !encrypt) throw new ClearBeforeSend();
     const url = String(
         (await api.wire.file.upload<string>({ acc, id: String(id), path, ...(name ? { name } : {}), encrypt, hide: encrypt ? 'name' : '0' })) ?? '',
     );

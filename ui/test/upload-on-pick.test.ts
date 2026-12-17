@@ -14,7 +14,9 @@ import { waitUntil } from './timing.js';
  * Send sends what went up (and waits for what is still going), the cross
  * stops it and its url is never sent, a failed one is tried again from its
  * tile, an album goes by its urls, and a url put up for a chat whose
- * encryption changed since is not sent: the file goes the old way.
+ * encryption changed since is not sent: the file goes the old way. Only
+ * in a chat whose file goes up encrypted (Pavel's, under OMEMO): one in
+ * the clear waits for Send (issue #259, test/upload-before-send.test.ts).
  */
 
 const PAVEL = 'pavel@another.im';
@@ -73,7 +75,8 @@ describe('a file picked into the tray', () => {
         const { transport, store, acc, d, sent, tile } = await open();
         d.attach(acc, PAVEL, [pic()]);
         const id = tile();
-        expect(store.state.staged[id]?.state).toBe('uploading');
+        // Its ring once libtacky said it goes up encrypted (issue #259).
+        await waitUntil(() => store.state.staged[id]?.state === 'uploading');
         await waitUntil(() => transport.stagedCalls.length === 1);
         const call = transport.stagedCalls[0]!;
         expect(call.chat).toBe(PAVEL);
@@ -151,7 +154,7 @@ describe('a file picked into the tray', () => {
         expect(store.state.staged[id]!.error).toContain('file exceeds server limit');
         transport.stageFailure = '';
         d.restage(acc, PAVEL, id);
-        expect(store.state.staged[id]?.state).toBe('uploading');
+        await waitUntil(() => store.state.staged[id]?.state === 'uploading');
         await waitUntil(() => store.state.staged[id]?.state === 'done');
         expect(transport.stagedCalls.length).toBe(2);
         d.send(acc, PAVEL);

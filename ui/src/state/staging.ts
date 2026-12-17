@@ -2,7 +2,7 @@ import type { TackyApi } from '../protocol/api.js';
 import type { WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { heldOf, type HeldFile } from './held-file.js';
-import { savedUpload, sha256Base64, uploadOnly } from './uploads.js';
+import { ClearBeforeSend, savedUpload, sha256Base64, uploadOnly } from './uploads.js';
 import { errorText } from './observable.js';
 import { Batcher, type Schedule } from './batch.js';
 import { wireBool } from '../protocol/coerce.js';
@@ -12,7 +12,15 @@ import { wireBool } from '../protocol/coerce.js';
  * anotherim-swift does (its ComposerTray and `AttachmentService.stage`): a
  * pick from the gallery, the camera or the files, a drop, a paste or a
  * share starts the file's upload at once, its progress on its tile, and no
- * message goes before Send. Send takes what went up (`take`): a file done
+ * message goes before Send.
+ *
+ * Only encrypted, though (issue #259): a file goes up ahead of Send only
+ * while libtacky says the chat's file would go up encrypted (`message
+ * upload_encrypt`, asked when it is staged and again just before the
+ * upload). A file of a chat in the clear is not put up before Send: it
+ * waits for Send and for the question Send may ask ("Send unencrypted?",
+ * state/plain-room-files.ts), and a Cancel there has put nothing on the
+ * server. Its tile has no ring; its row's upload starts at Send. Send takes what went up (`take`): a file done
  * goes out by its url at once, one still going is the chat's pending row
  * until it is up and then goes. The cross on a tile stops the upload and
  * forgets it; what reached the server stays there (XEP-0363 has no
@@ -114,8 +122,10 @@ class Entry implements Staged {
     kept = false;
     done: Promise<StagedShare | null> = Promise.resolve(null);
     share: StagedShare | null = null;
-    /** The upload was refused for this chat: Send sends the file as before. */
+    /** The upload was refused for this chat, or would have gone in the clear: Send sends the file as before. */
     off = false;
+    /** A tray's file put up ahead of Send (`stage`): encrypted or not at all. */
+    early = false;
     dropped = false;
     taken = false;
     follower: ((loaded: number, total: number) => void) | null = null;
@@ -205,6 +215,7 @@ export class Staging {
     stage(acc: string, chat: string, id: string, file: File): void {
         if (!acc || !chat || this.#byId.has(id) || !file.size || !this.#deps.allowed(acc, chat)) return;
         const e = new Entry(this, id, acc, chat, file);
+        e.early = true;
         this.#byId.set(id, e);
         this.#byFile.set(file, e);
         const why = this.#deps.refusal?.(acc, chat, file) ?? '';
@@ -215,7 +226,7 @@ export class Staging {
             this.#set(e, { ...e.view, state: 'failed', error: why });
             return;
         }
-        this.#set(e, e.view);
+        // Its ring once it is known to go up encrypted (`#run`).
         e.done = this.#run(e);
     }
 
@@ -302,11 +313,13 @@ export class Staging {
 
     async #run(e: Entry): Promise<StagedShare | null> {
         try {
-            if (!(await this.#able(e))) {
+            if (!(await (e.early ? this.#sealed(e) : this.#able(e)))) {
                 e.off = true;
                 this.#forgetView(e);
                 return null;
             }
+            if (e.dropped) return null;
+            if (e.early) this.#set(e, e.view);
             const share = this.#deps.files() ? await this.#byBackend(e) : await this.#byPage(e);
             if (e.dropped) return share;
             e.share = share;
@@ -317,7 +330,7 @@ export class Staging {
         } catch (err) {
             this.#ticks.delete(e.id);
             if (e.dropped || cancelled(err)) return null;
-            if (refusedRoute(err)) {
+            if (refusedRoute(err) || err instanceof ClearBeforeSend) {
                 e.off = true;
                 this.#forgetView(e);
                 this.#cleanup(e);
@@ -345,6 +358,19 @@ export class Staging {
         return this.#supported;
     }
 
+    /**
+     * Whether a tray's file may go up now, ahead of Send: only where it goes
+     * up encrypted (issue #259). No answer is a no: it waits for Send.
+     */
+    async #sealed(e: Entry): Promise<boolean> {
+        if (!(await this.#able(e))) return false;
+        try {
+            return wireBool(await this.#deps.api.messageUploadEncrypt(e.acc, e.chat));
+        } catch {
+            return false;
+        }
+    }
+
     /** The backend uploads it, from a path of its own (the shells). */
     async #byBackend(e: Entry): Promise<StagedShare> {
         const files = this.#deps.files()!;
@@ -358,6 +384,11 @@ export class Staging {
               ? await this.#deps.keeping(writeFile(files, 'outbox', name, e.file))
               : await writeFile(files, 'xfer', name, e.file);
         e.path = path;
+        if (e.dropped) throw new DOMException('dropped', 'AbortError');
+        // Asked again after the copy, which may have taken a while: the
+        // chat's files may go in the clear by now. libtacky's `upload_file`
+        // decides again itself; it has no way to be held to encrypted.
+        if (e.early && !this.#deps.saved?.(e.acc, e.chat) && !(await this.#sealed(e))) throw new ClearBeforeSend();
         if (e.dropped) throw new DOMException('dropped', 'AbortError');
         e.wire = -(Date.now() * 100 + (++this.#seq % 100));
         this.#byWire.set(e.wire, e);
@@ -383,7 +414,8 @@ export class Staging {
 
     /** `upload_file`'s answer for Saved messages: `savedUpload`, the hash read here (none for a shell's file, or a big one). */
     async #savedUpload(e: Entry, path: string, held: boolean): Promise<{ url: string; encrypt: boolean; hash: string }> {
-        const { url, encrypt } = await savedUpload(this.#deps.api, e.acc, e.chat, path, e.file.name, e.wire);
+        // Ahead of Send only encrypted: `file upload -encrypt 1`, held to it.
+        const { url, encrypt } = await savedUpload(this.#deps.api, e.acc, e.chat, path, e.file.name, e.wire, e.early);
         return { url, encrypt, hash: held || e.file.size > HASH_MAX ? '' : await sha256Base64(await e.file.arrayBuffer()) };
     }
 
@@ -394,6 +426,8 @@ export class Staging {
         const up = await uploadOnly(this.#deps.api, e.acc, e.chat, e.file, {
             gateway: this.#deps.gateway(e.acc, e.chat),
             saved: !!this.#deps.saved?.(e.acc, e.chat),
+            // Into a slot that encrypts alone: the slot says, no guess (issue #259).
+            sealedOnly: e.early,
             signal: e.abort.signal,
             onProgress: ({ loaded, total }) => this.#tick(e, loaded, total),
         });
