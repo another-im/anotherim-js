@@ -7,6 +7,9 @@ import { roomInvites, type RoomInvite } from '../state/room-invites.js';
 import { sharedStyles } from './shared-styles.js';
 import { bareJid } from './jid.js';
 import { requestRow, requestRowStyles } from './list-row.js';
+import { shortJid } from './format.js';
+import { roomRow } from '../state/bookmarks.js';
+import { personName } from '../state/person-name.js';
 
 /**
  * "Room invitations", over the conversation list: the room, who invites, their words and
@@ -68,16 +71,22 @@ export class AimRoomInvitesCard extends LitElement {
         return this.store.state.chats.find((c) => sameChat(c, this.acc, bare))?.name || bare;
     }
 
+    /** The room's name as its row in the list has it, else its short name: never the whole address. */
+    #roomName(room: string): string {
+        return personName(this.store, this.acc, roomRow(this.store, this.acc, room)) || shortJid(room);
+    }
+
     #row(r: RoomInvite) {
         const who = this.#inviter(r.from);
+        const name = this.#roomName(r.room);
         const line = r.request
             ? t('The room says {name} invites you', { name: who })
             : t('{name} invites you', { name: who });
         return requestRow({
             cls: r.request ? 'request' : '',
             jid: r.room,
-            avatar: { acc: this.acc, jid: r.room, name: r.room },
-            title: r.room,
+            avatar: { acc: this.acc, jid: r.room, name },
+            title: name,
             lines: [
                 { cls: 'inviter', text: line },
                 r.reason ? { cls: 'reason', text: r.reason } : null,

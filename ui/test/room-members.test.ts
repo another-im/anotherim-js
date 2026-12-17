@@ -101,6 +101,22 @@ describe('the sheet', () => {
         return store.ui.state.menu!;
     }
 
+    it('titles us and a known contact by name, the address under it (issue #250, K29)', async () => {
+        const { transport, store, el, root } = await open();
+        store.state.chats.push({ jid: 'kalev@x', name: 'Kalev K', acc: ACC, source: 'roster', name_source: 'roster' } as never);
+        await answerList(transport, el, 'members', [
+            { jid: ACC, nick: '', affiliation: 'member' },
+            { jid: 'kalev@x', nick: '', affiliation: 'member' },
+        ]);
+        const title = (jid: string) => root.querySelector(`[data-jid="${jid}"] .l1`)!.textContent!.trim();
+        const sub = (jid: string) => root.querySelector(`[data-jid="${jid}"] .l2`)?.textContent ?? '';
+        expect(title(ACC)).not.toContain(ACC);
+        expect(title(ACC)).toBe('ann (you)');
+        expect(sub(ACC)).toBe(ACC);
+        expect(title('kalev@x')).toBe('Kalev K');
+        expect(sub('kalev@x')).toBe('kalev@x');
+    });
+
     it('opens on Members, reads each tab once when first opened, names a row by nick, else roster name, else address, and marks us', async () => {
         const { transport, store, el, root } = await open();
         expect(tabs(root)).toEqual(['owner', 'admin', 'member', 'outcast']);

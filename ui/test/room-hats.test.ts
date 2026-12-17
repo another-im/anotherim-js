@@ -166,6 +166,25 @@ describe("the room's hats", () => {
         expect(transport.calls('muc', 'room_info')).toHaveLength(2);
     });
 
+    it('names a wearer the user knows by name, else by address (issue #250, K30)', async () => {
+        const { transport, store } = await setup();
+        store.state.chats.push({ jid: 'mira@x', name: 'Mira M', acc: ACC, source: 'roster', name_source: 'roster' } as never);
+        const el = document.createElement('aim-room-hats') as AimRoomHats;
+        Object.assign(el, { store, acc: ACC, jid: ROOM });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('muc', 'hats', [{ uri: 'urn:h', title: 'Host' }]);
+        transport.answer('muc', 'assigned_hats', [
+            { uri: 'urn:h', title: 'Host', jid: 'mira@x' },
+            { uri: 'urn:h', title: 'Host', jid: 'lone@x' },
+        ]);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect([...root.querySelectorAll('[data-uri="urn:h"] .wearers li > span')].map((s) => s.textContent)).toEqual(['Mira M', 'lone@x']);
+        expect(root.querySelector('[data-jid="mira@x"] .unassign')!.getAttribute('aria-label')).toBe('Take off: Host, Mira M');
+    });
+
     it('draws each hat with its wearers, makes one from a name and destroys one after asking', async () => {
         const { transport, store } = await setup();
         const el = document.createElement('aim-room-hats') as AimRoomHats;

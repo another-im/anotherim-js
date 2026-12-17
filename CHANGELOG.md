@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: a refusal is said without the request's name in front
+  ("start: calls are unavailable"; issue #250).
+- Fixed: a room whose only name is its address is called by its short
+  name in the list and its header, not by the whole address (issue #250).
+- Fixed: a push setup that timed out in a browser no longer blames a
+  UnifiedPush app (issue #250).
+- Fixed: Manage members and Hats name you and the people you know by
+  name, not by address (issue #250).
+- Fixed: a room invitation over the chat list is titled by the room's
+  name, and on a phone its Accept and Decline go under the words rather
+  than cutting them (issues #250, #249).
+- Fixed, phone: a failure notice floats under the header instead of over
+  its buttons, and the last chat can be scrolled clear of the compose
+  button (issue #248).
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
