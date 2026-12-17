@@ -392,7 +392,7 @@ export async function closeMany(store: Store, targets: readonly Target[]): Promi
     if (rooms.length) {
         const ok = await store.ui.confirm({
             title: tn('Close {n} chat?', 'Close {n} chats?', targets.length),
-            text: t('You leave the rooms among them; their bookmarks are kept.'),
+            text: rooms.length === 1 ? t('You leave the room; its bookmark is kept.') : t('You leave the rooms among them; their bookmarks are kept.'),
             list: rooms.map((r) => nameOf(store, r)),
             confirm: t('Close'),
             danger: true,
@@ -421,10 +421,24 @@ export function deleteBatch(store: Store, targets: readonly Target[]): MenuItem 
     return { label: t('Delete…'), icon: 'trash', danger: true, separator: true, run: () => void deleteMany(store, can) };
 }
 
+/** What Delete… does to `targets`, in words that fit what is selected: contacts, rooms, both, or only chats that close. */
+function deleteText(store: Store, targets: readonly Target[]): string {
+    const contacts = targets.filter(({ acc, chat }) => rowKind(acc, chat) === 'contact').length;
+    const rooms = targets.filter(({ acc, chat }) => {
+        const kind = rowKind(acc, chat);
+        return (kind === 'room' && chat.source === 'bookmarks') || (kind === 'mux-lobby' && muxMember(store, acc, chat)) || (chat.groupchat && inRoom(chat));
+    }).length;
+    if (contacts && rooms) return t('Contacts are removed, rooms left and their bookmarks deleted.');
+    // One or more, not a plural by count: the words name no number (a Russian "one" is 21 too).
+    if (contacts) return contacts === 1 ? t('The person is removed from your contacts.') : t('They are removed from your contacts.');
+    if (rooms) return rooms === 1 ? t('You leave the room; its bookmark is deleted.') : t('You leave the rooms; their bookmarks are deleted.');
+    return targets.length === 1 ? t('The chat closes; its messages stay on this device.') : t('The chats close; their messages stay on this device.');
+}
+
 export async function deleteMany(store: Store, targets: readonly Target[]): Promise<boolean> {
     const ok = await store.ui.confirm({
         title: tn('Delete {n} chat?', 'Delete {n} chats?', targets.length),
-        text: t('Contacts are removed, rooms left and their bookmarks deleted.'),
+        text: deleteText(store, targets),
         list: targets.map((x) => nameOf(store, x)),
         confirm: t('Delete'),
         danger: true,

@@ -319,6 +319,28 @@ describe('the batch verbs', () => {
         expect(transport.sent.filter(([m]) => m === 'chatlist').length).toBe(2);
     });
 
+    it('Close and Delete… say what happens to what is selected, one room or one secret chat alike (issue #251 K48)', async () => {
+        const { store } = await world();
+        const textOf = async (go: (t: Target[]) => Promise<boolean>, targets: Target[]) => {
+            const going = go(targets);
+            await settle();
+            const d = store.ui.state.dialog!;
+            const text = d.type === 'confirm' ? d.text : '';
+            d.resolve(false as never);
+            await going;
+            return text;
+        };
+        const one = (jid: string) => targetsOf(store, [jid]);
+        const secret: Target[] = [{ acc: ACC, chat: row({ jid: 'zoe@example.org', kind: 'secret', source: 'free' }) }];
+        expect(await textOf((x) => closeMany(store, x), one(ROOM))).toBe('You leave the room; its bookmark is kept.');
+        expect(await textOf((x) => closeMany(store, x), targetsOf(store, [PAVEL, ROOM]))).toBe('You leave the room; its bookmark is kept.');
+        expect(await textOf((x) => deleteMany(store, x), secret)).toBe('The chat closes; its messages stay on this device.');
+        expect(await textOf((x) => deleteMany(store, x), one(PAVEL))).toBe('The person is removed from your contacts.');
+        expect(await textOf((x) => deleteMany(store, x), targetsOf(store, [PAVEL, MIRA]))).toBe('They are removed from your contacts.');
+        expect(await textOf((x) => deleteMany(store, x), one(ROOM))).toBe('You leave the room; its bookmark is deleted.');
+        expect(await textOf((x) => deleteMany(store, x), targetsOf(store, [PAVEL, ROOM]))).toBe('Contacts are removed, rooms left and their bookmarks deleted.');
+    });
+
     it("Delete… asks once with the count and the names; contacts removed, a room's bookmark deleted, each closed", async () => {
         const { store, transport } = await world();
         transport.sent = [];
