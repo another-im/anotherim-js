@@ -373,12 +373,19 @@ describe('the sign-in card switch', () => {
         // Cancelled: still on.
         box().checked = false;
         box().dispatchEvent(new Event('change'));
+        // On behind its own confirm, until that is answered (issue #252 K59).
+        await flush();
+        await el.updateComplete;
+        expect(store.ui.state.dialog?.title).toBe(TURN_OFF);
+        expect(box().checked).toBe(true);
         await answer(store, false);
         await el.updateComplete;
         expect(box().checked).toBe(true);
 
         box().checked = false;
         box().dispatchEvent(new Event('change'));
+        await flush();
+        expect(box().checked).toBe(true);
         await answer(store, true);
         await el.updateComplete;
         expect(box().checked).toBe(false);
