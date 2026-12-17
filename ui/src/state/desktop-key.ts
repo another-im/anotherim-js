@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { rawReason } from './reason.js';
 import { Observable, errorText } from './observable.js';
 import { androidShell, type PresenceAnswer } from './android-shell.js';
 import { cancelled, storageControl, type MainFailure } from './storage.js';
@@ -118,7 +119,7 @@ export const KEYRING_WAIT_MS = 30_000;
 
 /** The page stopped waiting for the keyring (`KEYRING_NO_ANSWER`). */
 export function keyringNoAnswer(err: unknown): boolean {
-    return errorText(err) === KEYRING_NO_ANSWER;
+    return rawReason(err) === KEYRING_NO_ANSWER;
 }
 
 export class DesktopKey extends Observable {
@@ -288,7 +289,7 @@ export class DesktopKey extends Observable {
             await this.#call<unknown>('presence_key_read', { reason });
             return 'yes';
         } catch (err) {
-            return cancelled(errorText(err)) ? 'no' : 'error';
+            return cancelled(rawReason(err)) ? 'no' : 'error';
         }
     }
 
@@ -469,7 +470,7 @@ export class DesktopKey extends Observable {
         try {
             main = presenceKey(await this.#call<unknown>('presence_key_read', auto ? { reason, auto } : { reason }));
         } catch (err) {
-            const why = errorText(err);
+            const why = rawReason(err);
             if (cancelled(why) || why === SCREEN_LOCKED_ANSWER) {
                 // Refused behind the lock screen: held to the unlock (`mainHeld`).
                 this.#mainHeld = why === SCREEN_LOCKED_ANSWER;
@@ -533,7 +534,7 @@ export class DesktopKey extends Observable {
             await this.#call('presence_key_moved', { key: made.key });
             return true;
         } catch (err) {
-            if (!cancelled(errorText(err))) console.warn('anotherim: the presence key stays where it is; Windows Hello did not take it', errorText(err));
+            if (!cancelled(rawReason(err))) console.warn('anotherim: the presence key stays where it is; Windows Hello did not take it', errorText(err));
             return false;
         } finally {
             this.#presence = null;
@@ -594,7 +595,7 @@ export class DesktopKey extends Observable {
         try {
             made = await this.createPresence(t('Protect your messages'));
         } catch (err) {
-            if (!cancelled(errorText(err))) console.warn('anotherim: no presence key; the store is encrypted in one tier for now', errorText(err));
+            if (!cancelled(rawReason(err))) console.warn('anotherim: no presence key; the store is encrypted in one tier for now', errorText(err));
             return;
         }
         this.#migrating = true;
@@ -637,7 +638,7 @@ export class DesktopKey extends Observable {
             mainKey = (await this.createPresence(reason)).key;
         } catch (err) {
             this.#mainTrying = false;
-            if (!cancelled(errorText(err))) {
+            if (!cancelled(rawReason(err))) {
                 console.warn('anotherim: no presence key; the store opens unsplit', errorText(err));
                 control.release();
             }

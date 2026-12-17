@@ -1,4 +1,5 @@
 import { metered } from './metered.js';
+import { rawReason, reasonWords } from './reason.js';
 import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
@@ -47,7 +48,6 @@ import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
 import { LastPresence, takeLastPresence, tracks } from './last-presence.js';
-import { errorText } from './observable.js';
 import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js';
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
@@ -3342,7 +3342,7 @@ export async function readable(file: File): Promise<boolean> {
 export function uploadError(err: unknown, file: File): string {
     if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) return t('Could not read {name}', { name: file.name || 'file' });
     // The backend's own words, without the command they came from.
-    return errorText(err).replace(/^send_(file|album): /, '');
+    return reasonWords(rawReason(err).replace(/^send_(file|album): /, ''));
 }
 
 function message(err: unknown): string {

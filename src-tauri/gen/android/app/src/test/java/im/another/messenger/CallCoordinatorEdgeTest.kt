@@ -223,20 +223,22 @@ class CallCoordinatorEdgeTest {
   }
 
   /*
-   * A regression test (CallCoordinator.kt): a push's call answered before its propose,
-   * which then never comes, expires with hideOngoing() unconditionally -- the
-   * same as above for a call that is still up. (answer() at :174 has already
-   * replaced Mira's ongoing notification with Pavel's "connecting" one.)
+   * A push's call answered before its propose while another call is up: the
+   * one-call rule (W255) ends the call that was up at the Answer, as the
+   * page's "Leave the current call?" does once agreed. When the propose then
+   * never comes, nothing is left: the ongoing notification goes with it, and
+   * no notice stays up for Mira's call, which is over.
    */
-  @Test fun anAnsweredPushThatNeverArrivesDuringAnotherCallLeavesThatCallOnScreen() {
+  @Test fun anAnsweredPushDuringAnotherCallEndsThatCallAndLeavesNoNoticeWhenItNeverArrives() {
     inACallWithMira()
     c.pushRinging(ACC, PAVEL)
     c.answer(PAVEL_KEY)
+    assertEquals(listOf("poke", "hangup m1"), backend.take())
     ui.take()
     clock.advance(CallCoordinator.PUSH_RING_MS)
-    val shown = ui.take()
-    assertFalse("the active call's notification was taken down: $shown", shown.contains("hide-ongoing"))
-    assertTrue(shown.contains("ongoing $MIRA sid=m1 connected=true video=false incoming=false"))
+    assertTrue(ui.take().contains("hide-ongoing"))
+    assertNull(ui.ongoing)
+    assertFalse(c.hasCalls())
   }
 
   // -- a push's call ---------------------------------------------------------

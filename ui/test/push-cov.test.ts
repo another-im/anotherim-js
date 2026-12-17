@@ -117,7 +117,7 @@ describe('the service search', () => {
         transport.fail('search', 'services', 'item-not-found');
         await done;
         expect(push.state.accounts[ANN]).toMatchObject({ status: 'error' });
-        expect(push.state.accounts[ANN]!.detail).toContain('item-not-found');
+        expect(push.state.accounts[ANN]!.detail).toContain('Not found');
     });
 });
 

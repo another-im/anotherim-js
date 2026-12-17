@@ -1,4 +1,5 @@
 import { Coalesced, steadySchedule } from './batch.js';
+import { rawReason } from './reason.js';
 import { Observable, errorText } from './observable.js';
 import { fileStamp } from '../views/format.js';
 import { t } from '../i18n/index.js';
@@ -237,7 +238,7 @@ export class XmlConsole extends Observable {
             await this.#source.accountSendRaw(this.acc, text);
         } catch (err) {
             // libtacky names its method first ("debugtap write: not a stanza: ..."): the reader needs the reason.
-            throw new Error(errorText(err).replace(/^debugtap write:\s*/, ''));
+            throw new Error(rawReason(err).replace(/^debugtap write:\s*/, ''));
         }
     }
 

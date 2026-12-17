@@ -122,7 +122,7 @@ describe('AccountSettings', () => {
         s.save('old', 'Duck');
         transport.fail('nick', 'set', 'forbidden');
         await flush();
-        expect([s.saving, s.status, s.statusError]).toEqual([false, 'forbidden', true]);
+        expect([s.saving, s.status, s.statusError]).toEqual([false, 'Not allowed', true]);
         expect(saved).not.toHaveBeenCalled();
     });
 
@@ -167,7 +167,7 @@ describe('AccountSettings', () => {
         s.publishAvatar({ data: 'x', width: 128, height: 128 });
         transport.fail('avatar', 'publish', 'item-not-found');
         await flush();
-        expect([s.avatarStatus, s.avatarError]).toEqual(['item-not-found', true]);
+        expect([s.avatarStatus, s.avatarError]).toEqual(['Not found', true]);
         s.clearAvatar();
         expect(transport.calls('avatar', 'disable')[0]![0]).toEqual({ acc: ACC });
         expect(s.avatarStatus).toBe('Removing');

@@ -194,7 +194,7 @@ describe('Push through the public App Server', () => {
         transport.fail('push', 'set_public_target', 'push set_public_target: the App Server refused (resource-constraint)');
         await done;
         expect(push.state.accounts[ACC]?.status).toBe('error');
-        expect(push.state.accounts[ACC]?.detail).toContain('resource-constraint');
+        expect(push.state.accounts[ACC]?.detail).toContain('The server is busy');
     });
 
     it('contacts nothing, push.another.im least of all, before the reader turns push on', async () => {
@@ -333,7 +333,7 @@ describe('a public registration is made once, then left to libtacky', () => {
         expect(push.state.accounts[ACC]?.status).toBe('error');
         // Connects within the minute: nothing asked of push.another.im.
         for (let i = 0; i < 3; i++) expect(await run(transport, push)).toEqual([]);
-        expect(push.state.accounts[ACC]).toMatchObject({ status: 'error', detail: expect.stringContaining('resource-constraint') });
+        expect(push.state.accounts[ACC]).toMatchObject({ status: 'error', detail: expect.stringContaining('The server is busy') });
         await vi.advanceTimersByTimeAsync(61_000);
         expect((await run(transport, push)).map(([, method]) => method)).toEqual(['execute', 'set_public_target']);
         expect(push.state.accounts[ACC]?.status).toBe('on');

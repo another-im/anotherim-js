@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { rawReason, reasonWords } from './reason.js';
 import type { MtprotoWebApp, MtprotoWebAppOffer } from '../protocol/generated/api.js';
 import { knownBridge, siteOf, themeFrom, webAppError, webAppInstance, webFrameOk, withBridgeVersion, type ThemeParams } from '../protocol/webapp.js';
 import { readToMain, type ChromeLabels, type ToChrome } from '../apphost/protocol.js';
@@ -204,7 +205,7 @@ export class WebAppsHost {
                 theme: JSON.stringify(pageTheme()),
             });
         } catch (err) {
-            this.#store.ui.toast(openFailure(errorText(err)), 5000);
+            this.#store.ui.toast(openFailure(rawReason(err)), 5000);
             return;
         }
         if (!knownBridge(String(app.bridge ?? ''))) {
@@ -259,7 +260,7 @@ export class WebAppsHost {
         s.keepTimer = setInterval(() => {
             if (this.#sessions.get(s.instance) !== s) return;
             this.#store.api.wire.mtproto.webapp_keep({ acc: s.acc, jid: s.chat, session: s.app.session }).catch((err: unknown) => {
-                const why = errorText(err);
+                const why = rawReason(err);
                 if (webAppError(why) === 'gone') {
                     this.#close(s);
                     this.#store.ui.toast(t('The app has closed.'), 3000);
@@ -289,7 +290,7 @@ export class WebAppsHost {
             if (!rect) throw new Error(ATTACHED_UNSUPPORTED);
             this.#bind(s, await this.#link.open({ ...spec, attach: rect }));
         } catch (err) {
-            if (!errorText(err).includes(ATTACHED_UNSUPPORTED)) throw err;
+            if (!rawReason(err).includes(ATTACHED_UNSUPPORTED)) throw err;
             this.#hidePane(s);
             s.mode = 'window';
             this.#bind(s, await this.#link.open(spec));
@@ -472,7 +473,7 @@ export function openFailure(why: string): string {
         case 'unsupported':
             return t('This app is not supported here.');
         default:
-            return t('Could not open the app: {why}', { why });
+            return t('Could not open the app: {why}', { why: reasonWords(why) });
     }
 }
 

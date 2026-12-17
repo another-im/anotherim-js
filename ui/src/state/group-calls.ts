@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { rawReason } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { roomOf, type CallInvite } from '../protocol/model.js';
@@ -77,7 +78,7 @@ async function joinAsking(store: Store, join: (clear: boolean) => Promise<unknow
         await join(false);
         return;
     } catch (err) {
-        if (!NOT_ENCRYPTED.test(errorText(err))) {
+        if (!NOT_ENCRYPTED.test(rawReason(err))) {
             store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 4000);
             return;
         }

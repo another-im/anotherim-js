@@ -436,7 +436,7 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         transport.fail('gateway', 'translate', 'No Telegram user @nobody_here (item-not-found)');
         const bad = await q;
         expect(bad).toMatchObject({ kind: 'telegram', jid: '', gateway: 'tg.x', ok: false });
-        expect(resolutionText(bad)).toBe('No Telegram user @nobody_here (item-not-found)');
+        expect(resolutionText(bad)).toBe('No Telegram user @nobody_here (Not found)');
         expect(r.state).toMatchObject({ resolution: bad, busy: false, error: '' });
         expect(r.ready()).toBe(bad);
         r.dispose();

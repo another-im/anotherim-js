@@ -176,7 +176,7 @@ describe('registering with a gateway (GatewayRegistration)', () => {
         reg.start();
         transport.fail('gateway', 'registration', 'The service does not register accounts (service-unavailable)');
         await flush();
-        expect(reg.state).toMatchObject({ phase: 'failed', error: 'The service does not register accounts (service-unavailable)' });
+        expect(reg.state).toMatchObject({ phase: 'failed', error: 'The service does not register accounts (Not available)' });
         reg.start();
         transport.answer('gateway', 'registration', { registered: false, url: 'https://tg.x/join', instructions: 'On the web' });
         await flush();
@@ -394,7 +394,7 @@ describe('the Link sheet and Unlink in Service discovery', () => {
         transport.fail('gateway', 'unregister', 'not-allowed');
         await flush();
         await el.updateComplete;
-        expect(store.ui.state.toast).toBe('Could not unlink WhatsApp: not-allowed');
+        expect(store.ui.state.toast).toBe('Could not unlink WhatsApp: Not allowed');
         expect(root.querySelector<HTMLElement>('.row.gateway[data-jid="wa.x"]')!.dataset.standing).toBe('linked');
     });
 

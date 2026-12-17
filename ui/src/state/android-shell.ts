@@ -158,6 +158,8 @@ export interface AndroidShell {
     // says only what the backend does not.
     /** The page answered `sid` itself: the ringing notification goes, the ongoing one comes. */
     callAccepted(sid: string): void;
+    /** As `callAccepted`, with the account: two of ours may share a sid. Newer shells. */
+    callAcceptedOn?(acc: string, sid: string): void;
     /** The speaker on or off; the route that resulted. */
     callSpeaker(on: boolean): string;
     callAudioRoute(): string;
@@ -169,6 +171,8 @@ export interface AndroidShell {
     callMuted?(muted: boolean): void;
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     takeCallOpen(): string;
+    /** As `takeCallOpen`, whole: JSON `{acc, sid, answered}`, or "". Newer shells. */
+    takeCallOpenFull?(): string;
     /** Ask for the microphone (and the camera); answered through `__anotherCallPermission(granted)`. */
     requestCallPermissions(video: boolean): void;
     /** Whether a ringing call may be drawn over the lock screen (Android 14 asks). */
@@ -324,12 +328,14 @@ export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'split';
 export type AndroidCallShell = Pick<
     AndroidShell,
     | 'callAccepted'
+    | 'callAcceptedOn'
     | 'callSpeaker'
     | 'callAudioRoute'
     | 'callSetRoute'
     | 'callAudioRoutes'
     | 'callMuted'
     | 'takeCallOpen'
+    | 'takeCallOpenFull'
     | 'requestCallPermissions'
     | 'callsFullScreenAllowed'
     | 'requestFullScreenCalls'
@@ -346,8 +352,12 @@ export interface AndroidCallbacks {
     __anotherOAuthRedirect?: () => void;
     /** Another app shared something: take it with `takeShare`. */
     __anotherShare?: () => void;
-    /** A call answered on the native surface: show it. */
-    __anotherCallOpen?: (sid: string) => void;
+    /**
+     * A call to show: `acc`'s `sid` (no `acc` from an older shell);
+     * `answered`, just answered on the native surface, which ended its own
+     * other calls (CallCoordinator.endOthers) -- the page ends its own.
+     */
+    __anotherCallOpen?: (sid: string, acc?: string, answered?: boolean) => void;
     /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`; and the routes there are to pick. */
     __anotherCallAudioRoute?: (route: string, routes?: string[]) => void;
     __anotherCallPermission?: (granted: boolean) => void;

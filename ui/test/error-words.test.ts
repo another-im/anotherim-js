@@ -193,7 +193,7 @@ describe('rows and states', () => {
         transport.fail('message', 'history', 'item-not-found');
         await done;
         await flush();
-        expect(history.state.loadError).toBe('item-not-found');
+        expect(history.state.loadError).toBe('Not found');
     });
 
     it('a file sent from the browser tab whose upload slot is refused: the row says why', async () => {
@@ -268,7 +268,7 @@ describe('rows and states', () => {
         await settle();
         transport.fail('push', 'set_target', 'forbidden');
         await done;
-        expect(push.state.accounts[ACC]).toMatchObject({ status: 'error', detail: 'forbidden' });
+        expect(push.state.accounts[ACC]).toMatchObject({ status: 'error', detail: 'Not allowed' });
     });
 
     it("an XML console the backend will not turn on: the popup's words", async () => {

@@ -146,7 +146,7 @@ describe('RoomInvites answering a row', () => {
         expect(transport.calls('muc', 'accept_invite').map(([a]) => a)).toEqual([{ acc: ACC, chat: MIRA, id: 'inv-row-1' }]);
         transport.fail('muc', 'accept_invite', 'item-not-found');
         await done;
-        expect(store.ui.state.toast).toBe(`Could not join ${ROOM}: item-not-found`);
+        expect(store.ui.state.toast).toBe(`Could not join ${ROOM}: Not found`);
         expect(invites.rows(ACC)).toHaveLength(1);
     });
 
@@ -166,7 +166,7 @@ describe('RoomInvites answering a row', () => {
         expect(transport.calls('muc', 'decline_invite').at(-1)![0]).toEqual({ acc: ACC, chat: MIRA, id: 'inv-row-1' });
         transport.fail('muc', 'decline_invite', 'forbidden');
         await again;
-        expect(store.ui.state.toast).toBe('Could not decline the invitation: forbidden');
+        expect(store.ui.state.toast).toBe('Could not decline the invitation: Not allowed');
     });
 });
 

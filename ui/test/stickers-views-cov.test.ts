@@ -95,7 +95,7 @@ describe("a pack's sheet", () => {
         transport.fail('stickers', 'import_pack', 'forbidden');
         await flush();
         await el.updateComplete;
-        expect(store.ui.state.toast).toContain('forbidden');
+        expect(store.ui.state.toast).toContain('Not allowed');
         expect(button()!.textContent!.trim()).toBe('Add to my stickers');
         expect(button()!.disabled).toBe(false);
     });
@@ -140,7 +140,7 @@ describe("a pack's sheet", () => {
         transport.fail('stickers', 'remove_pack', 'item-not-found');
         await flush();
         await flush();
-        expect(store.ui.state.toast).toContain('item-not-found');
+        expect(store.ui.state.toast).toContain('Not found');
     });
 
     it('more pictures than a pack holds are refused before anything is sent', async () => {
@@ -348,7 +348,7 @@ describe('the Stickers page', () => {
         transport.fail('stickers', 'import_pack', 'item-not-found');
         await flush();
         await flush();
-        expect(store.ui.state.toast).toContain('item-not-found');
+        expect(store.ui.state.toast).toContain('Not found');
 
         // Cancelled: nothing.
         const before = transport.sent.length;

@@ -1,5 +1,6 @@
 import { androidCallbacks, callShell, type AndroidCallShell } from './android-shell.js';
 import { type Call, callOver, ringingAtUs } from './calls.js';
+import { endOtherCalls } from './one-call.js';
 import type { Store } from './store.js';
 
 /**
@@ -21,10 +22,14 @@ import type { Store } from './store.js';
  *   before a call is answered, so the system's permission dialog shows
  *   while the call still rings rather than after it connected to silence;
  *
- * - **from the shell**: `__anotherCallOpen(sid)`, a call answered on the
- *   notification or the lock-screen activity, which the page shows as it
+ * - **from the shell**: `__anotherCallOpen(sid, acc, answered)`, a call
+ *   answered on the notification or the lock-screen activity (`answered`)
+ *   or tapped in the ongoing notification, which the page shows as it
  *   shows its own answer (the `call` sheet) -- now, or once the backend's
- *   list has brought the call after a fresh start; and
+ *   list has brought the call after a fresh start. A call is its account's
+ *   and its sid's (two accounts here may share a sid). One answered there
+ *   keeps the one-call rule: the shell ended its own other calls, and the
+ *   page ends the rest (a group call, a call it is still placing); and
  *   `__anotherCallAudioRoute(route, routes)`, where the sound goes and where
  *   it could, for the call view's speaker button and its route picker.
  *
@@ -47,8 +52,8 @@ export class NativeCalls {
     /** Whether a call of ours is muted, as last told to the shell. */
     #muted = false;
     readonly #onRoute = new Set<(route: AudioRoute) => void>();
-    /** A sid the shell asked to show before the store had the call. */
-    #pendingOpen = '';
+    /** The call the shell asked to show before the store had it. */
+    #pendingOpen: { sid: string; acc: string; answered: boolean } | null = null;
     #previous: Record<string, Call> = {};
     #permission: ((granted: boolean) => void) | null = null;
 
@@ -57,7 +62,7 @@ export class NativeCalls {
         this.#shell = shell;
         if (!shell) return;
         const cb = androidCallbacks();
-        cb.__anotherCallOpen = (sid: string) => this.#open(sid);
+        cb.__anotherCallOpen = (sid: string, acc?: string, answered?: boolean) => this.#open(sid, acc ?? '', answered === true);
         cb.__anotherCallAudioRoute = (route: string, routes?: string[]) => this.#setRoute(route, routes);
         cb.__anotherCallPermission = (granted: boolean) => {
             const waiting = this.#permission;
@@ -76,8 +81,9 @@ export class NativeCalls {
         try {
             this.#route = asRoute(shell.callAudioRoute());
             this.#routes = routesOf(shell.callAudioRoutes?.());
-            const first = shell.takeCallOpen();
-            if (first) this.#open(first);
+            const full = shell.takeCallOpenFull ? openOf(shell.takeCallOpenFull()) : null;
+            const first = full ?? { sid: shell.takeCallOpenFull ? '' : shell.takeCallOpen(), acc: '', answered: false };
+            if (first.sid) this.#open(first.sid, first.acc, first.answered);
         } catch (err) {
             console.warn('anotherim: the call shell could not be read', err);
         }
@@ -167,15 +173,21 @@ export class NativeCalls {
         for (const fn of this.#onRoute) fn(r);
     }
 
-    /** Show the call `sid`: now, or when the store has it. */
-    #open(sid: string): void {
+    /**
+     * Show `acc`'s call `sid` (`acc` '' from an older shell: the card under
+     * `sid`): now, or when the store has it. `answered` there: every other
+     * call of the page's is ended first.
+     */
+    #open(sid: string, acc = '', answered = false): void {
         if (!sid) return;
-        if (this.#store.state.calls[sid]) {
-            this.#pendingOpen = '';
-            this.#store.ui.open('call', { sid });
-        } else {
-            this.#pendingOpen = sid;
+        const card = cardOf(this.#store.state.calls, sid, acc);
+        if (!card) {
+            this.#pendingOpen = { sid, acc, answered };
+            return;
         }
+        this.#pendingOpen = null;
+        if (answered) void endOtherCalls(this.#store, { key: card.key });
+        this.#store.ui.open('call', { sid: card.key });
     }
 
     #changed(calls: Record<string, Call>): void {
@@ -199,13 +211,15 @@ export class NativeCalls {
             // and never as connecting.
             if (ringingAtUs(was) && c.state === 'connecting') {
                 try {
-                    shell.callAccepted(c.sid);
+                    if (shell.callAcceptedOn) shell.callAcceptedOn(c.acc, c.sid);
+                    else shell.callAccepted(c.sid);
                 } catch (err) {
                     console.warn('anotherim: callAccepted failed', err);
                 }
             }
         }
-        if (this.#pendingOpen && calls[this.#pendingOpen]) this.#open(this.#pendingOpen);
+        const pending = this.#pendingOpen;
+        if (pending && cardOf(calls, pending.sid, pending.acc)) this.#open(pending.sid, pending.acc, pending.answered);
         // Our mute (one gain for every call with the backend's media): the
         // ongoing notification's Mute says the same.
         const live = Object.values(calls).filter((c) => !callOver(c));
@@ -218,6 +232,23 @@ export class NativeCalls {
                 console.warn('anotherim: callMuted failed', err);
             }
         }
+    }
+}
+
+/** `acc`'s call `sid` among the cards (keyed by `callKey`, or the sid alone while no other account has it); `acc` '' takes the card under `sid`. */
+function cardOf(calls: Record<string, Call>, sid: string, acc: string): Call | undefined {
+    if (!acc) return calls[sid] ?? Object.values(calls).find((c) => c.sid === sid);
+    return Object.values(calls).find((c) => c.acc === acc && c.sid === sid);
+}
+
+/** The shell's `takeCallOpenFull` answer, null for none or a malformed one. */
+function openOf(json: string): { sid: string; acc: string; answered: boolean } | null {
+    if (!json) return null;
+    try {
+        const o = JSON.parse(json) as Record<string, unknown>;
+        return typeof o.sid === 'string' && o.sid ? { sid: o.sid, acc: typeof o.acc === 'string' ? o.acc : '', answered: o.answered === true } : null;
+    } catch {
+        return null;
     }
 }
 

@@ -193,6 +193,35 @@ describe('files on their way', () => {
         expect(note.duration).toBe(4);
     });
 
+    it('K105: a download that failed says so, why in the tooltip, and Retry shows it is trying', async () => {
+        vi.useFakeTimers();
+        const url = 'https://upload.example/a.pdf';
+        const failed = (error: string): Transfer => ({ ...transfer('failed'), loaded: 0, total: 0, error });
+        const el = await draw(msg({ content: share({ url, mime: 'application/pdf', name: 'a.pdf', size: 9 }) }), (r) => {
+            r.transfers = { [url]: failed('Not found (no such file)') };
+        });
+        const why = q(el, '.attachment--failed .why')!;
+        expect(why.textContent!.trim()).toBe('Download failed');
+        expect(why.getAttribute('title')).toBe('Not found (no such file)');
+        const got = heard(el, 'load-attachment');
+        const retry = () => q(el, '.attachment--failed button.link') as HTMLButtonElement;
+        expect(retry().textContent!.trim()).toBe('Retry');
+        retry().click();
+        await el.updateComplete;
+        expect(got).toHaveLength(1);
+        // Pressed: it says so at once, and cannot be pressed twice.
+        expect(retry().textContent!.trim()).toBe('Retrying…');
+        expect(retry().disabled).toBe(true);
+        // The fetch failed again at once: still "Retrying…" for a moment, then the failure again.
+        el.transfers = { [url]: failed('Server error') };
+        await el.updateComplete;
+        expect(retry().textContent!.trim()).toBe('Retrying…');
+        await vi.advanceTimersByTimeAsync(1500);
+        await el.updateComplete;
+        expect(retry().textContent!.trim()).toBe('Retry');
+        expect(q(el, '.attachment--failed .why')!.getAttribute('title')).toBe('Server error');
+    });
+
     it('a direct file that failed says so', async () => {
         const el = await draw(msg({ content: share({ url: '', mime: 'application/pdf', name: 'a.pdf', size: 9, p2p: true, p2p_state: 'failed' }) }));
         expect(q(el, '.attachment--elsewhere')!.textContent).toContain('Transfer failed');

@@ -477,7 +477,7 @@ describe('the sticker pack sheet', () => {
         gone.transport.fail('stickers', 'fetch_pack', 'item-not-found');
         await flush();
         await gone.el.updateComplete;
-        expect(gone.root.querySelector('.status')!.textContent).toContain('item-not-found');
+        expect(gone.root.querySelector('.status')!.textContent).toContain('Not found');
         expect(gone.button()!.textContent!.trim()).toBe('Save sticker');
     });
 });
@@ -635,7 +635,7 @@ describe('growing and shrinking a held pack (#38)', () => {
         transport.fail('stickers', 'remove', 'item-not-found');
         await flush();
         await flush();
-        expect(store.ui.state.toast).toBe('Could not remove the sticker: item-not-found');
+        expect(store.ui.state.toast).toBe('Could not remove the sticker: Not found');
     });
 
     it('offers neither for a pack not held, a restricted one, or a build that cannot hand files over', async () => {

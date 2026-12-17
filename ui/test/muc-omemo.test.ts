@@ -513,7 +513,7 @@ describe("room details' modern-only switch", () => {
         sw()!.click();
         await redraw();
         expect(sw()!.getAttribute('aria-checked')).toBe('false');
-        expect(store.ui.state.toast).toBe('Could not change the encryption: item-not-found');
+        expect(store.ui.state.toast).toBe('Could not change the encryption: Not found');
         el.remove();
         await done();
     });

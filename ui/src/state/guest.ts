@@ -1,8 +1,9 @@
 import type { JsonValue } from '../protocol/frames.js';
+import { rawReason } from './reason.js';
 import { BackendTimeout } from '../protocol/backend.js';
 import type { MuxChannel, MuxPreview } from '../protocol/mux.js';
 import { roomOf, type ChatEntry } from '../protocol/model.js';
-import { Observable, errorText } from './observable.js';
+import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { mux } from './mux.js';
 import { roomRow } from './bookmarks.js';
@@ -248,7 +249,7 @@ export class Guest extends Observable {
             try {
                 this.preview = await mux(this.#store).preview(this.acc, link.room, link.token);
             } catch (err) {
-                this.problem = joinProblem('', '', errorText(err)) === 'bad-token' ? 'bad-token' : this.problem;
+                this.problem = joinProblem('', '', rawReason(err)) === 'bad-token' ? 'bad-token' : this.problem;
             }
         } finally {
             this.reading = false;

@@ -151,6 +151,55 @@ describe('with the Android app', () => {
         expect(sheets(store)).toEqual([]);
     });
 
+    it("W255: opens the shell's call by account and sid, when two accounts share the sid", async () => {
+        const { shell } = fakeShell();
+        const { transport, store } = await booted(shell);
+        const BOB = 'bob@example.org';
+        // Ann calls Bob, both of ours: one sid, two cards.
+        transport.event('calls', 'Outgoing', { acc: ACC, sid: 's1', to: BOB });
+        transport.event('calls', 'Incoming', { acc: BOB, sid: 's1', from: ACC, video: false });
+        const bobs = Object.values(store.state.calls).find((c) => c.acc === BOB)!;
+        expect(bobs.key).not.toBe('s1');
+        androidCallbacks().__anotherCallOpen!('s1', BOB, false);
+        expect(sheets(store)).toEqual([`call:${bobs.key}`]);
+        // Nothing of Ann's was hung up for a plain open.
+        expect(transport.calls('calls', 'hangup')).toEqual([]);
+    });
+
+    it('W255: an Answer the shell took during another call ends the page\'s other calls; a plain open does not', async () => {
+        const { shell } = fakeShell();
+        const { transport, store } = await booted(shell);
+        transport.event('calls', 'Outgoing', { acc: ACC, sid: 'o1', to: PAVEL });
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's2', from: 'mira@example.org', video: false });
+        androidCallbacks().__anotherCallOpen!('s2', ACC, false);
+        expect(transport.calls('calls', 'hangup')).toEqual([]);
+        store.ui.close();
+        androidCallbacks().__anotherCallOpen!('s2', ACC, true);
+        await Promise.resolve();
+        expect(transport.calls('calls', 'hangup').map(([a]) => a)).toEqual([{ acc: ACC, sid: 'o1', reason: 'success' }]);
+        expect(sheets(store)).toEqual(['call:s2']);
+    });
+
+    it("W255: tells a newer shell the account of the page's own Answer, and takes the whole hand-over at a fresh start", async () => {
+        const BOB = 'bob@example.org';
+        const { shell, calls } = fakeShell({
+            callAcceptedOn: (acc, sid) => void calls.push(['callAcceptedOn', acc, sid]),
+            takeCallOpenFull: () => JSON.stringify({ acc: BOB, sid: 's9', answered: false }),
+            takeCallOpen: () => {
+                throw new Error('not asked when takeCallOpenFull is there');
+            },
+        });
+        const { transport, store } = await booted(shell);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's9', from: PAVEL, video: false });
+        expect(sheets(store)).toEqual([]);
+        transport.event('calls', 'Incoming', { acc: BOB, sid: 's9', from: PAVEL, video: false });
+        const bobs = Object.values(store.state.calls).find((c) => c.acc === BOB)!;
+        expect(sheets(store)).toEqual([`call:${bobs.key}`]);
+        calls.length = 0;
+        store.callAction('s9', 'accept');
+        expect(calls).toContainEqual(['callAcceptedOn', ACC, 's9']);
+    });
+
     it('opens the call a fresh start was made for, once the backend lists it', async () => {
         const { shell } = fakeShell({ takeCallOpen: () => 's9' });
         const { transport, store } = await booted(shell);

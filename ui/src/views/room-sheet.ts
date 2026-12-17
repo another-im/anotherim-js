@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { rawReason, reasonWords } from '../state/reason.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
@@ -542,7 +543,7 @@ export class AimRoomSheet extends LitElement {
             const preview = await mux(this.store).preview(this.account, room, token);
             if (readTyped(this.query).kind === 'link') this.card = { room, token, preview };
         } catch (err) {
-            this.error = /expired/i.test(errorText(err)) ? t('This link has expired.') : t('This link does not open a room.');
+            this.error = /expired/i.test(rawReason(err)) ? t('This link has expired.') : t('This link does not open a room.');
         }
     }
 
@@ -974,7 +975,7 @@ export class AimRoomSheet extends LitElement {
                 .catch((err: unknown) => {
                     if (this.joining === jid) this.joining = '';
                     clearTimeout(this.#joinTimer);
-                    const why = errorText(err);
+                    const why = rawReason(err);
                     if (isNickCharsRefusal('', why)) store.ui.toast(nickCharsRefusal(nick || this.found.defaultNick), 6000);
                     else store.ui.toast(t('Could not join {room}: {why}', { room: jid, why: joinErrorText(err) }), 5000);
                 });
@@ -1220,13 +1221,13 @@ export class AimRoomSheet extends LitElement {
                 this.#close();
                 store.ui.open('mux-room', { acc, jid: room });
             } catch (err) {
-                const why = errorText(err);
+                const why = rawReason(err);
                 const kind = this.local ? addressRefusal(why) : '';
                 // A taken address is said under its field, opened for it.
                 if (kind) {
                     this.advanced = true;
                     this.taken = refusalText(kind);
-                } else this.error = why;
+                } else this.error = reasonWords(why);
             } finally {
                 this.busy = false;
             }

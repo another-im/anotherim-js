@@ -23,9 +23,11 @@ class CallActionReceiver : BroadcastReceiver() {
       }
       ACTION_HANGUP -> {
         val sid = intent.getStringExtra(CallNotifier.EXTRA_SID) ?: ""
+        // The account too: two of ours may share a sid (one calling the other).
+        val acc = intent.getStringExtra(CallNotifier.EXTRA_ACC) ?: ""
         // A call answered from a push before its propose arrived has no sid
         // yet: hanging it up is declining what is expected.
-        if (sid.isNotEmpty()) shell.coordinator.hangup(sid) else shell.coordinator.decline(key)
+        if (sid.isNotEmpty()) shell.coordinator.hangup(acc, sid) else shell.coordinator.decline(key)
       }
       ACTION_MUTE -> shell.coordinator.setMuted(intent.getBooleanExtra(CallNotifier.EXTRA_MUTE, true))
     }

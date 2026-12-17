@@ -86,7 +86,7 @@ describe('ChatHistory paging', () => {
         history.loadOlder();
         transport.fail('message', 'history', 'item-not-found');
         await flush();
-        expect(history.state.loadError).toContain('item-not-found');
+        expect(history.state.loadError).toContain('Not found');
         history.loadOlder();
         expect(transport.calls('message', 'history')).toHaveLength(2);
         transport.event('conn', 'State', { acc: ACC, state: 'waiting' });

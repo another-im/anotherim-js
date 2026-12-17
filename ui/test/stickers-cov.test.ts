@@ -26,7 +26,7 @@ describe('the packs when the backend says no', () => {
         transport.fail('stickers', 'packs', 'item-not-found');
         await flush();
         expect(s.packs(ACC)).toEqual([]);
-        expect(s.error(ACC)).toBe('item-not-found');
+        expect(s.error(ACC)).toBe('Not found');
         // Back online: the list read again, the error gone.
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(transport.calls('stickers', 'packs')).toHaveLength(2);
@@ -49,7 +49,7 @@ describe('the packs when the backend says no', () => {
         transport.fail('stickers', 'catalogue', 'service-unavailable');
         await flush();
         expect(s.catalogue(ACC)).toEqual([]);
-        expect(s.catalogueError(ACC)).toBe('service-unavailable');
+        expect(s.catalogueError(ACC)).toBe('Not available');
         expect(s.catalogueLoading(ACC)).toBe(false);
     });
 

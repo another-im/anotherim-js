@@ -71,7 +71,7 @@ class MainActivity : TauriActivity() {
    * A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen).
    * These hand-overs are set on the UI thread and taken on the WebView's bridge thread: atomic.
    */
-  private val pendingCallOpen = AtomicReference("")
+  private val pendingCallOpen = AtomicReference<CallOpen?>(null)
   /** What to do once the microphone (and camera) permission dialog has been answered. */
   private var afterCallPermissions: ((Boolean) -> Unit)? = null
   private val askCallPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -447,7 +447,7 @@ class MainActivity : TauriActivity() {
         page("window.__anotherDeepLink && window.__anotherDeepLink()")
       }
       CallNotifier.ACTION_ANSWER -> answerCall(intent)
-      CallNotifier.ACTION_OPEN_CALL -> openCall(intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "")
+      CallNotifier.ACTION_OPEN_CALL -> openCall(intent.getStringExtra(CallNotifier.EXTRA_ACC) ?: "", intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "", answered = false)
       Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> receiveShare(intent)
     }
   }
@@ -586,10 +586,17 @@ class MainActivity : TauriActivity() {
     askCallPermissions.launch(wanted.toTypedArray())
   }
 
-  /** The call answered here is to be shown: to the page now (`__anotherCallOpen`), or when it is up (takeCallOpen). */
-  fun openCall(sid: String) {
-    pendingCallOpen.set(sid)
-    page("window.__anotherCallOpen && window.__anotherCallOpen(" + JSONObject.quote(sid) + ")")
+  /**
+   * `acc`'s call `sid` is to be shown: to the page now (`__anotherCallOpen`),
+   * or when it is up (takeCallOpen). `answered`: just answered on the native
+   * surface, so the page ends its other calls (its one-call rule).
+   */
+  fun openCall(acc: String, sid: String, answered: Boolean) {
+    pendingCallOpen.set(CallOpen(acc, sid, answered))
+    page(
+      "window.__anotherCallOpen && window.__anotherCallOpen(" + JSONObject.quote(sid) + "," + JSONObject.quote(acc) + "," +
+        (if (answered) "true" else "false") + ")",
+    )
   }
 
   /**
@@ -911,6 +918,12 @@ class MainActivity : TauriActivity() {
       calls.onMain { calls.coordinator.pageAccepted(sid) }
     }
 
+    /** As [callAccepted], with the account: two of ours may share a sid. */
+    @JavascriptInterface
+    fun callAcceptedOn(acc: String, sid: String) {
+      calls.onMain { calls.coordinator.pageAccepted(acc, sid) }
+    }
+
     /** The speaker on or off; the route that resulted (`earpiece`, `speaker`, `wired`, `bluetooth`). */
     @JavascriptInterface
     fun callSpeaker(on: Boolean): String = calls.audio.setSpeaker(on)
@@ -935,7 +948,14 @@ class MainActivity : TauriActivity() {
     /** The call answered on the native surface before the page was up, once: its sid, or "". */
     @JavascriptInterface
     fun takeCallOpen(): String {
-      return pendingCallOpen.getAndSet("")
+      return pendingCallOpen.getAndSet(null)?.sid ?: ""
+    }
+
+    /** As [takeCallOpen], with the account and whether it was just answered: `{"acc","sid","answered"}`, or "". */
+    @JavascriptInterface
+    fun takeCallOpenFull(): String {
+      val o = pendingCallOpen.getAndSet(null) ?: return ""
+      return JSONObject().put("acc", o.acc).put("sid", o.sid).put("answered", o.answered).toString()
     }
 
     /** Ask for the microphone (and the camera); answered as `__anotherCallPermission(granted)`. */
@@ -1670,3 +1690,7 @@ class MainActivity : TauriActivity() {
 object Back {
   fun enabled(pageHandles: Boolean, sdk: Int): Boolean = pageHandles || sdk < 31
 }
+
+/** A call to show once the page asks (MainActivity.takeCallOpen): whose, which, and whether it was just answered. */
+data class CallOpen(val acc: String, val sid: String, val answered: Boolean)
+
