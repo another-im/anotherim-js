@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: a call that cannot start for want of the browser's WebRTC says
+  "The call could not be set up." instead of a script error.
 - Fixed: your own tile in a group call or voice channel shows your
   initial, not a "Y" from its "You" label.
 - A room member's menu says "Remove membership" (was "Revoke

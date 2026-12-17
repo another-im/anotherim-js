@@ -15,7 +15,7 @@ import { useCallGateways } from '../src/state/network-badge.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
-import { AimCallDock, stripStatus } from '../src/views/call-dock.js';
+import { AimCallDock, failureText, stripStatus } from '../src/views/call-dock.js';
 import { callSinks, sinkSids } from '../src/views/call-media.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { deepActiveElement, type AimSheet } from '../src/views/sheet.js';
@@ -1603,5 +1603,22 @@ describe('video added to a call, and the screen (#80, #81)', () => {
         expect(camera.stopped).toBe(true);
         expect(w.store.state.calls.s).toMatchObject({ state: 'active', video: false, cameraOff: true });
         expect(w.view()!.shadowRoot!.querySelector('[data-action=camera]')!.getAttribute('aria-pressed')).toBe('false');
+    });
+});
+
+// Issue #250 K152: "peer connection unavailable: Can't find variable: RTCPeerConnection" reached the call screen.
+describe('why a call failed, in words', () => {
+    it('never shows a script error, nor the page\u2019s own "peer connection unavailable"', () => {
+        const setUp = 'The call could not be set up.';
+        expect(failureText("peer connection unavailable: Can't find variable: RTCPeerConnection")).toBe(setUp);
+        expect(failureText('peer connection unavailable: Failed to construct')).toBe(setUp);
+        expect(failureText("Can't find variable: RTCPeerConnection")).toBe(setUp);
+        expect(failureText('RTCPeerConnection is not defined')).toBe(setUp);
+        expect(failureText("undefined is not an object (evaluating 'pc.addTrack')")).toBe(setUp);
+        expect(failureText("TypeError: Cannot read properties of undefined (reading 'addTrack')")).toBe(setUp);
+        // What the page says in words itself stays; the known engine reasons keep theirs.
+        expect(failureText('relay-unavailable')).toBe("Can't call: your server has no relay");
+        expect(failureText('media path failed (ICE/DTLS)')).toBe('The connection could not be made. Check the network and try again.');
+        expect(failureText('Microphone access was refused.')).toBe('Microphone access was refused.');
     });
 });
