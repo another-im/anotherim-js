@@ -74,4 +74,7 @@
     <string name="webview_old_update">Обновить Android System WebView</string>
     <string name="webview_old_hint">Без Google Play обновите его из магазина приложений, который был на телефоне, или установите свежий WebView (например, из F-Droid) и выберите его в «Для разработчиков» → «Сервис WebView».</string>
     <string name="webview_old_close">Закрыть</string>
+    <!-- The shell's own screen over a page that did not come up (MainActivity.showStuck, BootWatch). -->
+    <string name="window_stuck">Окно не запустилось.</string>
+    <string name="window_retry">Повторить</string>
 </resources>

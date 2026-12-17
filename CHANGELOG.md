@@ -8,6 +8,17 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: the app's window no longer stays black when it comes up
+  (a notice tapped after a push woke the app, 2026-12-17). A spinner
+  shows from the first moment; a start that has not finished after 20
+  seconds says "another.im is taking too long to start." with Retry;
+  the app reloads a page that never came up, and after three tries
+  shows "The window did not start." with Retry instead of a blank
+  window. A page whose renderer keeps dying gets the same screen; it
+  no longer closes the window, which ended the app and any call with
+  it. A chat opened from a notice opens even when the window had to be
+  built again. The log now says how far each start got and where the
+  previous one stopped.
 - On a phone with the keyboard up, a tap on a message's reactions (to
   see who reacted) keeps the list open: the keyboard going down closed
   it again at once. The list now moves with the message.

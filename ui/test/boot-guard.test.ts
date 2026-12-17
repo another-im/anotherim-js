@@ -76,6 +76,18 @@ describe('the engine probe and the boot guard', () => {
         expect(document.body.children.length).toBe(0);
     });
 
+    it("answers the Android shell's question from the start: starting, or stopped on an engine too old", () => {
+        const ask = () => (window as { __anotherBoot?: () => string }).__anotherBoot?.();
+        run(probe);
+        run(guard);
+        expect(ask()).toBe('boot:html');
+        delete window.anotherimEngine;
+        run(guard);
+        // The shell leaves the guard's message on screen rather than reload it.
+        expect(ask()).toBe('stalled:engine');
+        delete (window as { __anotherBoot?: unknown }).__anotherBoot;
+    });
+
     it('without the flag, on Android: update the System WebView, with the Play links', () => {
         withUserAgent('Mozilla/5.0 (Linux; Android 11; Pixel 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/83.0.4103.106 Mobile Safari/537.36');
         run(guard);

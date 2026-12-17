@@ -740,7 +740,7 @@ class MainActivityTest {
     override fun rendererPriorityAtExit() = 0
   }
 
-  @Test fun aDeadRendererRecreatesTheWindowAndOneThatKeepsDyingClosesIt() {
+  @Test fun aDeadRendererRecreatesTheWindowAndOneThatKeepsDyingShowsTheShellsOwnScreen() {
     val s = Shell(client = WryClient())
     val first = s.activity
     val guard = s.page.webViewClient
@@ -754,6 +754,121 @@ class MainActivityTest {
     assertNull(s.page.parent)
     assertTrue(guard.onRenderProcessGone(s.page, gone(crashed = true)))
     Shell.idle()
-    assertTrue(first.isFinishing)
+    // Not finished: the window's end would end the Tauri app and the process,
+    // the backend and any call with it, and close the messages (the task's end).
+    assertFalse(first.isFinishing)
+    val stuck = cover(first)!!
+    assertTrue(texts(stuck).contains(first.getString(R.string.window_stuck)))
+    // Retry counts afresh and builds the window again.
+    buttons(stuck).single().performClick()
+    Shell.idle()
+    assertNull(cover(first))
+    assertTrue(guard.onRenderProcessGone(s.page, gone(crashed = true)))
+    Shell.idle()
+    assertNull("recovered again after Retry", cover(first))
+  }
+
+  @Test fun aNoticeTappedBeforeThePageWasUpOutlivesAWindowRebuiltForADeadRenderer() {
+    // The tap brings the window up; its renderer dies before the page asks.
+    val c = Robolectric.buildActivity(MainActivity::class.java, openChat("ann@x", "bob@x")).setup()
+    val saved = android.os.Bundle()
+    c.saveInstanceState(saved).pause().stop().destroy()
+    // The window rebuilt (recreate: its saved state, the intent not taken again).
+    val again = Robolectric.buildActivity(MainActivity::class.java, openChat("ann@x", "bob@x")).setup(saved)
+    val page = PageView(again.get())
+    again.get().setContentView(page)
+    again.get().onWebViewCreate(page)
+    Shell.idle()
+    val bridge = shadowOf(page).getJavascriptInterface("AndroidShell") as MainActivity.ShellBridge
+    assertEquals("""{"acc":"ann@x","jid":"bob@x"}""", bridge.takeActivation())
+    assertEquals("", bridge.takeActivation())
+  }
+
+  // -- the page's start (BootWatch) ---------------------------------------------------
+
+  private fun cover(a: MainActivity): android.view.ViewGroup? =
+    a.findViewById<android.view.ViewGroup>(android.R.id.content).findViewWithTag(BootCover.TAG)
+
+  private fun all(v: View): List<View> =
+    if (v is android.view.ViewGroup) listOf(v) + (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else listOf(v)
+
+  private fun texts(v: View) = all(v).filter { it is android.widget.TextView && it !is android.widget.Button }.map { (it as android.widget.TextView).text.toString() }
+
+  private fun buttons(v: View) = all(v).filterIsInstance<android.widget.Button>()
+
+  private fun later(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+
+  private fun bootLines() = NativeFake.requests.filter { it.startsWith("log write") && it.contains("boot watch") }
+
+  /** The main looper on, a second at a time, until [done] or [max] seconds. */
+  private fun until(max: Long, done: () -> Boolean) {
+    var n = 0L
+    while (!done() && n++ < max) later(1)
+  }
+
+  /** From a resume to the shell's act on a page out of reach: the first look, then looks for the whole grace. */
+  private val actWithin = (BootWatch.FIRST_ASK_MS + BootWatch.GRACE_MS + BootWatch.AGAIN_MS + 2 * BootWatch.ANSWER_MS) / 1000
+
+  @Test fun aPageThatNeverComesUpBehindATappedNoticeIsReloadedNotLeftBlack() {
+    // 2026-12-17: the notice's tap brought the window to the front and the page never came up.
+    val s = Shell(openChat("ann@x", "bob@x"))
+    s.page.silent = true
+    // Something alive over the window meanwhile, not its bare colour.
+    assertNotNull(cover(s.activity))
+    later(BootWatch.FIRST_ASK_MS / 1000)
+    assertTrue(s.page.scripts.contains(BootWatch.ASK))
+    // Not at the first silence: a cold start's page may be busy.
+    later(BootWatch.ANSWER_MS / 1000)
+    assertTrue(s.page.loads.isEmpty())
+    until(actWithin) { s.page.loads.isNotEmpty() }
+    assertEquals(listOf(MainActivity.APP_URL), s.page.loads)
+    ShellLog.drain()
+    assertEquals(1, bootLines().size)
+    assertTrue(bootLines().single().contains("no answer"))
+    // The chat still waits for the page that comes up.
+    assertEquals("""{"acc":"ann@x","jid":"bob@x"}""", s.bridge.takeActivation())
+  }
+
+  @Test fun aStartingPageIsLeftToItsStartAndAReadyOneAlone() {
+    val s = Shell()
+    s.page.boot = "\"boot:transport\""
+    later(BootWatch.FIRST_ASK_MS / 1000)
+    assertTrue(s.page.loads.isEmpty())
+    // Drawn: the cover goes.
+    s.bridge.bootPhase("shell")
+    Shell.idle()
+    assertNull(cover(s.activity))
+    s.page.boot = "\"ready\""
+    later(BootWatch.AGAIN_MS / 1000)
+    later(120)
+    assertTrue(s.page.loads.isEmpty())
+    assertTrue(bootLines().isEmpty())
+  }
+
+  @Test fun aPageWithoutTheAppIsLoadedAgainAndAfterThreeTriesTheShellSaysSo() {
+    val s = Shell()
+    s.page.boot = "null"
+    repeat(BootWatch.Policy.MAX) {
+      until(actWithin) { s.page.loads.size > it }
+      assertEquals("try ${it + 1}", it + 1, s.page.loads.size)
+    }
+    until(actWithin) { cover(s.activity)?.let { c -> texts(c).isNotEmpty() } == true }
+    assertEquals(BootWatch.Policy.MAX, s.page.loads.size)
+    val stuck = cover(s.activity)!!
+    assertTrue(texts(stuck).contains(s.activity.getString(R.string.window_stuck)))
+    assertFalse(s.activity.isFinishing)
+    // No more looks once given up.
+    val asked = s.page.scripts.count { it == BootWatch.ASK }
+    later(120)
+    assertEquals(asked, s.page.scripts.count { it == BootWatch.ASK })
+  }
+
+  @Test fun noLookWhileTheWindowIsAway() {
+    val s = Shell()
+    s.page.silent = true
+    s.controller.pause()
+    later(60)
+    assertTrue(s.page.loads.isEmpty())
+    assertFalse(s.page.scripts.contains(BootWatch.ASK))
   }
 }

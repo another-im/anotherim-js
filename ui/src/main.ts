@@ -12,6 +12,7 @@ import { setLanguage } from './i18n/index.js';
 import { showBootFailure } from './state/boot-failure.js';
 import { captureInstallPrompt } from './state/install.js';
 import { startMark } from './startup-trace.js';
+import { bootPhase, bootReady, watchBoot } from './boot-watch.js';
 import { chosenBackend, startWorkerEarly, workerUrl } from './protocol/backend-choice.js';
 
 /**
@@ -28,6 +29,10 @@ import { chosenBackend, startWorkerEarly, workerUrl } from './protocol/backend-c
  */
 async function start(): Promise<void> {
     startMark('script');
+    // The start watched from its first line (boot-watch.ts): its phases into
+    // the log, the Android shell told, an error with Retry where it stalls.
+    watchBoot();
+    bootPhase('script');
     // The browser's offer to install the page as an app (`state/install.ts`)
     // can come before the first paint, so it is listened for first of all.
     captureInstallPrompt();
@@ -56,11 +61,13 @@ async function start(): Promise<void> {
     // this client speaks (`i18n/index.ts`).
     await setLanguage();
     startMark('language');
+    bootPhase('language');
     // The XML console's own window (state/xml-console-window.ts): the
     // console alone, with no backend of its own.
     if (params.get('view') === 'xml-console') {
         const { startConsoleWindow } = await import('./console-window.js');
         startConsoleWindow();
+        bootReady();
         return;
     }
     // A call's own window on the desktop (state/call-window.ts): the call
@@ -68,6 +75,7 @@ async function start(): Promise<void> {
     if (params.get('view') === 'call' && '__TAURI_INTERNALS__' in globalThis) {
         const { startCallWindow } = await import('./call-window.js');
         await startCallWindow();
+        bootReady();
         return;
     }
     // The same window on the mock (`?view=call&backend=mock`), owner and
@@ -76,10 +84,12 @@ async function start(): Promise<void> {
     if ((import.meta.env.DEV || import.meta.env.VITE_MOCK === '1') && params.get('view') === 'call' && chosenBackend(params, false) === 'mock') {
         const { startMockCallWindow } = await import('./protocol/mock/call-window.js');
         await startMockCallWindow(params);
+        bootReady();
         return;
     }
     const { main } = await import('./boot.js');
     startMark('views');
+    bootPhase('views');
     await main();
 }
 

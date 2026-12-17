@@ -54,6 +54,7 @@ object Robo {
     NativeFake.reset()
     setStatic(CallsShell::class.java, "instance", null)
     setStatic(MainActivity::class.java, "current", null)
+    MainActivity.forgetProcessState()
     MainActivity.inFront = false
     (getStatic(ShellNotifications::class.java, "posted") as HashMap<*, *>).clear()
     ShellNotifications.forgetChatTold()

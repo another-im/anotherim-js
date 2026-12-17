@@ -12,7 +12,15 @@
 // Anywhere else the message is the generic one: this browser is too old.
 (function () {
     'use strict';
-    if (window.anotherimEngine === 'es2020') return;
+    // The Android shell's question (BootWatch.kt, src/boot-watch.ts): from
+    // here on the page is ours and starting, until the bundle answers it
+    // itself; an engine too old for the bundle is a stop the page has said,
+    // which the shell leaves on screen.
+    var supported = window.anotherimEngine === 'es2020';
+    window.__anotherBoot = function () {
+        return supported ? 'boot:html' : 'stalled:engine';
+    };
+    if (supported) return;
     var android = /\bAndroid\b/.test(navigator.userAgent || '');
     var play = 'https://play.google.com/store/apps/details?id=com.google.android.webview';
     var market = 'market://details?id=com.google.android.webview';

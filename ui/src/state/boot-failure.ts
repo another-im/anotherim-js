@@ -106,3 +106,49 @@ export function showBootFailure(err: unknown, env: BootFailureEnv = defaultEnv()
     }
     body.append(box);
 }
+
+/** What the page says when its start stalls (boot-watch.ts). */
+export const bootStallText = (): string => t('another.im is taking too long to start.');
+
+/**
+ * A start that stalled (boot-watch.ts, `BOOT_STALL_MS` in sight short of
+ * `ready`): said over whatever the page has drawn, with Retry and -- once
+ * per launch, as a failure -- a reload of its own a few seconds on. Over the
+ * page rather than in place of it, and outside the body, which the start
+ * empties as it puts the shell in: a start that gets there after all takes
+ * the box away (`hideBootStall`) and is not reloaded under the person.
+ * [phase] is where it stopped, in small print.
+ */
+export function showBootStall(phase: string, env: BootFailureEnv = defaultEnv(), done: () => boolean = () => false): void {
+    const { doc } = env;
+    if (doc.getElementById('boot-stall')) return;
+    const box = doc.createElement('div');
+    box.id = 'boot-stall';
+    box.className = 'boot-failure boot-stall';
+    box.setAttribute('role', 'alert');
+    const p = doc.createElement('p');
+    p.textContent = bootStallText();
+    const where = doc.createElement('p');
+    where.className = 'boot-stall-phase';
+    where.textContent = phase;
+    const retry = doc.createElement('button');
+    retry.type = 'button';
+    retry.textContent = t('Retry');
+    retry.addEventListener('click', () => env.reload());
+    box.append(p, retry);
+    if (takeRetry(env)) {
+        const note = doc.createElement('p');
+        note.textContent = t('Trying again in a few seconds…');
+        box.append(note);
+        env.setTimeout(() => {
+            if (!done()) env.reload();
+        }, BOOT_RETRY_MS);
+    }
+    box.append(where);
+    doc.documentElement.append(box);
+}
+
+/** The stalled start got there after all: its box goes. */
+export function hideBootStall(doc: Document = document): void {
+    doc.getElementById('boot-stall')?.remove();
+}

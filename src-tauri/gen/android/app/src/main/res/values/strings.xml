@@ -73,4 +73,7 @@
     <string name="webview_old_update">Update Android System WebView</string>
     <string name="webview_old_hint">Without Google Play, update it from the app store your phone came with, or install a current WebView (from F-Droid, for example) and choose it in Developer options → WebView implementation.</string>
     <string name="webview_old_close">Close</string>
+    <!-- The shell's own screen over a page that did not come up (MainActivity.showStuck, BootWatch). -->
+    <string name="window_stuck">The window did not start.</string>
+    <string name="window_retry">Retry</string>
 </resources>
