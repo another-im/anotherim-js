@@ -279,13 +279,15 @@ object NoticeActions {
       context,
       Intent(context, Receiver::class.java)
         .setAction(action)
+        .setData(NoticeIds.chatData(n.key))
         .putExtra(EXTRA_KEY, n.key)
         .putExtra(EXTRA_ACC, n.acc)
         .putExtra(EXTRA_JID, n.jid)
         .putExtra(EXTRA_ROW, n.row),
     )
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
-    return PendingIntent.getBroadcast(context, n.key.hashCode(), intent, flags)
+    // One record per chat and action: the whole key as its data (NoticeIds), not a hash of it.
+    return PendingIntent.getBroadcast(context, NoticeIds.CHAT_ID, intent, flags)
   }
 
   /** app.rs backend_send's word when neither the app's backend nor a headless one runs. */
@@ -315,8 +317,16 @@ object NoticeActions {
       }
       val app = context.applicationContext ?: context
       val key = intent.getStringExtra(EXTRA_KEY) ?: ""
+      val acc = intent.getStringExtra(EXTRA_ACC) ?: ""
+      val jid = intent.getStringExtra(EXTRA_JID) ?: ""
+      // The record's own chat throughout: its data, its key, its account
+      // and address agree, or nothing is done (NoticeIds, N3-1).
+      if (!NoticeIds.sameChat(intent.dataString, key, acc, jid)) {
+        Log.w(TAG, "${intent.action} for a chat its intent does not name: ignored")
+        return
+      }
       val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_INPUT)?.toString()
-      val e = errandOf(intent.action, key, intent.getStringExtra(EXTRA_ACC) ?: "", intent.getStringExtra(EXTRA_JID) ?: "", reply, intent.getStringExtra(EXTRA_ROW) ?: "")
+      val e = errandOf(intent.action, key, acc, jid, reply, intent.getStringExtra(EXTRA_ROW) ?: "")
       if (e == null) {
         // An empty reply: the notice as it was, which ends the spinner.
         if (intent.action == ACTION_REPLY && key.isNotEmpty()) ShellNotifications.replied(app, key, null)

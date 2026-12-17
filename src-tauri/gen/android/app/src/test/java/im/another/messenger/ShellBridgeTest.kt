@@ -84,7 +84,7 @@ class ShellBridgeTest {
     assertNotNull(ChatShortcuts.picture("ann@x\u001fbob@x"))
     // No message id: no Mark as read.
     bridge.notify("ann@x\u001fcid@x", "Cid", "yo", "ann@x", "cid@x", 1, "", false, false, "", "", "", 0.0)
-    val cid = Robo.notices()[ChatNotices.key("ann@x\u001fcid@x").hashCode()]!!
+    val cid = Robo.chat("ann@x\u001fcid@x")!!
     assertEquals(listOf(NoticeWords.English.reply()), cid.actions.map { it.title.toString() })
     bridge.chatShortcuts("""[{"acc":"ann@x","jid":"mira@x","name":"Mira","avatar":""}]""")
     assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == ChatShortcuts.idOf("ann@x\u001fmira@x") })
@@ -152,7 +152,7 @@ class ShellBridgeTest {
     bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "", "", "", 0.0)
     bridge.pushMutes("ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
     assertEquals(PushMutes.Decision.DROP, PushMutes.decide(app, "ann@x", "bob@x", false))
-    assertEquals(setOf(ChatNotices.key("ann@x\u001froom@muc.x").hashCode()), Robo.notices().keys)
+    assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys)
     bridge.pushUnregister()
     Shell.waitFor("the unregister") { PushServiceImpl.fcmPrefs(app).all.isEmpty() }
   }

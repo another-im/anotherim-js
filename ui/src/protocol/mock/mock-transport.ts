@@ -634,6 +634,7 @@ export class MockTransport implements Transport {
             scripted: this.#autoScript,
             file: (path) => this.#xfer.get(path),
             account: (a) => (!this.#accounts.has(a) ? 'none' : this.#enabled.has(a) ? 'enabled' : 'disabled'),
+            accounts: () => [...this.#accounts],
             reenable: (a) => {
                 if (this.#enabled.has(a)) this.#call('account', 'enable', { acc: a });
             },

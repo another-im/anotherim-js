@@ -8,6 +8,7 @@ import androidx.core.app.RemoteInput
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,7 +33,7 @@ class NoticeActionsTest {
     Robo.grantNotifications()
   }
 
-  private fun chat(key: String): Notification? = Robo.notices()[ChatNotices.key(key).hashCode()]
+  private fun chat(key: String): Notification? = Robo.chat(key)
 
   private fun lines(n: Notification) = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!.messages
 
@@ -217,7 +218,7 @@ class NoticeActionsTest {
     bobSaid()
     val r = NoticeActions.Receiver()
     // Without the token: nothing.
-    val bare = Intent(NoticeActions.ACTION_REPLY).putExtra(NoticeActions.EXTRA_KEY, bob).putExtra(NoticeActions.EXTRA_ACC, "ann@x").putExtra(NoticeActions.EXTRA_JID, "bob@x")
+    val bare = Intent(NoticeActions.ACTION_REPLY).setData(NoticeIds.chatData(bob)).putExtra(NoticeActions.EXTRA_KEY, bob).putExtra(NoticeActions.EXTRA_ACC, "ann@x").putExtra(NoticeActions.EXTRA_JID, "bob@x")
     RemoteInput.addResultsToIntent(arrayOf(RemoteInput.Builder(NoticeActions.REPLY_INPUT).build()), bare, Bundle().apply { putCharSequence(NoticeActions.REPLY_INPUT, "x") })
     r.onReceive(app, bare)
     Thread.sleep(50)
@@ -233,9 +234,48 @@ class NoticeActionsTest {
 
   @Test fun anEmptyReplyLeavesTheNoticeAsItWas() {
     bobSaid()
-    val own = ShellIntents.stamp(app, Intent(NoticeActions.ACTION_REPLY).putExtra(NoticeActions.EXTRA_KEY, bob).putExtra(NoticeActions.EXTRA_ACC, "ann@x").putExtra(NoticeActions.EXTRA_JID, "bob@x"))
+    val own = ShellIntents.stamp(app, Intent(NoticeActions.ACTION_REPLY).setData(NoticeIds.chatData(bob)).putExtra(NoticeActions.EXTRA_KEY, bob).putExtra(NoticeActions.EXTRA_ACC, "ann@x").putExtra(NoticeActions.EXTRA_JID, "bob@x"))
     NoticeActions.Receiver().onReceive(app, own)
     assertTrue(NativeFake.requests.isEmpty())
     assertEquals(listOf("hi"), lines(chat(bob)!!).map { it.text.toString() })
+  }
+
+  @Test fun aPressIsTakenOnlyForTheChatItsIntentNames() {
+    // N3-1: the record's data is the whole key; extras naming another chat,
+    // or a key that is not its account's chat with its address, do nothing.
+    bobSaid()
+    val r = NoticeActions.Receiver()
+    fun press(data: android.net.Uri?, key: String, acc: String, jid: String): Intent {
+      val i = ShellIntents.stamp(app, Intent(NoticeActions.ACTION_REPLY).setData(data).putExtra(NoticeActions.EXTRA_KEY, key).putExtra(NoticeActions.EXTRA_ACC, acc).putExtra(NoticeActions.EXTRA_JID, jid))
+      RemoteInput.addResultsToIntent(arrayOf(RemoteInput.Builder(NoticeActions.REPLY_INPUT).build()), i, Bundle().apply { putCharSequence(NoticeActions.REPLY_INPUT, "x") })
+      return i
+    }
+    val eve = "ann@x\u001feve@evil.x"
+    for (i in listOf(
+      press(NoticeIds.chatData(eve), bob, "ann@x", "bob@x"),
+      press(null, bob, "ann@x", "bob@x"),
+      press(NoticeIds.chatData(bob), bob, "ann@x", "eve@evil.x"),
+      press(NoticeIds.chatData(bob), bob, "other@x", "bob@x"),
+    )) r.onReceive(app, i)
+    Thread.sleep(100)
+    assertTrue(NativeFake.requests.isEmpty())
+    r.onReceive(app, press(NoticeIds.chatData(bob), bob, "ann@x", "bob@x"))
+    val until = System.currentTimeMillis() + 5_000
+    while (NativeFake.requests.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(10)
+    assertEquals(1, NativeFake.requests.size)
+  }
+
+  @Test fun eachChatsActionsHaveARecordOfTheirOwn() {
+    // Two keys with one String.hashCode ("Aa" and "BB"): two records, not one rewritten by the other.
+    val a = "ann@x\u001froom@muc.x/Aa"
+    val b = "ann@x\u001froom@muc.x/BB"
+    assertEquals(a.hashCode(), b.hashCode())
+    ShellNotifications.showMessage(app, a, "Aa", "one", "ann@x", "room@muc.x/Aa", unread = 1)
+    ShellNotifications.showMessage(app, b, "BB", "two", "ann@x", "room@muc.x/BB", unread = 1)
+    val ra = shadowOf(Robo.chat(a)!!.actions.first().actionIntent).savedIntent
+    val rb = shadowOf(Robo.chat(b)!!.actions.first().actionIntent).savedIntent
+    assertEquals(a, ra.getStringExtra(NoticeActions.EXTRA_KEY))
+    assertEquals(b, rb.getStringExtra(NoticeActions.EXTRA_KEY))
+    assertNotEquals(ra.dataString, rb.dataString)
   }
 }

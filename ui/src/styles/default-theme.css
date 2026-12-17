@@ -173,12 +173,8 @@
 /*     --chat-nick-c: 0.1; */
 /* } */
 
-/* html[data-theme="night"] { */
-/*     --shield-warn-share: 100%; */
-/* } */
-
 /* html[data-theme="day"] { */
-/*     --shield-warn-share: 65%; */
+/*     --read-eye-share: 20%; */
 /* } */
 
 /* html[data-theme="night"] { */
@@ -246,6 +242,10 @@
 /*     --icon-button: 32px; */
 /*     --tool-button: 28px; */
 /*     --header-height: 53px; */
+/*     --head-face: 44px; */
+/*     --head-name: 16px; */
+/*     --head-status: 13px; */
+/*     --head-name-font: var(--font-narrow); */
 /*     --footer-height: 51px; */
 /*     --row-height: 48px; */
 /*     --row-height-compact: 40px; */

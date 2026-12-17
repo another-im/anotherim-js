@@ -5,6 +5,7 @@ import { showText } from './peer-presence.js';
 import { presenceTone } from './chat-actions.js';
 import { clock, dayMonth, seenAgo, sinceDate } from '../views/format.js';
 import { statusText } from './one-status.js';
+import { privacyChoices, type PrivacyKey } from './privacy-choices.js';
 
 /**
  * XEP-0319, last user interaction in presence, both ways: shown in
@@ -23,7 +24,8 @@ import { statusText } from './one-status.js';
  *
  * Out: `presence set_idle` with when we last touched the app, once nothing
  * has for `ACTIVE_MS` or the page went to the background, and 0 again on
- * the next touch -- unless the `send_idle` setting is "0" (unset means on).
+ * the next touch -- to each account whose `send_idle` is on (its effective
+ * value, state/privacy-choices.ts; the app's to enforce, libtacky syncs it).
  */
 
 /** Idle for less than this is active. */
@@ -31,8 +33,8 @@ export const ACTIVE_MS = 5 * 60_000;
 /** Idle for this long or more is extended away. */
 export const AWAY_MS = 24 * 3600_000;
 
-/** The setting: "0" sends no idle time; unset or "1" sends it. */
-export const SEND_IDLE = 'send_idle';
+/** The account setting: "0" sends no idle time (state/privacy-choices.ts). */
+export const SEND_IDLE = 'send_idle' satisfies PrivacyKey;
 
 /** How long ago, in ms, an idle stamp (µs) is, or null when there is none worth trusting. */
 function idleFor(idleSinceUs: number | undefined, now: number): number | null {
@@ -254,8 +256,8 @@ export class IdleReport {
         const doc = win.document;
         doc.addEventListener('visibilitychange', () => (doc.hidden ? this.check(true) : this.touch()));
         win.setInterval(() => this.check(doc.hidden), 30_000);
-        void store.settings.read(SEND_IDLE).catch(() => '');
-        store.settings.subscribe((key) => key === SEND_IDLE && this.#tell());
+        // Each account's own send_idle (libtacky issue #88), its effective value.
+        privacyChoices(store).subscribe(() => this.#tell());
         store.subscribe(() => this.#tell());
     }
 
@@ -276,8 +278,12 @@ export class IdleReport {
     }
 
     #tell(): void {
-        const since = this.#store.settings.get(SEND_IDLE, '1') === '0' ? 0 : this.#since;
+        const privacy = privacyChoices(this.#store);
         for (const acc of this.#store.state.accounts) {
+            // Unread: nothing told (fail private; libtacky's set_idle has no check of its own).
+            // Once read, a stamp held back goes out only if the account's send_idle is on.
+            if (!privacy.known(acc)) continue;
+            const since = privacy.on(acc, SEND_IDLE) ? this.#since : 0;
             if ((this.#told.get(acc) ?? 0) === since) continue;
             this.#told.set(acc, since);
             this.#store.backend.notify('presence', 'set_idle', { acc, since });

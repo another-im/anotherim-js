@@ -107,9 +107,12 @@ export const bubbleStyles = css`
         --text-selection-text: var(--bubble-out);
     }
 
+    /* min-height: the line's own height, so a line of words trimmed to
+       their figures (message-row.ts, text-box) is as tall as ever. */
     .meta {
         display: flex;
         align-items: center;
+        min-height: calc(var(--font-size-tiny) * var(--line-height, 1.45));
         gap: 5px;
         justify-content: flex-end;
         margin-top: 2px;

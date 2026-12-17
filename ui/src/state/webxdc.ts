@@ -761,7 +761,8 @@ export class WebxdcHost {
         }));
         const ok = asked === true;
         if (ok) {
-            if (text) drafts(this.#store).setText(s.acc, s.chat, text);
+            // After what is typed there, never over it.
+            if (text) drafts(this.#store).addWords(s.acc, s.chat, text);
             if (name && base64) {
                 const bin = atob(base64);
                 const bytes = new Uint8Array(bin.length);

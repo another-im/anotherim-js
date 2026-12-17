@@ -4,6 +4,7 @@ import { Observable } from './observable.js';
 import { mentionRooms } from './mentions.js';
 import { roomOf } from '../protocol/model.js';
 import { accChatKey } from './per-account.js';
+import { privacyChoices, type PrivacyKey } from './privacy-choices.js';
 
 /**
  * A room's reader with when they read (`read_at`, microseconds), which
@@ -21,15 +22,15 @@ export type ReaderRow = MessageReader & {
     face?: string;
 };
 
-/** libtacky's setting: "0" sends no XEP-0333 marker, 1:1 or room. */
-export const SEND_CHAT_MARKERS = 'send_chat_markers';
+/** libtacky's account setting: "0" sends no XEP-0333 marker, 1:1 or room (state/privacy-choices.ts). */
+export const SEND_CHAT_MARKERS = 'send_chat_markers' satisfies PrivacyKey;
 
 /**
- * libtacky's setting: our
+ * libtacky's account setting (state/privacy-choices.ts): our
  * room markers go to private rooms alone (members-only, non-anonymous)
  * unless this is "1"; unset is "0". Others' markers are counted in every room.
  */
-export const ROOM_MARKERS_PUBLIC = 'room_markers_public';
+export const ROOM_MARKERS_PUBLIC = 'room_markers_public' satisfies PrivacyKey;
 
 /**
  * Who read a room: an eye with the count, and on hover the list of who
@@ -75,12 +76,9 @@ export class Readers extends Observable {
             for (const k of [...this.#lists.keys()]) if (k === accChatKey(acc, jid) || (!jid && k.startsWith(`${acc}\n`))) this.#lists.delete(k);
             this.changed();
         });
-        // Read markers off (libtacky's send_chat_markers "0", no control
-        // of the app's yet): no marker of ours goes to a contact (rooms get none from us at all), and no count is shown.
-        store.settings.read(SEND_CHAT_MARKERS).catch(() => '');
-        store.settings.subscribe((k) => {
-            if (k === SEND_CHAT_MARKERS) this.changed();
-        });
+        // Read markers off for the account (its send_chat_markers, libtacky issue #88): no
+        // marker of ours goes to a contact (rooms get none from us at all), and no count is shown.
+        privacyChoices(store).subscribe(() => this.changed());
         // A room's people moved by name: its readers' list shows each
         // reader under the nick they have now, found by occupant id or real
         // JID among those here (views/room-views.ts), so it is drawn again.
@@ -103,9 +101,9 @@ export class Readers extends Observable {
         });
     }
 
-    /** Whether read markers are on: off, the eye carries no count and no list. */
-    get counting(): boolean {
-        return this.#store.settings.get(SEND_CHAT_MARKERS, '1') !== '0';
+    /** Whether the account's read markers are on: off, the eye carries no count and no list. */
+    counting(acc: string): boolean {
+        return privacyChoices(this.#store).on(acc, SEND_CHAT_MARKERS);
     }
 
     /** The chat's readers, newest read first; [] until read (a 1:1 chat's: its peer). */

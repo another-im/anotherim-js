@@ -86,9 +86,10 @@ object SavedFiles {
         .setDataAndType(uri, mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    val id = uri.toString().hashCode()
+    // Tagged by the file's URI under one id (NoticeIds): no file's name reaches an untagged id.
+    val tag = uri.toString()
     val tap = PendingIntent.getActivity(
-      context, id, view,
+      context, NoticeIds.SAVED_ID, view,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     // The name is the sender's: off
@@ -110,7 +111,7 @@ object SavedFiles {
       .setContentIntent(tap)
       .build()
     try {
-      NotificationManagerCompat.from(context).notify(id, n)
+      NotificationManagerCompat.from(context).notify(tag, NoticeIds.SAVED_ID, n)
     } catch (_: SecurityException) {
       // The permission went between the check and the notice.
     }

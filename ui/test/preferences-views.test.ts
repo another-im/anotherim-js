@@ -259,14 +259,31 @@ describe('the preferences sheet', () => {
             expect(enc().getAttribute('aria-checked')).toBe('true');
         }, WAIT);
 
+        // Link previews flip on the click, not only after leaving the page (#74).
         await go(el, 'privacy');
+        await quiet(store);
+        await el.updateComplete;
+        expect(sw('link-previews').getAttribute('aria-checked')).toBe('true');
+        sw('link-previews').click();
+        await el.updateComplete;
+        expect(sw('link-previews').getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.settingGet('link_previews')).toBe('never'), WAIT);
+        // None of the account's privacy choices is here any more (libtacky issue #88).
+        for (const cls of ['messages-from-strangers', 'contacts-first', 'send-chat-markers', 'room-markers-public', 'send-chat-states', 'send-idle']) expect(root.querySelector(`.${cls}`), cls).toBeNull();
+
+        // The account's privacy choices, on its page: each written with -acc.
+        await perAccount(el);
+        const acc = store.state.activeAccount;
+        const accGet = (key: string) => store.api.wire.setting.get<string>({ acc, key });
         expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
         sw('messages-from-strangers').click();
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
+            expect(await accGet('messages_from_strangers')).toBe('1');
             expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
         }, WAIT);
+        // The installation's is left alone.
+        expect(await store.api.settingGet('messages_from_strangers')).toBe('');
 
         // Read receipts in public rooms (libtacky's room_markers_public,
         // the user's ruling of 2026-11-18): off by default, under Read
@@ -279,16 +296,15 @@ describe('the preferences sheet', () => {
         pub().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(await store.api.settingGet('room_markers_public')).toBe('1');
+            expect(await accGet('room_markers_public')).toBe('1');
             expect(pub().getAttribute('aria-checked')).toBe('true');
         }, WAIT);
 
-        // Read receipts and Link previews flip on the click, as Send typing
-        // notifications does, not only after leaving the page (#74).
-        for (const [cls, key, off] of [
-            ['send-chat-states', 'send_chat_states', '0'],
-            ['send-chat-markers', 'send_chat_markers', '0'],
-            ['link-previews', 'link_previews', 'never'],
+        // Read receipts and typing flip on the click, not only after leaving the page (#74).
+        for (const [cls, key] of [
+            ['send-chat-states', 'send_chat_states'],
+            ['send-chat-markers', 'send_chat_markers'],
+            ['send-idle', 'send_idle'],
         ] as const) {
             // Nothing else left to redraw the page: only the switch's own write.
             await quiet(store);
@@ -297,7 +313,7 @@ describe('the preferences sheet', () => {
             sw(cls).click();
             await el.updateComplete;
             expect(sw(cls).getAttribute('aria-checked')).toBe('false');
-            await vi.waitFor(async () => expect(await store.api.settingGet(key)).toBe(off), WAIT);
+            await vi.waitFor(async () => expect(await accGet(key)).toBe('0'), WAIT);
         }
         // Read receipts off stops them in every room: the public-rooms switch is held off.
         expect(pub().disabled).toBe(true);
@@ -526,7 +542,7 @@ describe('the preferences sheet', () => {
         expect(labels()).toEqual(['Interface', 'Behaviour']);
         // The store's encryption is Privacy and security's, last before the per-account settings.
         await go(el, 'privacy');
-        expect(labels()).toEqual(['Unknown users', 'What the people you talk to see', 'What sites and servers see', 'Encryption']);
+        expect(labels()).toEqual(['What sites and servers see', 'Encryption']);
         // No Disk space card in a browser tab, which keeps no copies of sent files.
         await go(el, 'storage');
         expect(labels()).toEqual(['Attachments', 'Transfer and backup']);
@@ -656,7 +672,7 @@ describe('the preferences sheet', () => {
             await el.updateComplete;
             expect(current()).toEqual(['privacy']);
             expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Privacy and security');
-            expect(root.querySelector('.card.privacy .contacts-first')).toBeTruthy();
+            expect(root.querySelector('.card.privacy .ice-relay-only')).toBeTruthy();
             expect(root.querySelector<HTMLElement>('.pane')!.scrollTop).toBe(0);
         }, WAIT);
         // The step back (Esc, the back gesture) closes the dialog: there is no list behind it.
@@ -1169,13 +1185,11 @@ describe('the preferences sheet', () => {
         expect(sw.getAttribute('aria-checked')).toBe('false');
         const card = sw.closest('.card')!;
         // On Privacy and security since 2026-11-29 (Data and storage from
-        // 2026-11-09), after the three cards of privacy rules and before the
+        // 2026-11-09), after the card of privacy rules (the account's two are on its page since libtacky issue #88) and before the
         // per-account settings, its status row named Database encryption.
         expect(card.getAttribute('aria-label')).toBe('Encryption');
         const cards = () => [...root.querySelectorAll('.settings > .card')];
         expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual([
-            'Unknown users',
-            'What the people you talk to see',
             'What sites and servers see',
             'Encryption',
         ]);
@@ -1200,8 +1214,6 @@ describe('the preferences sheet', () => {
             expect(title.textContent?.trim()).not.toBe('Privacy and security');
         }
         const home = (cls: string) => root.querySelector(`.${cls}`)!.closest('.card')!.getAttribute('aria-label');
-        for (const cls of ['messages-from-strangers', 'contacts-first']) expect(home(cls), cls).toBe('Unknown users');
-        for (const cls of ['send-chat-markers', 'room-markers-public', 'send-chat-states', 'send-idle']) expect(home(cls), cls).toBe('What the people you talk to see');
         for (const cls of ['link-previews', 'ice-relay-only']) expect(home(cls), cls).toBe('What sites and servers see');
         for (const cls of ['db-encryption', 'attachments-encryption', 'file-never-plain', 'legacy-file-metadata']) expect(home(cls), cls).toBe('Encryption');
         // No History card here: the history of edits is Appearance and chats' Behaviour card.
@@ -1791,7 +1803,6 @@ describe('the settings categories', () => {
             '[data-group="enter-mode"]': 'appearance',
             'send-offline': 'appearance',
             'muc-legacy-mentions': 'appearance',
-            'contacts-first': 'privacy',
             'server-mute-lists': 'notifications',
             'preserve-history': 'appearance',
             'legacy-file-metadata': 'privacy',
@@ -1806,11 +1817,6 @@ describe('the settings categories', () => {
             'file-direct-fallback': 'privacy',
             'follow-rooms': 'notifications',
             backup: 'storage',
-            'messages-from-strangers': 'privacy',
-            'send-chat-states': 'privacy',
-            'send-chat-markers': 'privacy',
-            'room-markers-public': 'privacy',
-            'send-idle': 'privacy',
             'db-encryption': 'privacy',
             'notify-throttle': 'notifications',
             '[data-group="log-level"]': 'expert',
@@ -1868,7 +1874,7 @@ describe('the settings categories', () => {
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('accounts')).toBe('Add an account, or open one to edit it');
-        expect(sub('privacy')).toBe('Strangers, receipts, IP, encryption');
+        expect(sub('privacy')).toBe('Link previews, IP, encryption');
         expect(sub('notifications')).toBe('Sound, rooms, microphone, camera');
         // A browser tab: no tray, so no System page and the language is Appearance's; no copies of sent files, so no cache.
         // The accent is the account's since 2026-11-28, not named here.
@@ -1922,7 +1928,7 @@ describe('the settings categories', () => {
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
         const cases: Array<[string, string, string]> = [
-            ['security', 'Privacy and security', '.contacts-first'],
+            ['security', 'Privacy and security', '.ice-relay-only'],
             ['calls', 'Notifications and calls', '.call-devices'],
             ['chats', 'Appearance and chats', '[data-group="enter-mode"]'],
             ['behaviour', 'Appearance and chats', '.card.behaviour .send-offline'],
@@ -1931,7 +1937,7 @@ describe('the settings categories', () => {
             // Advanced settings' sections (2026-12-14): the experimental features and Custom CSS.
             ['advanced', 'Advanced settings', '.card.experimental'],
             ['expert', 'Advanced settings', '.card.experimental .custom-css-edit'],
-            ['privacy', 'Privacy and security', '.messages-from-strangers'],
+            ['privacy', 'Privacy and security', '.link-previews'],
             ['notifications', 'Notifications and calls', 'aim-notification-settings'],
         ];
         for (const [id, title, marker] of cases) {

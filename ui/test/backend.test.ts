@@ -210,6 +210,31 @@ describe('Backend', () => {
         vi.useRealTimers();
     });
 
+    it('logs a reply that came after its timeout by token, kind and request alone, never its content (AUD-J B-2)', async () => {
+        vi.useFakeTimers();
+        const transport = new FakeTransport();
+        const backend = new Backend(transport, { timeoutMs: 100 });
+        await backend.start();
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const promise = backend.request('roster', 'get', { acc: 'ann@another.im' });
+            vi.advanceTimersByTime(101);
+            await expect(promise).rejects.toThrow(/no reply/);
+            const token = transport.token(0);
+            transport.deliver(['result', token, [{ body: 'the secret plan is at 9', from: 'bob@example.org', name: 'Bob' }]]);
+            transport.deliver(['error', 999_999, 'bob@example.org is not in the roster']);
+            const lines = warn.mock.calls.map((args) => args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+            expect(lines).toEqual([
+                `anotherim: reply for unknown token ${token} (result to roster.get, after its timeout)`,
+                'anotherim: reply for unknown token 999999 (error)',
+            ]);
+            for (const line of lines) expect(line).not.toMatch(/secret|bob@|Bob/);
+        } finally {
+            warn.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
     it('leaves an upload or a download to the backend, which bounds the transfer itself', async () => {
         vi.useFakeTimers();
         const transport = new FakeTransport();

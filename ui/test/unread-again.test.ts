@@ -173,7 +173,7 @@ describe('the edit time beside the message time', () => {
         expect(editedWhen(edited, sent, now)).toMatch(/13 дек/);
     });
 
-    it('is drawn after the time as "(edited …)", its title the whole moment; a row with no edit time keeps the plain word', async () => {
+    it('is drawn beside the time as "(edited …)", on our row before it (the time at the line\'s end), its title the whole moment; a row with no edit time keeps the plain word', async () => {
         const p = await page();
         try {
             await p.open(PAVEL);
@@ -182,7 +182,7 @@ describe('the edit time beside the message time', () => {
             const spans = [...own.shadowRoot!.querySelectorAll('.meta > span')].map((s) => s.textContent!.trim());
             const text = `(edited ${editedWhen(m.edited_ts, m.timestamp)})`;
             expect(spans).toContain(text);
-            expect(spans.indexOf(text)).toBeGreaterThan(spans.indexOf(clock(m.timestamp)));
+            expect(spans.indexOf(text)).toBe(spans.indexOf(clock(m.timestamp)) - 1);
             expect(own.shadowRoot!.querySelector('.meta .edited')!.getAttribute('title')).toBe(longStamp(m.edited_ts));
             // Our own edited row is no button: nothing is unread again.
             expect(own.shadowRoot!.querySelector('.meta button.edited')).toBeNull();

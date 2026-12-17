@@ -1,3 +1,4 @@
+import { mockPrivacyValue } from './privacy.js';
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import { mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
@@ -296,7 +297,7 @@ mockHandler('mock.stranger', (args, ctx) => {
  */
 mockHandler('mock.strangerWrites', (args, ctx) => {
     const jid = String(args.jid ?? 'kadri.kask@another.im');
-    const allowed = (ctx.settings.get(`${ctx.acc}\u001fmessages_from_strangers`) ?? ctx.settings.get('messages_from_strangers')) === '1';
+    const allowed = mockPrivacyValue(ctx.settings, ctx.acc, 'messages_from_strangers', ctx.state.get(`privacy-joined:${ctx.acc}`) === true).value;
     if (!allowed) {
         ctx.emit('message', 'Blocked', { acc: ctx.acc, from: `${jid}/phone`, reason: 'stranger' });
         return null;

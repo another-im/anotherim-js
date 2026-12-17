@@ -95,7 +95,7 @@ class MainActivity : TauriActivity() {
     if (!now) overLock(false)
   }
 
-  /** The one re-ask after the window first went over the keyguard for a call (DeviceLock.REASK_MS), for the cold start's race. */
+  /** The re-ask of the store's tier for a call (DeviceLock.REASK_MS): once after the window first went over the keyguard, for the cold start's race, and while the store gives no answer. */
   private val reaskHandler by lazy { Handler(Looper.getMainLooper()) }
   private val reask = Runnable { if (!isDestroyed) overLockForCall() }
 
@@ -111,26 +111,30 @@ class MainActivity : TauriActivity() {
 
   /**
    * Over the keyguard for a call, and only while the messages' tier is
-   * closed: the window over a locked
-   * phone is the page, the whole app, and with the tier open every chat
+   * known closed: the window over a
+   * locked phone is the page, the whole app, and with the tier open every chat
    * could be opened from it. With the tier closed (status `call`: the
    * phone locked before the call, or the tier closed since) the page is
    * the gate with the call drawn over it, which is all a locked phone
    * shows. With it open the call goes on behind the keyguard, its ongoing
    * notice there, and the window comes back once the phone is unlocked.
-   * Shown at once (`first`, an Answer: the window must come up over a
-   * locked phone), then set by the store's own status, asked off the main
-   * thread; asked again whenever the screen goes off during a call
-   * (DeviceLock), the only moment the keyguard can lock. While the window
-   * is over the keyguard it is asked again on the store's own word,
-   * `storage <Unlocked>`, `<Locked>` or `<MigrationComplete>` forwarded by
-   * native_calls.rs ([storageChanged], not every DeviceLock.REASK_MS), once
-   * DeviceLock.REASK_MS after the first ask for a cold start's race, and
-   * at once after every deviceUnlock answer: the gate may open the store meanwhile -- an unsplit store
-   * opens with K1 alone, without a prompt -- and an Answer from a cold
-   * start asks before the backend is up; the window leaves the keyguard
-   * as soon as the store says the messages are open. The asking stops when
-   * the window leaves the keyguard or the last call ends.
+   * Never at once and never on no answer (N-1): the store's status is
+   * asked off the main thread first, and the window goes over the
+   * keyguard only on `call`/`locked`, or where no backend runs yet (an
+   * Answer from a cold start: nothing has opened the store, the page is
+   * the gate). A backend that gives no status (busy, an error) leaves the
+   * window behind the keyguard and is asked again every
+   * DeviceLock.REASK_MS while the call is up. Asked again whenever the
+   * screen goes off during a call (DeviceLock), the only moment the
+   * keyguard can lock. While the window is over the keyguard it is asked
+   * again on the store's own word, `storage <Unlocked>`, `<Locked>` or
+   * `<MigrationComplete>` forwarded by native_calls.rs ([storageChanged]),
+   * once DeviceLock.REASK_MS after the first ask for a cold start's race,
+   * and at once after every deviceUnlock answer: the gate may open the
+   * store meanwhile -- an unsplit store opens with K1 alone, without a
+   * prompt; the window leaves the keyguard as soon as the store says the
+   * messages are open. The asking stops when the window leaves the
+   * keyguard on a known open tier or the last call ends.
    */
   fun overLockForCall(first: Boolean = false) {
     reaskHandler.removeCallbacks(reask)
@@ -138,13 +142,14 @@ class MainActivity : TauriActivity() {
       overLock(false)
       return
     }
-    if (first) overLock(true)
-    DeviceLock.mainOpen { open ->
+    DeviceLock.mainTier { tier ->
       runOnUiThread {
         if (isDestroyed) return@runOnUiThread
-        val show = DeviceLock.showsOverLock(calls.coordinator.hasCalls(), open)
+        val inCall = calls.coordinator.hasCalls()
+        val show = DeviceLock.showsOverLock(inCall, tier)
         overLock(show)
         if (show && first) reaskHandler.postDelayed(reask, DeviceLock.REASK_MS)
+        else if (inCall && tier == DeviceLock.Tier.UNKNOWN) reaskHandler.postDelayed(reask, DeviceLock.REASK_MS)
       }
     }
   }
@@ -559,8 +564,8 @@ class MainActivity : TauriActivity() {
     if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
       page("window.__anotherOverLockScreen && window.__anotherOverLockScreen()")
     }
-    // Up over a locked phone at once (the permission dialog too), then as
-    // the store's tier says.
+    // Up over a locked phone (the permission dialog too) once the store's
+    // tier says it is closed, never before (overLockForCall).
     overLockForCall(first = true)
     ensureCallPermissions(video) { if (ringing) calls.coordinator.answer(key) else calls.coordinator.reopen(key) }
   }

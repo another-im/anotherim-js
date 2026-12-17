@@ -335,7 +335,7 @@ describe('one box under the name', () => {
 
     it('is one line high and contains its paint', () => {
         const rule = /\.under \{([^}]*)\}/.exec(viewCss())?.[1] ?? '';
-        expect(rule).toMatch(/height: calc\(var\(--font-size-small\) \* var\(--line-height/);
+        expect(rule).toMatch(/height: calc\(var\(--head-status\) \* var\(--line-height/);
         expect(rule).toMatch(/overflow: hidden/);
         expect(rule).toMatch(/contain: paint/);
     });

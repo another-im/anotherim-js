@@ -1,5 +1,6 @@
 import type { InboundFrame, OutboundFrame } from './frames.js';
 import { parseInbound } from './frames.js';
+import { frameShape } from './log-shape.js';
 import { encodeFrame, FrameReader } from './lenpipe.js';
 import type { Transport, TransportFiles } from './transport.js';
 import { takeEarlyWorker } from './backend-choice.js';
@@ -221,7 +222,7 @@ export class WorkerTransport implements Transport {
             try {
                 frame = parseInbound(text);
             } catch (err) {
-                console.error('anotherim: unparseable frame from the backend', text, err);
+                console.error('anotherim: unparseable frame from the backend:', frameShape(text), err instanceof Error ? err.name : 'error');
                 continue;
             }
             this.#onFrame?.(frame);

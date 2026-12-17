@@ -34,7 +34,7 @@ import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { dangerWords, handedShield, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, handedShield, incomingTrust, keyDanger, META_EYE, META_SHIELD, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
 import { matrixTrustWord } from '../state/matrix.js';
 import { sheetRenderer } from './sheets/registry.js';
@@ -742,15 +742,23 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
-            /* The shield two pixels down from the line's middle: the 14px
-               outline stands taller than the time's figures, and centred on
-               the line box it read high beside them (the owner, 2026-12-15,
-               on a sticker's pill; then "can go even lower"). Two pixels
-               down its top is under the figures' top and its middle some
-               2.4px under theirs; the line keeps its height. */
-            .meta .omemo {
-                position: relative;
-                top: 2px;
+            /* The time, the shield, the eye and its count on one middle,
+               the time's figures' (the owner, 2026-12-16): every word in
+               the line is trimmed to its figures, cap height to baseline
+               (text-box), so the line's centring (align-items: center)
+               centres the figures' ink; the marks are drawn with their ink
+               centred in their boxes (shield.ts), so centring the box
+               centres the ink. No nudge: the line is the figures'. An
+               engine without text-box centres the line box, within a pixel. */
+            .meta > span,
+            .meta > .edited,
+            .meta .read-count {
+                text-box: trim-both cap alphabetic;
+            }
+
+            .meta .omemo svg,
+            .meta .read-eye svg {
+                display: block;
             }
 
             /* A bubble not to be trusted at a glance: a key the user
@@ -868,14 +876,13 @@ export class AimMessageRow extends LitElement {
 
             .bubble--sticker .meta {
                 position: absolute;
-                right: 6px;
+                inset-inline-end: 6px;
                 bottom: 6px;
                 margin: 0;
-                /* Half a pixel more above than below: the time's figures sit
-                   half a pixel above the middle of their line box, so the
-                   pill's middle is theirs (the owner, 2026-12-15: the time
-                   stood high in the pill). The pill's height is as before. */
-                padding: 1.5px 7px 0.5px;
+                /* The line trimmed to the figures (text-box, above): the same
+                   room over and under them, so the pill's middle is theirs
+                   (the owner, 2026-12-15: the time stood high in the pill). */
+                padding: 1px 7px;
                 border-radius: 10px;
                 background: color-mix(in srgb, var(--accent-fill) 90%, transparent);
                 width: max-content;
@@ -886,6 +893,13 @@ export class AimMessageRow extends LitElement {
                 opacity: 0;
                 pointer-events: none;
                 transition: opacity 0.12s ease;
+            }
+
+            /* Someone else's: at the picture's start, the avatar's side, as
+               their time line sits at their bubble's start. */
+            .row:not(.row--own) .bubble--sticker .meta {
+                inset-inline-end: auto;
+                inset-inline-start: 6px;
             }
 
             .bubble--sticker:hover .meta,
@@ -979,19 +993,13 @@ export class AimMessageRow extends LitElement {
                 --shield-cut: var(--bubble-out);
             }
 
-            /* The shield's colour in the meta line, as the owner's design
-               has it (round-notes/omemo-1215, theme.css): verified, the
-               line's own dim colour, as the time beside it -- on our own
-               bubble and a sticker's pill too, whatever the trust; a key
-               not verified on someone else's bubble the warning colour,
-               leant toward the words' colour where the theme says
-               (--shield-warn-share), and a refused one red (shieldStyles). */
-            .meta .shield--verified {
-                color: inherit;
-            }
-
-            .row:not(.row--own) .bubble:not(.bubble--sticker) .meta :is(.shield--trusted, .shield--unchecked) {
-                color: color-mix(in srgb, var(--warning) var(--shield-warn-share, 100%), var(--text-primary));
+            /* Our own bubble re-points the accent to its words; a verified
+               shield takes the read ticks' accent-ish colour, made to read
+               on it in every palette (theme.css --receipt). 0.9's colours
+               (the owner, 2026-12-16): verified the accent (shieldStyles),
+               unchecked the meta line's dim, refused red. */
+            .row--own .meta .shield--verified {
+                color: var(--receipt);
             }
 
             /* The ticks: sent one check, delivered and read the pair, all in
@@ -1008,18 +1016,28 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            /* "Read up to here", one eye on the last read message: in
-               our meta line's group, right before the shield, or where the
-               shield would be in a chat without one. Filled, its edge and its
-               pupil's cut as the old solid shield's (shield.ts \`readEye\`), in
-               the meta line's colour, as the shield beside it, at half its strength.
+            /* Who read it: the eye and its count, in the meta line's group --
+               on ours its start, before the shield; on someone else's its
+               end, after the shield. 0.9's: the shield's size, fill, edge
+               and cut (shield.ts \`readEye\`; the owner, 2026-12-16), in the
+               meta line's colour or \`--receipt\` beside a verified shield,
+               at half its strength, the count with it.
                In the line's flow: the row's height never changes for it, and
                the bubble widens only where the meta line is already its
                widest part. */
+            /* Its colour: Day's dark shade (theme.css --read-eye-share);
+               Night, with no share, the meta line's own colour. */
             .meta .read-eye {
                 display: inline-flex;
                 align-items: center;
                 opacity: var(--read-eye-opacity, 0.5);
+                --read-eye-shade: color-mix(in srgb, var(--text-dim) var(--read-eye-share), #000);
+                color: var(--read-eye-shade, var(--text-dim));
+            }
+
+            /* A sticker's pill keeps its own colour on the accent. */
+            .bubble--sticker .meta .read-eye {
+                color: inherit;
             }
 
             /* How many read it, right after the eye: the meta line's own small figures, the eye's
@@ -1029,11 +1047,9 @@ export class AimMessageRow extends LitElement {
                 font-variant-numeric: tabular-nums;
             }
 
-            /* Someone else's message (a room's: a 1:1 shows the eye on
-               ours alone): the eye at the line's far end, the time and
-               the marks at its start, on the avatar's side. */
-            .row:not(.row--own) .meta .read-eye {
-                margin-inline-start: auto;
+            .row--own .bubble:not(.bubble--sticker) .meta .read-eye--verified {
+                --read-eye-shade: color-mix(in srgb, var(--receipt) var(--read-eye-share), #000);
+                color: var(--read-eye-shade, var(--receipt));
             }
 
             /* The eye: a control with nothing of a button's
@@ -1044,7 +1060,6 @@ export class AimMessageRow extends LitElement {
                 border: 0;
                 background: none;
                 font: inherit;
-                color: inherit;
                 cursor: pointer;
                 border-radius: 4px;
             }
@@ -2091,8 +2106,9 @@ export class AimMessageRow extends LitElement {
                 text-decoration: underline;
             }
 
-            /* The footer and the time line on one row: the footer at the
-               start, the eye, shield, time and ticks at the end. The footer
+            /* The footer and the time line on one row: on ours the footer at
+               the start, the eye, shield, time and ticks at the end (someone
+               else's mirrored, below). The footer
                takes the room the statuses leave it and wraps inside itself
                when that is too little, the statuses staying at the end of
                its last line (their baselines together); only when even the
@@ -2111,6 +2127,17 @@ export class AimMessageRow extends LitElement {
 
             .thread-foot .meta {
                 flex: none;
+            }
+
+            /* Someone else's root, mirrored: the statuses at the start, the
+               avatar's side, and the footer at the end, as their reactions
+               sit (the owner, 2026-12-16). */
+            .thread-foot--theirs > .meta {
+                margin-inline-start: 0;
+            }
+
+            .thread-foot--theirs > .thread {
+                justify-content: flex-end;
             }
 
             .thread .replies,
@@ -2739,7 +2766,9 @@ export class AimMessageRow extends LitElement {
                 ${reactions && !shared ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">${reactions}</div>` : nothing}
                 ${thread && !threadLine ? this.#threadFooter(thread) : nothing}
                 ${threadLine
-                    ? html`<div class="foot thread-foot">${this.#threadFooter(thread!)}${this.#meta(m, own)}</div>`
+                    ? html`<div class="foot thread-foot thread-foot--${own ? 'own' : 'theirs'}">
+                          ${own ? this.#threadFooter(thread!) : this.#meta(m, own)}${own ? this.#meta(m, own) : this.#threadFooter(thread!)}
+                      </div>`
                     : shared
                     ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">
                           ${own ? reactions : this.#meta(m, own)}${own ? this.#meta(m, own) : reactions}
@@ -4537,30 +4566,29 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The time line: on ours the eye, the shield, the marks, the time and
-     * the ticks; on someone else's the eye comes last, at the line's far
-     * end of the time line (on a reaction line, before the pill: as in
-     * 0.9.0-beta12, the owner, 2026-12-02).
+     * The time line, one order mirrored between the sides (the owner,
+     * 2026-12-16): on ours, at the bubble's end, the eye and its count, the
+     * shield, the time, then the delivery ticks at the outer edge, as
+     * messengers draw them; on someone else's, at its start, the time, the
+     * shield, then the eye and its count. The marks between (the pin,
+     * "edited", silent, the timer) sit between the shield and the time,
+     * mirrored too. Logical order: a right-to-left page mirrors it again.
      */
     #meta(m: Message, own: boolean) {
         const seen = this.seenCount > 0 ? this.#seenEye(m) : nothing;
-        return html`<div class="meta">
-            ${own ? seen : nothing}
-            ${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}
-            ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
-            ${this.sharedPinned
-                ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
-                : this.pinned
-                  ? html`<span class="pinned" title=${t('Pinned for me')}>${icon('pushPin', 12)}</span>`
-                  : nothing}
-            ${m.edited && !m.edited_ts ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
-            ${m.silent ? silentMark() : nothing}
-            <span>${clock(m.newtimestamp || m.timestamp)}</span>
-            ${m.edited && m.edited_ts ? this.#editedAt(m) : nothing}
-            ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
-            ${own ? this.#status() : nothing}
-            ${own ? nothing : seen}
-        </div>`;
+        const shieldMark = html`${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}`;
+        const pin = this.sharedPinned
+            ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
+            : this.pinned
+              ? html`<span class="pinned" title=${t('Pinned for me')}>${icon('pushPin', 12)}</span>`
+              : nothing;
+        const edited = m.edited && !m.edited_ts ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing;
+        const silent = m.silent ? silentMark() : nothing;
+        const time = html`<span class="time">${clock(m.newtimestamp || m.timestamp)}</span>`;
+        const editedAt = m.edited && m.edited_ts ? this.#editedAt(m) : nothing;
+        const ttl = !m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing;
+        if (own) return html`<div class="meta meta--own">${seen}${shieldMark}${pin}${silent}${edited}${editedAt}${ttl}${time}${this.#status()}</div>`;
+        return html`<div class="meta meta--theirs">${time}${ttl}${editedAt}${edited}${silent}${pin}${shieldMark}${seen}</div>`;
     }
 
     /**
@@ -4628,7 +4656,7 @@ export class AimMessageRow extends LitElement {
             @pointercancel=${this.#cancelShieldPress}
             @pointermove=${this.#onShieldMove}
         >
-            ${shield(trust, shieldFill(m.omemo_profiles), 14)}
+            ${shield(trust, shieldFill(m.omemo_profiles), META_SHIELD)}
         </button>`;
     }
 
@@ -4640,7 +4668,7 @@ export class AimMessageRow extends LitElement {
      */
     #handedMark() {
         const label = t('Handed over by your other device');
-        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(14)}</span>`;
+        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(META_SHIELD)}</span>`;
     }
 
     /**
@@ -4675,7 +4703,7 @@ export class AimMessageRow extends LitElement {
                 });
             }}
         >
-            ${shield(matrixShieldTrust(word), matrixShieldFill(word), 14)}
+            ${shield(matrixShieldTrust(word), matrixShieldFill(word), META_SHIELD)}
         </button>`;
     }
 
@@ -4927,7 +4955,7 @@ export class AimMessageRow extends LitElement {
                 this.#fire('seen-readers', { key: keyOf(m), x: Math.round(box.left), y: Math.round(box.bottom) });
             }}
         >
-            ${readEye(16)}<span class="read-count">${n}</span>
+            ${readEye(META_EYE)}<span class="read-count">${n}</span>
         </button>`;
     }
 

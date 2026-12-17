@@ -487,6 +487,8 @@ struct Chooser {
     asked: Arc<Mutex<Vec<(String, String, HashMap<String, OwnedValue>)>>>,
     answer: Arc<Mutex<(u32, Vec<String>)>>,
     conn: Arc<Mutex<Option<zbus::blocking::Connection>>>,
+    /// Another peer on the bus that answers first, granting `forged` (N3-4).
+    forger: Arc<Mutex<Option<(zbus::blocking::Connection, String)>>>,
 }
 
 /// Answer the portal request at `path` with `code` and `results`, from
@@ -514,6 +516,15 @@ impl Chooser {
         let mut results = HashMap::new();
         if !uris.is_empty() {
             results.insert("uris".to_owned(), owned(ZValue::from(uris)));
+        }
+        if let Some((stranger, forged)) = self.forger.lock().unwrap().clone() {
+            let p = path.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(30));
+                let mut r: HashMap<String, OwnedValue> = HashMap::new();
+                r.insert("uris".to_owned(), owned(ZValue::from(vec![forged])));
+                stranger.emit_signal(None::<&str>, p.as_str(), "org.freedesktop.portal.Request", "Response", &(0u32, r)).unwrap();
+            });
         }
         respond(self.conn.lock().unwrap().clone().unwrap(), path.clone(), code, results);
         zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
@@ -813,12 +824,23 @@ fn files(cx: &Ctx) {
     let app = &cx.app;
     let main = cx.main();
     let raw = |b: &[u8]| InvokeBody::Raw(b.to_vec());
-    let xfer = app.path().app_cache_dir().unwrap().join("xfer");
+    let xfer_root = app.path().app_cache_dir().unwrap().join("xfer");
 
     // file_put: the bytes where the backend can open them, never over another file.
     let put = |name: &[u8], body: InvokeBody| invoke_raw(&main, "file_put", body, &[("x-name", hv(name))]);
     let first = put(b"note one.txt", raw(b"hello")).unwrap().json();
     let first = std::path::PathBuf::from(first.as_str().unwrap());
+    // In this process's own run folder (xfer_runs.rs, C3-1), held by its lock.
+    let xfer = first.parent().unwrap().to_path_buf();
+    assert_eq!(xfer.parent(), Some(xfer_root.as_path()));
+    assert!(xfer.file_name().unwrap().to_string_lossy().starts_with(&format!("run-{}-", std::process::id())), "{}", xfer.display());
+    assert!(xfer.join(".lock").exists());
+    // The user's alone (N3-3): the folders 0700, the file 0600.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&xfer_root), mode(&xfer), mode(&first)), (0o700, 0o700, 0o600));
+    }
     assert_eq!(first, xfer.join("note one.txt"));
     assert_eq!(std::fs::read(&first).unwrap(), b"hello");
     let second = std::path::PathBuf::from(put(b"note one.txt", raw(b"again")).unwrap().json().as_str().unwrap());
@@ -2458,6 +2480,16 @@ fn portal_save(cx: &Ctx) {
     *chooser.answer.lock().unwrap() = (1, vec![]);
     assert_eq!(err(&main, "file_pick_folder", json!({})), "cancelled");
     assert_eq!(chooser.asked.lock().unwrap().last().unwrap().1, "Save all");
+    // N3-4: another peer on the bus answers first, granting a file of its
+    // choosing on our request's path: not believed; the portal's own
+    // answer (here: cancelled) is.
+    let stranger = zbus::blocking::Connection::session().unwrap();
+    let target = home.join("forged.txt");
+    *chooser.forger.lock().unwrap() = Some((stranger, format!("file://{}", target.display())));
+    *chooser.answer.lock().unwrap() = (1, vec![]);
+    assert_eq!(save("c.txt").unwrap_err(), json!("cancelled"));
+    assert!(!target.exists(), "the forged answer was written to");
+    *chooser.forger.lock().unwrap() = None;
     crate::portal::FORCE_FLATPAK.store(false, Ordering::SeqCst);
     portal.object_server().remove::<Chooser, _>("/org/freedesktop/portal/desktop").unwrap();
 }
@@ -2609,6 +2641,41 @@ fn the_page(cx: &Ctx) {
     assert_eq!(probe[2][1], json!("0"), "the frame's number readable by the app's page: {probe}");
     assert_eq!(probe[2][2], json!("media"), "the app's own page may record: {probe}");
     assert_eq!(probe[2][3], json!("denied"), "any other permission is left to WebKit, which refuses it: {probe}");
+
+    // N-4: the video scheme answers the windows that draw a call alone; the
+    // app's own page in any other webview (an XML console's label, one the
+    // shell knows nothing of) is refused before a stream is looked up, so
+    // not the 404 that the page window gets.
+    for label in [crate::console_windows::label_for("zed@example.org"), "stranger".to_owned()] {
+        let (a, l) = (cx.app.clone(), label.clone());
+        on_main(&cx.app, move || tauri::WebviewWindowBuilder::new(&a, l, tauri::WebviewUrl::App("index.html".into())).build().map(|_| ()).unwrap());
+        let w = cx.app.get_webview_window(&label).unwrap();
+        let title = || {
+            let (tx, rx) = channel();
+            w.with_webview(move |wv| {
+                use webkit2gtk::WebViewExt;
+                let _ = tx.send(WebViewExt::title(&wv.inner()).map(|t| t.to_string()).unwrap_or_default());
+            })
+            .unwrap();
+            rx.recv_timeout(WAIT).unwrap()
+        };
+        let end = Instant::now() + WAIT;
+        let seen = loop {
+            let t = title();
+            if let Some(v) = t.strip_prefix("video:") {
+                break v.to_owned();
+            }
+            assert!(Instant::now() < end, "{label}: no answer to the video probe");
+            w.eval(
+                r#"if (location.protocol === 'tauri:' && !window.__videoProbe) { window.__videoProbe = 1;
+                    fetch('tackyvideo://localhost/nostream').then((r) => r.status, (e) => 'fetch: ' + e.name).then((v) => { document.title = 'video:' + v; }); }"#,
+            )
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        assert_ne!(seen, "404", "{label}: the video scheme answered a window that draws no call");
+        w.destroy().unwrap();
+    }
 
     let before = main.url().unwrap();
     main.navigate("https://example.org/".parse().unwrap()).unwrap();

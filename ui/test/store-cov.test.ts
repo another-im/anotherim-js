@@ -63,11 +63,18 @@ describe('the start', () => {
         expect(seen).toEqual([r.acc]);
     });
 
-    it('says a backend method error in the console', async () => {
+    it('says a backend method error in the console by its module and method alone (AUD-J B-2)', async () => {
         r = await rig();
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        r.transport.event('error', 'MethodError', { module: 'roster', method: 'get', error: 'boom' });
-        expect(error).toHaveBeenCalledWith('anotherim: backend method error', expect.objectContaining({ error: 'boom' }));
+        r.transport.event('error', 'MethodError', {
+            acc: r.acc,
+            module: 'message',
+            method: 'send',
+            message: 'no chat bob@example.org',
+            errorinfo: 'while executing "message send -to bob@example.org -body {the secret plan}"',
+        });
+        expect(error).toHaveBeenCalledWith('anotherim: backend method error in message.send');
+        expect(JSON.stringify(error.mock.calls)).not.toMatch(/secret|bob@/);
     });
 });
 

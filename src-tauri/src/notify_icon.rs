@@ -17,6 +17,9 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 /// How long a picture no notice has used is kept.
+/// The notices' pictures' folder, under the app's cache (notify.rs).
+pub const DIR: &str = "notify-icons";
+
 pub const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// A picture out of a `data:<mime>;base64,<data>` URL: its bytes and the

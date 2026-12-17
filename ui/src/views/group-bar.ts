@@ -70,11 +70,11 @@ export class AimGroupBar extends LitElement {
                 background: none;
                 color: var(--text-dim);
                 font: inherit;
-                /* The middle step of the list's one scale (chat-row-styles.ts
-                   listScale, set on the chat list around this bar): under the
-                   account name, a chat's name's size. */
+                /* A chat's name's size in the list's one scale (chat-row-styles.ts
+                   listScale, set on the chat list around this bar), in the
+                   regular weight, not the name's bold (the owner, 2026-12-16). */
                 font-size: var(--list-tab, 14px);
-                font-weight: 500;
+                font-weight: 400;
                 white-space: nowrap;
                 cursor: pointer;
                 border-radius: var(--radius-control) var(--radius-control) 0 0;

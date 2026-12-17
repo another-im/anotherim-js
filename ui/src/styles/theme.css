@@ -273,21 +273,13 @@
     --chat-nick-c: 0.1;
 }
 
-/* The shields (views/shield.ts): an outline in the place's colour, as the
-   owner's design redrew them (round-notes/omemo-1215; the owner,
-   2026-12-15: the solid shield "stands out badly" on Night). In a
-   bubble's meta line a verified shield, and every one on our own bubble,
-   is the line's own dim colour, as the time and the ticks beside it; a
-   key not verified on someone else's bubble is the warning colour,
-   `--shield-warn-share` of it toward the words' colour: Night's own amber
-   (7.3:1 on its bubble), Day's chat amber leant to 4.4:1 on the white
-   bubble (the design's #a86a00 is 4.6:1). */
-html[data-theme="night"] {
-    --shield-warn-share: 100%;
-}
-
+/* No edge round the shields and the eye (views/shield.ts; the owner,
+   2026-12-16: the dark frame is unnecessary): each is its colour alone,
+   which keeps 3:1 on Day's bubbles by itself. Day's read eye, at its half
+   strength, takes a dark shade of the meta line's colour
+   (--read-eye-share), so it keeps 3:1 on Day's bubbles, ours and theirs. */
 html[data-theme="day"] {
-    --shield-warn-share: 65%;
+    --read-eye-share: 20%;
 }
 
 /* The words of a passing state, apart from the palette as the locks below
@@ -410,6 +402,18 @@ html[data-theme="day"] {
        `.tool` in shared-styles.ts, an 18px glyph in a 28px box. */
     --tool-button: 28px;
     --header-height: 53px;
+    /* One set for the two headers that name someone: the open chat's
+       (its picture, its name, the contact's status under it) and the chat
+       list's (our account's picture, name and status) -- the same picture,
+       name and status line on a desk and on a phone (the owner,
+       2026-12-16: the chat's header a couple of points up, the account's
+       down to it). The name in the condensed face, which Use system fonts
+       turns into the system's own. The picture keeps the bars at
+       --header-height: 4px over and under it. */
+    --head-face: 44px;
+    --head-name: 16px;
+    --head-status: 13px;
+    --head-name-font: var(--font-narrow);
     /* The docked panes' bars (docs/ui-primitives.md): every pane's header is
        --header-height and every pane's bottom bar --footer-height, each with
        its hairline inside, so the chat list's, the chat's and the side

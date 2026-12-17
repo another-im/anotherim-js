@@ -116,14 +116,14 @@ class AppHostActivity : ComponentActivity() {
 
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val ok = mayLoad(e, request.url, request.isForMainFrame)
-        if (!ok) Log.w(TAG, "${e.label} refused to load ${request.url}")
+        if (!ok) Log.w(TAG, "${e.label} refused to load ${LogUrls.origin(request.url)}")
         return !ok
       }
 
       override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
         // The top frame is the chrome or nothing: anything else closes the app.
         if (!url.startsWith(AppHosts.CHROME_ORIGIN + "/apphost.html")) {
-          Log.w(TAG, "${e.label} left its chrome for $url: closed")
+          Log.w(TAG, "${e.label} left its chrome for ${LogUrls.origin(url)}: closed")
           finish()
           return
         }
@@ -147,7 +147,7 @@ class AppHostActivity : ComponentActivity() {
         }
       }
     }
-    wv.setDownloadListener { url, _, _, _, _ -> Log.w(TAG, "${e.label} asked to download $url: refused") }
+    wv.setDownloadListener { url, _, _, _, _ -> Log.w(TAG, "${e.label} asked to download ${LogUrls.origin(url)}: refused") }
     setContentView(wv)
     // Edge to edge (the rule for an app targeting Android 16): as the main
     // activity's, the content is padded off the status bar, the navigation

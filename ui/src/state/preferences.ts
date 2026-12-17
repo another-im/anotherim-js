@@ -35,12 +35,6 @@ export const AUTOFETCH_STICKERS = 'attachment_autofetch_stickers';
  */
 export const AUTOFETCH_METERED = 'attachment_autofetch_metered';
 /**
- * MEDIA.md §5.4: `1` delivers a 1:1 message from anyone, `0` (the default)
- * only from a contact; Tacky enforces it and announces what it dropped as
- * `message <Blocked>`.
- */
-export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
-/**
  * MEDIA.md §0.2, Settings' "Attachments encryption" read inverted (on is
  * `0`; the key stays for the stores that have it):
  * `1` keeps an encrypted file decrypted on disk -- in Tacky's
@@ -388,7 +382,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH_FOREIGN]: '0',
     [AUTOFETCH_STICKERS]: 'contacts',
     [AUTOFETCH_METERED]: '0',
-    [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
     [STORE_PLAIN]: '0',
     [ATTACHMENTS_HELD]: '0',

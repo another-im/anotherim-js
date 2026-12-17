@@ -48,7 +48,7 @@ class LiveNoticesRoboTest {
     NativeFake.reply = { m, n, _ -> if ("$m $n" == "chatlist get") JSONObject().put("ok", list).toString() else "{\"ok\":null}" }
   }
 
-  private fun chat(key: String): Notification? = Robo.notices()[ChatNotices.key(key).hashCode()]
+  private fun chat(key: String): Notification? = Robo.chat(key)
 
   private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
 

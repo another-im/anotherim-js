@@ -298,7 +298,6 @@
   "Sign in on another device with a code": "Вход на другом устройстве по коду",
   "Sound, rooms, microphone, camera": "Звук, группы, микрофон, камера",
   "Stays offline until you enable it": "Не в сети, пока не включите",
-  "Strangers, receipts, IP, encryption": "Незнакомцы, прочтение, IP, шифрование",
   "Tabbed interface": "Вкладки",
   "Accounts and workspaces as tabs": "Аккаунты и пространства во вкладках",
   "Away": "Отошёл",
@@ -755,6 +754,7 @@
   "Domains": "Домены",
   "Don't ask again": "Больше не спрашивать",
   "Don't have a chat account?": "Нет аккаунта в мессенджере?",
+  "Don't sync privacy choices": "Не синхронизировать приватность",
   "Done": "Готово",
   "Don’t trust the words, read the code": "Не верьте словам, читайте код",
   "Double Enter": "Двойной Enter",
@@ -1235,6 +1235,7 @@
   "Link new device": "Привязать новое устройство",
   "Link preview: {title}": "Предпросмотр ссылки: {title}",
   "Link previews": "Предпросмотр ссылок",
+  "Link previews, IP, encryption": "Предпросмотр ссылок, IP, шифрование",
   "Link this device again": "Привязать это устройство снова",
   "Link this device again through {host}?": "Привязать это устройство снова через {host}?",
   "Link {network}": "Подключить {network}",
@@ -1443,6 +1444,7 @@
   "Next match": "Следующее совпадение",
   "Nickname": "Ник",
   "Night": "Ночь",
+  "Night mode": "Ночной режим",
   "No": "Нет",
   "No GIFs yet. Save one from a chat.": "GIF пока нет. Сохраните из чата.",
   "No UnifiedPush app is installed. Install ntfy or Sunup, then Retry.": "Не установлено приложение UnifiedPush. Установите ntfy или Sunup, затем нажмите «Повторить».",
@@ -1661,6 +1663,7 @@
   "Only with devices you verified": "Только с устройствами, которые вы подтвердили",
   "Only your contacts see your picture, nickname and profile.": "Ваше фото, псевдоним и профиль видят только ваши контакты.",
   "Open": "Открыть",
+  "Open a chat with {jid}?": "Открыть чат с {jid}?",
   "Open anyway": "Всё равно открыть",
   "Open as a window": "Открыть отдельным окном",
   "Open as text file": "Открыть как текстовый файл",
@@ -1780,6 +1783,7 @@
   "Previous match": "Предыдущее совпадение",
   "Privacy": "Конфиденциальность",
   "Privacy and security": "Конфиденциальность и безопасность",
+  "Privacy settings changed on another device": "Настройки конфиденциальности изменены на другом устройстве",
   "Private message": "Личное сообщение",
   "Private message in {room}": "Личное сообщение в {room}",
   "Private: admins only": "Закрытый: только администраторы",
@@ -1832,6 +1836,7 @@
   },
   "Read only": "Только чтение",
   "Read receipts": "Отчёты о прочтении",
+  "Read receipts, typing, last seen": "Прочтение, набор текста, время захода",
   "Reading the backup…": "Читаем резервную копию…",
   "Reading the members' devices…": "Читаем устройства участников…",
   "Reading…": "Читаем…",
@@ -2601,6 +2606,7 @@
   "This device gets its key once the account has connected.": "Это устройство получит ключ, когда аккаунт подключится.",
   "This device is already signed in; sign-in codes are for a fresh install.": "На этом устройстве уже выполнен вход; коды входа — для новой установки.",
   "This device is linked again; connecting…": "Устройство снова привязано; подключаемся…",
+  "This device keeps its own; off, it takes the account's": "Это устройство хранит свои; выключено — берёт настройки аккаунта",
   "This device needs to be linked again": "Это устройство нужно привязать снова",
   "This device no longer has the key that opens your messages.": "На этом устройстве больше нет ключа, который открывает ваши сообщения.",
   "This device no longer has the key that opens your messages. Enter your passphrase.": "На этом устройстве больше нет ключа, который открывает ваши сообщения. Введите парольную фразу.",
@@ -3581,6 +3587,12 @@
     "many": "ещё {n}",
     "other": "ещё {n}"
   },
+  "{n} other device keeps its own": {
+    "one": "{n} другое устройство держит свои",
+    "few": "{n} других устройства держат свои",
+    "many": "{n} других устройств держат свои",
+    "other": "{n} другого устройства держат свои"
+  },
   "{n} person": {
     "one": "{n} человек",
     "few": "{n} человека",
@@ -3730,6 +3742,7 @@
   "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} не поддерживает вход на собственной странице. Войдите с паролем.",
   "{server} has no sign-in page of its own. Sign in with your password.": "У {server} нет своей страницы входа. Войдите с паролем.",
   "{server} was not found.": "Сервер {server} не найден.",
+  "{server} will see your address.": "Сервер {server} увидит ваш адрес.",
   "{size} used": "Занято {size}",
   "{subscription}, asked": "{subscription}, запрошено",
   "{theirs} and {mine}": "{theirs} и {mine}",
@@ -3813,5 +3826,7 @@
   "Set, hidden": "Задано, скрыто",
   "Changing these can break the app.": "Изменения могут сломать приложение.",
   "Default: {value}": "По умолчанию: {value}",
-  "Refused: {why}": "Отклонено: {why}"
+  "Refused: {why}": "Отклонено: {why}",
+  "Discard changes?": "Сбросить изменения?",
+  "Discard": "Сбросить"
 }

@@ -294,7 +294,6 @@
   "Sign in on another device with a code": "Entra en otro dispositivo con un código",
   "Sound, rooms, microphone, camera": "Sonido, salas, micrófono, cámara",
   "Stays offline until you enable it": "Sin conexión hasta que la actives",
-  "Strangers, receipts, IP, encryption": "Desconocidos, lectura, IP, cifrado",
   "Tabbed interface": "Interfaz con pestañas",
   "Accounts and workspaces as tabs": "Cuentas y espacios como pestañas",
   "Away": "Ausente",
@@ -742,6 +741,7 @@
   "Domains": "Dominios",
   "Don't ask again": "No volver a preguntar",
   "Don't have a chat account?": "¿No tienes una cuenta de chat?",
+  "Don't sync privacy choices": "No sincronizar las opciones de privacidad",
   "Done": "Hecho",
   "Don’t trust the words, read the code": "No te fíes de las palabras, lee el código",
   "Double Enter": "Doble Enter",
@@ -1211,6 +1211,7 @@
   "Link new device": "Vincular un dispositivo nuevo",
   "Link preview: {title}": "Vista previa del enlace: {title}",
   "Link previews": "Vistas previas de enlaces",
+  "Link previews, IP, encryption": "Vistas previas, IP, cifrado",
   "Link this device again": "Vincular este dispositivo de nuevo",
   "Link this device again through {host}?": "¿Vincular este dispositivo de nuevo a través de {host}?",
   "Link {network}": "Vincular {network}",
@@ -1417,6 +1418,7 @@
   "Next match": "Siguiente coincidencia",
   "Nickname": "Apodo",
   "Night": "Noche",
+  "Night mode": "Modo nocturno",
   "No": "No",
   "No GIFs yet. Save one from a chat.": "Aún no hay GIF. Guarda uno desde un chat.",
   "No UnifiedPush app is installed. Install ntfy or Sunup, then Retry.": "No hay ninguna app de UnifiedPush instalada. Instala ntfy o Sunup y pulsa Reintentar.",
@@ -1635,6 +1637,7 @@
   "Only with devices you verified": "Solo con los dispositivos que has verificado",
   "Only your contacts see your picture, nickname and profile.": "Solo tus contactos ven tu foto, tu apodo y tu perfil.",
   "Open": "Abrir",
+  "Open a chat with {jid}?": "¿Abrir un chat con {jid}?",
   "Open anyway": "Abrir de todos modos",
   "Open as a window": "Abrir como ventana",
   "Open as text file": "Abrir como archivo de texto",
@@ -1754,6 +1757,7 @@
   "Previous match": "Coincidencia anterior",
   "Privacy": "Privacidad",
   "Privacy and security": "Privacidad y seguridad",
+  "Privacy settings changed on another device": "La privacidad se cambió en otro dispositivo",
   "Private message": "Mensaje privado",
   "Private message in {room}": "Mensaje privado en {room}",
   "Private: admins only": "Privado: solo administradores",
@@ -1805,6 +1809,7 @@
   },
   "Read only": "Solo lectura",
   "Read receipts": "Confirmaciones de lectura",
+  "Read receipts, typing, last seen": "Lectura, escritura, última conexión",
   "Reading the backup…": "Leyendo la copia de seguridad…",
   "Reading the members' devices…": "Leyendo los dispositivos de los miembros…",
   "Reading…": "Leyendo…",
@@ -2559,6 +2564,7 @@
   "This device gets its key once the account has connected.": "Este dispositivo recibe su clave cuando la cuenta se haya conectado.",
   "This device is already signed in; sign-in codes are for a fresh install.": "Este dispositivo ya tiene sesión; los códigos son para una instalación nueva.",
   "This device is linked again; connecting…": "Este dispositivo se ha vuelto a vincular; conectando…",
+  "This device keeps its own; off, it takes the account's": "Este dispositivo usa las suyas; apagado, toma las de la cuenta",
   "This device needs to be linked again": "Hay que volver a vincular este dispositivo",
   "This device no longer has the key that opens your messages.": "Este dispositivo ya no tiene la clave que abre tus mensajes.",
   "This device no longer has the key that opens your messages. Enter your passphrase.": "Este dispositivo ya no tiene la clave que abre tus mensajes. Escribe tu frase de contraseña.",
@@ -3484,6 +3490,11 @@
     "many": "{n} más",
     "other": "{n} más"
   },
+  "{n} other device keeps its own": {
+    "one": "{n} otro dispositivo usa las suyas",
+    "many": "{n} otros dispositivos usan las suyas",
+    "other": "{n} otros dispositivos usan las suyas"
+  },
   "{n} person": {
     "one": "{n} persona",
     "many": "{n} personas",
@@ -3610,6 +3621,7 @@
   "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} no ofrece iniciar sesión en su propia página. Inicia sesión con tu contraseña.",
   "{server} has no sign-in page of its own. Sign in with your password.": "{server} no tiene página de inicio de sesión propia. Inicia sesión con tu contraseña.",
   "{server} was not found.": "No se encontró {server}.",
+  "{server} will see your address.": "{server} verá tu dirección.",
   "{size} used": "{size} en uso",
   "{subscription}, asked": "{subscription}, solicitado",
   "{theirs} and {mine}": "{theirs} y {mine}",
@@ -3692,5 +3704,7 @@
   "Set, hidden": "Configurado, oculto",
   "Changing these can break the app.": "Cambiarlos puede romper la app.",
   "Default: {value}": "Por defecto: {value}",
-  "Refused: {why}": "Rechazado: {why}"
+  "Refused: {why}": "Rechazado: {why}",
+  "Discard changes?": "¿Descartar los cambios?",
+  "Discard": "Descartar"
 }

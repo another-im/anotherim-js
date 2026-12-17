@@ -123,7 +123,7 @@ class PushConnectWorkerTest {
   private fun notify(jid: String, body: String, nick: String = "", acc: String = "ann@x") =
     event("notify", "Notify", JSONObject().put("acc", acc).put("jid", jid).put("body", body).put("nick", nick).put("unread", 1))
 
-  private fun chat(acc: String, jid: String): Notification? = Robo.notices()[ChatNotices.key("$acc\u001f$jid").hashCode()]
+  private fun chat(acc: String, jid: String): Notification? = Robo.chat("$acc\u001f$jid")
 
   private fun lines(n: Notification) = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages?.map { it.text.toString() }
 

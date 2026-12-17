@@ -34,7 +34,7 @@ class PhantomNoticeTest {
     ShellNotifications.clock = { now }
   }
 
-  private fun chat(key: String): Notification? = Robo.notices()[ChatNotices.key(key).hashCode()]
+  private fun chat(key: String): Notification? = Robo.chat(key)
 
   private fun chats() = Robo.notices().values.count { it.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
 

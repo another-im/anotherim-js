@@ -311,7 +311,7 @@ class WatchesTest {
     s.bridge.lockNow()
     Shell.waitFor("the close") { closes() == 1 }
     assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
-    val n = Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!
+    val n = Robo.chat("ann@x\u001fbob@x")!!
     assertEquals("1 new message", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
   }
 
@@ -322,14 +322,14 @@ class WatchesTest {
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     shadowOf(Looper.getMainLooper()).idle()
-    val n = Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!
+    val n = Robo.chat("ann@x\u001fbob@x")!!
     assertEquals("1 new message", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "again 4711", "ann@x", "bob@x", unread = 2)
-    assertEquals("2 new messages", Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals("2 new messages", Robo.chat("ann@x\u001fbob@x")!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
     shadowOf(Looper.getMainLooper()).idle()
     ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hello", "ann@x", "bob@x", unread = 3)
-    assertEquals("hello", Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals("hello", Robo.chat("ann@x\u001fbob@x")!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     // and a store with no tier to close stayed open
     DeviceLock.drain()
     assertEquals(0, closes())
@@ -349,12 +349,12 @@ class WatchesTest {
     // Held back, not torn down: the keyguard never locked.
     assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == id })
     ShellNotifications.showMessage(app, bob, "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
-    assertEquals("1 new message", Robo.notices()[ChatNotices.key(bob).hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals("1 new message", Robo.chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     keyguardLocked(false)
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
     shadowOf(Looper.getMainLooper()).idle()
     ShellNotifications.showMessage(app, bob, "Bob", "hello", "ann@x", "bob@x", unread = 2)
-    val n = Robo.notices()[ChatNotices.key(bob).hashCode()]!!
+    val n = Robo.chat(bob)!!
     assertEquals("hello", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     assertEquals(id, n.shortcutId)
     DeviceLock.drain()
@@ -374,13 +374,13 @@ class WatchesTest {
     // At the lock screen: no shortcut, no words.
     assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == id })
     ShellNotifications.showMessage(app, bob, "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
-    assertEquals("1 new message", Robo.notices()[ChatNotices.key(bob).hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals("1 new message", Robo.chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     keyguardLocked(false)
     app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
     shadowOf(Looper.getMainLooper()).idle()
     assertTrue(androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == id })
     ShellNotifications.showMessage(app, bob, "Bob", "hello", "ann@x", "bob@x", unread = 2)
-    assertEquals("hello", Robo.notices()[ChatNotices.key(bob).hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals("hello", Robo.chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     DeviceLock.drain()
   }
 

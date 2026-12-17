@@ -1486,24 +1486,52 @@ SCREENS = [
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
     # The list's type in one clear order (the owner, 2026-12-14, on rc4):
-    # the account name the largest, the tabs about a chat's name, then the
-    # preview, then the time; a phone 21/14 over 15, 15, 14, 12 by a 46px
-    # picture, a desk 18/12.5 over 14, 14, 13, 11.5 by the 40px one.
+    # the account name the largest, the tabs a chat's name's size in the
+    # regular weight (2026-12-16), then the preview, then the time; the
+    # account's header the chat header's one set (theme.css --head-*: a 44px
+    # picture, 16/13), over a phone's 15, 15, 14, 12 by a 46px picture and a
+    # desk's 14, 14, 13, 11.5 by the 40px one.
     *[(f'chat list type scale{suffix}', width, 760, [
         ('the account name over the tabs, the tabs about a name, then the preview, then the time; the sizes and the picture as set',
          f"(() => {{ const L = {LIST}; const G = L.querySelector('aim-group-bar').shadowRoot; const px = (e) => parseFloat(getComputedStyle(e).fontSize); "
          "const r = L.querySelector('ul.chats > li:not(.compact) button.row'); "
          "const h = px(L.querySelector('.heading strong')), st = px(L.querySelector('.heading .presence')), tab = px(G.querySelector('.tab')), n = px(r.querySelector('.name')), p = px(r.querySelector('.preview')), t = px(r.querySelector('.when')); "
          "const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
-         f"return [h, st, tab, n, p, t, Math.round(a)].join() === '{sizes}' && h >= tab + 3 && Math.abs(tab - n) <= 1 && n > p && p > t; }})()"),
+         f"return [h, st, tab, n, p, t, Math.round(a)].join() === '{sizes}' && h > tab && tab === n && n > p && p > t; }})()"),
+        ("the tabs regular, a chat's name bold",
+         f"(() => {{ const G = {LIST}.querySelector('aim-group-bar').shadowRoot; const tabs = [...G.querySelectorAll('.tab')]; const n = {LIST}.querySelector('ul.chats > li:not(.compact) button.row .name'); "
+         "return tabs.length >= 2 && tabs.every((x) => getComputedStyle(x).fontWeight === '400') && Number(getComputedStyle(n).fontWeight) >= 600; })()"),
         # A letter face (the owner, 2026-12-14): a person's two words as "A.K.", a room's as "B C", inside the circle, 600, with the mockup's depth.
         ("every two-word letter face's letters are inside four fifths of the circle; a letter face is 600 with an inset depth",
          f"(() => {{ const s = [...{LIST}.querySelectorAll('li aim-avatar')].map((x) => x.shadowRoot.querySelector('.shape--letters')).filter(Boolean); const two = s.filter((x) => x.classList.contains('shape--two')); "
          "return s.length >= 1 && s.every((x) => getComputedStyle(x).fontWeight === '600' && getComputedStyle(x).boxShadow.includes('inset')) && two.every((x) => /^(\\S\\.\\S\\.|\\S \\S)$/.test(x.querySelector('.ini--full').textContent) && x.querySelector('.ini--full').getBoundingClientRect().width <= x.getBoundingClientRect().width * 0.8); })()"),
-        ("the header's picture a step over a row's on a phone, a row's on a desk; a row is its picture and 6px over and under it",
+        ("the header's picture the chat header's 44px, 4px under the bar's top as there; a row is its picture and 6px over and under it",
          f"(() => {{ const L = {LIST}; const me = L.querySelector('.me .pic').getBoundingClientRect().width; const r = L.querySelector('ul.chats > li:not(.compact) button.row'); const a = r.querySelector('aim-avatar').getBoundingClientRect().width; "
-         f"return Math.round(me) === {{'': 40, ' phone': 52}}['{suffix}'] && Math.abs(r.getBoundingClientRect().height - (a + 12)) <= 0.5; }})()"),
-    ]) for suffix, width, sizes in (('', 1100, '18,12.5,14,14,13,11.5,40'), (' phone', 412, '21,14,15,15,14,12,46'))],
+         "const lift = L.querySelector('.me .pic').getBoundingClientRect().top - L.querySelector('header').getBoundingClientRect().top; "
+         "return Math.round(me) === 44 && Math.abs(lift - 4) <= 0.5 && Math.abs(r.getBoundingClientRect().height - (a + 12)) <= 0.5; })()"),
+    ]) for suffix, width, sizes in (('', 1100, '16,13,14,14,13,11.5,40'), (' phone', 412, '16,13,15,15,14,12,46'))],
+    # The two headers that name someone, one set (theme.css --head-*; the
+    # owner, 2026-12-16): the chat list's, our account's picture, name and
+    # status, and the open chat's, the contact's -- the same picture (44px),
+    # the same name (16px, 600, the condensed face, the system's own under
+    # Use system fonts) and the same status line (13px), each bar
+    # --header-height, on a desk side by side and on a phone one after the
+    # other; with Use system fonts on (the default) and off (Fira Sans
+    # Condensed).
+    *[(f'headers one set{suffix}{font}', width, 760, [
+        *(["delete document.documentElement.dataset.font", "document.fonts.load('16px \"Fira Sans Condensed\"')"] if font else []),
+        "window.__listHead = (() => { const L = " + LIST + "; const f = (e) => { const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.fontFamily].join('|'); }; "
+        "return { face: Math.round(L.querySelector('.me .pic').getBoundingClientRect().width), name: f(L.querySelector('.heading strong')), status: getComputedStyle(L.querySelector('.heading .presence')).fontSize, lift: L.querySelector('.me .pic').getBoundingClientRect().top - L.querySelector('header').getBoundingClientRect().top }; })()",
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ("the chat header: a 44px picture, a 16px name and a 13px status line, as the account's in the chat list",
+         f"(() => {{ const h = {CHAT}.querySelector('header'); const f = (e) => {{ const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.fontFamily].join('|'); }}; const l = window.__listHead; "
+         "const face = Math.round(h.querySelector('.who-button > aim-avatar').getBoundingClientRect().width); const name = f(h.querySelector('.who .name')); const status = getComputedStyle(h.querySelector('.who .under .subject')).fontSize; "
+         "return face === 44 && l.face === 44 && name === l.name && name.startsWith('16px|600|') && status === '13px' && l.status === '13px'; })()"),
+        ("the chat's bar the panes' height, both pictures 4px under their bar's top", f"(() => {{ const want = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')); const h = {CHAT}.querySelector('header').getBoundingClientRect(); const lift = {CHAT}.querySelector('.who-button > aim-avatar').getBoundingClientRect().top - h.top; return Math.abs(h.height - want) <= 0.5 && Math.abs(lift - 4) <= 0.5 && Math.abs(window.__listHead.lift - 4) <= 0.5; }})()"),
+        (("the name in Fira Sans Condensed" if font else "the name in the system's own face"),
+         f"(() => {{ const fam = getComputedStyle({CHAT}.querySelector('header .who .name')).fontFamily; return {'/^"?Fira Sans Condensed"?,/.test(fam)' if font else '!fam.includes(' + repr('Fira') + ')'}; }})()"),
+    ]) for suffix, width in (('', 1100), (' phone', 412)) for font in ('', ' fira')],
     # The roster in the chat list's row metrics (chat-row-styles.ts listScale; the owner, 2026-12-14).
     *[(f'roster row scale{suffix}', width, 760, [
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
@@ -1511,6 +1539,10 @@ SCREENS = [
         ("a contact's row is the chat list's: its picture, its name, its second line and its height",
          f"(() => {{ const b = {CB}.querySelector('.entry.contact .picker-row'); if (!b) return false; const px = (e) => parseFloat(getComputedStyle(e).fontSize); const a = b.querySelector('aim-avatar').getBoundingClientRect().width; "
          f"return [Math.round(a), px(b.querySelector('.name')), px(b.querySelector('.sub')), Math.round(b.getBoundingClientRect().height)].join() === '{sizes}' && b.classList.contains('row') && b.querySelector('.name').getBoundingClientRect().left > b.querySelector('aim-avatar').getBoundingClientRect().right; }})()"),
+        # A folder's heading a contact's name's size, regular (the owner, 2026-12-16).
+        ("a folder's heading a contact's name's size, in the regular weight",
+         f"(() => {{ const s = {CB}; const n = s.querySelector('.entry.contact .picker-row .name'); const h = [...s.querySelectorAll('.group-toggle')]; "
+         "return h.length >= 1 && h.every((x) => getComputedStyle(x).fontSize === getComputedStyle(n).fontSize && getComputedStyle(x).fontWeight === '400'); })()"),
     ]) for suffix, width, sizes in (('', 1100, '40,14,13,52'), (' phone', 412, '46,15,14,58'))],
     # Contacts and Bookmarks (#243: rc4 drew each row's picture on a line
     # of its own over the name, the dot and the "…" on another, the glass
@@ -2035,6 +2067,54 @@ SCREENS = [
         ('the mention went in after the words, the plain nick as a chip', f"window.__smokeArea.value === 'hi Pavel ' && {COMPOSER}.querySelector('.marks .chip')?.textContent === 'Pavel'"),
         GtkKeys('ctrl+z'),
         ('Ctrl+Z took the mention back alone', f"window.__smokeArea.value === 'hi ' && {COMPOSER}.host.draft === 'hi '"),
+    ]),
+    # Never lose a draft (the owner, 2026-12-16): a tester correcting a
+    # message pressed Down for a new line and the words were gone. A draft
+    # typed, an edit begun over it (the message menu's Edit), words typed and
+    # Down pressed through WebKitGTK's own keys: the edit and its words stay;
+    # Escape asks "Discard changes?", and the Discard gives the draft back.
+    ('composer edit keeps the draft', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'keep me safe'; a.dispatchEvent(new Event('input')); a.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true, composed: true, cancelable: true }})); window.__smokeArea = a; }})()",
+        ('our message went out', f"{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'keep me safe')"),
+        "(() => { const a = window.__smokeArea; a.value = 'my draft'; a.dispatchEvent(new Event('input')); })()",
+        f"(() => {{ const r = {ROWS}.find((r) => r.message && r.message.is_outgoing && r.message.content.body === 'keep me safe'); {DRAFTS}.edit('ann@another.im', 'pavel@another.im', r.message); }})()",
+        ('the edit is up with the message\'s words, the draft parked', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'keep me safe'"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.setSelectionRange(a.value.length, a.value.length); }})()",
+        GtkKeys('space', 'n', 'o', 'w'),
+        ('real keys typed into the correction', f"{COMPOSER}.querySelector('textarea').value === 'keep me safe now'"),
+        GtkKeys('Down', 'Down', 'Down'),
+        ('Down three times on the last line: the edit and its words stay', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'keep me safe now' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').editing !== ''"),
+        GtkKeys('Escape'),
+        ('Escape asks before dropping the changed words', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.textContent.includes('Discard changes?') && {COMPOSER}.querySelector('textarea').value === 'keep me safe now'; }})()"),
+        f"{OVERLAYS}.querySelector('.dialog .cancel').click()",
+        ('Cancel keeps the edit as it was', f"!{OVERLAYS}.querySelector('.dialog') && {COMPOSER}.querySelector('textarea').value === 'keep me safe now' && !!{COMPOSER}.querySelector('.banner')"),
+        f"{COMPOSER}.querySelector('.banner button.x, .banner .x, .banner button[title^=Cancel]').click()",
+        ('the cross asks the same', f"{OVERLAYS}.querySelector('.dialog')?.textContent.includes('Discard changes?')"),
+        f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
+        ('Discard: the edit gone, the draft back in the field', f"!{OVERLAYS}.querySelector('.dialog') && !{COMPOSER}.querySelector('.banner') && {COMPOSER}.querySelector('textarea').value === 'my draft' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').editing === ''"),
+    ]),
+    # An edit outlives a chat switch: Up in an empty field picks up our
+    # newest message, words typed, another chat opened and this one again --
+    # the edit is up on the same message with the edited words, and kept on
+    # this device for a restart (the `edit_drafts` setting).
+    ('composer edit survives a switch', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'switch me'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+        ('our message went out, the field empty', f"{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'switch me') && {COMPOSER}.querySelector('textarea').value === ''"),
+        f"{COMPOSER}.querySelector('textarea').focus()",
+        GtkKeys('Up'),
+        ('Up in the empty field picked it up for an edit', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'switch me'"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.setSelectionRange(a.value.length, a.value.length); }})()",
+        GtkKeys('space', 'o', 'k'),
+        ('the correction typed', f"{COMPOSER}.querySelector('textarea').value === 'switch me ok'"),
+        "window.__smokeEditKey = " + DRAFTS + ".get('ann@another.im', 'pavel@another.im').editing",
+        OPEN_NADIA,
+        ('another chat: no edit there, its own empty field', f"anotherim.store.state.openChat === 'nadia@example.org' && !{COMPOSER}.querySelector('.banner') && {COMPOSER}.querySelector('textarea').value === ''"),
+        ('the edit is kept on this device for a restart', "(() => { const m = JSON.parse(anotherim.store.settings.get('edit_drafts', '{}') || '{}'); const e = m['ann@another.im\u001fpavel@another.im']; return !!e && e.key === window.__smokeEditKey && e.text === 'switch me ok' && e.orig === 'switch me'; })()"),
+        OPEN_PAVEL,
+        ('back: the edit up on the same message, with the edited words', f"{COMPOSER}.querySelector('.banner strong')?.textContent === 'Editing message' && {COMPOSER}.querySelector('textarea').value === 'switch me ok' && {DRAFTS}.get('ann@another.im', 'pavel@another.im').editing === window.__smokeEditKey"),
     ]),
     # A mention picked in a room's composer (the owner's ruling of
     # 2026-12-09): `@` opens the picker, the pick puts the plain nick in the
@@ -6302,8 +6382,8 @@ SCREENS = [
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 46); }})()"),
         # The browser's plaintext store holds Attachments encryption off.
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        # Privacy: the privacy rules, then History.
-        ('Privacy and security: Unknown users, what the people you talk to see, what sites and servers see, then Encryption; the per-account settings on the account\'s page', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Unknown users,What the people you talk to see,What sites and servers see,Encryption' && !{PREFS}.querySelector('.peracc-open') && !!{PREFS}.querySelector('.card.database .db-encryption') && !{PREFS}.querySelector('.pane .preserve-history')"),
+        # Privacy: what sites and servers see, then Encryption; the account's privacy choices on its page (libtacky issue #88).
+        ('Privacy and security: what sites and servers see, then Encryption; the per-account settings on the account\'s page', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'What sites and servers see,Encryption' && !{PREFS}.querySelector('.peracc-open') && !!{PREFS}.querySelector('.card.database .db-encryption') && !{PREFS}.querySelector('.pane .preserve-history')"),
         ('Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
         ('Advanced settings: Logs and debug, then Experimental features, no folds, no version card; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Advanced settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Logs and debug,Experimental features' && !{PREFS}.querySelector('.pane .fold-head') && {PREFS}.querySelector('.logs select[data-group=\"log-level\"]').value === 'warning'"),
@@ -6324,9 +6404,9 @@ SCREENS = [
         ('the page title is in the accent', f"getComputedStyle({PREFS}.querySelector('.page-title')).color === getComputedStyle({PREFS}.querySelector('.nav-item[aria-current=\"page\"]')).color"),
         ('the Appearance card has no heading repeating the page title', f"!{PREFS}.querySelector('.card.appearance > header h3')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        ('the Privacy and security page\'s first card is headed Unknown users', f"{PREFS}.querySelector('.pane .card').getAttribute('aria-label') === 'Unknown users' && {PREFS}.querySelector('.pane .card').classList.contains('strangers')"),
+        ('the Privacy and security page\'s first card is headed What sites and servers see', f"{PREFS}.querySelector('.pane .card').getAttribute('aria-label') === 'What sites and servers see' && {PREFS}.querySelector('.pane .card').classList.contains('sites')"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
-        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
+        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .ice-relay-only') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"notifications\"]').click()",
         # Calls and notifications, one page: the call devices, then the notifications.
         ('Notifications and calls: the Notifications card, the rarer rows in it, then the Calls card (the devices and a check of the microphone and the camera); no Advanced fold', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Notifications and calls' && !!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Notifications,Calls' && !!{PREFS}.querySelector('.card.notices select[data-group=notify-throttle]')"),
@@ -6344,7 +6424,7 @@ SCREENS = [
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.database') && !!{PREFS}.querySelector('.privacy .ice-relay-only')"),
         f"{PREFS}.querySelector('.back').click()",
         ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
@@ -7446,12 +7526,20 @@ def account_screens(theme):
             ('the foot: another.im and libtacky with their versions, a press opening Settings', f"(() => {{ const f = {DRAWER}.querySelector('footer'); const b = f.querySelector('button.about'); return !!b && b.getAttribute('title') === 'About' && b.textContent.includes('another.im') && b.textContent.includes('libtacky'); }})()"),
             # 0.8's account menus in one list again.
             # Account ›: Disconnect, Log out and Add an account under it; Settings stays last.
-            ('Set status… first, My profile to Service discovery, a line, XML console and Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings'; }})()"),
+            ('Set status… first, My profile to Service discovery, a line, XML console, Settings and Night mode last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
             # No key hints anywhere in the UI (the owner, 2026-12-12): no Ctrl+L beside Lock the app.
             ('no entry shows a key hint', f"![...{DRAWER}.querySelectorAll('.items li')].some((l) => /Ctrl\\+|⌘/.test(l.textContent))"),
-            # No Night mode in the drawer (the owner, 2026-12-14): the theme is Settings' alone.
-            ('no Night mode row, no moon', f"!{DRAWER}.querySelector('.items .row.night, .items svg[data-icon=moon]') && ![...{DRAWER}.querySelectorAll('.items li')].some((l) => l.textContent.trim() === 'Night mode')"),
+            # Night mode right under Settings (the owner, 2026-12-17, back after
+            # 2026-12-14): a moon and a switch on the right, the same theme as
+            # Settings > Appearance; on as the theme in force is Night; the drawer stays.
+            ('Night mode last: the moon, a compact row, a switch at the row\'s end, on as the theme is Night', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row.night'); const sw = b.querySelector('.switch').getBoundingClientRect(); const r = b.getBoundingClientRect(); return !!b.querySelector('svg[data-icon=moon]') && b.classList.contains('compact') && Math.abs(r.height - 40) < 1 && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === String(document.documentElement.dataset.theme === 'night') && r.right - sw.right < 24 && sw.width === 36; }})()"),
+            f"window.__was = document.documentElement.dataset.theme; {DRAWER}.querySelector('.items button.row.night').click()",
+            "",
+            ('a tap picks the other theme in Settings > Appearance by hand; the drawer stays open', f"(() => {{ const now = document.documentElement.dataset.theme; return now !== window.__was && localStorage.getItem('anotherim.theme') === now && !!{OVERLAYS}.querySelector('aim-drawer') && {DRAWER}.querySelector('.items button.row.night').getAttribute('aria-checked') === String(now === 'night'); }})()"),
+            f"{DRAWER}.querySelector('.items button.row.night').click()",
+            "",
+            ('a second tap gives the first theme back, picked by hand', f"document.documentElement.dataset.theme === window.__was && localStorage.getItem('anotherim.theme') === window.__was"),
         ], '', None, theme),
         # An account's own things are its row's ⋯ among the drawer's accounts
         # (▾ on the name opens them): Disconnect, Edit account, Add an account….
@@ -7504,7 +7592,7 @@ def account_screens(theme):
             ('one account: no ☰, its picture with the dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0 && t.querySelector('.me').getAttribute('aria-haspopup') === 'dialog'; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('a click on the title: the drawer, no menu; its head ann, Set status… to Settings', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings'; }})()"),
+            ('a click on the title: the drawer, no menu; its head ann, Set status… to Night mode', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
             ('the drawer from the window\'s left edge, inside it', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); return n.left === 0 && n.right <= innerWidth; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header two accounts {_w} {theme}', _w, 720, [
@@ -8485,12 +8573,11 @@ def call_bubble_screen(theme, kind, w):
 
 SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
 
-# The encryption marks as 14px outline shields, the owner's redrawn one (shield.ts;
-# round-notes/omemo-1215): a few OMEMO rows put into Pavel's feed by
+# The encryption marks as 16px shields (shield.ts): a few OMEMO rows put into Pavel's feed by
 # hand -- his OMEMO 2 with a verified key, OMEMO 2 and 0.3 trusted without
-# checking, ours in the double envelope to verified keys, and his
+# checking, ours in the double envelope to verified keys (solid), and his
 # from a key the user refused -- each
-# with its 14px shield, the mark the trust and data-fill the version; and the
+# with its 16px shield, the mark the trust and the fill the version; and the
 # header's shield for the chat. A sixth from a key never decided on, which
 # libtacky flags `untrusted_sender` once another of his devices is verified,
 # keeps the undecided "!". A key the user trusted without verifying it is the
@@ -8513,8 +8600,11 @@ SHIELD_ROWS = (
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
 SHIELDS = f"[...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].map((r) => r.shadowRoot.querySelector('.meta .omemo svg.shield'))"
-WARN_OF = ("((el) => { const d = document.createElement('span'); d.style.color = 'color-mix(in srgb, var(--warning) var(--shield-warn-share, 100%), var(--text-primary))'; el.parentElement.append(d); "
-           "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color && c !== getComputedStyle(el.closest('.meta')).color; })")
+# The contrast of a colour drawn at an opacity over a ground (WCAG's ratio); colours as getComputedStyle gives them.
+INK_CONTRAST = ("((fg, bg, a) => { const rgb = (s) => s.startsWith('color(') ? s.match(/[\\d.]+/g).slice(0, 3).map((x) => Number(x) * 255) : s.match(/[\\d.]+/g).slice(0, 3).map(Number); "
+            "const f = rgb(fg), b = rgb(bg); const m = f.map((c, i) => c * a + b[i] * (1 - a)); "
+            "const lum = (v) => { const [r, g, bl] = v.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; }; "
+            "const x = lum(m), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); })")
 TINT_OF = ("((el, v) => { const d = document.createElement('span'); d.style.color = `var(${v})`; el.parentElement.append(d); "
            "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; })")
 
@@ -8526,40 +8616,43 @@ def shield_screens(theme):
             OPEN_PAVEL,
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             SHIELD_ROWS,
-            ('eight shields, 14px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 8 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 14) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
+            ('eight shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 8 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
             ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,trusted/solid,trusted/outline,verified/solid,refused/solid,unchecked/solid,unchecked/solid,trusted/solid'"),
-            ('an undecided key the flag holds is no refusal: Undecided, the warning colour, not red', f"{SHIELDS}[5].closest('button').getAttribute('aria-label') === 'Undecided (OMEMO 2)' && {WARN_OF}({SHIELDS}[5]) && !{SHIELDS}[5].closest('.bubble--danger')"),
+            ('an undecided key the flag holds is no refusal: Undecided, the meta colour, not red', f"{SHIELDS}[5].closest('button').getAttribute('aria-label') === 'Undecided (OMEMO 2)' && getComputedStyle({SHIELDS}[5]).color === getComputedStyle({SHIELDS}[5].closest('.meta')).color && !{SHIELDS}[5].closest('.bubble--danger')"),
             # A refused key's row is red (red bubbles below): its shield is
             # drawn in the red bubble's words, the negative being its ground.
-            ('verified in the meta line\'s colour, his trusted and unchecked in the warning colour, ours in the meta line\'s, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return meta(s[0]) && {WARN_OF}(s[1]) && {WARN_OF}(s[2]) && meta(s[6]) && meta(s[7]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
+            ('verified in the accent, trusted and unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && meta(s[6]) && meta(s[7]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ('ours to a device no one decided about names it; ours to keys the user trusted is no warning', f"{SHIELDS}[6].closest('button').getAttribute('aria-label') === 'another.im (Qt) (you) · Undecided (OMEMO 2)' && {SHIELDS}[7].closest('button').getAttribute('aria-label') === 'Their devices · Trusted, not verified (OMEMO 2)'"),
-            # Ours, verified, in our bubble's meta colour, as the time beside it (the owner's design, 2026-12-15).
-            ("ours, verified, in our meta line's colour", f"getComputedStyle({SHIELDS}[3]).color === getComputedStyle({SHIELDS}[3].closest('.meta')).color"),
-            ('an outline, nothing filled, whatever the version', f"{SHIELDS}.every((x) => [...x.querySelectorAll('path')].every((p) => getComputedStyle(p).fill === 'none'))"),
+            ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
+            ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused|changed/.test({LOCK}.title)"),
             # One line, device first; these rows name no device.
             ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted, not verified (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
-            # Day's darker outline is gone (the owner, 2026-12-12: OMEMO 2 "like the night theme").
-            ('the outline: the colour itself, in Day as in Night', f"(() => {{ const x = {SHIELDS}[1]; return getComputedStyle(x.querySelector('path')).stroke === getComputedStyle(x).color; }})()"),
+            # Day's marks read on Day's bubbles, ours and theirs: 3:1 at the least (the owner, 2026-12-16).
+            *([("every shield 3:1 or more on its bubble", f"{SHIELDS}.filter((x) => !x.closest('.bubble--danger')).every((x) => {INK_CONTRAST}(getComputedStyle(x).color, getComputedStyle(x.closest('.bubble')).backgroundColor, 1) >= 3)")] if theme == 'day' else []),
+            # No edge round a shield (the owner, 2026-12-16): its stroke is its fill's colour, in Day as in Night.
+            ('no edge: the stroke the fill\'s own colour, in Day as in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); return cs.stroke === cs.fill; }})()"),
         ], '', None, theme))
     return out
 
 
 SCREENS += shield_screens('night') + shield_screens('day')
 
-# The shield on the time's line: its drawing's middle 1 to 3px under the
-# middle of the time's figures (baseline to figure top; 2px down, some 2.4px
-# under), its top not above the figures', on a text bubble and
-# on a sticker's pill, his and ours; and the figures in the pill's middle
-# (the owner, 2026-12-15: the 14px outline shield stood high beside the
-# time, then "can go even lower"; the time high in the pill). In Night and Day, at
-# a desktop's width and a phone's, with Use system fonts (the default) and in
-# Fira Sans.
+# The time, the shield, the eye and its count on the time's line: one middle,
+# the time's figures' ink (baseline to figure top) -- every ink centre within
+# half a pixel of it (the owner, 2026-12-16: "the time, shield, eye and counter
+# must share ONE vertical centre ... within 0.5 css px"), the shield and the
+# eye 0.9's, 16px each (the owner: "take the 0.9 shield and eye as they
+# were") -- on a text bubble and on a sticker's pill, his and
+# ours; and the figures in the pill's middle. Ink: a word's from its font's
+# glyph bounds (canvas measureText) at its baseline, a mark's from its
+# drawing's outline and its stroke. In Night and Day, at a desktop's width and
+# a phone's, with Use system fonts (the default) and in Fira Sans.
 ALIGN_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-align'; "
     "const add = (n, over) => { const r = document.createElement('aim-message-row'); "
     "r.message = { timestamp: 9100 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05a1', content: { type: 'text', body: 'See you at eight' }, ...over }; "
-    "r.senderTrust = 'verified'; box.append(r); }; "
+    "r.senderTrust = 'verified'; r.seenCount = 2; box.append(r); }; "
     "const sticker = { sticker: true, content: { type: 'media', caption: '\\u{1f43b}', attachments: [{ type: 'video', url: 'https://another.im/s/bear.webm', name: 'bear.webm', mime: 'video/webm', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }; "
     "const ours = { is_outgoing: true, from_jid: '', server_status: '', remote_status: 'read' }; "
     "add(1, {}); add(2, ours); add(3, sticker); add(4, { ...sticker, ...ours }); "
@@ -8572,14 +8665,15 @@ ALIGNED = f"[...{CHAT}.querySelectorAll('#smoke-align aim-message-row')]"
 # and top) and its meta line's middle, in CSS pixels down the page: the
 # figures from the time's baseline up by the digits' height in its own
 # font, measured on a canvas.
-ALIGN_OF = ("((r) => { const meta = r.shadowRoot.querySelector('.meta'); const svg = meta.querySelector('.omemo svg.shield'); "
-            "const p = svg.querySelector('path').getBoundingClientRect(); "
-            "const t = [...meta.querySelectorAll(':scope > span')].find((s) => /^\\d{1,2}:\\d{2}/.test(s.textContent.trim())); "
-            "const z = document.createElement('span'); z.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; t.append(z); "
-            "const base = z.getBoundingClientRect().bottom; z.remove(); "
-            "const g = document.createElement('canvas').getContext('2d'); g.font = getComputedStyle(t).font; const asc = g.measureText('0123456789').actualBoundingBoxAscent; "
-            "const m = meta.getBoundingClientRect(); "
-            "return { shield: (p.top + p.bottom) / 2, sTop: p.top, time: base - asc / 2, dTop: base - asc, pill: (m.top + m.bottom) / 2 }; })")
+ALIGN_OF = ("((r) => { const meta = r.shadowRoot.querySelector('.meta'); "
+            "const figs = (el) => { const z = document.createElement('span'); z.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; el.append(z); "
+            "const base = z.getBoundingClientRect().bottom; z.remove(); const cs = getComputedStyle(el); const g = document.createElement('canvas').getContext('2d'); "
+            "g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const m = g.measureText('0123456789'); return [base - m.actualBoundingBoxAscent, base + m.actualBoundingBoxDescent]; }; "
+            "const ink = (svg) => { if (!svg) return null; let t = Infinity, b = -Infinity; for (const p of svg.querySelectorAll('path, circle')) { const r = p.getBoundingClientRect(); "
+            "const sw = parseFloat(getComputedStyle(p).strokeWidth) * svg.getBoundingClientRect().height / 24 / 2; t = Math.min(t, r.top - sw); b = Math.max(b, r.bottom + sw); } return [t, b]; }; "
+            "const mid = (x) => x ? (x[0] + x[1]) / 2 : NaN; const t = figs(meta.querySelector(':scope > .time')); const c = meta.querySelector('.read-count'); "
+            "const s = ink(meta.querySelector('.omemo svg.shield')); const e = ink(meta.querySelector('.read-eye svg')); const m = meta.getBoundingClientRect(); "
+            "return { time: mid(t), digits: t[1] - t[0], shield: mid(s), sh: s ? s[1] - s[0] : NaN, eye: mid(e), eh: e ? e[1] - e[0] : NaN, count: c ? mid(figs(c)) : NaN, pill: (m.top + m.bottom) / 2 }; })")
 
 
 def shield_align_screens(theme):
@@ -8593,7 +8687,10 @@ def shield_align_screens(theme):
                 "document.fonts.load('11px \"Fira Sans\"')",
                 ALIGN_ROWS,
                 ('four rows: his words, ours, his sticker and ours, each with its shield and its time', f"(() => {{ const r = {ALIGNED}; return r.length === 4 && r.every((x) => !!x.shadowRoot.querySelector('.meta .omemo svg.shield')) && !!r[2].shadowRoot.querySelector('.bubble--sticker') && !!r[3].shadowRoot.querySelector('.bubble--sticker'); }})()"),
-                ("the shield's middle 1 to 3px under the time's figures', its top not above theirs, on words and on a sticker, his and ours", f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return a.shield - a.time >= 1 && a.shield - a.time <= 3 && a.sTop >= a.dTop - 0.25; }})"),
+                ("the time's figures, the shield, the eye and its count on one ink middle, within half a pixel, on words and on a sticker, his and ours",
+                 f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); return [a.shield, a.eye, a.count].every((x) => Math.abs(x - a.time) <= 0.5); }})"),
+                ("the shield and the eye at 0.9's 16px, each drawing's ink taller than the figures'",
+                 f"{ALIGNED}.every((r) => {{ const a = {ALIGN_OF}(r); const m = r.shadowRoot.querySelector('.meta'); return [m.querySelector('.omemo svg'), m.querySelector('.read-eye svg')].every((x) => Math.round(x.getBoundingClientRect().width) === 16) && a.sh > a.digits && a.eh > a.digits; }})"),
                 ("a sticker's pill: the time's figures in its middle, within a pixel", f"{ALIGNED}.slice(2).every((r) => {{ const a = {ALIGN_OF}(r); return Math.abs(a.pill - a.time) <= 1; }})"),
             ], '', None, theme))
     return out
@@ -8857,6 +8954,78 @@ def reaction_screens(theme):
 
 
 SCREENS += reaction_screens('night') + reaction_screens('day')
+
+# The meta line mirrored between the sides (the owner, 2026-12-16): on ours,
+# at the bubble's end, the eye, the shield, the time, then the delivery ticks
+# at the outer edge, our reactions at the line's start; on someone else's, at the
+# bubble's start, the time, the shield, then the eye, their reactions at the
+# line's end. On words, words with reactions, a sticker's pill (on the
+# picture's end for ours, its start for theirs), an album and a thread's
+# root (ours the footer first, theirs the statuses first), his and ours, the
+# eye and the shield on one middle within half a pixel; at a desktop's width,
+# a phone's, and a phone right to left, where it mirrors logically.
+META_ORDER_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-meta-order'; "
+    "const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, w, h); return c.toDataURL('image/png'); }; "
+    "const photo = (url) => ({ type: 'image', url, name: 'shot.png', mime: 'image/png', size: 90000, path: '', thumb: pic(160, 120), thumb_width: 160, thumb_height: 120 }); "
+    "const done = (urls) => Object.fromEntries(urls.map((u) => [u, { state: 'done', loaded: 9, total: 9, src: pic(320, 240), width: 320, height: 240, error: '' }])); "
+    "const sticker = { sticker: true, content: { type: 'media', caption: '\\u{1f43b}', attachments: [{ type: 'video', url: 'https://another.im/s/bear.webm', name: 'bear.webm', mime: 'video/webm', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } }; "
+    "const album = (k) => ({ content: { type: 'media', caption: '', attachments: [photo(`https://another.im/f/${k}1.png`), photo(`https://another.im/f/${k}2.png`)] } }); "
+    "const ours = { is_outgoing: true, from_jid: '', server_status: '', remote_status: 'read' }; "
+    "const react = { reactions: { '\\u{1f44d}': { reactors: ['r1@another.im', 'r2@another.im'], mine: false } } }; "
+    "const add = (n, over, set = () => {}) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9500 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', remote_status: '', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05a1', content: { type: 'text', body: 'See you at eight, by the old mill' }, ...over }; "
+    "r.senderTrust = 'verified'; r.seenCount = 2; set(r); box.append(r); }; "
+    "add(0, {}); add(1, ours); add(2, react); add(3, { ...ours, ...react }); add(4, sticker); add(5, { ...sticker, ...ours }); "
+    "add(6, album('a'), (r) => { r.transfers = done(['https://another.im/f/a1.png', 'https://another.im/f/a2.png']); }); "
+    "add(7, { ...album('b'), ...ours }, (r) => { r.transfers = done(['https://another.im/f/b1.png', 'https://another.im/f/b2.png']); }); "
+    "const foot = (r) => { r.threadFooter = { count: 2, lastTs: Date.now() * 1000, repliers: [{ jid: 'r1@another.im', name: 'R1' }] }; }; "
+    "add(8, {}, foot); add(9, ours, foot); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; "
+    "requestAnimationFrame(() => box.querySelectorAll('aim-message-row').forEach((r) => { const m = r.shadowRoot.querySelector('.bubble--sticker .meta'); if (m) m.style.opacity = '1'; })); })()"
+)
+META_ORDERED = f"[...{CHAT}.querySelectorAll('#smoke-meta-order aim-message-row')]"
+# A row's meta line as the reader meets it, start to end (the page's direction): eye, shield, time, ticks.
+META_ORDER_OF = ("((r) => { const m = r.shadowRoot.querySelector('.meta'); const rtl = getComputedStyle(m).direction === 'rtl'; "
+                 "const at = (sel) => { const e = m.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return rtl ? -b.right : b.left; }; "
+                 "return [['eye', at(':scope > .read-eye')], ['ticks', at(':scope > [class^=tick]')], ['shield', at(':scope > .omemo')], ['time', at(':scope > .time')]]"
+                 ".filter(([, x]) => x !== null).sort((a, b) => a[1] - b[1]).map(([n]) => n).join(); })")
+# How far the time line's outer item sits from the box it ends (ours) or starts (theirs) in, the
+# picture for a sticker, the bubble else; and the reactions' pill from the other edge.
+META_EDGE_OF = ("((r) => { const s = r.shadowRoot; const own = r.message.is_outgoing; const m = s.querySelector('.meta'); const rtl = getComputedStyle(m).direction === 'rtl'; "
+                "const box = (s.querySelector('.bubble--sticker .sticker-pic') ?? s.querySelector('.bubble')).getBoundingClientRect(); const t = (own ? m.lastElementChild : s.querySelector('.meta > .time')).getBoundingClientRect(); "
+                "const endGap = (x) => rtl ? x.left - box.left : box.right - x.right; const startGap = (x) => rtl ? box.right - x.right : x.left - box.left; "
+                "const p = s.querySelector('.reaction-foot .reaction')?.getBoundingClientRect(); "
+                "return { meta: own ? endGap(t) : startGap(t), pill: p ? (own ? startGap(p) : endGap(p)) : null }; })")
+
+
+def meta_order_screens(theme):
+    out = []
+    for kind, w, rtl in (('', 1100, False), (' phone', 360, False), (' phone rtl', 360, True)):
+        out.append((f'meta order{kind} {theme}', w, 1900, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            *(["document.documentElement.dir = 'rtl'"] if rtl else []),
+            META_ORDER_ROWS,
+            ('ten rows: words, words with reactions, a sticker, an album and a thread\'s root, his and ours, each with its eye, shield and time',
+             f"(() => {{ const r = {META_ORDERED}; return r.length === 10 && r.every((x) => !!x.shadowRoot.querySelector('.meta .read-eye') && !!x.shadowRoot.querySelector('.meta .omemo') && !!x.shadowRoot.querySelector('.meta > .time')) && !!r[4].shadowRoot.querySelector('.bubble--sticker') && !!r[6].shadowRoot.querySelector('.album') && !!r[8].shadowRoot.querySelector('.thread-foot'); }})()"),
+            ('ours: the eye, the shield, the time, then the ticks at the outer edge' + (' (right to left)' if rtl else ''),
+             f"{META_ORDERED}.filter((r) => r.message.is_outgoing).every((r) => {META_ORDER_OF}(r) === 'eye,shield,time,ticks')"),
+            ('theirs mirrored: the time, the shield, then the eye' + (' (right to left)' if rtl else ''),
+             f"{META_ORDERED}.filter((r) => !r.message.is_outgoing).every((r) => {META_ORDER_OF}(r) === 'time,shield,eye')"),
+            ("ours at the bubble's (a sticker's picture's) end, its ticks the outer item; theirs at its start, the time the outer item",
+             f"{META_ORDERED}.every((r) => {{ const e = {META_EDGE_OF}(r); return e.meta >= 0 && e.meta <= 14; }})"),
+            ("reactions at the other edge: ours at the line's start, theirs at its end",
+             f"[2, 3].every((i) => {{ const e = {META_EDGE_OF}({META_ORDERED}[i]); return e.pill !== null && e.pill >= 0 && e.pill <= 14; }})"),
+            ("a thread's root: ours the footer then the statuses, theirs the statuses then the footer",
+             f"(() => {{ const k = (r) => [...r.shadowRoot.querySelector('.thread-foot').children].map((c) => c.classList.contains('meta') ? 'meta' : c.classList.contains('thread') ? 'thread' : '?').join(); const r = {META_ORDERED}; return k(r[8]) === 'meta,thread' && k(r[9]) === 'thread,meta' && {thread_line(META_ORDERED + '[8]', False)} && {thread_line(META_ORDERED + '[9]', False)}; }})()"),
+            ("the eye and the shield on one middle, within half a pixel, on every row",
+             f"{META_ORDERED}.every((r) => {{ const m = r.shadowRoot.querySelector('.meta'); const c = (e) => {{ const b = e.getBoundingClientRect(); return (b.top + b.bottom) / 2; }}; return Math.abs(c(m.querySelector('.read-eye svg path')) - c(m.querySelector('.omemo svg path'))) <= 0.5; }})"),
+            ("no time line wraps; each inside its bubble, a sticker's pill inside the window",
+             f"{META_ORDERED}.every((r) => {{ const s = r.shadowRoot; const m = s.querySelector('.meta'); const b = (s.querySelector('.bubble--sticker') ? document.documentElement : s.querySelector('.bubble')).getBoundingClientRect(); const k = [...m.children].map((c) => c.getBoundingClientRect()).filter((x) => x.width > 0); const mr = m.getBoundingClientRect(); return k.every((x) => Math.abs(x.top - k[0].top) < 6) && mr.left >= b.left - 0.5 && mr.right <= b.right + 0.5; }})"),
+        ], '', None, theme))
+    return out
+
 
 # Tall and narrow pictures (the owner, 2026-12-03: a phone screenshot with a
 # caption drawn small in a dark frame, the bubble much wider, its caption
@@ -9280,11 +9449,12 @@ SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
 # through the chat view's own messages, two read, one delivered, one sent, in
 # OMEMO so none is red. In the bubbles the single and the pair, all in the meta
 # line's dim colour with no edge, every one 16x12, the rows one height; an eye on
-# each read row, inside its bubble in its meta line right before the shield, at
-# half strength (50 %), just before the shield, 16px and drawn as the shield, a gap from it on the line's
-# centre, the time and the ticks after it; at a desktop's width and a phone's 360
+# each read row, inside its bubble at the start of its meta line, the shield
+# after it, then the time and the ticks at the outer edge (the owner, 2026-12-16), the
+# eye 0.9's, 16px as the shield, filled, its pupil cut in the bubble, at 50 % (Day: 3:1 on the bubble) --
+# on the shield's middle within half a pixel; at a desktop's width and a phone's 360
 # px, in Pavel's chat and in a room, and at 360 px laid out right to left (the eye
-# then at the shield's right, the line's start). The list's corner (Pavel's, on
+# then at the line's right, its start). The list's corner (Pavel's, on
 # the desktop): a dim check, a dim pair, a pair in the accent.
 TICK_ROWS = (
     "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
@@ -9303,9 +9473,11 @@ LIST_CORNER = ("the list's corner: a dim check, a dim pair, the pair in the acce
 
 # The 1:1 eye's checks (one on each read row, "1").
 EYE_CHECKS = [
-    # Centred with the shield within 2.5px: the shield stands 2px under the line's middle (the owner, 2026-12-15).
-    ("an eye on each read row, inside its bubble's meta line right before the shield, a gap from it, centred with it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = rtl ? r.left - s.right : s.left - r.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && gap >= 2 && gap <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 2.5; }})()"),
-    ("the eye, 16px, filled, at 50 %, in the shield's colour, its pupil cut in the bubble, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === getComputedStyle(x).color && xp.fill === xp.stroke && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(x.closest('.bubble')).backgroundColor && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
+    # Ours: the eye at the meta line's start, the ticks with it, then the
+    # shield and the time at the end (the owner, 2026-12-16); the eye and the
+    # shield one family on one middle, within half a pixel.
+    ("an eye on each read row, inside its bubble, at the start of its meta line, the shield after it, then the time and the ticks at the outer edge, a gap between each, the eye and the shield on one middle within half a pixel", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== 'eye,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const time = mark.nextElementSibling; const ticks = eye.parentElement.lastElementChild; const s = mark.querySelector('svg').getBoundingClientRect(); const tm = time.getBoundingClientRect(); const t = ticks.getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = (a, z) => rtl ? a.left - z.right : z.left - a.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && time.classList.contains('time') && time.nextElementSibling === ticks && /tick--read/.test(ticks.className) && gap(r, s) >= 2 && gap(r, s) <= 8 && gap(s, tm) >= 2 && gap(tm, t) >= 2 && gap(tm, t) <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((x.getBoundingClientRect().top + x.getBoundingClientRect().bottom) / 2 - (s.top + s.bottom) / 2) <= 0.5; }})()"),
+    ("the eye, 0.9's: 16px as the shield, filled, its pupil cut in the bubble, at 50 %; in Night the shield's colour, in Day a dark shade of it at 3:1 or more on the bubble; labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const bg = getComputedStyle(x.closest('.bubble')).backgroundColor; const day = document.documentElement.dataset.theme === 'day'; return Math.round(b.width) === 16 && Math.round(b.height) === 16 && Math.round(s.getBoundingClientRect().width) === 16 && xp.fill === getComputedStyle(x).color && xp.stroke === xp.fill && getComputedStyle(x.querySelector('circle')).stroke === bg && getComputedStyle(eye).opacity === '0.5' && (day ? {INK_CONTRAST}(getComputedStyle(x).color, bg, 0.5) >= 3 : getComputedStyle(x).color === getComputedStyle(s).color) && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.tagName === 'BUTTON'; }})()"),
     ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
     # The eye's count in a 1:1 is its one peer.
     ("the eye says 1, right after it, in the eye's colour and strength",
@@ -10339,13 +10511,13 @@ SCREENS += [
         ('the drawer stays on screen', f"(() => {{ const r = {DRAWER}.querySelector('nav').getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; }})()"),
     ], '', None, _t) for _t in ('night', 'day') for _w in (1100, 360)],
     # A Pixel's screen (the owner, 2026-12-14: the side menu did not fit a
-    # Google Pixel): 412 wide, 915 and 732 high. Every entry and the foot in
+    # Google Pixel): 412 wide, 915 and 732 high. Every entry, Night mode included, and the foot in
     # view without scrolling the drawer.
     *[(f'drawer pixel {h} {_t}', 412, h, [
         OPEN_DRAWER,
         "",
-        ('compact 40px rows, no Night mode', f"(() => {{ const rows = [...{DRAWER}.querySelectorAll('.items button.row')]; return rows.length > 10 && rows.every((b) => Math.abs(b.getBoundingClientRect().height - 40) < 1) && !{DRAWER}.querySelector('.row.night'); }})()"),
-        ('the whole drawer fits: Settings and the foot in view, nothing to scroll', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const sc = [n, ...n.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)); const set = [...n.querySelectorAll('.items button.row')].at(-1).getBoundingClientRect(); const foot = n.querySelector('footer').getBoundingClientRect(); return sc.length === 0 && set.bottom <= innerHeight && foot.bottom <= innerHeight + 1; }})()"),
+        ('compact 40px rows, Night mode the last under Settings', f"(() => {{ const rows = [...{DRAWER}.querySelectorAll('.items button.row')]; return rows.length > 10 && rows.every((b) => Math.abs(b.getBoundingClientRect().height - 40) < 1) && rows.at(-1).matches('.night') && rows.at(-2).textContent.trim() === 'Settings'; }})()"),
+        ('the whole drawer fits: Night mode and the foot in view, nothing to scroll', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const sc = [n, ...n.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)); const set = [...n.querySelectorAll('.items button.row')].at(-1).getBoundingClientRect(); const foot = n.querySelector('footer').getBoundingClientRect(); return sc.length === 0 && set.bottom <= innerHeight && foot.bottom <= innerHeight + 1; }})()"),
     ], '', None, _t) for h in (915, 732) for _t in ('night', 'day')],
     # The drawer by keys and by a finger: the arrows
     # walk its buttons, Esc closes it; the status's pencil opens Set status;
@@ -10358,7 +10530,7 @@ SCREENS += [
         key_js(f"{DRAWER}.querySelector('nav')", 'End'),
         ('End: the last, About in the foot', f"{DEEP_ACTIVE}.matches('footer .about')"),
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowUp'),
-        ('ArrowUp: the entry above, Settings', f"{DEEP_ACTIVE}.textContent.trim() === 'Settings'"),
+        ('ArrowUp: the entry above, Night mode', f"{DEEP_ACTIVE}.textContent.trim() === 'Night mode'"),
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
         key_js(f"{DRAWER}.querySelector('nav')", 'ArrowDown'),
         ('ArrowDown wraps to the top', f"{DEEP_ACTIVE}.matches('button.face')"),
@@ -11646,7 +11818,8 @@ SCREENS += typing_overlap_screens()
 # faces of the three who replied, stacked, the reply glyph and "3 replies" in
 # the accent, a dot, and when the last reply came, dim; in Night and in
 # Day. The footer and the statuses (eye, shield, time, ticks) share one row,
-# the footer at the start and the statuses at the end; on a phone the footer
+# on ours the footer at the start and the statuses at the end, on someone
+# else's mirrored (the owner, 2026-12-16); on a phone the footer
 # says less ("just now") and shows one face rather than wrap, nothing over
 # anything, no word cut.
 THREAD_ROOT = f"{ROWS}.find((r) => r.message && r.message.server_id === 'sid-tcl9')"
@@ -11657,20 +11830,28 @@ OWN_ROOT = f"{ROWS}.find((r) => r.message && r.message.own_id === 'oid-mallard')
 
 def thread_line(root, wrapped):
     """The root's footer and its statuses on one row (`wrapped` False), or,
-    too narrow for that, the footer wrapped and the statuses at the end of
-    its last line (`wrapped` True); either way at the row's end, inside the
-    bubble, and clear of every part of the footer."""
+    too narrow for that, wrapped (`wrapped` True); inside the bubble, clear
+    of every part of the footer. Ours: the footer at the start, the statuses
+    at the row's end (wrapped: at the end of the footer's last line). Someone
+    else's mirrored (the owner, 2026-12-16): the statuses at the start, the
+    footer's parts ending at the row's end (wrapped: the statuses at the start,
+    on the first line with the footer under them, or on the last beside it). Start and end are the page's: a
+    right-to-left page mirrors it again."""
     return (f"(() => {{ const s = {root}.shadowRoot; const f = s.querySelector('.bubble > .thread-foot'); if (!f) return false; "
             "const b = f.querySelector(':scope > button.thread'); const m = f.querySelector(':scope > .meta'); if (!b || !m) return false; "
-            "const R = (e) => e.getBoundingClientRect(); const br = R(b), mr = R(m), fr = R(f), bub = R(s.querySelector('.bubble')); "
-            "const parts = [...b.querySelectorAll('.faces, .replies, .last')].map(R); "
-            "const apart = parts.every((p) => p.right <= mr.left + 0.5 || p.left >= mr.right - 0.5 || p.bottom <= mr.top + 0.5 || p.top >= mr.bottom - 0.5); "
-            "const inside = [fr, br, mr, ...parts].every((r) => r.left >= bub.left - 0.5 && r.right <= bub.right + 0.5); "
-            "const atEnd = Math.abs(mr.right - fr.right) < 1; "
-            + ("const last = Math.max(...parts.map((p) => p.top)); "
-               "const placed = fr.height > 30 && Math.abs(mr.bottom - fr.bottom) < 4 && mr.top >= last - 2; "
+            "const own = f.classList.contains('thread-foot--own'); if (own === f.classList.contains('thread-foot--theirs')) return false; "
+            "const rtl = getComputedStyle(f).direction === 'rtl'; "
+            "const R = (e) => { const r = e.getBoundingClientRect(); return { s: rtl ? -r.right : r.left, e: rtl ? -r.left : r.right, top: r.top, bottom: r.bottom, height: r.height, width: r.width }; }; "
+            "const br = R(b), mr = R(m), fr = R(f), bub = R(s.querySelector('.bubble')); "
+            "const parts = [...b.querySelectorAll('.faces, .replies, .last')].map(R).filter((p) => p.width > 0); "
+            "const apart = parts.every((p) => p.e <= mr.s + 0.5 || p.s >= mr.e - 0.5 || p.bottom <= mr.top + 0.5 || p.top >= mr.bottom - 0.5); "
+            "const inside = [fr, br, mr, ...parts].every((r) => r.s >= bub.s - 0.5 && r.e <= bub.e + 0.5); "
+            "const atEnd = own ? Math.abs(mr.e - fr.e) < 1 : Math.abs(mr.s - fr.s) < 1" + ("; " if wrapped else " && Math.max(...parts.map((p) => p.e)) >= fr.e - 1; ")
+            + ("const last = Math.max(...parts.map((p) => p.top)); const first = Math.min(...parts.map((p) => p.top)); "
+               "const placed = fr.height > 30 && (own ? Math.abs(mr.bottom - fr.bottom) < 4 && mr.top >= last - 2 "
+               ": (mr.e <= Math.min(...parts.map((p) => p.s)) + 0.5 && Math.abs(mr.bottom - Math.max(...parts.map((p) => p.bottom))) < 6) || (Math.abs(mr.top - fr.top) < 4 && mr.bottom <= first + 2)); "
                if wrapped else
-               "const placed = mr.top >= br.top - 1 && mr.bottom <= br.bottom + 1 && mr.left >= br.right - 0.5 && fr.height < 30; ")
+               "const placed = mr.top >= br.top - 1 && mr.bottom <= br.bottom + 1 && (own ? mr.s >= br.e - 0.5 : mr.e <= br.s + 0.5) && fr.height < 30; ")
             + "return placed && apart && inside && atEnd; })()")
 
 
@@ -11750,12 +11931,12 @@ def thread_footer_screen(theme, w=None):
         ('a middle dot between them, in the last reply\'s colour, readable on the bubble', sep_dot(THREAD_ROOT)),
         ('one time line in the bubble, the footer\'s', f"{THREAD_ROOT}.shadowRoot.querySelectorAll('.bubble .meta').length === 1"),
         *([] if phone else [('on a desktop the footer gives nothing up', fit_of(THREAD_ROOT, None))]),
-        ('the footer and the statuses on one row, the statuses at its end', thread_line(THREAD_ROOT, False)),
+        ('the footer and the statuses on one row, his mirrored: the statuses at its start, the footer at its end', thread_line(THREAD_ROOT, False)),
         ('no word of the footer cut', no_cut_words(THREAD_ROOT)),
         ('the bubble inside the window', in_window(THREAD_ROOT)),
         *([thread_root_as(THREAD_ROOT, 3)] if phone else []),
         *([('the statuses there: the shield and the time', statuses(THREAD_ROOT, False)),
-           ('still one row, the statuses at its end', thread_line(THREAD_ROOT, False)),
+           ('still one row, the statuses at its start', thread_line(THREAD_ROOT, False)),
            ('nothing cut', no_cut_words(THREAD_ROOT)),
            ('the dot still in the last reply\'s colour', sep_dot(THREAD_ROOT))] if phone else []),
         ('the whole footer is one button that opens the thread', f"(() => {{ let n = 0; "
@@ -11794,6 +11975,8 @@ def thread_footer_own_screen(theme, w=None, repliers=2):
 SCREENS += [thread_footer_screen(t, w) for t in ('night', 'day') for w in (None, *PHONE_WIDTHS)]
 SCREENS += [thread_footer_own_screen(t) for t in ('night', 'day')]
 SCREENS += [thread_footer_own_screen(t, w, n) for t in ('night', 'day') for w in PHONE_WIDTHS for n in (1, 2, 3)]
+# The meta line's order on each side (meta_order_screens above; it reads thread_line).
+SCREENS += meta_order_screens('night') + meta_order_screens('day')
 
 # Under some 300 px of bubble even the fewest words do not fit beside the
 # statuses: only there does the row wrap, the statuses at the end of its last
@@ -12049,9 +12232,9 @@ SCREENS += [
         MEET_STRANGER,
         "",
         ('a stranger\'s chat keeps its composer on a plain deployment', f"{CHAT}.querySelector('aim-composer') !== null && {CHAT}.querySelector('aim-presence-gate') === null"),
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-        f"{PREFS}.querySelector('.privacy').scrollIntoView()",
-        ('Preferences has "Send messages to strangers" (the contacts-first switch, turned over), on', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.contacts-first').closest('.row').querySelector('.title').textContent.trim() === 'Send messages to strangers'"),
+        "anotherim.store.ui.open('preferences', { section: 'accounts', acc: anotherim.store.state.activeAccount, card: 'strangers' })",
+        "",
+        ('the account\'s page has "Send messages to strangers" (the contacts-first switch, turned over), on', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.contacts-first').closest('.row').querySelector('.title').textContent.trim() === 'Send messages to strangers'"),
     ]),
     # "Preserve complete history": on in Privacy's History card, and turning it
     # off says all it erases and waits for a typed phrase.
@@ -14357,10 +14540,11 @@ if GTK_FACE:
          f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)} && !{drawn_like('getComputedStyle(el).fontFamily', DEFAULT_SANS)})"),
         "delete document.documentElement.dataset.font",
         "document.fonts.load('16px \"Fira Sans\"')",
-        ('a message, a chat list row and the top bar name: Fira Sans first, then -webkit-system-font, then system-ui',
-         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => /^\"?Fira Sans\"?, -webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily))"),
-        (f"a message, a row's name and the top bar's name are drawn in Fira Sans, not in GTK's face ({GTK_FACE})",
-         f"[{BUBBLE}, {LIST_NAME}, {TOP_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)})"),
+        "document.fonts.load('16px \"Fira Sans Condensed\"')",
+        ('a message and a chat list row: Fira Sans first, then -webkit-system-font, then system-ui; the top bar name (the headers\' one set, theme.css --head-name-font) Fira Sans Condensed, then the same chain',
+         f"[{BUBBLE}, {LIST_NAME}].every((el) => /^\"?Fira Sans\"?, -webkit-system-font, \"?Segoe UI Variable Text\"?, system-ui,/.test(getComputedStyle(el).fontFamily)) && /^\"?Fira Sans Condensed\"?, .*\"?Fira Sans\"?, -webkit-system-font,/.test(getComputedStyle({TOP_NAME}).fontFamily)"),
+        (f"a message and a row's name are drawn in Fira Sans, the top bar's name in Fira Sans Condensed, not in GTK's face ({GTK_FACE})",
+         f"[{BUBBLE}, {LIST_NAME}].every((el) => {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)}) && (() => {{ const el = {TOP_NAME}; return {drawn_like('getComputedStyle(el).fontFamily', 'Fira Sans Condensed')} && !{drawn_like('getComputedStyle(el).fontFamily', GTK_FACE)}; }})()"),
         (f"behind Fira Sans the chain is GTK's face ({GTK_FACE}), not the default sans ({DEFAULT_SANS})",
          f"{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', GTK_FACE)} && !{drawn_like(f'getComputedStyle({BUBBLE}).fontFamily.replace(/^\"?Fira Sans\"?, /, \'\')', DEFAULT_SANS)}"),
         _restore_gtk_font,

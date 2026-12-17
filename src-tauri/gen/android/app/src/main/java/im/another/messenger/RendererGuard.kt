@@ -56,7 +56,7 @@ class RendererGuard(
   override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
     val url = urlOf(request)
     if (!ownPage(url)) {
-      android.util.Log.w("anotherim-shell", "a navigation away from the app refused: $url")
+      android.util.Log.w("anotherim-shell", "a navigation away from the app refused: ${LogUrls.origin(url)}")
       return true
     }
     return inner.shouldOverrideUrlLoading(view, request)

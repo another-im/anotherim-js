@@ -18,6 +18,7 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { privacyChoices } from '../src/state/privacy-choices.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -359,6 +360,7 @@ describe('in the chat view', () => {
     it('a 1:1 chat before libtacky 1.2.22: the peer told by the row, with no time', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
+        await privacyChoices(store).refresh(ACC);
         const chat = { jid: 'pavel@another.im', groupchat: false, name: 'Pavel' };
         const row = msg({ is_outgoing: true, from_jid: ACC, nick: '', remote_status: 'read', timestamp: 5000 });
         // The first ask goes out; an older libtacky refuses it.
@@ -376,6 +378,7 @@ describe('in the chat view', () => {
     it("a 1:1 chat's reader is the peer's own face, not `peer/name`: libtacky's row carries the name as its nick (RV1)", async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
+        await privacyChoices(store).refresh(ACC);
         const chat = { jid: 'asxpi@another.im', groupchat: false, name: 'asxpi' };
         const row = msg({ is_outgoing: true, from_jid: ACC, nick: '', remote_status: 'read', timestamp: 5000 });
         // libtacky's PeerReaderRow: nick the roster name (else the localpart), real_jid the bare JID.
