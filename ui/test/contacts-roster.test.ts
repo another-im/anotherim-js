@@ -513,6 +513,33 @@ describe('the roster in the Contacts window', () => {
             ]);
         });
 
+        it("a group's head goes once Remove from group has taken its last members out (issue #253 K62)", async () => {
+            const m = await mounted();
+            expect(m.heads()).toContain('Work:2');
+            await select(m, 'carol@example.org', 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Remove from group');
+            await m.pushed(ROSTER.map((r) => (r.jid === 'carol@example.org' || r.jid === 'dave@example.org' ? { ...r, groups: [] } : r)));
+            expect(m.heads().map((h) => h.split(':')[0])).toEqual(['Telegram', 'No group']);
+        });
+
+        it('a group made here and filled, then emptied, goes too (issue #253 K62)', async () => {
+            const m = await mounted();
+            vi.spyOn(m.store.ui, 'prompt').mockResolvedValue('Duck pond');
+            await select(m, 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Add to group…');
+            m.pick('New group…');
+            await m.redraw();
+            await m.pushed(ROSTER.map((r) => (r.jid === 'dave@example.org' ? { ...r, groups: ['Duck pond', 'Work'] } : r)));
+            expect(m.heads()).toContain('Duck pond:1');
+            await select(m, 'dave@example.org');
+            await actionsMenu(m);
+            m.pick('Remove from group');
+            await m.pushed(ROSTER.map((r) => (r.jid === 'dave@example.org' ? { ...r, groups: [] } : r)));
+            expect(m.heads().map((h) => h.split(':')[0])).not.toContain('Duck pond');
+        });
+
         it('Delete from roster asks once with the count, then removes each', async () => {
             const m = await mounted();
             const confirm = vi.spyOn(m.store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
