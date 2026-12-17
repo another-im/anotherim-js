@@ -2818,12 +2818,17 @@ export class AimChatView extends LitElement {
      * types there, even with words picked out in a bubble. The
      * picked words go as the focus moves. A shortcut (Ctrl, Alt, Meta) is
      * left alone, so Ctrl+C still copies them; a dead key or an input
-     * method's first key names no character and is left alone too.
+     * method's first key names no character and is left alone too. Only
+     * Ctrl+V (Cmd+V) in a code block, which keeps the focus a click in the
+     * feed gives the field elsewhere, moves the caret into the field and is
+     * let through, so the paste lands there as the composer's own.
      */
     #onStrayKey = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-        const char = e.key !== ' ' && [...e.key].length === 1;
-        if (e.key !== 'Backspace' && e.key !== ' ' && e.key !== 'Enter' && !char) return;
+        if (e.defaultPrevented || e.isComposing) return;
+        const paste = (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'v' || e.key === 'V' || e.code === 'KeyV');
+        if (!paste && (e.ctrlKey || e.metaKey || e.altKey)) return;
+        const char = !paste && e.key !== ' ' && [...e.key].length === 1;
+        if (!paste && e.key !== 'Backspace' && e.key !== ' ' && e.key !== 'Enter' && !char) return;
         const store = this.store;
         const composer = this.composer;
         if (!store || !this.chat || !composer || phoneLayout()) return;
@@ -2835,16 +2840,17 @@ export class AimChatView extends LitElement {
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
         // A code block holds the focus for its Ctrl+A alone (styled.ts): typing still starts the message.
         if (active && active !== document.body && active.matches(takes) && !active.matches('pre.pre')) return;
+        if (paste && !active?.matches('pre.pre')) return;
         // With a thread open beside the chat, the words are the thread's:
         // a reply picked in it, or one about to be, goes out in it.
         const pane = modules.threads && threads(store).pane && !this.#shared() ? this.renderRoot.querySelector('aim-thread-pane') : null;
         if (pane) {
-            if (!char) e.preventDefault();
+            if (!char && !paste) e.preventDefault();
             pane.focusField();
             return;
         }
         if (e.key === 'Enter' && !composer.empty) return;
-        if (!char) e.preventDefault();
+        if (!char && !paste) e.preventDefault();
         composer.focusAtEnd();
     };
 
