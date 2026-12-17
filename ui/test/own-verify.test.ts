@@ -278,13 +278,13 @@ describe('the window', () => {
         expect(q(el, 'aim-sheet')).toBeNull();
     });
 
-    it("cancels on They don't match and says the emoji didn't match", async () => {
+    it("cancels on They don't match and says they didn't match (emoji, QR or fingerprint alike; issue #251, K153)", async () => {
         const { transport, el } = await started({ state: 'ready', emoji: EMOJI, names: NAMES });
         q(el, '.mismatch')!.click();
         expect(transport.calls('verify', 'cancel')[0]![0]).toEqual({ acc: ACC, sid: 'a'.repeat(32), reason: 'mismatch' });
         tell(transport, { state: 'cancelled', reason: 'mismatch', by: 'self' });
         await redraw(el);
-        expect(text(el, '.lead.cancelled')).toBe("The emoji didn't match");
+        expect(text(el, '.lead.cancelled')).toBe("They didn't match");
         expect(text(el, '.finish')).toBe('Close');
     });
 

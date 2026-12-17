@@ -21,6 +21,9 @@ new words: the end-to-end tests find controls by their English labels.
   and Received are both off."), not "Nothing matches the filter.".
 - Fixed: deleting a secret chat that has already ended no longer says
   "The chat ends".
+- Fixed: a device verification refused on They don't match ends with
+  "They didn't match" ("The emoji didn't match"), true for emoji, QR and
+  fingerprint alike.
 - Privacy choices are each account's (libtacky issue #88): Unknown users
   and What the people you talk to see moved from Privacy and security to
   each account's page under Accounts, where two accounts can differ. They
