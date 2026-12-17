@@ -17,6 +17,7 @@ import { mux } from '../state/mux.js';
 import { placeOf } from '../state/voice-place.js';
 import './call-tile.js';
 import { onSecond, tickNow } from '../state/second-tick.js';
+import { selfName } from '../state/self-chat.js';
 
 /**
  * A group call we are in: XEP-0272 Muji and MatrixRTC alike (design 1.3
@@ -471,6 +472,7 @@ export class AimGroupCallView extends LitElement {
                 .acc=${c.acc}
                 .jid=${c.acc}
                 .name=${t('You')}
+                .face=${selfName(this.store, c.acc)}
                 .stream=${native ? grid.previewOf(c) : ''}
                 .media=${media}
                 ?video=${c.video && c.camera}

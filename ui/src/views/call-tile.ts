@@ -160,6 +160,8 @@ export class AimCallTile extends LitElement {
     /** Whose avatar: their bare JID ('' for a room that hides it). */
     @property() jid = '';
     @property() name = '';
+    /** The name the picture's initial comes from where the label is not one (our own tile's "You"); else `name`. */
+    @property() face = '';
     /** The native engine's frame stream for the picture; '' for none. */
     @property() stream = '';
     /** The page's own stream for the picture (the remote engine), given once it carries video; null for none. */
@@ -263,7 +265,7 @@ export class AimCallTile extends LitElement {
         return html`${this.#native.canvas}${this.#video}
             ${pic
                 ? nothing
-                : html`<div class="face"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${this.name} nobadge></aim-avatar></div>`}
+                : html`<div class="face"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${this.face || this.name} nobadge></aim-avatar></div>`}
             <div class="name">
                 ${this.encrypted ? this.#shieldMark(size) : nothing}
                 <span class="text" title=${this.name}>${this.name}</span>

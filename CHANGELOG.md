@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Fixed: your own tile in a group call or voice channel shows your
+  initial, not a "Y" from its "You" label.
 - A room member's menu says "Remove membership" (was "Revoke
   membership"), as an absent member's menu does for the same change.
 - Fixed: the Members find field's "n of total" is whole again; the field's
