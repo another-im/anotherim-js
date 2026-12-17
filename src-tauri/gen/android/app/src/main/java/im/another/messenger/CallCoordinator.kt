@@ -11,7 +11,8 @@ package im.another.messenger
  *
  * Two kinds of entry:
  *
- * - **A call the backend knows**, keyed by its sid: `calls <Incoming>`,
+ * - **A call the backend knows**, keyed by its account and sid ([callId]:
+ *   two accounts of this device may share a sid, one calling the other): `calls <Incoming>`,
  *   `<Outgoing>`, `<Active>`, `<Ended>` and `<Failed>`, which Rust reads off
  *   the backend's stream and hands here (native_calls.rs), so they arrive
  *   whether or not the page is awake.
@@ -82,6 +83,7 @@ class CallCoordinator(
     /** When it began ringing here (a push's ring counts), for [RING_MAX_MS]. */
     var ringFrom = 0L
     val key get() = ringKey(acc, peer)
+    val id get() = callId(acc, sid)
   }
 
   /** A push's call, until the propose names its sid; `sid` is the push summary's (`id`), "" from an older server. */
@@ -104,7 +106,7 @@ class CallCoordinator(
    */
   var ringMaxMs = RING_MAX_MS
 
-  /** The sids the backend or a push said are over, and when: a push for one rings nothing ([OVER_KEPT_MS]). */
+  /** The calls ([callId]) the backend or a push said are over, and when: a push for one rings nothing ([OVER_KEPT_MS]). */
   private val over = LinkedHashMap<String, Long>()
   private val listeners = ArrayList<() -> Unit>()
 
@@ -152,7 +154,7 @@ class CallCoordinator(
     val key = ringKey(acc, peer)
     if (calls.values.any { it.key == key && it.incoming && it.phase == Phase.RINGING }) return true
     if (expected.containsKey(key)) return true
-    if (sid.isNotEmpty() && (calls.containsKey(sid) || isOver(sid))) return false
+    if (sid.isNotEmpty() && (calls.containsKey(callId(acc, sid)) || isOver(acc, sid))) return false
     val exp = Expected(acc, peer, sid, now())
     expected[key] = exp
     exp.cancel = scheduler.after(PUSH_RING_MS) { expire(key) }
@@ -165,7 +167,7 @@ class CallCoordinator(
 
   private fun expire(key: String) {
     val exp = expected.remove(key) ?: return
-    noteOver(exp.sid)
+    noteOver(exp.acc, exp.sid)
     system.ended(key, if (exp.declined) EndCause.REJECTED else if (exp.answered) EndCause.REMOTE else EndCause.MISSED)
     ui.hideIncoming(key)
     // The answered push's screen goes, another live call's stays (or comes back).
@@ -187,12 +189,12 @@ class CallCoordinator(
       "Incoming" -> incoming(acc, sid, peer, video)
       "Outgoing" -> {
         val c = Call(sid, acc, peer, video, incoming = false, phase = Phase.CALLING)
-        calls[sid] = c
+        calls[c.id] = c
         system.added(c.key, acc, peer, video, incoming = false)
         ui.showOngoing(ongoingOf(c))
       }
       "Active" -> {
-        val c = calls[sid] ?: return
+        val c = calls[callId(acc, sid)] ?: return
         c.phase = Phase.ACTIVE
         if (c.startedAt == 0L) c.startedAt = now()
         system.active(c.key)
@@ -200,8 +202,8 @@ class CallCoordinator(
         ui.showOngoing(ongoingOf(c))
       }
       "Ended", "Failed" -> {
-        noteOver(sid)
-        val c = calls.remove(sid) ?: return endExpected(sid, outcome)
+        noteOver(acc, sid)
+        val c = calls.remove(callId(acc, sid)) ?: return endExpected(acc, sid, outcome)
         if (name == "Ended" && !c.incoming && c.phase == Phase.CALLING && outcome == "declined") busyDue = true
         val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
         system.ended(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
@@ -219,9 +221,9 @@ class CallCoordinator(
     // the backend's own <Ended>): offline storage handed it to a headless
     // run that connected after the answer elsewhere. Nothing rings, nothing
     // reaches Telecom; its late <Ended> finds no call and changes nothing.
-    if (isOver(sid)) return
+    if (isOver(acc, sid)) return
     val c = Call(sid, acc, peer, video, incoming = true, phase = Phase.RINGING)
-    calls[sid] = c
+    calls[c.id] = c
     var exp = expected.remove(c.key)
     if (exp != null && exp.sid.isNotEmpty() && exp.sid != sid && (exp.answered || exp.declined)) {
       // Answer or Decline was pressed on the push of another call from the
@@ -229,7 +231,7 @@ class CallCoordinator(
       // call is over here (its declined Telecom entry is gone already), and
       // this one rings as new.
       exp.cancel()
-      noteOver(exp.sid)
+      noteOver(exp.acc, exp.sid)
       if (exp.answered) {
         system.ended(c.key, EndCause.REMOTE)
         showOngoingOrNone()
@@ -243,7 +245,7 @@ class CallCoordinator(
     if (exp != null) {
       exp.cancel()
       if (exp.declined) {
-        calls.remove(sid)
+        calls.remove(c.id)
         backend.reject(acc, sid)
         ui.hideIncoming(c.key)
         return
@@ -260,15 +262,15 @@ class CallCoordinator(
 
   /** The ring of `c` ran past [ringMaxMs] with the call still ringing here: missed. */
   private fun ringOut(c: Call) {
-    if (calls[c.sid] !== c || c.phase != Phase.RINGING) return
+    if (calls[c.id] !== c || c.phase != Phase.RINGING) return
     // The offer timeout read since the ring began, and longer: what is left.
     val left = ringMaxMs - (now() - c.ringFrom)
     if (left > 0) {
       scheduler.after(left) { ringOut(c) }
       return
     }
-    calls.remove(c.sid)
-    noteOver(c.sid)
+    calls.remove(c.id)
+    noteOver(c.acc, c.sid)
     system.ended(c.key, EndCause.MISSED)
     ui.hideIncoming(c.key)
     showOngoingOrNone()
@@ -282,8 +284,8 @@ class CallCoordinator(
    * (`other_device`) or the caller gave up (`missed`). The push's ring
    * goes; a missed call is shown unless Decline was pressed.
    */
-  private fun endExpected(sid: String, outcome: String) {
-    val (key, exp) = expected.entries.firstOrNull { it.value.sid == sid }?.toPair() ?: return
+  private fun endExpected(acc: String, sid: String, outcome: String) {
+    val (key, exp) = expected.entries.firstOrNull { it.value.acc == acc && it.value.sid == sid }?.toPair() ?: return
     dropExpected(key, exp, missed = outcome == "missed")
   }
 
@@ -307,12 +309,12 @@ class CallCoordinator(
    */
   fun pushEnded(acc: String, peer: String, sid: String, retracted: Boolean) {
     val key = ringKey(acc, peer)
-    noteOver(sid)
-    val c = if (sid.isNotEmpty()) calls[sid] else ringingCall(key)
+    noteOver(acc, sid)
+    val c = if (sid.isNotEmpty()) calls[callId(acc, sid)] else ringingCall(key)
     if (c != null) {
       if (!c.incoming || c.phase != Phase.RINGING) return
-      calls.remove(c.sid)
-      noteOver(c.sid)
+      calls.remove(c.id)
+      noteOver(c.acc, c.sid)
       system.ended(c.key, if (retracted) EndCause.MISSED else EndCause.REMOTE)
       ui.hideIncoming(c.key)
       showOngoingOrNone()
@@ -325,14 +327,14 @@ class CallCoordinator(
     dropExpected(key, exp, missed = retracted)
   }
 
-  private fun noteOver(sid: String) {
+  private fun noteOver(acc: String, sid: String) {
     if (sid.isEmpty()) return
     val t = now()
     over.entries.removeAll { t - it.value > OVER_KEPT_MS }
-    over[sid] = t
+    over[callId(acc, sid)] = t
   }
 
-  private fun isOver(sid: String): Boolean = over[sid]?.let { now() - it <= OVER_KEPT_MS } ?: false
+  private fun isOver(acc: String, sid: String): Boolean = over[callId(acc, sid)]?.let { now() - it <= OVER_KEPT_MS } ?: false
 
   /**
    * The backend these calls were on is gone (a push's headless run
@@ -365,6 +367,7 @@ class CallCoordinator(
       return
     }
     val exp = expected[key] ?: return
+    endOthers(key)
     exp.answered = true
     exp.declined = false
     system.answered(key, video = false)
@@ -374,12 +377,42 @@ class CallCoordinator(
   }
 
   private fun accept(c: Call) {
+    endOthers(c.key, c)
     c.phase = Phase.ANSWERING
     backend.accept(c.acc, c.sid)
     system.answered(c.key, c.video)
     ui.hideIncoming(c.key)
     ui.showOngoing(ongoingOf(c))
-    ui.openCall(c.sid)
+    ui.openCall(c.acc, c.sid, answered = true)
+  }
+
+  /**
+   * One call at a time (the page's rule, state/one-call.ts): Answer on the
+   * native surface while another call is up -- answered, ours going out or
+   * up, on any account, or a push's answered before its propose came --
+   * ends that call first, as the page's "Leave the current call?" does once
+   * agreed: the Answer pressed is the agreement. Its ongoing notification
+   * gives way to the answered call's; a call only ringing here is left to
+   * ring. `keep` (under `key`) is the call being answered.
+   */
+  private fun endOthers(key: String, keep: Call? = null) {
+    val others = calls.values.filter { it !== keep && it.phase != Phase.RINGING }
+    for (o in others) {
+      calls.remove(o.id)
+      noteOver(o.acc, o.sid)
+      backend.hangup(o.acc, o.sid)
+      // A crossing call under the same key is the one answered now: its system entry stays.
+      if (o.key != key) system.ended(o.key, EndCause.LOCAL)
+    }
+    for ((k, exp) in expected.entries.toList()) {
+      if (k == key || !exp.answered) continue
+      // A push's call answered and still waiting for its propose: declined when the propose comes.
+      exp.answered = false
+      exp.declined = true
+      system.ended(k, EndCause.LOCAL)
+    }
+    heldForFocus.retainAll(calls.keys)
+    heldBySystem.retainAll(calls.keys)
   }
 
   /**
@@ -415,14 +448,14 @@ class CallCoordinator(
   /** The app came up for the call answered under `key` (ACTION_ANSWER after the system's answer): the page shows it, if the backend has it yet. */
   fun reopen(key: String) {
     val c = calls.values.lastOrNull { it.key == key && it.incoming && it.phase != Phase.RINGING } ?: return
-    ui.openCall(c.sid)
+    ui.openCall(c.acc, c.sid, answered = false)
   }
 
   /** Decline the call ringing under `key`; a push's is declined when its propose arrives. */
   fun decline(key: String) {
     val c = ringingCall(key)
     if (c != null) {
-      calls.remove(c.sid)
+      calls.remove(c.id)
       backend.reject(c.acc, c.sid)
       system.ended(key, EndCause.REJECTED)
       ui.hideIncoming(key)
@@ -440,15 +473,19 @@ class CallCoordinator(
     changed()
   }
 
-  /** Hang up the call `sid`, ours or answered. */
-  fun hangup(sid: String) {
-    val c = calls.remove(sid) ?: return
+  /** Hang up `acc`'s call `sid`, ours or answered; `acc` "" (an older notification's) is the first call under `sid`. */
+  fun hangup(acc: String, sid: String) {
+    val c = callOf(acc, sid) ?: return
+    calls.remove(c.id)
     backend.hangup(c.acc, c.sid)
     system.ended(c.key, EndCause.LOCAL)
     ui.hideIncoming(c.key)
     showOngoingOrNone()
     changed()
   }
+  /** [hangup] by sid alone: the first call under it. */
+  fun hangup(sid: String) = hangup("", sid)
+
 
   /**
    * The notification's Mute: our microphone off, or back on. The backend is
@@ -472,10 +509,10 @@ class CallCoordinator(
   fun audioFocus(lost: Boolean) {
     if (lost) {
       for (c in calls.values) {
-        if (c.phase == Phase.ACTIVE && heldForFocus.add(c.sid)) backend.hold(c.acc, c.sid, true)
+        if (c.phase == Phase.ACTIVE && heldForFocus.add(c.id)) backend.hold(c.acc, c.sid, true)
       }
     } else {
-      for (sid in heldForFocus) calls[sid]?.let { backend.hold(it.acc, it.sid, false) }
+      for (id in heldForFocus) calls[id]?.let { backend.hold(it.acc, it.sid, false) }
       heldForFocus.clear()
     }
   }
@@ -490,9 +527,9 @@ class CallCoordinator(
     changed()
   }
 
-  /** The page answered `sid` itself (its dialog): the ringing is over, the call is being set up. */
-  fun pageAccepted(sid: String) {
-    val c = calls[sid] ?: return
+  /** The page answered `acc`'s `sid` itself (its dialog, after its own one-call rule): the ringing is over, the call is being set up. `acc` "" is an older page's. */
+  fun pageAccepted(acc: String, sid: String) {
+    val c = callOf(acc, sid) ?: return
     if (c.phase != Phase.RINGING) return
     c.phase = Phase.ANSWERING
     system.answered(c.key, c.video)
@@ -500,6 +537,9 @@ class CallCoordinator(
     ui.showOngoing(ongoingOf(c))
     changed()
   }
+  /** [pageAccepted] by sid alone (an older page's `callAccepted(sid)`). */
+  fun pageAccepted(sid: String) = pageAccepted("", sid)
+
 
   // -- what the system asks (Telecom: a headset, a car, a watch, the dialer) --
 
@@ -510,7 +550,7 @@ class CallCoordinator(
    */
   fun systemDisconnect(key: String) {
     if (ringing(key) != null) return decline(key)
-    calls.values.lastOrNull { it.key == key }?.let { return hangup(it.sid) }
+    calls.values.lastOrNull { it.key == key }?.let { return hangup(it.acc, it.sid) }
     val exp = expected[key] ?: return
     if (!exp.answered) return
     exp.answered = false
@@ -528,8 +568,8 @@ class CallCoordinator(
   fun systemHold(key: String, on: Boolean) {
     val c = calls.values.lastOrNull { it.key == key && it.phase == Phase.ACTIVE } ?: return
     if (on) {
-      if (heldBySystem.add(c.sid)) backend.hold(c.acc, c.sid, true)
-    } else if (heldBySystem.remove(c.sid)) {
+      if (heldBySystem.add(c.id)) backend.hold(c.acc, c.sid, true)
+    } else if (heldBySystem.remove(c.id)) {
       backend.hold(c.acc, c.sid, false)
     }
   }
@@ -565,6 +605,9 @@ class CallCoordinator(
   }
 
   // -- inside ----------------------------------------------------------------
+
+  private fun callOf(acc: String, sid: String): Call? =
+    if (acc.isEmpty()) calls.values.firstOrNull { it.sid == sid } else calls[callId(acc, sid)]
 
   private fun ringingCall(key: String): Call? = calls.values.firstOrNull { it.key == key && it.incoming && it.phase == Phase.RINGING }
 
@@ -647,6 +690,9 @@ class CallCoordinator(
 
     /** The notification key of a call from `peer` to `acc`: the push's and the backend's are the same, so one replaces the other. */
     fun ringKey(acc: String, peer: String): String = "ring:$acc\u001f$peer"
+
+    /** A call's own key: its account and sid (the page's `callKey`), for two accounts here may share a sid. */
+    fun callId(acc: String, sid: String): String = "$acc\u001f$sid"
   }
 }
 
@@ -659,6 +705,13 @@ interface CallUi {
   fun showMissed(acc: String, peer: String)
   /** The call was answered here: the app shows its call screen. */
   fun openCall(sid: String)
+
+  /**
+   * Show `acc`'s call `sid`; `answered`: just answered on the native
+   * surface, so the page ends its own other calls (a group call it holds,
+   * one it is placing) as its one-call rule would have.
+   */
+  fun openCall(acc: String, sid: String, answered: Boolean) = openCall(sid)
   /**
    * The system answered `call` (a headset, a car, a watch): the app's call
    * screen comes up as from the notification's Answer (CallNotifier:

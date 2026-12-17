@@ -396,7 +396,8 @@ class MainActivityTest {
     Shell.waitFor("the accept") { NativeFake.requests.any { it.startsWith("calls accept") } }
     assertEquals(1, s.page.calls("__anotherOverLockScreen").size)
     // The coordinator opens the call on the page.
-    assertEquals(listOf("""window.__anotherCallOpen && window.__anotherCallOpen("s1")"""), s.page.calls("__anotherCallOpen"))
+    // With the account (two of ours may share a sid), and as just answered: the page ends its other calls.
+    assertEquals(listOf("""window.__anotherCallOpen && window.__anotherCallOpen("s1","ann@x",true)"""), s.page.calls("__anotherCallOpen"))
     assertEquals("s1", s.bridge.takeCallOpen())
     assertEquals("", s.bridge.takeCallOpen())
   }
@@ -614,6 +615,10 @@ class MainActivityTest {
     s.intent(ShellIntents.stamp(app, Intent(CallNotifier.ACTION_OPEN_CALL).putExtra(CallNotifier.EXTRA_SID, "s7")))
     assertEquals(1, s.page.calls("__anotherCallOpen").size)
     assertEquals("s7", s.bridge.takeCallOpen())
+    // The account rides along, and a tap on the ongoing notice only shows the call.
+    s.intent(ShellIntents.stamp(app, Intent(CallNotifier.ACTION_OPEN_CALL).putExtra(CallNotifier.EXTRA_SID, "s7").putExtra(CallNotifier.EXTRA_ACC, "bob@x")))
+    assertEquals("""{"acc":"bob@x","sid":"s7","answered":false}""", s.bridge.takeCallOpenFull())
+    assertEquals("", s.bridge.takeCallOpenFull())
     s.intent(ShellIntents.stamp(app, Intent(CallNotifier.ACTION_OPEN_CALL)))
     assertEquals("", s.bridge.takeCallOpen())
   }

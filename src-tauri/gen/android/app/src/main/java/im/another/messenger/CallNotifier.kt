@@ -196,14 +196,14 @@ class CallNotifier(private val context: Context) : CallUi {
       ONGOING_ID + 1,
       ShellIntents.stamp(
         context,
-        Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_CALL).putExtra(EXTRA_SID, call.sid)
+        Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_CALL).putExtra(EXTRA_SID, call.sid).putExtra(EXTRA_ACC, call.acc)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
       ),
     )
     val hangup = broadcast(
       ONGOING_ID + 2,
       Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_HANGUP)
-        .putExtra(EXTRA_SID, call.sid).putExtra(EXTRA_KEY, CallCoordinator.ringKey(call.acc, call.peer)),
+        .putExtra(EXTRA_SID, call.sid).putExtra(EXTRA_ACC, call.acc).putExtra(EXTRA_KEY, CallCoordinator.ringKey(call.acc, call.peer)),
     )
     val text = when {
       !call.connected -> R.string.call_connecting
@@ -290,8 +290,10 @@ class CallNotifier(private val context: Context) : CallUi {
     NotificationManagerCompat.from(context).notify(tag, NoticeIds.MISSED_ID, n)
   }
 
-  override fun openCall(sid: String) {
-    MainActivity.page?.openCall(sid)
+  override fun openCall(sid: String) = openCall("", sid, answered = false)
+
+  override fun openCall(acc: String, sid: String, answered: Boolean) {
+    MainActivity.page?.openCall(acc, sid, answered)
   }
 
   /**
@@ -361,7 +363,7 @@ class CallNotifier(private val context: Context) : CallUi {
     /** MainActivity: answer the call `EXTRA_KEY` (`EXTRA_VIDEO`: a video call), and show it. */
     const val ACTION_ANSWER = "im.another.messenger.ANSWER_CALL"
 
-    /** MainActivity: show the call `EXTRA_SID`. */
+    /** MainActivity: show the call `EXTRA_SID` of `EXTRA_ACC`. */
     const val ACTION_OPEN_CALL = "im.another.messenger.OPEN_CALL"
 
     const val EXTRA_KEY = "key"

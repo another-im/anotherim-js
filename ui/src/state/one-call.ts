@@ -63,11 +63,22 @@ export async function oneCallAtATime(store: Store, except: Parameters<typeof oth
     // While the question was open the new call may have gone (the caller hung up): nothing is left for it.
     if (except.still && !except.still()) return false;
     // And the others are read again: one that ended meanwhile is not ended twice, one that started is.
+    await endOtherCalls(store, except);
+    return true;
+}
+
+/**
+ * End every call but `except`'s, with no question: the one-to-one ones
+ * (hung up), a start on its way (hung up as its sid comes back) and the
+ * group calls (left). For an Answer the user already gave elsewhere -- the
+ * Android notification's, whose shell ended its own other calls
+ * (CallCoordinator.endOthers) and hands the call here as answered.
+ */
+export async function endOtherCalls(store: Store, except: Parameters<typeof otherCalls>[1] = {}): Promise<void> {
     const others = otherCalls(store, except);
     for (const key of others.direct) store.callAction(key, 'hangup');
     // A start still on its way is hung up as its sid comes back.
     if (others.starting) store.callEngine?.cancelStarts();
     const grid = store.peekFeature?.<GroupCallGrid>('group-call-grid');
     if (grid) await Promise.all(others.groups.map((k) => grid.leave(k)));
-    return true;
 }
