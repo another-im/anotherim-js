@@ -34,7 +34,7 @@ import { directFallback, FILE_DIRECT_FALLBACK, FILE_TRANSFER_P2P, PROFILE_STYLES
 import { modules } from '../build-config.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
-import { Calls, type Call } from './calls.js';
+import { Calls, callOver, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
@@ -52,7 +52,7 @@ import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
 import { Staging, type Staged, type StageView } from './staging.js';
 import { UploadLimits } from './upload-limit.js';
-import { oneCallAtATime, otherCalls } from './one-call.js';
+import { anyOtherCall, oneCallAtATime } from './one-call.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { localGet, localSet } from './local.js';
 import { rowIsMegolm } from '../protocol/megolm.js';
@@ -2152,18 +2152,28 @@ export class Store {
         // The account the asking row is under (a chat row's menu), else the active one (RV18 L4).
         const acc = account || this.#state.activeAccount;
         if (!acc || !jid) return;
+        // One call at a time (issue #255): a start already on its way is the
+        // call, and a call with this peer that is not over is shown, not placed again.
+        if (this.#calls.starting) return;
+        const same = Object.values(this.#state.calls).find((c) => !callOver(c) && c.acc === acc && sameJid(c.peer, jid));
+        if (same) {
+            this.callAction(same.key, 'expand');
+            return;
+        }
         const reach = this.peerReach(acc, jid);
         if (reach === 'no') {
             this.#calls.notice(acc, jid, CANNOT_CALL);
             return;
         }
         const placeNow = () => {
+            // Pressed twice while the question was open: the first goes.
+            if (this.#calls.starting) return;
             const remote = this.#state.mediaEngine === 'remote';
             detach(this.#calls.place(acc, jid, video && this.videoCalls, remote), 'calls.start');
         };
-        // One call at a time: a group or voice call we are in is left first, once the user agrees.
+        // One call at a time: any other call we are in -- one-to-one, group or voice -- is ended first, once the user agrees.
         const place = () => {
-            if (!otherCalls(this).groups.length) placeNow();
+            if (!anyOtherCall(this)) placeNow();
             else void oneCallAtATime(this).then((ok) => ok && placeNow());
         };
         if (reach === 'yes') {
@@ -2233,9 +2243,9 @@ export class Store {
                         if (reach === 'yes') again();
                         else void this.#confirmOfflineCall(call.acc, call.peer).then((ok) => ok && again());
                     };
-                    // One call at a time, as a new call: a group or voice call we are in is left first, once the user agrees.
-                    if (!otherCalls(this, { sid }).groups.length) redial();
-                    else void oneCallAtATime(this, { sid }).then((ok) => ok && redial());
+                    // One call at a time, as a new call: any other call we are in is ended first, once the user agrees.
+                    if (!anyOtherCall(this, { key: sid })) redial();
+                    else void oneCallAtATime(this, { key: sid }).then((ok) => ok && redial());
                 }
                 return;
             case 'expand':
@@ -2243,10 +2253,10 @@ export class Store {
                 this.ui.open('call', { sid });
                 return;
             case 'accept':
-                // One call at a time: a group or voice call we are in is left first, once the user agrees.
-                if (!otherCalls(this, { sid }).groups.length) this.#calls.accept(sid);
+                // One call at a time: any other call we are in, or one we are placing, is ended first, once the user agrees.
+                if (!anyOtherCall(this, { key: sid })) this.#calls.accept(sid);
                 // The caller may hang up while the question is open: then nothing is left and nothing accepted.
-                else void oneCallAtATime(this, { sid, still: () => this.#state.calls[sid]?.state === 'ringing' }).then((ok) => (ok ? this.#calls.accept(sid) : undefined));
+                else void oneCallAtATime(this, { key: sid, still: () => this.#state.calls[sid]?.state === 'ringing' }).then((ok) => (ok ? this.#calls.accept(sid) : undefined));
                 return;
             case 'reject':
                 this.#calls.reject(sid);

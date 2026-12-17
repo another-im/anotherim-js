@@ -268,6 +268,12 @@ export function callKey(acc: string, sid: string): string {
  */
 export const DATA_LOW_MARK = 65536;
 
+/** How many calls taken down are remembered as over (`Calls.#buried`). */
+const BURIED_KEPT = 256;
+
+/** The events a card that is over still takes: how it ended, and the close of what is left of its media. */
+const OVER_TAKES = new Set(['Ended', 'Failed', 'MediaClose', 'MediaDataClose']);
+
 interface Peer {
     pc: RTCPeerConnection;
     /** Null for a data-only peer connection, which carries no media. */
@@ -380,6 +386,15 @@ export class Calls {
     #nativeAsked = false;
     /** The native engine's video we offered (set_video on an audio call), until `<Renegotiated>`: one at a time. */
     #nativePending = new Map<string, 'camera' | 'screen'>();
+    /** The starts sent and not yet answered with a sid (`start`). */
+    #starts = new Set<{ cancelled: boolean }>();
+    /**
+     * The one-to-one calls that are over and whose card went (dismissed, or
+     * given up before it had one), by `callKey`: an event still on its way
+     * for one is dropped, never a card again (issue #255). Sids are not
+     * reused, so the last {@link BURIED_KEPT} are plenty.
+     */
+    #buried = new Set<string>();
 
     constructor(
         private readonly api: TackyApi,
@@ -485,13 +500,49 @@ export class Calls {
 
     // -- what the user does --------------------------------------------
 
-    /** Ring someone. Resolves to the call's key once the backend has a sid. */
+    /**
+     * Ring someone. Resolves to the call's key once the backend has a sid.
+     * Until then the call has no card, so it is counted as a start on its
+     * way (`starting`): a second Start or an Answer in that gap would put
+     * two calls up (issue #255).
+     */
     async start(acc: string, peer: string, video = false): Promise<string> {
+        const pending = { cancelled: false };
+        this.#starts.add(pending);
+        try {
+            return await this.#start(pending, acc, peer, video);
+        } finally {
+            this.#starts.delete(pending);
+        }
+    }
+
+    async #start(pending: { cancelled: boolean }, acc: string, peer: string, video: boolean): Promise<string> {
         const sid = await this.api.callsStart(acc, peer, video);
         // `<Outgoing>` has usually arrived by now and knows nothing of video.
         const key = this.#keyOf(acc, sid);
+        if (pending.cancelled) {
+            // Given up while it was on its way (another call taken instead).
+            const c = this.#calls[key];
+            if (c) {
+                if (!callOver(c)) this.hangup(key);
+            } else {
+                this.api.callsHangup(acc, sid);
+                this.#bury(acc, sid);
+            }
+            return key;
+        }
         this.#update(key, (c) => ({ ...c, video: c.video || video }));
         return key;
+    }
+
+    /** Whether a call we placed is on its way to the backend and has no card yet. */
+    get starting(): boolean {
+        return this.#starts.size > 0;
+    }
+
+    /** Hang up every call still on its way, as its sid comes back. */
+    cancelStarts(): void {
+        for (const s of this.#starts) s.cancelled = true;
     }
 
     /**
@@ -505,18 +556,24 @@ export class Calls {
      * before the peer is rung for a call that could only fail.
      */
     async place(acc: string, peer: string, video: boolean, checkMic: boolean): Promise<string | null> {
-        if (checkMic && (await bounded(this.#deps.micPermission()).catch(() => '')) === 'denied') {
-            this.notice(acc, peer, mediaErrorText({ name: 'NotAllowedError' }, false));
-            return null;
-        }
+        // On its way from the press on, the microphone's question included.
+        const pending = { cancelled: false };
+        this.#starts.add(pending);
         try {
-            return await this.start(acc, peer, video);
+            if (checkMic && (await bounded(this.#deps.micPermission()).catch(() => '')) === 'denied') {
+                this.notice(acc, peer, mediaErrorText({ name: 'NotAllowedError' }, false));
+                return null;
+            }
+            if (pending.cancelled) return null;
+            return await this.#start(pending, acc, peer, video);
         } catch (err) {
             // The backend's own words, as `startFailed` carries them, without
             // the `calls.start:` the request layer puts in front for the console.
             const why = err instanceof BackendError ? message(err).replace(/^calls\.start: /, '') : message(err);
             this.notice(acc, peer, why || t('The call could not be started.'));
             return null;
+        } finally {
+            this.#starts.delete(pending);
         }
     }
 
@@ -1254,7 +1311,15 @@ export class Calls {
         const { [key]: _gone, ...rest } = this.#calls;
         this.#calls = rest;
         this.#keys.delete(callKey(c.acc, c.sid));
+        this.#bury(c.acc, c.sid);
         this.onChange(this.#calls);
+    }
+
+    #bury(acc: string, sid: string): void {
+        const pair = callKey(acc, sid);
+        this.#buried.delete(pair);
+        this.#buried.add(pair);
+        if (this.#buried.size > BURIED_KEPT) this.#buried.delete(this.#buried.values().next().value as string);
     }
 
     /**
@@ -1270,8 +1335,17 @@ export class Calls {
             // of one-to-one call screens"). It never rings, so `list` is the
             // one way it could come in.
             if (!row.sid || isLeg(row)) continue;
+            // One we ended and took down that the backend still lists (our
+            // hang-up did not reach it): told again, and no card again.
+            if (this.#buried.has(callKey(acc, row.sid))) {
+                this.api.callsHangup(acc, row.sid);
+                continue;
+            }
             const key = this.#keyOf(acc, row.sid);
-            if (this.#calls[key]) continue;
+            if (this.#calls[key]) {
+                if (callOver(this.#calls[key])) this.api.callsHangup(acc, row.sid);
+                continue;
+            }
             const incoming = row.direction === 'incoming';
             this.#set({
                 ...blank(key, row.sid, acc),
@@ -1306,7 +1380,15 @@ export class Calls {
         const sid = wireStr(args.sid);
         const acc = wireStr(args.acc);
         if (!sid) return;
+        // A call that is over stays over (issue #255): the backend may have
+        // sent an event before our hang-up reached it, and `<Ringing>`,
+        // `<Active>` or `<MediaOpen>` would bring the card back -- the last
+        // with a peer connection and the microphone. Its card, while it is
+        // up, takes only the word on how it ended; once taken down, nothing.
+        if (this.#buried.has(callKey(acc, sid))) return;
         const key = this.#keyOf(acc, sid);
+        const was = this.#calls[key];
+        if (was && callOver(was) && !OVER_TAKES.has(name)) return;
         switch (name) {
             case 'Outgoing':
                 this.#set({
@@ -1344,7 +1426,8 @@ export class Calls {
             case 'Failed':
                 this.#nativePending.delete(key);
                 this.#close(key);
-                this.#update(key, (c) => ({ ...c, ...over(c), state: 'failed', endedReason: wireStr(args.reason) }));
+                // A card ended already (hung up here) keeps its word: the fault came before the hang-up.
+                this.#update(key, (c) => (callOver(c) ? c : { ...c, ...over(c), state: 'failed', endedReason: wireStr(args.reason) }));
                 return;
             case 'Warning':
                 // The path dropping is a state the screen shows ("Reconnecting…"),

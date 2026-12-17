@@ -6,6 +6,7 @@ import type { Transport } from '../src/protocol/transport.js';
 import type { EncodedStreams, FrameTransformOptions } from '../src/protocol/frame-e2ee.js';
 import { Calls, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
+import type { CallRow } from '../src/protocol/model.js';
 
 /*
  * The page's half of a call, without a browser: a fake `RTCPeerConnection`
@@ -143,6 +144,12 @@ class StubTransport implements Transport {
     rows: JsonValue = [];
     #onFrame: ((f: InboundFrame) => void) | null = null;
     #sid = 0;
+    /** Set to hold each `calls start` (its <Outgoing> and its reply) until `releaseStarts`. */
+    holdStarts = false;
+    #held: Array<() => void> = [];
+    releaseStarts() {
+        for (const go of this.#held.splice(0)) go();
+    }
 
     async start(onFrame: (f: InboundFrame) => void) {
         this.#onFrame = onFrame;
@@ -159,9 +166,16 @@ class StubTransport implements Transport {
             case 'calls.start': {
                 const sid = `tk-${++this.#sid}`;
                 // The event precedes the reply, as it does in the backend.
-                this.emit('calls', 'Outgoing', { acc: args.acc, sid, to: args.to });
-                result = sid;
-                break;
+                const go = () => {
+                    this.emit('calls', 'Outgoing', { acc: args.acc, sid, to: args.to });
+                    this.#onFrame?.(['result', token, sid]);
+                };
+                if (this.holdStarts) this.#held.push(go);
+                else {
+                    this.emit('calls', 'Outgoing', { acc: args.acc, sid, to: args.to });
+                    queueMicrotask(() => this.#onFrame?.(['result', token, sid]));
+                }
+                return;
             }
             case 'audio.engine':
                 result = this.engine;
@@ -1678,5 +1692,199 @@ describe('the store', () => {
         transport.emit('calls', 'Ended', { acc: 'ann@example.test', sid: 'tk-in' });
         store.callAction('tk-in', 'dismiss');
         expect(store.state.calls['tk-in']).toBeUndefined();
+    });
+});
+
+// Issue #255: a card that is over stays over. An event the backend sent
+// before our hang-up reached it -- or one for a call whose card is gone --
+// must not bring it back, open media for it, or start its clock.
+describe('a call that is over stays over (issue #255)', () => {
+    it('<Ringing> after our hang-up leaves the card ended', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        eng.hangup(sid);
+        transport.emit('calls', 'Ringing', { acc: ACC, sid });
+        expect(calls()[sid]?.state).toBe('ended');
+    });
+
+    it('<Active> after our hang-up starts no clock', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        eng.hangup(sid);
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ state: 'ended', startedAt: 0 });
+    });
+
+    it('<MediaOpen> after our hang-up opens no peer connection and takes no microphone', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        eng.hangup(sid);
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', ice_servers: [] });
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid, type: 'answer', sdp: OFFER_SDP });
+        transport.emit('calls', 'MediaCandidate', { acc: ACC, sid, candidate: 'candidate:1 1 udp 1 192.0.2.1 9 typ host', mid: '0' });
+        await settle();
+        expect(calls()[sid]?.state).toBe('ended');
+        expect(FakePeerConnection.made).toHaveLength(0);
+        expect(transport.notifies('calls', 'local_description')).toEqual([]);
+    });
+
+    it('a declined incoming call takes no late <Active>, <PeerState>, <Warning> or <Renegotiated>', async () => {
+        const { transport, eng, calls } = await engine();
+        transport.emit('calls', 'Incoming', { acc: ACC, sid: 'in', from: 'p@x', video: false });
+        eng.reject('in');
+        const before = calls()['in'];
+        transport.emit('calls', 'Active', { acc: ACC, sid: 'in' });
+        transport.emit('calls', 'PeerState', { acc: ACC, sid: 'in', held: 1, audio_muted: 1, video_muted: 0 });
+        transport.emit('calls', 'Warning', { acc: ACC, sid: 'in', reason: 'late' });
+        transport.emit('calls', 'Renegotiated', { acc: ACC, sid: 'in', video: 1 });
+        expect(calls()['in']).toBe(before);
+    });
+
+    it('takes the outcome of its <Ended>, and a late <Failed> does not turn a hung-up call into a failed one', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        eng.hangup(sid);
+        transport.emit('calls', 'Failed', { acc: ACC, sid, reason: 'media path failed (ICE/DTLS)' });
+        expect(calls()[sid]?.state).toBe('ended');
+        transport.emit('calls', 'Ended', { acc: ACC, sid, outcome: 'unanswered' });
+        expect(calls()[sid]).toMatchObject({ state: 'ended', outcome: 'unanswered' });
+    });
+
+    it('a call taken down gets no card again from a late event, nor from the backend still listing it', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        eng.hangup(sid);
+        eng.dismiss(sid);
+        expect(calls()[sid]).toBeUndefined();
+        transport.emit('calls', 'Ringing', { acc: ACC, sid });
+        transport.emit('calls', 'Outgoing', { acc: ACC, sid, to: 'pavel@example.test' });
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', ice_servers: [] });
+        await settle();
+        expect(calls()).toEqual({});
+        expect(FakePeerConnection.made).toHaveLength(0);
+        const hangups = transport.notifies('calls', 'hangup').length;
+        eng.seed(ACC, [{ sid, peer: 'pavel@example.test', direction: 'outgoing', state: 'proposed' } as CallRow]);
+        expect(calls()).toEqual({});
+        // Our hang-up did not reach it: said again.
+        expect(transport.notifies('calls', 'hangup')).toHaveLength(hangups + 1);
+    });
+
+    it('is matched by account and sid: the other account\'s call under the same sid goes on', async () => {
+        const { transport, eng, calls } = await engine();
+        const OTHER = 'pavel@example.test';
+        transport.emit('calls', 'Outgoing', { acc: ACC, sid: 'tk-same', to: OTHER });
+        transport.emit('calls', 'Incoming', { acc: OTHER, sid: 'tk-same', from: ACC });
+        const ring = Object.values(calls()).find((c) => c.acc === OTHER)!;
+        eng.hangup('tk-same');
+        eng.dismiss('tk-same');
+        transport.emit('calls', 'Active', { acc: OTHER, sid: 'tk-same' });
+        expect(calls()[ring.key]?.state).toBe('active');
+        transport.emit('calls', 'Active', { acc: ACC, sid: 'tk-same' });
+        expect(Object.values(calls()).filter((c) => c.acc === ACC)).toEqual([]);
+    });
+});
+
+// Issue #255: one call at a time. Nothing in libtacky refuses a second
+// outgoing call, so the store does: a start on its way, a call up with
+// the same person, any other call up.
+describe('one call at a time (issue #255)', () => {
+    async function storeUp(engineName = 'native') {
+        const transport = new StubTransport();
+        transport.engine = engineName;
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        transport.emit('conn', 'State', { acc: ACC, state: 'connected' });
+        await settle();
+        const starts = () => transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'start');
+        type Ask = { type: string; title: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        return { transport, store, starts, ask };
+    }
+
+    it('Start pressed twice before the first <Outgoing> places one call', async () => {
+        const { transport, store, starts } = await storeUp();
+        transport.holdStarts = true;
+        store.startCall('pavel@example.test');
+        store.startCall('pavel@example.test');
+        await settle();
+        transport.releaseStarts();
+        await settle();
+        expect(starts()).toHaveLength(1);
+        expect(Object.keys(store.state.calls)).toHaveLength(1);
+    });
+
+    it('Start with the same person while a call with them is up shows that call', async () => {
+        const { transport, store, starts } = await storeUp();
+        store.startCall('pavel@example.test');
+        await settle();
+        const key = Object.keys(store.state.calls)[0]!;
+        transport.emit('calls', 'Active', { acc: ACC, sid: key });
+        store.startCall('pavel@example.test');
+        await settle();
+        expect(starts()).toHaveLength(1);
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'call', props: { sid: key } });
+    });
+
+    it('Start with someone else while a call is up -- ringing at them too -- asks first, and ends the call on Leave', async () => {
+        const { transport, store, starts, ask } = await storeUp();
+        store.startCall('pavel@example.test');
+        await settle();
+        const first = Object.keys(store.state.calls)[0]!;
+        transport.emit('calls', 'Ringing', { acc: ACC, sid: first });
+        store.startCall('p@x');
+        await settle();
+        expect(ask()?.title).toBe('Leave the current call?');
+        expect(starts()).toHaveLength(1);
+        ask()!.resolve(false);
+        await settle();
+        expect(starts()).toHaveLength(1);
+        expect(store.state.calls[first]?.state).toBe('ringing');
+
+        store.startCall('p@x');
+        await settle();
+        ask()!.resolve(true);
+        await settle();
+        expect(transport.notifies('calls', 'hangup')).toEqual([{ acc: ACC, sid: first, reason: 'success' }]);
+        expect(starts()).toHaveLength(2);
+    });
+
+    it('Answer while a call is up asks first', async () => {
+        const { transport, store, ask } = await storeUp();
+        store.startCall('pavel@example.test');
+        await settle();
+        const first = Object.keys(store.state.calls)[0]!;
+        transport.emit('calls', 'Active', { acc: ACC, sid: first });
+        transport.emit('calls', 'Incoming', { acc: 'other@example.test', sid: 'in', from: 'p@x' });
+        await settle();
+        store.callAction('in', 'accept');
+        await settle();
+        expect(ask()?.title).toBe('Leave the current call?');
+        expect(transport.notifies('calls', 'accept')).toEqual([]);
+        ask()!.resolve(true);
+        await settle();
+        expect(store.state.calls[first]?.state).toBe('ended');
+        expect(transport.notifies('calls', 'accept')).toEqual([{ acc: 'other@example.test', sid: 'in' }]);
+    });
+
+    it('Answer while our own start is on its way asks first, and the start is hung up as its sid comes', async () => {
+        const { transport, store, ask } = await storeUp();
+        transport.holdStarts = true;
+        store.startCall('pavel@example.test');
+        await settle();
+        transport.emit('calls', 'Incoming', { acc: ACC, sid: 'in', from: 'p@x' });
+        store.callAction('in', 'accept');
+        await settle();
+        expect(ask()?.title).toBe('Leave the current call?');
+        ask()!.resolve(true);
+        await settle();
+        expect(transport.notifies('calls', 'accept')).toEqual([{ acc: ACC, sid: 'in' }]);
+        transport.releaseStarts();
+        await settle();
+        const ours = Object.values(store.state.calls).find((c) => c.direction === 'outgoing')!;
+        expect(transport.notifies('calls', 'hangup')).toEqual([{ acc: ACC, sid: ours.sid, reason: 'success' }]);
+        expect(ours.state).toBe('ended');
+        expect(store.state.calls['in']?.state).toBe('connecting');
     });
 });
