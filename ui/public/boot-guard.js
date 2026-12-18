@@ -20,7 +20,24 @@
     window.__anotherBoot = function () {
         return supported ? 'boot:html' : 'stalled:engine';
     };
-    if (supported) return;
+    if (supported) {
+        // The splash index.html drew is the one spinner from its first frame
+        // on: the shell takes its own (BootCover, MainActivity.kt) away when
+        // told, not two of them on screen at once (forge #263). Told from the
+        // frame that paints it, so the window is never left bare either: a
+        // page that gets no frame (a frozen process) keeps the shell's.
+        var shell = window.AndroidShell;
+        if (shell && typeof shell.bootPhase === 'function' && document.getElementById('boot-splash') && window.requestAnimationFrame) {
+            window.requestAnimationFrame(function () {
+                try {
+                    if (document.getElementById('boot-splash')) shell.bootPhase('splash');
+                } catch (e) {
+                    // An older shell, or none.
+                }
+            });
+        }
+        return;
+    }
     var android = /\bAndroid\b/.test(navigator.userAgent || '');
     var play = 'https://play.google.com/store/apps/details?id=com.google.android.webview';
     var market = 'market://details?id=com.google.android.webview';

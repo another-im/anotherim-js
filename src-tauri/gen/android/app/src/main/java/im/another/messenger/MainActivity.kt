@@ -828,9 +828,11 @@ class MainActivity : TauriActivity() {
     // -- the page's start (BootWatch) -------------------------------------------
 
     /**
-     * How far the page's start got (ui/src/boot-watch.ts): `script` first,
+     * How far the page's start got (ui/src/boot-watch.ts): `splash` once
+     * index.html's spinner is painted (public/boot-guard.js), `script`,
      * `shell` once the shell (or the gate) is drawn, `ready` once the store
-     * answered. From `shell` on the cover goes.
+     * answered. From `splash` (or, from a page without it, `shell`) on the
+     * cover goes: one spinner at a time (forge #263).
      */
     @JavascriptInterface
     fun bootPhase(phase: String) {

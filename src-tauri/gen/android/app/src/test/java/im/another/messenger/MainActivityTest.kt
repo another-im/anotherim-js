@@ -845,6 +845,18 @@ class MainActivityTest {
     assertTrue(bootLines().isEmpty())
   }
 
+  @Test fun thePagesSplashPaintedTakesTheCoverOneSpinnerAtATime() {
+    // forge #263: index.html's spinner and the cover's, both on screen.
+    val s = Shell()
+    assertNotNull(cover(s.activity))
+    s.bridge.bootPhase("script")
+    Shell.idle()
+    assertNotNull(cover(s.activity))
+    s.bridge.bootPhase("splash")
+    Shell.idle()
+    assertNull(cover(s.activity))
+  }
+
   @Test fun aPageWithoutTheAppIsLoadedAgainAndAfterThreeTriesTheShellSaysSo() {
     val s = Shell()
     s.page.boot = "null"
