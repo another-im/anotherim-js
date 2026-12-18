@@ -72,9 +72,17 @@ export function selectedText(doc: Document = document): string {
  * stay picked while the menu is up and after it went. Null when no words
  * are selected. The putting back is skipped when it would undo something
  * newer: words selected since, or the focus in a field (an item's Reply
- * gives the caret to the composer).
+ * gives the caret to the composer). `at` is the element the words are in,
+ * the smallest that holds both ends: a menu keeps it awake behind itself
+ * (modal-layer.ts `keepAwake`), since WebKit draws no selection in what is
+ * inert (#265).
  */
-export function keepSelection(doc: Document = document): (() => void) | null {
+export interface KeptSelection {
+    back: () => void;
+    at: Element | null;
+}
+
+export function keepSelection(doc: Document = document): KeptSelection | null {
     try {
         const sel = doc.getSelection();
         if (!sel || inField() || !hasTextSelection(doc)) return null;
@@ -86,7 +94,7 @@ export function keepSelection(doc: Document = document): (() => void) | null {
                   : undefined;
         if (!r) return null;
         const { startContainer: a, startOffset: ao, endContainer: b, endOffset: bo } = r;
-        return () => {
+        const back = () => {
             try {
                 if (!a.isConnected || !b.isConnected || inField() || hasTextSelection(doc)) return;
                 doc.getSelection()?.setBaseAndExtent(a, ao, b, bo);
@@ -94,9 +102,26 @@ export function keepSelection(doc: Document = document): (() => void) | null {
                 // The words are gone (the row redrawn): nothing to put back.
             }
         };
+        return { back, at: holder(a, b) };
     } catch {
         return null;
     }
+}
+
+/** The smallest element holding both `a` and `b`, through shadow roots. */
+function holder(a: Node, b: Node): Element | null {
+    const up = (n: Node): Node | null => {
+        const p = n.parentNode;
+        return p instanceof ShadowRoot ? p.host : p;
+    };
+    const elementOf = (n: Node | null): Element | null => {
+        for (; n; n = up(n)) if (n instanceof Element) return n;
+        return null;
+    };
+    const ups = new Set<Node>();
+    for (let n: Node | null = b; n; n = up(n)) ups.add(n);
+    for (let n: Node | null = a; n; n = up(n)) if (ups.has(n)) return elementOf(n);
+    return null;
 }
 
 /**

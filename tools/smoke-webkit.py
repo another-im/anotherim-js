@@ -3013,6 +3013,8 @@ SCREENS = [
         "window.__menu()",
         ('the menu has one Copy, Copy selection', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy selection') && !t.includes('Copy text') && !t.includes('Copy message') && t.filter((x) => x.startsWith('Copy')).length === 1; }})()"),
         ('the words stay picked while the menu is up, the focus in it', f"window.__sel() === 'these words' && {OVERLAYS}.activeElement?.closest('.menu') !== null"),
+        # And drawn: WebKit paints no selection in inert content, and the window behind the menu is inert but for them (#265).
+        ('and drawn: nothing inert on their way up; the other rows and the header\'s buttons inert', f"(() => {{ const up = (n) => n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentNode; const inert = (n) => {{ for (; n; n = up(n)) if (n.inert) return true; return false; }}; return !inert(window.__row().shadowRoot.querySelector('.body')) && inert({CHAT}.querySelector('header button')) && {ROWS}.filter((r) => r !== window.__row()).every((r) => inert(r)); }})()"),
         GtkKeys('Escape'),
         ('Esc closes the menu, the words stay picked', "!anotherim.store.ui.state.menu && window.__sel() === 'these words'"),
         GtkKeys('Escape'),
@@ -3027,6 +3029,25 @@ SCREENS = [
         "getSelection().removeAllRanges(); window.__menu()",
         ('with nothing picked, the menu copies the whole message: Copy text', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy text') && !t.includes('Copy selection'); }})()"),
     ]),
+    # Issue #266: on the All tab the message menu blinked over a list that
+    # live updates kept redrawing (presence, typing in a chat the Groups tab
+    # does not show). The page's side of it: the menu is drawn once and stays,
+    # its state never dropped, the list under it not moved, while the rows
+    # change under the inert window. (The blink itself was the engine's
+    # frames, which this headless WebKit cannot show.)
+    *[(f'message menu stays over live updates {tab}', 1034, 415, [
+        OPEN_ROOM,
+        "",
+        f"[...{LIST}.querySelector('aim-group-bar').shadowRoot.querySelectorAll('.tab')].find((b) => b.textContent.trim().startsWith('{tab}')).click()",
+        "",
+        (f'the {tab} tab in front', f"anotherim.store.feature('chatlist-view').front === '{tab.lower()}'"),
+        "window.__watchMenu = () => { const SH = document.querySelector('aim-app-shell').shadowRoot; const O = SH.querySelector('aim-overlays').shadowRoot; const L = SH.querySelector('aim-chat-list').shadowRoot; const w = window.__w = { added: 0, removed: 0, closed: 0, noMenu: 0, tops: new Set(), listMut: 0 }; const menuish = (n) => n.nodeType === 1 && (n.matches('.menu-scrim, .menu') || !!n.querySelector('.menu')); new MutationObserver((ms) => { for (const m of ms) { for (const n of m.removedNodes) if (menuish(n)) w.removed++; for (const n of m.addedNodes) if (menuish(n)) w.added++; } }).observe(O, { childList: true, subtree: true }); new MutationObserver((ms) => { w.listMut += ms.length; }).observe(L.querySelector('.scroll'), { childList: true, subtree: true, characterData: true }); w.off = anotherim.store.ui.subscribe((st) => { if (!st.menu) w.closed++; }); let k = 0; const live = setInterval(() => { k++; const b = anotherim.backend; b.notify('mock', 'presence', { jid: 'pavel@another.im', show: k % 2 ? 'away' : 'chat', status: '' }); b.notify('mock', 'chatState', { jid: 'pavel@another.im', state: k % 2 ? 'composing' : 'active' }); }, 120); const t0 = performance.now(); const tick = () => { w.tops.add(Math.round(L.querySelector('.scroll').getBoundingClientRect().top)); if (!O.querySelector('.menu')) w.noMenu++; if (performance.now() - t0 < 1500) requestAnimationFrame(tick); else { clearInterval(live); w.off(); w.done = true; } }; requestAnimationFrame(tick); }",
+        f"window.__watchMenu(); {ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, button: 2, clientX: 300, clientY: 200 }}))",
+        ('the updates went on under the menu' if tab == 'All' else 'the menu is up', "window.__w?.done && " + ("window.__w.listMut > 0" if tab == 'All' else "!!anotherim.store.ui.state.menu")),
+        ('the menu was drawn once and stayed: never taken off the page, never closed, there in every frame', "window.__w.done && window.__w.added === 1 && window.__w.removed === 0 && window.__w.closed === 0 && window.__w.noMenu === 0 && !!anotherim.store.ui.state.menu"),
+        ('the list under it did not move', "window.__w.tops.size === 1"),
+        "anotherim.store.ui.closeMenu()",
+    ]) for tab in ('All', 'Groups')],
     # Issue #256: a ``` block's Copy button and its Ctrl+A. Pavel sends, under
     # OMEMO, words, a ```sh block with a long line and a quote with a block
     # in it. The button sits in the block's corner, hidden until hover or
