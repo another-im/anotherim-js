@@ -75,6 +75,23 @@ interface Layer {
  */
 export const GUARD_MS = 500;
 
+/**
+ * The element holding the words picked when a menu opened (overlays.ts,
+ * text-selection.ts `keepSelection`): kept awake behind the layers as
+ * `KEEP` is, its way up not made inert, for WebKit draws no selection in
+ * inert content and the words are to stay highlighted under the menu
+ * (#265). Tab stays in the layer (`trapTab`) and the scrim takes the
+ * pointer, so the words alone are left live, not the window.
+ */
+let awake: Element | null = null;
+
+/** Keep `el` (null: none) awake behind the layers from now on; see `awake`. */
+export function keepAwake(el: Element | null): void {
+    if (awake === el) return;
+    awake = el;
+    if (layers.length) refresh();
+}
+
 const layers: Layer[] = [];
 /** The elements this module made inert, to give back exactly those. */
 const made = new Set<HTMLElement>();
@@ -302,6 +319,7 @@ function refresh() {
     }
     if (top) {
         const keep = new Set(deepAll(document.documentElement, KEEP));
+        if (awake?.isConnected && !flatContains(awake, top.el) && !flatContains(top.el, awake)) keep.add(awake);
         const keepUp = new Set<Element>();
         for (const k of keep) for (let p = flatParent(k); p; p = flatParent(p)) keepUp.add(p);
         const mark = (n: Element) => {

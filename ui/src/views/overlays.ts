@@ -10,7 +10,7 @@ import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import { dismissTopLayer } from '../state/shell.js';
-import { holdLayer, letGo, scrimPress, trapTab } from './modal-layer.js';
+import { holdLayer, keepAwake, letGo, scrimPress, trapTab } from './modal-layer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
@@ -861,7 +861,12 @@ export class AimOverlays extends LitElement {
         this.#unsubscribe = this.store.ui.subscribe((s) => {
             this.#letGo(s);
             // Words selected when a menu opens stay selected while it is up and after it goes (`#kept`).
-            if (s.menu && !this.ui?.menu) this.#kept = keepSelection();
+            if (s.menu && !this.ui?.menu) {
+                const kept = keepSelection();
+                this.#kept = kept?.back ?? null;
+                // And drawn while it is up: WebKit paints no selection in what is inert (#265).
+                keepAwake(kept?.at ?? null);
+            } else if (!s.menu && this.ui?.menu) keepAwake(null);
             // A long press on an item belongs to the menu it was in: one closed
             // or replaced by another way (Back, a second finger, a re-render)
             // before it ran out opens nothing over what is on screen now.
@@ -894,6 +899,7 @@ export class AimOverlays extends LitElement {
         this.#menuLayer?.release(false);
         this.#dialogLayer?.release(false);
         this.#menuLayer = this.#dialogLayer = null;
+        keepAwake(null);
     }
 
     /*
