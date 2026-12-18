@@ -3013,6 +3013,8 @@ SCREENS = [
         "window.__menu()",
         ('the menu has one Copy, Copy selection', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy selection') && !t.includes('Copy text') && !t.includes('Copy message') && t.filter((x) => x.startsWith('Copy')).length === 1; }})()"),
         ('the words stay picked while the menu is up, the focus in it', f"window.__sel() === 'these words' && {OVERLAYS}.activeElement?.closest('.menu') !== null"),
+        # And drawn: WebKit paints no selection in inert content, and the window behind the menu is inert but for them (#265).
+        ('and drawn: nothing inert on their way up; the other rows and the header\'s buttons inert', f"(() => {{ const up = (n) => n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentNode; const inert = (n) => {{ for (; n; n = up(n)) if (n.inert) return true; return false; }}; return !inert(window.__row().shadowRoot.querySelector('.body')) && inert({CHAT}.querySelector('header button')) && {ROWS}.filter((r) => r !== window.__row()).every((r) => inert(r)); }})()"),
         GtkKeys('Escape'),
         ('Esc closes the menu, the words stay picked', "!anotherim.store.ui.state.menu && window.__sel() === 'these words'"),
         GtkKeys('Escape'),
