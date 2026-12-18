@@ -328,11 +328,15 @@ export function keepRevision(state: Map<string, unknown>, jid: string, m: Messag
     const key = `${jid} ${m.timestamp}`;
     const list = all.get(key) ?? [];
     if (!list.length) {
+        // A file's form as tacky keeps it: the body the row's `Message.body`
+        // holds, its words and then its files' URLs (the OOB fallback), and
+        // the files as {url name mime size}.
+        const files = m.content?.type === 'media' ? (m.content.attachments ?? []).filter((a) => a.url) : [];
         list.push({
             timestamp: m.edited_ts || m.timestamp,
             kind: m.edited ? 'edit' : 'original',
-            body: messageBody(m),
-            attachments: [],
+            body: [messageBody(m), ...files.map((a) => a.url)].filter(Boolean).join('\n'),
+            attachments: files.map((a) => ({ url: a.url, name: a.name ?? '', mime: a.mime ?? '', size: a.size ?? 0 })),
             encryption: m.encryption ?? '',
         });
     }

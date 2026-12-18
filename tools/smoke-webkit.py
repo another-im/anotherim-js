@@ -3240,6 +3240,17 @@ SCREENS = [
         ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
         ('the retraction last, as Message retracted', f"{sheet('aim-message-history')}.querySelector('li.retract .text').textContent.trim() === 'Message retracted'"),
     ]),
+    # Forge #269: a retracted file's Original is its file's card, never the
+    # URL its body falls back to (an encrypted share's key is in it).
+    ('edit history of a file', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.messageRetract('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.content?.attachments?.[0]?.kind === 'voice').id)",
+        ('the voice note is retracted', f"{ROWS}.some((r) => r.message?.retracted && r.message.has_history && r.shadowRoot.querySelector('.body.retracted'))"),
+        f"{ROWS}.filter((r) => r.message?.retracted && r.message.has_history).at(-1).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 300}}))",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Edit history').click()",
+        ('the original is the file as a card: its name and kind', f"{sheet('aim-message-history')}.querySelector('li .file')?.textContent.replace(/\\s+/g, ' ').includes('voice-note.ogg Audio')"),
+        ('and never its URL', f"!{sheet('aim-message-history')}.textContent.includes('upload.another.im')"),
+    ]),
     # Corrections as libtacky 1.4 serves them (its docs/corrections.md): the
     # edit's own time after the message's, "(edited 01:26)" on the same day
     # and a date on another; a message read already that a correction made
