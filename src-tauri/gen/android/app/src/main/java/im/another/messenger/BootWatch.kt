@@ -144,10 +144,15 @@ class BootWatch(private val now: () -> Long = System::currentTimeMillis) {
       }
     }
 
-    /** Whether a phase the page reports means something of it is drawn (the shell or the gate): the cover can go. */
+    /**
+     * Whether a phase the page reports means something of it is drawn: the
+     * cover can go. `splash` is index.html's own spinner, painted
+     * (public/boot-guard.js), which spins from there to the shell or the gate:
+     * the cover beside it made two spinners at once (forge #263).
+     */
     fun drawn(phase: String): Boolean = phase in DRAWN
 
-    private val DRAWN = setOf("shell", "backend", "traces", "ready", "stalled")
+    private val DRAWN = setOf("splash", "shell", "backend", "traces", "ready", "stalled")
   }
 }
 

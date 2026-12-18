@@ -104,6 +104,8 @@ class BootWatchTest {
     assertFalse(BootWatch.drawn("script"))
     assertFalse(BootWatch.drawn("language"))
     assertFalse(BootWatch.drawn("transport"))
+    // index.html's spinner, painted: the cover beside it was a second one (forge #263).
+    assertTrue(BootWatch.drawn("splash"))
     assertTrue(BootWatch.drawn("shell"))
     assertTrue(BootWatch.drawn("ready"))
     assertTrue(BootWatch.drawn("stalled"))
