@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { type Call, callAlerting, callElapsed, callOver, noVideoReason, ringingAtUs } from '../state/calls.js';
-import { callDevices, nextCamera, type DevicesState } from '../state/call-devices.js';
+import { callDevices, nextCamera, selfMirror, type DevicesState } from '../state/call-devices.js';
 import { nativeCalls, type AudioRoute } from '../state/native-calls.js';
 import { mapStats, qualityBars, type CallStats, type StatsEntry, type StatsSample } from '../state/call-stats.js';
 import { copyText } from '../state/clipboard.js';
@@ -37,7 +37,7 @@ import { personNameOf } from '../state/person-name.js';
  *    the middle over a blurred wash of the same picture, darkened in Night
  *    and lightened in Day;
  *  - our camera, while it is on, is a small rounded tile in a corner, which
- *    a drag moves to another corner (mirrored, as people expect to see
+ *    a drag moves to another corner (a front camera's mirrored, as people expect to see
  *    themselves);
  *  - a band along the top, the same two lines in every phase: the name, and under it one
  *    status line -- "Incoming call", "Calling…", "Ringing…",
@@ -239,7 +239,11 @@ export class AimCallView extends LitElement {
                     bottom 0.2s ease,
                     left 0.2s ease,
                     right 0.2s ease;
-                /* The self-view as a mirror, as CallWindow.qml's Scale { xScale: -1 }. */
+            }
+
+            /* A front camera's self-view as a mirror, as CallWindow.qml's
+               Scale { xScale: -1 }; a back camera's as it is (#274). */
+            .self.mirror {
                 transform: scaleX(-1);
             }
 
@@ -1055,6 +1059,9 @@ export class AimCallView extends LitElement {
         s.selfNative.canvas.hidden = !selfView(c) || !nativeSelf;
         s.self.classList.toggle('screen', !!c.screen);
         s.selfNative.canvas.classList.toggle('screen', !!c.screen);
+        const mirror = selfMirror(c, this.devices.camera);
+        s.self.classList.toggle('mirror', mirror);
+        s.selfNative.canvas.classList.toggle('mirror', mirror);
         // Our camera's real shape, for the tile: the video's frame size, or
         // the canvas the native frames are drawn at (a size change of the
         // video redraws at once; the canvas's is read on the clock's tick).

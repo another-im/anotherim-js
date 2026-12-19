@@ -74,8 +74,8 @@ export class AimCallTile extends LitElement {
                 display: none;
             }
 
-            /* Our own camera, as a mirror shows it. */
-            :host([self]) .pic {
+            /* Our own front camera, as a mirror shows it; a back one as it is (#274). */
+            :host([mirror]) .pic {
                 transform: scaleX(-1);
             }
 
@@ -170,6 +170,8 @@ export class AimCallTile extends LitElement {
     @property({ type: Boolean }) video = false;
     /** Our own tile. */
     @property({ type: Boolean, reflect: true }) self = false;
+    /** Our own picture turned as a mirror: a front camera's, never a back one's or a screen (#274). */
+    @property({ type: Boolean, reflect: true }) mirror = false;
     @property({ type: Boolean }) muted = false;
     /** They speak now (the call's audio levels). */
     @property({ type: Boolean, reflect: true }) speaking = false;

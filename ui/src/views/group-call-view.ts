@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../state/store.js';
-import { callDevices, nextCamera, type DevicesState } from '../state/call-devices.js';
+import { callDevices, nextCamera, selfMirror, type DevicesState } from '../state/call-devices.js';
 import { SELF_ID, gridLayout, groupCallGrid, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
 import { sameChat } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
@@ -486,6 +486,7 @@ export class AimGroupCallView extends LitElement {
                 ?sharing=${c.screen}
                 ?speaking=${!c.muted && speaks(c.self)}
                 self
+                ?mirror=${selfMirror({ localStream: media, screen: c.screen }, this.devices.camera)}
                 ?compact=${compact}
                 ?focused=${focused}
                 role=${compact ? 'listitem' : nothing}
