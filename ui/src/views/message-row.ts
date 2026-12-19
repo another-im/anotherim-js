@@ -2784,6 +2784,7 @@ export class AimMessageRow extends LitElement {
             data-testid="message"
             data-direction=${own ? 'out' : 'in'}
             data-status=${own ? deliveryStatus(m) : nothing}
+            @dblclick=${this.#onDoubleClick}
         >
             ${own ? nothing : gutter}
             <div
@@ -3303,6 +3304,28 @@ export class AimMessageRow extends LitElement {
         // A finger that travels is scrolling, not pressing.
         if (this.#press && pastSlop(this.#pressAt.x, this.#pressAt.y, e.clientX, e.clientY)) this.#scrolled();
     }
+
+    /**
+     * The fast reply on a desktop: a double click on the row answers the
+     * message, on the bubble's edges or the empty width beside it, as
+     * Telegram Desktop has it (the user, 2026-12-18), and the caret goes to
+     * the field (`caret`). Not on the words themselves, where a double
+     * click picks a word as ever (the blank beside a short line is not
+     * words, onWords), nor on anything with a click of its own
+     * (fastReplyRefused). The mouse's only: a finger has the reply swipe.
+     * The word the engine picked off the nick or the time goes.
+     */
+    #onDoubleClick = (e: MouseEvent) => {
+        const m = this.message;
+        if (!m || m.retracted || this.selecting || e.button !== 0) return;
+        const caps = (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities;
+        if (caps?.firesTouchEvents || performance.now() - this.#touchedAt < 1000) return;
+        if (fastReplyRefused(e.composedPath(), this, (body) => onWords(wordBoxes(body), e.clientX, e.clientY))) return;
+        // Chromium keeps a shadow tree's picked words on its root, WebKit on the document.
+        const root = this.renderRoot as ShadowRoot & { getSelection?(): Selection | null };
+        (root.getSelection?.() ?? document.getSelection())?.removeAllRanges();
+        this.#fire('swipe-reply', { key: keyOf(m), caret: true });
+    };
 
     /** Letting go past the commit answers the message; short of it, the row snaps back. */
     #onPointerUp = (e: PointerEvent) => {
@@ -5510,6 +5533,66 @@ export function scopeAt(e: Event): MenuScope {
         if (n.classList.contains('body')) return { text: true };
     }
     return {};
+}
+
+/**
+ * Whether a double click landed where the fast reply stays out: on the
+ * message's words (in a `.body`, where it picks a word; `words` says
+ * whether the point is on them rather than on the blank beside a line),
+ * the quote (a click there goes to the quoted message), a file
+ * (`data-att`, a click opens it),
+ * or anything that is a control of its own: a link, a button, a field, a
+ * player, something focusable or one that keeps its own gesture. Read off
+ * the event's path up to the row.
+ */
+export function fastReplyRefused(path: readonly EventTarget[], stop: EventTarget, words: (body: HTMLElement) => boolean): boolean {
+    for (const n of path) {
+        if (n === stop) return false;
+        if (!(n instanceof HTMLElement)) continue;
+        if (n.localName === 'aim-message-row') return false;
+        if (n.classList.contains('body')) return words(n);
+        if (n.classList.contains('quote')) return true;
+        if (n.dataset.att !== undefined || n.hasAttribute('data-own-swipe')) return true;
+        if (/^(A|BUTTON|INPUT|TEXTAREA|SELECT|AUDIO|VIDEO|LABEL)$/.test(n.tagName) || n.isContentEditable) return true;
+        if (n.hasAttribute('tabindex') || n.getAttribute('role') === 'button') return true;
+    }
+    return false;
+}
+
+/** How far past a glyph's box a point still counts as on it, in CSS pixels: a slip of the pointer, the gap between lines. */
+const WORD_SLACK_PX = 3;
+
+/**
+ * Whether a point is on the words: inside one of their boxes, give or
+ * take WORD_SLACK_PX. Each box is a run of a line (wordBoxes). No box at
+ * all (an engine that laid nothing out) is words: the double click is
+ * left to pick a word.
+ */
+export function onWords(boxes: Iterable<{ left: number; right: number; top: number; bottom: number; width: number; height: number }>, x: number, y: number): boolean {
+    let any = false;
+    for (const b of boxes) {
+        if (!b.width && !b.height) continue;
+        any = true;
+        if (x >= b.left - WORD_SLACK_PX && x <= b.right + WORD_SLACK_PX && y >= b.top - WORD_SLACK_PX && y <= b.bottom + WORD_SLACK_PX) return true;
+    }
+    return !any;
+}
+
+/**
+ * The boxes the words of a message's text take on screen: one per line
+ * of each text run (a Range's client rects), and those of a picture among
+ * them (a custom emoji). Read only on a double click, over one message.
+ */
+export function* wordBoxes(body: HTMLElement): Generator<DOMRect> {
+    const walk = body.ownerDocument.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    const range = body.ownerDocument.createRange();
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n instanceof Text) {
+            if (!n.data.trim()) continue;
+            range.selectNodeContents(n);
+            yield* range.getClientRects();
+        } else if (n instanceof HTMLImageElement) yield n.getBoundingClientRect();
+    }
 }
 
 declare global {
