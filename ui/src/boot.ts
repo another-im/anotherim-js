@@ -21,7 +21,7 @@ import './state/trusted-senders.js';
 import './state/shelf-hooks.js';
 import './views/app-shell.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
-import { networkBadges, useCallGateways } from './state/network-badge.js';
+import { networkBadges } from './state/network-badge.js';
 import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
@@ -296,8 +296,6 @@ export async function main(): Promise<void> {
     useAvatars(store.avatars);
     // The network a contact on a gateway lives on, on their picture.
     useNetworkBadges(networkBadges(store));
-    // A gateway's call keeps the contents it started with.
-    useCallGateways(store);
     useTints(store.colors);
     // The workspace in front's appearance: its theme, accent, avatars' shape and wallpaper (state/workspace-appearance.ts).
     workspaceAppearance(store);
