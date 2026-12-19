@@ -9,7 +9,7 @@ import { Calls } from '../src/state/calls.js';
 import { GroupCallGrid, gridKey, gridLayout, groupCallGrid, participantsOf } from '../src/state/group-call-grid.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
 import { shownNick, type AimGroupCallView } from '../src/views/group-call-view.js';
-import type { AimCallTile } from '../src/views/call-tile.js';
+import { AimCallTile } from '../src/views/call-tile.js';
 import '../src/views/calls.js';
 import { FakeTransport, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
@@ -624,6 +624,33 @@ describe('<aim-group-call-view>', () => {
         (el.shadowRoot!.querySelector('[data-action="camera"]') as HTMLElement).click();
         await flush();
         expect(transport.calls('groupcall', 'set_video').map(([a]) => a.on)).toEqual([false]);
+    });
+
+    // Issue #274: our tile a mirror for the front camera only, flipping with Switch camera.
+    it('mirrors our own tile for a front camera, not a back one, and flips with the camera', async () => {
+        const { el } = await view();
+        const self = () => tiles(el).find((t) => t.self)!;
+        const flip = () => (el.shadowRoot!.querySelector('[data-action="flip-camera"]') as HTMLElement).click();
+        await self().updateComplete;
+        // The default camera, its side unknown: a mirror.
+        expect(self().mirror).toBe(true);
+        expect(self().hasAttribute('mirror')).toBe(true);
+        flip();
+        await el.updateComplete;
+        expect(self().mirror).toBe(true);
+        flip();
+        await el.updateComplete;
+        await self().updateComplete;
+        expect(self().mirror).toBe(false);
+        expect(self().hasAttribute('mirror')).toBe(false);
+        flip();
+        await el.updateComplete;
+        expect(self().mirror).toBe(true);
+        // Nobody else's tile is ever turned.
+        expect(tiles(el).filter((t) => !t.self).some((t) => t.mirror)).toBe(false);
+        const css = ([(self().constructor as typeof AimCallTile).styles].flat(3) as Array<{ cssText: string }>).map((s) => s.cssText).join('');
+        expect(css).toMatch(/:host\(\[mirror\]\) \.pic \{[\s\S]*?transform: scaleX\(-1\);/);
+        expect(css).not.toMatch(/:host\(\[self\]\) \.pic \{[^}]*scaleX/);
     });
 
     it('marks a Muji call the user let go unencrypted, and no other', async () => {
