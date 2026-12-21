@@ -195,6 +195,26 @@ object ChatNotices {
   }
 
   /**
+   * A sealed notice the call tier titled by the address alone (libtacky's
+   * `notify <Sealed>` before 1.4.3 carried no name; SealedNotices.title),
+   * when a push for the same message names the sender (`title`, mod_apush's
+   * roster name or the message's XEP-0172 `<nick/>`): the notice under
+   * that name, else null. The call tier's session takes a message before
+   * the push for it arrives, so the push finds it told of already and is
+   * not shown (ShellNotifications.showSealed); its name is what it adds (the
+   * owner, 2026-12-21: a Telegram contact on the lock screen as
+   * "1332845929"). Never over a name the notice has, nor over a readable one.
+   */
+  fun named(prev: Notice?, title: String, now: Long): Notice? {
+    if (prev == null || prev.readable || title.isBlank() || title == prev.title) return null
+    if (prev.title != addressTitle(prev.jid)) return null
+    return prev.copy(title = title, at = now)
+  }
+
+  /** What a chat with no name is titled by: its address's local part (SealedNotices, push_notice.rs). */
+  fun addressTitle(jid: String): String = jid.substringBefore('?').substringBefore('/').substringBefore('@').ifEmpty { jid }
+
+  /**
    * A message that came while the messages were closed
    * (DeviceLock.kt; libtacky's `notify <Sealed>`, which says who and never
    * what), for the chat whose notice is `prev`: `count` how many came since
