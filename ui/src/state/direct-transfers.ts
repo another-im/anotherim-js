@@ -49,6 +49,12 @@ export interface DirectTransfer {
     url: string;
     /** Only ever set on `failed`. */
     error: string;
+    /**
+     * The file this update is about (`file <Update>`'s `localpath`): an
+     * album's files go up one after the other under the one row's id
+     * (libtacky's AlbumNext), and this says which of them is moving.
+     */
+    localpath?: string;
 }
 
 type Args = Record<string, JsonValue | undefined>;
@@ -81,6 +87,26 @@ function stateOf(v: unknown): DirectTransfer['state'] {
  */
 export function transferOf(all: Record<string, DirectTransfer>, m: { id?: string; timestamp: number }): DirectTransfer | undefined {
     return all[keyOf(m)] ?? all[`@${m.timestamp}`];
+}
+
+/**
+ * Which of a row's files its transfer is about, by index. One file's row:
+ * that file. An album's files go up one after the other under the one
+ * row's id (libtacky's AlbumNext), so the transfer is one file's at a
+ * time: the file at its `localpath`, else the one at its url, else the
+ * first still without a url (the one going up). -1 when none is.
+ */
+export function transferFileOf(d: DirectTransfer, files: readonly { path?: string; url?: string }[]): number {
+    if (files.length < 2) return 0;
+    if (d.localpath) {
+        const i = files.findIndex((f) => f.path === d.localpath);
+        if (i >= 0) return i;
+    }
+    if (d.url) {
+        const i = files.findIndex((f) => f.url === d.url);
+        if (i >= 0) return i;
+    }
+    return files.findIndex((f) => !f.url);
 }
 
 export class DirectTransfers {
@@ -146,6 +172,7 @@ export class DirectTransfers {
             peer: String(args.peer ?? prev?.peer ?? ''),
             url: String(args.url ?? prev?.url ?? ''),
             error: String(args.error ?? ''),
+            localpath: String(args.localpath ?? prev?.localpath ?? ''),
         };
         this.#state = { ...this.#state, [row]: t };
         this.onChange(this.#state);

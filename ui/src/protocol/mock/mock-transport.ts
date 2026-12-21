@@ -278,6 +278,10 @@ export class MockTransport implements Transport {
     stageMs = 600;
     stageFailure = '';
     stageHold = false;
+    /** How long each file of an album the backend uploads takes to go up (`#hostAlbum`). */
+    albumStepMs = 30;
+    /** An album the backend uploads stops with its first file up and its second half way (`?albumhold`). */
+    albumHold = false;
     #heldStages: Array<() => void> = [];
     /** Every `message upload_file` asked, for a test. */
     readonly stagedCalls: Array<Record<string, JsonValue>> = [];
@@ -2273,6 +2277,7 @@ export class MockTransport implements Transport {
 
     #hostUpload(jid: string, row: Message): void {
         const atts = row.content?.attachments ?? [];
+        if (atts.length > 1) return this.#hostAlbum(jid, row);
         const att = atts[0];
         if (!att) return;
         const ts = row.timestamp;
@@ -2356,6 +2361,65 @@ export class MockTransport implements Transport {
     }
 
     /** message.tcl FailUpload: the row failed, its `<Status>` with the upload's words and, where asked, `direct`. */
+    /**
+     * An album the backend uploads, as libtacky's AlbumNext does: one file
+     * after the other under the row's id, each `file <Update>` naming its
+     * file (`localpath`) and that file's own numbers, its url on its
+     * attachment (`message <Edited>`) once it is up, the row pending when
+     * the last is. `uploadHold` holds the first at 9%, `albumHold` the
+     * second half way; `albumStepMs` is how long each file takes.
+     */
+    #hostAlbum(jid: string, row: Message): void {
+        const atts = row.content?.attachments ?? [];
+        const ts = row.timestamp;
+        const update = (a: Attachment, state: string, extra: Record<string, JsonValue> = {}) =>
+            this.#emit('file', 'Update', {
+                acc: ACCOUNT, id: ts, direction: 'upload', state, loaded: 0, total: a.size, url: '', localpath: a.path,
+                encrypted: 0, error: '', verified: 0, transport: 'http', peer: '', message: 0, ...extra,
+            });
+        const next = () => {
+            if (row.server_status !== 'uploading') return;
+            const a = atts.find((x) => !x.url);
+            if (!a) {
+                row.server_status = 'pending';
+                this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'pending' });
+                this.#later(() => {
+                    row.server_status = '';
+                    this.#emit('message', 'Confirmed', { acc: ACCOUNT, jid, timestamp: ts, newtimestamp: ts, server_status: '' });
+                }, 50);
+                return;
+            }
+            if (!this.#xfer.has(a.path)) {
+                update(a, 'failed', { error: 'file not readable' });
+                this.#uploadFailed(jid, row, 'file not readable', {});
+                return;
+            }
+            update(a, 'active');
+            if (this.uploadHold) {
+                this.#later(() => update(a, 'active', { loaded: Math.ceil(a.size * 0.09) }));
+                return;
+            }
+            this.#later(() => {
+                if (row.server_status !== 'uploading') return;
+                update(a, 'active', { loaded: Math.floor(a.size / 2) });
+                if (this.albumHold && atts.indexOf(a) === 1) return;
+                this.#later(() => {
+                    if (row.server_status !== 'uploading') return;
+                    if (this.uploadFailure) {
+                        update(a, 'failed', { error: this.uploadFailure });
+                        this.#uploadFailed(jid, row, this.uploadFailure, {});
+                        return;
+                    }
+                    a.url = `${origin()}/mock-upload/${encodeURIComponent(a.name)}`;
+                    update(a, 'done', { url: a.url, loaded: a.size });
+                    this.#emit('message', 'Edited', { acc: ACCOUNT, jid, timestamp: ts, message: row as unknown as JsonValue });
+                    next();
+                }, this.albumStepMs / 2);
+            }, this.albumStepMs / 2);
+        };
+        this.#later(next);
+    }
+
     #uploadFailed(jid: string, row: Message, why: string, direct: Record<string, JsonValue>): void {
         row.server_status = 'failed';
         row.fail_reason = 'upload';

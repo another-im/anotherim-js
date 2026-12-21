@@ -27,6 +27,7 @@ export const STALL_MS = 20_000;
  *   amber, the middle a retry (`ring-retry`), the words saying so.
  * - `failed`: red, the middle a retry (`ring-retry`).
  * - `idle`: the download arrow (`ring-load`) and the size.
+ * - `queued` (active): spinning with the cancel, never stalled, the size.
  *
  * Events bubble and are composed, so a row hears them as its own.
  */
@@ -43,6 +44,11 @@ export class AimTransferRing extends LitElement {
     @property({ type: Boolean }) cancellable = true;
     /** Words the label says instead of the numbers (a failure's reason). */
     @property({ type: String }) note = '';
+    /**
+     * Not begun, waiting its turn (an album's file while another goes
+     * up): the ring spins and never stalls, the words its size.
+     */
+    @property({ type: Boolean }) queued = false;
     /** The time a stall is counted from; the tests' seam. */
     @property({ type: Number }) stallMs = STALL_MS;
 
@@ -187,7 +193,7 @@ export class AimTransferRing extends LitElement {
     override willUpdate(changed: Map<string, unknown>): void {
         // Every byte that moves starts the stall's count again; so does a
         // new state (a retry's fresh start).
-        if (this.state !== 'active') {
+        if (this.state !== 'active' || this.queued) {
             clearTimeout(this.#timer);
             this.#timer = undefined;
             this.stalled = false;
@@ -254,8 +260,8 @@ export class AimTransferRing extends LitElement {
     /** "12 MB / 132 MB · 9%"; stalled, "Stalled · 12 MB / 132 MB"; idle, the size. */
     #words(): string {
         if (!this.total) return this.stalled ? t('Stalled') : '';
-        // Not moving: its size alone (a failed one's reason is under the bubble).
-        if (this.state !== 'active') return shortSize(this.total);
+        // Not moving, or not yet: its size alone (a failed one's reason is under the bubble).
+        if (this.state !== 'active' || this.queued) return shortSize(this.total);
         if (this.stalled) return `${t('Stalled')} · ${shortSize(this.loaded)} / ${shortSize(this.total)}`;
         return progressText(this.loaded, this.total);
     }
