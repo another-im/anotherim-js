@@ -4441,14 +4441,14 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
-        // A message unread again is counted with the mentions (libtacky
-        // 1.4): the oldest such row first, where it is read by being seen.
-        if (chat.unread_again) {
-            const r = await store.api.messageOwnRead(this.acc, chat.jid).catch(() => null);
-            if (r?.unread_again_ts) {
-                store.history.gotoTimestamp(Number(r.unread_again_ts));
-                return;
-            }
+        // A message a correction named us in, unread again, is counted
+        // with the mentions (libtacky 1.4.3, `mention`; a late or rewritten
+        // one is not, #287): the oldest such row drawn first, where it is
+        // read by being seen.
+        const again = chat.unread_again ? this.messages.find((m) => m.unread_again === 'mention') : undefined;
+        if (again) {
+            store.history.gotoTimestamp(again.timestamp);
+            return;
         }
         const m = nextMention(await unreadMentions(store, this.acc, chat), this.#mentionsSeen);
         if (m) store.history.gotoTimestamp(m.timestamp);

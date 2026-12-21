@@ -3273,8 +3273,9 @@ SCREENS = [
     ('unread again list', 380, 760, [
         ('the list is up', f"!!{LIST}.querySelector('li[data-jid=\"mira@example.org\"]')"),
         PEER_EDIT('It is. He comes by every morning', 'It is not. He left for the winter.', "unread_again: 'changed'", 'mira@example.org'),
-        ('the chat read to its end has a badge of one, in the mention colour', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge'); return !!b && b.textContent.trim() === '1' && b.classList.contains('badge--mention'); }})()"),
-        ('counted once: unread 1, of them 1 unread again', "(() => { const c = anotherim.store.state.chats.find((x) => x.jid === 'mira@example.org'); return c.unread === 1 && c.unread_mentions === 1 && c.unread_again === 1; })()"),
+        # A rewrite that names nobody is no mention (#287): the plain colour.
+        ('the chat read to its end has a badge of one, not in the mention colour', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"mira@example.org\"] .badge'); return !!b && b.textContent.trim() === '1' && !b.classList.contains('badge--mention'); }})()"),
+        ('counted once: unread 1, of them 1 unread again, no mention', "(() => { const c = anotherim.store.state.chats.find((x) => x.jid === 'mira@example.org'); return c.unread === 1 && c.unread_mentions === 0 && c.unread_again === 1; })()"),
     ]),
     ('unread again row', 1100, 720, [
         PEER_EDIT('Did the archive relink', 'The archive did not relink after the trim. Do not ship it.', "unread_again: 'late', at: ROW.timestamp + 2 * 3600000000"),

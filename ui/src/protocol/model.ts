@@ -45,12 +45,14 @@ export interface Message {
     /**
      * A received message read already that a peer's correction (XEP-0308)
      * made unread again (libtacky 1.4, its docs/corrections.md): `late`
-     * (corrected long after it was sent) or `changed` (rewritten). Local
-     * state beside the read point: the row is lit as a mention is, the chat
-     * opens at it, and it is read again by `message mark_own_read` naming
-     * it, never by a marker. Absent on every other row.
+     * (corrected long after it was sent), `changed` (rewritten) or, since
+     * libtacky 1.4.3, `mention` (a room's correction that names us where
+     * the message did not: the only one counted among the mentions, #287).
+     * Local state beside the read point: the row is lit as a mention is,
+     * the chat opens at it, and it is read again by `message mark_own_read`
+     * naming it, never by a marker. Absent on every other row.
      */
-    unread_again?: 'late' | 'changed' | (string & {});
+    unread_again?: 'mention' | 'late' | 'changed' | (string & {});
     /**
      * A room's moderation (XEP-0425) of a retracted row: the moderator as
      * the room names them (usually room@service/nick), from the live
@@ -1579,7 +1581,8 @@ export interface ChatEntry {
     /**
      * How many of `unread` are messages read already that a correction made
      * unread again (Message.unread_again; libtacky 1.4). libtacky counts
-     * them in `unread` and `unread_mentions` already: nothing here adds them.
+     * them in `unread` already, and in `unread_mentions` those that are
+     * `mention` (since 1.4.3; every one before): nothing here adds them.
      */
     unread_again?: number;
     /**

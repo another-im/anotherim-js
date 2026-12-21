@@ -26,7 +26,8 @@ import { fakeBackend, flush } from './fake-transport.js';
  * edit's own time beside the message's, "(edited 01:26)", a day or a year
  * where it is another; and a message read already that a peer's correction
  * made unread again (`Message.unread_again`): lit as a mention, counted in
- * the chat's badges by libtacky, where the chat opens, read by
+ * the chat's badges by libtacky (among the mentions only when the
+ * correction named us, `mention`: #287), where the chat opens, read by
  * `mark_own_read` naming it and never by a marker, its edit time opening
  * the history, its alert saying it is an edit.
  *
@@ -218,7 +219,7 @@ describe('a message unread again', () => {
     it('is counted in the list, lit as a mention, and the chat opens at it', async () => {
         const p = await page();
         try {
-            await p.peerEdit(FIRST, 'Did the archive relink? (it must, by Friday)', { unread_again: 'late' });
+            await p.peerEdit(FIRST, 'Did the archive relink? (it must, by Friday)', { unread_again: 'mention' });
             expect([p.chat().unread, p.chat().unread_mentions, p.chat().unread_again]).toEqual([1, 1, 1]);
             const list = document.createElement('aim-chat-list') as AimChatList;
             list.acc = ACC;
@@ -311,11 +312,34 @@ describe('a message unread again', () => {
         }
     });
 
+    it('late or rewritten, is counted unread but no mention: a plain badge and no @ arrow (#287)', async () => {
+        const p = await page();
+        try {
+            await p.peerEdit(FIRST, 'Did the archive relink? (it must, by Friday)', { unread_again: 'late' });
+            expect([p.chat().unread, p.chat().unread_mentions, p.chat().unread_again]).toEqual([1, 0, 1]);
+            const list = document.createElement('aim-chat-list') as AimChatList;
+            list.acc = ACC;
+            list.chats = p.store.state.chats;
+            document.body.appendChild(list);
+            await list.updateComplete;
+            const li = [...list.shadowRoot!.querySelectorAll<HTMLElement>('li[data-jid]')].find((x) => x.dataset.jid === PAVEL)!;
+            const badge = li.querySelector('.badge')!;
+            expect(badge.textContent!.trim()).toBe('1');
+            expect(badge.classList.contains('badge--mention')).toBe(false);
+            await p.open(PAVEL);
+            await p.peerEdit(FIRST, 'Did the archive relink? Say no.', { unread_again: 'changed' });
+            await settle();
+            expect(p.view.shadowRoot!.querySelector('.latest.mentions')).toBeNull();
+        } finally {
+            await p.done();
+        }
+    });
+
     it('is where the @ arrow goes first, counted with the mentions', async () => {
         const p = await page();
         try {
             await p.open(PAVEL);
-            await p.peerEdit(FIRST, 'Did the archive relink? Say no.', { unread_again: 'changed' });
+            await p.peerEdit(FIRST, 'Did the archive relink? Say no.', { unread_again: 'mention' });
             const sent = HISTORY[PAVEL]!.find((m) => m.content?.body?.startsWith(FIRST))!.timestamp;
             const goto = vi.spyOn(p.store.history, 'gotoTimestamp');
             await vi.waitFor(() => expect(p.view.shadowRoot!.querySelector('.latest.mentions .badge')?.textContent).toBe('1'));
@@ -388,8 +412,36 @@ describe("an edit's alert", () => {
         transport.event('notify', 'Notify', { acc: ACC, jid: REED, nick: 'Reed', body: 'в 6', unread: 2, mention: 1, quiet: 1, edited: 1, timestamp: 1_900_000_001_000_000 });
         expect(n.shown[2]![1].body).toBe('Изменено: в 6');
     });
+
+    it('in a room on mentions only, is shown when the edit names us and not otherwise (#287)', async () => {
+        const ROOM = 'lounge@conference.example.net?join';
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const begun = store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        transport.answerSettings();
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ACC]);
+        await flush();
+        transport.answer('chatlist', 'get', [chat(ROOM, { name: 'Lounge', source: 'bookmarks', groupchat: true, muted: true, notify: 'mentions' })] as never);
+        transport.answer('roster', 'get', []);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await begun;
+        const n = new FakeNotifier();
+        new Notifications(store, n, () => false);
+        transport.event('notify', 'Notify', { acc: ACC, jid: ROOM, nick: 'Bob', body: 'the meeting is on tuesday', unread: 1, mention: 0, quiet: 1, edited: 1, timestamp: 1_900_000_000_000_000 });
+        expect(n.shown).toHaveLength(0);
+        transport.event('notify', 'Notify', { acc: ACC, jid: ROOM, nick: 'Bob', body: 'Ann: the meeting is on tuesday', unread: 1, mention: 1, quiet: 1, edited: 1, timestamp: 1_900_000_001_000_000 });
+        expect(n.shown).toHaveLength(1);
+        expect(n.shown[0]![1].body).toBe('Bob: Edited: Ann: the meeting is on tuesday');
+        expect(n.shown[0]![1].mention).toBe(true);
+    });
 });
 
 // The model's field, kept beside libtacky's: a row carries the reason.
-const _typed: Pick<Message, 'unread_again'> = { unread_again: 'late' };
+const _typed: Array<Pick<Message, 'unread_again'>> = [{ unread_again: 'late' }, { unread_again: 'mention' }];
 void _typed;
