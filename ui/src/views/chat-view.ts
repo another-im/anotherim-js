@@ -180,6 +180,7 @@ import { provideViewport, takeViewport, type Viewport } from '../state/chat-view
 import { shownJid } from '../protocol/jid.js';
 import { localJson, localSet, localSetJson } from '../state/local.js';
 import { megolmMarked } from './megolm-glyph.js';
+import { followMenu } from './menu-follow.js';
 import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
 
 /**
@@ -2129,6 +2130,8 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#menuFollow?.();
+        this.#menuFollow = null;
         document.removeEventListener('pointerdown', this.#outsideMedia, true);
         this.removeEventListener('click', this.#afterButton);
         this.#narrowQuery?.removeEventListener?.('change', this.#onNarrow);
@@ -5080,6 +5083,7 @@ export class AimChatView extends LitElement {
         // A hidden sender's folded row: Show and Stop hiding alone (hide-sender.ts).
         if (!failed && veiled(store, this.acc, chat, m)) {
             store.ui.menu({ x, y, items: menuItems('hidden-message', { acc: this.acc, chat, message: m }, store) });
+            this.#followMenu(key);
             return;
         }
         const items = failed
@@ -5108,7 +5112,26 @@ export class AimChatView extends LitElement {
                 ? undefined
                 : reactionBar(store, this.acc, chat.jid, m),
         });
+        this.#followMenu(key);
         if (!failed) viewsLater(store, this.acc, chat, m);
+    }
+
+    /** The stop of the menu's following its message (`#followMenu`). */
+    #menuFollow: (() => void) | null = null;
+
+    /**
+     * The menu just opened on message `key` stays with its bubble while the
+     * page settles (menu-follow.ts): the keyboard going after a long press
+     * moves the feed under it.
+     */
+    #followMenu(key: MsgKey) {
+        this.#menuFollow?.();
+        this.#menuFollow = null;
+        const store = this.store;
+        const row = [...(this.renderRoot?.querySelectorAll<HTMLElement>('[data-key]') ?? [])].find((r) => r.dataset.key === key);
+        if (!store || !row) return;
+        const target = row.shadowRoot?.querySelector('.bubble') ?? row;
+        this.#menuFollow = followMenu(store.ui, target);
     }
 
     /**

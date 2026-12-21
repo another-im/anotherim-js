@@ -509,6 +509,18 @@ export class Ui {
         if (this.#state.menu) this.#patch({ menu: null });
     }
 
+    /**
+     * Move the open menu's point, all else kept (its items, so the focus
+     * stays where it is): the message it was opened on moved while the page
+     * settled (views/menu-follow.ts). Returns the menu as now open, or null.
+     */
+    moveMenu(x: number, y: number): MenuSpec | null {
+        const m = this.#state.menu;
+        if (!m) return null;
+        if (m.x !== x || m.y !== y) this.#patch({ menu: { ...m, x, y } });
+        return this.#state.menu;
+    }
+
     /** While a `more` item runs for a cascading submenu: where the menu it draws goes, in place of the menu's. */
     #into: ((items: MenuItem[]) => void) | null = null;
 
