@@ -6,6 +6,13 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## Unreleased
+
+- With Tabbed interface on, a tab's number counts its unread chats that
+  are not muted, as the app's unread total leaves muted chats out. A
+  tab whose unread chats are all muted shows no number; it showed a
+  grey one, with a small "@" for a mention (forge #285).
+
 ## 0.10.3 — 2026-12-18
 
 Built on libtacky 1.4.2 (b680b67fe). A patch of the 0.10 line.
