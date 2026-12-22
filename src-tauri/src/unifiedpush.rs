@@ -364,8 +364,10 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     // A push start waits on (app.rs `linger`).
     crate::app::push_heard();
     // Any of the app's page windows in front (page_window.rs): the live
-    // session's notice is the page's.
+    // session's notice is the page's. The server pushes for a session it
+    // holds or thinks gone, so that session looks at its stream (M11).
     if app.webview_windows().iter().any(|(l, w)| crate::page_windows::is_page(l) && w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)) {
+        nudge();
         return;
     }
     let body = match decrypt_push(bytes, &keys) {
@@ -420,6 +422,15 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         }
         return;
     }
+    match crate::push_notice::desktop_act(kind, &jid) {
+        crate::push_notice::DesktopAct::Nothing => return,
+        // A push naming no chat: the backend catches up and alerts for what
+        // deserves it, mutes applied; the senderless notice only if the
+        // account has not connected half a minute on (docs/push.md "A push
+        // that names no chat").
+        crate::push_notice::DesktopAct::CatchUp => return catch_up(app, acc, title, text),
+        crate::push_notice::DesktopAct::Show => {}
+    }
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
     // outright, mention or not; where mentions get through, a push the
     // summary flags as a mention rings and any other shows nothing, as on
@@ -439,6 +450,83 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     if call && shown.is_ok() {
         notices.call_shown(&key);
     }
+}
+
+/// When each account last connected (`conn <State>` `connected`, by
+/// notice JID), the senderless notices' last showing, and the nudges: what
+/// a push naming no chat looks at (push_notice.rs `senderless_shows`).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+#[derive(Default)]
+struct Senderless {
+    connected: std::collections::HashMap<String, u64>,
+    shown: std::collections::HashMap<String, u64>,
+    nudges: crate::push_notice::Nudges,
+}
+
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+static SENDERLESS: std::sync::LazyLock<Mutex<Senderless>> = std::sync::LazyLock::new(Mutex::default);
+
+/// A backend frame on its way to the page (app.rs `shell_takes`): an
+/// account's connect is noted for the senderless notices.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub fn on_frame(frame: &str) {
+    if !frame.starts_with(r#"["event","conn","#) || !frame.contains("connected") {
+        return;
+    }
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(frame) else { return };
+    let Some(args) = v.get(3) else { return };
+    if args.get("state").and_then(|s| s.as_str()) != Some("connected") {
+        return;
+    }
+    let acc = args.get("acc").and_then(|a| a.as_str()).unwrap_or("");
+    if acc.is_empty() {
+        return;
+    }
+    if let Ok(mut s) = SENDERLESS.lock() {
+        s.connected.insert(crate::push_notice::notice_jid(acc), now_ms() as u64);
+    }
+}
+
+/// The running backend told to look at its session, at most once a minute.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn nudge() {
+    let due = SENDERLESS.lock().map(|mut s| s.nudges.due(now_ms() as u64)).unwrap_or(false);
+    if due {
+        let (module, method, args) = crate::device_lock::NETWORK_CHANGED;
+        let _ = crate::app::shell_request(module, method, args);
+    }
+}
+
+/// A push for `acc` naming no chat: the backend catches up -- the app made
+/// with its window hidden where a push started it (the tray's backend), the
+/// running one told to look -- and the senderless notice shows quietly only
+/// if the account has not connected [crate::push_notice::SENDERLESS_LATE_MS]
+/// on, and not twice in a quarter of an hour.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn catch_up(app: &AppHandle, acc: String, title: String, text: String) {
+    let heard = now_ms() as u64;
+    if crate::app::risen() {
+        nudge();
+    } else {
+        crate::app::rise_hidden(app);
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("push-senderless".into()).spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(crate::push_notice::SENDERLESS_LATE_MS));
+        let key = crate::push_notice::notice_key(&acc, "");
+        let who = crate::push_notice::notice_jid(&acc);
+        let now = now_ms() as u64;
+        let shows = SENDERLESS.lock().map(|mut s| {
+            let yes = crate::push_notice::senderless_shows(heard, s.connected.get(&who).copied(), s.shown.get(&who).copied(), now);
+            if yes {
+                s.shown.insert(who.clone(), now);
+            }
+            yes
+        });
+        if shows.unwrap_or(false) {
+            let _ = crate::notify::show_for(&app.state::<crate::notify::Notices>(), key, &title, &text, true);
+        }
+    });
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]

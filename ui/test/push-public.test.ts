@@ -156,6 +156,21 @@ describe('Push through the public App Server', () => {
         });
     }
 
+    it('a disco that misses the own App Server once never moves a registration made there to the public path (M17)', async () => {
+        const { transport, push, records } = await setup();
+        records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: 'K', node: 'OWN-NODE', service: 'push.foreign.example', module: 'webpush' });
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        if (transport.calls('push', 'support').length) transport.answer('push', 'support', { standard: 'supported', tacky: [] });
+        await settle();
+        expect(toPublic(transport).filter(([, method]) => method !== 'support')).toEqual([]);
+        await done;
+        expect(transport.calls('push', 'remove_target')).toHaveLength(0);
+        expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', service: 'push.foreign.example' });
+        expect(records.get(ACC)?.service).toBe('push.foreign.example');
+    });
+
     it('a libtacky without `push support` (before 1.2.17) is no service, as before', async () => {
         const { transport, push } = await setup();
         const done = push.register(ACC);

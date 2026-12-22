@@ -291,8 +291,76 @@ pub fn push_kind(body_kind: &str, summary: Option<&Summary>) -> PushKind {
         Some(s) if s.call_end => PushKind::CallEnd,
         Some(s) if s.read => PushKind::Read,
         Some(s) if s.subscribe && !s.sender.is_empty() => PushKind::Subscribe,
-        _ if body_kind == "callend" => PushKind::Nothing,
+        // A read (or call's end) whose envelope did not open: nothing to name,
+        // and a "New message" for it would be a notice for nothing.
+        _ if body_kind == "callend" || body_kind == "read" => PushKind::Nothing,
         _ => PushKind::Message,
+    }
+}
+
+/// What the Linux connector does with a push the live session is not in
+/// front for (unifiedpush.rs `on_message`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DesktopAct {
+    /// Nothing to show: a read push (the desktop asks none, PL1) or a call's
+    /// end whose envelope did not open.
+    Nothing,
+    /// The push's notice, as before.
+    Show,
+    /// A push naming no chat (stock mod_cloud_notify, apushd's public path,
+    /// an envelope that did not open; a call naming no caller): nothing
+    /// proves there is a message, or that its chat is not muted. The
+    /// backend catches up (the app made hidden, or the running one told to
+    /// look) and alerts for what deserves it; the senderless notice shows
+    /// only when the account has not connected [SENDERLESS_LATE_MS] on
+    /// ([senderless_shows]).
+    CatchUp,
+}
+
+/// A push's act on the desktop from its kind and the summary's sender.
+pub fn desktop_act(kind: PushKind, sender: &str) -> DesktopAct {
+    match kind {
+        PushKind::Nothing | PushKind::Read => DesktopAct::Nothing,
+        PushKind::Message | PushKind::Call if sender.is_empty() => DesktopAct::CatchUp,
+        _ => DesktopAct::Show,
+    }
+}
+
+/// How long a push naming no chat waits for its account to connect before
+/// its senderless notice shows.
+pub const SENDERLESS_LATE_MS: u64 = 30_000;
+
+/// How often an account's senderless notice may show: at most once in this long.
+pub const SENDERLESS_EVERY_MS: u64 = 15 * 60_000;
+
+/// Whether the senderless notice of a push heard at `heard` shows at `now`:
+/// the account has not connected since (`connected`, its last connect), and
+/// none of its senderless notices showed in the last [SENDERLESS_EVERY_MS]
+/// (`shown`). Milliseconds on one clock.
+pub fn senderless_shows(heard: u64, connected: Option<u64>, shown: Option<u64>, now: u64) -> bool {
+    if connected.is_some_and(|c| c >= heard) {
+        return false;
+    }
+    !shown.is_some_and(|s| now >= s && now - s < SENDERLESS_EVERY_MS)
+}
+
+/// How often a push may nudge the running backend (`conn network_changed`).
+pub const NUDGE_EVERY_MS: u64 = 60_000;
+
+/// When the backend was last nudged for a push: a push tells of a session
+/// the server holds or thinks gone, so the backend looks at its stream -- a
+/// frozen or silently dead one is replaced -- at most once a minute.
+#[derive(Debug, Default)]
+pub struct Nudges(Option<u64>);
+
+impl Nudges {
+    /// Whether a nudge at `now` (ms) goes; noted when it does.
+    pub fn due(&mut self, now: u64) -> bool {
+        if self.0.is_some_and(|last| now >= last && now - last < NUDGE_EVERY_MS) {
+            return false;
+        }
+        self.0 = Some(now);
+        true
     }
 }
 
@@ -554,5 +622,43 @@ mod tests {
         assert_eq!(notice("message", "", Some(&Summary { call: true, ..caller.clone() })), ("Call from mira".into(), "Open another.im to answer.".into()));
         assert_eq!(notice("call", "", Some(&Summary { name: "Mira".into(), ..caller })).0, "Call from Mira");
         assert_eq!(notice("call", "ann@another.im", None).0, "Incoming call");
+    }
+
+    #[test]
+    fn a_push_naming_no_chat_catches_up_and_shows_nothing_at_once() {
+        let named = s("mira@example.org", 1);
+        assert_eq!(desktop_act(push_kind("message", None), ""), DesktopAct::CatchUp);
+        assert_eq!(desktop_act(push_kind("call", None), ""), DesktopAct::CatchUp, "a call naming no caller rings on no one's word");
+        assert_eq!(desktop_act(push_kind("message", Some(&named)), &named.sender), DesktopAct::Show);
+        assert_eq!(desktop_act(push_kind("call", Some(&named)), &named.sender), DesktopAct::Show);
+    }
+
+    #[test]
+    fn a_read_push_on_the_desktop_is_never_a_new_message() {
+        let read = Summary { read: true, ..s("mira@example.org", 0) };
+        assert_eq!(desktop_act(push_kind("message", Some(&read)), &read.sender), DesktopAct::Nothing);
+        // Its envelope did not open: the body's kind alone says read.
+        assert_eq!(desktop_act(push_kind("read", None), ""), DesktopAct::Nothing);
+        assert_eq!(desktop_act(push_kind("callend", None), ""), DesktopAct::Nothing);
+    }
+
+    #[test]
+    fn the_senderless_notice_shows_only_when_the_account_did_not_connect_and_not_twice_in_a_quarter_hour() {
+        let heard = 1_000_000;
+        let late = heard + SENDERLESS_LATE_MS;
+        assert!(senderless_shows(heard, None, None, late));
+        assert!(!senderless_shows(heard, Some(heard + 5), None, late), "connected since: the session tells");
+        assert!(senderless_shows(heard, Some(heard - 5), None, late), "a connect before the push says nothing");
+        assert!(!senderless_shows(heard, None, Some(heard - 60_000), late), "one shown a minute ago");
+        assert!(senderless_shows(heard, None, Some(late - SENDERLESS_EVERY_MS - 1), late));
+    }
+
+    #[test]
+    fn a_push_nudges_the_backend_at_most_once_a_minute() {
+        let mut n = Nudges::default();
+        assert!(n.due(10));
+        assert!(!n.due(10 + NUDGE_EVERY_MS - 1));
+        assert!(n.due(10 + NUDGE_EVERY_MS));
+        assert!(!n.due(20 + NUDGE_EVERY_MS));
     }
 }

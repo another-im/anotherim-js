@@ -350,6 +350,9 @@ pub(crate) fn shell_takes(frame: &str) -> bool {
     crate::native_calls::on_frame(frame);
     #[cfg(feature = "desktop")]
     crate::notify::on_frame(frame);
+    // An account's connect, for a push that named no chat (unifiedpush.rs).
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    crate::unifiedpush::on_frame(frame);
     #[cfg(feature = "xml-log")]
     crate::xml_log::on_frame(frame);
     false
@@ -1575,20 +1578,36 @@ fn relaunched(app: &AppHandle, argv: Vec<String>) {
     let _ = app.run_on_main_thread(move || match second_launch(std::iter::once("").chain(crate::args::flags_part(argv.get(1..).unwrap_or_default()).iter().map(String::as_str)), background::BACKGROUND_FLAG, RISEN.load(Ordering::SeqCst)) {
         SecondLaunch::BringUp => rise(&handle, crate::activation_logic::token_in(argv.iter()), None),
         SecondLaunch::Nothing => {}
-        SecondLaunch::MakeHidden => {
-            if RISEN.swap(true, Ordering::SeqCst) {
-                return;
-            }
-            linger_wake();
-            make_window(&handle, None);
-            if let Some(w) = handle.get_webview_window(MAIN_WINDOW) {
-                let _ = w.hide();
-            }
-            if let Err(e) = make_the_rest(&handle, true) {
-                eprintln!("anotherim: the app could not be made after a push: {e}");
-            }
-        }
+        SecondLaunch::MakeHidden => make_hidden(&handle),
     });
+}
+
+/// A push start made whole with its window hidden, as a hidden start is:
+/// the tray and the backend, which connects and catches up. Once; on the
+/// main thread.
+#[cfg(not(target_os = "android"))]
+fn make_hidden(handle: &AppHandle) {
+    if RISEN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    linger_wake();
+    make_window(handle, None);
+    if let Some(w) = handle.get_webview_window(MAIN_WINDOW) {
+        let _ = w.hide();
+    }
+    if let Err(e) = make_the_rest(handle, true) {
+        eprintln!("anotherim: the app could not be made after a push: {e}");
+    }
+}
+
+/// A push that named no chat in a push start (unifiedpush.rs `catch_up`):
+/// the app made with its window hidden, so its backend catches up and the
+/// page alerts for what deserves it.
+#[cfg(not(target_os = "android"))]
+#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
+pub(crate) fn rise_hidden(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || make_hidden(&handle));
 }
 
 /// Whether the whole app is made (`RISEN`).

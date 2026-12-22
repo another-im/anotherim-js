@@ -169,6 +169,15 @@ object PushConnect {
     if (left.size != all.size) write(context, left)
   }
 
+  /** Take out the summaries `which` picks; the rest stay. */
+  @Synchronized
+  fun takeWhere(context: Context, which: (Pending) -> Boolean): List<Pending> {
+    val all = read(context)
+    val (mine, rest) = all.partition(which)
+    if (mine.isNotEmpty()) write(context, rest)
+    return mine
+  }
+
   /** Take out the summaries kept before `before` (ms); later ones stay for the run that follows. */
   @Synchronized
   fun take(context: Context, before: Long): List<Pending> {
@@ -423,6 +432,14 @@ object PushConnect {
       expected = accounts.map(::k).toSet()
     }
 
+    /** The accounts the run's pushes name, when it is for pushes alone: [over] waits for these only. */
+    private var only: Set<String>? = null
+
+    /** Wait only for `accounts` (those of the summaries kept); none named waits for all, as before. */
+    fun only(accounts: Collection<String>) {
+      only = accounts.map(::k).filter { it.isNotEmpty() }.toSet().ifEmpty { null }
+    }
+
     fun broke(why: String) {
       if (broken == null) broken = why
     }
@@ -465,7 +482,10 @@ object PushConnect {
       broken?.let { return it }
       if (now - start >= RINGING_MAX_MS) return "budget"
       if (now - start >= BUDGET_MS && !ringing) return "budget"
-      val exp = expected ?: return null
+      val all = expected ?: return null
+      // A run for pushes waits for the accounts they name, not for another
+      // that cannot connect (libtacky connects every enabled account).
+      val exp = only?.let { o -> all.intersect(o).ifEmpty { null } } ?: all
       if (exp.isEmpty()) {
         broke("no enabled account")
         return broken

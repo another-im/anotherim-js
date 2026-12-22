@@ -126,8 +126,9 @@ registers exactly like a browser -- only the subscription is the shell's:
   true` and shows nothing for any other, as Android does; a quiet chat
   shows a push that is not a mention as a notice with `suppress-sound` at
   low urgency (most notification servers then keep it in their list
-  without a banner); a call, a push with no sender, an
-  expired mute and a chat not in the list as before. Our own mute is what
+  without a banner); a call, an expired mute and a chat not in the list
+  as before; a push with no sender catches up first ("A push that names
+  no chat"). Our own mute is what
   counts, as on Android: the bookmark's XEP-0492 setting is libtacky's to
   apply once the messages are fetched. A chat newly muted outright loses
   its notice (`CloseNotification`), and an account's senderless notice
@@ -172,8 +173,9 @@ the pushes:
   nothing, mention or not; one muted with mentions getting through
   (`notify` `mentions`, a room's default) alerts for a push whose summary
   says `mention: true` (PushCrypto.open hands Kotlin `mention`) and shows
-  nothing for any other; a quiet chat shows any other as a silent notice; a call, a push with no sender and a chat not in the list are
-  shown as before. A chat newly muted outright loses the notice it had,
+  nothing for any other; a quiet chat shows any other as a silent notice; a call and a chat not in the list are
+  shown as before, a push with no sender only when its run cannot tell
+  ("A push that names no chat"). A chat newly muted outright loses the notice it had,
   and the summary is gathered again without it. When an account connects,
   its senderless notice ("New message (acc)") is withdrawn: the live
   session catches up and alerts, mute applied, where tacky says so. So
@@ -600,6 +602,74 @@ push.another.im nothing (apushd allows 10 commands an hour per user). It
 runs again for a new node, a day after the last, or after a failure once
 its backoff (1 min, doubling to 1 h) is over.
 
+## A push that names no chat
+
+Stock `mod_cloud_notify` (Prosody), ejabberd's `mod_push`, apushd's public
+path and a summary whose envelope did not open all push with no sender: one
+for every message of a muted room as much as for a 1:1. Nothing in such a
+push proves there is a message to tell of, or that its chat is not muted,
+so no shell sounds on its word alone:
+
+- **Android** (`PushServiceImpl.deliver`): nothing goes up. The push is kept
+  for a connect-on-push run (`PushConnect.Pending`, not shown), or, with the
+  app's backend up, that backend is woken (`PushWakeWorker`). The run's
+  `notify <Notify>` is the alert, libtacky's mutes, mentions and read state
+  applied; a run that settles with none shows nothing. A run that fails or
+  runs out, and a run not started 30 s on (`PushConnectWorker.watch`, the
+  expedited quota spent, Doze), shows the senderless notice "New message
+  (account)" on the quiet channel, at most once per account in 15 minutes.
+  A call's push naming no caller (an unsealed `kind: call`) is the same: it
+  rings for the run's propose, never on its own word. A burst of pushes
+  shares one run (`PushConnectWorker.enqueue` adds none while one is queued
+  and not started), and a run for pushes alone waits only for the accounts
+  they name (`PushConnect.Run.only`); libtacky still connects every enabled
+  account.
+- **Desktop** (`unifiedpush.rs` `catch_up`, `push_notice.rs` `desktop_act`):
+  the backend catches up -- a push start makes the app with its window
+  hidden, as the tray's hidden start does; a running app's backend is told
+  `conn network_changed` -- and the page alerts. The senderless notice shows,
+  quietly, only when the account has not connected 30 s on, and once per
+  account in 15 minutes. A read push (the desktop asks none) shows nothing.
+- **Web** (`push/notice.ts`): a worker must show a notice for every push, so
+  it shows the senderless one silent. The page withdraws the account's
+  senderless notices (`acc\u001f*`, the shells' `acc\u001f`) when the
+  account connects and on any read of it (`Notifications`).
+
+Every push also has the running session look at its stream, at most once a
+minute: FCM's `wake` wakes or nudges the app's backend instead of being
+dropped (`PushServiceImpl.wake`), a push with the app in front nudges it, the
+desktop connector nudges for a focused window, and the service worker tells
+every open page (`anotherim:push`), whose `Push` sends `conn network_changed`.
+A frozen or silently dead stream is replaced; a live one answers a ping.
+
+A web account's call and its end are notices of their own (tag
+`acc\u001fjid\u001fcall`): a call's end replaces the call's notice, never
+the chat's unread messages'.
+
+## One browser, several keys
+
+A service worker registration holds one push subscription, made with one
+VAPID key, and each apushd has its own key. Two accounts on servers with
+different apushds (or one on push.another.im) used to unsubscribe each
+other's subscription at every connect, while both rows said "on". Now
+(`subscriptionFor` in `state/push.ts`): the main registration's subscription
+is used when it was made with the key; one made with another key is replaced
+only when no other account's registration still names its endpoint;
+otherwise the key gets a worker registration of its own, scope
+`push/<key id>/` beside the app (`registrationFor`), with its own
+subscription. The same `sw.js` runs there; the page withdraws notices across
+every registration, and turning push off unsubscribes them all.
+
+A registration made with the account's own App Server stands through a
+service sweep that misses it (a disco timeout, apushd restarting): the
+account never moves to the public path on such a miss, which would hand its
+token, tag and domain to a third party; it stays "on" and is looked for again
+a minute on. Turning push off and on again forgets the record's service.
+
+The desktop's distributor may send another endpoint after `Register` (a new
+server, the distributor reinstalled): every account then registers again,
+as for a dropped one (`shellEnv` `onSubscriptionChange`).
+
 ## The unread count
 
 `ui/src/state/unread.ts` keeps N, the unread messages of every enabled
@@ -703,8 +773,6 @@ scheme no workers); in `make dev` only with `?sw`.
   mute list, which is in a private PEP node it does not read), and a push
   without a sender (no envelope key, or `include_sender` off) cannot be
   matched to a chat at all.
-- **Sender names.** The service worker names the sender by JID; the roster
-  names are in the page, not in IndexedDB.
 - **The read push on iOS.** mod_apush sends it to an iOS registration
   that asks (`apushRead`), and apushd as a silent background push, never
   an alert and never to PushKit; the Swift app neither asks nor handles one

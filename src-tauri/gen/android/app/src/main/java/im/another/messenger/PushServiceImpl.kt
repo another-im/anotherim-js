@@ -102,6 +102,9 @@ class PushServiceImpl : PushService() {
       // car's) has to stop whatever is in front, so it is opened first.
       if (MainActivity.inFront && !PushRoute.isCallEnd(content)) {
         Log.i(TAG, "push: the app is in front, its live session tells of it")
+        // A push says the server holds something for a session it thinks
+        // gone: one that looks connected but froze or died is told to look.
+        nudge(context)
         return
       }
       NoticeWords.install(context)
@@ -197,6 +200,25 @@ class PushServiceImpl : PushService() {
           }
           return
         }
+      }
+      // A push that names no chat (stock mod_cloud_notify, apushd's public
+      // path, a summary that did not open; a call's naming no caller):
+      // nothing proves there is a message to tell of, or that its chat is
+      // not muted, so nothing goes up now. The run's `notify <Notify>` is
+      // the alert, with libtacky's mutes and read state applied; only a run
+      // that fails, runs out or has not started within LATE_MS shows the
+      // senderless notice, quietly (PushConnectWorker.fallback). With the
+      // app's backend up, the wake above has it look instead.
+      if (jid.isEmpty()) {
+        if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+          PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
+          PushConnectWorker.enqueue(context)
+          PushConnectWorker.watch(context)
+          Log.i(TAG, "push: names no chat, a headless run tells of what came ($who)")
+        } else {
+          Log.i(TAG, "push: names no chat, the running backend tells of what came ($who)")
+        }
+        return
       }
       // A chat the page said is muted (PushMutes): nothing for one muted
       // outright, mention or not; where mentions get through, a push the
@@ -548,6 +570,32 @@ class PushServiceImpl : PushService() {
       }
       Log.i(TAG, "push: a new token or endpoint with no app up: a headless run declares it (${changes.size})")
       PushConnectWorker.enqueue(app)
+    }
+
+    /**
+     * A push with nothing to show (FCM's `wake`, apushd's keepalive for a
+     * session the server holds): the app's backend out of sight is woken
+     * (PushWakeWorker), one in front nudged ([nudge]); never dropped, so a
+     * frozen or silently dead stream is replaced.
+     */
+    fun wake(context: Context) {
+      if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context) else nudge(context)
+    }
+
+    /**
+     * The running backend (the app's, or "Stay connected"'s held one) told
+     * `conn network_changed` -- a stream that died unseen is replaced, a
+     * live one answers a ping -- at most once a minute (PushWake.nudgeDue).
+     */
+    fun nudge(context: Context) {
+      // The library may be missing (a plain JVM test): no backend to nudge then.
+      if (!ConnectedService.holding && !runCatching { HeadlessBackend.appUp() }.getOrDefault(false)) return
+      if (!PushWake.nudgeDue(System.currentTimeMillis())) return
+      Log.i(TAG, "push: the running backend told to look at its session")
+      background(Runnable {
+        val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
+        if (reply.contains("\"error\"")) Log.w(TAG, "conn network_changed: $reply")
+      })
     }
 
     fun fcmFailed(error: String) {

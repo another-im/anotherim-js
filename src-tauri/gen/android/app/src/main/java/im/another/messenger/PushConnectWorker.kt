@@ -51,6 +51,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
   override fun doWork(): Result {
     val ctx = applicationContext
     val started = System.currentTimeMillis()
+    began(started)
     Log.i(PushServiceImpl.TAG, "connect-on-push: run started, ${PushConnect.pending(ctx).size} pushes kept")
     try {
       connect(ctx)
@@ -63,6 +64,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       }
     }
+    running = false
     Log.i(PushServiceImpl.TAG, "connect-on-push: run ended after ${System.currentTimeMillis() - started} ms")
     followUp(ctx)
     return Result.success()
@@ -118,10 +120,15 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       }
       return
     }
+    // A run for pushes alone waits for the accounts they name (PushConnect.Run.only).
+    val pushesOnly = !targets && !ringing && !NoticeActions.waiting(ctx)
     HeadlessSession(
       ctx, CallsShell.get(ctx),
       halted = { if (isStopped) "stopped by the system" else null },
-      over = { run, now, ringing -> run.over(now, ringing) },
+      over = { run, now, ringing ->
+        if (pushesOnly) run.only(PushConnect.pending(ctx).map { it.acc })
+        run.over(now, ringing)
+      },
     ).go()
   }
 
@@ -160,7 +167,8 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
    */
   private fun handOff(ctx: Context) {
     for (e in NoticeActions.take(ctx)) NoticeActions.done(ctx, e, NoticeActions.send(e))
-    val left = PushConnect.take(ctx, Long.MAX_VALUE)
+    // A push that named no chat is the running backend's to tell of.
+    val left = PushConnect.take(ctx, Long.MAX_VALUE).filter { it.jid.isNotEmpty() }
     if (!MainActivity.inFront) fallback(ctx, left)
   }
 
@@ -174,6 +182,14 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
      * the next run finds it, or nothing and ends at once.
      */
     fun enqueue(context: Context) {
+      // A burst shares one run: while a request is queued and not started,
+      // it takes every push kept meanwhile. One queued long ago and never
+      // started (cancelled, or another process's) does not hold the next.
+      val now = System.currentTimeMillis()
+      synchronized(this) {
+        if (queuedAt != 0L && now >= queuedAt && now - queuedAt < QUEUED_STALE_MS) return
+        queuedAt = now
+      }
       val work = OneTimeWorkRequest.Builder(PushConnectWorker::class.java)
         .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         .build()
@@ -185,8 +201,82 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
      * connect-on-push: those it did not show at once already (a summary
      * an older build kept for the run).
      */
+    /** When a request was queued that has not started yet, 0 for none. */
+    @Volatile private var queuedAt = 0L
+
+    /** Whether a run is going on in this process, and when the last one began. */
+    @Volatile private var running = false
+    @Volatile private var startedAt = 0L
+
+    /** How long a queued request counts as coming. */
+    const val QUEUED_STALE_MS = 10 * 60_000L
+
+    /** How long a push that names no chat waits for its run to start before its notice shows. */
+    const val LATE_MS = 30_000L
+
+    /** How often an account's senderless notice may go up: at most once in this long. */
+    const val SENDERLESS_EVERY_MS = 15 * 60_000L
+
+    @Synchronized
+    private fun began(now: Long) {
+      queuedAt = 0L
+      running = true
+      startedAt = now
+    }
+
+    /** The tests' fresh process. */
+    @Synchronized
+    fun forget() {
+      queuedAt = 0L
+      running = false
+      startedAt = 0L
+    }
+
+    /**
+     * A push that names no chat was kept for a run: if none has started
+     * [LATE_MS] on (the expedited quota spent, Doze), its senderless notice
+     * shows ([fallback]) and is taken, so the run, whenever it comes, shows
+     * it no second time. In this process only: one that dies meanwhile
+     * leaves it to the run.
+     */
+    fun watch(context: Context) {
+      val app = context.applicationContext ?: context
+      val armed = System.currentTimeMillis()
+      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ late(app, armed) }, LATE_MS)
+    }
+
+    private fun late(context: Context, armed: Long) {
+      if (running || startedAt >= armed) return
+      val late = PushConnect.takeWhere(context) { !it.shown && it.jid.isEmpty() && it.at <= armed }
+      if (late.isEmpty()) return
+      Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the senderless notice shown")
+      fallback(context, late)
+    }
+
+    /**
+     * A push that named no chat and that no run told of: "New message
+     * (account)" on the quiet channel, at most once per account in
+     * [SENDERLESS_EVERY_MS] -- it says only that something may have come.
+     */
+    private fun senderless(context: Context, p: PushConnect.Pending) {
+      val now = System.currentTimeMillis()
+      val prefs = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
+      val name = "senderless_at:" + PushNotices.noticeJid(p.acc)
+      val last = prefs.getLong(name, 0L)
+      if (last != 0L && now >= last && now - last < SENDERLESS_EVERY_MS) {
+        Log.i(PushServiceImpl.TAG, "connect-on-push: a senderless notice went up less than ${SENDERLESS_EVERY_MS / 60_000} min ago, not again")
+        return
+      }
+      prefs.edit().putLong(name, now).apply()
+      ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = true, quietChannel = true)
+    }
+
     fun fallback(context: Context, pending: List<PushConnect.Pending>) {
       for (p in PushConnect.unshown(pending)) {
+        if (p.jid.isEmpty()) {
+          senderless(context, p)
+          continue
+        }
         val repeat = !PushNotices.alerts(p.key, System.currentTimeMillis())
         ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat, quietChannel = p.silent)
       }

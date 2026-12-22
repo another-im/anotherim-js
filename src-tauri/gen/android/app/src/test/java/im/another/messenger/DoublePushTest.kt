@@ -47,10 +47,17 @@ class DoublePushTest {
 
   private fun senderless(): Notification? = notice("ann@x\u001f")
 
-  /** A push naming no chat for ann@x, as push_android.rs opens a contentless one. */
+  /**
+   * A push naming no chat for ann@x, as push_android.rs opens a contentless
+   * one: kept for its run (SenderlessPushTest), and here the run failed, so
+   * its senderless notice goes up (PushConnectWorker.fallback; the quarter
+   * hour's limit is SenderlessPushTest's, not this test's).
+   */
   private fun senderlessPush() {
     NativeFake.opened = """{"acc":"ann@x","jid":"","chat":"","kind":"alert","title":"another.im","body":"New message (ann@x)","count":1}"""
     Robolectric.buildService(PushServiceImpl::class.java).create().get().onMessage(PushMessage(byteArrayOf(1), true), "default")
+    app.getSharedPreferences("push_connect", android.content.Context.MODE_PRIVATE).edit().remove("senderless_at:ann@x").commit()
+    PushConnectWorker.fallback(app, PushConnect.take(app, Long.MAX_VALUE))
   }
 
   /** The connected session's notice of elena's message, the phone locked: sealed (MainActivity.showLocked). */

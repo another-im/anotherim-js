@@ -92,6 +92,9 @@ export type PushStatus =
  */
 export const SERVER_MUTE_LISTS = 'push_server_mute_lists';
 
+/** How often a push may have the backend look at its session (`Push` `#nudge`). */
+const NUDGE_MS = 60_000;
+
 /** How long after a failed refresh of a standing registration it is tried again. */
 const RETRY_MS = 60_000;
 /**
@@ -185,6 +188,17 @@ export interface PushEnv {
     shell?: ShellPush;
     /** The worker's word that the subscription changed (`anotherim:push-changed`). */
     onSubscriptionChange?(cb: () => void): void;
+    /** The worker's word that a push came (`anotherim:push`): the backend looks at its session (`Push` `#nudge`). */
+    onPush?(cb: () => void): void;
+    /**
+     * A registration of the worker's own for a VAPID key the main one's
+     * subscription is not made with, where another account's server still
+     * pushes to that one (`subscriptionFor`): one subscription per key, never
+     * one server's taken from another's. Browsers only.
+     */
+    registrationFor?(key: string): Promise<ServiceWorkerRegistration | null>;
+    /** Every registration of the worker's (the main one and `registrationFor`'s). */
+    registrations?(): Promise<readonly ServiceWorkerRegistration[]>;
     /** Where the names and the mute list are mirrored for the worker. */
     mirror?: MirrorStore;
 }
@@ -275,6 +289,7 @@ export class Push {
             distributor: env.shell?.distributor?.() ?? '',
         };
         if (passive) return;
+        env.onPush?.(() => this.#nudge());
         store.onConnected((acc) => {
             if (this.#state.enabled && this.#env.permission() === 'granted' && this.#env.supported()) void this.register(acc);
         });
@@ -293,6 +308,22 @@ export class Push {
     }
 
     #mirror: PushMirror | null = null;
+
+    /** When the backend was last told to look at its session (`#nudge`). */
+    #nudgedAt = 0;
+
+    /**
+     * A push came (the worker's word): the server pushes for a session it
+     * holds or thinks gone, so the backend looks at its stream -- `conn
+     * network_changed`: a stream that died unseen is replaced, a live one
+     * answers a ping -- at most once a minute.
+     */
+    #nudge(): void {
+        const now = Date.now();
+        if (this.#nudgedAt && now >= this.#nudgedAt && now - this.#nudgedAt < NUDGE_MS) return;
+        this.#nudgedAt = now;
+        this.#store.backend.notify('conn', 'network_changed', {});
+    }
 
     /**
      * The server filter's switch read at last: a registration declared
@@ -425,9 +456,14 @@ export class Push {
             await this.#env.shell.unsubscribe();
             return;
         }
-        const reg = await this.#env.registration();
-        const sub = await reg?.pushManager.getSubscription();
-        await sub?.unsubscribe();
+        // Every key's subscription, the main registration's and those of
+        // `registrationFor`.
+        const main = await this.#env.registration();
+        const regs = (await this.#env.registrations?.().catch(() => undefined)) ?? (main ? [main] : []);
+        for (const reg of regs) {
+            const sub = await reg.pushManager.getSubscription().catch(() => null);
+            await sub?.unsubscribe().catch(() => false);
+        }
     }
 
     /**
@@ -488,6 +524,21 @@ export class Push {
             // apushd's FCM module, which its disco names.
             const fcm = this.#env.shell?.via?.() === 'fcm';
             let service = await this.#findService(acc, fcm ? FCM_NS : WEBPUSH_NS);
+            // A registration made with the account's own App Server stands
+            // through a sweep that missed it (a disco timeout, the service
+            // restarting): never moved to the public path on one miss, which
+            // would hand the token, tag and domain to a third party and drop
+            // the own target. Looked for again a minute on; push turned off
+            // and on forgets the record's service.
+            if (!service) {
+                const own = await this.#env.keystore.get(acc).catch(() => undefined);
+                if (own?.node && own.service && !own.public && own.service !== PUBLIC_SERVICE) {
+                    console.warn(`anotherim: push: ${own.service} not found for ${acc}; the registration made there stands`);
+                    say('on', '', own.service, false);
+                    this.#retryLater(acc, epoch);
+                    return;
+                }
+            }
             // None of ours on the account's server: another.im's public one,
             // where the server speaks XEP-0357 and lists no App Server of ours.
             const pub = !service && (await this.#publicOffered(acc));
@@ -539,9 +590,8 @@ export class Push {
                 rec = { ...rec, publicKey: sub.envelope_key };
                 await this.#env.shell.map(rec.tag, acc);
             } else {
-                const reg = await this.#env.registration();
-                if (!reg) throw new Error('the service worker is not running');
-                const json = (await subscription(reg, key)).toJSON();
+                const others = await this.#env.keystore.all().catch(() => [] as PushRecord[]);
+                const json = (await subscriptionFor(this.#env, key, acc, others)).toJSON();
                 endpoint = json.endpoint ?? '';
                 p256dh = json.keys?.p256dh ?? '';
                 auth = json.keys?.auth ?? '';
@@ -883,17 +933,75 @@ export function encodeNode(endpoint: string, p256dh: string, auth: string, tag: 
     return toBase64(new TextEncoder().encode(json), true);
 }
 
-/** The subscription for this key, replacing one made with another server's. */
-async function subscription(reg: ServiceWorkerRegistration, key: string): Promise<PushSubscription> {
-    const want = fromBase64(key);
-    const have = await reg.pushManager.getSubscription();
-    if (have) {
-        const k = have.options.applicationServerKey;
-        const same = k && toBase64(new Uint8Array(k), true) === toBase64(want, true);
-        if (same) return have;
-        await have.unsubscribe();
+/** Whether `sub` was made with the key `want`. */
+function madeWith(sub: PushSubscription, want: Uint8Array): boolean {
+    const k = sub.options.applicationServerKey;
+    return !!k && toBase64(new Uint8Array(k), true) === toBase64(want, true);
+}
+
+/** The endpoint a Web Push node (`encodeNode`) names, '' for another kind (an FCM token). */
+export function nodeEndpoint(node: string): string {
+    try {
+        const o = JSON.parse(new TextDecoder().decode(fromBase64(node))) as { e?: unknown };
+        return typeof o.e === 'string' ? o.e : '';
+    } catch {
+        return '';
     }
-    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+}
+
+/**
+ * The browser's subscription for this VAPID key, for `acc` (M16, docs/push.md
+ * "One browser, several keys"). A worker registration holds one
+ * subscription, made with one key; two accounts whose servers run apushds
+ * with different keys took it from each other at every connect. So: the
+ * main registration's subscription is used when it is this key's, or made
+ * with it when there is none; one made with another key is replaced only
+ * when no other account's registration (`others`) still pushes to it;
+ * otherwise this key gets a registration of the worker's own
+ * (`registrationFor`, scope `push/<key id>/`), with its own subscription.
+ */
+async function subscriptionFor(env: PushEnv, key: string, acc: string, others: readonly PushRecord[]): Promise<PushSubscription> {
+    const reg = await env.registration();
+    if (!reg) throw new Error('the service worker is not running');
+    const want = fromBase64(key);
+    const options = { userVisibleOnly: true, applicationServerKey: want };
+    const have = await reg.pushManager.getSubscription();
+    if (!have) return reg.pushManager.subscribe(options);
+    if (madeWith(have, want)) return have;
+    const held = others.some((r) => r.acc !== acc && !!r.node && !r.stale && nodeEndpoint(r.node) === have.endpoint);
+    if (!held || !env.registrationFor) {
+        await have.unsubscribe();
+        return reg.pushManager.subscribe(options);
+    }
+    const own = await env.registrationFor(key);
+    if (!own) throw new Error('the service worker is not running');
+    const mine = await own.pushManager.getSubscription();
+    if (mine && madeWith(mine, want)) return mine;
+    if (mine) await mine.unsubscribe();
+    return own.pushManager.subscribe(options);
+}
+
+/** A short name for a VAPID key, for its worker registration's scope. */
+async function keyId(key: string): Promise<string> {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', fromBase64(key)));
+    return [...digest.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** `reg` once its worker is active (a fresh one installs first), or after 10 s as it is. */
+async function activated(reg: ServiceWorkerRegistration): Promise<ServiceWorkerRegistration> {
+    if (reg.active) return reg;
+    const sw = reg.installing ?? reg.waiting;
+    if (!sw) return reg;
+    await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 10_000);
+        sw.addEventListener('statechange', () => {
+            if (sw.state === 'activated' || sw.state === 'redundant') {
+                clearTimeout(timer);
+                resolve();
+            }
+        });
+    });
+    return reg;
 }
 
 /**
@@ -910,6 +1018,10 @@ export async function shellEnv(): Promise<PushEnv> {
     const status = await invoke<{ available: boolean } & Partial<Public>>('unifiedpush_status').catch(() => ({ available: false }));
     const web = browserEnv();
     let enabled: boolean | null = web.enabled.get();
+    // The endpoint the distributor gave last: another one sent later (a new
+    // server, the distributor reinstalled) means every registration made
+    // with this one pushes into nothing (`onSubscriptionChange`).
+    let known = ('endpoint' in status ? status.endpoint : '') ?? '';
     return {
         supported: () => status.available,
         permission: () => 'granted',
@@ -936,6 +1048,7 @@ export async function shellEnv(): Promise<PushEnv> {
                         if (!e.payload.endpoint) return;
                         clearTimeout(timer);
                         off?.();
+                        known = e.payload.endpoint;
                         resolve(e.payload);
                     }).then((u) => {
                         off = u;
@@ -951,11 +1064,15 @@ export async function shellEnv(): Promise<PushEnv> {
             current: () => invoke<Partial<Public>>('unifiedpush_status').catch(() => ({})),
         },
         // The distributor dropped our registration (the shell's
-        // on_unregistered, an endpoint event with none): every account
-        // registers again, as after a rotated browser subscription.
+        // on_unregistered, an endpoint event with none), or moved it to
+        // another endpoint after the register (M19): every account registers
+        // again, as after a rotated browser subscription.
         onSubscriptionChange: (cb) => {
             void listen<Partial<Public>>('unifiedpush://endpoint', (e) => {
-                if (!e.payload.endpoint) cb();
+                const endpoint = e.payload.endpoint ?? '';
+                const moved = !endpoint || (!!known && endpoint !== known);
+                known = endpoint;
+                if (moved) cb();
             }).catch(() => undefined);
         },
     };
@@ -1116,6 +1233,17 @@ export function browserEnv(): PushEnv {
         permission: () => Notification.permission,
         requestPermission: () => Notification.requestPermission(),
         registration: async () => (supported() ? ((await navigator.serviceWorker.getRegistration()) ?? null) : null),
+        registrationFor: async (key) => {
+            if (!supported()) return null;
+            const root = await navigator.serviceWorker.getRegistration();
+            const base = root?.scope ?? new URL('./', location.href).href;
+            const scope = new URL(`push/${await keyId(key)}/`, base).href;
+            const have = await navigator.serviceWorker.getRegistration(scope);
+            if (have && have.scope === scope) return activated(have);
+            const script = root?.active?.scriptURL ?? new URL('sw.js', base).href;
+            return activated(await navigator.serviceWorker.register(script, { scope }));
+        },
+        registrations: async () => (supported() ? await navigator.serviceWorker.getRegistrations() : []),
         x25519: async () => {
             try {
                 await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits']);
@@ -1137,6 +1265,13 @@ export function browserEnv(): PushEnv {
             navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
                 const d = e.data as { type?: string } | null;
                 if (d?.type === 'anotherim:push-changed') cb();
+            });
+        },
+        onPush: (cb) => {
+            if (!supported()) return;
+            navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
+                const d = e.data as { type?: string } | null;
+                if (d?.type === 'anotherim:push') cb();
             });
         },
         mirror: {
