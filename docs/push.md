@@ -313,7 +313,18 @@ the pushes:
   `ShellNotifications.readElsewhere` withdraws the chat's notice, whoever
   put it up, drops a summary a push job kept for it (`PushConnect.forget`)
   and starts the chat's count from one again. The page does the same for
-  `<SealedRead>` while it is in front. A phone whose session is gone (the
+  `<SealedRead>` while it is in front. Each read carries its time
+  (`<OwnRead>`'s read point message, `<SealedRead>`'s arrival): a read of a
+  message older than the newest one the chat's notice told of (another
+  device's read point landing after a newer message rang here) leaves the
+  notice up and marks read only up to it (`NoticeMarks.readCovers`; the
+  page's `onRead` and the Mac shell's `notice_mac::read_withdraws` alike,
+  10 s allowed for the clocks). A push run (`PushConnect.Run`) takes a
+  push's summary down only on evidence that its message was read: a read
+  at or past it, or the chat list's unread count at 0; that it settled
+  with no `<Notify>` for the chat is none (libtacky's grace after activity
+  elsewhere, its 10 s hold for the read points, which the run now waits
+  out: `READ_HOLD_MS`). A phone whose session is gone (the
   process killed, the socket cut by Doze, or frozen and not answering)
   hears neither; for it the server says so with a **read push**
   (anotherim-server's mod_apush, `read_push`, on by default): when one of
@@ -339,7 +350,9 @@ the pushes:
   `t` is older than the newest message push's for that chat withdraws
   nothing and keeps the summary a headless run waits for (`PushStamps.kt`,
   the `push_stamps` preferences); a read without `t` (an older server), or
-  a chat with no stamp kept, withdraws as before; a body that says `read`
+  a chat with no stamp kept, withdraws as before (a message the live
+  session or the call tier told of keeps a stamp too, `showMessage`,
+  `showLocked`); a body that says `read`
   in the clear (`PushRoute.fcmBody` keeps FCM's `read`, `PushRoute.isRead`)
   shows nothing even when its envelope does not open or names no chat,
   where the summary alone would read as "New message". The Android page

@@ -211,6 +211,15 @@ export const CHAT_SOUND_GAP_MS = 1_000;
 /** How old a `notify <Sealed>` may be and still be the page's to tell where the shell tells the rest (`sealedOutOfSight`). */
 export const SEALED_FRESH_MS = 5_000;
 
+/**
+ * How much older than the newest message a chat's notice told of a read
+ * elsewhere may be and still withdraw it: the two stamps may come from
+ * different clocks (NoticeMarks.kt SKEW_MS). A read of an older message
+ * (another device's read point landing after a newer message was told
+ * here) leaves the notice (the push review of 2026-12-22, H4).
+ */
+export const READ_SKEW_MS = 10_000;
+
 export interface Alert {
     acc: string;
     jid: string;
@@ -354,6 +363,8 @@ export class Notifications {
     #held = new Map<string, { n: number; alert: Alert; loud: boolean }>();
     /** Per chat, how many messages came sealed while the messages were locked (`onSealed`). */
     #sealed = new Map<string, number>();
+    /** Per chat, the newest message a notice told of, by its stamp (ms; the arrival where none): what a read must reach (`onRead`). */
+    #told = new Map<string, number>();
     /**
      * The newest incoming rows, by `seenKey`, as `message <New>` brought
      * them: `notify <Notify>`'s body is a file's caption, so for one sent
@@ -525,6 +536,13 @@ export class Notifications {
             const jid = wireStr(args.jid);
             if (!acc || !jid) return;
             const key = keyFor(acc, jid);
+            // Read up to a message older than the newest one told of: the
+            // notice stays (`<OwnRead>`'s stamp is its read point's message;
+            // none, or 0, reads the chat wholly).
+            const upTo = Number(args.timestamp) / 1000;
+            const told = this.#told.get(key) ?? 0;
+            if (Number.isFinite(upTo) && upTo > 0 && told > 0 && upTo + READ_SKEW_MS < told) return;
+            this.#told.delete(key);
             this.#held.delete(key);
             this.#sealed.delete(key);
             this.#notifier.withdraw(key);
@@ -615,10 +633,13 @@ export class Notifications {
                 onRead({ acc, jid: chat });
                 return;
             }
-            // A room alerts only where it was set to every message; a muted
-            // chat never; a room's private message unless the room is muted.
+            // A room alerts only where it was set to every message, or for a
+            // message that names us (libtacky 1.4.3's `mention`) unless the
+            // room is silenced outright; a muted chat never; a room's
+            // private message unless the room is muted.
+            const mention = kind === 'groupchat' && flag(args.mention);
             if (known?.quiet === 2) return;
-            if (kind === 'groupchat' && (!known || known.quiet !== 0)) return;
+            if (kind === 'groupchat' && known?.quiet !== 0 && !mention) return;
             if (kind === 'chat' && known && known.quiet !== 0) return;
             const key = keyFor(acc, chat);
             const n = (this.#sealed.get(key) ?? 0) + (Number(args.count ?? 1) || 1);
@@ -648,7 +669,7 @@ export class Notifications {
                 title,
                 body: tn('{n} new message', '{n} new messages', n),
                 unread: n,
-                mention: false,
+                mention,
                 sealed: true,
                 ...(flag(args.silent) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
@@ -716,7 +737,7 @@ export class Notifications {
         // device while the messages are locked (`notify <SealedRead>`): what
         // `onSealed` told of it goes, as `<OwnRead>` withdraws a notice.
         for (const name of ['SealedRead', '<SealedRead>'])
-            store.backend.on('notify', name, (args) => onRead({ acc: args.acc, jid: args.chat ?? args.jid }));
+            store.backend.on('notify', name, (args) => onRead({ acc: args.acc, jid: args.chat ?? args.jid, timestamp: args.timestamp }));
     }
 
     /** An incoming row kept for its notice's words, the oldest going past SEEN_MAX. */
@@ -774,6 +795,7 @@ export class Notifications {
 
     /** A notice that passed every rule: shown, or held back by the throttle. */
     #deliver(key: string, alert: Alert): void {
+        this.#told.set(key, Math.max(this.#told.get(key) ?? 0, alert.at ?? this.#clock.now()));
         const span = throttleMs(this.#store);
         if (span && this.#until > this.#clock.now()) {
             const was = this.#held.get(key);

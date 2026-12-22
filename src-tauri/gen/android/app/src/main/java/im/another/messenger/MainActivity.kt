@@ -446,6 +446,8 @@ class MainActivity : TauriActivity() {
           .put("acc", intent.getStringExtra(ShellNotifications.EXTRA_ACC) ?: "")
           .put("jid", intent.getStringExtra(ShellNotifications.EXTRA_JID) ?: "")
         pendingActivation.set(what)
+        // The tapped notice is gone (auto-cancel): the group summary follows it.
+        ShellNotifications.tapped(this, what.optString("acc"), what.optString("jid"))
         page("window.__anotherActivate && window.__anotherActivate(" + JSONObject.quote(what.optString("acc")) + "," + JSONObject.quote(what.optString("jid")) + ")")
       }
       Intent.ACTION_VIEW -> {

@@ -165,6 +165,24 @@ pub fn same_message(told: Option<&Told>, ids: &[String], now: i64) -> bool {
     now >= told.at && now - told.at < SAME_WINDOW_MS
 }
 
+/// How much older than the newest message a chat's notice told of a read
+/// elsewhere may be and still withdraw it: the stamps may come from two
+/// clocks (state/notifications.ts READ_SKEW_MS).
+pub const READ_SKEW_MS: i64 = 10_000;
+
+/// Whether a read elsewhere up to `read_ms` (`<OwnRead>`'s read point,
+/// `<SealedRead>`'s arrival; 0 or less: wholly) withdraws a chat's notice
+/// whose newest told message was stamped `newest_ms` (None: not known): at
+/// or past it. A read point for an older message, landing after a newer
+/// one was told, leaves the notice (the push review of 2026-12-22, H4).
+pub fn read_withdraws(newest_ms: Option<i64>, read_ms: i64) -> bool {
+    match newest_ms {
+        _ if read_ms <= 0 => true,
+        None => true,
+        Some(n) => n <= 0 || read_ms + READ_SKEW_MS >= n,
+    }
+}
+
 /// What the page last said a chat is to its notices (`notify_context`):
 /// its name, a room or not, how quiet (0 every message, 1 mentions only, 2
 /// nothing), as state/notice-context.ts keeps it.
@@ -232,6 +250,19 @@ pub fn words_for(chat: Option<&Chat>, a: &Arrival) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_read_of_an_older_message_leaves_the_newer_ones_notice() {
+        let m1 = 1_766_397_600_000;
+        let m2 = m1 + 5 * 60_000;
+        assert!(!read_withdraws(Some(m2), m1));
+        assert!(read_withdraws(Some(m2), m2));
+        assert!(read_withdraws(Some(m2), m2 - READ_SKEW_MS));
+        assert!(!read_withdraws(Some(m2), m2 - READ_SKEW_MS - 1));
+        // wholly, or nothing known: withdrawn as before
+        assert!(read_withdraws(Some(m2), 0));
+        assert!(read_withdraws(None, m1));
+    }
 
     #[test]
     fn the_identifier_is_the_chat_and_gives_the_key_back() {

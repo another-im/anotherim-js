@@ -78,7 +78,8 @@ class GatewayLockNoticeTest {
     SealedNotices.show(app, sealed(name = "Ivan"), now)
     now += 2_000
     push()
-    assertEquals("Ivan", title(Robo.chat(key)!!))
+    // the address beside the name nobody vouched for (NL3)
+    assertEquals("Ivan (1332845929@telegram.x)", title(Robo.chat(key)!!))
     assertNull(ChatNotices.named(ChatNotices.Notice(key, "ann@x", tg, "1332845929", listOf(ChatNotices.Line("", "hi", now)), 1, 0, "", now), "Ivan Petrov", now))
   }
 
@@ -86,7 +87,7 @@ class GatewayLockNoticeTest {
     ShellNotifications.sealAll(app, forLock = true)
     val sent = now
     SealedNotices.show(app, sealed(name = "Ivan Petrov"), now)
-    assertEquals("Ivan Petrov", title(Robo.chat(key)!!))
+    assertEquals("Ivan Petrov (1332845929@telegram.x)", title(Robo.chat(key)!!))
     Robo.nm.cancelAll()
     now += 120_000
     ShellNotifications.present()

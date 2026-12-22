@@ -321,18 +321,31 @@ class HeadlessSession(
             }
           }
           // Read here or elsewhere: its notice goes, as the page withdraws
-          // it, and a summary for the room under its bare JID with it.
+          // it (a room's under its bare JID, PushNotices.keyOf), when the
+          // read is at or past the newest message it told of; a read point
+          // for an older message leaves it (ShellNotifications.readElsewhere,
+          // the push review's H4).
           "OwnRead" -> {
             val jid = args.optString("jid")
             if (acc.isNotEmpty() && jid.isNotEmpty()) {
-              ShellNotifications.withdraw(ctx, "$acc\u001f$jid")
-              if (jid.endsWith("?join")) ShellNotifications.withdraw(ctx, "$acc\u001f${PushConnect.chatKey(jid)}")
+              val upTo = args.optLong("timestamp") / 1000
+              run.read(acc, jid, upTo)
+              ShellNotifications.readElsewhere(ctx, acc, jid, upTo)
               // A <Notify> parked for the account's chat list (a catch-up's,
               // told before the read point came) is read now: posted at the
               // flush it would put back the notice just withdrawn.
               parked[acc]?.let { readParked(it, jid, args.optLong("timestamp")) }
             }
           }
+        }
+      }
+      // The chat list's word of a chat's unread count: 0 is a summary's
+      // message read (PushConnect.Run.readEvidence).
+      "chatlist" -> if (name == "Item") {
+        val item = args.optJSONObject("item")
+        if (item != null && item.has("unread")) {
+          val n = item.optInt("unread").coerceAtLeast(0) + if (flag(item.opt("marked_unread"))) 1 else 0
+          run.item(item.optString("acc").ifEmpty { acc }, item.optString("jid"), n)
         }
       }
       "notify" -> {

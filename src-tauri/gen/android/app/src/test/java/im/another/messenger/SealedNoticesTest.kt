@@ -70,13 +70,14 @@ class SealedNoticesTest {
     // the owner's "1332845929" of 2026-12-21), trimmed; a name showing wins, a room's
     // or a secret chat's never takes it.
     val tg = SealedNotices.parse(sealed("1332845929@telegram.x").put("name", " Ivan Petrov "))!!
-    assertEquals("Ivan Petrov", SealedNotices.title(tg, null))
+    // the address beside a name nobody vouched for, as the page's title has it (NL3)
+    assertEquals("Ivan Petrov (1332845929@telegram.x)", SealedNotices.title(tg, null))
     assertEquals("Ivan", SealedNotices.title(tg, "Ivan"))
     assertEquals("1332845929", SealedNotices.title(SealedNotices.parse(sealed("1332845929@telegram.x"))!!, null))
     assertEquals("mira · room", SealedNotices.title(SealedNotices.parse(sealed("room@muc.x", "pm", "mira").put("name", "Mira M"))!!, null))
     assertEquals("Secret chat", SealedNotices.title(SealedNotices.parse(sealed("bob@x/phone", "secret").put("name", "Bob"))!!, null))
     SealedNotices.show(app, sealed("1332845929@telegram.x").put("name", "Ivan Petrov"))
-    assertEquals("Ivan Petrov", title(chat("ann@x", "1332845929@telegram.x")!!))
+    assertEquals("Ivan Petrov (1332845929@telegram.x)", title(chat("ann@x", "1332845929@telegram.x")!!))
   }
 
   @Test fun aSecretChatsMessageNamesNoOneAndOpensTheSecretChat() {
