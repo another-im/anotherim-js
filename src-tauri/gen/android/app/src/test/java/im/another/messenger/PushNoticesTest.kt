@@ -4,9 +4,15 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class PushNoticesTest {
+  // The words in English whatever a Robolectric test before this one left in NoticeWords.current.
+  @Before fun englishWords() {
+    NoticeWords.current = NoticeWords.English
+  }
+
   private fun open(vararg kv: Pair<String, Any>) = PushNotices.fromOpen(JSONObject(mapOf(*kv)))
 
   @Test fun countsFromTheSenderAndKeysByChat() {
