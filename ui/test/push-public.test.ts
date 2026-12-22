@@ -115,13 +115,36 @@ describe('Push through the public App Server', () => {
             node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
             module: 'webpush',
             tag: rec.tag,
+            // for libtacky to send to an account server with a mod_apush alone
+            options: { apushCalls: 'also', ...(rec.publicKey ? { apushEncryptionPublicKey: rec.publicKey } : {}) },
+            muteLists: false,
         });
-        // Never set_target: no envelope key, no mute lists towards another server.
+        // Never set_target: the apush fields go with set_public_target, which
+        // keeps them from a server without a mod_apush (libtacky 1.4.3).
         expect(transport.calls('push', 'set_target')).toHaveLength(0);
         transport.answer('push', 'set_public_target', '');
         await done;
         expect(push.state.accounts[ACC]).toEqual({ status: 'on', detail: '', service: PUBLIC_SERVICE, public: true });
         expect(records.get(ACC)).toMatchObject({ service: PUBLIC_SERVICE, public: true, module: 'webpush', muteLists: false });
+    });
+
+    it('with the server filter on, a public target asks for the mute lists too (sent only where a mod_apush runs)', async () => {
+        const { transport, push } = await setup();
+        transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '1' });
+        await settle();
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.answer('push', 'support', { standard: 'supported', tacky: [], apush: true });
+        await settle();
+        transport.answer('adhoc', 'execute', {
+            status: 'completed',
+            form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }, { var: 'push-module', value: ['webpush'] }] },
+        });
+        await settle();
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toMatchObject({ muteLists: true, options: { apushCalls: 'also' } });
+        transport.answer('push', 'set_public_target', '');
+        await done;
     });
 
     it("the account's own App Server comes first: no public path asked", async () => {
@@ -243,13 +266,22 @@ describe('Push through the public App Server', () => {
         });
         await settle();
         const tag = records.get(ACC)!.tag;
-        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-1', module: 'android', tag });
+        const apush = { apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=', apushRead: '1' };
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({
+            acc: ACC,
+            serviceJid: PUBLIC_SERVICE,
+            node: 'fcm-token-1',
+            module: 'android',
+            tag,
+            options: apush,
+            muteLists: false,
+        });
         transport.answer('push', 'set_public_target', '');
         await done;
         // The tag maps to the account: FCM's contentless push carries it as apushTag.
         expect(shell.map).toHaveBeenCalledWith(tag, ACC);
         expect(shell.registered).toHaveBeenCalledWith(
-            expect.objectContaining({ acc: ACC, service: PUBLIC_SERVICE, node: 'fcm-token-1', options: { pushModule: 'android' }, muteLists: false, via: 'public' }),
+            expect.objectContaining({ acc: ACC, service: PUBLIC_SERVICE, node: 'fcm-token-1', options: { pushModule: 'android', ...apush }, muteLists: false, via: 'public' }),
         );
         expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', public: true });
     });
