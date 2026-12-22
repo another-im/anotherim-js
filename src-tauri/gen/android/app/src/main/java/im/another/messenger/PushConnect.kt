@@ -169,6 +169,18 @@ object PushConnect {
     if (left.size != all.size) write(context, left)
   }
 
+  /**
+   * A run is owed with no push kept: FCM dropped what it held for this
+   * phone (FcmService.onDeletedMessages), a push did not decrypt, or "Stay
+   * connected" could not go on (CatchUpWorker). The run connects and
+   * catches up; it shows nothing of its own when it cannot.
+   */
+  fun wantCatchUp(context: Context, yes: Boolean) {
+    prefs(context).edit().putBoolean("catch_up", yes).commit()
+  }
+
+  fun catchUpWanted(context: Context): Boolean = prefs(context).getBoolean("catch_up", false)
+
   /** Take out the summaries `which` picks; the rest stay. */
   @Synchronized
   fun takeWhere(context: Context, which: (Pending) -> Boolean): List<Pending> {

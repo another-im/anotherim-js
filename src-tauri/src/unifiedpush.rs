@@ -148,9 +148,15 @@ pub struct Status {
     distributors: Vec<String>,
     /// Several and none picked: the reader is to pick (`unifiedpush_choose`).
     choose: bool,
+    /// When a push last came to this process, unix ms, 0 never (H9:
+    /// Settings' "Last push", state/push.ts `lastPush`).
+    last_push: u64,
     #[serde(flatten)]
     public: Option<Public>,
 }
+
+/// When a push last came (a distributor's `Message` with our token), unix ms.
+static LAST_PUSH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The distributors on the bus and the one to use.
 #[derive(Debug, Default, PartialEq)]
@@ -183,7 +189,14 @@ pub(crate) fn pick(names: Vec<String>, remembered: &str, wanted: Option<&str>) -
 
 impl Pick {
     fn status(self, public: Option<Public>) -> Status {
-        Status { available: !self.list.is_empty(), choose: self.list.len() > 1 && self.chosen.is_none(), distributor: self.chosen.unwrap_or_default(), distributors: self.list, public }
+        Status {
+            available: !self.list.is_empty(),
+            choose: self.list.len() > 1 && self.chosen.is_none(),
+            distributor: self.chosen.unwrap_or_default(),
+            distributors: self.list,
+            last_push: LAST_PUSH.load(std::sync::atomic::Ordering::Relaxed),
+            public,
+        }
     }
 }
 
@@ -363,6 +376,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     }
     // A push start waits on (app.rs `linger`).
     crate::app::push_heard();
+    LAST_PUSH.store(now_ms().max(0) as u64, std::sync::atomic::Ordering::Relaxed);
     // Any of the app's page windows in front (page_window.rs): the live
     // session's notice is the page's. The server pushes for a session it
     // holds or thinks gone, so that session looks at its stream (M11).

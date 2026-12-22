@@ -593,9 +593,11 @@ the push wakes the app to fetch (FCM's `apushTag` is the body's `t`,
 another.im". Nothing is asked of push.another.im before the reader turns
 push on; turning it off withdraws the target (`remove_target`). Accounts
 on another.im itself never take this path. A libtacky without `push
-support` has no public path. The call tier and the Android shell's
-PushTargets never declare a public target again: its secret is made for
-its node, so a new token waits for the page. The register command runs
+support` has no public path. The call tier never declares a public
+target again: its secret is made for its node. The Android shell's
+PushTargets does, for a new token or endpoint while no page is up (a
+connect-on-push run, or the running backend): `set_public_target` with the
+new node, the module and the tag, then the old node withdrawn. The register command runs
 once: libtacky keeps the target with its secret and enables it on every
 fresh session, so a connect with the same node and module asks
 push.another.im nothing (apushd allows 10 commands an hour per user). It
@@ -669,6 +671,39 @@ a minute on. Turning push off and on again forgets the record's service.
 The desktop's distributor may send another endpoint after `Register` (a new
 server, the distributor reinstalled): every account then registers again,
 as for a dropped one (`shellEnv` `onSubscriptionChange`).
+
+## Is push working
+
+"On" used to mean only that an enable was answered. Now (push review H7,
+H8, H9, M9, M15):
+
+- **Settings** shows, for an account whose push is on, which way pushes
+  come ("Via ntfy", "Via Google push", the browser vendor's) and when the
+  last one came to this device (`lastPushWords`): the Android shell's
+  `last_push` (any push, any way, any kind, `PushServiceImpl.heard`), the
+  desktop connector's, the service worker's (a cache entry it writes on
+  every push).
+- **libtacky's refusals** (`push <Refused>`, libtacky's fix/push-health):
+  a definitive one (apushd refused the public register, the account's
+  server refused the enable) is the account's error in the server's words;
+  a transient one keeps the row on and says it retries; `push <Accepted>`
+  clears it. An older libtacky sends neither.
+- **A UnifiedPush app gone** on the gms build with Play services: Google's
+  push takes over by itself (`PushRegistration.fallsToGoogle`) where no
+  other app is settled on; the pick's own rules are unchanged.
+- **FCM dropped what it held** (over 100 pending, `onDeletedMessages`): a
+  catch-up run (`PushConnect.wantCatchUp`), or the running backend woken.
+- **A push that does not decrypt**: a quiet "New message", a catch-up, and
+  every account registers again -- now where the page is up, else at its
+  next start (`status` `reregister`). Once an hour at most.
+- **"Stay connected" refused**: when the system will not start the service
+  again (Android 12+, not exempt from battery optimisation) or its session
+  ends by itself (a strict passphrase, no account), a visible
+  "Disconnected" notice says so, and a periodic catch-up run
+  (`CatchUpWorker`, every 15 minutes with a network) fetches what came
+  until the service runs again. Every push also pokes the held session
+  (`conn network_changed`), so a dead socket does not wait for the alarm.
+- The push switch turned in another tab is followed (the `storage` event).
 
 ## The unread count
 

@@ -941,6 +941,7 @@
   "Go to the new room": "Ir a la sala nueva",
   "Go to the original message": "Ir al mensaje original",
   "Go to the pinned message": "Ir al mensaje fijado",
+  "Google push": "el push de Google",
   "Grant membership": "Conceder membresía",
   "Grant voice": "Conceder voz",
   "Graphite": "Grafito",
@@ -1134,6 +1135,22 @@
   "Language": "Idioma",
   "Language, tray, autostart": "Idioma, bandeja, inicio automático",
   "Largest size for auto-download": "Tamaño máximo para la descarga automática",
+  "Last push: just now": "Último push: ahora mismo",
+  "Last push: {n} day ago": {
+    "one": "Último push: hace {n} día",
+    "many": "Último push: hace {n} días",
+    "other": "Último push: hace {n} días"
+  },
+  "Last push: {n} hour ago": {
+    "one": "Último push: hace {n} hora",
+    "many": "Último push: hace {n} horas",
+    "other": "Último push: hace {n} horas"
+  },
+  "Last push: {n} minute ago": {
+    "one": "Último push: hace {n} minuto",
+    "many": "Último push: hace {n} minutos",
+    "other": "Último push: hace {n} minutos"
+  },
   "Last reply just now": "Última respuesta hace un momento",
   "Last reply on {date}": "Última respuesta el {date}",
   "Last reply {n} day ago": {
@@ -1473,6 +1490,7 @@
   "No picture": "Sin imagen",
   "No pinned messages": "No hay mensajes fijados",
   "No public packs on this server yet.": "Aún no hay paquetes públicos en este servidor.",
+  "No push received yet": "Aún no ha llegado ningún push",
   "No replies in this thread yet.": "Aún no hay respuestas en este hilo.",
   "No role": "Sin rol",
   "No room by that name.": "No hay ninguna sala con ese nombre.",
@@ -1843,6 +1861,7 @@
   "Region": "Región",
   "Registered targets": "Destinos registrados",
   "Registering with {service}…": "Registrándose en {service}…",
+  "Registration failed, retrying": "El registro falló, reintentando",
   "Registration needs the backend.": "El registro necesita el backend.",
   "Relayed (TURN)": "Retransmitido (TURN)",
   "Release to send, slide up to lock, slide away to cancel": "Suelta para enviar, arriba para fijar, a un lado para cancelar",
@@ -2445,6 +2464,7 @@
   "The picture is too large to publish": "La imagen es demasiado grande para publicarla",
   "The picture is too large to show.": "La imagen es demasiado grande para mostrarla.",
   "The proxy was refused": "El proxy fue rechazado",
+  "The push service refused the registration": "El servicio push rechazó el registro",
   "The question is too long: {n} characters at most.": "La pregunta es demasiado larga: {n} caracteres como máximo.",
   "The request was answered on another of your devices.": "La solicitud se respondió en otro de tus dispositivos.",
   "The room archives its messages, for newcomers and your other devices.": "La sala archiva sus mensajes, para los recién llegados y tus otros dispositivos.",
@@ -2810,6 +2830,7 @@
   "Version": "Versión",
   "Version hash": "Hash de la versión",
   "Via {network}, end-to-end encrypted": "Vía {network}, con cifrado de extremo a extremo",
+  "Via {route}": "A través de {route}",
   "Video": "Vídeo",
   "Video bitrate in / out": "Tasa de bits de vídeo entrada / salida",
   "Video call": "Videollamada",

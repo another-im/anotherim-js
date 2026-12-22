@@ -900,6 +900,7 @@
   "Go to the new room": "",
   "Go to the original message": "",
   "Go to the pinned message": "",
+  "Google push": "",
   "Grant membership": "",
   "Grant voice": "",
   "Graphite": "",
@@ -1099,6 +1100,19 @@
   "Language, tray, autostart": "",
   "Larger files wait for a tap": "",
   "Largest size for auto-download": "",
+  "Last push: just now": "",
+  "Last push: {n} day ago": {
+    "one": "Last push: {n} day ago",
+    "other": "Last push: {n} days ago"
+  },
+  "Last push: {n} hour ago": {
+    "one": "Last push: {n} hour ago",
+    "other": "Last push: {n} hours ago"
+  },
+  "Last push: {n} minute ago": {
+    "one": "Last push: {n} minute ago",
+    "other": "Last push: {n} minutes ago"
+  },
   "Last reply just now": "",
   "Last reply on {date}": "",
   "Last reply {n} day ago": {
@@ -1440,6 +1454,7 @@
   "No picture": "",
   "No pinned messages": "",
   "No public packs on this server yet.": "",
+  "No push received yet": "",
   "No replies in this thread yet.": "",
   "No role": "",
   "No room by that name.": "",
@@ -1837,6 +1852,7 @@
   "Region": "",
   "Registered targets": "",
   "Registering with {service}…": "",
+  "Registration failed, retrying": "",
   "Registration needs the backend.": "",
   "Relayed (TURN)": "",
   "Release to send, slide up to lock, slide away to cancel": "",
@@ -2439,6 +2455,7 @@
   "The picture is too large to publish": "",
   "The picture is too large to show.": "",
   "The proxy was refused": "",
+  "The push service refused the registration": "",
   "The question is too long: {n} characters at most.": "",
   "The request was answered on another of your devices.": "",
   "The room archives its messages, for newcomers and your other devices.": "",
@@ -2828,6 +2845,7 @@
   "Version": "",
   "Version hash": "",
   "Via {network}, end-to-end encrypted": "",
+  "Via {route}": "",
   "Video": "",
   "Video bitrate in / out": "",
   "Video call": "",

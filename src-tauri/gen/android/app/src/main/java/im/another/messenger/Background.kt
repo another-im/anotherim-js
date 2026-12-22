@@ -41,6 +41,9 @@ object Background {
   const val CHANNEL = "connection"
   const val NOTICE_ID = 0x7f0a0001
 
+  /** "Disconnected": the service the reader wants could not go on (ConnectedService.refused), on [CHANNEL]. */
+  const val DISCONNECTED_ID = 0x7f0a0004
+
   /** What the page reads (`ShellBridge.backgroundStatus`, `__anotherBackgroundChanged`). */
   fun statusJson(exempt: Boolean, service: Boolean, stay: String = ""): String =
     "{\"exempt\":$exempt,\"service\":$service,\"stay\":\"${stayWord(stay)}\"}"

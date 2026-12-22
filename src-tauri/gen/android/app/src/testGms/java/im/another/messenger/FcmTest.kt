@@ -105,4 +105,13 @@ class FcmTest {
     assertTrue(Robo.notices().containsKey(chat))
     assertFalse(Robo.notices().containsKey(senderless))
   }
+
+  // H7: FCM dropped what it held for this phone (over 100 pending, or a month):
+  // a catch-up run fetches it rather than wait for the app to be opened.
+  @Test fun messagesFcmDroppedStartACatchUp() {
+    androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    val service = Robolectric.buildService(FcmService::class.java).create().get()
+    service.onDeletedMessages()
+    assertEquals(1, androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get().size)
+  }
 }

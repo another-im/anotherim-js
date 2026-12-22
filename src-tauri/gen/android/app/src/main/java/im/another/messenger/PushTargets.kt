@@ -35,8 +35,14 @@ object PushTargets {
     val tag: String, val via: String,
   )
 
-  /** A registration to declare again: `set_target`'s arguments, and the node it replaces. */
-  data class Change(val acc: String, val service: String, val oldNode: String, val newNode: String, val setTarget: JSONObject) {
+  /**
+   * A registration to declare again: `set_target`'s arguments (or, for a
+   * public target, `set_public_target`'s: [method]), and the node it replaces.
+   */
+  data class Change(
+    val acc: String, val service: String, val oldNode: String, val newNode: String, val setTarget: JSONObject,
+    val method: String = "set_target",
+  ) {
     /** `remove_target`'s arguments for the old node. */
     val removeTarget: JSONObject get() = JSONObject().put("acc", acc).put("serviceJid", service).put("node", oldNode)
   }
@@ -167,7 +173,9 @@ object PushTargets {
     val via = status.optString("via")
     val out = ArrayList<Change>()
     for (t in targets) {
-      if (t.via != via) continue
+      // A public target (push.another.im, M12) is the way its node is: a Web Push node or an FCM token.
+      val public = t.via == "public"
+      if ((if (public) viaOfNode(t.node) else t.via) != via) continue
       val node = when (via) {
         "fcm" -> status.optString("token")
         "unifiedpush" -> {
@@ -179,11 +187,28 @@ object PushTargets {
         else -> ""
       }
       if (node.isEmpty() || node == t.node) continue
+      if (public) {
+        // libtacky runs apushd's register command for the new node's secret
+        // and declares it; the old one is withdrawn once that stands.
+        val module = t.options.optString("pushModule")
+        if (module.isEmpty()) continue
+        val args = JSONObject().put("acc", t.acc).put("serviceJid", t.service).put("node", node).put("module", module).put("tag", t.tag)
+        out.add(Change(t.acc, t.service, t.node, node, args, "set_public_target"))
+        continue
+      }
       val args = JSONObject().put("acc", t.acc).put("serviceJid", t.service).put("node", node)
         .put("options", JSONObject(t.options.toString())).put("muteLists", t.muteLists)
       out.add(Change(t.acc, t.service, t.node, node, args))
     }
     return out
+  }
+
+  /** The way a node was made: `unifiedpush` for a Web Push node ([encodeNode]), else `fcm` (a token). */
+  fun viaOfNode(node: String): String = try {
+    val json = String(Base64.getUrlDecoder().decode(node), Charsets.UTF_8)
+    if (JSONObject(json).has("e")) "unifiedpush" else "fcm"
+  } catch (_: Exception) {
+    "fcm"
   }
 
   /**
@@ -194,9 +219,9 @@ object PushTargets {
   fun apply(context: Context, changes: List<Change>, request: (String, String, String) -> String): Boolean {
     var all = true
     for (c in changes) {
-      val reply = request("push", "set_target", c.setTarget.toString())
+      val reply = request("push", c.method, c.setTarget.toString())
       if (reply.contains("\"error\"")) {
-        android.util.Log.w(TAG, "push set_target for a new node refused: $reply")
+        android.util.Log.w(TAG, "push ${c.method} for a new node refused: $reply")
         all = false
         continue
       }

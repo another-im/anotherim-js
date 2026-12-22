@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { Push, SERVER_MUTE_LISTS, serverMuteLists, type PushState, type PushStatus } from '../state/push.js';
+import { Push, SERVER_MUTE_LISTS, lastPushWords, pushRoute, serverMuteLists, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, childRow, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon } from './icon.js';
@@ -682,6 +682,9 @@ export class AimAccountPush extends LitElement {
         if (delivery.free && noPushApp(delivery) && (a.status !== 'error' || pushErrorKind(a.detail) === 'no-distributor')) return this.#stayView(title, deliveryLine(delivery));
         // The public App Server is named by its owner, not its JID: one line.
         const through = a.service ? t('Push through {service}', { service: a.public ? 'another.im' : a.service }) : '';
+        // Whether pushes do come (H9, M9): the way they come, and when one last came.
+        const route = pushRoute(p);
+        const health = a.status === 'on' ? [route ? t('Via {route}', { route }) : '', p.lastPush !== undefined ? lastPushWords(p.lastPush) : ''].filter(Boolean).join(' · ') : '';
         // A server without a push service says so in its detail, one line:
         // no state word beside it, and no Retry, which cannot help there; the
         // next connect looks again.
@@ -695,6 +698,7 @@ export class AimAccountPush extends LitElement {
                     <span class="text">
                         <span class="acc">${t('Push')}</span>
                         ${through ? html`<span class="detail through">${through}</span>` : nothing}
+                        ${health ? html`<span class="detail health">${health}</span>` : nothing}
                         ${failure ? pushErrorView(failure) : a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
                     </span>
                     ${word || retry

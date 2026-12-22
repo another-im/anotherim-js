@@ -84,4 +84,27 @@ class PushTargetsTest {
     PushTargets.clear(ctx)
     assertFalse(PushTargets.wanted(ctx))
   }
+
+  // M12: a public target (push.another.im) is registered again for a new node, with its module and tag.
+  @Test fun aPublicTargetIsRegisteredAgainForANewNode() {
+    val old = PushTargets.encodeNode("https://up.example/old", "BP", "AU", "PT")
+    PushTargets.remember(ctx, """{"acc":"ann@far.example","service":"push.another.im","node":"$old","options":{"pushModule":"anotherimWeb"},"muteLists":false,"tag":"PT","via":"public"}""")
+    PushTargets.remember(ctx, """{"acc":"bob@far.example","service":"push.another.im","node":"fcm-token-1","options":{"pushModule":"anotherimFcm"},"muteLists":false,"tag":"PB","via":"public"}""")
+    val c = PushTargets.changes(PushTargets.all(ctx), up("https://up.example/new")).single()
+    assertEquals("set_public_target", c.method)
+    val args = c.setTarget
+    assertEquals("ann@far.example", args.getString("acc"))
+    assertEquals("push.another.im", args.getString("serviceJid"))
+    assertEquals(PushTargets.encodeNode("https://up.example/new", "BP", "AU", "PT"), args.getString("node"))
+    assertEquals("anotherimWeb", args.getString("module"))
+    assertEquals("PT", args.getString("tag"))
+    assertEquals(old, c.removeTarget.getString("node"))
+    // The FCM one for a new token.
+    val f = PushTargets.changes(PushTargets.all(ctx), JSONObject().put("via", "fcm").put("token", "fcm-token-2")).single()
+    assertEquals("bob@far.example", f.acc)
+    assertEquals("set_public_target", f.method)
+    val sent = ArrayList<String>()
+    PushTargets.apply(ctx, listOf(c)) { m, method, _ -> sent.add("$m $method"); """{"ok":""}""" }
+    assertEquals(listOf("push set_public_target", "push remove_target"), sent)
+  }
 }

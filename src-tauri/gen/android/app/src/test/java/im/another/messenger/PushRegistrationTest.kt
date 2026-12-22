@@ -137,4 +137,15 @@ class PushRegistrationTest {
     now += RendererGuard.Policy.WINDOW_MS
     assertTrue(p.recover())
   }
+
+  // H9: the gms build's UnifiedPush app gone or its registration dropped, Play services there:
+  // Google's push takes over by itself rather than leave the phone with none.
+  @Test fun withThePushAppGoneTheGmsBuildFallsBackToGoogle() {
+    assertTrue(PushRegistration.fallsToGoogle(PushRegistration.Pick.None, playServices = true, off = false))
+    assertTrue(PushRegistration.fallsToGoogle(PushRegistration.Pick.Ask(null), playServices = true, off = false))
+    assertFalse("another app took over", PushRegistration.fallsToGoogle(PushRegistration.Pick.Use("org.unifiedpush.distributor.sunup"), playServices = true, off = false))
+    assertFalse("the free build, or no Play services", PushRegistration.fallsToGoogle(PushRegistration.Pick.None, playServices = false, off = false))
+    assertFalse("push turned off", PushRegistration.fallsToGoogle(PushRegistration.Pick.None, playServices = true, off = true))
+    assertFalse("Google's already", PushRegistration.fallsToGoogle(PushRegistration.Pick.Google, playServices = true, off = false))
+  }
 }

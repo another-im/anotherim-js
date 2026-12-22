@@ -54,8 +54,10 @@ class PushServiceImpl : PushService() {
 
   override fun onMessage(message: PushMessage, instance: String) {
     Log.i(TAG, "unifiedpush: received, decrypted ${message.decrypted}")
+    heard(this)
     if (!message.decrypted) {
       Log.w(TAG, "a push the connector could not decrypt")
+      undecryptable(this)
       return
     }
     deliver(this, message.content)
@@ -82,6 +84,8 @@ class PushServiceImpl : PushService() {
     forgetDistributors()
     registeredHere = null
     MainActivity.page?.pushEndpoint(JSONObject().put("endpoint", ""))
+    // The distributor dropped us: on the gms build, Google's push rather than none.
+    fallToGoogle(this)
   }
 
   companion object {
@@ -151,6 +155,9 @@ class PushServiceImpl : PushService() {
       // woken to take what waits (PushWakeWorker), the messages locked or
       // not; the notice below goes up meanwhile, as before.
       if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context)
+      // "Stay connected"'s held session (ConnectedService): a dead socket is
+      // replaced now, not at the next keepalive alarm (NL2).
+      if (ConnectedService.holding) nudge(context)
       if (push == null) {
         Log.w(TAG, "push: not opened: " + out.optString("error"))
         return
@@ -367,6 +374,10 @@ class PushServiceImpl : PushService() {
         .put("auth", p.getString("auth", "") ?: "")
         .put("token", if (way == PushRoute.Way.FCM) fcmPrefs(context).getString("token", "") ?: "" else "")
         .put("envelope_key", PushCrypto.envelopeKey(PushCrypto.keysPath(context)))
+        // When a push last came, any way, any kind (H9: Settings' "Last push received"); 0 never.
+        .put("last_push", choicePrefs(context).getLong(KEY_HEARD, 0L))
+        // A push did not decrypt: every account is to register again (M15).
+        .put("reregister", choicePrefs(context).getBoolean(KEY_REREGISTER, false))
     }
 
     /**
@@ -383,6 +394,8 @@ class PushServiceImpl : PushService() {
      * connector asks the package manager and its database.
      */
     fun register(context: Context, vapid: String): String? {
+      // The page registers: a re-registration owed (M15) is under way.
+      choicePrefs(context).edit().remove(KEY_REREGISTER).apply()
       if (isOff(context)) return OFF
       val d = distributors(context)
       val use = when (val pick = pick(context, d)) {
@@ -478,6 +491,7 @@ class PushServiceImpl : PushService() {
         if (pkg == p.getString("using", null)) remove("using")
       }.commit()
       registeredHere = null
+      fallToGoogle(app)
       val left = pick(app)
       ConnectedService.fallBack(app, left is PushRegistration.Pick.Use || left is PushRegistration.Pick.Google, isOff(app))
       MainActivity.page?.pushChanged()
@@ -596,6 +610,85 @@ class PushServiceImpl : PushService() {
         val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
         if (reply.contains("\"error\"")) Log.w(TAG, "conn network_changed: $reply")
       })
+    }
+
+    /** [status]'s `last_push`, in [choicePrefs]. */
+    const val KEY_HEARD = "heard_at"
+
+    /** [status]'s `reregister`, in [choicePrefs]; [register] clears it. */
+    const val KEY_REREGISTER = "reregister"
+
+    /** How often a push that does not decrypt may say so and register again: once an hour. */
+    const val UNDECRYPTABLE_EVERY_MS = 3_600_000L
+
+    /** A push came, by either way and of any kind (H9). */
+    fun heard(context: Context) {
+      runCatching { choicePrefs(context).edit().putLong(KEY_HEARD, System.currentTimeMillis()).apply() }
+    }
+
+    /**
+     * FCM dropped what it held for this phone (FcmService.onDeletedMessages:
+     * over 100 pending, or past their time): nothing tells what, so the app
+     * catches up -- a run where none is up, the running backend woken
+     * otherwise (H7).
+     */
+    fun missed(context: Context) {
+      val app = context.applicationContext ?: context
+      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+        Log.i(TAG, "push: messages were dropped on the way, a run catches up")
+        PushConnect.wantCatchUp(app, true)
+        PushConnectWorker.enqueue(app)
+      } else {
+        wake(app)
+      }
+    }
+
+    /**
+     * A push the connector could not decrypt (M15): the keys the server
+     * pushes with are not this registration's. Something came, so a quiet
+     * "New message", the app catches up ([missed]), and every account
+     * registers again -- now where the page is up, else at its next start
+     * ([status]'s `reregister`). Once an hour at most.
+     */
+    fun undecryptable(context: Context) {
+      try {
+        tellUndecryptable(context)
+      } catch (e: Exception) {
+        // Never in the way of the next push (no preferences in a plain JVM test either).
+        Log.w(TAG, "push: a push that did not decrypt, not told: $e")
+      }
+    }
+
+    private fun tellUndecryptable(context: Context) {
+      val app = context.applicationContext ?: context
+      val now = System.currentTimeMillis()
+      val p = choicePrefs(app)
+      val last = p.getLong("undecryptable_at", 0L)
+      if (last != 0L && now >= last && now - last < UNDECRYPTABLE_EVERY_MS) return
+      p.edit().putLong("undecryptable_at", now).putBoolean(KEY_REREGISTER, true).commit()
+      registeredHere = null
+      NoticeWords.install(app)
+      ShellNotifications.showSealed(app, "\u001f", "another.im", NoticeWords.current.newMessage(), "", "", 1, silent = true, quietChannel = true)
+      missed(app)
+      MainActivity.page?.pushChanged()
+    }
+
+    /**
+     * No UnifiedPush app left to push through (uninstalled, or it dropped
+     * the registration): on the gms build with Play services, Google's push
+     * takes over (PushRegistration.fallsToGoogle) and the page registers
+     * again. Whether it did.
+     */
+    private fun fallToGoogle(context: Context): Boolean {
+      val app = context.applicationContext ?: context
+      forgetDistributors()
+      val play = runCatching { Fcm.available(app) }.getOrDefault(false)
+      if (!PushRegistration.fallsToGoogle(pick(app), play, isOff(app))) return false
+      Log.i(TAG, "push: no UnifiedPush app left, Google's push takes over")
+      choicePrefs(app).edit().putBoolean("google", true).commit()
+      forgetDistributors()
+      MainActivity.page?.pushChanged()
+      return true
     }
 
     fun fcmFailed(error: String) {

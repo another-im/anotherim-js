@@ -64,6 +64,17 @@ object PushRegistration {
   fun embedded(pkg: String): Boolean = EMBEDDED.any { pkg == it || pkg.startsWith("$it.") }
 
   /** Which way pushes come, and through which distributor ([pick]). */
+  /**
+   * The gms build's UnifiedPush app gone or its registration dropped (H9):
+   * whether Google's push takes over by itself -- Play services there, no
+   * other UnifiedPush app settled on, push not turned off -- rather than
+   * leave the phone with no push at all. The free build has no Play
+   * services. The pick's own rules (M9) are not changed: only a phone
+   * with no way left falls back.
+   */
+  fun fallsToGoogle(pick: Pick, playServices: Boolean, off: Boolean): Boolean =
+    !off && playServices && (pick is Pick.None || pick is Pick.Ask)
+
   sealed class Pick {
     /** UnifiedPush through [pkg]. */
     data class Use(val pkg: String) : Pick()

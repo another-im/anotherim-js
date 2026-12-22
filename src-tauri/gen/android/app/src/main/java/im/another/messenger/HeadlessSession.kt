@@ -244,7 +244,7 @@ class HeadlessSession(
     PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).forEachIndexed { i, c ->
       val token = "$TARGET$i"
       targetTokens[token] = c
-      send(PushConnect.request("push", "set_target", c.setTarget, token))
+      send(PushConnect.request("push", c.method, c.setTarget, token))
     }
   }
 

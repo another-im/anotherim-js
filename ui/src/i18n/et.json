@@ -928,6 +928,7 @@
   "Go to the new room": "Mine uude ruumi",
   "Go to the original message": "Mine algse sõnumi juurde",
   "Go to the pinned message": "Mine kinnitatud sõnumi juurde",
+  "Google push": "Google'i tõuketeavitused",
   "Grant membership": "Anna liikmesus",
   "Grant voice": "Anna sõnaõigus",
   "Graphite": "Grafiit",
@@ -1118,6 +1119,19 @@
   "Language": "Keel",
   "Language, tray, autostart": "Keel, süsteemisalv, automaatkäivitus",
   "Largest size for auto-download": "Suurim automaatselt allalaaditav suurus",
+  "Last push: just now": "Viimane tõuketeavitus: just praegu",
+  "Last push: {n} day ago": {
+    "one": "Viimane tõuketeavitus: {n} päev tagasi",
+    "other": "Viimane tõuketeavitus: {n} päeva tagasi"
+  },
+  "Last push: {n} hour ago": {
+    "one": "Viimane tõuketeavitus: {n} tund tagasi",
+    "other": "Viimane tõuketeavitus: {n} tundi tagasi"
+  },
+  "Last push: {n} minute ago": {
+    "one": "Viimane tõuketeavitus: {n} minut tagasi",
+    "other": "Viimane tõuketeavitus: {n} minutit tagasi"
+  },
   "Last reply just now": "Viimane vastus just praegu",
   "Last reply on {date}": "Viimane vastus {date}",
   "Last reply {n} day ago": {
@@ -1450,6 +1464,7 @@
   "No picture": "Pilti pole",
   "No pinned messages": "Kinnitatud sõnumeid pole",
   "No public packs on this server yet.": "Selles serveris pole veel avalikke pakke.",
+  "No push received yet": "Tõuketeavitusi pole veel tulnud",
   "No replies in this thread yet.": "Selles lõimes pole veel vastuseid.",
   "No role": "Rollita",
   "No room by that name.": "Sellenimelist jututuba pole.",
@@ -1819,6 +1834,7 @@
   "Region": "Piirkond",
   "Registered targets": "Registreeritud sihtkohad",
   "Registering with {service}…": "Teenusega {service} registreerumine…",
+  "Registration failed, retrying": "Registreerimine ebaõnnestus, proovime uuesti",
   "Registration needs the backend.": "Registreerumiseks on vaja taustteenust.",
   "Relayed (TURN)": "Vahendatud (TURN)",
   "Release to send, slide up to lock, slide away to cancel": "Saatmiseks vabasta, lukustamiseks libista üles, tühistamiseks libista eemale",
@@ -2406,6 +2422,7 @@
   "The picture is too large to publish": "Pilt on avaldamiseks liiga suur",
   "The picture is too large to show.": "Pilt on näitamiseks liiga suur.",
   "The proxy was refused": "Puhverserver keeldus",
+  "The push service refused the registration": "Tõuketeenus keeldus registreerimisest",
   "The question is too long: {n} characters at most.": "Küsimus on liiga pikk: kuni {n} märki.",
   "The request was answered on another of your devices.": "Päringule vastati sinu teises seadmes.",
   "The room archives its messages, for newcomers and your other devices.": "Ruum arhiveerib oma sõnumid uutele tulijatele ja sinu teistele seadmetele.",
@@ -2771,6 +2788,7 @@
   "Version": "Versioon",
   "Version hash": "Versiooni räsi",
   "Via {network}, end-to-end encrypted": "Läbi {network}, otspunktkrüpteeritud",
+  "Via {route}": "{route} kaudu",
   "Video": "Video",
   "Video bitrate in / out": "Video bitikiirus sisse / välja",
   "Video call": "Videokõne",

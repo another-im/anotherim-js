@@ -95,12 +95,18 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     // A call's push rings with no backend to answer or decline it: the run brings the propose, and keeps the
     // backend up while it rings (PushConnect.Run.over).
     val ringing = CallsShell.current()?.let(::ringing) ?: false
-    if (!PushConnect.wanted(PushConnect.pending(ctx).isNotEmpty(), targets, NoticeActions.waiting(ctx), ringing)) return
+    // A catch-up owed with no push kept (PushConnect.wantCatchUp).
+    val catchUp = PushConnect.catchUpWanted(ctx)
+    if (!PushConnect.wanted(PushConnect.pending(ctx).isNotEmpty() || catchUp, targets, NoticeActions.waiting(ctx), ringing)) return
     // The activity came up since the push, or the app's backend runs
     // without it, or "Stay connected" holds the headless backend's session
     // (ConnectedService): today's path for what is waiting.
     if (!PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || ConnectedService.holding)) {
       if (targets) PushServiceImpl.moved(ctx)
+      if (catchUp) {
+        PushConnect.wantCatchUp(ctx, false)
+        PushServiceImpl.nudge(ctx)
+      }
       handOff(ctx)
       return
     }
@@ -130,6 +136,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         run.over(now, ringing)
       },
     ).go()
+    if (catchUp) PushConnect.wantCatchUp(ctx, false)
   }
 
   /**
