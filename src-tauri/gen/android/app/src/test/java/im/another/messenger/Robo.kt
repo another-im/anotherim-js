@@ -59,6 +59,8 @@ object Robo {
     (getStatic(ShellNotifications::class.java, "posted") as HashMap<*, *>).clear()
     ShellNotifications.forgetChatTold()
     setStatic(ShellNotifications::class.java, "sealing", false)
+    setStatic(ShellNotifications::class.java, "summaryAt", 0L)
+    ShellLog.clock = { System.currentTimeMillis() }
     (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
     PushNotices.forgetTold()
     NoticeMarks.forget(app)

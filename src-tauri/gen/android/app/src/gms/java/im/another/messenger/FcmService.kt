@@ -1,6 +1,5 @@
 package im.another.messenger
 
-import android.util.Log
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -17,7 +16,7 @@ class FcmService : FirebaseMessagingService() {
   override fun onMessageReceived(message: RemoteMessage) {
     // That one came, its kind and whether it is sealed: never what it says.
     val data = message.data
-    Log.i(PushServiceImpl.TAG, "fcm: received, kind ${data["apushKind"]?.ifEmpty { null } ?: "-"}, enc ${!data["apushEncrypted"].isNullOrEmpty()}, priority ${message.priority}")
+    PushLog.say("fcm: received, kind ${data["apushKind"]?.ifEmpty { null } ?: "-"}, enc ${!data["apushEncrypted"].isNullOrEmpty()}, priority ${message.priority}")
     val body = PushRoute.fcmBody(data) ?: return
     PushServiceImpl.deliver(this, body, fcm = true)
   }

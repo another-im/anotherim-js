@@ -61,7 +61,15 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
   missing count is one message. The page's own notice, with the decrypted
   text, replaces the push's under the same `acc\u001fjid` tag; on Android
   two or more chats' notices are gathered under an InboxStyle summary ("3
-  new messages from alice", `PushNotices.kt`). The words are English on
+  new messages from alice", `PushNotices.kt`), which stays while one chat's
+  notice is left under it and goes only with the last: Android takes a
+  summary's notices down with it when the app cancels it, and a chat's
+  notice went that way right after its sound (`ChatNotices.summaryStep`).
+  What the shell does with a push and a notice (`PushLog`: a push came,
+  which way it went, a notice posted, withdrawn or read elsewhere) is in
+  logcat under `anotherim-push` and in the app's own log, the one
+  Settings' "Send log" sends, stamped with the shell's own time
+  (`ShellLog.line`). The words are English on
   every shell: the worker and the native code have no session and the page
   mirrors them no language.
 - **tacky keeps the registration.** `push set_target` persists the target and

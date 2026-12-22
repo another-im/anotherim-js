@@ -321,9 +321,34 @@ object ChatNotices {
   /** The group summary's words. */
   data class Summary(val title: String, val text: String, val lines: List<String>)
 
-  /** The group summary: "5 new messages", "from 2 chats", a line per chat; null for fewer than two chats. */
-  fun summary(notices: Collection<Notice>): Summary? {
-    if (notices.size < 2) return null
+  /** What becomes of the group summary ([summaryStep]). */
+  enum class SummaryStep { POST, LEAVE, CANCEL }
+
+  /**
+   * What the group summary does with `chats` chat notices showing and the
+   * summary up or not (`up`). Android takes a summary's children down with
+   * it when the app cancels it (NotificationManagerService's
+   * cancelGroupChildrenLocked, the app's own cancel too): so it is never
+   * cancelled while a chat's notice shows -- the one notice left after a
+   * read, or a chat's push that has just withdrawn the account's
+   * senderless one, went with it, after its sound (the owner's phone,
+   * 2026-12-22). From two chats it is posted; with one left under it, it
+   * stays, updated, and the shade shows that chat alone; it goes only with
+   * the last.
+   */
+  fun summaryStep(chats: Int, up: Boolean): SummaryStep = when {
+    chats >= 2 -> SummaryStep.POST
+    chats == 1 -> if (up) SummaryStep.POST else SummaryStep.LEAVE
+    else -> if (up) SummaryStep.CANCEL else SummaryStep.LEAVE
+  }
+
+  /**
+   * The group summary: "5 new messages", "from 2 chats", a line per chat;
+   * null for fewer than two chats, or, [one] (a summary kept over the last
+   * chat, [summaryStep]), for none.
+   */
+  fun summary(notices: Collection<Notice>, one: Boolean = false): Summary? {
+    if (notices.isEmpty() || (notices.size < 2 && !one)) return null
     val all = notices.toList()
     val total = all.sumOf { it.count }
     return Summary(PushNotices.newMessages(total), NoticeWords.current.fromChats(all.size), all.map(::line))
