@@ -771,6 +771,7 @@
   "Encrypted backup (.aimbak)": "Krüpteeritud varukoopia (.aimbak)",
   "Encrypted channel (Megolm)": "Krüpteeritud kanal (Megolm)",
   "Encrypted in a way this app cannot open": "Krüpteeritud viisil, mida see rakendus avada ei saa",
+  "Encrypted message you can't read on this device": "Krüpteeritud sõnum, mida selles seadmes ei saa lugeda",
   "Encrypted with Megolm": "Megolmiga krüpteeritud",
   "Encrypted with OMEMO": "OMEMO-ga krüpteeritud",
   "Encrypted with {version}": "Krüpteeritud: {version}",

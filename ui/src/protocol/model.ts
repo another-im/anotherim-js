@@ -101,8 +101,8 @@ export interface Message {
      * `unknown_sender` (a room that hides its members' real JIDs did not say
      * who sent it) on a placeholder row (one such message that came live,
      * drawn as a bubble with tacky's notice); `run` on the chat's run row for a day, whose
-     * `content` is of type `unreadable` with the counts. Neither is ever a
-     * chat list preview. `matrix_key` on a Matrix placeholder waiting for
+     * `content` is of type `unreadable` with the counts. Either is a 1:1
+     * chat's `last_message` when it came live, never a room's. `matrix_key` on a Matrix placeholder waiting for
      * its room key (views/unreadable-row.ts' `aim-matrix-utd-row`), which
      * libtacky decrypts in place when the key comes. Absent on every other row.
      */
@@ -533,6 +533,11 @@ export interface UnreadableRun {
     crypto: number;
     /** From senders a room that hides its members' real JIDs did not name. */
     unknownSender: number;
+}
+
+/** What a notice and the chat list say of a message this device cannot read. */
+export function unreadableWords(): string {
+    return t("Encrypted message you can't read on this device");
 }
 
 /** The run a row stands for (`unreadable: run`), or null for every other row. */

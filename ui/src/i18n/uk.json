@@ -795,6 +795,7 @@
   "Encrypted backup (.aimbak)": "Зашифрована резервна копія (.aimbak)",
   "Encrypted channel (Megolm)": "Зашифрований канал (Megolm)",
   "Encrypted in a way this app cannot open": "Зашифровано способом, який цей застосунок не може відкрити",
+  "Encrypted message you can't read on this device": "Зашифроване повідомлення, яке не можна прочитати на цьому пристрої",
   "Encrypted with Megolm": "Зашифровано Megolm",
   "Encrypted with OMEMO": "Зашифровано OMEMO",
   "Encrypted with {version}": "Зашифровано {version}",

@@ -4,7 +4,7 @@ import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, previewKind, spoilerWord, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -3199,9 +3199,14 @@ export class AimChatList extends LitElement {
         // The room's row: the channel its newest message came from, before the preview ("#dev · pavel: text").
         const from = head?.from && mx ? this.#fromName(acc, muxRoom, head.from, roomName) : '';
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
-        // A message this device could not read is never the preview (tacky
-        // keeps it out of last_message; an older backend did not).
-        const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc)) : { lead: '', forwarded: false, kind: '' as PreviewKind, words: '' };
+        // A message this device could not read is said so in a 1:1 chat, where
+        // libtacky makes a live one the last message; a room's, and Matrix's
+        // placeholder waiting for its key, are never the preview.
+        const dark = c.last_message?.unreadable ?? '';
+        const parts =
+            c.last_message && !dark
+                ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc))
+                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.

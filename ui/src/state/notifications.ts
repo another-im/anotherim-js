@@ -2,7 +2,7 @@ import { workspaces } from './workspaces.js';
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { useSharedPinNotices } from './pin-lines.js';
-import { isNotice, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, type ChatEntry, type Message } from '../protocol/model.js';
+import { isNotice, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, unreadableWords, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -490,9 +490,13 @@ export class Notifications {
             // else the word Spoiler, never its words; said in the page's language.
             const shown = this.#rowOf(acc, jid, Number(args.timestamp), row);
             const said = wireStr(args.body);
-            const words = flag(args.spoiler)
-                ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
-                : noticeWords(said, shown);
+            // One this device cannot read (`unreadable`): said so, never
+            // libtacky's "[OMEMO] ..." placeholder.
+            const words = wireStr(args.unreadable)
+                ? unreadableWords()
+                : flag(args.spoiler)
+                  ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
+                  : noticeWords(said, shown);
             // No new message but one read already that a correction made
             // unread again (libtacky 1.4, `edited`): its words as they are
             // now, said to be edited; quiet, as libtacky's `quiet` has it.
