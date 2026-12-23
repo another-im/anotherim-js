@@ -955,6 +955,7 @@
   "Go to the new room": "Перейти до нової кімнати",
   "Go to the original message": "Перейти до оригінального повідомлення",
   "Go to the pinned message": "Перейти до закріпленого повідомлення",
+  "Google push": "push Google",
   "Grant membership": "Надати членство",
   "Grant voice": "Надати право голосу",
   "Graphite": "Графіт",
@@ -1151,6 +1152,25 @@
   "Language": "Мова",
   "Language, tray, autostart": "Мова, трей, автозапуск",
   "Largest size for auto-download": "Максимальний розмір для автозавантаження",
+  "Last push: just now": "Останній push: щойно",
+  "Last push: {n} day ago": {
+    "one": "Останній push: {n} день тому",
+    "few": "Останній push: {n} дні тому",
+    "many": "Останній push: {n} днів тому",
+    "other": "Останній push: {n} дня тому"
+  },
+  "Last push: {n} hour ago": {
+    "one": "Останній push: {n} годину тому",
+    "few": "Останній push: {n} години тому",
+    "many": "Останній push: {n} годин тому",
+    "other": "Останній push: {n} години тому"
+  },
+  "Last push: {n} minute ago": {
+    "one": "Останній push: {n} хвилину тому",
+    "few": "Останній push: {n} хвилини тому",
+    "many": "Останній push: {n} хвилин тому",
+    "other": "Останній push: {n} хвилини тому"
+  },
   "Last reply just now": "Остання відповідь щойно",
   "Last reply on {date}": "Остання відповідь {date}",
   "Last reply {n} day ago": {
@@ -1499,6 +1519,7 @@
   "No picture": "Без зображення",
   "No pinned messages": "Немає закріплених повідомлень",
   "No public packs on this server yet.": "На цьому сервері ще немає публічних наборів.",
+  "No push received yet": "Push ще не надходив",
   "No replies in this thread yet.": "У цій гілці ще немає відповідей.",
   "No role": "Без ролі",
   "No room by that name.": "Немає кімнати з такою назвою.",
@@ -1870,6 +1891,7 @@
   "Region": "Регіон",
   "Registered targets": "Зареєстровані адресати",
   "Registering with {service}…": "Реєструємося в {service}…",
+  "Registration failed, retrying": "Реєстрація не вдалася, повторюємо",
   "Registration needs the backend.": "Для реєстрації потрібен бекенд.",
   "Relayed (TURN)": "Через ретранслятор (TURN)",
   "Release to send, slide up to lock, slide away to cancel": "Відпустіть — надіслати, вгору — закріпити, вбік — скасувати",
@@ -2487,6 +2509,7 @@
   "The picture is too large to publish": "Зображення завелике для публікації",
   "The picture is too large to show.": "Зображення завелике для показу.",
   "The proxy was refused": "Проксі відмовив",
+  "The push service refused the registration": "Сервіс push відхилив реєстрацію",
   "The question is too long: {n} characters at most.": "Запитання задовге: не більше {n} символів.",
   "The request was answered on another of your devices.": "На запит відповіли на іншому вашому пристрої.",
   "The room archives its messages, for newcomers and your other devices.": "Кімната зберігає свої повідомлення — для новачків і ваших інших пристроїв.",
@@ -2852,6 +2875,7 @@
   "Version": "Версія",
   "Version hash": "Хеш версії",
   "Via {network}, end-to-end encrypted": "Через {network}, з наскрізним шифруванням",
+  "Via {route}": "Через {route}",
   "Video": "Відео",
   "Video bitrate in / out": "Бітрейт відео: вхід / вихід",
   "Video call": "Відеодзвінок",

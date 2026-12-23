@@ -152,11 +152,17 @@ class PushServiceRoboTest {
   }
 
   @Test fun aPushTheConnectorCouldNotDecryptOrOpenIsDropped() {
-    service().onMessage(PushMessage(byteArrayOf(1), false), "default")
+    // One whose envelope does not open is dropped as before.
     open("""{"error":"bad tag"}""")
     service().onMessage(PushMessage(byteArrayOf(1), true), "default")
     assertTrue(PushConnect.pending(app).isEmpty())
     assertTrue(Robo.notices().isEmpty())
+    // One the connector cannot decrypt is no message to open either, but
+    // says something came, quietly, and has the app catch up and register
+    // again (RouteHealthTest, M15).
+    service().onMessage(PushMessage(byteArrayOf(1), false), "default")
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertTrue(Robo.notices().values.all { it.channelId == PushNotices.QUIET_CHANNEL || it.flags and Notification.FLAG_GROUP_SUMMARY != 0 })
   }
 
   @Test fun aUnifiedPushPushIsNeverSaidToBeFcmsSoItsSummaryCannotNameTheAccount() {

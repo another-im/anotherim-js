@@ -76,4 +76,6 @@
     <!-- The shell's own screen over a page that did not come up (MainActivity.showStuck, BootWatch). -->
     <string name="window_stuck">The window did not start.</string>
     <string name="window_retry">Retry</string>
+    <string name="disconnected_title">Disconnected</string>
+    <string name="disconnected_text">Open another.im to reconnect.</string>
 </resources>

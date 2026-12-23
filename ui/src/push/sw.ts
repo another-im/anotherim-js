@@ -107,7 +107,17 @@ self.addEventListener('push', (event) => {
     event.waitUntil(onPush(event));
 });
 
+/** When this push came, for Settings' "Last push" (state/push.ts `lastPush`, H9). */
+async function heard(): Promise<void> {
+    try {
+        await (await caches.open('anotherim-push-meta')).put('/anotherim/last-push', new Response(String(Date.now())));
+    } catch {
+        // No cache storage: the figure stays unknown.
+    }
+}
+
 async function onPush(event: PushEvent): Promise<void> {
+    await heard();
     let body: PushBody = {};
     try {
         body = (event.data?.json() ?? {}) as PushBody;

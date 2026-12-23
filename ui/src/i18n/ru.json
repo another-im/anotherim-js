@@ -955,6 +955,7 @@
   "Go to the new room": "Перейти в новую комнату",
   "Go to the original message": "Перейти к исходному сообщению",
   "Go to the pinned message": "Перейти к закреплённому сообщению",
+  "Google push": "push Google",
   "Grant membership": "Сделать участником",
   "Grant voice": "Дать право голоса",
   "Graphite": "Графит",
@@ -1151,6 +1152,25 @@
   "Language": "Язык",
   "Language, tray, autostart": "Язык, трей, автозапуск",
   "Largest size for auto-download": "Максимальный размер для автозагрузки",
+  "Last push: just now": "Последний push: только что",
+  "Last push: {n} day ago": {
+    "one": "Последний push: {n} день назад",
+    "few": "Последний push: {n} дня назад",
+    "many": "Последний push: {n} дней назад",
+    "other": "Последний push: {n} дня назад"
+  },
+  "Last push: {n} hour ago": {
+    "one": "Последний push: {n} час назад",
+    "few": "Последний push: {n} часа назад",
+    "many": "Последний push: {n} часов назад",
+    "other": "Последний push: {n} часа назад"
+  },
+  "Last push: {n} minute ago": {
+    "one": "Последний push: {n} минуту назад",
+    "few": "Последний push: {n} минуты назад",
+    "many": "Последний push: {n} минут назад",
+    "other": "Последний push: {n} минуты назад"
+  },
   "Last reply just now": "Последний ответ только что",
   "Last reply on {date}": "Последний ответ {date}",
   "Last reply {n} day ago": {
@@ -1499,6 +1519,7 @@
   "No picture": "Нет картинки",
   "No pinned messages": "Нет закреплённых сообщений",
   "No public packs on this server yet.": "На этом сервере пока нет публичных наборов.",
+  "No push received yet": "Push ещё не приходил",
   "No replies in this thread yet.": "В этой ветке пока нет ответов.",
   "No role": "Без роли",
   "No room by that name.": "Нет комнаты с таким именем.",
@@ -1870,6 +1891,7 @@
   "Region": "Регион",
   "Registered targets": "Зарегистрированные получатели",
   "Registering with {service}…": "Регистрируемся в {service}…",
+  "Registration failed, retrying": "Регистрация не удалась, повторяем",
   "Registration needs the backend.": "Для регистрации нужен бэкенд.",
   "Relayed (TURN)": "Через ретранслятор (TURN)",
   "Release to send, slide up to lock, slide away to cancel": "Отпустите — отправить, вверх — закрепить, в сторону — отменить",
@@ -2487,6 +2509,7 @@
   "The picture is too large to publish": "Изображение слишком большое для публикации",
   "The picture is too large to show.": "Картинка слишком большая для показа.",
   "The proxy was refused": "Прокси отказал",
+  "The push service refused the registration": "Сервис push отклонил регистрацию",
   "The question is too long: {n} characters at most.": "Вопрос слишком длинный: не больше {n} символов.",
   "The request was answered on another of your devices.": "На запрос ответили на другом вашем устройстве.",
   "The room archives its messages, for newcomers and your other devices.": "Комната хранит свои сообщения — для новичков и ваших других устройств.",
@@ -2852,6 +2875,7 @@
   "Version": "Версия",
   "Version hash": "Хеш версии",
   "Via {network}, end-to-end encrypted": "Через {network}, со сквозным шифрованием",
+  "Via {route}": "Через {route}",
   "Video": "Видео",
   "Video bitrate in / out": "Битрейт видео: вход / выход",
   "Video call": "Видеозвонок",

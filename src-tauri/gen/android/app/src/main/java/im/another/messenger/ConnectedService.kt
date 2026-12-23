@@ -62,19 +62,18 @@ class ConnectedService : Service() {
     channel(this)
     val notice = notice(this)
     try {
-      if (Build.VERSION.SDK_INT >= 34) {
-        ServiceCompat.startForeground(this, Background.NOTICE_ID, notice, Background.SERVICE_TYPE_SPECIAL_USE)
-      } else {
-        startForeground(Background.NOTICE_ID, notice)
-      }
+      foreground(this, notice)
     } catch (e: Exception) {
-      // Started from the background after all, or the type refused: the
-      // system says so and the service is no use; the page sees `service`
-      // still wanted and the status is honest about the rest.
+      // Started from the background after all (the system's restart of the
+      // sticky service on Android 12+, the app not exempt from battery
+      // optimisation), or the type refused: the service is no use. Said,
+      // and caught up on now and then until the app is opened (H8).
       Log.w(TAG, "startForeground refused: $e")
+      refused(this)
       stopSelf()
       return START_NOT_STICKY
     }
+    settled(this)
     running = true
     KeepaliveReceiver.schedule(this)
     session()
@@ -119,6 +118,8 @@ class ConnectedService : Service() {
         // so the notice that says it is goes too.
         if (mine && ended && !stopping) {
           Log.i(TAG, "the connected session ended: the service stops")
+          // Not silently (NL7): a store only the person can open, no account.
+          disconnected(app)
           android.os.Handler(android.os.Looper.getMainLooper()).post { service.stopSelf() }
         }
       }
@@ -202,6 +203,62 @@ class ConnectedService : Service() {
       return true to stopping
     }
 
+    /** Android's startForeground for the service's notice, as its SDK wants it. */
+    val FOREGROUND: (Service, Notification) -> Unit = { s, n ->
+      if (Build.VERSION.SDK_INT >= 34) {
+        ServiceCompat.startForeground(s, Background.NOTICE_ID, n, Background.SERVICE_TYPE_SPECIAL_USE)
+      } else {
+        s.startForeground(Background.NOTICE_ID, n)
+      }
+    }
+
+    /** [FOREGROUND], or a test's refusal. */
+    @Volatile
+    var foreground: (Service, Notification) -> Unit = FOREGROUND
+
+    /**
+     * The service the reader wants could not start (H8): "Disconnected"
+     * says so, and a periodic catch-up (CatchUpWorker) fetches what came
+     * until the app is opened and the service runs again.
+     */
+    fun refused(context: Context) {
+      if (!wanted(context)) return
+      disconnected(context)
+      runCatching { CatchUpWorker.schedule(context) }.onFailure { Log.w(TAG, "no periodic catch-up: $it") }
+    }
+
+    /** The service runs, or is not wanted: the notice and the catch-up go. */
+    fun settled(context: Context) {
+      runCatching {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.cancel(Background.DISCONNECTED_ID)
+      }
+      runCatching { CatchUpWorker.cancel(context) }
+    }
+
+    /** "Disconnected · Open another.im to reconnect.": visible, quiet; a tap opens the app. */
+    fun disconnected(context: Context) {
+      runCatching {
+        channel(context)
+        val open = Intent(context, MainActivity::class.java)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val tap = PendingIntent.getActivity(
+          context, Background.DISCONNECTED_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(context, Background.CHANNEL)
+          .setSmallIcon(R.drawable.ic_stat_notify)
+          .setContentTitle(context.getString(R.string.disconnected_title))
+          .setContentText(context.getString(R.string.disconnected_text))
+          .setPriority(NotificationCompat.PRIORITY_LOW)
+          .setSilent(true)
+          .setAutoCancel(true)
+          .setContentIntent(tap)
+          .build()
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(Background.DISCONNECTED_ID, n)
+      }.onFailure { Log.w(TAG, "no disconnected notice: $it") }
+    }
+
     /** Where the session runs: a thread of its own (a test runs it in place, or not at all). */
     @Volatile
     var runner: (() -> Unit) -> Unit = { body -> thread(name = "anotherim-connected", isDaemon = true) { body() } }
@@ -255,7 +312,10 @@ class ConnectedService : Service() {
     /** The user's choice: keep it, and start or stop the service now. On the UI thread. */
     fun set(context: Context, on: Boolean) {
       prefs(context).edit().putBoolean(Background.KEY_SERVICE, on).apply()
-      if (on) start(context) else stop(context)
+      if (on) start(context) else {
+        stop(context)
+        settled(context)
+      }
     }
 
     fun start(context: Context) {

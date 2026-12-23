@@ -77,4 +77,6 @@
     <!-- The shell's own screen over a page that did not come up (MainActivity.showStuck, BootWatch). -->
     <string name="window_stuck">Окно не запустилось.</string>
     <string name="window_retry">Повторить</string>
+    <string name="disconnected_title">Нет связи</string>
+    <string name="disconnected_text">Откройте another.im, чтобы подключиться.</string>
 </resources>
