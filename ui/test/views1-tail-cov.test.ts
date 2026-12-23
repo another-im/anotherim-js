@@ -35,7 +35,7 @@ describe('the backend’s error notice', () => {
         transport.event('error', 'Failure', { message: 'The store could not be written' });
         await el.updateComplete;
         const button = el.shadowRoot!.querySelector<HTMLButtonElement>('button[role=alert]')!;
-        expect(button.textContent!.trim()).toBe('The store could not be written');
+        expect(button.textContent!.trim()).toBe('Something went wrong');
         expect(el.hidden).toBe(false);
         button.click();
         await el.updateComplete;

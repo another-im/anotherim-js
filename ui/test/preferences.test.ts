@@ -162,7 +162,7 @@ describe('BackendNotices', () => {
         const { transport, store } = await setup();
         const n = new BackendNotices(store);
         transport.event('error', 'Background', { message: 'socket handler blew up' });
-        expect(n.message).toBe('socket handler blew up');
+        expect(n.message).toBe('Something went wrong');
         vi.advanceTimersByTime(6001);
         expect(n.message).toBe('');
         transport.event('error', 'MethodError', { message: 'bad args' });

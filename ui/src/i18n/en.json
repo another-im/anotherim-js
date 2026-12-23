@@ -412,6 +412,7 @@
     "other": "Close {n} chats?"
   },
   "Closed": "",
+  "Closed rooms": "",
   "Closed · final results": "",
   "Closing this window ends the call with {name}.": "",
   "Closing this window ends the call.": "",
@@ -2186,6 +2187,7 @@
   "Someone may be intercepting the connection. Continue only if you know the certificate was replaced.": "",
   "Someone who is not in your contacts": "",
   "Someone's app cannot encrypt this call.": "",
+  "Something went wrong": "",
   "Sort by name": "",
   "Sort chats into separate views": "",
   "Sound": "",
