@@ -6,13 +6,17 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
  * backend writes its log to (libtacky's `log.set_enabled`, the cache
  * directory), switched at local midnight (`log.set_file`), the last
  * LOG_KEEP_DAYS days kept; the shell removes older ones (`log_prune`,
- * src-tauri/src/log_days.rs). libtacky still moves a file past 4 MB to
- * `<file>.1` within a day. A log the start named (`--debug-file`) is left
- * as it is.
+ * src-tauri/src/log_days.rs) and moves the day's file aside in pieces as it
+ * grows (`<file>.2`, `.3`, …), LOG_MAX_MB of them in all (forge #283). On
+ * Android it keeps the choice (`log_choice`) for the backend a push starts
+ * with no page. A log the start named (`--debug-file`) is left as it is.
  */
 
 /** How many days of logs are kept, today's among them. */
 export const LOG_KEEP_DAYS = 7;
+
+/** The most all the days' files hold together, in MB (log_days.rs TOTAL_BYTES); the settings say it. */
+export const LOG_MAX_MB = 64;
 
 const two = (n: number) => String(n).padStart(2, '0');
 
@@ -48,6 +52,21 @@ async function shell(cmd: 'log_prune' | 'log_open', path: string): Promise<void>
 /** The days past LOG_KEEP_DAYS removed beside today's file. */
 export function pruneLogs(path: string): Promise<void> {
     return shell('log_prune', path).catch(() => undefined);
+}
+
+/**
+ * The choice told to the shell, on at `level` or off: on Android every
+ * start of the backend, a push's with no page among them, writes to the
+ * day's file at that level from its first line (forge #283).
+ */
+export async function logChoice(on: boolean, level: string): Promise<void> {
+    if (!TauriTransport.available()) return;
+    try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('log_choice', { on, level });
+    } catch {
+        // A shell from before 0.10.4 has no such command.
+    }
 }
 
 /** The day's file opened with the desktop's own handler. */

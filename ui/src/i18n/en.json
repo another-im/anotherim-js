@@ -41,7 +41,7 @@
   "A moderator moved you to {channel}": "",
   "A moderator muted you": "",
   "A new device signed in to {jid}.": "",
-  "A new file each day, kept for a week.": "",
+  "A new file each day, kept for a week, 64 MB at most.": "",
   "A new key every {period} or {n} message": {
     "one": "A new key every {period} or {n} message",
     "other": "A new key every {period} or {n} messages"

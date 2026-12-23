@@ -51,7 +51,7 @@
     "other": "Новий ключ кожні {period} або {n} повідомлення"
   },
   "A new device signed in to {jid}.": "У {jid} увійшов новий пристрій.",
-  "A new file each day, kept for a week.": "Новий файл щодня, зберігається тиждень.",
+  "A new file each day, kept for a week, 64 MB at most.": "Новий файл щодня, зберігається тиждень, не більше 64 МБ.",
   "A pack address begins with xmpp: or https:.": "Адреса набору починається з xmpp: або https:.",
   "A pack holds at most {n} stickers.": "У наборі може бути щонайбільше стікерів: {n}.",
   "A picture at an https: link goes into your own pack, on all your devices.": "Зображення за посиланням https: потрапить до вашого власного набору на всіх ваших пристроях.",

@@ -30,6 +30,7 @@
         "allow-file-pick-folder",
         "allow-file-open",
         "allow-log-prune",
+        "allow-log-choice",
         "allow-log-open",
         "allow-file-dropped",
         "allow-file-dropped-hold",

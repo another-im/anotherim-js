@@ -1257,7 +1257,7 @@ fn android_dirs(app: &AppHandle, args: &mut Vec<String>) -> Result<(), Box<dyn s
 fn store_dirs(app_data: &std::path::Path, app_cache: &std::path::Path, args: &mut Vec<String>) -> std::io::Result<()> {
     let data = app_data.join(crate::args::PRODUCT_SEGMENT);
     let cache = app_cache.join(crate::args::PRODUCT_SEGMENT);
-    for (flag, dir) in [("-config-dir", data.join("config")), ("-data-dir", data.join("data")), ("-cache-dir", cache)] {
+    for (flag, dir) in [("-config-dir", data.join("config")), ("-data-dir", data.join("data")), ("-cache-dir", cache.clone())] {
         std::fs::create_dir_all(&dir)?;
         args.push(flag.to_owned());
         args.push(dir.to_string_lossy().into_owned());
@@ -1279,7 +1279,32 @@ fn store_dirs(app_data: &std::path::Path, app_cache: &std::path::Path, args: &mu
             unsafe { std::env::set_var(name, value) };
         }
     }
+    // The log the page chose (log_days.rs CHOICE_FILE): today's file at its
+    // level from the first line, whichever start this is (forge #283: a
+    // push's run with no page wrote nowhere), its folder looked after (a thread
+    // of its own, so after the setenv above).
+    if let Some(level) = crate::log_days::choice_read(&cache) {
+        let (y, m, d) = local_day();
+        let name = crate::log_days::day_name(y, m, d);
+        let _ = crate::log_days::prune(&cache.join(&name).to_string_lossy(), crate::log_days::KEEP_DAYS);
+        args.extend(crate::log_days::start_args(&cache, &level, &name));
+        crate::log_days::keep(cache);
+    }
     Ok(())
+}
+
+/// Today by the phone's clock and zone, as the page names a day's log (log-days.ts).
+#[cfg(target_os = "android")]
+fn local_day() -> (i32, u32, u32) {
+    // SAFETY: time and localtime_r write only the values given.
+    unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&now, &mut tm).is_null() {
+            return (1970, 1, 1);
+        }
+        (tm.tm_year + 1900, (tm.tm_mon + 1) as u32, tm.tm_mday as u32)
+    }
 }
 
 /// The backend's arguments for one a push starts with no activity
@@ -1950,7 +1975,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     + &crate::clock::init_script())
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::log_prune, files::log_open, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_choose, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, presence_keyring::presence_key_moved, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, debug_given, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps, crate::apphost::apphost_files, crate::apphost::apphost_open, crate::apphost::apphost_send, crate::apphost::apphost_close, crate::apphost::apphost_focus, crate::apphost::apphost_attach, crate::apphost::apphost_post, crate::apphost::apphost_forget, crate::apphost::apphost_forget_all, crate::apphost::apphost_place, crate::apphost::apphost_detach, crate::apphost::apphost_reattach])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::log_prune, files::log_choice, files::log_open, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_choose, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, presence_keyring::presence_key_moved, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, debug_given, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps, crate::apphost::apphost_files, crate::apphost::apphost_open, crate::apphost::apphost_send, crate::apphost::apphost_close, crate::apphost::apphost_focus, crate::apphost::apphost_attach, crate::apphost::apphost_post, crate::apphost::apphost_forget, crate::apphost::apphost_forget_all, crate::apphost::apphost_place, crate::apphost::apphost_detach, crate::apphost::apphost_reattach])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
