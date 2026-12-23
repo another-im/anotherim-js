@@ -509,6 +509,17 @@ export class Ui {
         if (this.#state.menu) this.#patch({ menu: null });
     }
 
+    /**
+     * The open menu's point or head changed in place, its items the same
+     * array: the focus stays, and whoever knows the menu by its items (its
+     * following its message, menu-follow.ts; its readers' row coming late,
+     * room-views.ts) still does.
+     */
+    amendMenu(patch: Partial<Pick<MenuSpec, 'x' | 'y' | 'head'>>): void {
+        const m = this.#state.menu;
+        if (m) this.#patch({ menu: { ...m, ...patch } });
+    }
+
     /** While a `more` item runs for a cascading submenu: where the menu it draws goes, in place of the menu's. */
     #into: ((items: MenuItem[]) => void) | null = null;
 

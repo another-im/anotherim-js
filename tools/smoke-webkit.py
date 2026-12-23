@@ -3451,6 +3451,72 @@ SCREENS = [
         "anotherim.store.ui.closeMenu()",
         "document.getElementById('smoke-coarse').remove()",
     ], '', None, 'day'),
+    # A long press on a bubble that is one picture and nothing else opens the
+    # message's menu (the owner, 2026-12-21: nothing happened). Android's
+    # WebView starts a touch drag of an <img> at its long press and cancels
+    # the pointer when the drag begins, unless the dragstart is cancelled: the
+    # engine is played here as it behaves (dragstart, pointercancel if it was
+    # not cancelled, then its contextmenu). A tap on the picture is still the
+    # picture's (its fetch, then the viewer), no menu.
+    ('long press picture phone', 380, 720, [
+        pointer_as(True),
+        OPEN_PAVEL,
+        ('the touch rules are found and applied as on a phone', COARSE_ON),
+        "(() => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 160, 120); "
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'media', caption: '', attachments: ["
+        "{ type: 'image', url: 'https://example.org/upload/lp-only.png', name: 'lp-only.png', mime: 'image/png', size: 4, path: '', thumb: k.toDataURL('image/png'), thumb_width: 160, thumb_height: 120 }] } } }); })()",
+        "",
+        f"window.__lpr = () => {ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === 'lp-only.png'))?.shadowRoot",
+        ('the bubble is the picture alone, no words', "!!window.__lpr()?.querySelector('.bubble--media img.shot') && !window.__lpr().querySelector('.body')"),
+        "(() => { const r = window.__lpr(); const i = r.querySelector('img.shot'); const b = i.getBoundingClientRect(); const x = Math.round(b.left + b.width / 2), y = Math.round(b.top + b.height / 2); "
+        "const p = (t) => i.dispatchEvent(new PointerEvent(t, { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 31, isPrimary: true, clientX: x, clientY: y })); "
+        "window.__lpPic = { i, x, y, p, events: [] }; r.host.addEventListener('load-attachment', () => window.__lpPic.events.push('load')); r.host.addEventListener('open-attachment', () => window.__lpPic.events.push('open')); "
+        "p('pointerdown'); setTimeout(() => { const d = new Event('dragstart', { bubbles: true, composed: true, cancelable: true }); i.dispatchEvent(d); window.__lpPic.drag = d.defaultPrevented; if (!d.defaultPrevented) p('pointercancel'); "
+        "i.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y })); }, 400); })()",
+        ("the engine's touch drag of the picture is refused, and the long press opens the message's menu", f"window.__lpPic.drag === true && (() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && !anotherim.store.feature('selection').count; }})()"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', pointerId: 31, isPrimary: true }))",
+        ('its release leaves the menu open, the picture neither fetched nor opened', f"!!{OVERLAYS}.querySelector('.menu') && !!anotherim.store.ui.state.menu && window.__lpPic.events.length === 0"),
+        "anotherim.store.ui.closeMenu()",
+        "(() => { const lp = window.__lpPic; lp.p('pointerdown'); lp.p('pointerup'); lp.i.click(); })()",
+        ('a tap on the picture is the picture\'s, no menu', "window.__lpPic.events.length === 1 && !anotherim.store.ui.state.menu"),
+        "anotherim.store.ui.closeKind('media-viewer')",
+        "document.getElementById('smoke-coarse').remove()",
+        pointer_as(None),
+    ], '', None, 'day'),
+    # A long press with the keyboard up (the owner, 2026-12-21): the engine's
+    # own long press lets go of the field, the keyboard goes, the page grows
+    # and the feed, kept at its newest, carries the bubble down before the
+    # menu opens. The menu opens once, at the point pressed on the bubble
+    # where the bubble now is, and stays with it as the page settles.
+    ('long press keyboard phone', 360, 720, [
+        pointer_as(True),
+        OPEN_PAVEL,
+        ('the touch rules are found and applied as on a phone', COARSE_ON),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        # The keyboard up: the window's lower 320 px are the keyboard's (the shell is fixed to the window,
+        # so its bottom is what the WebView's growing and shrinking moves).
+        "document.querySelector('aim-app-shell').style.bottom = '320px'; window.dispatchEvent(new Event('resize'))",
+        f"{COMPOSER}.querySelector('textarea').focus()",
+        '',
+        ('the keyboard up: the field focused, the feed at its newest above it', f"{DEEP_ACTIVE} === {COMPOSER}.querySelector('textarea') && {CHAT}.querySelector('.scroll').getBoundingClientRect().bottom <= 400"),
+        f"""(() => {{ const row = {ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type === 'text').at(-1); const bubble = row.shadowRoot.querySelector('.bubble'); const b = bubble.getBoundingClientRect(); const x = Math.round(b.left + Math.min(40, b.width / 2)), y = Math.round(b.top + b.height / 2); """
+        """const lp = window.__lpKb = { bubble, x, y, dy: y - b.top, top: b.top, opened: 0 }; let was = false; anotherim.store.ui.subscribe((s) => { if (s.menu && !was) lp.opened++; was = !!s.menu; }); """
+        """bubble.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 32, isPrimary: true, clientX: x, clientY: y })); """
+        """setTimeout(() => { const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y }); bubble.dispatchEvent(e); lp.engine = e.defaultPrevented; """
+        """setTimeout(() => { document.querySelector('aim-app-shell').style.bottom = ''; window.dispatchEvent(new Event('resize')); window.visualViewport?.dispatchEvent(new Event('resize')); }, 30); }, 400); })()""",
+        '', '', '',
+        ("the engine's long press is taken", "window.__lpKb.engine === true"),
+        ('the field let go of the caret (the keyboard goes)', f"{DEEP_ACTIVE} !== {COMPOSER}.querySelector('textarea')"),
+        ('the page grew and the feed carried the bubble down', "window.__lpKb.bubble.getBoundingClientRect().top > window.__lpKb.top + 100"),
+        ('the menu opened once, at the point pressed on the bubble where it is now', "(() => { const m = anotherim.store.ui.state.menu; const lp = window.__lpKb; const b = lp.bubble.getBoundingClientRect(); return !!m && lp.opened === 1 && Math.abs(m.y - (b.top + lp.dy)) <= 2 && m.y >= b.top && m.y <= b.bottom && m.x >= b.left && m.x <= b.right; })()"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', pointerId: 32, isPrimary: true }))",
+        "(() => { const t = new Event('touchend', { bubbles: true, composed: true, cancelable: true }); window.__lpKb.bubble.dispatchEvent(t); })()",
+        '',
+        ('the lift leaves that one menu open, inside the window', f"(() => {{ const el = {OVERLAYS}.querySelector('.menu'); if (!el || !anotherim.store.ui.state.menu || window.__lpKb.opened !== 1) return false; const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+        "anotherim.store.ui.closeMenu()",
+        "document.getElementById('smoke-coarse').remove()",
+        pointer_as(None),
+    ], '', None, 'day'),
     ('selection phone', 380, 720, [
         OPEN_PAVEL,
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",

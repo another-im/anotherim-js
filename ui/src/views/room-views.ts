@@ -147,9 +147,11 @@ export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid
     const opened = store.ui.state.menu;
     if (!opened || opened.head || (!m.is_outgoing && !chat.groupchat) || !r.counting(acc) || r.known(acc, chat.jid)) return;
     void r.load(acc, chat.jid).then(() => {
-        if (store.ui.state.menu !== opened) return;
+        // Still that menu, moved with its message perhaps (menu-follow.ts), and no submenu open beside it.
+        const now = store.ui.state.menu;
+        if (now?.items !== opened.items || now.child) return;
         const head = viewsHead(store, acc, chat, m);
-        if (head) store.ui.menu({ ...opened, head });
+        if (head) store.ui.amendMenu({ head });
     });
 }
 

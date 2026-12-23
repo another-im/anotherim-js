@@ -276,6 +276,17 @@ export class AimMessageRow extends LitElement {
         linkStyles,
         shieldStyles,
         css`
+            /* A finger's long press on a picture is the message's menu: no
+               picture of a bubble is a drag source on a touch screen
+               (Android's WebView starts a touch drag of an <img> at the long
+               press and cancels the pointer, which stood the press down: the
+               owner, 2026-12-21). The bubble's dragstart stops any other. */
+            @media (pointer: coarse) {
+                .bubble img {
+                    -webkit-user-drag: none;
+                }
+            }
+
             /* A XEP-0382 spoiler: the bubble's content blurred on a wash, as
                a spans-0 spoiler's words (linkify.ts), the hint over it. */
             .whole-spoiler {
@@ -2791,6 +2802,7 @@ export class AimMessageRow extends LitElement {
                 part=${own ? 'bubble bubble-out' : 'bubble bubble-in'}
                 class="bubble ${danger ? 'bubble--danger' : ''} ${(m.mentions_me && !m.is_outgoing) || this.again ? 'bubble--mention' : ''} ${this.again ? 'bubble--again' : ''} ${sticker ? 'bubble--sticker' : ''} ${media ? 'bubble--media' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
+                @dragstart=${this.#onDragStart}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -3152,6 +3164,19 @@ export class AimMessageRow extends LitElement {
 
     // -- the gestures ----------------------------------------------------
 
+    /**
+     * A finger resting on a picture (or a clip's poster) in the bubble: the
+     * engine starts a touch drag of it at its long press (Chromium's
+     * TouchDragAndContextMenu, Android's WebView) and cancels the pointer
+     * when the drag begins, which stood the long press down and swallowed
+     * the engine's contextmenu after it: a bubble of one picture opened no
+     * menu (the owner, 2026-12-21). A finger drags nothing out of a bubble;
+     * the long press is the menu. A mouse still drags a picture out.
+     */
+    #onDragStart = (e: DragEvent) => {
+        if (this.#touching) e.preventDefault();
+    };
+
     #onContextMenu(e: MouseEvent) {
         e.preventDefault();
         // The engine's own long-press menu event (Android's WebView sends
@@ -3231,7 +3256,7 @@ export class AimMessageRow extends LitElement {
         // the next flick's, not a press, however long it then rests (the
         // tester's video: about 0.65 s).
         if (scrolledLately(this)) this.#scrolledAt = performance.now();
-        else this.#armPress(x, y, pointerId, link, scope);
+        else this.#armPress(x, y, pointerId, link, scope, e.currentTarget instanceof Element ? e.currentTarget : null);
         // At phone width the right edge's band is the close swipe's (swipe-close.ts) and
         // the left one the system's back gesture: no reply starts in either.
         if (
@@ -3249,9 +3274,17 @@ export class AimMessageRow extends LitElement {
     /**
      * The long press's timer, and its watch: the list scrolling under the
      * finger stands it down (touch-press.ts).
+     *
+     * The menu opens at the point of the bubble the finger went down on,
+     * where the bubble is now: with the keyboard up, the engine's own long
+     * press lets go of the field (`#onContextMenu`), the keyboard goes, the
+     * WebView grows and the feed, kept at its newest, carries the bubble
+     * down before the timer runs out (the owner, 2026-12-21). The chat view
+     * then keeps the menu with the bubble while the page settles.
      */
-    #armPress(x: number, y: number, pointerId: number, link: string | undefined, scope: MenuScope) {
+    #armPress(x: number, y: number, pointerId: number, link: string | undefined, scope: MenuScope, bubble: Element | null) {
         this.#unwatch = watchScrolls(this, () => this.#scrolled());
+        const from = bubble?.getBoundingClientRect();
         this.#press = setTimeout(() => {
             this.#press = undefined;
             this.#unwatch?.();
@@ -3259,6 +3292,11 @@ export class AimMessageRow extends LitElement {
             // A long press is not the start of a swipe.
             this.#swipe = null;
             if (!this.message) return;
+            if (from && bubble?.isConnected) {
+                const now = bubble.getBoundingClientRect();
+                x += now.left - from.left;
+                y += now.top - from.top;
+            }
             const press = new CustomEvent('message-press', {
                 detail: { key: keyOf(this.message), x, y, pointerId, ...(link ? { link } : {}), ...scope },
                 bubbles: true,
@@ -4905,6 +4943,7 @@ export class AimMessageRow extends LitElement {
                 part="bubble bubble-in"
                 class="bubble bubble--veiled"
                 @contextmenu=${this.#onContextMenu}
+                @dragstart=${this.#onDragStart}
                 @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}

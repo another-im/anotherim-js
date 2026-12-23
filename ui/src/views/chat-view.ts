@@ -180,6 +180,7 @@ import { provideViewport, takeViewport, type Viewport } from '../state/chat-view
 import { shownJid } from '../protocol/jid.js';
 import { localJson, localSet, localSetJson } from '../state/local.js';
 import { megolmMarked } from './megolm-glyph.js';
+import { followMenu } from './menu-follow.js';
 import { megolmMode, rowAtGateway } from '../protocol/megolm.js';
 
 /**
@@ -5080,6 +5081,7 @@ export class AimChatView extends LitElement {
         // A hidden sender's folded row: Show and Stop hiding alone (hide-sender.ts).
         if (!failed && veiled(store, this.acc, chat, m)) {
             store.ui.menu({ x, y, items: menuItems('hidden-message', { acc: this.acc, chat, message: m }, store) });
+            followMenu(store.ui, this.renderRoot, key);
             return;
         }
         const items = failed
@@ -5108,6 +5110,7 @@ export class AimChatView extends LitElement {
                 ? undefined
                 : reactionBar(store, this.acc, chat.jid, m),
         });
+        followMenu(store.ui, this.renderRoot, key);
         if (!failed) viewsLater(store, this.acc, chat, m);
     }
 
