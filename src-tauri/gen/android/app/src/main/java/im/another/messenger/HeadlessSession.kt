@@ -348,7 +348,9 @@ class HeadlessSession(
         run.activity(t)
         when (name) {
           "CatchupStarted" -> if (args.optString("jid").isEmpty()) run.catchup(acc, false, t)
-          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t)
+          // The account's archive (jid ""), or one chat's share of it:
+          // that chat's unread count is its own from here (PushConnect.Run.readEvidence).
+          "CatchupDone" -> if (args.optString("jid").isEmpty()) run.catchup(acc, true, t) else run.fetched(acc, args.optString("jid"), args.optInt("count"))
           // A file's notice says what it is: tacky's body is only its caption.
           "New" -> {
             val m = args.optJSONObject("message")

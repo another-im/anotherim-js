@@ -426,6 +426,13 @@ object PushConnect {
     /** Per chat (chatKey): how far it was read elsewhere in this run (`<OwnRead>`'s stamp, ms), and its unread count as the chat list last said it. */
     private val readTo = HashMap<String, Long>()
     private val unread = HashMap<String, Int>()
+    /**
+     * The chats whose unread count the run can take at its word: those the
+     * chat list counted a message for, and those the catch-up brought
+     * messages for (`<CatchupDone>` for the chat, which libtacky's chat
+     * list tells the row at). Only their count at 0 says "read".
+     */
+    private val counted = HashSet<String>()
 
     /**
      * The requests sent that the run waits for, by token (a public push
@@ -483,17 +490,30 @@ object PushConnect {
     /** `chatlist <Item>`: the chat's unread count now. */
     fun item(acc: String, jid: String, count: Int) {
       if (acc.isEmpty() || jid.isEmpty()) return
-      unread[chatKey(PushNotices.keyOf(acc, jid))] = count
+      val c = chatKey(PushNotices.keyOf(acc, jid))
+      unread[c] = count
+      if (count > 0) counted.add(c)
+    }
+
+    /** `message <CatchupDone>` for one chat: the catch-up brought `count` messages for `acc`'s chat `jid`. */
+    fun fetched(acc: String, jid: String, count: Int) {
+      if (acc.isEmpty() || jid.isEmpty() || count <= 0) return
+      counted.add(chatKey(PushNotices.keyOf(acc, jid)))
     }
 
     /**
      * Whether the run saw the pending summary's message read: its chat read
-     * elsewhere at or past the push, or its unread count at 0 as the chat
-     * list last said it.
+     * elsewhere at or past the push, or its unread count at 0 once the run
+     * had its messages -- the chat list counted one, or the catch-up
+     * brought some for the chat (a message and its read together make no
+     * `<Notify>` and a count that was never above 0). A 0 with neither is
+     * no evidence: libtacky tells a chat's row for a contact's presence or
+     * a room joined, before the message was read out of the archive (a
+     * room's own catch-up may outlast the run).
      */
     fun readEvidence(p: Pending): Boolean {
       val c = chatKey(p.key)
-      if (unread[c] == 0) return true
+      if (unread[c] == 0 && c in counted) return true
       val to = readTo[c] ?: return false
       return to + NoticeMarks.SKEW_MS >= p.at
     }

@@ -94,7 +94,8 @@ class PushConnectTest {
     // H3 (the push review of 2026-12-22): no <Notify> alone is no evidence;
     // the summary stays.
     assertEquals(emptyList<String>(), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
-    // the chat list says it is read: it goes
+    // the chat list counts it, then says it is read: it goes
+    run.item("ann@example.org", "cid@example.org", 1)
     run.item("ann@example.org", "cid@example.org", 0)
     assertEquals(listOf("cid@example.org"), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
     run.item("ann@example.org", "cid@example.org", 2)
@@ -104,6 +105,33 @@ class PushConnectTest {
     assertEquals(emptyList<String>(), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
     run.read("ann@example.org", "cid@example.org", cid.at)
     assertEquals(listOf("cid@example.org"), run.stale(listOf(bob, cid, old, zed), t0 + 10).map { it.jid })
+  }
+
+  // A chat's row told with nothing unread before its message was read out
+  // of the archive (a contact's presence at the connect, a room joined
+  // whose own catch-up outlasts the run) is not a read: the summary stays.
+  @Test fun aChatListsZeroBeforeTheMessageWasCountedIsNoEvidence() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0)
+    run.item("ann@example.org", "team@rooms.example.org?join", 0)
+    run.catchup("ann@example.org", true, t0 + 1)
+    val team = pending("ann@example.org", "team@rooms.example.org").copy(shown = true)
+    assertEquals(emptyList<String>(), run.stale(listOf(team), t0 + 10).map { it.jid })
+    // counted, then read: that is one
+    run.item("ann@example.org", "team@rooms.example.org?join", 1)
+    assertEquals(emptyList<String>(), run.stale(listOf(team), t0 + 10).map { it.jid })
+    run.item("ann@example.org", "team@rooms.example.org?join", 0)
+    assertEquals(listOf("team@rooms.example.org"), run.stale(listOf(team), t0 + 10).map { it.jid })
+    // a message and its read brought together by the catch-up: no <Notify>,
+    // a count never above 0, and the chat's <CatchupDone> says it was read out
+    val bob = pending("ann@example.org", "bob@example.org").copy(shown = true)
+    run.item("ann@example.org", "bob@example.org", 0)
+    assertEquals(listOf("team@rooms.example.org"), run.stale(listOf(team, bob), t0 + 10).map { it.jid })
+    run.fetched("ann@example.org", "bob@example.org", 0)
+    assertEquals(listOf("team@rooms.example.org"), run.stale(listOf(team, bob), t0 + 10).map { it.jid })
+    run.fetched("ann@example.org", "bob@example.org", 2)
+    assertEquals(listOf("team@rooms.example.org", "bob@example.org"), run.stale(listOf(team, bob), t0 + 10).map { it.jid })
   }
 
   @Test fun aRunWaitsOutLibtackysReadPointsHoldAfterTheCatchup() {

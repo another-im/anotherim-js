@@ -321,7 +321,10 @@ the pushes:
   page's `onRead` and the Mac shell's `notice_mac::read_withdraws` alike,
   10 s allowed for the clocks). A push run (`PushConnect.Run`) takes a
   push's summary down only on evidence that its message was read: a read
-  at or past it, or the chat list's unread count at 0; that it settled
+  at or past it, or the chat list's unread count at 0 once the run had the
+  chat's messages (it counted one, or the catch-up brought some for the
+  chat; a 0 from before is none: a contact's presence or a room joined
+  tells the row too); that it settled
   with no `<Notify>` for the chat is none (libtacky's grace after activity
   elsewhere, its 10 s hold for the read points, which the run now waits
   out: `READ_HOLD_MS`). A phone whose session is gone (the
