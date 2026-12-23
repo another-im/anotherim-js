@@ -846,7 +846,7 @@
   "Everyone who verified you sees you unverified again.": "Усі, хто вас перевірив, знову побачать вас неперевіреним.",
   "Everyone with this hat": "Усі з цим капелюхом",
   "Everything else this server lets you set": "Усе інше, що дозволяє цей сервер",
-  "Everything on this device is being encrypted. It can take a while.": "Усе на цьому пристрої шифрується. Це може зайняти час.",
+  "Everything on this device will be encrypted. It can take a while.": "Усе на цьому пристрої буде зашифровано. Це може зайняти час.",
   "Everything {jid} receives would come to this device. Continue only if this is your own account.": "Усе, що отримує {jid}, надходитиме на цей пристрій. Продовжуйте, лише якщо це ваш обліковий запис.",
   "Example contact": "Співрозмовник",
   "Exit full screen": "Вийти з повноекранного режиму",

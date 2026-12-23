@@ -822,7 +822,7 @@
   "Everyone who verified you sees you unverified again.": "Kõik, kes sind kontrollisid, näevad sind jälle kontrollimatuna.",
   "Everyone with this hat": "Kõik selle mütsiga",
   "Everything else this server lets you set": "Kõik muu, mida see server lubab seada",
-  "Everything on this device is being encrypted. It can take a while.": "Kõik selles seadmes krüpteeritakse. See võib võtta aega.",
+  "Everything on this device will be encrypted. It can take a while.": "Kõik selles seadmes krüpteeritakse. See võib võtta aega.",
   "Everything {jid} receives would come to this device. Continue only if this is your own account.": "Kõik, mida {jid} saab, tuleks sellesse seadmesse. Jätka ainult siis, kui see on sinu enda konto.",
   "Example contact": "Vestluskaaslane",
   "Exit full screen": "Välju täisekraanist",

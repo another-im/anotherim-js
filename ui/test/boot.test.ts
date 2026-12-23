@@ -532,6 +532,8 @@ describe('the storage gate', () => {
         const el = shell.shadowRoot!.querySelector('aim-storage-gate')!;
         await el.updateComplete;
         expect(el.shadowRoot!.textContent).toContain('no way to recover');
+        // Not started until Encrypt is pressed (issue #261).
+        expect(el.shadowRoot!.querySelector('.blurb')!.textContent).toBe('Everything on this device will be encrypted. It can take a while.');
         const go = el.shadowRoot!.querySelector<HTMLButtonElement>('.go')!;
         expect(go.disabled).toBe(true);
         const input = el.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;

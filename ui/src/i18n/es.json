@@ -834,7 +834,7 @@
   "Everyone who verified you sees you unverified again.": "Quien te haya verificado volverá a verte sin verificar.",
   "Everyone with this hat": "Todos con este sombrero",
   "Everything else this server lets you set": "Todo lo demás que este servidor deja ajustar",
-  "Everything on this device is being encrypted. It can take a while.": "Todo en este dispositivo se está cifrando. Puede tardar.",
+  "Everything on this device will be encrypted. It can take a while.": "Todo en este dispositivo se cifrará. Puede tardar.",
   "Everything {jid} receives would come to this device. Continue only if this is your own account.": "Todo lo que reciba {jid} llegaría a este dispositivo. Continúa solo si es tu propia cuenta.",
   "Example contact": "Contacto",
   "Exit full screen": "Salir de pantalla completa",

@@ -846,7 +846,7 @@
   "Everyone who verified you sees you unverified again.": "Все, кто вас проверил, снова увидят вас непроверенным.",
   "Everyone with this hat": "Все с этой шляпой",
   "Everything else this server lets you set": "Всё остальное, что позволяет этот сервер",
-  "Everything on this device is being encrypted. It can take a while.": "Всё на этом устройстве шифруется. Это может занять время.",
+  "Everything on this device will be encrypted. It can take a while.": "Всё на этом устройстве будет зашифровано. Это может занять время.",
   "Everything {jid} receives would come to this device. Continue only if this is your own account.": "Всё, что получает {jid}, будет приходить на это устройство. Продолжайте, только если это ваш аккаунт.",
   "Example contact": "Собеседник",
   "Exit full screen": "Выйти из полноэкранного режима",
