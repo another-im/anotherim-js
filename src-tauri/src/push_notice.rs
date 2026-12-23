@@ -138,17 +138,22 @@ pub fn account_for<'a>(summary: &str, ours: impl IntoIterator<Item = &'a str>) -
 ///   account the tag map names): a summary naming another account is a
 ///   forgery and the push is dropped (`None`); a tag the map does not know
 ///   names no account, and its summary is not taken (`Some(("", false))`);
-/// - over FCM (`fcm`) there is no tag but the public App Server's, and the
-///   summary's `account` is all there is to say whose push it is.
+/// - over FCM (`fcm`) there is no tag but the public App Server's: with
+///   none (`tag` empty: our own servers' pushes) the summary's `account` is
+///   all there is to say whose push it is; with one the map does not know
+///   the summary is not taken, as over UnifiedPush.
 #[cfg_attr(not(any(target_os = "android", feature = "desktop")), allow(dead_code))]
-pub fn push_account<'a>(tagged: Option<&str>, summary: Option<&str>, fcm: bool, ours: impl IntoIterator<Item = &'a str>) -> Option<(String, bool)> {
+pub fn push_account<'a>(tag: &str, tagged: Option<&str>, summary: Option<&str>, fcm: bool, ours: impl IntoIterator<Item = &'a str>) -> Option<(String, bool)> {
     let summary = summary.filter(|a| !a.is_empty());
     match tagged.filter(|a| !a.is_empty()) {
         Some(acc) => match summary {
             Some(s) if notice_jid(s) != notice_jid(acc) => None,
             _ => Some((acc.to_owned(), true)),
         },
-        None if fcm => Some((summary.map(|s| account_for(s, ours)).unwrap_or_default(), true)),
+        // A tag the map does not know names no account, over FCM too: any
+        // server of the user's holds the envelope key and could register
+        // the token under a tag of its own making.
+        None if fcm && tag.is_empty() => Some((summary.map(|s| account_for(s, ours)).unwrap_or_default(), true)),
         None => Some((String::new(), false)),
     }
 }
@@ -447,19 +452,32 @@ mod tests {
     fn a_push_is_the_tags_account_and_a_summary_naming_another_is_dropped() {
         let ours = ["alice@another.im", "alice@selfhosted.example"];
         // UnifiedPush: the tag says whose; the summary agreeing, or naming none, is taken
-        assert_eq!(push_account(Some("Alice@Another.IM"), Some("alice@another.im"), false, ours), Some(("Alice@Another.IM".to_owned(), true)));
-        assert_eq!(push_account(Some("alice@another.im"), None, false, ours), Some(("alice@another.im".to_owned(), true)));
-        assert_eq!(push_account(Some("alice@another.im"), Some(""), false, ours), Some(("alice@another.im".to_owned(), true)));
+        assert_eq!(push_account("T", Some("Alice@Another.IM"), Some("alice@another.im"), false, ours), Some(("Alice@Another.IM".to_owned(), true)));
+        assert_eq!(push_account("T", Some("alice@another.im"), None, false, ours), Some(("alice@another.im".to_owned(), true)));
+        assert_eq!(push_account("T", Some("alice@another.im"), Some(""), false, ours), Some(("alice@another.im".to_owned(), true)));
         // one server sealing a summary for the other account under its own tag: dropped
-        assert_eq!(push_account(Some("alice@selfhosted.example"), Some("alice@another.im"), false, ours), None);
+        assert_eq!(push_account("T", Some("alice@selfhosted.example"), Some("alice@another.im"), false, ours), None);
         // over FCM too, where the public App Server's tag names the account
-        assert_eq!(push_account(Some("alice@selfhosted.example"), Some("alice@another.im"), true, ours), None);
+        assert_eq!(push_account("T", Some("alice@selfhosted.example"), Some("alice@another.im"), true, ours), None);
         // no tag (or one the map does not know) over UnifiedPush: no account, and the summary not believed
-        assert_eq!(push_account(None, Some("alice@another.im"), false, ours), Some((String::new(), false)));
-        assert_eq!(push_account(Some(""), Some("alice@another.im"), false, ours), Some((String::new(), false)));
+        assert_eq!(push_account("", None, Some("alice@another.im"), false, ours), Some((String::new(), false)));
+        assert_eq!(push_account("", Some(""), Some("alice@another.im"), false, ours), Some((String::new(), false)));
         // FCM: one token for every account, the summary names it
-        assert_eq!(push_account(None, Some("alice@another.im"), true, ours), Some(("alice@another.im".to_owned(), true)));
-        assert_eq!(push_account(None, None, true, ours), Some((String::new(), true)));
+        assert_eq!(push_account("", None, Some("alice@another.im"), true, ours), Some(("alice@another.im".to_owned(), true)));
+        assert_eq!(push_account("", None, None, true, ours), Some((String::new(), true)));
+    }
+
+    #[test]
+    fn over_fcm_a_tag_the_map_does_not_know_is_not_believed() {
+        let ours = ["alice@another.im", "alice@selfhosted.example"];
+        // A server holding the envelope key (every server of the user's does)
+        // that registers the token under an invented tag names no account of
+        // ours: its summary is not believed, as over UnifiedPush.
+        assert_eq!(push_account("invented", None, Some("alice@another.im"), true, ours), Some((String::new(), false)));
+        assert_eq!(push_account("invented", None, None, true, ours), Some((String::new(), false)));
+        assert_eq!(push_account("invented", None, Some("alice@another.im"), false, ours), Some((String::new(), false)));
+        // No tag at all over FCM (our own servers' pushes): the summary names the account, as before.
+        assert_eq!(push_account("", None, Some("alice@another.im"), true, ours), Some(("alice@another.im".to_owned(), true)));
     }
 
     #[test]

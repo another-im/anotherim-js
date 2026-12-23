@@ -401,6 +401,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     // forgery, dropped, and one under a tag the map does not know is not
     // believed (push_notice.rs push_account).
     let Some((acc, believed)) = crate::push_notice::push_account(
+        &body.t,
         keys.tags.get(&body.t).map(String::as_str),
         summary.as_ref().map(|s| s.account.as_str()),
         false,
