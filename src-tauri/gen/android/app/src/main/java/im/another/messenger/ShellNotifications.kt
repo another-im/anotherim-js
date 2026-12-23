@@ -320,6 +320,7 @@ object ShellNotifications {
   private fun publicVersion(context: Context, channel: String, title: String, count: Int): Notification =
     NotificationCompat.Builder(context, channel)
       .setSmallIcon(R.drawable.ic_stat_notify)
+      .setAllowSystemGeneratedContextualActions(false)
       .setContentTitle(title)
       .setContentText(PushNotices.newMessages(count))
       .setNumber(count)
@@ -468,6 +469,9 @@ object ShellNotifications {
     )
     val b = NotificationCompat.Builder(context, PushNotices.channelFor(quietChannel))
       .setSmallIcon(R.drawable.ic_stat_notify)
+      // Our actions alone: Android's own (since 10) took a JID for an
+      // e-mail address and offered "Email contact" (issue #282).
+      .setAllowSystemGeneratedContextualActions(false)
       .setContentTitle(n.title)
       .setContentText(n.text)
       .setNumber(n.count)
@@ -675,6 +679,7 @@ object ShellNotifications {
     )
     val n = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_notify)
+      .setAllowSystemGeneratedContextualActions(false)
       .setContentTitle(summary.title)
       .setContentText(summary.text)
       .setNumber(shade.values.sumOf { it.count })
@@ -692,6 +697,7 @@ object ShellNotifications {
       .setPublicVersion(
         NotificationCompat.Builder(context, CHANNEL)
           .setSmallIcon(R.drawable.ic_stat_notify)
+          .setAllowSystemGeneratedContextualActions(false)
           .setContentTitle(summary.title)
           .setContentText(summary.text)
           .setGroup(GROUP)

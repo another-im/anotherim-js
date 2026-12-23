@@ -173,6 +173,8 @@ class HeadlessSession(
           return NoticeActions.done(ctx, e, NoticeActions.Outcome.Done)
         }
         targetTokens.remove(token)?.let { c ->
+          run.awaiting.remove(token)
+          if (c.public) PushTargets.stood(ctx, c.acc)
           // The new node stands: the old one withdrawn (never answered).
           send(PushConnect.request("push", "remove_target", c.removeTarget))
           PushTargets.declared(ctx, c)
@@ -189,6 +191,14 @@ class HeadlessSession(
   }
 
   private val targetTokens = HashMap<String, PushTargets.Change>()
+
+  /** Public registrations waiting for their account's session, by the account as PushNotices.noticeJid writes it. */
+  private val publicWaiting = HashMap<String, MutableList<PushTargets.Change>>()
+
+  /** The accounts connected in this session, as PushNotices.noticeJid writes them. */
+  private val connected = HashSet<String>()
+
+  private var targetSeq = 0
 
   /** The presses sent for a notice, by token: the answer settles the notice's "Sending: …" line, a refusal says so on it. */
   private val errandTokens = HashMap<String, NoticeActions.Errand>()
@@ -235,17 +245,35 @@ class HeadlessSession(
    * A new token or endpoint (PushTargets): declared for each
    * registration made with the old one, as the page would, before the
    * accounts connect -- libtacky keeps a target and sends it at every
-   * fresh session -- in the call tier too. Still wanted until each one
-   * is answered (PushTargets.owed): a session that ends first, the process
-   * killed, leaves it to the next run (PushTargetsRetryWorker).
+   * fresh session -- in the call tier too. A public target
+   * (`set_public_target`) runs push.another.im's register command, which
+   * needs the account's session: it goes once the account is connected,
+   * unless its backoff is not over (PushTargets.due), and the run waits for
+   * its answer. Still wanted until each one is answered
+   * (PushTargets.owed): a session that ends first, the process killed, a
+   * backoff, leaves it to the next run (PushTargetsRetryWorker).
    */
   private fun declareTargets() {
     if (!PushTargets.wanted(ctx)) return
-    PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx)).forEachIndexed { i, c ->
-      val token = "$TARGET$i"
-      targetTokens[token] = c
-      send(PushConnect.request("push", "set_target", c.setTarget, token))
+    for (c in PushTargets.changes(PushTargets.all(ctx), PushServiceImpl.status(ctx))) {
+      if (!c.public) {
+        declare(c)
+        continue
+      }
+      if (!PushTargets.due(ctx, c.acc, now())) {
+        Log.i(PushConnect.TAG, "push: a public registration for a new node waits for its backoff")
+        continue
+      }
+      val acc = PushNotices.noticeJid(c.acc)
+      if (acc in connected) declare(c) else publicWaiting.getOrPut(acc) { ArrayList() }.add(c)
     }
+  }
+
+  private fun declare(c: PushTargets.Change) {
+    val token = "$TARGET${targetSeq++}"
+    targetTokens[token] = c
+    if (c.public) run.awaiting.add(token)
+    send(PushConnect.request("push", c.method, c.setTarget, token))
   }
 
   private fun refused(token: String, message: String) {
@@ -260,9 +288,12 @@ class HeadlessSession(
         errandTokens.entries.removeAll { it.value === e }
         Log.w(NoticeActions.TAG, "the run's ${e.kind} was refused: $message")
         NoticeActions.done(ctx, e, NoticeActions.Outcome.Refused(message))
-      } else if (targetTokens.remove(token) != null) {
-        // Refused: wanted still, for the next run or the page.
-        Log.w(PushConnect.TAG, "push set_target for a new node refused: $message")
+      } else if (targetTokens.containsKey(token)) {
+        // Refused: wanted still, for the next run or the page; a public one backs off.
+        val c = targetTokens.remove(token)!!
+        run.awaiting.remove(token)
+        if (c.public) PushTargets.refused(ctx, c.acc, now())
+        Log.w(PushConnect.TAG, "push ${c.method} for a new node refused: $message")
         PushTargets.want(ctx, true)
       } else chatTokens.remove(token)?.let { acc ->
         chats[acc] = emptyMap()
@@ -304,6 +335,12 @@ class HeadlessSession(
           // As the page's shell-mutes.ts: a connected account's senderless
           // push notice goes, the session alerts for what deserves it.
           if (state == "connected" && acc.isNotEmpty()) ShellNotifications.withdraw(ctx, "$acc\u001f")
+          // Its session is up: a public registration that waited for it goes now.
+          if (state == "connected" && acc.isNotEmpty()) {
+            val k = PushNotices.noticeJid(acc)
+            connected.add(k)
+            publicWaiting.remove(k)?.forEach(::declare)
+          }
         }
         "AuthError", "Disconnected" -> if (acc.isNotEmpty()) run.fail(acc)
       }

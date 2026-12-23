@@ -208,6 +208,10 @@ windows-future = { version = "0.3", optional = true }
 [target.'cfg(target_os = "android")'.dependencies]
 # The push entries Kotlin calls (src/push_android.rs).
 jni = { version = "0.21", optional = true }
+# Today's date by the phone's zone (localtime_r), the day's log a backend
+# started with no page writes to (src/app.rs `local_day`, forge #283). The
+# version the rest of the tree already links.
+libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
 # The sticker conversion's property tests (src/sticker_webp_tests.rs): any

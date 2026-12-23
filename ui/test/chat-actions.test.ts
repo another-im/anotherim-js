@@ -998,10 +998,11 @@ describe('the attachment menu', () => {
         items.find((i) => i.label === 'Save…')!.run();
         await flush();
         expect(toasts).toEqual(['Saved', 'Saved to /home/ann/Documents/notes.pdf.']);
+        // A folder the app may not write to is said as such (forge #284).
         save.mockRejectedValueOnce('/home/ann/Documents/notes.pdf: Permission denied');
         items.find((i) => i.label === 'Save…')!.run();
         await flush();
-        expect(toasts.at(-1)).toBe('Could not save the file.');
+        expect(toasts.at(-1)).toBe('No permission to write the file there.');
 
         const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
         vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
