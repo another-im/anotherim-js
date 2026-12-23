@@ -93,20 +93,24 @@ export function transferOf(all: Record<string, DirectTransfer>, m: { id?: string
  * Which of a row's files its transfer is about, by index. One file's row:
  * that file. An album's files go up one after the other under the one
  * row's id (libtacky's AlbumNext), so the transfer is one file's at a
- * time: the file at its `localpath`, else the one at its url, else the
- * first still without a url (the one going up). -1 when none is.
+ * time: the file at its url, else the one at its `localpath` (the first
+ * not up yet, where the same file is there twice), else the first still
+ * without a url (the one going up). -1 when none is.
  */
 export function transferFileOf(d: DirectTransfer, files: readonly { path?: string; url?: string }[]): number {
     if (files.length < 2) return 0;
-    if (d.localpath) {
-        const i = files.findIndex((f) => f.path === d.localpath);
+    const named = (f: { path?: string }) => !!d.localpath && f.path === d.localpath;
+    const ways: Array<(f: { path?: string; url?: string }) => boolean> = [
+        (f) => !!d.url && f.url === d.url,
+        (f) => named(f) && !f.url,
+        named,
+        (f) => !f.url,
+    ];
+    for (const is of ways) {
+        const i = files.findIndex(is);
         if (i >= 0) return i;
     }
-    if (d.url) {
-        const i = files.findIndex((f) => f.url === d.url);
-        if (i >= 0) return i;
-    }
-    return files.findIndex((f) => !f.url);
+    return -1;
 }
 
 export class DirectTransfers {
@@ -213,7 +217,9 @@ export class DirectTransfers {
         // An upload's transfer is told by the row's stamp (its id is the
         // timestamp), while a row with an id is keyed by that: either.
         const t = this.get(key) ?? (ts ? this.get(`@${ts}`) : undefined);
-        if (!t || (t.state !== 'active' && t.state !== 'offered')) return;
+        // An album's upload between two files: the one told of is done, the next goes under the same id.
+        const between = t?.state === 'done' && t.direction === 'upload' && t.transport === 'http';
+        if (!t || (t.state !== 'active' && t.state !== 'offered' && !between)) return;
         this.api.fileCancel(t.acc, t.id);
     }
 

@@ -2360,7 +2360,6 @@ export class MockTransport implements Transport {
         return typeof named === 'string' ? named : '';
     }
 
-    /** message.tcl FailUpload: the row failed, its `<Status>` with the upload's words and, where asked, `direct`. */
     /**
      * An album the backend uploads, as libtacky's AlbumNext does: one file
      * after the other under the row's id, each `file <Update>` naming its
@@ -2420,6 +2419,7 @@ export class MockTransport implements Transport {
         this.#later(next);
     }
 
+    /** message.tcl FailUpload: the row failed, its `<Status>` with the upload's words and, where asked, `direct`. */
     #uploadFailed(jid: string, row: Message, why: string, direct: Record<string, JsonValue>): void {
         row.server_status = 'failed';
         row.fail_reason = 'upload';
