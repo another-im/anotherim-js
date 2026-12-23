@@ -37,6 +37,19 @@ object PushRoute {
   fun googleOffered(pick: PushRegistration.Pick, playServices: Boolean): Boolean = playServices && pick !is PushRegistration.Pick.Use
 
   /**
+   * Whether pushes go through Google by themselves once the distributor in
+   * use is gone (uninstalled; forge #267): the build has Google's push and
+   * Play services are there ([play]), nothing else is left to take over
+   * ([left] is [PushRegistration.Pick.None]: no other push app, so this is
+   * not a choice between Google and a distributor), the gone one was not
+   * the reader's own pick ([picked]), they never turned Google's push off
+   * ([declined]), and push is on (not [off]). Otherwise they are asked, as
+   * before.
+   */
+  fun fallBackToGoogle(left: PushRegistration.Pick, play: Boolean, picked: Boolean, declined: Boolean, off: Boolean): Boolean =
+    left == PushRegistration.Pick.None && play && !picked && !declined && !off
+
+  /**
    * An FCM data message (apushd's push/fcm: `apushEncrypted`, and
    * `apushKind` `voip` for a call, `wake` for the server's keepalive, `read`
    * for a chat read on another device, `callend` for a call answered or

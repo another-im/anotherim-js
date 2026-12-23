@@ -212,6 +212,7 @@
   "Import messages only, keep my key here": "Імпортувати лише повідомлення, залишити мій ключ тут",
   "Replace my key with the backup’s": "Замінити мій ключ ключем із резервної копії",
   "The key here is deleted for good.": "Ключ тут буде видалено назавжди.",
+  "The push app was removed; Google push now.": "Push-застосунок видалено; тепер push Google.",
   "This app cannot be opened here.": "Цей застосунок тут не відкрити.",
   "App…": "Застосунок…",
   "As the state's sign-in stated it. Your contacts see this name.": "Як зазначено під час входу через державний сервіс. Ваші контакти бачать це ім’я.",

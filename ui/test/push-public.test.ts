@@ -220,7 +220,7 @@ describe('Push through the public App Server', () => {
         expect(records.get(ACC)).toMatchObject({ node: '', service: '' });
     });
 
-    it("over FCM, takes the module from push.another.im's disco and declares the token; the shell never redeclares it", async () => {
+    it("over FCM, takes the module from push.another.im's disco and declares the token, and tells the shell the way under it", async () => {
         const shell: ShellPush = {
             subscribe: vi.fn(async () => ({ endpoint: '', p256dh: '', auth: '', envelope_key: 'X25519PUB=', token: 'fcm-token-1' })),
             map: vi.fn(async () => {}),
@@ -249,12 +249,13 @@ describe('Push through the public App Server', () => {
         // The tag maps to the account: FCM's contentless push carries it as apushTag.
         expect(shell.map).toHaveBeenCalledWith(tag, ACC);
         expect(shell.registered).toHaveBeenCalledWith(
-            expect.objectContaining({ acc: ACC, service: PUBLIC_SERVICE, node: 'fcm-token-1', options: { pushModule: 'android' }, muteLists: false, via: 'public' }),
+            expect.objectContaining({ acc: ACC, service: PUBLIC_SERVICE, node: 'fcm-token-1', options: { pushModule: 'android' }, muteLists: false, via: 'public', way: 'fcm' }),
         );
         expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', public: true });
     });
 
-    it('in the call tier, a public target is never declared again with set_target', async () => {
+    // Forge #264: the new token waited for the unlock; the register command is a plain IQ the call tier sends.
+    it('in the call tier, a new node is registered at the public App Server again, never with set_target', async () => {
         const shell: ShellPush = {
             subscribe: vi.fn(async () => Promise.reject(new Error('no subscribe while locked'))),
             map: vi.fn(async () => {}),
@@ -267,10 +268,52 @@ describe('Push through the public App Server', () => {
         const real = t.store.state;
         vi.spyOn(t.store, 'state', 'get').mockReturnValue({ ...real, storageStatus: 'call' });
         t.records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: 'fcm-token-1', service: PUBLIC_SERVICE, module: 'android', public: true });
+        const done = t.push.register(ACC);
+        await settle();
+        expect(t.transport.calls('push', 'set_target')).toHaveLength(0);
+        expect(t.transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-2', module: 'android', tag: 'TAG' });
+        t.transport.answer('push', 'set_public_target', '');
+        await done;
+        await settle();
+        expect(t.transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-1' });
+        expect(t.records.get(ACC)).toMatchObject({ node: 'fcm-token-2', public: true });
+        expect(shell.registered).toHaveBeenCalledWith(expect.objectContaining({ acc: ACC, node: 'fcm-token-2', via: 'public', way: 'fcm', options: { pushModule: 'android' } }));
+        expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE, public: true });
+        // The same node again: nothing asked.
+        const before = t.transport.sent.length;
         await t.push.register(ACC);
         await settle();
-        expect(t.transport.sent.filter(([m]) => m === 'push')).toEqual([]);
-        expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE, public: true });
+        expect(t.transport.sent.slice(before).filter(([m]) => m === 'push')).toEqual([]);
+    });
+
+    it('in the call tier, a refused public registration backs off and keeps the old one', async () => {
+        let token = 'fcm-token-2';
+        const shell: ShellPush = {
+            subscribe: vi.fn(async () => Promise.reject(new Error('no subscribe while locked'))),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'fcm',
+            current: async () => ({ token, envelope_key: 'X25519PUB=' }),
+            registered: vi.fn(),
+        };
+        const t = await setup({ shell, x25519: async () => false });
+        const real = t.store.state;
+        vi.spyOn(t.store, 'state', 'get').mockReturnValue({ ...real, storageStatus: 'call' });
+        t.records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: 'fcm-token-1', service: PUBLIC_SERVICE, module: 'android', public: true });
+        const done = t.push.register(ACC);
+        await settle();
+        t.transport.fail('push', 'set_public_target', 'Too many requests (resource-constraint)');
+        await done;
+        await settle();
+        expect(t.transport.calls('push', 'remove_target')).toHaveLength(0);
+        expect(t.records.get(ACC)).toMatchObject({ node: 'fcm-token-1' });
+        expect(shell.registered).not.toHaveBeenCalled();
+        // Within its backoff: push.another.im is not asked again.
+        token = 'fcm-token-3';
+        await t.push.register(ACC);
+        await settle();
+        expect(t.transport.calls('push', 'set_public_target')).toHaveLength(1);
+        expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', public: true });
     });
 });
 

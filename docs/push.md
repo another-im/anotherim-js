@@ -502,7 +502,19 @@ the pushes:
   uninstalled (`DistributorGone`, PACKAGE_FULLY_REMOVED), the pick is
   forgotten and every account registers again, with the next one or the
   reader asked; the page does the same when the one in use changed while
-  it was away (`Delivery`, on resume).
+  it was away (`Delivery`, on resume), and the shell's next register finds
+  it gone too. In the gms build with Play services, no other push app left,
+  the gone one not the reader's own pick and Google's push never turned
+  off, the shell takes Google's push by itself (`PushRoute.fallBackToGoogle`,
+  forge #267): `google` kept on, `fallback: "gone"` in pushStatus until the
+  reader picks a way, and the account's push row says "The push app was
+  removed; Google push now." With another push app left nothing changes.
+- A distributor whose endpoint died at its server (a 404 there, which
+  only apushd sees: forge #267) is not heard of by the app. The register
+  goes to the distributor again once a day in a process that lives that
+  long (`PushRegistration.RENEW_MS`), besides once per process, so a
+  distributor that makes a new endpoint hands it over, and a moved
+  endpoint is declared as below.
 
 ## The Android app's gms build, through FCM
 
@@ -526,7 +538,9 @@ Firebase starts from, without the google-services plugin.
   Google" in Settings, Notifications changes it later (`pushUseGoogle`,
   kept in the `push_route` preferences; dropping it withdraws every
   registration first). An install from before the pick that holds an FCM
-  token counts as picked, so its pushes go on. The shell tells the page
+  token counts as picked, so its pushes go on. The one exception: the push
+  app in use uninstalled with nothing left to take over (above, "Which
+  distributor"). The shell tells the page
   as `via` (`unifiedpush`, `fcm` or nothing), `google_offered` and
   `google` in `pushStatus`, and `available` is true for either way.
   Firebase's automatic token is off in the manifest, so a phone pushing
@@ -591,14 +605,20 @@ the push wakes the app to fetch (FCM's `apushTag` is the body's `t`,
 another.im". Nothing is asked of push.another.im before the reader turns
 push on; turning it off withdraws the target (`remove_target`). Accounts
 on another.im itself never take this path. A libtacky without `push
-support` has no public path. The call tier and the Android shell's
-PushTargets never declare a public target again: its secret is made for
-its node, so a new token waits for the page. The register command runs
+support` has no public path. The register command runs
 once: libtacky keeps the target with its secret and enables it on every
 fresh session, so a connect with the same node and module asks
 push.another.im nothing (apushd allows 10 commands an hour per user). It
 runs again for a new node, a day after the last, or after a failure once
-its backoff (1 min, doubling to 1 h) is over.
+its backoff (1 min, doubling to 1 h) is over. A new node never goes out
+with `set_target` (its secret is made for its node): the page in the call
+tier (`#registerLocked`) and the Android shell's PushTargets (`via:
+public`, the way under it in `way`) run `set_public_target` again with the
+module and tag registered before, under the same backoff, the shell's kept
+in the `push_targets` preferences per account. A connect-on-push run sends
+it once that account is connected, the command being an IQ to
+push.another.im, and waits for its answer; a refusal leaves it owed for the
+next run (forge #264).
 
 ## The unread count
 
