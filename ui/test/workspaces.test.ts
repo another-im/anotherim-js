@@ -390,14 +390,26 @@ describe('the rail', () => {
         await waitUntil(() => !!badgeOf(w.id));
         expect(badgeOf(w.id)!.textContent!.trim()).toBe('2');
         expect(badgeOf(w.id)!.classList.contains('badge--muted')).toBe(false);
-        // Muted chats alone: no number.
-        expect(el.shadowRoot!.querySelector(`.ws[data-ws="${quiet.id}"]`)).not.toBeNull();
-        expect(badgeOf(quiet.id)).toBeNull();
+        // Muted chats alone: their number, grey.
+        expect(badgeOf(quiet.id)!.classList.contains('badge--muted')).toBe(true);
         // Mark all read still has them to clear.
         expect(workspaces(store).unread(workspaces(store).list.find((x) => x.id === quiet.id)!).muted).toBe(1);
         put(jids[2]!, { muted: 0, unread_mentions: 0 });
         await waitUntil(() => badgeOf(w.id)?.textContent?.trim() === '3');
         expect(badgeOf(quiet.id)!.textContent!.trim()).toBe('1');
+    });
+
+    it('unread in muted chats alone keeps the grey number, "@" for a mention: every room starts muted with mentions through', async () => {
+        const { backend, store } = await world();
+        const jid = 'duck@conference.example.org?join';
+        backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { ...row({ jid, unread: 4, unread_mentions: 1 }), groupchat: true, muted: 1, notify: 'mentions' } } } as never);
+        await waitUntil(() => store.state.chats.some((c) => c.jid === jid));
+        const w = await tags(store).save({ name: 'Room', filter: { chats: [jid], color: 'teal' } as TagFilter });
+        const el = await rail(store);
+        await waitUntil(() => !!el.shadowRoot!.querySelector(`.ws[data-ws="${w.id}"]`));
+        const marks = () => [...el.shadowRoot!.querySelectorAll(`.ws[data-ws="${w.id}"] .badge`)];
+        expect(marks().map((b) => b.textContent!.trim())).toEqual(['@', '1']);
+        expect(marks().every((b) => b.classList.contains('badge--muted'))).toBe(true);
     });
 
     it("has no accounts at its foot (the drawer's); Default's menu is any workspace's, Delete but for the last one", async () => {

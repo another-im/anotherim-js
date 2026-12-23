@@ -8,10 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- With Tabbed interface on, a tab's number counts its unread chats that
-  are not muted, as the app's unread total leaves muted chats out. A
-  tab whose unread chats are all muted shows no number; it showed a
-  grey one, with a small "@" for a mention (forge #285).
+- With Tabbed interface on, a tab's number leaves muted chats out while
+  another chat in it waits unread; with only muted ones waiting it is
+  their number, grey, as before (forge #285).
 
 ## 0.10.3 — 2026-12-18
 
