@@ -2,8 +2,14 @@
  * A QR code read off the camera, for the sheets that take a code from
  * another device (verify-keys.ts, relink-sheet.ts, the sign-in card's
  * signin-qr.ts): the back camera opened,
- * the Shape Detection API's BarcodeDetector looking at the <video> the sheet
- * draws three times a second, and each code it reads handed to the sheet.
+ * a BarcodeDetector looking at the <video> the sheet draws three times a
+ * second, and each code it reads handed to the sheet.
+ *
+ * The detector is the browser's (the Shape Detection API), but never on
+ * Android: Chromium's is backed by Google Play Services there, and binding it
+ * in an app without them, on a de-Googled WebView, kills the app
+ * (issue #272). The page reads the frames itself there, with the `qr`
+ * package's class of the same shape.
  *
  * Opening the camera is asynchronous, so every start and stop counts a
  * generation: a stream that arrives after the scanner was stopped, or
@@ -17,6 +23,8 @@ interface BarcodeDetectorLike {
 }
 
 type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+
+const onAndroid = () => /\bAndroid\b/.test(navigator.userAgent);
 
 export class QrScanner {
     #onCode: (text: string) => void;
@@ -34,7 +42,7 @@ export class QrScanner {
 
     /** Whether this browser can read a QR code off a camera at all. */
     static get supported(): boolean {
-        return 'BarcodeDetector' in globalThis && !!navigator.mediaDevices?.getUserMedia;
+        return (onAndroid() || 'BarcodeDetector' in globalThis) && !!navigator.mediaDevices?.getUserMedia;
     }
 
     /** The camera's stream while it is open, for the sheet's <video>. */
@@ -51,7 +59,9 @@ export class QrScanner {
         if (this.#stream) return 'on';
         const gen = ++this.#gen;
         try {
-            const Detector = (globalThis as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector;
+            const { BarcodeDetector: Detector } = (onAndroid() ? await import('qr/decode.js') : globalThis) as unknown as {
+                BarcodeDetector: BarcodeDetectorCtor;
+            };
             const detector = new Detector({ formats: ['qr_code'] });
             const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
             if (gen !== this.#gen) {

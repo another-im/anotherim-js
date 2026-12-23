@@ -3872,7 +3872,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ========================================================================
-cmov 0.5.4, crypto-primes 0.6.2, ctutils 0.4.4, ctutils 0.4.8, embed_plist 1.2.2, serdect 0.4.3, serialize-to-javascript 0.1.2, static_assertions 1.1.0, tinyvec 1.13.3, utf8_iter 1.0.4, utf8_iter 1.1.0, utf_types 1.0.0, zeroize 1.9.0, zeroize 1.9.1, zune-core 0.5.3, zune-jpeg 0.5.15
+cmov 0.5.4, crypto-primes 0.6.2, ctutils 0.4.4, ctutils 0.4.8, embed_plist 1.2.2, qr 0.7.2, serdect 0.4.3, serialize-to-javascript 0.1.2, static_assertions 1.1.0, tinyvec 1.13.3, utf8_iter 1.0.4, utf8_iter 1.1.0, utf_types 1.0.0, zeroize 1.9.0, zeroize 1.9.1, zune-core 0.5.3, zune-jpeg 0.5.15
 ========================================================================
 
 Apache License
@@ -13535,6 +13535,32 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+qr 0.7.2
+========================================================================
+
+The MIT License (MIT)
+
+Copyright (c) 2023 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the “Software”), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 ========================================================================
 quick-error 2.0.1
