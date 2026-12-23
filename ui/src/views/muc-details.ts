@@ -729,6 +729,12 @@ export class AimMucDetails extends LitElement {
             ${this.#joinFailed()} ${this.#youCard(muc, r)}`;
     }
 
+    /** Off to a chat or its field: the people's sheet goes, and the room's under it (issue #261). */
+    #closeSheets() {
+        this.store.ui.closeKind('muc-people');
+        this.store.ui.closeKind('muc-details');
+    }
+
     /** The room's people: the column's other page beside the chat, else their sheet over this one. */
     #showPeople() {
         if (this.inline) details(this.store).togglePeople(this.acc, this.jid);
@@ -1085,7 +1091,7 @@ export class AimMucDetails extends LitElement {
                 ...(hidden ? { inactive: true, subtitle: t('No nickname to mention them by here') } : {}),
                 run: () => {
                     if (hidden) return;
-                    this.store.ui.closeKind('muc-people');
+                    this.#closeSheets();
                     mentionAsks(this.store).ask({
                         acc: this.acc,
                         room: muc.room,
@@ -1365,7 +1371,7 @@ export class AimMucDetails extends LitElement {
                 icon: 'chatBubble',
                 run: () => {
                     // Off to the chat, as a search hit is: the page goes.
-                    this.store.ui.closeKind('muc-people');
+                    this.#closeSheets();
                     void openPm(this.store, this.acc, muc.room, o.nick);
                 },
             },
@@ -1374,7 +1380,7 @@ export class AimMucDetails extends LitElement {
                 icon: 'atSign',
                 run: () => {
                     // The sheet goes so the room's field is there to take it.
-                    this.store.ui.closeKind('muc-people');
+                    this.#closeSheets();
                     mentionAsks(this.store).ask({
                         acc: this.acc,
                         room: muc.room,
