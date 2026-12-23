@@ -237,6 +237,33 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         expect(n.shown.every(([, a]) => !a.body.includes(':'))).toBe(true);
     });
 
+    // libtacky may tell one message twice: live, and again by the call
+    // tier's archive walk (its archive id as server_id). Told and counted
+    // once, and not again after the chat was read.
+    it('tells a message named twice once, and not again once its chat was read', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id: 'm1', server_id: 'S1' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id: '', server_id: 'S1' });
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['1 new message']);
+        transport.event('notify', 'SealedRead', { acc: ANN, chat: MIRA });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id: 'm1', server_id: 'S1' });
+        expect(n.shown).toHaveLength(1);
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id: 'm2', server_id: 'S2' });
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['1 new message', '1 new message']);
+    });
+
+    // The walk tells each message with its archive stamp, and our own
+    // message after it as a read with its own: the read is past what was
+    // told, whenever the walk ran, so the notice goes.
+    it('withdraws a walked message’s notice at our own later message, by the stamps the walk gives', async () => {
+        const { transport, n } = await wired();
+        const m1 = Date.UTC(2026, 11, 22, 10, 0);
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id: 'm1', server_id: 'S1', timestamp: m1 * 1000 });
+        expect(n.shown.map(([, a]) => a.at)).toEqual([m1]);
+        transport.event('notify', 'SealedRead', { acc: ANN, chat: MIRA, timestamp: (m1 + 60_000) * 1000 });
+        expect(n.withdrawn).toEqual([`${ANN}\u001f${MIRA}`]);
+    });
+
     it('names a stranger by the address’s local part', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Sealed', { acc: ANN, chat: 'new@example.org', kind: 'chat' });
@@ -394,13 +421,18 @@ describe('the locked time’s notices on Android', () => {
     it('go to the shell as a count over what was read before the lock (ShellNotifications.showLocked)', () => {
         const { calls, s } = shell(true);
         new AndroidNotifier(s, () => undefined).show('k', sealed);
-        expect(calls).toEqual([['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false, false, '']]);
+        new AndroidNotifier(s, () => undefined).show('k', { ...sealed, ids: ['m1'], at: 1_766_000_000_000 });
+        // the message's stamp with it (0 not known): what a read elsewhere must reach
+        expect(calls).toEqual([
+            ['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false, false, '', 0],
+            ['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false, false, 'm1', 1_766_000_000_000],
+        ]);
     });
 
     it('carry a message sent quietly to the quiet channel', () => {
         const { calls, s } = shell(true);
         new AndroidNotifier(s, () => undefined).show('k', { ...sealed, silent: true });
-        expect(calls).toEqual([['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false, true, '']]);
+        expect(calls).toEqual([['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false, true, '', 0]]);
     });
 
     it('go as a plain notice to a shell from before', () => {

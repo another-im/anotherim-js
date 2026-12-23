@@ -439,7 +439,7 @@ object ShellNotifications {
     // of already (by a push or the live session) whose notice was withdrawn
     // or swiped away, is not put back.
     val pushed = PushNotices.toldByPush(key, ids)
-    if (PushNotices.wasRead(key, ids) || (shade[key] == null && PushNotices.told(key, ids))) {
+    if (sealedRead(context, key, ids, ts) || (shade[key] == null && PushNotices.told(key, ids))) {
       PushLog.say("notice: a sealed message read or told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
       PushNotices.noteTold(key, ids, byPush = false)
       return
@@ -459,6 +459,15 @@ object ShellNotifications {
     // A read push stamped before it leaves this notice (PushStamps, M10).
     PushStamps.note(context, key, if (ts > 0) ts else now)
   }
+
+  /**
+   * Whether a sealed message of `key`'s chat was read elsewhere already:
+   * by its `ids`, or stamped (`ts`, ms; 0 not known) at or before the
+   * chat's read point (NoticeMarks). The call tier's archive walk tells
+   * messages the chat was read past; they are never posted.
+   */
+  fun sealedRead(context: Context, key: String, ids: List<String>, ts: Long): Boolean =
+    PushNotices.wasRead(key, ids) || NoticeMarks.seen(NoticeMarks.load(context)[ChatNotices.key(key)], ts) == NoticeMarks.Seen.READ
 
   private fun post(
     context: Context, notice: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>,

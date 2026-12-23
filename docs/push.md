@@ -491,7 +491,12 @@ the pushes:
   Android a push for a message the call tier told of first is not shown
   again but lends its name to a notice titled by the address, and the
   sealed notice's ids count as a push's, so the unlock's readable notice
-  of the same message never comes back once it was swiped away. The gate asks for K2 again when the app is next in
+  of the same message never comes back once it was swiped away. A message
+  libtacky names twice by `<Sealed>` (live, and again from the call tier's
+  archive walk, by its archive id) is told and counted once
+  (`SealedNotices.again`, the page's `#sealedAgain`), and one stamped at or
+  before the chat's read point is not told (`ShellNotifications.sealedRead`).
+  The gate asks for K2 again when the app is next in
   front with the phone unlocked, unless the shell's reopen is coming or
   just opened the tier (after "Lock now" it waits for Unlock);
   coming back in front calls off a close libtacky held back for a

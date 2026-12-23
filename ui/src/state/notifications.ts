@@ -220,6 +220,9 @@ export const SEALED_FRESH_MS = 5_000;
  */
 export const READ_SKEW_MS = 10_000;
 
+/** How many sealed messages' ids the page remembers as told (`notify <Sealed>` named twice). */
+export const SEALED_IDS_MAX = 512;
+
 export interface Alert {
     acc: string;
     jid: string;
@@ -363,6 +366,8 @@ export class Notifications {
     #held = new Map<string, { n: number; alert: Alert; loud: boolean }>();
     /** Per chat, how many messages came sealed while the messages were locked (`onSealed`). */
     #sealed = new Map<string, number>();
+    /** The sealed messages told of, by chat key and id (`#sealedAgain`); kept past a read, a message stays the same one. */
+    #sealedIds = new Set<string>();
     /** Per chat, the newest message a notice told of, by its stamp (ms; the arrival where none): what a read must reach (`onRead`). */
     #told = new Map<string, number>();
     /**
@@ -595,6 +600,9 @@ export class Notifications {
             const chat = wireStr(args.chat ?? args.jid);
             if (!acc || !chat || !this.#notifier.ready()) return;
             if (this.#notifier.sealedOutOfSight && !this.#sealedInSight(args)) return;
+            // One message is told once: libtacky tells it live and again
+            // from the call tier's archive walk (its archive id as `server_id`).
+            if (this.#sealedAgain(keyFor(acc, chat), idsOf(args))) return;
             const kind = wireStr(args.kind) || 'chat';
             // An OTR message or query of a secret chat (kind
             // `secret`, `chat` the sender's full JID, the secret chat's own):
@@ -619,6 +627,7 @@ export class Notifications {
                     sealed: true,
                     ...(flag(args.silent) ? { silent: true } : {}),
                     ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                    ...stampOf(args),
                 });
                 return;
             }
@@ -673,6 +682,7 @@ export class Notifications {
                 sealed: true,
                 ...(flag(args.silent) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
+                ...stampOf(args),
             });
         };
         // A Telegram secret chat's message waiting at the gateway for the
@@ -738,6 +748,18 @@ export class Notifications {
         // `onSealed` told of it goes, as `<OwnRead>` withdraws a notice.
         for (const name of ['SealedRead', '<SealedRead>'])
             store.backend.on('notify', name, (args) => onRead({ acc: args.acc, jid: args.chat ?? args.jid, timestamp: args.timestamp }));
+    }
+
+    /** Whether a `<Sealed>` naming any of `ids` was told for the chat `key` already; these noted, the oldest going past SEALED_IDS_MAX. */
+    #sealedAgain(key: string, ids: string[]): boolean {
+        const keys = ids.map((id) => `${key}\u001f${id}`);
+        const was = keys.some((k) => this.#sealedIds.has(k));
+        for (const k of keys) this.#sealedIds.add(k);
+        for (const k of this.#sealedIds) {
+            if (this.#sealedIds.size <= SEALED_IDS_MAX) break;
+            this.#sealedIds.delete(k);
+        }
+        return was;
     }
 
     /** An incoming row kept for its notice's words, the oldest going past SEEN_MAX. */
@@ -1316,7 +1338,7 @@ export class AndroidNotifier implements Notifier {
         // Who and how many, never what (ShellNotifications.showLocked): on
         // top of the chat's messages read before the lock, as their count.
         if (a.sealed && this.#shell.notifyLocked) {
-            this.#shell.notifyLocked(key, a.title, a.body, a.acc, a.jid, Math.max(1, Math.floor(a.unread) || 0), quiet, !!a.silent, (a.ids ?? []).join('\n'));
+            this.#shell.notifyLocked(key, a.title, a.body, a.acc, a.jid, Math.max(1, Math.floor(a.unread) || 0), quiet, !!a.silent, (a.ids ?? []).join('\n'), a.at !== undefined && Number.isFinite(a.at) && a.at > 0 ? Math.floor(a.at) : 0);
             return;
         }
         // Sent quietly: the shell's "Quiet messages" channel, not only this

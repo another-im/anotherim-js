@@ -2,6 +2,7 @@ package im.another.messenger
 
 import android.app.Notification
 import android.content.Context
+import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,10 +126,55 @@ class NoticeEvidenceTest {
     ShellNotifications.tapped(app, acc, bob)
     assertNull(Robo.chat(key))
     assertNotNull("the other chat's notice went", Robo.chat("$acc\u001fcarol@x"))
-    assertNull("a summary over one chat was left", summary())
+    assertNotNull("the summary was taken down over a chat's notice", summary())
     // the last one tapped: nothing left
     Robo.nm.cancel(ChatNotices.key("$acc\u001fcarol@x"), NoticeIds.CHAT_ID)
     ShellNotifications.tapped(app, acc, "carol@x")
     assertNull(summary())
+    assertTrue(Robo.notices().isEmpty())
+  }
+
+  /** The call tier's frame for a 1:1 message (libtacky's `notify <Sealed>`; `at` in ms). */
+  private fun sealedFrame(id: String, serverId: String, at: Long) = JSONObject().put("acc", acc).put("chat", bob).put("nick", "")
+    .put("kind", "chat").put("encrypted", false).put("timestamp", at * 1000).put("silent", false).put("id", id).put("server_id", serverId)
+
+  // libtacky may tell one message twice by <Sealed>: live, and again by the
+  // call tier's archive walk (its archive id as server_id). Counted and
+  // rung once; swiped away, not put back; the next message counts from where it was.
+  @Test fun aSealedMessageToldTwiceIsCountedAndRungOnce() {
+    var now = 1_766_000_000_000L
+    ShellNotifications.clock = { now }
+    ShellNotifications.sealAll(app, forLock = true)
+    SealedNotices.show(app, sealedFrame("m1", "S1", now), now)
+    now += 60_000
+    // the walk's copy: past PushNotices' repeat window, so nothing but the ids says it is the same
+    SealedNotices.show(app, sealedFrame("", "S1", now - 60_000), now)
+    val n = Robo.chat(key)!!
+    assertEquals("one message, told twice, counted twice", 1, n.number)
+    assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(n))
+    // swiped away: the same message told a third time is not put back
+    Robo.nm.cancelAll()
+    now += 60_000
+    SealedNotices.show(app, sealedFrame("m1", "S1", now - 120_000), now)
+    assertNull("a swiped sealed notice came back", Robo.chat(key))
+    // a new message: one, not three
+    now += 60_000
+    SealedNotices.show(app, sealedFrame("m2", "S2", now), now)
+    assertEquals(1, Robo.chat(key)!!.number)
+  }
+
+  // The walk tells a message the chat was read past already (its read
+  // point known here from a read push or a <SealedRead>): never posted.
+  @Test fun aSealedMessageAtOrBeforeTheReadPointIsNotTold() {
+    var now = 1_766_000_000_000L
+    ShellNotifications.clock = { now }
+    ShellNotifications.sealAll(app, forLock = true)
+    ShellNotifications.readElsewhere(app, acc, bob, now)
+    now += 60_000
+    SealedNotices.show(app, sealedFrame("m0", "S0", now - 90_000), now)
+    assertNull("a message read elsewhere was told by the walk", Robo.chat(key))
+    // one after the read point is told, and counts from one
+    SealedNotices.show(app, sealedFrame("m1", "S1", now), now)
+    assertEquals(1, Robo.chat(key)!!.number)
   }
 }

@@ -67,6 +67,7 @@ object Robo {
     ShellNotifications.clock = { System.currentTimeMillis() }
     NoticeWords.current = NoticeWords.English
     SealedNotices.forget()
+    SealedNotices.forgetTold()
     ChatShortcuts.forget()
     NoticeActions.take(app)
     PushWake.holdMs = PushWake.HOLD_MS

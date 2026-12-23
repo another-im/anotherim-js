@@ -68,7 +68,7 @@ class ShellBridgeTest {
     bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, true, "", "", "", 0.0)
     val n = Robo.notices().values.single()
     assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
-    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "")
+    bridge.notifyLocked("ann@x\u001fcid@x", "Cid", "2 new messages", "ann@x", "cid@x", 2, false, false, "", 0.0)
     assertEquals(3, Robo.notices().size) // two chats and their summary
     bridge.withdraw("ann@x\u001fbob@x")
     bridge.withdraw("ann@x\u001fcid@x")

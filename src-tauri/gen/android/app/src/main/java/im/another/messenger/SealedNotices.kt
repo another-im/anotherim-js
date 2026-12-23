@@ -145,6 +145,34 @@ object SealedNotices {
     if (key == null) counts.clear() else counts.remove(key)
   }
 
+  /** The most messages [again] remembers. */
+  const val TOLD_KEPT = 512
+
+  private val toldIds = LinkedHashSet<String>()
+
+  /**
+   * Whether a `<Sealed>` naming any of `ids` was told for the chat
+   * already, these noted: libtacky tells one message live and again from
+   * the call tier's archive walk (its archive id as `server_id`), and a
+   * message is counted and rung once, whether its notice still shows, was
+   * read or was swiped away. Kept past [forget]: a count starts again at a
+   * lock or a read, a message stays the same one.
+   */
+  @Synchronized
+  fun again(key: String, ids: List<String>): Boolean {
+    val keys = ids.map { key + "\u001f" + it }
+    val was = keys.any { it in toldIds }
+    toldIds.addAll(keys)
+    while (toldIds.size > TOLD_KEPT) toldIds.remove(toldIds.first())
+    return was
+  }
+
+  /** For the tests: a new process. */
+  @Synchronized
+  fun forgetTold() {
+    toldIds.clear()
+  }
+
   /** Show one, as decided. */
   fun show(context: Context, args: JSONObject, now: Long = System.currentTimeMillis()) {
     val s = parse(args) ?: return
@@ -152,12 +180,22 @@ object SealedNotices {
     val decision = decide(s, PushMutes.rules(context, s.acc), now)
     if (decision == PushMutes.Decision.DROP) return
     val key = ChatNotices.key(s.key)
+    val ids = PushNotices.idsOf(args)
+    // Before it is counted: a message read elsewhere already, or one told before.
+    if (ShellNotifications.sealedRead(context, key, ids, s.ts)) {
+      PushLog.say("notice: a sealed message read elsewhere already, not told (${PushLog.chat(s.acc, s.chat)})")
+      return
+    }
+    if (again(key, ids)) {
+      PushLog.say("notice: a sealed message told twice, not told again (${PushLog.chat(s.acc, s.chat)})")
+      return
+    }
     val n = count(key)
     val repeat = !PushNotices.alerts(key, now)
     ShellNotifications.showLocked(
       context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), body(s, n), s.acc, s.opens, n,
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
-      ids = PushNotices.idsOf(args), ts = s.ts,
+      ids = ids, ts = s.ts,
     )
   }
 }
