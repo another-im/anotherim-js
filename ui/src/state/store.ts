@@ -49,6 +49,7 @@ import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
 import { LastPresence, takeLastPresence, tracks } from './last-presence.js';
 import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js';
+import { blocking } from './blocking.js';
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
 import { Staging, type Staged, type StageView } from './staging.js';
@@ -2168,6 +2169,8 @@ export class Store {
     /** `peerReach` for a row in hand (a menu's, which may be a copy of the list's). */
     reachOf(chat: ChatEntry | null | undefined, acc: string): CallReach {
         const reach = callReach(chat, acc);
+        // Someone blocked is not rung (issue #261).
+        if (chat && reach !== 'no' && blocking(this).isBlocked(acc, chat.jid)) return 'no';
         return reach === 'offline' && this.#state.connState[acc] !== 'connected' ? 'no' : reach;
     }
 

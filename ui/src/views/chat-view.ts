@@ -2316,6 +2316,8 @@ export class AimChatView extends LitElement {
             destroyedRooms(store).subscribe(bump),
             // A visitor's ask, our role in the room: the composer or its voice bar.
             voiceRequests(store).subscribe(bump),
+            // Blocked or unblocked with the chat open: the composer gives way, or comes back (issue #253).
+            blocking(store).subscribe(bump),
             // Our own name heads the chat with ourselves.
             ownPresence(store).subscribe(bump),
             // ... or "Saved messages", by Appearance's switch.
@@ -6810,7 +6812,7 @@ export class AimChatView extends LitElement {
         if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || isSecret(this.chat)) return nothing;
         const offline = notConnectedTitle(this.store?.state.connState[this.acc]);
         const roster = this.chat.source === 'roster' && this.chat.bot !== true && !rowAtGateway(this.chat);
-        const reach = offline ? 'no' : callReach(this.chat, this.acc);
+        const reach = offline ? 'no' : this.store ? this.store.reachOf(this.chat, this.acc) : callReach(this.chat, this.acc);
         if (offline ? this.chat.source !== 'roster' : reach === 'no' && !roster) return nothing;
         const busy = this.#busy();
         // They appear offline: drawn dimmer, still pressed -- the call is

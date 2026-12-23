@@ -9,6 +9,7 @@ import { t, tn } from '../i18n/index.js';
 import { shownJid } from '../protocol/jid.js';
 import { mentionRooms } from '../state/mentions.js';
 import { rosterName } from '../state/member-name.js';
+import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 
 /*
  * Who read a message, Telegram's way: in a room one check sent, two once any occupant's read
@@ -25,6 +26,9 @@ export interface SeenFace {
     jid: string;
     name: string;
 }
+
+/** The chat whose readers are asked for. */
+type ReadChat = Pick<ChatEntry, 'jid' | 'groupchat' | 'name' | 'kind' | 'peer'>;
 
 /** Readers of a row as faces: `room@muc/nick` asked for an occupant's picture, the peer's own in a 1:1 chat. */
 export function seenFaces(acc: string, room: string, list: readonly ReaderRow[]): SeenFace[] {
@@ -83,18 +87,20 @@ function readerName(r: ReaderRow): string {
  * before it the peer is told by the row's own `remote_status`, with no
  * time.
  */
-export function readersOfRow(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): ReaderRow[] {
+export function readersOfRow(store: Store, acc: string, chat: ReadChat, m: Message): ReaderRow[] {
     const r = readers(store);
     if (!r.counting(acc) || m.retracted) return [];
     if (chat.groupchat) return presentReaders(store, acc, chat.jid, roomReadersFor(r.list(acc, chat.jid), m));
     if (!m.is_outgoing || m.remote_status !== 'read' || !eyeable(m)) return [];
     const name = chat.name || chat.jid;
+    // A Telegram secret chat's reader is its contact, not the chat's own address (issue #261).
+    const peer = isMtproto(chat) ? mtprotoPeer(chat) : chat.jid;
     const told = r.list(acc, chat.jid)[0];
     // libtacky's 1:1 row carries the peer's name as its `nick` (PeerReaderRow):
     // no occupant, so not kept -- as a nick it would make the face
     // `peer/name` (no picture, an initial) and the tap a room member's card.
-    if (told && told.timestamp >= m.timestamp) return [{ ...told, nick: '', name, real_jid: chat.jid }];
-    return [{ reader: `jid:${chat.jid}`, nick: '', real_jid: chat.jid, timestamp: m.timestamp, read_at: 0, name }];
+    if (told && told.timestamp >= m.timestamp) return [{ ...told, nick: '', name, real_jid: peer }];
+    return [{ reader: `jid:${chat.jid}`, nick: '', real_jid: peer, timestamp: m.timestamp, read_at: 0, name }];
 }
 
 /** The faces the views line shows at most, overlapping. */
@@ -121,7 +127,7 @@ function faceJid(room: string, nick: string): string {
  * readers its eye counts (in a 1:1 chat only ours have readers), or none
  * with no reader (no "no views" line). Its tap lists them.
  */
-export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): MenuHead | undefined {
+export function viewsHead(store: Store, acc: string, chat: ReadChat, m: Message): MenuHead | undefined {
     const list = readersOfRow(store, acc, chat, m);
     const n = list.length;
     if (!n) return undefined;
@@ -142,7 +148,7 @@ export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid'
  * next draw, so the menu asks and, once they are in, ends the same menu
  * with the line if it is still the one open.
  */
-export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): void {
+export function viewsLater(store: Store, acc: string, chat: ReadChat, m: Message): void {
     const r = readers(store);
     const opened = store.ui.state.menu;
     if (!opened || opened.head || (!m.is_outgoing && !chat.groupchat) || !r.counting(acc) || r.known(acc, chat.jid)) return;

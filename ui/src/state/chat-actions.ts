@@ -18,6 +18,7 @@ import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
 import { isNickCharsRefusal, nickCharsRefusal, refusedNickChars } from './nick-chars.js';
 import { requestNick } from './own-presence.js';
+import { subscriptionRequests } from './requests.js';
 import { Observable } from './observable.js';
 import { byName, matchesQuery } from './order.js';
 
@@ -342,7 +343,8 @@ export class ChatActions extends Observable {
      * sends `chatlist reopen`). When it is the open chat the view moves on
      * to the row under it in the list, or the one above when it was the
      * last, or to no chat at all -- whichever account that row is of. A
-     * room is not left here: that is `leaveAndClose`, which asks first.
+     * room is not left here: that is `leaveAndClose`, which asks first. A
+     * chat the list has no row for has none under it: only its pane closes.
      */
     close(acc: string, jid: string, follow = true): void {
         if (!acc || !jid) return;
@@ -358,7 +360,7 @@ export class ChatActions extends Observable {
             }
             const rows = this.chats(store.state.chats, acc);
             const at = rows.findIndex((c) => sameChat(c, acc, jid));
-            next = at >= 0 ? (rows[at + 1] ?? rows[at - 1]) : rows[0];
+            next = at >= 0 ? (rows[at + 1] ?? rows[at - 1]) : undefined;
             if (next && sameChat(next, acc, jid)) next = undefined;
         }
         this.#edit('chatlist', 'close', acc, { jid });
@@ -398,10 +400,14 @@ export class ChatActions extends Observable {
     /**
      * The close verb as the menus and Ctrl+W offer it: "Leave and close…"
      * for a room we are in, "Close chat" for anything else. The self chat
-     * is never closed: it is the one row every account keeps.
+     * is never closed: it is the one row every account keeps; nor is a row
+     * that is only someone's contact request, which goes by its answer
+     * (issue #261).
      */
     closeEntry(acc: string, chat: ChatEntry): MenuItem | null {
         if (isSelfChat(chat, acc)) return null;
+        const s = this.#store.state;
+        if (subscriptionRequests(this.#store).pending(acc, chat.jid) && !s.chats.some((c) => sameChat(c, acc, chat.jid))) return null;
         if (chat.groupchat && inRoom(chat)) {
             return { label: t('Leave and close\u2026'), icon: 'logout', danger: true, run: () => void this.leaveAndClose(acc, chat) };
         }
