@@ -1,72 +1,71 @@
-import type { MenuSpec, Ui } from '../state/ui.js';
+import type { MsgKey } from '../protocol/message-key.js';
+import type { Ui } from '../state/ui.js';
+
+/** How long after the menu opened, or after the page's last resize, it is still kept with its message. */
+export const SETTLE_MS = 1000;
 
 /**
- * A message's menu kept with its message while the page settles (the
- * owner, 2026-12-21, Android with the keyboard up: a long press let go of
- * the field, the keyboard went, the WebView grew, and the feed, kept at its
- * newest, carried the message down from under the menu, which stayed where
- * the finger had been).
+ * The menu just opened on message `key` of the feed in `root`, kept with
+ * its message while the page settles (the owner, 2026-12-21, Android with
+ * the keyboard up: a long press let go of the field, the keyboard went, the
+ * WebView grew, and the feed, kept at its newest, carried the message down
+ * from under the menu, which stayed where the finger had been).
  *
- * The menu opens at a point of the message (`x`, `y`); whenever the window
- * or its visible part is resized, or anything round the message scrolls,
- * the point moves by as much as the message did, once a frame. The page
- * cannot keep the message where it was: a feed at its newest that grows by
- * the keyboard's height must show that much more below.
+ * Whenever the window or its visible part is resized, or anything round the
+ * message scrolls, the menu's point moves by as much as the message did,
+ * once a frame. The page cannot keep the message where it was: a feed at its
+ * newest that grows by the keyboard's height must show that much more below.
  *
- * It stops when the menu goes or is replaced (an item's submenu drawn in
- * its place, another menu), when the message leaves the page, and at the
- * first press, key or wheel: from then on the menu is the reader's, and a
- * scroll is theirs too. Returns the stop.
+ * It stops `SETTLE_MS` after the last resize, so a live message that
+ * scrolls the feed later moves no menu under a finger about to press it; and
+ * when the menu goes or is replaced (an item's submenu drawn in its place),
+ * when the message leaves the page, and at the first press, key or wheel.
+ * On a touch screen alone: elsewhere no keyboard comes and goes, and a
+ * resize closes the menu (overlays.ts `#onResize`).
  */
-export function followMenu(ui: Ui, target: Element): () => void {
-    let menu: MenuSpec | null = ui.state.menu;
-    if (!menu || typeof window === 'undefined') return () => undefined;
+export function followMenu(ui: Ui, root: ParentNode, key: MsgKey): void {
+    const opened = ui.state.menu;
+    if (!opened || typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches) return;
+    const row = [...root.querySelectorAll<HTMLElement>('[data-key]')].find((r) => r.dataset.key === key);
+    const target = row?.shadowRoot?.querySelector('.bubble') ?? row;
+    if (!target) return;
     const from = target.getBoundingClientRect();
-    const at = { x: menu.x, y: menu.y };
-    let moving = false;
+    const heard = new AbortController();
+    const { signal } = heard;
     let frame = 0;
-    const roots: Node[] = [];
-    const place = () => {
-        frame = 0;
-        if (!target.isConnected) {
-            stop();
-            return;
-        }
-        const now = target.getBoundingClientRect();
-        moving = true;
-        try {
-            menu = ui.moveMenu(at.x + now.left - from.left, at.y + now.top - from.top);
-        } finally {
-            moving = false;
-        }
-    };
-    const later = () => {
-        if (!frame) frame = requestAnimationFrame(place);
+    let settled: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+        heard.abort();
+        off();
+        cancelAnimationFrame(frame);
+        clearTimeout(settled);
     };
     const off = ui.subscribe(() => {
-        if (!moving && ui.state.menu !== menu) stop();
+        if (ui.state.menu?.items !== opened.items) stop();
     });
-    const stop = () => {
-        off();
-        if (frame) cancelAnimationFrame(frame);
+    const place = () => {
         frame = 0;
-        window.removeEventListener('resize', later);
-        window.visualViewport?.removeEventListener('resize', later);
-        for (const r of roots) r.removeEventListener('scroll', later, true);
-        window.removeEventListener('pointerdown', stop, true);
-        window.removeEventListener('keydown', stop, true);
-        window.removeEventListener('wheel', stop, true);
+        if (!target.isConnected) return stop();
+        const now = target.getBoundingClientRect();
+        ui.amendMenu({ x: opened.x + now.left - from.left, y: opened.y + now.top - from.top });
     };
-    window.addEventListener('resize', later);
-    window.visualViewport?.addEventListener('resize', later);
+    const later = () => {
+        frame ||= requestAnimationFrame(place);
+    };
+    const settle = () => {
+        clearTimeout(settled);
+        settled = setTimeout(stop, SETTLE_MS);
+    };
+    const resized = () => {
+        settle();
+        later();
+    };
+    settle();
+    window.addEventListener('resize', resized, { signal });
+    window.visualViewport?.addEventListener('resize', resized, { signal });
     // `scroll` is not composed: heard on the document and on each shadow root up from the message.
-    for (let r: Node | null = target.getRootNode(); r; r = (r as ShadowRoot).host?.getRootNode() ?? null) {
-        r.addEventListener('scroll', later, { capture: true, passive: true });
-        roots.push(r);
-        if (!(r as ShadowRoot).host) break;
+    for (let r: Node | undefined = target.getRootNode(); r; r = (r as ShadowRoot).host?.getRootNode()) {
+        r.addEventListener('scroll', later, { capture: true, passive: true, signal });
     }
-    window.addEventListener('pointerdown', stop, true);
-    window.addEventListener('keydown', stop, true);
-    window.addEventListener('wheel', stop, { capture: true, passive: true });
-    return stop;
+    for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, stop, { capture: true, passive: true, signal });
 }

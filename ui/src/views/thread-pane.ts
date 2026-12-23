@@ -1,5 +1,6 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import { openReaders, readersOfRow, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
+import { followMenu } from './menu-follow.js';
 import { readers } from '../state/readers.js';
 import { readEyes } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
@@ -709,6 +710,7 @@ export class AimThreadPane extends LitElement {
         // A hidden sender's folded row: Show and Stop hiding alone (hide-sender.ts).
         if (!failed && veiled(store, pane.acc, chat, m)) {
             store.ui.menu({ x: e.detail.x, y: e.detail.y, items: menuItems('hidden-message', { acc: pane.acc, chat, message: m }, store) });
+            followMenu(store.ui, this.renderRoot, e.detail.key);
             return;
         }
         const items = failed
@@ -734,6 +736,7 @@ export class AimThreadPane extends LitElement {
             ...(head ? { head } : {}),
             quick: failed || m.retracted || m.content?.type === 'call' || isMtproto(chat) || isSecret(chat) ? undefined : reactionBar(store, pane.acc, pane.jid, m),
         });
+        followMenu(store.ui, this.renderRoot, e.detail.key);
         if (!failed) viewsLater(store, pane.acc, this.#chatOf(pane), m);
     }
 }

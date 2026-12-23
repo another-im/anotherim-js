@@ -5,6 +5,13 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { attachment } from '../src/protocol/mock/fixtures.js';
 import type { Message, Transfer } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
+import { readers } from '../src/state/readers.js';
+import { threads } from '../src/state/threads.js';
+import { USE_THREADS } from '../src/state/preferences.js';
+import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { viewsLater } from '../src/views/room-views.js';
+import type { AimThreadPane } from '../src/views/thread-pane.js';
+import '../src/views/thread-pane.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/message-row.js';
@@ -110,7 +117,8 @@ describe('a long press on a bubble of one picture', () => {
     });
 });
 
-async function chatPage() {
+/** `incoming`: pressed on a message of theirs, which no readers' row heads in a 1:1 chat. */
+async function chatPage(incoming = false) {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
@@ -131,7 +139,7 @@ async function chatPage() {
     document.body.append(view, overlays);
     await view.updateComplete;
     await overlays.updateComplete;
-    const rows = [...view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')].filter((r) => r.message && !r.message.retracted);
+    const rows = [...view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')].filter((r) => r.message && !r.message.retracted && !(incoming && r.message.is_outgoing));
     await Promise.all(rows.map((r) => r.updateComplete));
     const bubble = rows[1]!.shadowRoot!.querySelector<HTMLElement>('.bubble')!;
     // Where the bubble is drawn: the page lays nothing out here, so the test moves it.
@@ -159,6 +167,11 @@ async function chatPage() {
         feed.dispatchEvent(new Event('scroll'));
         window.dispatchEvent(new Event('resize'));
     };
+    /** The feed scrolled by a live message: the bubble with it, the page's size as it was. */
+    const feedScrolls = (dy: number) => {
+        box.top += dy;
+        feed.dispatchEvent(new Event('scroll'));
+    };
     const done = async () => {
         offUi();
         off();
@@ -166,7 +179,7 @@ async function chatPage() {
         overlays.remove();
         await backend.stop();
     };
-    return { store, view, pointer, contextmenu, keyboardGoes, opened: () => opened, done };
+    return { store, view, pointer, contextmenu, keyboardGoes, feedScrolls, opened: () => opened, done };
 }
 
 describe('a long press with the keyboard up', () => {
@@ -227,6 +240,89 @@ describe('a long press with the keyboard up', () => {
         expect(p.store.ui.state.menu!.items).toBe(items);
         p.pointer('pointerup');
         expect(p.opened()).toBe(1);
+        await p.done();
+    });
+
+    it('a live message that scrolls the feed once the page has settled moves no menu', async () => {
+        const p = await chatPage();
+        p.pointer('pointerdown');
+        await wait(550);
+        p.pointer('pointerup');
+        p.keyboardGoes(180);
+        await frame();
+        await frame();
+        expect(p.store.ui.state.menu?.y).toBe(480);
+        await wait(1100);
+        p.feedScrolls(-60);
+        await frame();
+        await frame();
+        expect(p.store.ui.state.menu?.y).toBe(480);
+        await p.done();
+    });
+
+    it('with a mouse the menu stays where it was opened', async () => {
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
+        const p = await chatPage();
+        p.contextmenu();
+        expect(p.store.ui.state.menu?.y).toBe(300);
+        p.feedScrolls(-60);
+        await frame();
+        await frame();
+        expect(p.store.ui.state.menu?.y).toBe(300);
+        await p.done();
+    });
+
+    it("the readers' row coming late still heads a menu that moved, which goes on following", async () => {
+        const p = await chatPage(true);
+        p.pointer('pointerdown');
+        await wait(550);
+        expect(p.store.ui.state.menu!.head).toBeUndefined();
+        const r = readers(p.store);
+        let loaded = () => {};
+        vi.spyOn(r, 'counting').mockReturnValue(true);
+        vi.spyOn(r, 'known').mockReturnValue(false);
+        vi.spyOn(r, 'load').mockReturnValue(new Promise<void>((done) => (loaded = done)) as never);
+        const own = { ...photo(), is_outgoing: true, server_status: '', remote_status: 'read' } as Message;
+        viewsLater(p.store, p.store.state.activeAccount, { jid: PAVEL, groupchat: false, name: 'Pavel' }, own);
+        p.keyboardGoes(180);
+        await frame();
+        await frame();
+        expect(p.store.ui.state.menu?.y).toBe(480);
+        loaded();
+        await wait(0);
+        expect(p.store.ui.state.menu?.head?.label).toBe('1 view');
+        expect(p.store.ui.state.menu?.y).toBe(480);
+        p.keyboardGoes(20);
+        await frame();
+        await frame();
+        expect(p.store.ui.state.menu?.y).toBe(500);
+        await p.done();
+    });
+
+    it("the thread pane's menu follows its message as the chat's does", async () => {
+        const p = await chatPage();
+        p.view.remove();
+        p.store.settings.set(USE_THREADS, '1');
+        const mira = 'mira@example.org';
+        await p.store.openChat(mira);
+        const th = threads(p.store);
+        await th.open(HISTORY[mira]!.find((m) => m.own_id === 'oid-mallard')!);
+        const pane = document.createElement('aim-thread-pane') as AimThreadPane;
+        pane.store = p.store;
+        document.body.append(pane);
+        await vi.waitFor(() => expect(pane.shadowRoot!.querySelector('aim-message-row')?.shadowRoot?.querySelector('.bubble')).toBeTruthy());
+        const bubble = pane.shadowRoot!.querySelector('aim-message-row')!.shadowRoot!.querySelector<HTMLElement>('.bubble')!;
+        let top = 280;
+        bubble.getBoundingClientRect = () => new DOMRect(40, top, 220, 60);
+        bubble.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: 160, clientY: 300, bubbles: true, composed: true, cancelable: true }));
+        await wait(550);
+        expect(p.store.ui.state.menu?.y).toBe(300);
+        top += 180;
+        window.dispatchEvent(new Event('resize'));
+        await frame();
+        await frame();
+        expect(p.store.ui.state.menu?.y).toBe(480);
+        pane.remove();
         await p.done();
     });
 });

@@ -510,15 +510,14 @@ export class Ui {
     }
 
     /**
-     * Move the open menu's point, all else kept (its items, so the focus
-     * stays where it is): the message it was opened on moved while the page
-     * settled (views/menu-follow.ts). Returns the menu as now open, or null.
+     * The open menu's point or head changed in place, its items the same
+     * array: the focus stays, and whoever knows the menu by its items (its
+     * following its message, menu-follow.ts; its readers' row coming late,
+     * room-views.ts) still does.
      */
-    moveMenu(x: number, y: number): MenuSpec | null {
+    amendMenu(patch: Partial<Pick<MenuSpec, 'x' | 'y' | 'head'>>): void {
         const m = this.#state.menu;
-        if (!m) return null;
-        if (m.x !== x || m.y !== y) this.#patch({ menu: { ...m, x, y } });
-        return this.#state.menu;
+        if (m) this.#patch({ menu: { ...m, ...patch } });
     }
 
     /** While a `more` item runs for a cascading submenu: where the menu it draws goes, in place of the menu's. */
