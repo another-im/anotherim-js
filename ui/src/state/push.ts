@@ -708,7 +708,9 @@ export class Push {
             const muteLists = serverMuteListsKnown(this.#store, kept?.muteLists ?? rec.muteLists);
             // Declared before for this very node and module: libtacky keeps it
             // with its secret and enables it on each fresh session.
-            const standing = !!kept && kept.node === node && kept.module === module;
+            // The reader's choice of the mute lists turned since goes out again,
+            // for libtacky to hear it.
+            const standing = !!kept && kept.node === node && kept.module === module && !!kept.muteLists === muteLists;
             if (pub && !standing) {
                 // The secret is the App Server's, handed out for this node and
                 // tag; libtacky sends pushModule, the secret and the tag, and the
@@ -812,7 +814,7 @@ export class Push {
             return;
         }
         if (rec.public) {
-            await this.#publicLocked(acc, epoch, rec, node, fcm);
+            await this.#publicLocked(acc, epoch, rec, node, fcm, sub?.envelope_key ?? '');
             return;
         }
         const publicKey = sub?.envelope_key || rec.publicKey;
@@ -845,15 +847,23 @@ export class Push {
      * registration. A refusal keeps the old one standing; the unlock's
      * connect tries again.
      */
-    async #publicLocked(acc: string, epoch: number, rec: PushRecord, node: string, fcm: boolean): Promise<void> {
+    async #publicLocked(acc: string, epoch: number, rec: PushRecord, node: string, fcm: boolean, envelopeKey = ''): Promise<void> {
         const service = rec.service!;
         const backoff = this.#publicBackoff.get(acc);
         if (backoff && Date.now() < backoff.until) {
             this.#account(acc, 'on', '', service, true);
             return;
         }
+        // The apush fields and the reader's choice of the mute lists, as the
+        // full registration's: a new node keeps them (libtacky sends them
+        // only to an account server with a mod_apush).
+        const publicKey = envelopeKey || rec.publicKey;
+        const apush: Record<string, JsonValue> = { apushCalls: 'also' };
+        if (publicKey) apush.apushEncryptionPublicKey = publicKey;
+        if (this.#env.shell?.reads) apush.apushRead = '1';
+        const muteLists = serverMuteListsKnown(this.#store, rec.muteLists);
         try {
-            await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module: rec.module!, tag: rec.tag });
+            await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module: rec.module!, tag: rec.tag, options: apush, muteLists });
             this.#publicBackoff.delete(acc);
         } catch (err) {
             const why = errorText(err);
@@ -867,9 +877,9 @@ export class Push {
             return;
         }
         this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node: rec.node! });
-        await this.#env.keystore.put({ ...rec, node, stale: false, registeredAt: Date.now() });
+        await this.#env.keystore.put({ ...rec, node, publicKey, muteLists, stale: false, registeredAt: Date.now() });
         const way = fcm ? 'fcm' : 'unifiedpush';
-        this.#env.shell?.registered?.({ acc, service, node, options: { pushModule: rec.module! }, muteLists: false, tag: rec.tag, via: 'public', way });
+        this.#env.shell?.registered?.({ acc, service, node, options: { pushModule: rec.module!, ...apush }, muteLists, tag: rec.tag, via: 'public', way });
         this.#account(acc, 'on', '', service, true);
     }
 

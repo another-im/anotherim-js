@@ -318,13 +318,26 @@ describe('Push through the public App Server', () => {
         const done = t.push.register(ACC);
         await settle();
         expect(t.transport.calls('push', 'set_target')).toHaveLength(0);
-        expect(t.transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-2', module: 'android', tag: 'TAG' });
+        // With the apush fields and the reader's choice of the mute lists, as the full registration's
+        // (libtacky keeps them from a server without a mod_apush): a new node must not lose them.
+        const apush = { apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' };
+        expect(t.transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({
+            acc: ACC,
+            serviceJid: PUBLIC_SERVICE,
+            node: 'fcm-token-2',
+            module: 'android',
+            tag: 'TAG',
+            options: apush,
+            muteLists: false,
+        });
         t.transport.answer('push', 'set_public_target', '');
         await done;
         await settle();
         expect(t.transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-1' });
         expect(t.records.get(ACC)).toMatchObject({ node: 'fcm-token-2', public: true });
-        expect(shell.registered).toHaveBeenCalledWith(expect.objectContaining({ acc: ACC, node: 'fcm-token-2', via: 'public', way: 'fcm', options: { pushModule: 'android' } }));
+        expect(shell.registered).toHaveBeenCalledWith(
+            expect.objectContaining({ acc: ACC, node: 'fcm-token-2', via: 'public', way: 'fcm', options: { pushModule: 'android', ...apush }, muteLists: false }),
+        );
         expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE, public: true });
         // The same node again: nothing asked.
         const before = t.transport.sent.length;
@@ -393,6 +406,20 @@ describe('a public registration is made once, then left to libtacky', () => {
         }
         expect(transport.calls('push', 'set_public_target')).toHaveLength(1);
         expect(transport.calls('adhoc', 'execute')).toHaveLength(1);
+    });
+
+    it('registers again when the reader turns the server filter, so libtacky hears the choice', async () => {
+        const { transport, push } = await setup();
+        await run(transport, push);
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toMatchObject({ muteLists: false });
+        transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '1' });
+        await settle();
+        // The flip registers by itself or not: either way the next registration carries it.
+        if (transport.calls('push', 'set_public_target').length === 1) await run(transport, push);
+        else transport.answer('push', 'set_public_target', '');
+        await settle();
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toMatchObject({ muteLists: true });
+        expect(transport.calls('push', 'set_public_target').length).toBeGreaterThan(1);
     });
 
     it('registers again for a new subscription, and a day on', async () => {
