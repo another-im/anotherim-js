@@ -3852,5 +3852,7 @@
   "Default: {value}": "Типово: {value}",
   "Refused: {why}": "Відхилено: {why}",
   "Discard changes?": "Відкинути зміни?",
-  "Discard": "Відкинути"
+  "Discard": "Відкинути",
+  "Not enough free space on the device.": "Недостатньо вільного місця на пристрої.",
+  "No permission to write the file there.": "Немає дозволу записати туди файл."
 }

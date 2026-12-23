@@ -25,6 +25,20 @@ object ShellLog {
 
   fun info(text: String) = write("info", text)
 
+  /**
+   * A caught exception: logcat with its stack (Log.w), the app's log with
+   * its class, message and first frames (forge #284: a Save that failed
+   * left nothing in either).
+   */
+  fun warn(text: String, e: Throwable) {
+    Log.w(TAG, text, e)
+    val frames = e.stackTrace.take(STACK_FRAMES).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    val line = "$text: ${e.javaClass.name}: ${e.message}" + if (frames.isEmpty()) "" else " at $frames"
+    work.execute { NativeCalls.requestOrError("log", "write", args("warning", line)) }
+  }
+
+  private const val STACK_FRAMES = 6
+
   private fun write(level: String, text: String) {
     if (level == "warning") Log.w(TAG, text) else Log.i(TAG, text)
     work.execute { NativeCalls.requestOrError("log", "write", args(level, text)) }

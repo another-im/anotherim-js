@@ -3622,5 +3622,7 @@
   "Default: {value}": "Vaikimisi: {value}",
   "Refused: {why}": "Keeldutud: {why}",
   "Discard changes?": "Kas loobuda muudatustest?",
-  "Discard": "Loobu"
+  "Discard": "Loobu",
+  "Not enough free space on the device.": "Seadmes pole piisavalt vaba ruumi.",
+  "No permission to write the file there.": "Faili sinna kirjutamiseks pole luba."
 }
