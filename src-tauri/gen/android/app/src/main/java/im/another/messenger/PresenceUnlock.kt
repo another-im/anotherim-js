@@ -262,8 +262,7 @@ object PresenceUnlock {
 
   /**
    * K2, released through one prompt: [done] gets the 32 bytes and "", or
-   * null and why not ([NO_KEY], [CANCELLED], `error:<why>`, or what the
-   * Keystore said). The bytes are zeroed once [done] returns, so [done]
+   * null and why not ([NO_KEY], [CANCELLED], or an [UnlockFailure] word). The bytes are zeroed once [done] returns, so [done]
    * uses them there and keeps no reference.
    */
   fun open(context: Context, prompt: Prompt, title: String, subtitle: String, done: (ByteArray?, String) -> Unit) {
@@ -286,7 +285,8 @@ object PresenceUnlock {
       } finally {
         opened.bytes.fill(0)
       }
-      is Unsealed.Gone -> opened.why
+      // The page's word for a key lost for good (UnlockFailure); the detail is logged.
+      is Unsealed.Gone -> UnlockFailure.GONE.also { Log.w(TAG, "the presence key is gone: ${opened.why}") }
       is Unsealed.Failed -> opened.why
     }
 
@@ -522,8 +522,10 @@ object PresenceUnlock {
       Log.w(TAG, "the presence key's Keystore entry is gone: ${e.message}")
       gone(e.message ?: "the presence key's Keystore entry is gone")
     } catch (e: Exception) {
+      // In the page's words (UnlockFailure): a Keystore that does not answer
+      // is not a damaged store; only a tag that does not match is.
       Log.w(TAG, "the presence key would not open: $e")
-      Unsealed.Failed(e.message ?: e.toString())
+      Unsealed.Failed(UnlockFailure.fromKeystore(e))
     }
   }
 
@@ -547,11 +549,52 @@ object PresenceUnlock {
    * DEVICE_CREDENTIAL together; no androidx.biometric), shown on the main
    * thread with the cipher as its CryptoObject, while the caller's thread
    * (MainActivity's deviceWork) waits for the answer. A person who backs
-   * out answers [CANCELLED]; anything else the prompt reports is
-   * `error:<its message>`; a finger that does not match is not an answer,
-   * the prompt stays and says so itself.
+   * out answers [CANCELLED]; anything else the prompt reports is an
+   * [UnlockFailure] word (UnlockFailure.fromPrompt); a finger that does not
+   * match is not an answer, the prompt stays and says so itself.
+   *
+   * [credentialOnly]: the phone's PIN, pattern or password alone
+   * (DEVICE_CREDENTIAL), the way in when the fingerprint service is stuck
+   * or locked out; K2's Keystore key takes either (AUTH_BIOMETRIC_STRONG or
+   * AUTH_DEVICE_CREDENTIAL), and Android 11 takes a CryptoObject with it.
+   *
+   * A prompt that never shows (the phone's biometric service stuck until a
+   * reboot, forge #303) is not waited for: unless it was seen ([shown]: the
+   * activity's window lost the focus to it, or it reported a finger) or
+   * answered within [appearMs], it is taken down and answers
+   * [UnlockFailure.NO_PROMPT]. Once seen, the person has [answerMs].
    */
-  class SystemPrompt(private val activity: Activity) : Prompt {
+  class SystemPrompt(
+    private val activity: Activity,
+    private val credentialOnly: Boolean = false,
+    private val launch: Launcher = Launcher.SYSTEM,
+  ) : Prompt {
+    /** Puts the prompt up; the system's BiometricPrompt on a phone, a stand-in in src/test. */
+    fun interface Launcher {
+      fun launch(activity: Activity, title: String, subtitle: String, authenticators: Int, cipher: Cipher, cancel: CancellationSignal, callback: BiometricPrompt.AuthenticationCallback)
+
+      companion object {
+        val SYSTEM = Launcher { activity, title, subtitle, authenticators, cipher, cancel, callback ->
+          BiometricPrompt.Builder(activity)
+            .setTitle(title.ifEmpty { "another.im" })
+            .apply { if (subtitle.isNotEmpty()) setSubtitle(subtitle) }
+            .setAllowedAuthenticators(authenticators)
+            .build()
+            .authenticate(BiometricPrompt.CryptoObject(cipher), cancel, activity.mainExecutor, callback)
+        }
+      }
+    }
+
+    @Volatile private var seen = false
+
+    /** The prompt is on screen (the activity lost the focus to it): it gets the person's time from here. */
+    fun shown() {
+      seen = true
+    }
+
+    /** Which authenticators this prompt allows. */
+    val authenticators: Int get() = if (credentialOnly) DEVICE_CREDENTIAL else BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+
     override fun ask(cipher: Cipher, title: String, subtitle: String): Answer {
       if (Looper.myLooper() == Looper.getMainLooper()) return Answer(null, "error:the prompt was asked for on the main thread")
       val answer = AtomicReference<Answer?>(null)
@@ -560,48 +603,66 @@ object PresenceUnlock {
       fun answered(a: Answer) {
         if (answer.compareAndSet(null, a)) latch.countDown()
       }
-      activity.runOnUiThread {
-        try {
-          val prompt = BiometricPrompt.Builder(activity)
-            .setTitle(title.ifEmpty { "another.im" })
-            .apply { if (subtitle.isNotEmpty()) setSubtitle(subtitle) }
-            .setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
-            .build()
-          prompt.authenticate(
-            BiometricPrompt.CryptoObject(cipher), cancel, activity.mainExecutor,
-            object : BiometricPrompt.AuthenticationCallback() {
-              override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                answered(Answer(result.cryptoObject?.cipher ?: cipher, ""))
-              }
+      seen = false
+      active = this
+      try {
+        activity.runOnUiThread {
+          try {
+            launch.launch(
+              activity, title, subtitle, authenticators, cipher, cancel,
+              object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                  answered(Answer(result.cryptoObject?.cipher ?: cipher, ""))
+                }
 
-              override fun onAuthenticationError(code: Int, message: CharSequence) {
-                answered(
-                  Answer(
-                    null,
-                    when (code) {
-                      BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
-                      BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> CANCELLED
-                      else -> "error:$message"
-                    },
-                  )
-                )
-              }
-            },
-          )
-        } catch (e: RuntimeException) {
-          answered(Answer(null, "error:${e.message ?: e.javaClass.simpleName}"))
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                  val word = UnlockFailure.fromPrompt(code)
+                  if (word != CANCELLED) Log.w(TAG, "the prompt failed: $code $message")
+                  answered(Answer(null, word))
+                }
+
+                // A finger that did not match, or the sensor's hint: the prompt is up.
+                override fun onAuthenticationFailed() = shown()
+
+                override fun onAuthenticationHelp(helpCode: Int, helpString: CharSequence) = shown()
+              },
+            )
+          } catch (e: RuntimeException) {
+            Log.w(TAG, "the prompt could not be put up: $e")
+            answered(Answer(null, UnlockFailure.STUCK))
+          }
         }
+        // Not seen and not answered in [appearMs]: the system never put it up.
+        if (!latch.await(appearMs, TimeUnit.MILLISECONDS) && !seen) {
+          Log.w(TAG, "the prompt did not show within $appearMs ms")
+          activity.runOnUiThread { cancel.cancel() }
+          answered(Answer(null, UnlockFailure.NO_PROMPT))
+        }
+        // Long enough for anyone; past it the prompt is taken down and the action ends.
+        if (!latch.await(answerMs, TimeUnit.MILLISECONDS)) {
+          activity.runOnUiThread { cancel.cancel() }
+          answered(Answer(null, CANCELLED))
+        }
+        return answer.get() ?: Answer(null, CANCELLED)
+      } finally {
+        if (active === this) active = null
       }
-      // Long enough for anyone; past it the prompt is taken down and the action ends.
-      if (!latch.await(PROMPT_WAIT_MIN, TimeUnit.MINUTES)) {
-        activity.runOnUiThread { cancel.cancel() }
-        answered(Answer(null, CANCELLED))
-      }
-      return answer.get() ?: Answer(null, CANCELLED)
     }
 
-    private companion object {
-      const val PROMPT_WAIT_MIN = 5L
+    companion object {
+      /** How long a prompt has to show or answer before it is taken as never shown. */
+      @Volatile var appearMs = 5_000L
+
+      /** How long a shown prompt waits for the person. */
+      @Volatile var answerMs = 5 * 60_000L
+
+      /** The prompt out now, if any: told when the activity loses the focus to it. */
+      @Volatile private var active: SystemPrompt? = null
+
+      /** The activity's window lost the focus (MainActivity.onWindowFocusChanged): the prompt out, if any, is on screen. */
+      fun focusLost() {
+        active?.shown()
+      }
     }
   }
 

@@ -330,6 +330,8 @@ export class MockTransport implements Transport {
             deviceKey?: string;
             /** With `deviceKey`: the store was encrypted with it alone (`encrypt {key}`), no passphrase slot. */
             keyOnly?: boolean;
+            /** A split store's main device slot (base64): the store was split with it (`split {mainKey}`), as an Android start leaves it. */
+            mainKey?: string;
             /** Installation settings already stored. */
             settings?: Record<string, string>;
             /** This start found the plaintext store where an encrypted one was (libtacky 1.3.5 `storage info` foundPlaintext): said until it is encrypted. */
@@ -358,6 +360,10 @@ export class MockTransport implements Transport {
         this.storeUpgrade = options.storeUpgrade ?? '';
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
+        if (options.mainKey) {
+            this.#split = true;
+            this.#mainKey = options.mainKey;
+        }
         this.#foundPlaintext = !!options.foundPlaintext;
         this.hostUploads = options.hostUploads ?? false;
         this.browser = options.browser ?? false;

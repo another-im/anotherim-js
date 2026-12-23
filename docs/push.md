@@ -365,13 +365,21 @@ the pushes:
   `clear_device_key`, `unlock {key}`, `unlock {key, mainKey}` / `{mainKey}`
   and `split {passphrase?, mainKey}` itself (`NativeCalls.request`), so
   neither key enters the page; the page asks through the bridge
-  (`deviceUnlock('on'|'off'|'open'|'open-main'|'split')`,
+  (`deviceUnlock('on'|'off'|'open'|'open-main'|'open-main-credential'|'split')`,
+  `open-main-credential` the same through the PIN, pattern or password
+  alone, for a fingerprint service that is stuck or locked out),
   `deviceUnlockSplit(passphrase)`, `deviceUnlockPrompt(title, subtitle)`
   for the prompt's texts, `deviceUnlockHardware()`, `deviceLocked()`),
   answered by
   `__anotherDeviceUnlock(error)`: "" when done, `cancelled` when the
-  person backed out of the prompt, `error:<why>` when the prompt failed,
-  else libtacky's or the Keystore's words. The storage gate tries `open`
+  person backed out of the prompt, an `unlock:<word>` when the prompt or
+  the Keystore failed (UnlockFailure.kt: `stuck`, `no-hardware`,
+  `lockout`, `lockout-permanent`, `no-biometrics`, `no-credential`,
+  `interrupted`, `no-prompt` for a prompt that did not show within 5 s,
+  `keystore`, `not-confirmed`, `gone`, `damaged`), else libtacky's words.
+  The gate puts each in one short line (forge #303: a stuck biometric
+  service is not a damaged store) and offers Start over only for `gone`,
+  `damaged` and a refusal it cannot tell apart. The storage gate tries `open`
   at start (K1: status `call` on a split store, `unlocked` on an unsplit
   one) and then `open-main` (the one prompt: there is no app lock), and asks for the passphrase only when the keys fail (a wiped
   Keystore, a restored phone); an unsplit store found open is split

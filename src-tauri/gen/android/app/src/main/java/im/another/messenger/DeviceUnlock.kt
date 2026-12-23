@@ -177,7 +177,8 @@ object DeviceUnlock {
   /** Whether this device keeps a sealed key (or one being put in place); the store's `device` slot is the other half. */
   fun saved(context: Context): Boolean = file(context).isFile || pending(context).isFile
 
-  private fun unsealFile(f: File): ByteArray? {
+  /** The key sealed in `f`, or null; `why` hears the Keystore's failure as an UnlockFailure word. */
+  private fun unsealFile(f: File, why: (String) -> Unit = {}): ByteArray? {
     if (!f.isFile) return null
     return try {
       val blob = f.readBytes()
@@ -185,13 +186,27 @@ object DeviceUnlock {
       sealer.open(blob.copyOfRange(1, blob.size)).takeIf { it.size == KEY_BYTES }
     } catch (e: Exception) {
       Log.w(TAG, "the device key would not open: $e")
+      why(UnlockFailure.fromKeystore(e))
       null
     }
   }
 
-  /** The kept key and the one being put in place, those that unseal, in that order, with their files. */
-  private fun candidates(context: Context): List<Pair<File, ByteArray>> =
-    listOf(file(context), pending(context)).mapNotNull { f -> unsealFile(f)?.let { f to it } }
+  /**
+   * The kept key and the one being put in place, those that unseal, in that
+   * order, with their files; `passing` hears a Keystore that failed for a
+   * passing reason (not a key lost or damaged).
+   */
+  private fun candidates(context: Context, passing: (String) -> Unit = {}): List<Pair<File, ByteArray>> =
+    listOf(file(context), pending(context)).mapNotNull { f ->
+      unsealFile(f) { w -> if (w == UnlockFailure.KEYSTORE || w == UnlockFailure.NOT_CONFIRMED) passing(w) }?.let { f to it }
+    }
+
+  /**
+   * Why no key unseals: an UnlockFailure word when the Keystore failed for
+   * a passing reason (it is stuck, forge #303: the page says so instead of
+   * "cannot be opened"), else [NO_KEY].
+   */
+  private fun noKey(passing: String?): String = passing ?: NO_KEY
 
   /**
    * The key, unsealed, or null: none kept, or the Keystore will not open
@@ -226,8 +241,9 @@ object DeviceUnlock {
    * the other's, when there is no kept one). [NO_KEY] when none unseals.
    */
   private fun withEachKey(context: Context, send: (ByteArray) -> String): String {
-    val keys = candidates(context)
-    if (keys.isEmpty()) return NO_KEY
+    var passing: String? = null
+    val keys = candidates(context) { if (passing == null) passing = it }
+    if (keys.isEmpty()) return noKey(passing)
     try {
       var first: String? = null
       for ((f, k) in keys) {
@@ -386,7 +402,9 @@ object DeviceUnlock {
     return when (status) {
       "locked" -> {
         // No prompt when no K1 unseals.
-        (key(context) ?: return NO_KEY).fill(0)
+        var passing: String? = null
+        val k1 = unsealFile(file(context)) { passing = it } ?: unsealFile(pending(context)) { if (passing == null) passing = it }
+        (k1 ?: return noKey(passing?.takeIf { it == UnlockFailure.KEYSTORE || it == UnlockFailure.NOT_CONFIRMED })).fill(0)
         main.with { k2 -> withEachKey(context) { k1 -> refusal(request.send("storage", "unlock", unlockArgs(k1, k2).toString())) } }
       }
       "call" -> main.with { k2 -> refusal(request.send("storage", "unlock", unlockArgs(null, k2).toString())) }
@@ -618,7 +636,7 @@ object DeviceUnlock {
     }
 
     override fun open(sealed: ByteArray): ByteArray {
-      val key = keyStore().getKey(ALIAS, null) as? SecretKey ?: error("no Keystore key")
+      val key = keyStore().getKey(ALIAS, null) as? SecretKey ?: throw PresenceUnlock.KeyGone("no Keystore key")
       val c = Cipher.getInstance(TRANSFORM)
       c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, IV_BYTES))
       c.updateAAD(AAD)

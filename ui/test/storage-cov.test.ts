@@ -100,7 +100,8 @@ describe('the mock phone’s key store', () => {
         expect(await c.unlockWithDevice()).toBe(false);
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         expect(await c.unlockMainWithDevice()).toBe(false);
-        expect(c.mainFailure).toBe('failed');
+        // The shell keeps no key: gone, not a refusal (state/storage.ts presenceFailure).
+        expect(c.mainFailure).toBe('gone');
 
         await c.unlock('hunter2');
         await waitFor(() => store.state.storageStatus === 'unlocked', 'unlocked by the passphrase');

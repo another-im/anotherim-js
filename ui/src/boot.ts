@@ -116,6 +116,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         const mock = new MockTransport({
             storageStatus: params.get('storage') ?? undefined,
             ...(params.has('keyonly') ? { deviceKey: btoa('k'.repeat(32)), keyOnly: true } : {}),
+            // `?storage=call&keyonly`: the messages closed on a split store the phone's keys open (with `?keyring=android`).
+            ...(params.has('keyonly') && params.get('storage') === 'call' ? { mainKey: btoa('k'.repeat(32)) } : {}),
             // `?second`, `?third`: one or two more accounts beside the fixtures' own, for what only shows with several.
             accounts: params.has('fresh') ? [] : withLong(params.has('third')
                 ? ['ann@another.im', 'test@sandbox.example', 'ryzhik@example.im']
@@ -230,7 +232,10 @@ export async function main(): Promise<void> {
     if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('keyring')) {
         const kind = params.get('keyring') ?? 'linux';
         if (kind.startsWith('android')) {
-            store.feature('storage', (s) => new StorageControl(s, mockDeviceUnlockShell(s, kind)));
+            // `?unlockfail=unlock:stuck` (any UnlockFailure word): the fingerprint's prompt fails so.
+            // `?storage=call&keyonly`: the stand-in keeps the keys that store was made with.
+            const kept = params.has('keyonly') && params.get('storage') === 'call' ? btoa('k'.repeat(32)) : '';
+            store.feature('storage', (s) => new StorageControl(s, mockDeviceUnlockShell(s, kind, params.get('unlockfail') ?? '', kept)));
         } else {
             const { load, os } = mockDesktopKeyShell(kind);
             desktopKey(store, load, os);

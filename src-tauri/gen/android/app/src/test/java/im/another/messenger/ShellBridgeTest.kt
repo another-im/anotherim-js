@@ -264,15 +264,18 @@ class ShellBridgeTest {
     // `open-main` from locked: K1 and K2 together; K2 is the plain key here, no prompt.
     bridge.deviceUnlockPrompt("", "")
     bridge.deviceUnlock("open-main")
-    assertEquals(PresenceUnlock.NO_KEY, unlockAnswers(3)[2])
+    assertEquals(UnlockFailure.GONE, unlockAnswers(3)[2])
+    // The screen lock alone (forge #303): the same way in, the same answer.
+    bridge.deviceUnlock("open-main-credential")
+    assertEquals(UnlockFailure.GONE, unlockAnswers(4)[3])
     bridge.deviceUnlock("off")
-    assertEquals("", unlockAnswers(4)[3])
+    assertEquals("", unlockAnswers(5)[4])
     assertFalse(bridge.deviceUnlockSaved())
     assertEquals(1, sent("clear_device_key").size)
     bridge.deviceUnlock("open")
-    assertEquals(DeviceUnlock.NO_KEY, unlockAnswers(5)[4])
+    assertEquals(DeviceUnlock.NO_KEY, unlockAnswers(6)[5])
     bridge.deviceUnlock("nonsense")
-    assertEquals("unknown action nonsense", unlockAnswers(6)[5])
+    assertEquals("unknown action nonsense", unlockAnswers(7)[6])
   }
 
   @Test fun aSplitStoreTakesK2ThroughThePromptsTextsAndOpensTheMainTier() {

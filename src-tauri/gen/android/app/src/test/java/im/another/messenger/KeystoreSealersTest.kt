@@ -151,9 +151,9 @@ class KeystoreSealersTest {
     keyguard.setIsDeviceSecure(true)
     PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" }
     FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS]!!.invalidated = true
-    assertEquals("the presence key's Keystore entry was invalidated", withKey().second)
+    assertEquals(UnlockFailure.GONE, withKey().second)
     FakeAndroidKeyStore.entries.clear()
-    assertEquals("no Keystore key for the presence key", withKey().second)
+    assertEquals(UnlockFailure.GONE, withKey().second)
     // `on` makes a new one in its place.
     var made: ByteArray? = null
     assertEquals("", PresenceUnlock.turnOnWith(app, yes, "t", "s") { k -> made = k.copyOf(); "" })
@@ -165,7 +165,8 @@ class KeystoreSealersTest {
     PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" }
     val before = File(app.noBackupFilesDir, PresenceUnlock.FILE).readBytes()
     FakeAndroidKeyStore.failNextLoad = KeyStoreException("Keystore busy")
-    assertEquals("Keystore busy", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
+    // A passing failure, in the page's word (UnlockFailure): never "the store is damaged".
+    assertEquals(UnlockFailure.KEYSTORE, PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
     assertArrayEquals(before, File(app.noBackupFilesDir, PresenceUnlock.FILE).readBytes())
     assertNotNull(FakeAndroidKeyStore.entries[PresenceUnlock.ALIAS])
     // Nor can it tell whether the key is bound: not hardware, said honestly.
@@ -294,7 +295,7 @@ class KeystoreSealersTest {
     assertEquals(PresenceUnlock.CANCELLED, backed.error)
     ShadowBiometricPrompt.reset()
     val other = ask(a) { ShadowBiometricPrompt.authenticateCurrentSessionWithError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT, "Too many attempts") }
-    assertEquals("error:Too many attempts", other.error)
+    assertEquals(UnlockFailure.LOCKOUT, other.error)
   }
 
   @Test fun theSystemPromptIsNeverAskedForOnTheMainThread() {

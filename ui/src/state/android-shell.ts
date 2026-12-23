@@ -327,7 +327,7 @@ export interface AndroidShell {
 }
 
 /** What `deviceUnlock` is asked to do (see there). */
-export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'split';
+export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'open-main-credential' | 'split';
 
 /** The call half of the shell (state/native-calls.ts). */
 export type AndroidCallShell = Pick<
