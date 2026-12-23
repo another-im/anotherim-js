@@ -132,6 +132,14 @@ class PushNoticesTest {
     assertEquals("ann@another.im\u001f", p.key)
   }
 
+  @Test fun withoutASenderNamesTheAccountByItsNameAndByItsJidOnlyWithoutOne() {
+    // Issue #282: the account's name as the page gave it (AccountNames), its JID only when it has none.
+    val body = JSONObject(mapOf("acc" to "ann@another.im", "jid" to "", "title" to "another.im", "body" to "New message (ann@another.im)"))
+    assertEquals("New message (Ann)", PushNotices.fromOpen(body) { if (it == "ann@another.im") "Ann" else "" }.body)
+    assertEquals("New message (ann@another.im)", PushNotices.fromOpen(body) { "" }.body)
+    assertEquals("New message", PushNotices.fromOpen(JSONObject(mapOf("acc" to "", "jid" to "", "body" to "New message"))) { "Ann" }.body)
+  }
+
   @Test fun aCallIsACall() {
     val p = open("acc" to "a@x", "jid" to "mira@example.org", "kind" to "voip", "title" to "Call from mira", "body" to "Open another.im to answer.")
     assertTrue(p.call)

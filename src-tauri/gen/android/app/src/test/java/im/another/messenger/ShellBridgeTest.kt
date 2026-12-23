@@ -152,6 +152,9 @@ class ShellBridgeTest {
     bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "", "", "", 0.0)
     bridge.pushMutes("ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
     assertEquals(PushMutes.Decision.DROP, PushMutes.decide(app, "ann@x", "bob@x", false))
+    // The account's name for its senderless push notice (AccountNames, issue #282).
+    bridge.accountName("ann@x", "Ann")
+    assertEquals("Ann", AccountNames.of(app, "ann@x"))
     assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys)
     bridge.pushUnregister()
     Shell.waitFor("the unregister") { PushServiceImpl.fcmPrefs(app).all.isEmpty() }
@@ -470,6 +473,18 @@ class ShellBridgeTest {
     assertTrue(bridge.fileAppend(id, "*not base64*").startsWith("error:"))
     bridge.fileAbort(id)
     assertTrue(bridge.shareFile(id, "t").startsWith("error:"))
+    // Each is in logcat with its exception and stack (forge #284: a failed Save left nothing there).
+    val logged = org.robolectric.shadows.ShadowLog.getLogsForTag("anotherim-shell")
+    val take = logged.first { it.msg == "file take failed" }
+    assertEquals(android.util.Log.WARN, take.type)
+    assertEquals("no such file", take.throwable!!.message)
+    assertTrue(logged.any { it.msg == "file adopt failed" || it.msg == "file append failed" })
+  }
+
+  @Test fun aRefusedAdoptIsInLogcatWithItsException() {
+    assertEquals("error:not a transfer file", bridge.fileAdopt("/etc/hosts", "hosts", "text/plain"))
+    val line = org.robolectric.shadows.ShadowLog.getLogsForTag("anotherim-shell").single { it.msg == "file adopt failed" }
+    assertTrue(line.throwable is java.io.IOException)
   }
 
   @Test fun saveGoesToDownloadsUnderAFreeNameAndIsAnnouncedByANoticeThatOpensIt() {
@@ -531,6 +546,33 @@ class ShellBridgeTest {
     assertEquals("saved:a.txt", bridge.saveFile(stage("a.txt", "text/plain", byteArrayOf(1)), "Saved"))
     assertTrue(Robo.notices().isEmpty())
   }
+
+  // Forge #284: since 0.10.0 the shell's transfer folder is a run folder of
+  // its own (files.rs xfer_dir, xfer/run-<pid>-<n>), and Save of any
+  // received file -- a picture from the viewer, a package from its card --
+  // went out by that path and was refused ("not a transfer file").
+  private fun savedByPath(name: String, mime: String) {
+    val downloads = FakeDownloads.install()
+    val run = File(app.cacheDir, "xfer/run-4242-1").apply { mkdirs() }
+    val file = File(run, name).apply { writeBytes(byteArrayOf(7, 8, 9)) }
+    val id = bridge.fileAdopt(file.path, name, mime)
+    assertFalse(id, id.startsWith("error:"))
+    assertEquals("saved:$name", bridge.saveFile(id, "Saved to Downloads"))
+    assertEquals(mime, downloads.rows.values.single().values.getAsString(android.provider.MediaStore.MediaColumns.MIME_TYPE))
+    assertFalse("moved out of the run folder", file.exists())
+  }
+
+  @Config(sdk = [30])
+  @Test fun aPictureInTheRunFolderIsSavedToDownloadsOnApi30() = savedByPath("photo.png", "image/png")
+
+  @Config(sdk = [30])
+  @Test fun aPackageInTheRunFolderIsSavedToDownloadsOnApi30() = savedByPath("app.apk", "application/vnd.android.package-archive")
+
+  @Config(sdk = [34])
+  @Test fun aPictureInTheRunFolderIsSavedToDownloadsOnApi34() = savedByPath("photo.png", "image/png")
+
+  @Config(sdk = [34])
+  @Test fun aPackageInTheRunFolderIsSavedToDownloadsOnApi34() = savedByPath("app.apk", "application/vnd.android.package-archive")
 
   @Test fun linksGoToTheBrowserAndNeverIntoThePage() {
     assertEquals("error:not a link", bridge.openLink("javascript:alert(1)"))

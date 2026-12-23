@@ -137,4 +137,12 @@ class PushRegistrationTest {
     now += RendererGuard.Policy.WINDOW_MS
     assertTrue(p.recover())
   }
+
+  // Forge #267: a distributor whose endpoint died at its server is asked again once a day, in a process that lives that long.
+  @Test fun aRegisterGoesToTheDistributorAgainOnceADay() {
+    val ntfy = Distributors(listOf("io.heckel.ntfy"), "io.heckel.ntfy")
+    val at = 5_000_000L
+    assertFalse(PushRegistration.needed("BVapid", "BVapid", "https://ntfy.sh/up1", ntfy, registeredAt = at, now = at + PushRegistration.RENEW_MS - 1))
+    assertTrue(PushRegistration.needed("BVapid", "BVapid", "https://ntfy.sh/up1", ntfy, registeredAt = at, now = at + PushRegistration.RENEW_MS))
+  }
 }

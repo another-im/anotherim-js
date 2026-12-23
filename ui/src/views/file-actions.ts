@@ -4,6 +4,7 @@ import { FileTooLarge, androidFiles } from '../state/android-files.js';
 import { mtprotoFileName, UndecryptableAttachment } from '../state/attachments.js';
 import type { Store } from '../state/store.js';
 import { t, tn } from '../i18n/index.js';
+import { report } from '../trace.js';
 
 /*
  * Save and Share for an attachment, with the word the reader gets either
@@ -39,7 +40,8 @@ export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
         else store.ui.toast(t('Saved'));
     } catch (err) {
         if (saveCancelled(err)) return;
-        store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to save from here.') : failure(err, t('Could not save the file.')), 5000);
+        report('files', 'save failed', { error: err });
+        store.ui.toast(saveFailure(err), 5000);
     }
 }
 
@@ -59,7 +61,8 @@ export async function saveAll(store: Store, files: readonly FileRef[]): Promise<
             folder = await pick();
         } catch (err) {
             if (saveCancelled(err)) return;
-            store.ui.toast(failure(err, t('Could not save the file.')), 5000);
+            report('files', 'save all: no folder', { error: err });
+            store.ui.toast(saveFailure(err), 5000);
             return;
         }
     }
@@ -71,10 +74,11 @@ export async function saveAll(store: Store, files: readonly FileRef[]): Promise<
             saved++;
         } catch (err) {
             if (saveCancelled(err)) return;
+            report('files', 'save all: a file failed', { error: err });
             failed ??= err;
         }
     }
-    if (failed) store.ui.toast(failed instanceof FileTooLarge ? t('This file is too large to save from here.') : failure(failed, t('Could not save the file.')), 5000);
+    if (failed) store.ui.toast(saveFailure(failed), 5000);
     else if (saved && folder) store.ui.toast(t('Saved to {path}.', { path: folder.path }), 5000);
     else if (saved) store.ui.toast(tn('{n} file saved to your downloads', '{n} files saved to your downloads', saved));
 }
@@ -84,6 +88,7 @@ export async function shareAttachment(store: Store, a: FileRef): Promise<void> {
     try {
         await store.shareAttachment(a.url, fileName(a), a.mime ?? '');
     } catch (err) {
+        report('files', 'share failed', { error: err });
         store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to share from here.') : failure(err, t('Could not share the file.')), 5000);
     }
 }
@@ -94,4 +99,19 @@ export async function shareAttachment(store: Store, a: FileRef): Promise<void> {
  */
 export function failure(err: unknown, fallback: string): string {
     return err instanceof UndecryptableAttachment ? err.message : fallback;
+}
+
+/**
+ * The words for a Save that failed (forge #284: a bare "Could not save the
+ * file." told nobody why; the real error is in the log, `report`): too
+ * large, a full disk, or a place the app may not write to, by the shell's
+ * or the system's own words as the Android shell and the desktop's
+ * file_save pass them on; else `failure`'s.
+ */
+export function saveFailure(err: unknown): string {
+    if (err instanceof FileTooLarge) return t('This file is too large to save from here.');
+    const why = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+    if (/ENOSPC|no space left|disk full|not enough space/i.test(why)) return t('Not enough free space on the device.');
+    if (/EACCES|EPERM|permission denied|access is denied/i.test(why)) return t('No permission to write the file there.');
+    return failure(err, t('Could not save the file.'));
 }

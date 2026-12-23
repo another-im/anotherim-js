@@ -128,4 +128,20 @@ class PushRouteTest {
     // not; the free build has no Google code to ask.
     if (BuildConfig.FLAVOR_push == "free") assertFalse(Fcm.available(FakeContext()))
   }
+
+  // Forge #267: the gms build, its push app uninstalled, stayed with no background delivery until the reader acted.
+  @Test fun thePushAppGoneFallsBackToGooglesPushOnlyWhereNothingElseIsLeftAndTheReaderNeverChoseOtherwise() {
+    val none = PushRegistration.Pick.None
+    assertTrue(PushRoute.fallBackToGoogle(none, play = true, picked = false, declined = false, off = false))
+    // The free build, or no Play services: nothing to fall back to.
+    assertFalse(PushRoute.fallBackToGoogle(none, play = false, picked = false, declined = false, off = false))
+    // The reader picked that push app, or turned Google's push off before: asked, as before.
+    assertFalse(PushRoute.fallBackToGoogle(none, play = true, picked = true, declined = false, off = false))
+    assertFalse(PushRoute.fallBackToGoogle(none, play = true, picked = false, declined = true, off = false))
+    // Push off on this device.
+    assertFalse(PushRoute.fallBackToGoogle(none, play = true, picked = false, declined = false, off = true))
+    // Another push app left (a dedicated one taken, or several to pick from): not Google's to take (forge #268's question).
+    assertFalse(PushRoute.fallBackToGoogle(PushRegistration.Pick.Use("io.heckel.ntfy"), play = true, picked = false, declined = false, off = false))
+    assertFalse(PushRoute.fallBackToGoogle(PushRegistration.Pick.Ask(null), play = true, picked = false, declined = false, off = false))
+  }
 }

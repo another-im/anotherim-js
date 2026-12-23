@@ -1,7 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
-import { dailyLogPath, msToMidnight, pruneLogs } from './log-days.js';
+import { dailyLogPath, logChoice, msToMidnight, pruneLogs } from './log-days.js';
 import { REACTION_EXTRAS } from './emoji-recents.js';
 
 /*
@@ -530,6 +530,7 @@ export class Preferences extends Observable {
         this.#dayTimer = undefined;
         if (!this.#startGave.file) api.logSetEnabled(on);
         const daily = !this.#startGave.file && on && TauriTransport.available();
+        this.#tellShell();
         const read = () =>
             api.logGetFile().then(
                 (path) => {
@@ -571,6 +572,13 @@ export class Preferences extends Observable {
             return;
         }
         this.#store.api.logSetLevel(this.get(LOG_LEVEL));
+        this.#tellShell();
+    }
+
+    /** The shell told the day's file choice and the level, for the starts with no page (log-days.ts `logChoice`). */
+    #tellShell(): void {
+        if (this.#startGave.file || !TauriTransport.available()) return;
+        void logChoice(this.get(LOG_TO_FILE) !== '0', this.get(LOG_LEVEL));
     }
 
     /**

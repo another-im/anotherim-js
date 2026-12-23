@@ -409,6 +409,13 @@ object PushConnect {
     private val failed = HashSet<String>()
     private var lastActivity = start
 
+    /**
+     * The requests sent that the run waits for, by token (a public push
+     * registration, which goes to push.another.im and back): the run does
+     * not end while one is out, within its budget.
+     */
+    val awaiting = HashSet<String>()
+
     /** The chats (chatKey) a real notice went up for in this run: their summaries are not shown over it. */
     val shown = HashSet<String>()
 
@@ -474,6 +481,7 @@ object PushConnect {
         for (acc in exp) if (acc !in connectedAt) failed.add(acc)
       }
       if (exp.any { it !in failed && !settled(it, now) }) return null
+      if (awaiting.isNotEmpty()) return null
       if (ringing || now - lastActivity < QUIET_MS) return null
       return "done"
     }

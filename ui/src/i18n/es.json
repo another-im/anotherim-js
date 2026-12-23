@@ -48,7 +48,7 @@
     "other": "Una clave nueva cada {period} o {n} mensajes"
   },
   "A new device signed in to {jid}.": "Un dispositivo nuevo inició sesión en {jid}.",
-  "A new file each day, kept for a week.": "Un archivo nuevo cada día, se guarda una semana.",
+  "A new file each day, kept for a week, 64 MB at most.": "Un archivo nuevo cada día, se guarda una semana, 64 MB como máximo.",
   "A pack address begins with xmpp: or https:.": "La dirección de un paquete empieza por xmpp: o https:.",
   "A pack holds at most {n} stickers.": "Un paquete admite como máximo {n} stickers.",
   "A picture at an https: link goes into your own pack, on all your devices.": "Una imagen en un enlace https: se añade a tu propio paquete, en todos tus dispositivos.",
@@ -208,6 +208,7 @@
   "Import messages only, keep my key here": "Importar solo los mensajes y conservar mi clave aquí",
   "Replace my key with the backup’s": "Sustituir mi clave por la de la copia de seguridad",
   "The key here is deleted for good.": "La clave de aquí se borrará para siempre.",
+  "The push app was removed; Google push now.": "Se quitó la app de push; ahora push de Google.",
   "This app cannot be opened here.": "Esta app no se puede abrir aquí.",
   "App…": "App…",
   "As the state's sign-in stated it. Your contacts see this name.": "Tal como lo indicó el inicio de sesión estatal. Tus contactos ven este nombre.",
@@ -3731,5 +3732,7 @@
   "Default: {value}": "Por defecto: {value}",
   "Refused: {why}": "Rechazado: {why}",
   "Discard changes?": "¿Descartar los cambios?",
-  "Discard": "Descartar"
+  "Discard": "Descartar",
+  "Not enough free space on the device.": "No hay suficiente espacio libre en el dispositivo.",
+  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí."
 }
