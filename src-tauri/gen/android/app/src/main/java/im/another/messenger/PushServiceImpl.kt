@@ -481,7 +481,7 @@ class PushServiceImpl : PushService() {
       var left = pick(app)
       val declined = p.contains("google") && !p.getBoolean("google", false)
       if (PushRoute.fallBackToGoogle(left, playServices(app), picked, declined, isOff(app))) {
-        Log.i(TAG, "push: no push app left, through Google's push now")
+        PushLog.say("push: no push app left, through Google's push now")
         p.edit().putBoolean("google", true).putString(KEY_FALLBACK, "gone").commit()
         forgetDistributors()
         left = PushRegistration.Pick.Google
