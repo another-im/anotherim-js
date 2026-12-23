@@ -216,6 +216,29 @@ describe('Push.register, the other roads', () => {
         await again;
     });
 
+    it("keeps a subscription another account's server still pushes to, and subscribes another key through a registration of its own (M16)", async () => {
+        // Bob's server's key holds the browser's one subscription; Ann's server has another key.
+        const main = fakeManager({ key: OTHER_KEY, endpoint: 'https://push.example.net/bob' });
+        const own = fakeManager();
+        const registrationFor = vi.fn(async () => own.reg);
+        const { transport, push, records } = await setup({ registration: async () => main.reg, registrationFor });
+        records.set('bob@other.example', {
+            acc: 'bob@other.example', tag: 'TB', privateKey: null, publicKey: '',
+            node: encodeNode('https://push.example.net/bob', 'BP256', 'AUTH', 'TB'), service: 'push.other.example',
+        });
+        const done = push.register(ACC);
+        await throughKey(transport, [{ var: 'vapid-public-key', value: [VAPID] }]);
+        expect(main.unsubscribed).toEqual([]);
+        expect(main.subscribe).not.toHaveBeenCalled();
+        expect(registrationFor).toHaveBeenCalledWith(VAPID);
+        expect(own.subscribe).toHaveBeenCalledOnce();
+        const tag = records.get(ACC)!.tag;
+        expect(transport.calls('push', 'set_target')[0]![0].node).toBe(encodeNode('https://push.example.net/new', 'BP256', 'AUTH', tag));
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect(push.state.accounts[ACC]?.status).toBe('on');
+    });
+
     it('withdraws the old target when the service moved, even with the same subscription', async () => {
         const same = fakeManager({ key: VAPID, endpoint: 'https://push.example.net/kept' });
         const { transport, push, records } = await setup({ registration: async () => same.reg });
@@ -435,6 +458,22 @@ describe("the desktop shell's environment (UnifiedPush)", () => {
         tauri.emit('unifiedpush://endpoint', ENDPOINT);
         expect(changed).not.toHaveBeenCalled();
         tauri.emit('unifiedpush://endpoint', { endpoint: '' });
+        expect(changed).toHaveBeenCalledOnce();
+    });
+
+    it('says the subscription changed when the distributor sends another endpoint after the register (M19)', async () => {
+        const tauri = fakeTauri({ unifiedpush_status: () => ({ available: true, ...ENDPOINT }) });
+        const shell = await shellEnv();
+        const changed = vi.fn();
+        shell.onSubscriptionChange!(changed);
+        await settle(5);
+        // The one known again: nothing changed.
+        tauri.emit('unifiedpush://endpoint', ENDPOINT);
+        expect(changed).not.toHaveBeenCalled();
+        // The distributor moved it (a new server, a reinstall): every account registers again.
+        tauri.emit('unifiedpush://endpoint', { ...ENDPOINT, endpoint: 'https://ntfy.example.net/up456' });
+        expect(changed).toHaveBeenCalledOnce();
+        tauri.emit('unifiedpush://endpoint', { ...ENDPOINT, endpoint: 'https://ntfy.example.net/up456' });
         expect(changed).toHaveBeenCalledOnce();
     });
 

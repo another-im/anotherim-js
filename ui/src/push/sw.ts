@@ -121,6 +121,10 @@ async function onPush(event: PushEvent): Promise<void> {
     // notifies for itself (state/notifications.ts); a second notice from here
     // would be the same message twice.
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    // Every open page hears of it: the server pushes for a session it holds
+    // or thinks gone, so the page's backend looks at its stream (a frozen
+    // or silently dead one is replaced; state/push.ts `onPush`).
+    for (const w of windows) w.postMessage?.({ type: 'anotherim:push' });
     if (windows.some((w) => w.focused && w.visibilityState === 'visible')) return;
 
     // Who and how many, never what was said (`notice.ts`).

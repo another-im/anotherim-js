@@ -93,4 +93,18 @@ object PushWake {
 
   /** Whether a push wakes the app's backend: it runs in this process, and the activity is not in front (where the session is live). */
   fun wanted(inFront: Boolean, appUp: Boolean): Boolean = appUp && !inFront
+
+  /** How often a push may nudge a running backend (PushServiceImpl.nudge). */
+  const val NUDGE_EVERY_MS = 60_000L
+
+  /** When the last nudge went, 0 for none (the tests clear it). */
+  @Volatile var nudgedAt = 0L
+
+  /** Whether a nudge at `now` goes: none in the last [NUDGE_EVERY_MS]. */
+  @Synchronized
+  fun nudgeDue(now: Long): Boolean {
+    if (nudgedAt != 0L && now >= nudgedAt && now - nudgedAt < NUDGE_EVERY_MS) return false
+    nudgedAt = now
+    return true
+  }
 }

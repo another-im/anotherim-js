@@ -92,14 +92,15 @@ class FcmTest {
     shadowOf(Looper.getMainLooper()).idle()
     assertTrue(Robo.notices().containsKey(chat))
     assertFalse(Robo.notices().containsKey(senderless))
-    // the push first: the chat's notice takes its place
+    // the push first: it names no chat, so nothing goes up; the running
+    // backend's session tells of the message (SenderlessPushTest)
     Robo.reset()
     Robo.grantNotifications()
     NativeFake.appUp = true
     NativeFake.opened = opened
     service.onMessageReceived(push)
     shadowOf(Looper.getMainLooper()).idle()
-    assertTrue(Robo.notices().containsKey(senderless))
+    assertFalse(Robo.notices().containsKey(senderless))
     ShellNotifications.showMessage(app, "ann@x\u001felena@y", "elena", "hi", "ann@x", "elena@y", unread = 1, ts = System.currentTimeMillis() - 1_000)
     assertTrue(Robo.notices().containsKey(chat))
     assertFalse(Robo.notices().containsKey(senderless))

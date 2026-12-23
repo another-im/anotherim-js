@@ -59,8 +59,8 @@ object PushRoute {
    * public App Server's contentless push for an account on another server,
    * whose summary is not sealed and names no account), else none: one token
    * serves every account, and the sealed summary names the account
-   * (push_android.rs). Null for a wake-up, which has nothing to show; the
-   * next push or the app's next start connects anyway.
+   * (push_android.rs). Null for a wake-up, which has nothing to show: it
+   * wakes or nudges the running backend instead (PushServiceImpl.wake).
    */
   fun fcmBody(data: Map<String, String>): ByteArray? {
     val kind = data["apushKind"] ?: ""

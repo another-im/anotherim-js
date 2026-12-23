@@ -196,7 +196,8 @@ describe('the service worker’s push', () => {
         expect(w.shown).toHaveLength(1);
         expect(w.shown[0]!.title).toBe('another.im');
         expect(w.shown[0]!.options.body).toBe('New message (ann@another.im)');
-        expect(w.shown[0]!.options.silent).toBe(false);
+        // Naming no sender, it is shown silent: the page's session alerts for what deserves it.
+        expect(w.shown[0]!.options.silent).toBe(true);
 
         // The same chat again while its notice is up: replaced, silently.
         w.self.registration.getNotifications.mockResolvedValue([{} as Notification]);
@@ -220,6 +221,17 @@ describe('the service worker’s push', () => {
         await fire(onPush, pushOf({ v: 2, kind: 'call', t: 'T9' }));
         expect(w.shown.map((s) => s.title)).toEqual(['another.im', 'another.im', 'Incoming call']);
         expect(store.byTag).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells every open page of the push, in front or not, so its session looks at its stream', async () => {
+        const front = { focused: true, visibilityState: 'visible', postMessage: vi.fn() };
+        const w = await load({ windows: [front] });
+        await fire(w.listeners.get('push'), pushOf({ v: 2, t: 'T1' }));
+        expect(front.postMessage).toHaveBeenCalledWith({ type: 'anotherim:push' });
+        const behind = { focused: false, visibilityState: 'hidden', postMessage: vi.fn() };
+        const b = await load({ windows: [behind] });
+        await fire(b.listeners.get('push'), pushOf({ v: 2, t: 'T1' }));
+        expect(behind.postMessage).toHaveBeenCalledWith({ type: 'anotherim:push' });
     });
 
     it('shows nothing while a window of the app is open and in front', async () => {

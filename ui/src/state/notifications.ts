@@ -4,7 +4,7 @@ import { mutes } from './mute.js';
 import { useSharedPinNotices } from './pin-lines.js';
 import { isNotice, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
-import { noticeJid, noticeKey } from '../push/notice.js';
+import { noticeJid, noticeKey, senderlessKeys } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
 import { noticeContext } from './notice-context.js';
@@ -303,6 +303,13 @@ export interface Notifier {
     show(key: string, alert: Alert, quiet?: boolean): void | Promise<boolean>;
     withdraw(key: string): void;
     /**
+     * Withdraw the account's senderless push notice, where this notifier's
+     * push half shows one (the worker's `acc\u001f*`, the desktop
+     * connector's `acc\u001f`): the account connected, or one of its chats
+     * was read. Android's shell withdraws its own (ShellNotifications).
+     */
+    withdrawSenderless?(acc: string): void;
+    /**
      * Whether the notifier gathers the chats' notices itself, as Android's
      * shell does (a notice per chat with its messages, and a group summary
      * counting them, ShellNotifications.kt): the throttle then does not post
@@ -396,6 +403,9 @@ export class Notifications {
         this.#clock = opts.clock ?? pageClock;
         // The mute cache must be listening before the first row arrives.
         mutes(store);
+        // A connected account's senderless push notice goes: the session
+        // catches up from here and alerts for each chat that deserves it.
+        store.onConnected((acc) => this.#withdrawSenderless(acc));
         const onNotify = (args: Record<string, unknown>) => {
             const acc = wireStr(args.acc);
             const jid = wireStr(args.jid);
@@ -528,6 +538,9 @@ export class Notifications {
             this.#held.delete(key);
             this.#sealed.delete(key);
             this.#notifier.withdraw(key);
+            // A read here or elsewhere: the account's senderless push notice
+            // is stale too (docs/push.md "A push that names no chat").
+            this.#withdrawSenderless(acc);
         };
         // Bare on the JSON wire, bracketed in the Qt client's C++; both.
         // A message from someone else into the chat on screen, the window in
@@ -880,6 +893,11 @@ export class Notifications {
      * and no row to be placed by, so the tap waits for them. The newest tap
      * is the one carried out.
      */
+    /** The account's senderless push notices (the worker's `acc\u001f*`, the shells' `acc\u001f`), withdrawn. */
+    #withdrawSenderless(acc: string): void {
+        if (acc) this.#notifier.withdrawSenderless?.(acc);
+    }
+
     activate(acc: string, jid: string): void {
         this.#pendingTap?.();
         this.#pendingTap = undefined;
@@ -1111,9 +1129,26 @@ export class WebNotifier implements Notifier {
     withdraw(key: string): void {
         this.#open.get(key)?.close();
         this.#open.delete(key);
-        void this.#registration().then(async (reg) => {
-            for (const n of (await reg?.getNotifications({ tag: key })) ?? []) n.close();
+        // Every registration's: a key of its own has one (state/push.ts `subscriptionFor`).
+        void this.#registrations().then(async (regs) => {
+            for (const reg of regs) for (const n of (await reg.getNotifications({ tag: key }).catch(() => []))) n.close();
         });
+    }
+
+    withdrawSenderless(acc: string): void {
+        for (const key of senderlessKeys(acc)) this.withdraw(key);
+    }
+
+    async #registrations(): Promise<readonly ServiceWorkerRegistration[]> {
+        if (!('serviceWorker' in navigator)) return [];
+        try {
+            const sw = navigator.serviceWorker;
+            if (typeof sw.getRegistrations === 'function') return await sw.getRegistrations();
+            const one = await sw.getRegistration();
+            return one ? [one] : [];
+        } catch {
+            return [];
+        }
     }
 
     async #registration(): Promise<ServiceWorkerRegistration | null> {
@@ -1213,6 +1248,10 @@ export class TauriNotifier implements Notifier {
             inform('notify', v === undefined ? 'notify_show failed' : 'notify_show answered', { key, ms: Date.now() - began });
             return v !== false;
         });
+    }
+
+    withdrawSenderless(acc: string): void {
+        this.withdraw(keyFor(acc, ''));
     }
 
     withdraw(key: string): void {

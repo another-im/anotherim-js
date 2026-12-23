@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /*
@@ -15,6 +16,11 @@ import org.junit.Test
  * with readable notices.
  */
 class ChatNoticesTest {
+  // The words in English whatever a Robolectric test before this one left in NoticeWords.current.
+  @Before fun englishWords() {
+    NoticeWords.current = NoticeWords.English
+  }
+
   private val acc = "ann@example.org"
   private fun k(jid: String) = ChatNotices.key("$acc\u001f$jid")
 

@@ -93,7 +93,12 @@ export function notice(
     const who = sender ? (summary?.nick && !call ? `${summary.nick} · ${named}` : named) : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const count = summary?.count ?? 1;
-    const quiet = ended || !!ctx.muted || (!call && summary?.silent === true);
+    // A push naming no sender (stock mod_cloud_notify, the public path, an
+    // envelope that did not open) says only that something came: shown,
+    // since the browser wants a notice for every push, but silent -- the
+    // page's session alerts for what deserves it once it connects, and
+    // withdraws this one then (state/notifications.ts).
+    const quiet = ended || !!ctx.muted || (!call && summary?.silent === true) || (!call && !sender);
     // A contact request (mod_apush kind `subscribe`): who asks and their
     // line; opening it opens their chat, where the request is answered.
     const asks = !call && !ended && summary?.kind === 'subscribe' && !!sender;
@@ -119,8 +124,10 @@ export function notice(
             // One notice per chat, replaced as more arrive -- and replaced by the
             // page's own notice for the same chat once the session has opened the
             // message (state/notifications.ts keyFor, the same acc\u001fjid tag);
-            // without a sender, one per account.
-            tag: noticeKey(acc, sender || '*'),
+            // without a sender, one per account. A call and its end under a
+            // tag of their own, so a call's end replaces the call's notice,
+            // never the chat's unread messages' (`callTag`).
+            tag: call || ended ? callTag(acc, sender) : noticeKey(acc, sender || '*'),
             renotify: !quiet,
             silent: quiet,
             requireInteraction: call && !ctx.muted,
@@ -129,6 +136,16 @@ export function notice(
             data: { acc, jid: noticeChat(summary) },
         },
     };
+}
+
+/** A call's push notice tag: the chat's with `\u001fcall`, never the chat's message notice's. */
+export function callTag(acc: string, sender: string): string {
+    return `${noticeKey(acc, sender || '*')}\u001fcall`;
+}
+
+/** The account's senderless push notices: the worker's tag and the shells' key (`acc\u001f`). */
+export function senderlessKeys(acc: string): string[] {
+    return [noticeKey(acc, '*'), noticeKey(acc, '')];
 }
 
 /**
