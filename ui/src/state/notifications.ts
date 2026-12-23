@@ -625,7 +625,17 @@ export class Notifications {
             this.#sealed.set(key, n);
             const local = (j: string) => j.split('@')[0] || j;
             const roomName = known?.name || local(bare);
-            const title = kind === 'chat' ? known?.name || local(chat) : nick ? `${nick} · ${roomName}` : roomName;
+            // A 1:1 the kept context names no one for: the name the message
+            // gives its sender (libtacky 1.4.3's `name`, its XEP-0172 <nick/>),
+            // with the address beside it as for any name nobody vouched for
+            // (the row-less 1:1 of onNotify), else the address's local part.
+            const said = kind === 'chat' ? wireStr(args.name).trim() : '';
+            const title =
+                kind === 'chat'
+                    ? known?.name || (said ? withAddress(said, addressText(chat, gatewayFor(this.#store, acc, chat))) : local(chat))
+                    : nick
+                      ? `${nick} · ${roomName}`
+                      : roomName;
             // The call tier names a room bare (and a private message by
             // the room, the nick beside it); the tap opens the room's own
             // chat, `room?join`, never a 1:1 chat with the room's address,

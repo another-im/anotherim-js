@@ -354,6 +354,14 @@ object ShellNotifications {
     // was read, or was swiped away.
     if (PushNotices.told(key, ids)) {
       Log.i(PushServiceImpl.TAG, "push: the message was told of already, not shown again (${PushLog.chat(acc, jid)})")
+      // A sealed notice that could name the chat only by its address takes
+      // the push's name, quietly (ChatNotices.named).
+      val at = clock()
+      val shade = shade(context, at)
+      ChatNotices.named(shade[key], title, at)?.let {
+        Log.i(PushServiceImpl.TAG, "push: the told notice takes the push's name, quietly (${PushLog.chat(acc, jid)})")
+        post(context, it, true, shade, channelOf(context, key) == QUIET_CHANNEL)
+      }
       return false
     }
     val now = clock()
@@ -436,7 +444,11 @@ object ShellNotifications {
     if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
-    PushNotices.noteTold(key, ids, byPush = false)
+    // Told as a push tells, who and never what: the unlock's readable
+    // notice of the same message (by its ids, whatever its stamp says)
+    // only replaces this one quietly, and is not put back once this one
+    // was swiped away (showMessage, NoticeMarks.decide).
+    PushNotices.noteTold(key, ids, byPush = true)
     // Its words, read at the unlock, replace this notice quietly (NoticeMarks).
     NoticeMarks.markTold(context, key, now)
   }

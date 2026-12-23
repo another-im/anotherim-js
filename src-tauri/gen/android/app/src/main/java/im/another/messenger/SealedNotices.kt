@@ -34,7 +34,16 @@ object SealedNotices {
    * secret; for a pm `chat` is the room and `nick` the member, for a secret
    * chat's OTR message the sender's full JID, the secret chat's own.
    */
-  data class Sealed(val acc: String, val chat: String, val nick: String, val kind: String, val silent: Boolean) {
+  data class Sealed(
+    val acc: String, val chat: String, val nick: String, val kind: String, val silent: Boolean,
+    /**
+     * The name a 1:1 message gives its sender (libtacky 1.4.3's `name`, its
+     * XEP-0172 `<nick/>`, as a gateway names its contacts), "" for none:
+     * the roster is in the closed tier, and without it a gateway's contact
+     * was named by its number (the owner, 2026-12-21: "1332845929").
+     */
+    val name: String = "",
+  ) {
     /** The page's key for the chat (state/notifications.ts keyFor(acc, chat)). */
     val key: String get() = PushNotices.keyOf(acc, chat)
 
@@ -60,7 +69,7 @@ object SealedNotices {
       is String -> v == "1" || v == "true"
       else -> false
     }
-    return Sealed(acc, chat, args.optString("nick"), args.optString("kind").ifEmpty { "chat" }, silent)
+    return Sealed(acc, chat, args.optString("nick"), args.optString("kind").ifEmpty { "chat" }, silent, args.optString("name").trim())
   }
 
   /** Whether and how it shows, by the page's mute list for the account. */
@@ -80,11 +89,16 @@ object SealedNotices {
 
   private fun local(jid: String): String = jid.substringBefore('/').substringBefore('@').ifEmpty { jid }
 
-  /** The notice's title: the name a notice showing for the chat has (`known`), else the address's. */
+  /**
+   * The notice's title: the name a notice showing for the chat has
+   * (`known`), else the name a 1:1 message gives its sender (as a push's
+   * summary names them, mod_apush's `<nick/>` fallback), else the address's.
+   */
   fun title(s: Sealed, known: String?): String {
     // A secret chat's notice names no one, as the page's does: its device's address is no title for a lock screen.
     if (s.kind == "secret") return SECRET_TITLE
     if (!known.isNullOrEmpty()) return known
+    if (s.kind == "chat" && s.name.isNotEmpty()) return s.name
     return if (s.kind == "pm" && s.nick.isNotEmpty()) "${s.nick} · ${local(s.chat)}" else local(s.chat)
   }
 

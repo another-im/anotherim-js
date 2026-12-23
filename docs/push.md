@@ -461,7 +461,13 @@ the pushes:
   (sessionStorage) for the notices of the locked time: libtacky's
   `notify <Sealed>` names the chat and nothing of the message, so they
   read as a push's ("Mira", "2 new messages"; a room only where it is set
-  to every message). The gate asks for K2 again when the app is next in
+  to every message). A 1:1 chat with no name kept is titled by the name
+  its message gives (libtacky 1.4.3's `name`, the message's XEP-0172
+  `<nick/>`, as a gateway names its contacts), else by its address; on
+  Android a push for a message the call tier told of first is not shown
+  again but lends its name to a notice titled by the address, and the
+  sealed notice's ids count as a push's, so the unlock's readable notice
+  of the same message never comes back once it was swiped away. The gate asks for K2 again when the app is next in
   front with the phone unlocked, unless the shell's reopen is coming or
   just opened the tier (after "Lock now" it waits for Unlock);
   coming back in front calls off a close libtacky held back for a
