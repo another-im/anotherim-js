@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { roomOf } from '../protocol/model.js';
 import { Observable } from './observable.js';
+import { strangersWords } from './room-removals.js';
 import type { Store } from './store.js';
 
 /**
@@ -32,7 +33,7 @@ export class DestroyedRooms extends Observable {
     constructor(store: Store) {
         super();
         store.backend.on('muc', 'Destroyed', (a) =>
-            this.#mark(str(a.acc), str(a.jid), { altRoom: roomOf(str(a.altRoom)), reason: str(a.reason) }),
+            this.#mark(str(a.acc), str(a.jid), { altRoom: roomOf(str(a.altRoom)), reason: strangersWords(str(a.reason)) }),
         );
         store.backend.on('muc', 'Gone', (a) => this.#mark(str(a.acc), str(a.jid), { altRoom: '', reason: '' }));
         store.backend.on('muc', 'Joined', (a) => this.forget(str(a.acc), str(a.jid)));

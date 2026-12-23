@@ -67,6 +67,7 @@ import { peerPresence, showText, type PeerPresenceState } from '../state/peer-pr
 import { chatActions, dotTone, joinFailure, roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
+import { roomRemovals } from '../state/room-removals.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
 import { heardIdle, personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
@@ -2314,6 +2315,8 @@ export class AimChatView extends LitElement {
             captchas(store).subscribe(bump),
             // A room destroyed: its header line and the gate over the composer.
             destroyedRooms(store).subscribe(bump),
+            // The room put us out: the gate says how.
+            roomRemovals(store).subscribe(bump),
             // A visitor's ask, our role in the room: the composer or its voice bar.
             voiceRequests(store).subscribe(bump),
             // Our own name heads the chat with ourselves.
@@ -5184,6 +5187,7 @@ export class AimChatView extends LitElement {
             store.state.connState[this.acc] === 'connected',
             !!chat.groupchat && captchas(store).waiting(this.acc, roomOf(chat.jid)),
             chat.groupchat ? destroyedRooms(store).get(this.acc, chat.jid) : undefined,
+            chat.groupchat ? roomRemovals(store).get(this.acc, chat.jid) : undefined,
         );
         // A secret chat carries text alone (libtacky refuses files,
         // stickers and notes there rather than send them in the clear), and
