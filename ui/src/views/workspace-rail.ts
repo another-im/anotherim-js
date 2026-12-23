@@ -12,7 +12,7 @@ import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { badge, mutedBadge, unreadBadge } from './badge.js';
+import { badge } from './badge.js';
 import { shortcut } from './shortcuts.js';
 import './avatar.js';
 
@@ -21,8 +21,9 @@ import './avatar.js';
  * on a desk a column at the window's left edge, a tile per workspace with
  * its short name under it -- an account's and a room's their picture, one
  * of the user's its glyph in its colour -- the one in front filled, with a
- * pill at the edge; on the tile's corner the chats that wait unread (dim
- * when all are muted, "@" for a mention of us); "+" for a new one.
+ * pill at the edge; on the tile's corner the chats that wait unread, a
+ * muted one counting none as in the app's total (forge #285), "@" for a
+ * mention of us; "+" for a new one.
  * Default is one of them (state/workspaces.ts). The accounts are the
  * drawer's (views/drawer.ts), not the rail's foot.
  * On a phone (`layout="bar"`) the tiles are a bottom bar under the list,
@@ -255,24 +256,9 @@ export class AimWorkspaceRail extends LitElement {
                 box-shadow: 0 0 0 2px var(--ws-rail, var(--background));
             }
 
-            /* Two pills (a muted chat's "@" and its count): the pair in the corner, each in its place there. */
-            .badges {
-                position: absolute;
-                top: -5px;
-                right: -7px;
-                display: flex;
-                gap: 2px;
-            }
-
-            .badges .badge {
-                position: static;
-            }
-
             .badge.badge--mention {
                 background: var(--negative, #e5484d);
             }
-
-            ${mutedBadge}
 
             .add .tile {
                 --hue: var(--text-dim);
@@ -378,7 +364,8 @@ export class AimWorkspaceRail extends LitElement {
 
     #tile(w: Workspace, front: boolean, i: number) {
         const u = workspaces(this.store).unread(w);
-        const n = u.count + u.muted;
+        // The chats that notify alone: a muted one is out, a mention in it too (state/unread.ts, the total's rule; forge #285).
+        const n = u.count;
         // A window holding one MUX room alone, with no glyph of its own: the room's picture (the rail is the rooms' rail, Discord's servers').
         const room = w.room ?? (w.filter.symbol ? null : workspaces(this.store).muxRoom(w));
         const pic = !w.symbol || !!room;
@@ -407,7 +394,7 @@ export class AimWorkspaceRail extends LitElement {
                 ${n
                     ? u.loudMentions
                         ? badge(n, { cls: 'badge--mention', label: t('{n} unread', { n }), text: '@' })
-                        : unreadBadge(n, { cls: 'rail-badge', mentions: !u.count && u.mentions > 0, muted: !u.count, label: t('{n} unread', { n }) })
+                        : badge(n, { cls: 'rail-badge', label: t('{n} unread', { n }) })
                     : nothing}
             </span>
             <span class="label">${w.name}</span>
