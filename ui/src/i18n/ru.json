@@ -3852,5 +3852,7 @@
   "Default: {value}": "По умолчанию: {value}",
   "Refused: {why}": "Отклонено: {why}",
   "Discard changes?": "Сбросить изменения?",
-  "Discard": "Сбросить"
+  "Discard": "Сбросить",
+  "Not enough free space on the device.": "Недостаточно свободного места на устройстве.",
+  "No permission to write the file there.": "Нет разрешения записать туда файл."
 }

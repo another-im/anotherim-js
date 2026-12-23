@@ -127,6 +127,36 @@ class FileHandoutTest {
     assertTrue(outside.exists())
   }
 
+  // Forge #284: the shell's transfer files are in a run folder of their own since 0.10.0.
+  @Test fun aFileInARunFolderOfTheTransferFolderIsAdoptedNothingElseThere() {
+    val cache = tmp.newFolder("cache-runs")
+    val h = FileHandout(cache)
+    val xfer = File(cache, "xfer").apply { mkdirs() }
+    val run = File(xfer, "run-4242-1").apply { mkdirs() }
+    val png = File(run, "photo.png").apply { writeBytes(byteArrayOf(1, 2)) }
+    val s = h.take(h.adopt(png.path, "photo.png", "image/png"))
+    assertArrayEquals(byteArrayOf(1, 2), s.file.readBytes())
+    assertFalse(png.exists())
+    // Not the run folder's lock, nothing deeper, no other folder, no linked run folder.
+    File(run, ".lock").writeBytes(ByteArray(0))
+    val deeper = File(run, "sub").apply { mkdirs() }
+    val other = File(xfer, "other").apply { mkdirs() }
+    val outside = tmp.newFolder("outside-run")
+    val linked = File(xfer, "run-4242-2")
+    java.nio.file.Files.createSymbolicLink(linked.toPath(), outside.toPath())
+    for (f in listOf(File(run, ".lock"), File(deeper, "a.bin"), File(other, "a.bin"), File(outside, "a.bin"))) {
+      f.writeBytes(byteArrayOf(9))
+    }
+    for (p in listOf(File(run, ".lock").path, File(deeper, "a.bin").path, File(other, "a.bin").path, File(linked, "a.bin").path)) {
+      try {
+        h.adopt(p, "x", "")
+        fail("adopted $p")
+      } catch (_: IOException) {
+      }
+    }
+    assertTrue(File(outside, "a.bin").exists())
+  }
+
   @Test fun pastTheCapTheFileGoesAndTheIdIsForgotten() {
     val cache = tmp.newFolder("cache")
     val h = FileHandout(cache, maxBytes = 4)

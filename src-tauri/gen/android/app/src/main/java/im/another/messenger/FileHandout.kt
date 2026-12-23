@@ -72,15 +72,21 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
    * A file already on disk in the app's transfer folder (cache/xfer, where
    * the shell's files.rs and the backend's `file export` leave one) taken as
    * a hand-out of `name` (`mime`), moved into staging and never read: its
-   * id. No cap -- it never passes through the page or the bridge. Nothing
-   * outside that folder, a link included.
+   * id. No cap -- it never passes through the page or the bridge. Since
+   * 0.10.0 the shell writes into a run folder of its own under it
+   * (`xfer/run-<pid>-<n>`, xfer_runs.rs), so a file there is one too; its
+   * lock is not (forge #284: every Save by path was refused). Nothing
+   * outside, nothing deeper, a link included.
    */
   @Synchronized
   fun adopt(path: String, name: String, mime: String): String {
     val xfer = File(cacheDir, XFER_DIR).canonicalFile
     val given = File(path)
     val src = given.canonicalFile
-    if (src.parentFile != xfer || java.nio.file.Files.isSymbolicLink(given.toPath()) || !src.isFile) {
+    val parent = src.parentFile
+    val inXfer = parent == xfer ||
+      (parent?.parentFile == xfer && parent.name.startsWith(RUN_PREFIX) && src.name != RUN_LOCK)
+    if (!inXfer || java.nio.file.Files.isSymbolicLink(given.toPath()) || !src.isFile) {
       throw IOException("not a transfer file")
     }
     val dir = staging
@@ -161,6 +167,9 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     const val STAGING_DIR = "staging"
     /** The shell's transfer folder under the same cache (files.rs XFER). */
     const val XFER_DIR = "xfer"
+    /** A run folder's name starts so, and its lock is named so (xfer_runs.rs RUN_PREFIX, LOCK). */
+    const val RUN_PREFIX = "run-"
+    const val RUN_LOCK = ".lock"
 
     /** A day's log file's name (log-days.ts `dailyLogName`). */
     val DAY_LOG = Regex("^anotherim-\\d{4}-\\d{2}-\\d{2}\\.log$")
