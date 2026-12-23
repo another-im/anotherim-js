@@ -1,7 +1,6 @@
 package im.another.messenger
 
 import android.content.Context
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
@@ -31,18 +30,18 @@ import androidx.work.WorkerParameters
 class PushWakeWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
   override fun doWork(): Result {
     if (!PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) {
-      Log.i(PushServiceImpl.TAG, "push wake: not needed now (in front, or no backend of the app's)")
+      PushLog.say("push wake: not needed now (in front, or no backend of the app's)")
       return Result.success()
     }
-    Log.i(PushServiceImpl.TAG, "push wake: started, the backend told the network changed")
+    PushLog.say("push wake: started, the backend told the network changed")
     val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
-    if (reply.contains("\"error\"")) Log.w(TAG, "conn network_changed: $reply")
+    if (reply.contains("\"error\"")) PushLog.warn(tag = TAG, text = "conn network_changed: $reply")
     var held = 0L
     while (held < PushWake.holdMs && !isStopped) {
       Thread.sleep(STEP_MS)
       held += STEP_MS
     }
-    Log.i(PushServiceImpl.TAG, "push wake: ended after $held ms${if (isStopped) ", stopped" else ""}")
+    PushLog.say("push wake: ended after $held ms${if (isStopped) ", stopped" else ""}")
     return Result.success()
   }
 
@@ -74,7 +73,7 @@ class PushWakeWorker(context: Context, params: WorkerParameters) : Worker(contex
       try {
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, work)
       } catch (e: IllegalStateException) {
-        Log.w(TAG, "no wake: $e")
+        PushLog.warn(tag = TAG, text = "no wake: $e")
       }
     }
   }

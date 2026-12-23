@@ -798,7 +798,7 @@ class MainActivityTest {
 
   private fun later(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
 
-  private fun bootLines() = NativeFake.requests.filter { it.startsWith("log write") && it.contains("boot watch") }
+  private fun bootLines() = NativeFake.logs.filter { it.contains("boot watch") }
 
   /** The main looper on, a second at a time, until [done] or [max] seconds. */
   private fun until(max: Long, done: () -> Boolean) {

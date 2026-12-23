@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -182,15 +181,15 @@ object ShellNotifications {
     val seen = NoticeMarks.seen(NoticeMarks.load(context)[key], ts)
     val act = NoticeMarks.decide(seen, pushed, read, shade[key])
     if (act == NoticeMarks.Act.SKIP) {
-      if (read || seen == NoticeMarks.Seen.READ) Log.i(PushServiceImpl.TAG, "notice: read elsewhere already, not posted (${PushLog.chat(acc, jid)})")
-      else Log.i(PushServiceImpl.TAG, "notice: told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
+      if (read || seen == NoticeMarks.Seen.READ) PushLog.say("notice: read elsewhere already, not posted (${PushLog.chat(acc, jid)})")
+      else PushLog.say("notice: told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
       PushNotices.noteTold(key, ids, byPush = false)
       return
     }
     val post = if (sealing || locked(context)) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
     else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now, row)
     val quiet = act == NoticeMarks.Act.QUIET
-    if (quiet) Log.i(PushServiceImpl.TAG, "notice: a push or a notice told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
+    if (quiet) PushLog.say("notice: a push or a notice told of this message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || quiet || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = false)
@@ -231,7 +230,7 @@ object ShellNotifications {
     chatToldAt[senderless] = now
     val shown = shade.remove(senderless) != null
     if (posted.remove(senderless) == null && !shown) return
-    Log.i(PushServiceImpl.TAG, "notice: a chat's notice tells of what the account's senderless push did, that one withdrawn")
+    PushLog.say("notice: a chat's notice tells of what the account's senderless push did, that one withdrawn")
     cancelChat(context, senderless)
     PushNotices.forgetAlert(senderless)
     summarize(context, shade)
@@ -346,20 +345,20 @@ object ShellNotifications {
     // A message the chat was read past already (its push overtaken by the
     // read's, or replayed): nothing to tell. `t` the push's server time.
     if (NoticeMarks.seen(NoticeMarks.load(context)[key], t) == NoticeMarks.Seen.READ) {
-      Log.i(PushServiceImpl.TAG, "push: a message read elsewhere already, not shown (${PushLog.chat(acc, jid)})")
+      PushLog.say("push: a message read elsewhere already, not shown (${PushLog.chat(acc, jid)})")
       return false
     }
     // The live session (or an earlier push) told of this message already
     // (PushNotices.told): nothing to add, whether its notice still shows,
     // was read, or was swiped away.
     if (PushNotices.told(key, ids)) {
-      Log.i(PushServiceImpl.TAG, "push: the message was told of already, not shown again (${PushLog.chat(acc, jid)})")
+      PushLog.say("push: the message was told of already, not shown again (${PushLog.chat(acc, jid)})")
       // A sealed notice that could name the chat only by its address takes
       // the push's name, quietly (ChatNotices.named).
       val at = clock()
       val shade = shade(context, at)
       ChatNotices.named(shade[key], title, at)?.let {
-        Log.i(PushServiceImpl.TAG, "push: the told notice takes the push's name, quietly (${PushLog.chat(acc, jid)})")
+        PushLog.say("push: the told notice takes the push's name, quietly (${PushLog.chat(acc, jid)})")
         post(context, it, true, shade, channelOf(context, key) == QUIET_CHANNEL)
       }
       return false
@@ -369,7 +368,7 @@ object ShellNotifications {
     // told of a message (the connected session had it as the push woke
     // the phone): that message's, said already.
     if (isSenderless(key) && chatToldLately(key, now)) {
-      Log.i(PushServiceImpl.TAG, "push: a senderless push just after the account's chat notice, not shown (${PushLog.chat(acc, jid)})")
+      PushLog.say("push: a senderless push just after the account's chat notice, not shown (${PushLog.chat(acc, jid)})")
       return false
     }
     val shade = shade(context, now)
@@ -436,12 +435,12 @@ object ShellNotifications {
     // or swiped away, is not put back.
     val pushed = PushNotices.toldByPush(key, ids)
     if (PushNotices.wasRead(key, ids) || (shade[key] == null && PushNotices.told(key, ids))) {
-      Log.i(PushServiceImpl.TAG, "notice: a sealed message read or told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
+      PushLog.say("notice: a sealed message read or told of already and not showing, not posted again (${PushLog.chat(acc, jid)})")
       PushNotices.noteTold(key, ids, byPush = false)
       return
     }
     val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
-    if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
+    if (pushed) PushLog.say("notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
     // Told as a push tells, who and never what: the unlock's readable
@@ -465,7 +464,7 @@ object ShellNotifications {
       posted.remove(key)
       shade.remove(key)
     }
-    if (over.isNotEmpty()) Log.i(PushServiceImpl.TAG, "notice: ${over.size} older chat notice(s) taken down, ${ChatNotices.MAX_CHATS} at most")
+    if (over.isNotEmpty()) PushLog.say("notice: ${over.size} older chat notice(s) taken down, ${ChatNotices.MAX_CHATS} at most")
     // A readable notice is the chat's conversation (its shortcut), and
     // the shade titles a conversation by the shortcut's label, not by the
     // notice: SystemUI sets MessagingStyle's conversation title to it, and
@@ -515,6 +514,7 @@ object ShellNotifications {
       b.setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
     }
     NotificationManagerCompat.from(context).notify(n.key, NoticeIds.CHAT_ID, b.build())
+    PushLog.say("notice: posted (${if (silent || quietChannel) "quiet" else "alert"}, ${if (n.readable) "readable" else "sealed"}, ${PushLog.chat(n.acc, n.jid)})")
     // An older build's notice of the chat (untagged), replaced by this one.
     cancelLegacy(context, n.key)
     posted[n.key] = n
@@ -587,6 +587,7 @@ object ShellNotifications {
   @Synchronized
   fun withdraw(context: Context, rawKey: String) {
     val key = ChatNotices.key(rawKey)
+    PushLog.say("notice: withdrawn (${PushLog.chat(key.substringBefore('\u001f'), key.substringAfter('\u001f', ""))})")
     PushNotices.forgetAlert(key)
     SealedNotices.forget(key)
     cancelChat(context, key)
@@ -627,6 +628,7 @@ object ShellNotifications {
   fun readElsewhere(context: Context, acc: String, chat: String, t: Long = 0, ids: List<String> = emptyList()) {
     if (acc.isEmpty() || chat.isEmpty()) return
     val key = PushNotices.keyOf(acc, chat)
+    PushLog.say("notice: read elsewhere (${PushLog.chat(acc, chat)})")
     withdraw(context, key)
     PushConnect.forget(context, key)
     val k = ChatNotices.key(key)
@@ -673,13 +675,40 @@ object ShellNotifications {
     }
   }
 
-  /** Post, update or remove the group summary for the chats' notices showing. */
+  /**
+   * When this process last posted the group summary, 0 once it took it
+   * down: the active list may not show one just posted yet
+   * (ChatNotices.RECENT_MS, as for a chat's notice).
+   */
+  @Volatile
+  private var summaryAt = 0L
+
+  /** Whether the group summary is up: on the system's active list, or posted here just now. */
+  private fun summaryShowing(context: Context): Boolean {
+    val at = summaryAt
+    if (at > 0 && clock() - at in 0 until ChatNotices.RECENT_MS) return true
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return try {
+      nm.activeNotifications.any { it.tag == null && it.id == SUMMARY_ID }
+    } catch (_: RuntimeException) {
+      false
+    }
+  }
+
+  /**
+   * Post, update or remove the group summary for the chats' notices
+   * showing: removed only with the last of them, since Android takes a
+   * summary's children down with it (ChatNotices.summaryStep).
+   */
   private fun summarize(context: Context, shade: Map<String, ChatNotices.Notice>) {
-    val summary = ChatNotices.summary(shade.values)
-    if (summary == null) {
+    val step = ChatNotices.summaryStep(shade.size, summaryShowing(context))
+    if (step == ChatNotices.SummaryStep.CANCEL) {
       NotificationManagerCompat.from(context).cancel(SUMMARY_ID)
+      summaryAt = 0L
+      PushLog.say("notice: the group summary taken down with the last chat's notice")
       return
     }
+    val summary = (if (step == ChatNotices.SummaryStep.POST) ChatNotices.summary(shade.values, one = true) else null) ?: return
     if (!allowed(context)) return
     channel(context)
     val inbox = NotificationCompat.InboxStyle().setBigContentTitle(summary.title).setSummaryText(summary.text)
@@ -718,6 +747,7 @@ object ShellNotifications {
       )
       .build()
     NotificationManagerCompat.from(context).notify(SUMMARY_ID, n)
+    summaryAt = clock()
   }
 
   /**

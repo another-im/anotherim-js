@@ -15,8 +15,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /** What the fakes answer, and what was asked of them; [reset] before each test. */
 object NativeFake {
-  /** `module method args` the shell sent the backend (NativeCalls.request), in order. */
+  /** `module method args` the shell sent the backend (NativeCalls.request), in order; not `log write`, which goes to [logs]. */
   val requests = CopyOnWriteArrayList<String>()
+  /** The `log write` arguments the shell sent (ShellLog), in order. */
+  val logs = CopyOnWriteArrayList<String>()
   /** The reply to a request; the default is `{"ok":null}`. */
   @Volatile var reply: (String, String, String) -> String = { _, _, _ -> "{\"ok\":null}" }
   @Volatile var attached = 0
@@ -50,6 +52,7 @@ object NativeFake {
 
   fun reset() {
     requests.clear()
+    logs.clear()
     reply = { _, _, _ -> "{\"ok\":null}" }
     attached = 0
     startError = ""
@@ -80,6 +83,12 @@ class ShadowNativeCalls {
 
   @Implementation
   fun request(module: String, method: String, args: String): String {
+    // The shell's own lines (ShellLog) come from a thread of their own, in
+    // between the requests a test counts: kept apart.
+    if (module == "log" && method == "write") {
+      NativeFake.logs.add(args)
+      return "{\"ok\":null}"
+    }
     NativeFake.requests.add("$module $method $args")
     return NativeFake.reply(module, method, args)
   }
@@ -141,5 +150,28 @@ class ShadowMediaLibrary {
   @Implementation
   fun load(context: Context) {
     NativeFake.mediaLoads++
+  }
+}
+
+/**
+ * The system's NotificationManager as it treats a group: an app's cancel of
+ * a group summary takes the group's children down with it
+ * (NotificationManagerService.CancelNotificationRunnable, then
+ * cancelGroupChildrenLocked, for REASON_APP_CANCEL too), which Robolectric's
+ * own shadow does not do. Without it a test of a summary taken down saw
+ * the chat's notice under it stay, where a phone loses it (the owner's
+ * silent notice, 2026-12-22).
+ */
+@Implements(android.app.NotificationManager::class)
+class ShadowGroupNotificationManager : org.robolectric.shadows.ShadowNotificationManager() {
+  @Implementation
+  override fun cancel(tag: String?, id: Int) {
+    val gone = activeNotifications.firstOrNull { it.tag == tag && it.id == id }?.notification
+    super.cancel(tag, id)
+    if (gone == null || gone.group == null || gone.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0) return
+    for (child in activeNotifications) {
+      val n = child.notification
+      if (n.group == gone.group && n.flags and android.app.Notification.FLAG_GROUP_SUMMARY == 0) super.cancel(child.tag, child.id)
+    }
   }
 }

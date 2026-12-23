@@ -208,7 +208,7 @@ class ShellNotificationsTest {
     assertTrue(words(chat(bob)!!).contains("4712"))
   }
 
-  @Test fun twoChatsAreGatheredUnderASummaryThatGoesWithTheSecondToLast() {
+  @Test fun twoChatsAreGatheredUnderASummaryThatGoesWithTheLast() {
     ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
     ShellNotifications.showSealed(app, room, "Room", "2 new messages", "ann@x", "room@muc.x", 2)
     val s = summary()!!
@@ -218,10 +218,15 @@ class ShellNotificationsTest {
     assertEquals(listOf("Bob: hi", "2 new messages from Room"), lines)
     assertEquals(NotificationCompat.GROUP_ALERT_CHILDREN, NotificationCompat.getGroupAlertBehavior(s))
     assertNull(shadowOf(s.contentIntent).savedIntent.action)
-    // Read one: the summary goes, the other stays.
+    // Read one: the other stays, and the summary over it (Android would
+    // take the other down with a cancelled summary), now of that one chat.
     ShellNotifications.withdraw(app, bob)
     assertNull(chat(bob))
     assertNotNull(chat(room))
+    assertEquals(listOf("2 new messages from Room"), summary()!!.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() })
+    // The last one read: the summary goes with it.
+    ShellNotifications.withdraw(app, room)
+    assertNull(chat(room))
     assertNull(summary())
   }
 
@@ -232,7 +237,7 @@ class ShellNotificationsTest {
     assertNotNull(summary())
     ShellNotifications.withdraw(app, "$room?join")
     assertNull(chat(room))
-    assertNull(summary())
+    assertNotNull(chat(bob))
     // Another chat's messages later: only theirs show, the room's count is not re-posted.
     ShellNotifications.showLocked(app, bob, "Bob", "2 new messages", "ann@x", "bob@x", 2)
     ShellNotifications.showMessage(app, "ann@x\u001fcarol@x", "Carol", "hi", "ann@x", "carol@x", unread = 1)

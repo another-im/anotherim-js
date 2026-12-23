@@ -155,7 +155,8 @@ class ShellBridgeTest {
     // The account's name for its senderless push notice (AccountNames, issue #282).
     bridge.accountName("ann@x", "Ann")
     assertEquals("Ann", AccountNames.of(app, "ann@x"))
-    assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys)
+    // (the group summary stays over the one left: Android takes a summary's children down with it)
+    assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys.filter { it is Pair<*, *> }.toSet())
     bridge.pushUnregister()
     Shell.waitFor("the unregister") { PushServiceImpl.fcmPrefs(app).all.isEmpty() }
   }
