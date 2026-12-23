@@ -138,7 +138,7 @@ function legs(call: MockGroupCall): Array<Record<string, JsonValue>> {
     return MOCK_PEOPLE.slice(0, call.n).map(([nick, peer], i) => ({ acc: call.acc, jid: call.jid, kind: '', nick, peer, sid: `tk-mock-leg-${i + 1}`, video: i % 2 === 0 }));
 }
 
-type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean; share?: number; watching?: boolean; deafened?: boolean; listenOff?: string[] };
+type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number; unencrypted?: boolean; unsealed?: boolean; share?: number; watching?: boolean; deafened?: boolean; listenOff?: string[] };
 
 function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonValue> {
     const participants =
@@ -147,15 +147,17 @@ function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonVal
             : MOCK_PEOPLE.slice(0, call.n).map(([nick, jid], i) => {
                   const video = i % 2 === 0;
                   const encrypted = i < call.n - 1;
+                  // The last one's leg, refused until the user lets it go unencrypted.
+                  const refused = !!call.unsealed && !encrypted && !call.unencrypted;
                   return {
                       nick: call.kind === 'matrixrtc' ? `@${nick.toLowerCase()}:matrix.example` : nick,
                       jid,
                       joined: true,
-                      leg: 'active',
+                      leg: refused ? 'failed' : 'active',
                       reason: '',
                       warning: '',
                       video,
-                      stream: video ? `mock-remote-grid-${i}` : '',
+                      stream: video && !refused ? `mock-remote-grid-${i}` : '',
                       ...(call.kind === 'matrixrtc'
                           ? {
                                 encrypted,
@@ -163,7 +165,7 @@ function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonVal
                                 // A screen comes only once watched (libtacky 1.3.0-rc11).
                                 ...(call.share === i && call.watching ? { screen: 'mock-remote-grid-0', watching: true } : {}),
                             }
-                          : { encryption: encrypted ? 'omemo' : call.unencrypted ? 'clear' : 'none' }),
+                          : { encryption: encrypted ? 'omemo' : call.unencrypted ? 'clear' : refused ? 'failed' : 'none' }),
                   } as Record<string, JsonValue>;
               });
     return {
@@ -206,6 +208,7 @@ mockHandler('mock.groupCall', (args, ctx) => {
     const call: MockGroupCall = { acc: ctx.acc, jid: chat, chat, kind: String(args.kind ?? ''), n, camera: args.camera !== 0 && args.camera !== false, since: Date.now() * 1000 };
     // `share: i` (a MatrixRTC call): participant i shares a screen, told by <ScreenShare>, shown once watched.
     if (call.kind === 'matrixrtc' && args.share !== undefined && Number(args.share) < n) call.share = Number(args.share);
+    if (!call.kind && args.unsealed) call.unsealed = true;
     mockCalls(ctx).set(chat, call);
     ctx.emit('groupcall', 'State', groupState(call));
     // A Muji call's legs, one per participant: the sid each one's `calls` events carry.

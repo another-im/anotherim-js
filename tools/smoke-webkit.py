@@ -13400,6 +13400,19 @@ for _theme, _suffix, _w in (('night', '', 1100), ('day', ' day', 1100), ('night'
         ('Call anyway: the grid says Unencrypted under its title, inside the window', f"(() => {{ const e = {MUJIGRID}?.querySelector('[data-testid=groupcall-e2ee]'); return !{OVERLAYS}.querySelector('.dialog') && !!e && e.dataset.unencrypted === '1' && e.textContent.trim() === 'Unencrypted' && e.getBoundingClientRect().right <= innerWidth && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, _theme))
 
+# The same in a call of two (issue #276): asked too, the clock not running and
+# the tile saying "Not connected" while nothing flows; both gone after the yes.
+for _theme, _suffix, _w in (('night', '', 1100), ('day', ' phone', 380)):
+    SCREENS.append((f'muji call of two{_suffix}', _w, 720, [
+        "anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 1, unsealed: 1 })",
+        "",
+        ('asked in a call of two, the call under it not connected', f"{OVERLAYS}.querySelector('.dialog h2')?.textContent.trim() === 'Call without encryption?' && {MUJIGRID}.querySelector('.status').textContent === 'Not connected' && {MUJIGRID}.querySelector('aim-call-tile[data-tile=Pavel]').shadowRoot.querySelector('[data-mark=down]').textContent === 'Not connected'"),
+        ('the tile\'s words inside its chip, the chip inside the tile', f"(() => {{ const t = {MUJIGRID}.querySelector('aim-call-tile[data-tile=Pavel]'); const r = t.getBoundingClientRect(), n = t.shadowRoot.querySelector('.name').getBoundingClientRect(), m = t.shadowRoot.querySelector('[data-mark=down]').getBoundingClientRect(); return m.width > 0 && m.right <= n.right && n.right <= r.right; }})()"),
+        f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()",
+        "",
+        ('Call anyway: the clock runs, no such words', f"!{OVERLAYS}.querySelector('.dialog') && /^\\d+:\\d\\d$/.test({MUJIGRID}.querySelector('.status').textContent) && !{MUJIGRID}.querySelector('aim-call-tile[data-tile=Pavel]').shadowRoot.querySelector('[data-mark=down]')"),
+    ], '', None, _theme))
+
 # A MatrixRTC call's shared screen (libtacky 1.3.0-rc11): it comes only to
 # whoever watches it, as a voice channel's does. The grid says who shares
 # with Watch; a press asks for it by occupant id (user|device) and the button

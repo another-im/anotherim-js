@@ -150,7 +150,7 @@ describe('the group call bar', () => {
     });
 
     it('elapsed: null while joining or before the call says when, else from since', () => {
-        const c = { phase: 'live', since: 1_000 } as GridCall;
+        const c = { phase: 'live', since: 1_000, participants: [] as GridCall['participants'] } as GridCall;
         expect(gridCallElapsed(c, 61_000)).toBe(60_000);
         expect(gridCallElapsed({ ...c, phase: 'joining' }, 61_000)).toBeNull();
         expect(gridCallElapsed({ ...c, since: 0 }, 61_000)).toBeNull();

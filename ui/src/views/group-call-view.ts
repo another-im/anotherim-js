@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../state/store.js';
 import { callDevices, nextCamera, selfMirror, type DevicesState } from '../state/call-devices.js';
-import { SELF_ID, gridLayout, groupCallGrid, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
+import { SELF_ID, downWords, gridLayout, groupCallGrid, legDown, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
 import { sameChat } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
@@ -11,7 +11,7 @@ import { sharedStyles } from './shared-styles.js';
 import { callButtonStyles } from './call-buttons.js';
 import { icon, type IconName } from './icon.js';
 import { muxVoice } from '../state/mux-voice.js';
-import { gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
+import { gridCallDown, gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
 import { mayModerate, openVoiceMenu } from './mux-voice.js';
 import { mux } from '../state/mux.js';
 import { placeOf } from '../state/voice-place.js';
@@ -386,7 +386,7 @@ export class AimGroupCallView extends LitElement {
     #status(c: GridCall): string {
         void this.tick;
         const ms = gridCallElapsed(c, tickNow());
-        return ms === null ? t('Connecting…') : duration(ms);
+        return ms === null ? gridCallDown(c) : duration(ms);
     }
 
     /** A voice channel's or a MatrixRTC call's sharers, each "N is sharing their screen" with Watch, or Stop watching while watched. */
@@ -524,6 +524,7 @@ export class AimGroupCallView extends LitElement {
                 else if (mx) this.#matrixMenu(c, p, offForMe, e.detail);
             }}
             ?speaking=${!p.audioMuted && speaks(c.levels[p.nick])}
+            .down=${downWords(legDown(c, p))}
             ?encrypted=${p.encrypted}
             ?trusted=${p.trusted}
             ?compact=${compact}
