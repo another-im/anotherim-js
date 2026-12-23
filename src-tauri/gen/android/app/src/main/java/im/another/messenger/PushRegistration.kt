@@ -20,7 +20,8 @@ package im.another.messenger
  * - a register for the key this process has already registered, with the
  *   endpoint kept and the distributor still there, does not go to the
  *   distributor again ([needed]): the page hears the endpoint it has. Once
- *   per process it does go, as the connector asks of an app at each start.
+ *   per process it does go, as the connector asks of an app at each start,
+ *   and once a day ([RENEW_MS]) in a process that lives longer.
  */
 object PushRegistration {
   /**
@@ -136,6 +137,19 @@ object PushRegistration {
    * distributor it was made with is still installed and still the one to
    * [use] (the reader may have picked another).
    */
-  fun needed(registeredHere: String?, vapid: String, endpoint: String, d: Distributors, use: String? = d.saved): Boolean =
-    registeredHere != vapid || endpoint.isEmpty() || d.saved == null || d.saved !in d.installed || d.saved != use
+  fun needed(
+    registeredHere: String?, vapid: String, endpoint: String, d: Distributors, use: String? = d.saved,
+    registeredAt: Long = 0L, now: Long = 0L,
+  ): Boolean =
+    registeredHere != vapid || endpoint.isEmpty() || d.saved == null || d.saved !in d.installed || d.saved != use ||
+      (registeredAt > 0L && now - registeredAt >= RENEW_MS)
+
+  /**
+   * How long a register with the distributor holds before the next one
+   * goes to it again, in a process that lives that long (Stay connected):
+   * a distributor whose endpoint died at its server (forge #267: a 404
+   * there, which nothing tells this app) gets the chance to make a new one,
+   * which comes back as a new endpoint and is declared (PushServiceImpl.moved).
+   */
+  const val RENEW_MS = 24 * 3_600_000L
 }

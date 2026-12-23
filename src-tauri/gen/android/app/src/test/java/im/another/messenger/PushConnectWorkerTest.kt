@@ -290,7 +290,7 @@ class PushConnectWorkerTest {
   // -- a new token or endpoint -----------------------------------------------
 
   /** A distributor installed, ann's registration made with its old endpoint, and the new one kept: a change owed. */
-  private fun newEndpointOwed(): String {
+  private fun newEndpointOwed(public: Boolean = false): String {
     val shadow = shadowOf(app.packageManager)
     shadow.installPackage(android.content.pm.PackageInfo().apply {
       packageName = "org.example.distributor"
@@ -305,7 +305,11 @@ class PushConnectWorkerTest {
     )
     PushServiceImpl.forgetDistributors()
     val old = PushTargets.encodeNode("https://up.example/old", "P", "A", "TAG")
-    PushTargets.remember(app, JSONObject().put("acc", "ann@x").put("service", "push.x").put("node", old).put("options", JSONObject().put("pushModule", "webpush")).put("tag", "TAG").put("via", "unifiedpush").toString())
+    PushTargets.remember(
+      app,
+      JSONObject().put("acc", "ann@x").put("service", if (public) "push.another.im" else "push.x").put("node", old)
+        .put("options", JSONObject().put("pushModule", "webpush")).put("tag", "TAG").put("via", if (public) "public" else "unifiedpush").toString(),
+    )
     PushServiceImpl.prefs(app).edit().putString("endpoint", "https://up.example/new").putString("p256dh", "P").putString("auth", "A").commit()
     PushTargets.want(app, true)
     return old
@@ -345,6 +349,67 @@ class PushConnectWorkerTest {
     assertFalse(PushTargets.wanted(app))
     // Nothing owed: no later look.
     assertTrue(WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushTargetsRetryWorker.WORK).get().isEmpty())
+    PushTargets.clear(app)
+  }
+
+  // Forge #264: a public target (an account on a foreign server) got no new node while the page was closed.
+  @Test fun aRunRegistersANewEndpointAtThePublicAppServerOnceTheAccountIsConnected() {
+    keptWork()
+    val old = newEndpointOwed(public = true)
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(true)))
+    b.install()
+    val install = NativeFake.onSend
+    var connectedYet = false
+    NativeFake.onSend = { text ->
+      val f = JSONArray(text)
+      // The account's State comes after its chat list here (Backend.events).
+      if (f.getString(0) == "chatlist") connectedYet = true
+      // push.another.im's register command needs the session: never asked before it is up.
+      if (f.getString(1) == "set_public_target") {
+        assertTrue(connectedYet)
+        NativeFake.frames.add(result(f.getString(3), ""))
+      }
+      install(text)
+    }
+    run()
+    val node = PushTargets.encodeNode("https://up.example/new", "P", "A", "TAG")
+    val sent = NativeFake.sent.map { JSONArray(it) }
+    // Never set_target: the secret is made for the node by the App Server.
+    assertTrue(sent.none { it.getString(1) == "set_target" })
+    val set = sent.single { it.getString(1) == "set_public_target" }.getJSONObject(2)
+    assertEquals("ann@x", set.getString("acc"))
+    assertEquals("push.another.im", set.getString("serviceJid"))
+    assertEquals(node, set.getString("node"))
+    assertEquals("webpush", set.getString("module"))
+    assertEquals("TAG", set.getString("tag"))
+    assertEquals(old, sent.single { it.getString(1) == "remove_target" }.getJSONObject(2).getString("node"))
+    assertFalse(PushTargets.wanted(app))
+    assertEquals(node, PushTargets.all(app).single().node)
+    PushTargets.clear(app)
+  }
+
+  @Test fun aRefusedPublicRegistrationBacksOffAndStaysOwed() {
+    keptWork()
+    newEndpointOwed(public = true)
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(true)))
+    b.install()
+    val install = NativeFake.onSend
+    NativeFake.onSend = { text ->
+      val f = JSONArray(text)
+      if (f.getString(1) == "set_public_target") NativeFake.frames.add(error(f.getString(3), "Too many requests (resource-constraint)"))
+      install(text)
+    }
+    run()
+    assertEquals(1, NativeFake.sent.count { JSONArray(it).getString(1) == "set_public_target" })
+    assertTrue(NativeFake.sent.none { JSONArray(it).getString(1) == "remove_target" })
+    assertTrue(PushTargets.wanted(app))
+    assertFalse(PushTargets.due(app, "ann@x", System.currentTimeMillis()))
+    assertEquals(1, WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushTargetsRetryWorker.WORK).get().size)
+    // The next run inside the backoff asks push.another.im nothing.
+    run()
+    assertEquals(1, NativeFake.sent.count { JSONArray(it).getString(1) == "set_public_target" })
     PushTargets.clear(app)
   }
 

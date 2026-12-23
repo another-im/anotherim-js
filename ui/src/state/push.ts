@@ -156,6 +156,12 @@ export interface PushState {
      * (push-errors.ts).
      */
     distributor?: string;
+    /**
+     * Why the Android shell took Google's push by itself, '' where it did
+     * not: `gone`, the push app in use was uninstalled (PushRoute.kt
+     * fallBackToGoogle, forge #267). The account's push row says so.
+     */
+    fallback?: string;
 }
 
 /** The browser, as far as this needs it; tests replace it. */
@@ -200,6 +206,8 @@ export interface ShellPush {
     via?(): string;
     /** The distributor's name as the system labels it, '' where unknown. */
     distributor?(): string;
+    /** Why the shell took Google's push by itself (PushState.fallback), '' where it did not. */
+    fallback?(): string;
     /**
      * The shell withdraws a chat's notice on a read push (mod_apush's
      * summary of `kind: "read"`, docs/push.md "Read elsewhere"), so its
@@ -233,8 +241,10 @@ export interface RegisteredTarget {
     options: Record<string, JsonValue>;
     muteLists: boolean;
     tag: string;
-    /** `fcm` or `unifiedpush`. */
+    /** `fcm` or `unifiedpush`, or `public` for a target at PUBLIC_SERVICE (`set_public_target`). */
     via: string;
+    /** Under `public`, the way its node came: `fcm` or `unifiedpush`. */
+    way?: string;
 }
 
 type Listener = (s: PushState) => void;
@@ -596,11 +606,15 @@ export class Push {
             await this.#env.keystore.put({ ...current, node, service, stale: false, module, muteLists, public: pub, vapid: pub ? key : undefined, registeredAt });
             // The new tag is registered: a push under the old one names no account now.
             if (retiredTag) await this.#env.shell?.map(retiredTag, '').catch(() => undefined);
-            // A public target needs a secret made for its node, which only a
-            // registration asks for: the Android shell keeps it (`public`
-            // matches neither of its ways), so it never declares it again
-            // with set_target, and a new token waits for the page.
-            this.#env.shell?.registered?.({ acc, service, node, options, muteLists, tag: rec.tag, via: pub ? 'public' : fcm ? 'fcm' : 'unifiedpush' });
+            // A public target needs a secret made for its node: the Android
+            // shell declares a new token or endpoint for it with
+            // set_public_target, which runs the register command again
+            // (PushTargets.kt), never with set_target.
+            const way = fcm ? 'fcm' : 'unifiedpush';
+            this.#env.shell?.registered?.({ acc, service, node, options, muteLists, tag: rec.tag, via: pub ? 'public' : way, ...(pub ? { way } : {}) });
+            // Google's push taken by itself (the push app gone): the row says so.
+            const fallback = fcm ? (this.#env.shell?.fallback?.() ?? '') : '';
+            if (fallback !== (this.#state.fallback ?? '')) this.#patch({ fallback });
             // The public path seals nothing: its notices never say who wrote,
             // and the row's "Push through another.im" says why.
             say('on', rec.publicKey || pub ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service, pub);
@@ -660,10 +674,12 @@ export class Push {
             if (fcm) node = sub.token ?? '';
             else if (sub.endpoint && sub.p256dh && sub.auth) node = encodeNode(sub.endpoint, sub.p256dh, sub.auth, rec.tag);
         }
-        // A public target's secret is made for its node by the App Server's
-        // command, which this tier cannot run: a new node waits for the unlock.
-        if (!node || node === rec.node || !rec.module || rec.public) {
+        if (!node || node === rec.node || !rec.module) {
             if ((this.#epoch.get(acc) ?? 0) === epoch) this.#account(acc, 'on', '', rec.service, rec.public);
+            return;
+        }
+        if (rec.public) {
+            await this.#publicLocked(acc, epoch, rec, node, fcm);
             return;
         }
         const publicKey = sub?.envelope_key || rec.publicKey;
@@ -686,6 +702,42 @@ export class Push {
         await this.#env.keystore.put({ ...rec, node, publicKey, stale: false });
         shell?.registered?.({ acc, service: rec.service, node, options, muteLists, tag: rec.tag, via: fcm ? 'fcm' : 'unifiedpush' });
         this.#account(acc, 'on', '', rec.service);
+    }
+
+    /**
+     * A public target's new node in the call tier: its secret is made for
+     * its node, so the App Server's register command runs again
+     * (`set_public_target`, a plain IQ this tier can send), with the module
+     * and tag registered before, under the same backoff as a full
+     * registration. A refusal keeps the old one standing; the unlock's
+     * connect tries again.
+     */
+    async #publicLocked(acc: string, epoch: number, rec: PushRecord, node: string, fcm: boolean): Promise<void> {
+        const service = rec.service!;
+        const backoff = this.#publicBackoff.get(acc);
+        if (backoff && Date.now() < backoff.until) {
+            this.#account(acc, 'on', '', service, true);
+            return;
+        }
+        try {
+            await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module: rec.module!, tag: rec.tag });
+            this.#publicBackoff.delete(acc);
+        } catch (err) {
+            const why = errorText(err);
+            const delay = Math.min((backoff?.delay ?? PUBLIC_BACKOFF_MS / 2) * 2, PUBLIC_BACKOFF_MAX_MS);
+            this.#publicBackoff.set(acc, { until: Date.now() + delay, delay, why });
+            console.warn(`anotherim: push: the new node for ${acc} was not registered at ${service} while locked`, why);
+            return;
+        }
+        if ((this.#epoch.get(acc) ?? 0) !== epoch) {
+            this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node });
+            return;
+        }
+        this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node: rec.node! });
+        await this.#env.keystore.put({ ...rec, node, stale: false, registeredAt: Date.now() });
+        const way = fcm ? 'fcm' : 'unifiedpush';
+        this.#env.shell?.registered?.({ acc, service, node, options: { pushModule: rec.module! }, muteLists: false, tag: rec.tag, via: 'public', way });
+        this.#account(acc, 'on', '', service, true);
     }
 
     /** One more try at a refresh that failed, a minute on, unless the account went or one is running. */
@@ -982,6 +1034,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
         token?: string;
         envelope_key?: string;
         distributor_label?: string;
+        fallback?: string;
         /** When the distributor last sent the endpoint (ms since the epoch), 0 never. */
         endpoint_at?: number;
         error?: string;
@@ -1089,6 +1142,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             registered: (r) => shell.pushRegistered?.(JSON.stringify(r)),
             via: () => status().via ?? '',
             distributor: () => status().distributor_label ?? '',
+            fallback: () => status().fallback ?? '',
             current: async () => {
                 const s = status();
                 return { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key, token: s.token };
