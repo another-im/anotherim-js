@@ -1514,6 +1514,7 @@ class MainActivity : TauriActivity() {
         uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.logs", file)
         name = file.name
       } catch (e: Exception) {
+        ShellLog.warn("log export failed", e)
         return "error:" + (e.message ?: e.javaClass.simpleName)
       }
       return onUiWait { openText(uri, name, shareTitle) }
@@ -1526,7 +1527,14 @@ class MainActivity : TauriActivity() {
     // shared. Each answers "" or a value, or `error:<why>` (`error:too-large`
     // past FileHandout.MAX_BYTES); nothing is thrown into the page. The file
     // work runs on this, the bridge's, thread; the share's start on the UI
-    // thread (onUiWait).
+    // thread (onUiWait). What failed is written to the log too (fileFailed):
+    // the page's toast alone told nothing of why (forge #284).
+
+    /** `error:<why>` for the page, and the exception in the log, by the hand-out step it broke. */
+    private fun fileFailed(step: String, e: Exception): String {
+      ShellLog.warn("file $step failed", e)
+      return "error:" + (e.message ?: e.javaClass.simpleName)
+    }
 
     /** A new hand-out of `name` typed `mime`: its id, or `error:<why>`. */
     @JavascriptInterface
@@ -1534,7 +1542,7 @@ class MainActivity : TauriActivity() {
       try {
         handout.begin(name, mime)
       } catch (e: Exception) {
-        "error:" + (e.message ?: e.javaClass.simpleName)
+        fileFailed("begin", e)
       }
 
     @JavascriptInterface
@@ -1545,7 +1553,7 @@ class MainActivity : TauriActivity() {
       } catch (e: FileHandout.TooLarge) {
         "error:too-large"
       } catch (e: Exception) {
-        "error:" + (e.message ?: e.javaClass.simpleName)
+        fileFailed("append", e)
       }
 
     @JavascriptInterface
@@ -1561,7 +1569,7 @@ class MainActivity : TauriActivity() {
       try {
         handout.adopt(path, name, mime)
       } catch (e: Exception) {
-        "error:" + (e.message ?: e.javaClass.simpleName)
+        fileFailed("adopt", e)
       }
 
     /**
@@ -1575,7 +1583,7 @@ class MainActivity : TauriActivity() {
       try {
         handout.adoptLog(path, name, File(applicationInfo.dataDir))
       } catch (e: Exception) {
-        "error:" + (e.message ?: e.javaClass.simpleName)
+        fileFailed("log", e)
       }
 
     /**
@@ -1587,14 +1595,14 @@ class MainActivity : TauriActivity() {
       val s = try {
         handout.take(id)
       } catch (e: Exception) {
-        return "error:" + (e.message ?: e.javaClass.simpleName)
+        return fileFailed("take", e)
       }
       return try {
         val (uri, name) = SavedFiles.toDownloads(this@MainActivity, s.file, s.name, s.mime)
         SavedFiles.announce(this@MainActivity, uri, name, s.mime, notice)
         "saved:$name"
       } catch (e: Exception) {
-        "error:" + (e.message ?: e.javaClass.simpleName)
+        fileFailed("save to Downloads", e)
       } finally {
         s.file.delete()
       }
@@ -1682,6 +1690,7 @@ class MainActivity : TauriActivity() {
       }
       uri = FileProvider.getUriForFile(this, "$packageName.shared", file)
     } catch (e: Exception) {
+      ShellLog.warn("file hand-over failed", e)
       return "error:" + (e.message ?: e.javaClass.simpleName)
     }
     return onUiWait { startHandOver(uri, s, title, view) }
@@ -1701,6 +1710,7 @@ class MainActivity : TauriActivity() {
         try {
           start()
         } catch (e: Exception) {
+          ShellLog.warn("start on the UI thread failed", e)
           "error:" + (e.message ?: e.javaClass.simpleName)
         },
       )

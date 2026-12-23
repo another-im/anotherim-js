@@ -3731,5 +3731,7 @@
   "Default: {value}": "Por defecto: {value}",
   "Refused: {why}": "Rechazado: {why}",
   "Discard changes?": "¿Descartar los cambios?",
-  "Discard": "Descartar"
+  "Discard": "Descartar",
+  "Not enough free space on the device.": "No hay suficiente espacio libre en el dispositivo.",
+  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí."
 }
