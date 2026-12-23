@@ -115,8 +115,11 @@ class NoticeEvidenceTest {
     assertEquals("mira · room", n!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
   }
 
-  // NL6: a tap on one of two chats' notices leaves the other alone, with no summary over it.
-  @Test fun aTapLeavesNoSummaryOverOneChat() {
+  // NL6: a tap on one of two chats' notices leaves the other alone, under
+  // the summary (taking that down would take the chat's notice with it:
+  // Shadows.kt cancels a summary's children as Android does); the last
+  // one tapped leaves no summary behind.
+  @Test fun aTapLeavesTheOtherChatsNoticeAndNoSummaryOverNone() {
     val t = 1_766_000_000_000L
     message(bob, "one", t, "b1")
     message("carol@x", "two", t + 1, "c1")

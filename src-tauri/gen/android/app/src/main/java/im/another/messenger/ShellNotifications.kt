@@ -782,11 +782,12 @@ object ShellNotifications {
 
   /**
    * A chat's notice was tapped (MainActivity, ACTION_OPEN): the system
-   * cancelled it (auto-cancel), so it leaves the shade here too, and no
-   * group summary is left over the one chat or none that remain (the push
-   * review of 2026-12-22, NL6): with none it goes; over one, Android would
-   * take that chat's notice down with it, so the summary goes and the
-   * chat's notice is put back at once, quietly, alone.
+   * cancelled it (auto-cancel), so it leaves the shade here too, and the
+   * group summary goes with the last one (the push review of 2026-12-22,
+   * NL6: a summary left with no chat under it shows as a notice of its
+   * own). Over one chat left it stays, as after a read ([summarize]): the
+   * shade does not draw it, and taking it down would take that chat's
+   * notice with it.
    */
   @Synchronized
   fun tapped(context: Context, acc: String, jid: String) {
@@ -796,16 +797,7 @@ object ShellNotifications {
     posted.remove(key)
     val shade = shade(context, clock())
     shade.remove(key)
-    if (shade.size != 1 || !summaryShowing(context)) {
-      summarize(context, shade)
-      return
-    }
-    val left = shade.values.first()
-    val quietChannel = channelOf(context, left.key) == QUIET_CHANNEL
-    NotificationManagerCompat.from(context).cancel(SUMMARY_ID)
-    summaryAt = 0L
-    PushLog.say("notice: tapped, the group summary over one chat taken down, that chat's notice put back")
-    post(context, left, true, shade, quietChannel)
+    summarize(context, shade)
   }
 
   /**
