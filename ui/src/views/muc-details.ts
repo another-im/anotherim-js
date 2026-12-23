@@ -680,7 +680,7 @@ export class AimMucDetails extends LitElement {
 
     #title(muc: MucRoom): string {
         const chat = this.store.state.chats.find((c) => c.jid === this.jid);
-        return chat?.name || muc.room;
+        return chat?.name || muc.state.name || muc.room;
     }
 
     /**
@@ -971,7 +971,8 @@ export class AimMucDetails extends LitElement {
         return occupantRow({
             cls: `${ignored ? 'ignored' : ''} ${self ? 'self' : ''}`,
             data: { nick: o.nick },
-            avatar: { acc: this.acc, jid: muc.occupantJid(o.nick), via: real, nick: o.nick, name: o.nick, dot },
+            // Our own picture is the account's: a room need not hand ours back (issue #261).
+            avatar: { acc: this.acc, jid: self ? this.acc : muc.occupantJid(o.nick), via: real, nick: self ? '' : o.nick, name: o.nick, dot },
             name: o.nick,
             tint,
             after: html`${self ? html`<span class="you">${t('(you)')}</span>` : nothing}${this.#rank(mark)}${o.also?.length
