@@ -2432,9 +2432,11 @@ export class AimChatView extends LitElement {
      * messages selected, the chat's search bar not open, no thread pane
      * (which has a field of its own), and the focus not in another field
      * that takes text -- the chat list's filter, the people's search, a
-     * sheet's input.
+     * sheet's input. With `own`, the chat's own field holding the focus does
+     * not stop it: WebKit leaves the focus there over a double click on a
+     * message while the caret goes with the words it picked (the fast reply).
      */
-    #mayTakeCaret(): boolean {
+    #mayTakeCaret(own = false): boolean {
         const store = this.store;
         const composer = this.composer;
         if (!store || !this.chat || !composer || composer.disabled || !this.isConnected || keyboardPops()) return false;
@@ -2445,12 +2447,13 @@ export class AimChatView extends LitElement {
         if (modules.threads && threads(store).pane && !this.wide) return false;
         let active: Element | null = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+        if (own && active?.getRootNode() === composer.shadowRoot) return true;
         if (active && active.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
         return true;
     }
 
-    #takeCaret() {
-        if (this.#mayTakeCaret()) this.composer!.focusAtEnd();
+    #takeCaret(own = false) {
+        if (this.#mayTakeCaret(own)) this.composer!.focusAtEnd();
     }
 
     /**
@@ -5137,10 +5140,22 @@ export class AimChatView extends LitElement {
         }
     }
 
-    /** A finger dragged the bubble far enough: the same as Reply on its menu. */
-    #onSwipeReply(e: CustomEvent<{ key: MsgKey }>) {
+    /**
+     * A finger dragged the bubble far enough, or the mouse double-clicked
+     * its row: the same as Reply on its menu. The double click's (`caret`)
+     * puts the caret in the field, which may have kept the focus
+     * (#mayTakeCaret's `own`); easily made by accident, it leaves an edit
+     * or a waiting forward be, and does nothing with no field to answer in.
+     */
+    #onSwipeReply(e: CustomEvent<{ key: MsgKey; caret?: boolean }>) {
         const m = this.#find(e.detail.key);
-        if (this.store && this.chat && m && !m.retracted) drafts(this.store).replyTo(this.acc, this.chat.jid, m);
+        if (!this.store || !this.chat || !m || m.retracted) return;
+        if (e.detail.caret) {
+            const d = drafts(this.store).get(this.acc, this.chat.jid);
+            if (d.editing || d.forward || !this.composer) return;
+        }
+        drafts(this.store).replyTo(this.acc, this.chat.jid, m);
+        if (e.detail.caret) setTimeout(() => this.#takeCaret(true), 0);
     }
 
     #onToggleSelect(e: CustomEvent<{ key: MsgKey }>) {

@@ -540,9 +540,12 @@ export class AimThreadPane extends LitElement {
                     if (m) void cardAction(store, pane.acc, pane.jid, m, e.detail);
                 }}
                 @open-occupant=${this.#onOpenOccupant}
-                @swipe-reply=${(e: CustomEvent<{ key: MsgKey }>) => {
+                @swipe-reply=${(e: CustomEvent<{ key: MsgKey; caret?: boolean }>) => {
                     const m = this.#find(e.detail.key);
-                    if (m && !m.retracted) th.replyTo(m);
+                    if (!m || m.retracted) return;
+                    th.replyTo(m);
+                    // The double click's reply, as chat-view.ts's #onSwipeReply: the caret to the field.
+                    if (e.detail.caret) setTimeout(() => this.focusField(), 0);
                 }}
                 @seen-readers=${(e: CustomEvent<{ key: MsgKey; x: number; y: number }>) => {
                     const m = this.#find(e.detail.key);

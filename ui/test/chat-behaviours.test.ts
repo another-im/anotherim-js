@@ -598,6 +598,59 @@ describe('swipe to reply', () => {
         expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
         await done();
     });
+
+    it("a double click's reply puts the caret at the field's end, the field focused already or not (WebKit keeps it there)", async () => {
+        const { rowOf, composer, done } = await page();
+        const theirs = HISTORY[PAVEL]![0]!;
+        const c = await composer();
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        area.value = 'so far';
+        area.focus();
+        area.setSelectionRange(0, 0);
+        const toEnd = vi.spyOn(c, 'focusAtEnd');
+        rowOf(theirs.timestamp).shadowRoot!.querySelector('.row')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true, button: 0 }));
+        await settle();
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
+        expect(toEnd).toHaveBeenCalledTimes(1);
+        expect(area.selectionStart).toBe(area.value.length);
+        await done();
+    });
+
+    it('a double click leaves an edit and a waiting forward be, and answers nothing where there is no field (a room we left)', async () => {
+        const { store, view, rowOf, composer, done } = await page();
+        const theirs = HISTORY[PAVEL]![0]!;
+        const mine = HISTORY[PAVEL]!.find((m) => m.is_outgoing && m.content?.type === 'text')!;
+        const twice = async () => {
+            await composer().catch(() => undefined);
+            rowOf(theirs.timestamp).shadowRoot!.querySelector('.row')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true, button: 0 }));
+            await settle();
+        };
+        const d = drafts(store);
+        d.edit(ACC, PAVEL, mine);
+        d.setText(ACC, PAVEL, 'half corrected');
+        await twice();
+        expect(d.get(ACC, PAVEL)).toMatchObject({ editing: keyOf(mine), text: 'half corrected', reply: null });
+        d.cancelEdit(ACC, PAVEL);
+        d.forward(ACC, PAVEL, PAVEL, [keyOf(mine)], { author: 'You', body: 'y', thumb: '' } as never);
+        await twice();
+        expect(d.get(ACC, PAVEL).forward).not.toBeNull();
+        expect(d.get(ACC, PAVEL).reply).toBeNull();
+        d.cancelForward(ACC, PAVEL);
+        // A reply already up moves to the message double-clicked, the words staying.
+        d.setText(ACC, PAVEL, 'so far');
+        d.replyTo(ACC, PAVEL, mine);
+        await twice();
+        expect(d.get(ACC, PAVEL)).toMatchObject({ text: 'so far', reply: { key: keyOf(theirs) } });
+        d.cancelReply(ACC, PAVEL);
+        // A room we left has Join in the field's place.
+        view.chat = { ...view.chat!, groupchat: true, room_state: 'idle' } as ChatEntry;
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('aim-composer')).toBeNull();
+        rowOf(theirs.timestamp).shadowRoot!.querySelector('.row')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true, button: 0 }));
+        await settle();
+        expect(d.get(ACC, PAVEL).reply).toBeNull();
+        await done();
+    });
 });
 
 // -- the composer's keys --------------------------------------------------------
