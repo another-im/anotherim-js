@@ -48,7 +48,7 @@
     "other": "Una clave nueva cada {period} o {n} mensajes"
   },
   "A new device signed in to {jid}.": "Un dispositivo nuevo inició sesión en {jid}.",
-  "A new file each day, kept for a week.": "Un archivo nuevo cada día, se guarda una semana.",
+  "A new file each day, kept for a week, 64 MB at most.": "Un archivo nuevo cada día, se guarda una semana, 64 MB como máximo.",
   "A pack address begins with xmpp: or https:.": "La dirección de un paquete empieza por xmpp: o https:.",
   "A pack holds at most {n} stickers.": "Un paquete admite como máximo {n} stickers.",
   "A picture at an https: link goes into your own pack, on all your devices.": "Una imagen en un enlace https: se añade a tu propio paquete, en todos tus dispositivos.",

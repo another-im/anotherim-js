@@ -126,6 +126,29 @@ describe('Preferences', () => {
         });
     });
 
+    // Forge #283: the shell keeps the choice for the backend a push starts with no page (log_days.rs CHOICE_FILE).
+    it('tells the shell the log choice, on and its level or off, as it changes', async () => {
+        // What the tests before left on its way to the shell arrives first.
+        await flush();
+        g.__TAURI_INTERNALS__ = {};
+        invoke.mockReset();
+        invoke.mockImplementation(async (cmd: string) => (cmd === 'debug_given' ? { level: false, file: false } : null));
+        try {
+            const { p } = await refreshed({ log_level: 'debug', log_to_file: '1' });
+            const told = (last: unknown) =>
+                vi.waitFor(() => expect(invoke.mock.calls.filter((c) => c[0] === 'log_choice').map((c) => (c as unknown[])[1]).at(-1)).toEqual(last));
+            await told({ on: true, level: 'debug' });
+            p.set('log_level', 'info');
+            await told({ on: true, level: 'info' });
+            p.set('log_to_file', '0');
+            await told({ on: false, level: 'info' });
+        } finally {
+            delete g.__TAURI_INTERNALS__;
+            invoke.mockReset();
+            invoke.mockImplementation(async () => null);
+        }
+    });
+
     it('leaves the level to ?log= when the page was opened with one', async () => {
         vi.stubGlobal('location', { search: '?log=verbose' } as Location);
         const { transport } = await refreshed({ log_level: 'error' });

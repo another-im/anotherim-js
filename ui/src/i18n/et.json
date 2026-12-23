@@ -45,7 +45,7 @@
     "other": "Uus võti iga {period} või {n} sõnumi järel"
   },
   "A new device signed in to {jid}.": "Kontole {jid} logis sisse uus seade.",
-  "A new file each day, kept for a week.": "Iga päev uus fail, hoitakse nädal.",
+  "A new file each day, kept for a week, 64 MB at most.": "Iga päev uus fail, hoitakse nädal, kokku kuni 64 MB.",
   "A pack address begins with xmpp: or https:.": "Paki aadress algab kujul xmpp: või https:.",
   "A pack holds at most {n} stickers.": "Pakis saab olla kuni {n} kleepsu.",
   "A picture at an https: link goes into your own pack, on all your devices.": "https:-lingil olev pilt lisatakse sinu enda pakki kõigis sinu seadmetes.",

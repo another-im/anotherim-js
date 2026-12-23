@@ -1583,8 +1583,8 @@ class MainActivity : TauriActivity() {
       }
 
     /**
-     * The day's log file whole, with what was moved aside from it, as a
-     * hand-out (FileHandout.adoptLog), for the log's Open and Send in
+     * The day's log file whole, with its pieces moved aside and the days
+     * before it, as a hand-out (FileHandout.adoptLog), for the log's Open and Send in
      * Settings: its id, or `error:<why>`. Only a day's log in the app's own
      * data. Absent before 0.10.1: the page sends the last 2 MiB instead.
      */
