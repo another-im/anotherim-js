@@ -3225,8 +3225,6 @@ export type PushService = {
 
 /** Since 1.2.17. Push on the account (`push support`): standard XEP-0357 apart from our own App Servers. */
 export type PushSupport = {
-    /** Since 1.4.3: the account's disco#info names https://ns.another.im/push/apush/0 this session (a mod_apush decides its pushes and seals them: `set_public_target` options go there); false until it answered. */
-    apush: boolean;
     /** urn:xmpp:push:0 on the account's bare JID, as `push supported` answers: `supported`, `unsupported`, or `unknown` until the server answered this session. */
     standard: string;
     /** The services the account's server lists (search's sweep, `search services`) whose features name https://ns.another.im/push/*; [] when none or the sweep has not answered yet. */
@@ -8870,12 +8868,8 @@ export type PushSetPublicTargetArgs = {
     acc: Jid;
     /** The App Server's module the token is for (push-module of its https://ns.another.im/push/webpush/0 or https://ns.another.im/push/fcm/0 form); sent as push-module and pushModule. */
     module: string;
-    /** With `options`, where the account's server runs a mod_apush: whether the enables carry the account's mute lists too, as set_target's; default true. Since 1.4.3. */
-    muteLists?: boolean | 0 | 1;
     /** The device's token or subscription, the enable's node. */
     node: string;
-    /** apushEncryptionPublicKey, apushCalls and apushRead (those alone), as set_target's options carry them: sent only while the account's disco#info names https://ns.another.im/push/apush/0 (a mod_apush there decides the pushes and seals the summary to the key; `push support` apush), else kept on the device. Since 1.4.3. */
-    options?: Dict;
     /** The App Server's JID. */
     serviceJid: Jid;
     /** The account's opaque tag the App Server hands back with every push (apushTag), at most 64 of A-Z a-z 0-9 - _; "" or absent sends none. */
@@ -16155,7 +16149,7 @@ export class PushWire {
         this.#backend.notify('push', 'remove_target', args);
     }
 
-    /** Declare a push target at a public App Server (apushd's public path, push.another.im) for an account whose own server has XEP-0357 but no App Server of ours. Runs the App Server's ad-hoc command https://ns.another.im/push/register/0 (push-module, node, tag) and takes the `secret` it answers, then declares the target as set_target does: persisted, enabled now and with every other target on each fresh session. Its enable's publish-options are pushModule, secret and apushTag (left out without a tag) and nothing else: never the mute lists, apushEncryptionPublicKey, apushCalls, apushRead or any other field, since the account's server forwards the form to the App Server (XEP-0357 §5); except, since 1.4.3, at an account server whose disco#info names https://ns.another.im/push/apush/0 (a mod_apush, which keeps every apush field but apushTag from the App Server): there `options` and, unless `muteLists` is false, the mute lists go too, as for an apush target at our own server, and on each fresh session the enable waits for that disco#info answer. Answers "" once declared. An error when the account's server answered without urn:xmpp:push:0, when the command is refused (its text, the condition in parentheses, e.g. resource-constraint) or answers no secret; a refused command while the same target (service, node, module, tag) is declared keeps that one and its stored secret and answers "". Declaring it again runs the command again; an unchanged secret sends no second enable that session. `remove_target` withdraws it; `set_target` on the same service and node replaces it, and it replaces one. */
+    /** Declare a push target at a public App Server (apushd's public path, push.another.im) for an account whose own server has XEP-0357 but no App Server of ours. Runs the App Server's ad-hoc command https://ns.another.im/push/register/0 (push-module, node, tag) and takes the `secret` it answers, then declares the target as set_target does: persisted, enabled now and with every other target on each fresh session. Its enable's publish-options are pushModule, secret and apushTag (left out without a tag) and nothing else: never the mute lists, apushEncryptionPublicKey, apushCalls, apushRead or any other field, since the account's server forwards the form to the App Server (XEP-0357 §5). Answers "" once declared. An error when the account's server answered without urn:xmpp:push:0, when the command is refused (its text, the condition in parentheses, e.g. resource-constraint) or answers no secret; a refused command while the same target (service, node, module, tag) is declared keeps that one and its stored secret and answers "". Declaring it again runs the command again; an unchanged secret sends no second enable that session. `remove_target` withdraws it; `set_target` on the same service and node replaces it, and it replaces one. */
     set_public_target<T = string>(args: PushSetPublicTargetArgs): Promise<T> {
         return this.#backend.request<T>('push', 'set_public_target', args);
     }
