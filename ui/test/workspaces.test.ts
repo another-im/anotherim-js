@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { TagFilter } from '../src/state/tag-filter.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import type { ChatEntry } from '../src/protocol/model.js';
+import { roomOf, type ChatEntry } from '../src/protocol/model.js';
 import { chatlistView, SEARCH_BAR_KEY, SHOW_GROUPS, SHOW_SEARCH, underTab } from '../src/state/chatlist-view.js';
 import { viewMenuItems } from '../src/views/account-menu.js';
 import { Store } from '../src/state/store.js';
@@ -271,9 +271,13 @@ describe('notifications', () => {
         const quiet = await tags(store).save({ name: 'Quiet', filter: { chats: [pavel], notify: 'none' } as TagFilter });
         expect(ws.silences(ACC, pavel, false)).toBe(true);
         expect(ws.silences(ACC, pavel, true)).toBe(true);
-        await tags(store).save({ name: 'Pings', filter: { chats: [pavel], notify: 'mentions' } as TagFilter });
-        expect(ws.silences(ACC, pavel, false)).toBe(true);
-        expect(ws.silences(ACC, pavel, true)).toBe(false);
+        // Mentions is a room's: a person is left alone (issue #302).
+        const room = 'tacky@conference.another.im';
+        const roomJid = store.state.chats.find((c) => roomOf(c.jid) === room)!.jid;
+        await tags(store).save({ name: 'Pings', filter: { chats: [pavel, roomJid], notify: 'mentions' } as TagFilter });
+        expect(ws.silences(ACC, pavel, false)).toBe(false);
+        expect(ws.silences(ACC, roomJid, false)).toBe(true);
+        expect(ws.silences(ACC, roomJid, true)).toBe(false);
         await tags(store).save({ name: 'Loud', filter: { chats: [pavel], notify: 'all' } as TagFilter });
         expect(ws.silences(ACC, pavel, false)).toBe(false);
         // A chat in no workspace with a setting: as before.
@@ -311,11 +315,11 @@ describe('notifications', () => {
         // Off: nothing, a mention neither (the sealed notices and the shell's read 2).
         expect(quiet()).toBe(2);
         expect(await nudge()).toBe(0);
-        // Mentions: only a mention (1), and a nudge is no mention.
+        // Mentions: a chat with a person is left alone (issue #302).
         await workspaces(store).setNotify(workspaces(store).list.find((x) => x.id === w.id)!, 'mentions');
         await waitUntil(() => !workspaces(store).silences(ACC, pavel, true));
-        expect(quiet()).toBe(1);
-        expect(await nudge()).toBe(0);
+        expect(quiet()).toBe(0);
+        expect(await nudge()).toBe(1);
     });
 });
 

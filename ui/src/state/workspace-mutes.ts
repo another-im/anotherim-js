@@ -16,6 +16,7 @@ import { workspaces } from './workspaces.js';
  * Which chats: those the loudest-wins rule silences (Workspaces.silences):
  * among the workspaces a chat is under that have a setting, Off if the
  * loudest is Off, Mentions if it is Mentions; none while Workspaces is off.
+ * Mentions is a room's: a chat with a person has none, so it is left alone (issue #302).
  * Recomputed, a moment after the records, the switch, the accounts or the
  * chat list change.
  *
@@ -89,7 +90,7 @@ export class WorkspaceMutes {
             if (!w.notify || !ws.showsByRules(w, row, acc)) continue;
             loudest = Math.max(loudest, w.notify === 'none' ? 0 : w.notify === 'mentions' ? 1 : 2);
         }
-        return loudest === 0 ? 'none' : loudest === 1 ? 'mentions' : undefined;
+        return loudest === 0 ? 'none' : loudest === 1 && row.groupchat ? 'mentions' : undefined;
     }
 
     /** Bring every ready account's chats to what the workspaces ask (the debounced work; a test calls it). */
@@ -171,7 +172,7 @@ export class WorkspaceMutes {
     #mute(acc: string, row: ChatEntry, want: 'none' | 'mentions', key: string, fresh: boolean): void {
         if (fresh) this.#confirmed.delete(key);
         this.#sent.add(key);
-        if (want === 'mentions' && row.groupchat) this.#store.api.chatMute(acc, row.jid, 'never', true);
+        if (want === 'mentions') this.#store.api.chatMute(acc, row.jid, 'never', true);
         else this.#store.api.chatMute(acc, row.jid, 'never');
     }
 }
