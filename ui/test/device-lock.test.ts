@@ -262,6 +262,31 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         expect(n.shown).toEqual([]);
     });
 
+    // The push review of 2026-12-22, M13: libtacky 1.4.3 says which room
+    // messages name us; a mention rings in a room on mentions, and where no
+    // context is kept, but never in a room silenced outright.
+    it('rings for a room’s message that names us, unless the room is silenced outright', async () => {
+        const { transport, n } = await wired();
+        sessionStorage.setItem(
+            'anotherim.noticeContext',
+            JSON.stringify({
+                v: 1,
+                chats: {
+                    [`${ANN}\u001f${ROOM}`]: { name: 'Lobby', room: true, quiet: 1 },
+                    [`${ANN}\u001fhush@rooms.example.net`]: { name: 'Hush', room: true, quiet: 2 },
+                },
+            }),
+        );
+        transport.event('notify', 'Sealed', { acc: ANN, chat: ROOM, kind: 'groupchat', nick: 'bob', mention: 0 });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: ROOM, kind: 'groupchat', nick: 'bob', mention: 1 });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: 'hush@rooms.example.net', kind: 'groupchat', nick: 'bob', mention: 1 });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: 'unknown@rooms.example.net', kind: 'groupchat', nick: 'eve', mention: true });
+        expect(n.shown.map(([, a]) => [a.title, a.mention])).toEqual([
+            ['bob · Lobby', true],
+            ['eve · unknown', true],
+        ]);
+    });
+
     it('rings for a room on every message, and a room’s private message, with the nick', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });

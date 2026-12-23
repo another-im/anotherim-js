@@ -194,6 +194,9 @@ object ShellNotifications {
     chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = false)
     NoticeMarks.markShown(context, key, ts, now)
+    // A read push stamped before this message leaves its notice (PushStamps):
+    // a live-told message is as new as a pushed one (the push review, M10).
+    PushStamps.note(context, key, ts)
   }
 
   /**
@@ -376,8 +379,10 @@ object ShellNotifications {
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
     PushNotices.noteTold(key, ids, byPush = true)
-    // Every message stamped up to now is one this push announced (NoticeMarks).
-    NoticeMarks.markTold(context, key, now)
+    // Every message stamped up to now, or up to the push's server time
+    // where the phone's clock is behind, is one this push announced
+    // (NoticeMarks; the push review, M14).
+    NoticeMarks.markTold(context, key, now, serverT = t)
     return true
   }
 
@@ -422,7 +427,7 @@ object ShellNotifications {
   @Synchronized
   fun showLocked(
     context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
-    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(),
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), ts: Long = 0,
   ) {
     if (!allowed(context)) return
     NoticeWords.install(context)
@@ -448,8 +453,11 @@ object ShellNotifications {
     // only replaces this one quietly, and is not put back once this one
     // was swiped away (showMessage, NoticeMarks.decide).
     PushNotices.noteTold(key, ids, byPush = true)
-    // Its words, read at the unlock, replace this notice quietly (NoticeMarks).
-    NoticeMarks.markTold(context, key, now)
+    // Its words, read at the unlock, replace this notice quietly (NoticeMarks);
+    // `ts` the message's arrival as libtacky stamped it (0: now).
+    NoticeMarks.markTold(context, key, now, ts = ts)
+    // A read push stamped before it leaves this notice (PushStamps, M10).
+    PushStamps.note(context, key, if (ts > 0) ts else now)
   }
 
   private fun post(
@@ -621,13 +629,26 @@ object ShellNotifications {
    *
    * The read is kept as the chat's read point: every message told of so far
    * and the read push's `ids` are read (PushNotices.noteRead), and so is
-   * every message stamped up to `t` (the read push's server time; 0: this
-   * phone's clock now, NoticeMarks.markRead). A catch-up after the unlock
-   * telling one of them again posts nothing (showMessage, showLocked).
+   * every message stamped up to `t` (the read push's server time, or the
+   * read point's message stamp of `<OwnRead>`; 0: this phone's clock now,
+   * NoticeMarks.markRead). A catch-up after the unlock telling one of them
+   * again posts nothing (showMessage, showLocked).
+   *
+   * A read stamped before the newest message the notice told of (another
+   * device's read point for an older message, landing after a newer one
+   * rang here) leaves the notice up and marks read only up to `t`
+   * (NoticeMarks.readCovers; the push review of 2026-12-22, H4).
    */
   fun readElsewhere(context: Context, acc: String, chat: String, t: Long = 0, ids: List<String> = emptyList()) {
     if (acc.isEmpty() || chat.isEmpty()) return
     val key = PushNotices.keyOf(acc, chat)
+    val k0 = ChatNotices.key(key)
+    if (!NoticeMarks.readCovers(NoticeMarks.load(context)[k0], t)) {
+      PushLog.say("notice: read elsewhere up to an older message, the notice kept (${PushLog.chat(acc, chat)})")
+      PushNotices.noteRead(k0, ids, told = false)
+      NoticeMarks.markRead(context, k0, t, clock())
+      return
+    }
     PushLog.say("notice: read elsewhere (${PushLog.chat(acc, chat)})")
     withdraw(context, key)
     PushConnect.forget(context, key)
@@ -748,6 +769,34 @@ object ShellNotifications {
       .build()
     NotificationManagerCompat.from(context).notify(SUMMARY_ID, n)
     summaryAt = clock()
+  }
+
+  /**
+   * A chat's notice was tapped (MainActivity, ACTION_OPEN): the system
+   * cancelled it (auto-cancel), so it leaves the shade here too, and no
+   * group summary is left over the one chat or none that remain (the push
+   * review of 2026-12-22, NL6): with none it goes; over one, Android would
+   * take that chat's notice down with it, so the summary goes and the
+   * chat's notice is put back at once, quietly, alone.
+   */
+  @Synchronized
+  fun tapped(context: Context, acc: String, jid: String) {
+    if (acc.isEmpty() || jid.isEmpty()) return
+    val key = ChatNotices.key(PushNotices.keyOf(acc, jid))
+    cancelChat(context, key)
+    posted.remove(key)
+    val shade = shade(context, clock())
+    shade.remove(key)
+    if (shade.size != 1 || !summaryShowing(context)) {
+      summarize(context, shade)
+      return
+    }
+    val left = shade.values.first()
+    val quietChannel = channelOf(context, left.key) == QUIET_CHANNEL
+    NotificationManagerCompat.from(context).cancel(SUMMARY_ID)
+    summaryAt = 0L
+    PushLog.say("notice: tapped, the group summary over one chat taken down, that chat's notice put back")
+    post(context, left, true, shade, quietChannel)
   }
 
   /**

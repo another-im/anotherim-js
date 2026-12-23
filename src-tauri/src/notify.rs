@@ -694,6 +694,21 @@ mod mac {
     /// page last told.
     static SHELL_TOLD: Mutex<Option<HashMap<String, Told>>> = Mutex::new(None);
     static PAGE_TOLD: Mutex<Option<HashMap<String, Told>>> = Mutex::new(None);
+    /// Per chat key, the newest message stamp (ms) a `notify <Notify>` or
+    /// `<Sealed>` told of: what a read elsewhere must reach to withdraw
+    /// the chat's notice (notice_mac::read_withdraws).
+    static NEWEST: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
+
+    fn newest(key: &str) -> Option<i64> {
+        NEWEST.lock().ok()?.as_ref()?.get(key).copied()
+    }
+
+    fn note_newest(key: &str, ms: i64) {
+        if let Ok(mut m) = NEWEST.lock() {
+            let e = m.get_or_insert_with(HashMap::new).entry(key.to_owned()).or_insert(0);
+            *e = (*e).max(ms);
+        }
+    }
 
     fn told(map: &Mutex<Option<HashMap<String, Told>>>, key: &str) -> Option<Told> {
         map.lock().ok()?.as_ref()?.get(key).cloned()
@@ -711,6 +726,11 @@ mod mac {
                 if let Some(m) = m.as_mut() {
                     m.remove(key);
                 }
+            }
+        }
+        if let Ok(mut m) = NEWEST.lock() {
+            if let Some(m) = m.as_mut() {
+                m.remove(key);
             }
         }
     }
@@ -859,15 +879,30 @@ mod mac {
         let Some(args) = v.get(3) else { return };
         let s = |k: &str| args.get(k).and_then(|x| x.as_str()).unwrap_or("").to_owned();
         match (module, name) {
-            // Read here or elsewhere while the page sleeps: withdrawn now, not when it wakes.
+            // Read here or elsewhere while the page sleeps: withdrawn now,
+            // not when it wakes -- when the read is at or past the newest
+            // message told of (H4 of the push review of 2026-12-22).
             ("message", "OwnRead") | ("notify", "SealedRead") => {
                 let jid = if name == "SealedRead" { args.get("chat").or(args.get("jid")) } else { args.get("jid") };
                 let jid = jid.and_then(|j| j.as_str()).unwrap_or("");
                 if !jid.is_empty() {
-                    withdraw(&crate::push_notice::notice_key(&s("acc"), jid));
+                    let key = crate::push_notice::notice_key(&s("acc"), jid);
+                    let read_ms = args.get("timestamp").and_then(|t| t.as_i64()).unwrap_or(0) / 1000;
+                    if notice_mac::read_withdraws(newest(&key), read_ms) {
+                        withdraw(&key);
+                    }
+                }
+            }
+            ("notify", "Sealed") => {
+                let chat = args.get("chat").or(args.get("jid")).and_then(|j| j.as_str()).unwrap_or("");
+                if !chat.is_empty() {
+                    let ms = args.get("timestamp").and_then(|t| t.as_i64()).unwrap_or(0) / 1000;
+                    note_newest(&crate::push_notice::notice_key(&s("acc"), chat), if ms > 0 { ms } else { crate::push_mutes::now_ms() });
                 }
             }
             ("notify", "Notify") => {
+                let ms = args.get("timestamp").and_then(|t| t.as_i64()).unwrap_or(0) / 1000;
+                note_newest(&crate::push_notice::notice_key(&s("acc"), &s("jid")), if ms > 0 { ms } else { crate::push_mutes::now_ms() });
                 let ids: Vec<String> = [s("id"), s("server_id")].into_iter().filter(|x| !x.is_empty()).collect();
                 let flag = |k: &str| args.get(k).is_some_and(|x| x.as_bool().unwrap_or(false) || x.as_i64().is_some_and(|n| n != 0) || x.as_str() == Some("1"));
                 let arrival = Arrival { acc: s("acc"), jid: s("jid"), body: s("body"), nick: s("nick"), mention: flag("mention"), silent: flag("silent"), ids };

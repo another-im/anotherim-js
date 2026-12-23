@@ -99,7 +99,10 @@ object NativeCalls {
         try {
           val args = JSONObject(json)
           val chat = args.optString(if (name == SEALED_READ) "chat" else "jid")
-          ShellNotifications.readElsewhere(shell.app, args.optString("acc"), chat)
+          // Up to when (libtacky's microseconds): the read point's message
+          // for <OwnRead>, the read's arrival for <SealedRead>; a notice
+          // telling of a newer message stays (ShellNotifications.readElsewhere).
+          ShellNotifications.readElsewhere(shell.app, args.optString("acc"), chat, args.optLong("timestamp") / 1000)
         } catch (e: org.json.JSONException) {
           Log.w(TAG, "$name not understood")
         }

@@ -39,6 +39,8 @@ class PushConnectWorkerTest {
   private val unlockBefore = PushConnect.unlock
 
   @Before fun setUp() {
+    // Real time here: libtacky's read-points hold (PushConnectTest) not waited out.
+    PushConnect.readHoldMs = 0
     Robo.reset()
     Robo.grantNotifications()
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
@@ -48,6 +50,7 @@ class PushConnectWorkerTest {
 
   @After fun tearDown() {
     PushConnect.unlock = unlockBefore
+    PushConnect.readHoldMs = PushConnect.READ_HOLD_MS
   }
 
   private fun online(yes: Boolean) {
@@ -217,9 +220,10 @@ class PushConnectWorkerTest {
     val room = chat("ann@x", "room@muc.x")!!
     assertEquals(listOf("yo"), lines(room))
     assertTrue(quiet(room))
-    // cid@x's account settled with nothing to tell for it: its summary goes,
-    // as it never showed before android-1.
-    assertNull(chat("ann@x", "cid@x"))
+    // cid@x's account settled with nothing to tell for it, and nothing
+    // said its message was read: its summary stays (the push review's H3:
+    // no <Notify> is no evidence), and is no run's fallback any more.
+    assertNotNull(chat("ann@x", "cid@x"))
     assertTrue(PushConnect.pending(app).isEmpty())
   }
 

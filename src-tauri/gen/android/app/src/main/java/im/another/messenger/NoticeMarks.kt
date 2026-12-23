@@ -21,7 +21,8 @@ import org.json.JSONObject
  * Two marks per chat key (ChatNotices.key):
  *
  * - [Mark.toldAt]: when a push or a sealed notice last told of the chat,
- *   by this phone's clock. Every message stamped up to then (plus
+ *   by this phone's clock or the push's server time, whichever is later
+ *   ([Mark.toldTs] the told message's own stamp). Every message stamped up to then (plus
  *   [SKEW_MS] for the server's clock against the phone's) is one it
  *   announced: its readable notice replaces the push's quietly, and none
  *   goes up when the push's notice was swiped away.
@@ -50,7 +51,16 @@ object NoticeMarks {
   /** The most chats kept; the least recently touched go first. */
   const val KEPT = 512
 
-  data class Mark(val toldAt: Long = 0, val shownTs: Long = 0, val touched: Long = 0, val readTs: Long = 0)
+  /**
+   * [toldAt]: up to when a push or sealed notice told of the chat (the
+   * later of this phone's clock and the push's server time, so a phone
+   * behind the server by more than [SKEW_MS] does not ring again at the
+   * unlock); [toldTs]: the newest message so told, by its own stamp as
+   * best known (the push's server `t`, the sealed message's arrival); a
+   * read elsewhere withdraws the notice only at or past the newest message
+   * told or shown ([readCovers]).
+   */
+  data class Mark(val toldAt: Long = 0, val shownTs: Long = 0, val touched: Long = 0, val readTs: Long = 0, val toldTs: Long = 0)
 
   /** What a message read out of the store is to the chat's notice. */
   enum class Seen {
@@ -109,10 +119,32 @@ object NoticeMarks {
     else -> act(seen, prev)
   }
 
-  /** `marks` with a push or a sealed notice for `key` at `now`. */
-  fun told(marks: Map<String, Mark>, key: String, now: Long): Map<String, Mark> {
+  /**
+   * `marks` with a push or a sealed notice for `key` at `now`: `serverT`
+   * the push's server time (0 for none), `ts` the told message's stamp as
+   * best known (0: `serverT`, else `now`).
+   */
+  fun told(marks: Map<String, Mark>, key: String, now: Long, serverT: Long = 0, ts: Long = 0): Map<String, Mark> {
     val m = marks[key] ?: Mark()
-    return trim(marks + (key to m.copy(toldAt = maxOf(m.toldAt, now), touched = now)))
+    val stamp = if (ts > 0) ts else if (serverT > 0) serverT else now
+    return trim(marks + (key to m.copy(toldAt = maxOf(m.toldAt, now, serverT), toldTs = maxOf(m.toldTs, stamp), touched = now)))
+  }
+
+  /** The newest message of the chat a notice told of or showed, by its stamp; 0 for none known. */
+  fun newest(mark: Mark?): Long = if (mark == null) 0 else maxOf(mark.shownTs, mark.toldTs)
+
+  /**
+   * Whether a read elsewhere up to `upTo` (the read's message stamp or the
+   * read push's time, ms; 0 or less: wholly) covers what the chat's notice
+   * told: at or past its newest message, [SKEW_MS] allowed for the clocks
+   * the two were stamped by. A read of an older message (another device's
+   * read point landing after a newer message was told here) leaves the
+   * notice up (the push review of 2026-12-22, H4).
+   */
+  fun readCovers(mark: Mark?, upTo: Long): Boolean {
+    if (upTo <= 0) return true
+    val newest = newest(mark)
+    return newest <= 0 || upTo + SKEW_MS >= newest
   }
 
   /** `marks` with the message stamped `ts` shown for `key` at `now`. */
@@ -134,7 +166,7 @@ object NoticeMarks {
 
   fun toJson(marks: Map<String, Mark>): String {
     val o = JSONObject()
-    for ((k, m) in marks) o.put(k, JSONObject().put("t", m.toldAt).put("s", m.shownTs).put("u", m.touched).put("r", m.readTs))
+    for ((k, m) in marks) o.put(k, JSONObject().put("t", m.toldAt).put("s", m.shownTs).put("u", m.touched).put("r", m.readTs).put("m", m.toldTs))
     return o.toString()
   }
 
@@ -142,7 +174,7 @@ object NoticeMarks {
     if (text.isNullOrEmpty()) return emptyMap()
     return try {
       val o = JSONObject(text)
-      o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { k to Mark(it.optLong("t"), it.optLong("s"), it.optLong("u"), it.optLong("r")) } }.toMap()
+      o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let { k to Mark(it.optLong("t"), it.optLong("s"), it.optLong("u"), it.optLong("r"), it.optLong("m")) } }.toMap()
     } catch (_: JSONException) {
       emptyMap()
     }
@@ -164,7 +196,8 @@ object NoticeMarks {
   }
 
   @Synchronized
-  fun markTold(context: Context, key: String, now: Long) = save(context, told(load(context), key, now))
+  fun markTold(context: Context, key: String, now: Long, serverT: Long = 0, ts: Long = 0) =
+    save(context, told(load(context), key, now, serverT, ts))
 
   @Synchronized
   fun markShown(context: Context, key: String, ts: Long, now: Long) {
