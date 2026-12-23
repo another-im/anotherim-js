@@ -3445,7 +3445,7 @@ export class AimPreferences extends LitElement {
             // Logs and debug (the owner's final layout, 2026-12-14): the switch, the file, then the rest.
             toggleRow({
                 title: t('Enable logging'),
-                subtitle: fileLog ? t('A new file each day, kept for a week.') : t('In a browser the log is its console'),
+                subtitle: fileLog ? t('A new file each day, kept for a week, 64 MB at most.') : t('In a browser the log is its console'),
                 checked: writing,
                 disabled: !fileLog,
                 cls: 'log-to-file',

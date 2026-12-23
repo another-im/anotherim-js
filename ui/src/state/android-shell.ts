@@ -128,6 +128,11 @@ export interface AndroidShell {
      * one of them becomes.
      */
     pushMutes(acc: string, json: string): void;
+    /**
+     * An account's name as the app shows it, '' for none (state/shell-account-names.ts,
+     * AccountNames.kt): what a push naming no chat calls the account; absent on an older shell.
+     */
+    accountName?(acc: string, name: string): void;
     // -- the log (views/sheets/log-view.ts) --
     /**
      * Write the log's text to a file in the app's cache (the earlier one

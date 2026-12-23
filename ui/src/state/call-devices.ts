@@ -41,7 +41,11 @@ export type DeviceKind = 'capture' | 'playback' | 'camera';
 export interface DeviceOption {
     id: string;
     name: string;
+    /** A camera's side, where it is known: `user` faces us, `environment` away. */
+    facing?: CameraFacing;
 }
+
+export type CameraFacing = 'user' | 'environment';
 
 /** One endpoint as the picker draws it. */
 export interface Endpoint {
@@ -246,7 +250,8 @@ export class CallDevices {
             // under another name, and the picker has its own.
             if (!kind || !d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue;
             // Labels are empty until the page has been given a device.
-            by[kind].push({ id: d.deviceId, name: d.label || named[kind](by[kind].length + 1) });
+            const facing = kind === 'camera' ? browserFacing(d as BrowserCamera) : undefined;
+            by[kind].push({ id: d.deviceId, name: d.label || named[kind](by[kind].length + 1), ...(facing ? { facing } : {}) });
         }
         for (const kind of ['capture', 'playback', 'camera'] as const) this.#patchEndpoint(kind, { devices: by[kind] });
     }
@@ -392,7 +397,63 @@ function browserKind(k: MediaDeviceKind): DeviceKind | '' {
 /** The backend's rows as picker entries; one with no id is the default, which the picker already has. */
 function options(rows: Array<AudioDevice | CameraDevice> | undefined): DeviceOption[] {
     if (!Array.isArray(rows)) return [];
-    return rows.filter((r) => r && r.id).map((r) => ({ id: String(r.id), name: r.name || String(r.id) }));
+    return rows
+        .filter((r) => r && r.id)
+        .map((r) => {
+            const facing = 'facing' in r ? cameraFacing(r.facing) : undefined;
+            return { id: String(r.id), name: r.name || String(r.id), ...(facing ? { facing } : {}) };
+        });
+}
+
+/** The backend's camera side (tacky-media's 0 unknown, 1 front, 2 back) in the browser's words. */
+export function cameraFacing(f: number | undefined): CameraFacing | undefined {
+    return f === 1 ? 'user' : f === 2 ? 'environment' : undefined;
+}
+
+/** A browser camera as `enumerateDevices` gives it: its label, and in Chromium its capabilities. */
+interface BrowserCamera {
+    label: string;
+    getCapabilities?: () => { facingMode?: string[] };
+}
+
+/**
+ * A browser camera's side: what its capabilities say (Chromium's
+ * `InputDeviceInfo`), else its label's words ("Back Camera" on iOS,
+ * "camera2 0, facing back" on Android); unknown otherwise.
+ */
+export function browserFacing(d: BrowserCamera): CameraFacing | undefined {
+    let modes: string[] | undefined;
+    try {
+        modes = d.getCapabilities?.().facingMode;
+    } catch {
+        modes = undefined;
+    }
+    if (modes?.length === 1 && (modes[0] === 'user' || modes[0] === 'environment')) return modes[0];
+    if (/\b(back|rear|environment)\b/i.test(d.label)) return 'environment';
+    if (/\b(front|user)\b/i.test(d.label)) return 'user';
+    return undefined;
+}
+
+/**
+ * Whether our own picture shows as a mirror (issue #274), as a phone's
+ * camera app shows it: a camera that faces us yes, one that faces away no,
+ * a shared screen never. The side is the track's own (`facingMode`), else
+ * that of the camera picked, else unknown, which is taken for a front one.
+ * Only the picture on our screen turns; what the peer gets is untouched.
+ */
+export function selfMirror(
+    c: { localStream?: MediaStream | null; screen?: boolean },
+    camera: { id: string; devices: ReadonlyArray<{ id: string; facing?: CameraFacing }> },
+): boolean {
+    if (c.screen) return false;
+    let side: string | undefined;
+    try {
+        side = c.localStream?.getVideoTracks?.()[0]?.getSettings?.().facingMode;
+    } catch {
+        side = undefined;
+    }
+    if (side !== 'user' && side !== 'environment') side = camera.devices.find((d) => d.id === camera.id && camera.id)?.facing;
+    return side !== 'environment';
 }
 
 function kindOf(a: Record<string, JsonValue>): 'capture' | 'playback' | '' {

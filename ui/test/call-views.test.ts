@@ -6,7 +6,7 @@ import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { MediaEngine } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { sasWeak } from '../src/state/calls.js';
-import { callDevices } from '../src/state/call-devices.js';
+import { browserFacing, callDevices, cameraFacing, selfMirror } from '../src/state/call-devices.js';
 import { AimAudioLevelRow } from '../src/views/audio-level-row.js';
 import { AimCallNotice } from '../src/views/call-notice.js';
 import { AimCallView, callWindowStatus, selfView } from '../src/views/call-view.js';
@@ -405,13 +405,13 @@ describe('the call sheet', () => {
         expect(w.sheet()!.getAttribute('heading')).toBe('Call — Pavel');
     });
 
-    it('mirrors the self-view', async () => {
+    it('mirrors the self-view (a front camera\'s, #274)', async () => {
         const w = await window_();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
         await w.settle();
         const el = w.view()!;
         const styles = [(el.constructor as typeof AimCallView).styles].flat(3) as Array<{ cssText: string }>;
-        expect(styles.map((s) => s.cssText).join('')).toMatch(/\.self \{[\s\S]*?transform: scaleX\(-1\);/);
+        expect(styles.map((s) => s.cssText).join('')).toMatch(/\.self\.mirror \{[\s\S]*?transform: scaleX\(-1\);/);
     });
 
     it('where the browser owns the media, has no microphone gain and asks the backend nothing', async () => {
@@ -1410,6 +1410,73 @@ describe('the call screen', () => {
         expect(flip.getAttribute('aria-label')).toBe('Switch camera');
     });
 
+    // Issue #274: the self-view a mirror only for a camera that faces us, as a phone's camera app shows it.
+    it('mirrors our own picture for a front camera, not for a back one, and flips with the camera', async () => {
+        const facing = (mode: string) => {
+            const s = new MediaStream();
+            Object.defineProperty(s, 'getVideoTracks', { value: () => [{ kind: 'video', getSettings: () => ({ facingMode: mode }) }] });
+            return s;
+        };
+        const w = await window_('remote');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test', video: '1' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const self = callSinks('s').self;
+        w.store.callEngine.showStreams('s', stream(1), facing('user'));
+        await w.settle();
+        expect(self.classList.contains('mirror')).toBe(true);
+        // Switched to the back camera: the picture as it is.
+        w.store.callEngine.showStreams('s', stream(1), facing('environment'));
+        await w.settle();
+        expect(self.classList.contains('mirror')).toBe(false);
+        w.store.callEngine.showStreams('s', stream(1), facing('user'));
+        await w.settle();
+        expect(self.classList.contains('mirror')).toBe(true);
+        // No side said: a front camera, mirrored.
+        w.store.callEngine.showStreams('s', stream(1), stream(1));
+        await w.settle();
+        expect(self.classList.contains('mirror')).toBe(true);
+        // Only the mirror class turns the picture; a shared screen never.
+        const styles = [(w.view()!.constructor as typeof AimCallView).styles].flat(3) as Array<{ cssText: string }>;
+        const css = styles.map((s) => s.cssText).join('');
+        expect(css).toMatch(/\.self\.mirror \{[\s\S]*?transform: scaleX\(-1\);/);
+        expect(css).not.toMatch(/\.self \{[^}]*scaleX\(-1\)/);
+    });
+
+    it('where the backend holds the camera, mirrors by the side of the camera picked, and flips with Switch camera', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test', video: '1' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const canvas = callSinks('s').selfNative.canvas;
+        const v = w.view()! as unknown as { devices: { camera: { id: string; devices: Array<{ id: string; name: string; facing?: string }> } } };
+        const pick = async (id: string) => {
+            v.devices = {
+                ...v.devices,
+                camera: { ...v.devices.camera, id, devices: [{ id: 'cam0', name: 'Front', facing: 'user' }, { id: 'cam1', name: 'Back', facing: 'environment' }] },
+            };
+            await w.view()!.updateComplete;
+        };
+        await pick('cam1');
+        expect(canvas.classList.contains('mirror')).toBe(false);
+        await pick('cam0');
+        expect(canvas.classList.contains('mirror')).toBe(true);
+        // The default camera: its side unknown, so a front one.
+        await pick('');
+        expect(canvas.classList.contains('mirror')).toBe(true);
+    });
+
+    it('the backend\'s cameras keep their side', async () => {
+        const w = await window_();
+        await w.settle();
+        // facing 0 is unknown: no side.
+        expect(callDevices(w.store).state.camera.devices).toEqual([{ id: '/dev/video0', name: 'Integrated Camera' }]);
+        expect(selfMirror({}, { id: 'b', devices: [{ id: 'b', facing: 'environment' }] })).toBe(false);
+        expect(cameraFacing(1)).toBe('user');
+        expect(cameraFacing(2)).toBe('environment');
+        expect(cameraFacing(0)).toBeUndefined();
+    });
+
     it('places a video call with the native engine', async () => {
         const w = await window_('native');
         w.store.startCall('pavel@example.test', true);
@@ -1559,6 +1626,25 @@ describe('video added to a call, and the screen (#80, #81)', () => {
         const s = stream(1);
         expect(selfView({ video: true, localStream: s, cameraOff: true })).toBe(false);
         expect(selfView({ video: true, localStream: s, cameraOff: true, screen: true })).toBe(true);
+    });
+
+    it('our screen in the self-view is never a mirror, whatever the camera (#274)', () => {
+        const front = new MediaStream();
+        Object.defineProperty(front, 'getVideoTracks', { value: () => [{ getSettings: () => ({ facingMode: 'user' }) }] });
+        const back = new MediaStream();
+        Object.defineProperty(back, 'getVideoTracks', { value: () => [{ getSettings: () => ({ facingMode: 'environment' }) }] });
+        const none = { id: '', devices: [] };
+        expect(selfMirror({ localStream: front }, none)).toBe(true);
+        expect(selfMirror({ localStream: back }, none)).toBe(false);
+        expect(selfMirror({ localStream: front, screen: true }, none)).toBe(false);
+        // The track's own word over the picked camera's.
+        expect(selfMirror({ localStream: back }, { id: 'f', devices: [{ id: 'f', facing: 'user' }] })).toBe(false);
+        // A browser camera's side from its label, where the track says none.
+        expect(browserFacing({ label: 'camera2 0, facing back' })).toBe('environment');
+        expect(browserFacing({ label: 'Back Camera' })).toBe('environment');
+        expect(browserFacing({ label: 'Front Camera' })).toBe('user');
+        expect(browserFacing({ label: 'Integrated Camera' })).toBeUndefined();
+        expect(browserFacing({ label: '', getCapabilities: () => ({ facingMode: ['environment'] }) })).toBe('environment');
     });
 
     it('a peer that will not take our video is said in passing, by name, and the call goes on', async () => {

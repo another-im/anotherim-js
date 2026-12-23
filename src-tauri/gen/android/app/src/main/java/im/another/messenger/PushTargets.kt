@@ -16,13 +16,19 @@ import java.util.Base64
  * The page hands over each account's registration after its `set_target`
  * (the bridge's pushRegistered): the service, the node, the options and the
  * mute-list flag, the tag the node carries, and which way it came (`fcm` or
- * `unifiedpush`). When the token or endpoint changes, [changes] says which
- * account's node is no longer the one to push to, and the `set_target`
- * that declares the new one with what the page declared before (as the
- * page's own call-tier registration does, Push `#registerLocked`); the old
- * node is withdrawn after it. PushServiceImpl sends them through the app's
- * backend when it runs, or has a connect-on-push run send them
- * (PushConnectWorker), which starts the backend for it.
+ * `unifiedpush`, or `public` for a target at another.im's public App
+ * Server, with the way under it in `way`). When the token or endpoint
+ * changes, [changes] says which account's node is no longer the one to
+ * push to, and the `set_target` that declares the new one with what the
+ * page declared before (as the page's own call-tier registration does,
+ * Push `#registerLocked`); the old node is withdrawn after it. A public
+ * target's secret is made for its node, so its new node is declared with
+ * `set_public_target`, which runs push.another.im's register command again:
+ * that one waits for the account's session, and a refusal backs off as the
+ * page's does (1 min, doubling to 1 h; apushd allows 10 commands an hour).
+ * PushServiceImpl sends them through the app's backend when it runs, or has
+ * a connect-on-push run send them (PushConnectWorker), which starts the
+ * backend for it.
  *
  * Plain JVM apart from the preferences (PushTargetsTest).
  */
@@ -33,10 +39,21 @@ object PushTargets {
   data class Target(
     val acc: String, val service: String, val node: String, val options: JSONObject, val muteLists: Boolean,
     val tag: String, val via: String,
+    /** Under a `public` target, the way its node came (`fcm` or `unifiedpush`); '' from an older page. */
+    val way: String = "",
   )
 
-  /** A registration to declare again: `set_target`'s arguments, and the node it replaces. */
-  data class Change(val acc: String, val service: String, val oldNode: String, val newNode: String, val setTarget: JSONObject) {
+  /**
+   * A registration to declare again: `set_target`'s arguments (or, for a
+   * [public] one, `set_public_target`'s), and the node it replaces.
+   */
+  data class Change(
+    val acc: String, val service: String, val oldNode: String, val newNode: String, val setTarget: JSONObject,
+    val public: Boolean = false,
+  ) {
+    /** The method [setTarget] goes to. */
+    val method: String get() = if (public) "set_public_target" else "set_target"
+
     /** `remove_target`'s arguments for the old node. */
     val removeTarget: JSONObject get() = JSONObject().put("acc", acc).put("serviceJid", service).put("node", oldNode)
   }
@@ -50,14 +67,14 @@ object PushTargets {
     val service = o.optString("service")
     val node = o.optString("node")
     if (acc.isEmpty() || service.isEmpty() || node.isEmpty()) null
-    else Target(acc, service, node, o.optJSONObject("options") ?: JSONObject(), o.optBoolean("muteLists"), o.optString("tag"), o.optString("via"))
+    else Target(acc, service, node, o.optJSONObject("options") ?: JSONObject(), o.optBoolean("muteLists"), o.optString("tag"), o.optString("via"), o.optString("way"))
   } catch (_: JSONException) {
     null
   }
 
   private fun toJson(t: Target): String =
     JSONObject().put("acc", t.acc).put("service", t.service).put("node", t.node).put("options", t.options)
-      .put("muteLists", t.muteLists).put("tag", t.tag).put("via", t.via).toString()
+      .put("muteLists", t.muteLists).put("tag", t.tag).put("via", t.via).put("way", t.way).toString()
 
   @Synchronized
   fun remember(context: Context, json: String) {
@@ -68,7 +85,7 @@ object PushTargets {
   /** The account's registration was withdrawn, or the account removed. */
   @Synchronized
   fun forget(context: Context, acc: String) {
-    prefs(context).edit().remove(PushNotices.noticeJid(acc)).commit()
+    prefs(context).edit().remove(PushNotices.noticeJid(acc)).remove(backoffKey(acc)).commit()
   }
 
   /** The page forgot a tag (an account removed: the bridge's pushMap with no account): its registration goes. */
@@ -90,7 +107,7 @@ object PushTargets {
 
   @Synchronized
   fun all(context: Context): List<Target> =
-    prefs(context).all.entries.filter { it.key != WANTED }.mapNotNull { (it.value as? String)?.let(::parse) }
+    prefs(context).all.entries.filter { !it.key.startsWith(MARK) }.mapNotNull { (it.value as? String)?.let(::parse) }
 
   /**
    * Whether a change is still owed: wanted, and some registration's node
@@ -114,7 +131,10 @@ object PushTargets {
 
   // -- a change wanted while no backend runs ----------------------------------
 
-  private const val WANTED = "\u001fwanted"
+  /** What starts a key that is no registration: the wish, a backoff. */
+  private const val MARK = "\u001f"
+  private const val WANTED = "${MARK}wanted"
+  private const val BACKOFF = "${MARK}backoff:"
 
   /** A connect-on-push run is owed the changes (PushConnectWorker). */
   @Synchronized
@@ -125,7 +145,55 @@ object PushTargets {
   @Synchronized
   fun wanted(context: Context): Boolean = prefs(context).getBoolean(WANTED, false)
 
+  // -- a public registration's backoff ----------------------------------------
+
+  /** The first wait after a refused public registration, doubling to [BACKOFF_MAX_MS] (state/push.ts PUBLIC_BACKOFF_MS). */
+  const val BACKOFF_MS = 60_000L
+  const val BACKOFF_MAX_MS = 3_600_000L
+
+  private fun backoffKey(acc: String) = BACKOFF + PushNotices.noticeJid(acc)
+
+  /** Whether `acc`'s public registration may be tried now: not refused, or its wait over. */
+  @Synchronized
+  fun due(context: Context, acc: String, now: Long): Boolean {
+    val v = prefs(context).getString(backoffKey(acc), null) ?: return true
+    return now >= (v.substringBefore(':').toLongOrNull() ?: 0L)
+  }
+
+  /** `acc`'s public registration was refused (a rate limit, the service away): not tried again before its wait. */
+  @Synchronized
+  fun refused(context: Context, acc: String, now: Long) {
+    val was = prefs(context).getString(backoffKey(acc), null)?.substringAfter(':')?.toLongOrNull()
+    val delay = nextDelay(was)
+    prefs(context).edit().putString(backoffKey(acc), "${now + delay}:$delay").commit()
+  }
+
+  /** The wait after a refusal: [BACKOFF_MS] first, then twice the last, at most [BACKOFF_MAX_MS]. */
+  fun nextDelay(last: Long?): Long = if (last == null || last <= 0L) BACKOFF_MS else minOf(last * 2, BACKOFF_MAX_MS)
+
+  /** `acc`'s public registration stood: no wait any more. */
+  @Synchronized
+  fun stood(context: Context, acc: String) {
+    prefs(context).edit().remove(backoffKey(acc)).commit()
+  }
+
   // -- the rules --------------------------------------------------------------
+
+  /**
+   * The way a target's node came: its `via`, or under a public one its
+   * `way`; a public one from a page that did not say is read from its node,
+   * a Web Push subscription's ([encodeNode]: `{"e":…`) or else FCM's token.
+   */
+  fun wayOf(t: Target): String {
+    if (t.via != "public") return t.via
+    if (t.way.isNotEmpty()) return t.way
+    val json = try {
+      String(Base64.getUrlDecoder().decode(t.node), Charsets.UTF_8)
+    } catch (_: IllegalArgumentException) {
+      ""
+    }
+    return if (json.startsWith("{\"e\":")) "unifiedpush" else "fcm"
+  }
 
   /**
    * A Web Push node as the page encodes it (state/push.ts encodeNode): the
@@ -167,7 +235,7 @@ object PushTargets {
     val via = status.optString("via")
     val out = ArrayList<Change>()
     for (t in targets) {
-      if (t.via != via) continue
+      if (via.isEmpty() || wayOf(t) != via) continue
       val node = when (via) {
         "fcm" -> status.optString("token")
         "unifiedpush" -> {
@@ -179,6 +247,14 @@ object PushTargets {
         else -> ""
       }
       if (node.isEmpty() || node == t.node) continue
+      if (t.via == "public") {
+        // The App Server's register command for the new node, with the module and tag the page registered.
+        val module = t.options.optString("pushModule")
+        if (module.isEmpty()) continue
+        val args = JSONObject().put("acc", t.acc).put("serviceJid", t.service).put("node", node).put("module", module).put("tag", t.tag)
+        out.add(Change(t.acc, t.service, t.node, node, args, public = true))
+        continue
+      }
       val args = JSONObject().put("acc", t.acc).put("serviceJid", t.service).put("node", node)
         .put("options", JSONObject(t.options.toString())).put("muteLists", t.muteLists)
       out.add(Change(t.acc, t.service, t.node, node, args))
@@ -189,17 +265,27 @@ object PushTargets {
   /**
    * Declare `changes` through `request` (`module`, `method`, args JSON →
    * the reply, `{"ok":…}` or `{"error":…}`): each new node, then the old
-   * one withdrawn; a refused one stays wanted. Whether all of them stood.
+   * one withdrawn; a refused one stays wanted, and a public one still in
+   * its backoff is not sent and stays wanted too. Whether all of them stood.
    */
-  fun apply(context: Context, changes: List<Change>, request: (String, String, String) -> String): Boolean {
+  fun apply(
+    context: Context, changes: List<Change>, now: Long = System.currentTimeMillis(),
+    request: (String, String, String) -> String,
+  ): Boolean {
     var all = true
     for (c in changes) {
-      val reply = request("push", "set_target", c.setTarget.toString())
-      if (reply.contains("\"error\"")) {
-        android.util.Log.w(TAG, "push set_target for a new node refused: $reply")
+      if (c.public && !due(context, c.acc, now)) {
         all = false
         continue
       }
+      val reply = request("push", c.method, c.setTarget.toString())
+      if (reply.contains("\"error\"")) {
+        android.util.Log.w(TAG, "push ${c.method} for a new node refused: $reply")
+        if (c.public) refused(context, c.acc, now)
+        all = false
+        continue
+      }
+      if (c.public) stood(context, c.acc)
       request("push", "remove_target", c.removeTarget.toString())
       declared(context, c)
     }

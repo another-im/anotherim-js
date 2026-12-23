@@ -715,12 +715,37 @@ pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Resul
     crate::opener::open(crate::opener::Target::File(&file), crate::activation::launch_token())
 }
 
-/// The days of the log past the newest `keep` removed beside today's file
-/// `path` (Settings' "Enable logging", ui/src/state/log-days.ts): only
-/// files named as a day's log, the check log_days.rs's.
+/// The days of the log before the `keep` that end today removed beside
+/// today's file `path` (Settings' "Enable logging",
+/// ui/src/state/log-days.ts): only files named as a day's log, the check
+/// log_days.rs's. Its folder is looked after from now on: the day's file
+/// moved aside in pieces as it grows, all of them bounded (forge #283).
 #[tauri::command]
 pub fn log_prune(path: String, keep: usize) -> Result<(), String> {
-    crate::log_days::prune(&path, keep)
+    crate::log_days::prune(&path, keep)?;
+    if let Some(dir) = Path::new(&path).parent() {
+        crate::log_days::keep(dir.to_owned());
+    }
+    Ok(())
+}
+
+/// The page's log choice, kept on Android beside the logs
+/// (log_days.rs CHOICE_FILE): on at `level`, or off. Each start of the
+/// backend there -- the app's, a push's with no page (headless.rs) --
+/// writes to the day's file at that level from its first line (app.rs
+/// `store_dirs`). Elsewhere the page alone starts the backend's file.
+#[tauri::command]
+pub fn log_choice(app: AppHandle, on: bool, level: String) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(crate::args::PRODUCT_SEGMENT);
+        crate::log_days::choice_write(&dir, on.then_some(level.as_str())).map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, on, level);
+        Ok(())
+    }
 }
 
 /// Today's log file opened with the system's own handler (Settings' "Log

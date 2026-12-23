@@ -51,7 +51,7 @@
     "other": "Новый ключ каждые {period} или {n} сообщения"
   },
   "A new device signed in to {jid}.": "В {jid} вошло новое устройство.",
-  "A new file each day, kept for a week.": "Новый файл каждый день, хранится неделю.",
+  "A new file each day, kept for a week, 64 MB at most.": "Новый файл каждый день, хранится неделю, не больше 64 МБ.",
   "A pack address begins with xmpp: or https:.": "Адрес набора начинается с xmpp: или https:.",
   "A pack holds at most {n} stickers.": "В наборе может быть не больше {n} стикеров.",
   "A picture at an https: link goes into your own pack, on all your devices.": "Картинка по ссылке https: попадёт в ваш собственный набор на всех ваших устройствах.",
@@ -212,6 +212,7 @@
   "Import messages only, keep my key here": "Импортировать только сообщения, оставить мой ключ здесь",
   "Replace my key with the backup’s": "Заменить мой ключ ключом из резервной копии",
   "The key here is deleted for good.": "Ключ здесь будет удалён навсегда.",
+  "The push app was removed; Google push now.": "Push-приложение удалено; теперь push Google.",
   "This app cannot be opened here.": "Это приложение здесь не открыть.",
   "App…": "Приложение…",
   "As the state's sign-in stated it. Your contacts see this name.": "Как указано при входе через государственный сервис. Это имя видят ваши контакты.",
@@ -3850,5 +3851,7 @@
   "Default: {value}": "По умолчанию: {value}",
   "Refused: {why}": "Отклонено: {why}",
   "Discard changes?": "Сбросить изменения?",
-  "Discard": "Сбросить"
+  "Discard": "Сбросить",
+  "Not enough free space on the device.": "Недостаточно свободного места на устройстве.",
+  "No permission to write the file there.": "Нет разрешения записать туда файл."
 }

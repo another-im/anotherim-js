@@ -91,12 +91,13 @@ object PushNotices {
    * A body push_notice.rs words in English where the summary names no
    * chat, in the app's language: "New message", "New message (ann@x)",
    * and a call's "Open another.im to answer."; anything else as it came.
+   * `accName` names the account in place of its JID (AccountNames).
    */
-  fun generic(body: String): String {
+  fun generic(body: String, accName: String = ""): String {
     val w = NoticeWords.current
     return when {
       body.isEmpty() || body == "New message" -> w.newMessage()
-      body.startsWith("New message (") -> w.newMessage() + body.removePrefix("New message")
+      body.startsWith("New message (") -> w.newMessage() + if (accName.isNotEmpty()) " ($accName)" else body.removePrefix("New message")
       body == "Open another.im to answer." -> w.openToAnswer()
       else -> body
     }
@@ -109,8 +110,11 @@ object PushNotices {
    */
   fun chatOf(jid: String, chat: String): String = if (chat == jid || chat == "$jid?join") chat else jid
 
-  /** PushCrypto.open's JSON: `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t"}`; `kind` `voip`, `read`, `callend`, `subscribe` or `alert`. */
-  fun fromOpen(out: JSONObject): Push {
+  /**
+   * PushCrypto.open's JSON: `{"acc","jid","chat","kind","title","body","count","mention","silent","ids","reason","status","t"}`; `kind` `voip`, `read`, `callend`, `subscribe` or `alert`.
+   * `names` is an account's name, "" for none (AccountNames.of): a push naming no chat says it rather than the JID.
+   */
+  fun fromOpen(out: JSONObject, names: (String) -> String = { "" }): Push {
     val count = out.optInt("count", 1).coerceAtLeast(1)
     val jid = out.optString("jid")
     val call = out.optString("kind") == "voip"
@@ -131,7 +135,7 @@ object PushNotices {
       // The line the request carried, its whitespace collapsed (push_notice.rs wants_contact).
       subscribe -> NoticeWords.current.wantsContact(out.optString("status").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" "))
       jid.isNotEmpty() -> if (mention) mentioned(count) else newMessages(count)
-      else -> generic(out.optString("body"))
+      else -> generic(out.optString("body"), names(out.optString("acc")))
     }
     // A call's push naming no caller is titled "Incoming call" by push_notice.rs.
     val title = out.optString("title").let { if (call && it == "Incoming call") NoticeWords.current.incomingCall() else it }

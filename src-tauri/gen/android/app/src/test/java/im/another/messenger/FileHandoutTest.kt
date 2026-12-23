@@ -127,6 +127,36 @@ class FileHandoutTest {
     assertTrue(outside.exists())
   }
 
+  // Forge #284: the shell's transfer files are in a run folder of their own since 0.10.0.
+  @Test fun aFileInARunFolderOfTheTransferFolderIsAdoptedNothingElseThere() {
+    val cache = tmp.newFolder("cache-runs")
+    val h = FileHandout(cache)
+    val xfer = File(cache, "xfer").apply { mkdirs() }
+    val run = File(xfer, "run-4242-1").apply { mkdirs() }
+    val png = File(run, "photo.png").apply { writeBytes(byteArrayOf(1, 2)) }
+    val s = h.take(h.adopt(png.path, "photo.png", "image/png"))
+    assertArrayEquals(byteArrayOf(1, 2), s.file.readBytes())
+    assertFalse(png.exists())
+    // Not the run folder's lock, nothing deeper, no other folder, no linked run folder.
+    File(run, ".lock").writeBytes(ByteArray(0))
+    val deeper = File(run, "sub").apply { mkdirs() }
+    val other = File(xfer, "other").apply { mkdirs() }
+    val outside = tmp.newFolder("outside-run")
+    val linked = File(xfer, "run-4242-2")
+    java.nio.file.Files.createSymbolicLink(linked.toPath(), outside.toPath())
+    for (f in listOf(File(run, ".lock"), File(deeper, "a.bin"), File(other, "a.bin"), File(outside, "a.bin"))) {
+      f.writeBytes(byteArrayOf(9))
+    }
+    for (p in listOf(File(run, ".lock").path, File(deeper, "a.bin").path, File(other, "a.bin").path, File(linked, "a.bin").path)) {
+      try {
+        h.adopt(p, "x", "")
+        fail("adopted $p")
+      } catch (_: IOException) {
+      }
+    }
+    assertTrue(File(outside, "a.bin").exists())
+  }
+
   @Test fun pastTheCapTheFileGoesAndTheIdIsForgotten() {
     val cache = tmp.newFolder("cache")
     val h = FileHandout(cache, maxBytes = 4)
@@ -287,11 +317,61 @@ class FileHandoutTest {
     val h = FileHandout(cache)
     val id = h.adoptLog(day.path, day.name, data)
     val s = h.take(id)
-    assertEquals("the process that froze\nnew process\n", s.file.readText())
+    assertEquals(
+      "==> anotherim-2026-12-17.log.1 <==\nthe process that froze\n==> anotherim-2026-12-17.log <==\nnew process\n",
+      s.file.readText(),
+    )
     assertEquals("anotherim-2026-12-17.log", s.name)
     assertEquals("text/plain", s.mime)
     // The backend's file stays where it is, being written.
     assertTrue(day.isFile)
+  }
+
+  // Forge #283: every piece the shell moved aside (.2, .3, ...) and the days before, oldest first; nothing else of the folder.
+  @Test fun adoptLogHandsOutEveryPieceAndThePreviousDays() {
+    val data = tmp.newFolder("data3")
+    val cache = File(data, "cache").apply { mkdirs() }
+    val logs = File(cache, "logs-dir").apply { mkdirs() }
+    File(logs, "anotherim-2026-12-21.log").writeText("monday\n")
+    File(logs, "anotherim-2026-12-22.log.2").writeText("tuesday morning\n")
+    File(logs, "anotherim-2026-12-22.log").writeText("tuesday evening")
+    File(logs, "anotherim-2026-12-23.log.10").writeText("the push run's glitch\n")
+    File(logs, "anotherim-2026-12-23.log.3").writeText("the app at nine\n")
+    File(logs, "anotherim-2026-12-23.log.1").writeText("libtacky's own move aside\n")
+    val day = File(logs, "anotherim-2026-12-23.log").apply { writeText("opened the log\n") }
+    File(logs, "anotherim-2026-12-24.log").writeText("tomorrow, a clock moved back\n")
+    File(logs, "tacky.log").writeText("not a day's\n")
+    File(logs, "anotherim-log.choice").writeText("debug\n")
+    val h = FileHandout(cache)
+    val s = h.take(h.adoptLog(day.path, day.name, data))
+    assertEquals(
+      listOf(
+        "==> anotherim-2026-12-21.log <==", "monday",
+        "==> anotherim-2026-12-22.log.2 <==", "tuesday morning",
+        "==> anotherim-2026-12-22.log <==", "tuesday evening",
+        "==> anotherim-2026-12-23.log.3 <==", "the app at nine",
+        "==> anotherim-2026-12-23.log.10 <==", "the push run's glitch",
+        "==> anotherim-2026-12-23.log.1 <==", "libtacky's own move aside",
+        "==> anotherim-2026-12-23.log <==", "opened the log",
+      ),
+      s.file.readLines(),
+    )
+  }
+
+  // Bounded: past the cap the oldest files are left out, and the hand-out says so first.
+  @Test fun adoptLogLeavesTheOldestOutPastItsCap() {
+    val data = tmp.newFolder("data4")
+    val cache = File(data, "cache").apply { mkdirs() }
+    val logs = File(cache, "logs-dir").apply { mkdirs() }
+    File(logs, "anotherim-2026-12-21.log").writeText("x".repeat(100) + "\n")
+    File(logs, "anotherim-2026-12-22.log").writeText("y".repeat(100) + "\n")
+    val day = File(logs, "anotherim-2026-12-23.log").apply { writeText("today\n") }
+    val h = FileHandout(cache)
+    val s = h.take(h.adoptLog(day.path, day.name, data, maxLog = 150))
+    assertEquals(
+      listOf("==> 1 earlier file left out <==", "==> anotherim-2026-12-22.log <==", "y".repeat(100), "==> anotherim-2026-12-23.log <==", "today"),
+      s.file.readLines(),
+    )
   }
 
   @Test fun adoptLogTakesNothingButADaysLogUnderTheAppsData() {
