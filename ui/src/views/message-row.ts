@@ -12,7 +12,7 @@ import './video-note.js';
 import './transfer-ring.js';
 import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
-import type { DirectTransfer } from '../state/direct-transfers.js';
+import { transferFileOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
 import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
@@ -2635,9 +2635,15 @@ export class AimMessageRow extends LitElement {
         return !!this.message && !this.upload && messageAttachments(this.message).some((a) => this.#urlOf(a) === url);
     }
 
-    /** The url an attachment is fetched under: its own, or the one a finished direct transfer named. */
+    /**
+     * The url an attachment is fetched under: its own, or the one a
+     * finished direct transfer named -- a one-file row's alone: an album's
+     * transfer is one of its files' at a time, and each file's url lands
+     * on its own attachment.
+     */
     #urlOf(a: Attachment): string {
-        return a.url || this.direct?.url || '';
+        if (a.url || !this.direct?.url || !this.message) return a.url || '';
+        return messageAttachments(this.message).length < 2 ? this.direct.url : '';
     }
 
     /**
@@ -3582,42 +3588,28 @@ export class AimMessageRow extends LitElement {
     #attachment(a: Attachment, at = 0, sticker = '', lent = false): TemplateResult | typeof nothing {
         // A file of ours read where it was sent from (`#localFile`): drawn
         // and tapped as any other, its upload's card behind it.
-        const d = lent ? undefined : this.direct;
+        let d = lent ? undefined : this.direct;
+        // An album's files go up one after the other under its one row
+        // (libtacky's AlbumNext), and its transfer is the file going up
+        // now: the others are not drawn from it (the owner's album of
+        // 2026-12-21 had every tile at the one file's "3.5 MB / 3.5 MB ·
+        // 100%" with its cross). One still to go waits its turn, its own
+        // size under a ring that spins; one up already is drawn as a sent
+        // file of ours is.
+        if (d && this.message) {
+            const files = messageAttachments(this.message);
+            if (files.length > 1 && transferFileOf(d, files) !== at) {
+                const queued = d.direction === 'upload' && d.transport === 'http' && (d.state === 'active' || d.state === 'done')
+                    && !a.url && this.message.server_status === 'uploading';
+                if (queued) return this.#ownUpload(a, { loaded: 0, total: a.size || 0 }, true);
+                d = undefined;
+            }
+        }
         // The backend's own upload of our file, as it goes: the card with
         // its progress. Failed or not begun, the file as we have it, and
         // the failed line under the bubble says why.
         if (d && d.direction === 'upload' && d.transport === 'http') {
-            if (d.state === 'active') {
-                const key = keyOf(this.message);
-                const ts = this.message?.timestamp ?? 0;
-                const cancel = () => this.#fire('cancel-transfer', { key, ts });
-                // Stalled: stopped and sent again from its path (`restart-transfer`).
-                const restart = () => this.#fire('restart-transfer', { key, ts });
-                // A picture goes up as a picture, with its progress over it;
-                // a clip as its poster's box, anything else as its card.
-                const shot = a.type === 'image' ? this.#ownShot(a) : null;
-                // A tap opens it as it will open once sent (`#tapOwn`).
-                const open = this.#ownOpener(a);
-                if (!shot) {
-                    const poster = inlineThumb(a.thumb);
-                    return this.#movingFile(
-                        {
-                            name: a.name || '',
-                            size: a.size || d.total,
-                            mime: isVideo(a) && a.kind !== 'video_note' ? a.mime || 'video/' : a.mime || '',
-                            ...(poster ? { poster } : {}),
-                            width: a.thumb_width ?? 0,
-                            height: a.thumb_height ?? 0,
-                        },
-                        { loaded: d.loaded, total: d.total || a.size || 0 },
-                        'active',
-                        cancel,
-                        restart,
-                        open,
-                    );
-                }
-                return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), d, cancel, undefined, restart, open);
-            }
+            if (d.state === 'active') return this.#ownUpload(a, { loaded: d.loaded, total: d.total || a.size || 0 });
             if (d.state !== 'done') return this.#localFile(a, at, sticker);
         }
         // A direct transfer in progress, or one that ended without a file:
@@ -3764,6 +3756,43 @@ export class AimMessageRow extends LitElement {
             this.#retryTimer = setTimeout(() => ((this.#retryTimer = undefined), this.requestUpdate()), left);
         }
         return true;
+    }
+
+    /**
+     * A file of ours the backend is putting up (or is about to, in an
+     * album): a picture as a picture with its progress over it, a clip as
+     * its poster's box, anything else as its card. Its cross stops the
+     * row's upload, a stalled one's middle starts it over.
+     */
+    #ownUpload(a: Attachment, progress: { loaded: number; total: number }, queued = false): TemplateResult {
+        const key = keyOf(this.message);
+        const ts = this.message?.timestamp ?? 0;
+        const cancel = () => this.#fire('cancel-transfer', { key, ts });
+        // Stalled: stopped and sent again from its path (`restart-transfer`).
+        const restart = () => this.#fire('restart-transfer', { key, ts });
+        const shot = a.type === 'image' ? this.#ownShot(a) : null;
+        // A tap opens it as it will open once sent (`#tapOwn`).
+        const open = this.#ownOpener(a);
+        if (!shot) {
+            const poster = inlineThumb(a.thumb);
+            return this.#movingFile(
+                {
+                    name: a.name || '',
+                    size: a.size || progress.total,
+                    mime: isVideo(a) && a.kind !== 'video_note' ? a.mime || 'video/' : a.mime || '',
+                    ...(poster ? { poster } : {}),
+                    width: a.thumb_width ?? 0,
+                    height: a.thumb_height ?? 0,
+                },
+                progress,
+                'active',
+                cancel,
+                restart,
+                open,
+                queued,
+            );
+        }
+        return this.#sendingShot({ ...shot, ...sizeOf(ownSize(a, shot)) }, a.name || t('Attached image'), progress, cancel, undefined, restart, open, queued);
     }
 
     /**
@@ -4333,6 +4362,7 @@ export class AimMessageRow extends LitElement {
         retry?: () => void,
         restart?: () => void,
         open: ((e: Event) => void) | null = null,
+        queued = false,
     ) {
         return html`<div class="shot-frame">
             <img
@@ -4344,7 +4374,7 @@ export class AimMessageRow extends LitElement {
                 title=${open ? t('Open') : nothing}
                 @click=${(e: Event) => open?.(e)}
             />
-            <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart)}</div>
+            <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart, false, '', nothing, queued)}</div>
         </div>`;
     }
 
@@ -4362,12 +4392,14 @@ export class AimMessageRow extends LitElement {
         compact = false,
         note = '',
         name: unknown = nothing,
+        queued = false,
     ) {
         return html`<aim-transfer-ring
             .loaded=${progress.loaded}
             .total=${progress.total}
             .state=${state}
             .note=${note}
+            .queued=${queued}
             ?compact=${compact}
             .cancellable=${!!cancel}
             @ring-cancel=${() => cancel?.()}
@@ -4387,6 +4419,7 @@ export class AimMessageRow extends LitElement {
         cancel: (() => void) | undefined,
         retry: (() => void) | undefined,
         open: ((e: Event) => void) | null = null,
+        queued = false,
     ) {
         if (f.mime.startsWith('video/')) {
             return html`<div
@@ -4396,12 +4429,12 @@ export class AimMessageRow extends LitElement {
                 @click=${(e: Event) => open?.(e)}
             >
                 ${f.poster ? html`<img class="under" src=${f.poster} alt="" decoding="async" />` : nothing}
-                <span class="moving">${this.#ring(progress, state, cancel, retry)}</span>
+                <span class="moving">${this.#ring(progress, state, cancel, retry, false, '', nothing, queued)}</span>
                 ${f.name ? html`<span class="clip-name">${f.name}</span>` : nothing}
             </div>`;
         }
         return html`<div class=${open ? 'attachment attachment--moving attachment--open' : 'attachment attachment--moving'} data-testid="moving-file" @click=${(e: Event) => open?.(e)}>
-            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`)}
+            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`, queued)}
         </div>`;
     }
 

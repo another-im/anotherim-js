@@ -938,6 +938,13 @@ KIND_FILES = ("const c = document.createElement('canvas'); c.width = 1600; c.hei
 TRAY_KINDS = f"(async () => {{ {KIND_FILES} anotherim.store.feature('drafts').attach('ann@another.im', 'pavel@another.im', files); }})()"
 SENT_KINDS = (f"window.__sentKinds = false; (async () => {{ {KIND_FILES} anotherim.store.sendAlbum(files.slice(0, 2), '', '', []); "
               "anotherim.store.sendFile([files[2]]); anotherim.store.sendFile([files[3]]); window.__sentKinds = true; })()")
+# Three pictures of three sizes sent as an album (the album upload progress screens).
+ALBUM_UP = ("window.__albumUp = false; (async () => { const files = []; for (const [i, w, h] of [[1, 640, 480], [2, 1280, 960], [3, 960, 1280]]) { "
+            "const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); const d = g.createImageData(w, h); "
+            "for (let k = 0; k < d.data.length; k += 4) { d.data[k] = (k * 7 + i * 40) & 255; d.data[k + 1] = (k * 13) & 255; d.data[k + 2] = (k >> 9) & 255; d.data[k + 3] = 255; } g.putImageData(d, 0, 0); "
+            "files.push(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], `rome-${i}.png`, { type: 'image/png' })); } "
+            "anotherim.store.sendAlbum(files, '', '', []); window.__albumUp = true; })()")
+ALBUM_UP_ROW = f"{ROWS}.find((r) => (r.message?.content?.attachments || []).length === 3 && r.message.content.attachments[0].name === 'rome-1.png')"
 SENT_ROW = lambda name: f"{ROWS}.find((r) => (r.message?.content?.attachments || []).some((a) => a.name === '{name}'))?.shadowRoot"
 # A tap on a sent file's card: its name once here, its card while it goes up.
 SENT_TAP_FILE = lambda name: f"(() => {{ const r = {SENT_ROW(name)}; const b = r.querySelector('.attachment button.name') ?? r.querySelector('.attachment--moving .moving-name') ?? r.querySelector('.attachment--moving'); b.click(); }})()"
@@ -3652,6 +3659,21 @@ SCREENS = [
         ('', 1100, '&uploads', 'night'),
         (' phone', 380, '&uploads', 'day'),
     )],
+    # The owner's album of 2026-12-21 (Android, eight photos): every tile
+    # said the one "3.5 MB / 3.5 MB · 100%" with its cross. Three pictures
+    # of three sizes going up where the backend uploads, one after the
+    # other (libtacky's AlbumNext; `?albumhold` stops with the first up and
+    # the second half way): each tile is its own file.
+    *[(f'album upload progress{suffix}', w, 760, [
+        OPEN_PAVEL,
+        ALBUM_UP,
+        ('the album row is going up, its three pictures in its grid', f"(() => {{ const r = {ALBUM_UP_ROW}; return !!r && r.message.server_status === 'uploading' && r.shadowRoot.querySelectorAll('.album > .file img.shot').length === 3; }})()"),
+        ('three files of three sizes', f"(() => {{ const a = {ALBUM_UP_ROW}.message.content.attachments; return new Set(a.map((x) => x.size)).size === 3; }})()"),
+        ('the first is up: no ring, no cross over it', f"(() => {{ const r = {ALBUM_UP_ROW}; return !!r.message.content.attachments[0].url && !r.shadowRoot.querySelectorAll('.album > .file')[0].querySelector('aim-transfer-ring'); }})()"),
+        ('the second has its own numbers, half way, with its cross', f"(() => {{ const r = {ALBUM_UP_ROW}; const a = r.message.content.attachments[1]; const g = r.shadowRoot.querySelectorAll('.album > .file')[1].querySelector('aim-transfer-ring'); const l = g?.shadowRoot.querySelector('.label')?.textContent ?? ''; return !!g && g.total === a.size && g.loaded === Math.floor(a.size / 2) && / · (49|50)%$/.test(l) && !!g.shadowRoot.querySelector('button.cancel'); }})()"),
+        ('the third waits its turn: its own size, spinning, not stalled', f"(() => {{ const r = {ALBUM_UP_ROW}; const a = r.message.content.attachments[2]; const g = r.shadowRoot.querySelectorAll('.album > .file')[2].querySelector('aim-transfer-ring'); const l = g?.shadowRoot.querySelector('.label')?.textContent ?? ''; return !!g && g.queued && g.total === a.size && g.loaded === 0 && !l.includes('%') && !l.includes('/') && !!g.shadowRoot.querySelector('.ring--waiting') && !g.shadowRoot.querySelector('.ring--stalled'); }})()"),
+        ('no two tiles say the same', f"(() => {{ const r = {ALBUM_UP_ROW}; const l = [...r.shadowRoot.querySelectorAll('.album > .file aim-transfer-ring')].map((g) => g.shadowRoot.querySelector('.label')?.textContent ?? ''); return l.length === 2 && l[0] !== l[1]; }})()"),
+    ], '&uploads&albumhold', None, theme) for suffix, w, theme in ((' phone', 380, 'night'), ('', 1100, 'day'))],
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",

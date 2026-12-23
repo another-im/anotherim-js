@@ -167,6 +167,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         if (params.has('stagehold')) mock.stageHold = true;
         // `?uploadhold`: a file the backend uploads stays at 9%, for the ring's numbers.
         if (params.has('uploadhold')) mock.uploadHold = true;
+        // `?albumhold`: an album the backend uploads stops with its first file up and its second half way.
+        if (params.has('albumhold')) mock.albumHold = true;
         // `?latency=8`: every request answered 8 ms after the one before it, as a phone's backend on its one thread.
         if (params.get('latency')) mock.serialMs = Number(params.get('latency')) || 0;
         // `?reopened`: a page reloaded over a backend that ran on, whose first session's start is behind it.
