@@ -72,15 +72,21 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
    * A file already on disk in the app's transfer folder (cache/xfer, where
    * the shell's files.rs and the backend's `file export` leave one) taken as
    * a hand-out of `name` (`mime`), moved into staging and never read: its
-   * id. No cap -- it never passes through the page or the bridge. Nothing
-   * outside that folder, a link included.
+   * id. No cap -- it never passes through the page or the bridge. Since
+   * 0.10.0 the shell writes into a run folder of its own under it
+   * (`xfer/run-<pid>-<n>`, xfer_runs.rs), so a file there is one too; its
+   * lock is not (forge #284: every Save by path was refused). Nothing
+   * outside, nothing deeper, a link included.
    */
   @Synchronized
   fun adopt(path: String, name: String, mime: String): String {
     val xfer = File(cacheDir, XFER_DIR).canonicalFile
     val given = File(path)
     val src = given.canonicalFile
-    if (src.parentFile != xfer || java.nio.file.Files.isSymbolicLink(given.toPath()) || !src.isFile) {
+    val parent = src.parentFile
+    val inXfer = parent == xfer ||
+      (parent?.parentFile == xfer && parent.name.startsWith(RUN_PREFIX) && src.name != RUN_LOCK)
+    if (!inXfer || java.nio.file.Files.isSymbolicLink(given.toPath()) || !src.isFile) {
       throw IOException("not a transfer file")
     }
     val dir = staging
@@ -97,16 +103,20 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
 
   /**
    * The day's log file (`anotherim-YYYY-MM-DD.log`, ui/src/state/log-days.ts)
-   * as a hand-out of `name`, whole: what libtacky moved aside past its size
-   * (`<file>.1`) first, then the file, copied (the backend goes on writing
-   * it) into staging; its id. The log's Open and Send in Settings sent the
-   * page's `log read`, the last 2 MiB, which at the Debug level is two
-   * minutes: the lines of a process that froze and was swiped away were
-   * gone from the log the owner sent (2026-12-17). Only a file of that name
-   * under [root] (the app's own data), no link.
+   * as a hand-out of `name`, with everything kept beside it: the days
+   * before it and, within each day, the pieces the shell moved aside as the
+   * file grew (`<file>.2`, `.3`, …, src-tauri/src/log_days.rs) and
+   * libtacky's own `<file>.1`, the oldest first, each headed by its name,
+   * copied (the backend goes on writing) into staging; its id. The log's
+   * Open and Send in Settings sent the page's `log read`, the last 2 MiB,
+   * which at the Debug level is two minutes (2026-12-17); then the day's
+   * file and its `.1` alone, 8 MiB at most, which a catch-up fills in
+   * minutes (forge #283). Past [maxLog] bytes the oldest files are left
+   * out, and the first line says how many. Only a file of that name under
+   * [root] (the app's own data), no link.
    */
   @Synchronized
-  fun adoptLog(path: String, name: String, root: File): String {
+  fun adoptLog(path: String, name: String, root: File, maxLog: Long = LOG_MAX_BYTES): String {
     val given = File(path)
     val src = given.canonicalFile
     val under = root.canonicalFile
@@ -115,18 +125,34 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     ) {
       throw IOException("not a log file")
     }
+    val files = logFiles(src)
+    // The newest that fit, the file itself always.
+    var room = maxLog
+    var first = files.size - 1
+    room -= files[first].length()
+    while (first > 0 && files[first - 1].length() <= room) {
+      first--
+      room -= files[first].length()
+    }
     val dir = staging
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
     val id = UUID.randomUUID().toString()
     val file = File(dir, "$id.part")
     FileOutputStream(file).use { out ->
-      val aside = File(src.path + ".1")
-      if (aside.isFile && !java.nio.file.Files.isSymbolicLink(aside.toPath())) aside.inputStream().use { it.copyTo(out) }
-      src.inputStream().use { it.copyTo(out) }
+      if (first > 0) out.write("==> $first earlier file${if (first == 1) "" else "s"} left out <==\n".toByteArray())
+      for (f in files.subList(first, files.size)) {
+        out.write("==> ${f.name} <==\n".toByteArray())
+        val n = f.inputStream().use { it.copyTo(out) }
+        // A file being written may end mid-line: the next heading on a line of its own.
+        if (n > 0 && lastByte(f) != '\n'.code) out.write('\n'.code)
+      }
     }
     open[id] = Staged(file, cleanName(name), "text/plain").also { it.size = file.length() }
     return id
   }
+
+  private fun lastByte(f: File): Int =
+    java.io.RandomAccessFile(f, "r").use { r -> if (r.length() == 0L) -1 else r.run { seek(length() - 1); read() } }
 
   /** The finished file, no longer tracked here: the caller moves or removes it. */
   @Synchronized
@@ -161,9 +187,46 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     const val STAGING_DIR = "staging"
     /** The shell's transfer folder under the same cache (files.rs XFER). */
     const val XFER_DIR = "xfer"
+    /** A run folder's name starts so, and its lock is named so (xfer_runs.rs RUN_PREFIX, LOCK). */
+    const val RUN_PREFIX = "run-"
+    const val RUN_LOCK = ".lock"
 
     /** A day's log file's name (log-days.ts `dailyLogName`). */
     val DAY_LOG = Regex("^anotherim-\\d{4}-\\d{2}-\\d{2}\\.log$")
+
+    /** A day's log file or a piece of one (log_days.rs `place_of`): the day, and the number of a piece. */
+    private val DAY_PIECE = Regex("^anotherim-(\\d{4}-\\d{2}-\\d{2})\\.log(?:\\.([1-9]\\d*))?$")
+
+    /**
+     * The most a log hand-out carries: the shell keeps 64 MiB of days
+     * (log_days.rs TOTAL_BYTES), and the day's file and libtacky's `.1`
+     * may each run a few MiB past it.
+     */
+    const val LOG_MAX_BYTES = 80L * 1024 * 1024
+
+    /**
+     * The day's files beside `today` up to its day, the oldest first: by day,
+     * within a day the pieces by number (2 up), then `.1`, then the file;
+     * `today` last. No link, nothing else of the folder.
+     */
+    fun logFiles(today: File): List<File> {
+      val day = DAY_PIECE.matchEntire(today.name)!!.groupValues[1]
+      val all = today.parentFile?.listFiles() ?: emptyArray()
+      val ranked = all.mapNotNull { f ->
+        val m = DAY_PIECE.matchEntire(f.name) ?: return@mapNotNull null
+        if (!f.isFile || java.nio.file.Files.isSymbolicLink(f.toPath())) return@mapNotNull null
+        val d = m.groupValues[1]
+        if (d > day) return@mapNotNull null
+        val n = m.groupValues[2]
+        val at = when {
+          n.isEmpty() -> Long.MAX_VALUE
+          n == "1" -> Long.MAX_VALUE - 1
+          else -> n.toLongOrNull() ?: return@mapNotNull null
+        }
+        Triple(d, at, f)
+      }
+      return ranked.sortedWith(compareBy<Triple<String, Long, File>>({ it.first }, { it.second })).map { it.third }
+    }
 
     /**
      * The most one hand-out carries. The page holds the whole file in

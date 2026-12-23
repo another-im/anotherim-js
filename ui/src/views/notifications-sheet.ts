@@ -689,12 +689,15 @@ export class AimAccountPush extends LitElement {
         const retry = a.status === 'error' || a.status === 'off';
         // A failure in the reader's words, under the text; the raw ones under Details.
         const failure = a.status === 'error' ? pushError(a.detail, p.distributor) : null;
+        // Android took Google's push by itself, the push app in use gone (forge #267).
+        const fallback = a.status === 'on' && p.fallback === 'gone' ? t('The push app was removed; Google push now.') : '';
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
             ${card({ title, cls: 'closed' }, [
                 html`<div class="row account ${a.status === 'error' ? 'failed' : ''}" data-acc=${acc}>
                     <span class="text">
                         <span class="acc">${t('Push')}</span>
                         ${through ? html`<span class="detail through">${through}</span>` : nothing}
+                        ${fallback ? html`<span class="detail fallback">${fallback}</span>` : nothing}
                         ${failure ? pushErrorView(failure) : a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
                     </span>
                     ${word || retry

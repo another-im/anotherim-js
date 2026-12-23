@@ -51,6 +51,7 @@ class PushServiceRoboTest {
     app.getSharedPreferences("push_targets", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_mutes", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_stamps", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("account_names", Context.MODE_PRIVATE).edit().clear().commit()
     // The run is PushConnectWorkerTest's: here it is only queued, never run.
     WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().setExecutor { }.build())
   }
@@ -291,6 +292,21 @@ class PushServiceRoboTest {
     // The same summary in a message's body is the generic notice, as before.
     PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())
     assertFalse(Robo.notices().isEmpty())
+  }
+
+  @Test fun aSenderlessPushNamesTheAccountByItsNameAndOffersNoSystemActions() {
+    // Issue #282: "New message (ann@x)" read as an e-mail address, and
+    // Android offered "Email contact" under it; the account by its name.
+    NativeFake.appUp = false
+    AccountNames.save(app, "Ann@x", "Ann Lee")
+    open("""{"acc":"ann@x","jid":"","kind":"alert","title":"another.im","body":"New message (ann@x)","count":1}""")
+    PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())
+    val n = chat("ann@x", "")!!
+    assertEquals("New message (Ann Lee)", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertFalse(n.allowSystemGeneratedContextualActions)
+    // No name (cleared): the JID, as before.
+    AccountNames.save(app, "ann@x", " ")
+    assertEquals("", AccountNames.of(app, "ann@x"))
   }
 
   @Test fun aReadPushOverFcmWithdrawsTheNoticeWhileTheAppIsFrozen() {
@@ -746,6 +762,94 @@ class PushServiceRoboTest {
     s.controller.pause().stop().destroy()
     PushServiceImpl.unregister(app)
     FakeAndroidKeyStore.uninstall()
+  }
+
+  // Forge #267: a gms build whose push app was uninstalled kept no background delivery until the reader acted.
+  @Test fun theGmsBuildTakesGooglesPushByItselfWhenThePushAppInUseGoesAndNoneIsLeft() {
+    val was = PushServiceImpl.playServices
+    try {
+      PushServiceImpl.playServices = { true }
+      noSavedDistributor()
+      FakeAndroidKeyStore.install()
+      installDistributor("io.heckel.ntfy", "ntfy")
+      PushServiceImpl.forgetDistributors()
+      // The only push app, settled on without the reader's pick.
+      assertNull(PushServiceImpl.register(app, vapid))
+      assertEquals("unifiedpush", PushServiceImpl.status(app).getString("via"))
+      val s = Shell()
+      uninstallDistributor("io.heckel.ntfy")
+      DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:io.heckel.ntfy")))
+      val status = PushServiceImpl.status(app)
+      assertEquals("fcm", status.getString("via"))
+      assertTrue(status.getBoolean("google"))
+      assertEquals("gone", status.getString("fallback"))
+      // The page registers again, through Google now.
+      assertEquals(1, s.page.calls("__anotherPushChanged").size)
+      // The reader turns to a push app again: the row's line goes.
+      PushServiceImpl.chooseGoogle(app, false)
+      assertEquals("", PushServiceImpl.status(app).getString("fallback"))
+      s.controller.pause().stop().destroy()
+    } finally {
+      PushServiceImpl.playServices = was
+      PushServiceImpl.unregister(app)
+      FakeAndroidKeyStore.uninstall()
+    }
+  }
+
+  @Test fun theReadersOwnPickGoneOrAnotherPushAppLeftOrNoGoogleTakesNoGooglePushByItself() {
+    val was = PushServiceImpl.playServices
+    try {
+      noSavedDistributor()
+      FakeAndroidKeyStore.install()
+      // The reader's own pick, gone: asked, as before.
+      PushServiceImpl.playServices = { true }
+      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
+      PushServiceImpl.forgetDistributors()
+      PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
+      assertNull(PushServiceImpl.register(app, vapid))
+      uninstallDistributor("org.unifiedpush.distributor.sunup")
+      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
+      assertEquals("", PushServiceImpl.status(app).getString("via"))
+      assertFalse(PushServiceImpl.choicePrefs(app).contains("google"))
+      // Another push app left: it is not Google's to take over (forge #268).
+      installDistributor("io.heckel.ntfy", "ntfy")
+      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
+      PushServiceImpl.forgetDistributors()
+      PushServiceImpl.choicePrefs(app).edit().putString("using", "org.unifiedpush.distributor.sunup").commit()
+      uninstallDistributor("org.unifiedpush.distributor.sunup")
+      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
+      assertEquals("unifiedpush", PushServiceImpl.status(app).getString("via"))
+      assertFalse(PushServiceImpl.choicePrefs(app).contains("google"))
+      // No Play services (the free build): nothing to fall back to.
+      PushServiceImpl.playServices = { false }
+      PushServiceImpl.choicePrefs(app).edit().putString("using", "io.heckel.ntfy").commit()
+      uninstallDistributor("io.heckel.ntfy")
+      PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
+      assertEquals("", PushServiceImpl.status(app).getString("via"))
+      assertFalse(PushServiceImpl.choicePrefs(app).contains("google"))
+    } finally {
+      PushServiceImpl.playServices = was
+      PushServiceImpl.unregister(app)
+      FakeAndroidKeyStore.uninstall()
+    }
+  }
+
+  @Test fun aPushAppGoneWhileNoReceiverHeardItIsTakenAsGoneAtTheNextRegister() {
+    val was = PushServiceImpl.playServices
+    try {
+      PushServiceImpl.playServices = { true }
+      noSavedDistributor()
+      PushServiceImpl.forgetDistributors()
+      // Registered with it once; it went while the app was stopped.
+      PushServiceImpl.choicePrefs(app).edit().putString("using", "io.heckel.ntfy").commit()
+      // The page's next register finds it gone. Going on through Google needs Firebase, which the gms build's JVM has not set up.
+      runCatching { PushServiceImpl.register(app, vapid) }
+      assertEquals("fcm", PushServiceImpl.status(app).getString("via"))
+      assertEquals("gone", PushServiceImpl.status(app).getString("fallback"))
+    } finally {
+      PushServiceImpl.playServices = was
+      PushServiceImpl.choicePrefs(app).edit().clear().commit()
+    }
   }
 
   // The owner's ruling, 2026-12-07: in the build without Google the push app gone falls back to staying connected.

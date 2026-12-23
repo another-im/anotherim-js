@@ -109,6 +109,11 @@ describe('the Android push environment', () => {
         expect(encodeNode('https://up.example/new', 'BP', 'AU', 'TAG')).toBe('eyJlIjoiaHR0cHM6Ly91cC5leGFtcGxlL25ldyIsImsiOiJCUCIsImEiOiJBVSIsInQiOiJUQUcifQ');
     });
 
+    it("reads why the shell took Google's push by itself (forge #267), '' where it did not", () => {
+        expect(androidEnv(fakeShell({ available: true, via: 'fcm', fallback: 'gone' }).shell).shell!.fallback!()).toBe('gone');
+        expect(androidEnv(fakeShell({ available: true }).shell).shell!.fallback!()).toBe('');
+    });
+
     it('hears a new FCM token as the subscription changing', () => {
         const env = androidEnv(fakeShell().shell);
         const cb = vi.fn();

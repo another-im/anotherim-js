@@ -333,6 +333,30 @@ describe("an account's push, on its page under Settings, Accounts", () => {
         expect(row.querySelector('.retry')).toBeNull();
     });
 
+    // Forge #267: Android took Google's push by itself, the push app in use uninstalled.
+    it('says when Google push took over from a removed push app, under the service', async () => {
+        const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
+        const push = new Push(store, env({}));
+        store.feature('push', () => push);
+        Object.assign(push.state, { fallback: 'gone' });
+        Object.assign(push.state.accounts, { [ANN]: { status: 'on', detail: '', service: 'push.another.im' } });
+        const el = document.createElement('aim-account-push');
+        el.store = store;
+        el.acc = ANN;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const row = el.shadowRoot!.querySelector(`[data-acc="${ANN}"]`)!;
+        expect([...row.querySelectorAll('.detail')].map((e) => e.textContent?.trim())).toEqual([
+            'Push through push.another.im',
+            'The push app was removed; Google push now.',
+        ]);
+        // Not while the account's push is not on: its own words then.
+        push.state.accounts[ANN] = { status: 'working', detail: '', service: 'push.another.im' };
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.fallback')).toBeNull();
+    });
+
     it('with notifications off on this device, draws no card at all', async () => {
         const { root } = await pushCard(ANN, { permission: () => 'default' });
         expect(root.querySelector('.row.account')).toBeNull();

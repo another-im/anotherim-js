@@ -51,7 +51,7 @@
     "other": "Новий ключ кожні {period} або {n} повідомлення"
   },
   "A new device signed in to {jid}.": "У {jid} увійшов новий пристрій.",
-  "A new file each day, kept for a week.": "Новий файл щодня, зберігається тиждень.",
+  "A new file each day, kept for a week, 64 MB at most.": "Новий файл щодня, зберігається тиждень, не більше 64 МБ.",
   "A pack address begins with xmpp: or https:.": "Адреса набору починається з xmpp: або https:.",
   "A pack holds at most {n} stickers.": "У наборі може бути щонайбільше стікерів: {n}.",
   "A picture at an https: link goes into your own pack, on all your devices.": "Зображення за посиланням https: потрапить до вашого власного набору на всіх ваших пристроях.",
@@ -212,6 +212,7 @@
   "Import messages only, keep my key here": "Імпортувати лише повідомлення, залишити мій ключ тут",
   "Replace my key with the backup’s": "Замінити мій ключ ключем із резервної копії",
   "The key here is deleted for good.": "Ключ тут буде видалено назавжди.",
+  "The push app was removed; Google push now.": "Push-застосунок видалено; тепер push Google.",
   "This app cannot be opened here.": "Цей застосунок тут не відкрити.",
   "App…": "Застосунок…",
   "As the state's sign-in stated it. Your contacts see this name.": "Як зазначено під час входу через державний сервіс. Ваші контакти бачать це ім’я.",
@@ -3852,5 +3853,7 @@
   "Default: {value}": "Типово: {value}",
   "Refused: {why}": "Відхилено: {why}",
   "Discard changes?": "Відкинути зміни?",
-  "Discard": "Відкинути"
+  "Discard": "Відкинути",
+  "Not enough free space on the device.": "Недостатньо вільного місця на пристрої.",
+  "No permission to write the file there.": "Немає дозволу записати туди файл."
 }
