@@ -152,6 +152,9 @@ class ShellBridgeTest {
     bridge.notify("ann@x\u001froom@muc.x", "Room", "yo", "ann@x", "room@muc.x", 1, "m", false, false, "", "", "", 0.0)
     bridge.pushMutes("ann@x", """[{"jid":"bob@x","until":"forever"},{"jid":"room@muc.x","until":"forever","mentions":true}]""")
     assertEquals(PushMutes.Decision.DROP, PushMutes.decide(app, "ann@x", "bob@x", false))
+    // The account's name for its senderless push notice (AccountNames, issue #282).
+    bridge.accountName("ann@x", "Ann")
+    assertEquals("Ann", AccountNames.of(app, "ann@x"))
     assertEquals(setOf<Any>(Pair(ChatNotices.key("ann@x\u001froom@muc.x"), NoticeIds.CHAT_ID)), Robo.notices().keys)
     bridge.pushUnregister()
     Shell.waitFor("the unregister") { PushServiceImpl.fcmPrefs(app).all.isEmpty() }

@@ -1027,6 +1027,14 @@ class MainActivity : TauriActivity() {
     }
 
     /**
+     * `acc`'s name as the page shows it, "" for none (AccountNames,
+     * state/shell-account-names.ts): what a push naming no chat calls the
+     * account while no page is up.
+     */
+    @JavascriptInterface
+    fun accountName(acc: String, name: String) = AccountNames.save(this@MainActivity, acc, name)
+
+    /**
      * The reader picked the UnifiedPush distributor [pkg] (state/delivery.ts
      * chooseDistributor); the new pushStatus. The page registers again.
      */

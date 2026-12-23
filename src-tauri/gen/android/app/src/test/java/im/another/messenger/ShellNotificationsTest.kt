@@ -459,6 +459,21 @@ class ShellNotificationsTest {
     return key
   }
 
+  @Test fun noMessageNoticeOffersTheSystemsSmartActions() {
+    // Issue #282: Android 10+ adds its own actions (an "Email contact" for
+    // a JID it takes for an address) unless told not to; ours only.
+    // Three accounts: a chat's notice withdraws its account's senderless one.
+    ShellNotifications.showSealed(app, "ann@x\u001f", "another.im", "New message (ann@x)", "ann@x", "", 0)
+    ShellNotifications.showSealed(app, "bob@y\u001fbob@x", "Bob", "1 new message", "bob@y", "bob@x", 1)
+    ShellNotifications.showMessage(app, "carl@z\u001froom@muc.x", "Room", "mail bob@x", "carl@z", "room@muc.x", unread = 1)
+    val all = Robo.notices().values.toList()
+    assertEquals(all.map { it.extras.getCharSequence(Notification.EXTRA_TITLE).toString() }.toString(), 4, all.size)
+    assertNotNull(summary())
+    for (n in all + all.mapNotNull { it.publicVersion }) {
+      assertFalse(n.extras.getCharSequence(Notification.EXTRA_TITLE).toString(), n.allowSystemGeneratedContextualActions)
+    }
+  }
+
   @Test fun twoChatsWhoseKeysHashAlikeAreTwoNotices() {
     val a = "ann@x\u001froom@muc.x/Aa"
     val b = "ann@x\u001froom@muc.x/BB"

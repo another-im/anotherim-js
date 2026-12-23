@@ -35,6 +35,7 @@ import { useUndocked } from './state/undocked.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
+import { shellAccountNameSync } from './state/shell-account-names.js';
 import { shellShortcutSync } from './state/shell-shortcuts.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { installCallSounds } from './state/call-sounds.js';
@@ -420,6 +421,8 @@ export async function main(): Promise<void> {
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     if (!beside) shellMuteSync(store, muteShell(android, inTauri));
+    // And each account's name, for a push that names no chat (issue #282).
+    if (!beside) shellAccountNameSync(store, android);
     // The recent chats as Android's conversations and direct-share targets
     // (state/shell-shortcuts.ts, ChatShortcuts.kt).
     if (!beside) shellShortcutSync(store, android);

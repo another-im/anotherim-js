@@ -107,7 +107,7 @@ class PushServiceImpl : PushService() {
       NoticeWords.install(context)
       val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content, fcm))
       // Who and how many, never what was said (PushNotices, push_notice.rs).
-      val push = if (out.has("error")) null else PushNotices.fromOpen(out)
+      val push = if (out.has("error")) null else PushNotices.fromOpen(out) { AccountNames.of(context, it) }
       // The chat was read or written on another device (mod_apush's read
       // push, docs/push.md "Read elsewhere"): its notice goes, as
       // Conversations and Monal withdraw theirs, and nothing wakes for it:
