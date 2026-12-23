@@ -599,8 +599,16 @@ order is the account's own App Server, then the public one, then none
 key (Web Push) or the FCM module comes from push.another.im as from our
 own apushd; `push set_public_target` runs its register command for the
 XEP-0357 secret and declares the target with pushModule, the secret and
-the tag alone, so the foreign server learns no mute list and nothing is
-sealed. Its pushes are contentless: the worker, the desktop and the
+the tag, and the apush fields beside (`options`: `apushCalls`, the envelope
+key, `apushRead` where the shell withdraws notices; `muteLists` as for our
+own servers), which libtacky (1.4.3 on) sends only to an account server
+whose disco#info names `https://ns.another.im/push/apush/0`: a mod_apush
+there (anotherim-server's `prosody/mod_apush` for Prosody) keeps them from
+the App Server, decides each push as our own servers do and seals the
+summary to the key, so those pushes are named, counted and opened like our
+own servers' (apushd's public path passes the envelope with the tag).
+Anywhere else the foreign server learns no mute list and nothing is
+sealed. Those pushes are contentless: the worker, the desktop and the
 Android shell show "New message (account)" by the tag, and on Android
 the push wakes the app to fetch (FCM's `apushTag` is the body's `t`,
 `PushRoute.fcmBody`). The account's push row says "Push through

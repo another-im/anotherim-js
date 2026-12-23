@@ -697,20 +697,24 @@ export class Push {
             const node = fcm ? token : encodeNode(endpoint, p256dh, auth, rec.tag);
             // `apushCalls: also`: messages and calls, as mod_apush gives a
             // Web Push, UnifiedPush or FCM registration; without it, messages only.
+            // At the public App Server the same fields and the mute lists go to
+            // the account's server only when it runs a mod_apush of its own
+            // (`push support` apush; libtacky's set_public_target keeps them on
+            // the device otherwise), which seals the summaries to the key.
             const options: Record<string, JsonValue> = { pushModule: module };
-            if (!pub) {
-                options.apushCalls = 'also';
-                if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
-                if (this.#env.shell?.reads) options.apushRead = '1';
-            }
-            const muteLists = pub ? false : serverMuteListsKnown(this.#store, kept?.muteLists ?? rec.muteLists);
+            options.apushCalls = 'also';
+            if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
+            if (this.#env.shell?.reads) options.apushRead = '1';
+            const muteLists = serverMuteListsKnown(this.#store, kept?.muteLists ?? rec.muteLists);
             // Declared before for this very node and module: libtacky keeps it
             // with its secret and enables it on each fresh session.
             const standing = !!kept && kept.node === node && kept.module === module;
             if (pub && !standing) {
                 // The secret is the App Server's, handed out for this node and
-                // tag; libtacky sends pushModule, the secret and the tag alone.
-                await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module, tag: rec.tag });
+                // tag; libtacky sends pushModule, the secret and the tag, and the
+                // apush fields only to an account server with a mod_apush.
+                const { pushModule: _module, ...apush } = options;
+                await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module, tag: rec.tag, options: apush, muteLists });
                 this.#publicBackoff.delete(acc);
             } else if (!pub) {
                 await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
@@ -743,8 +747,9 @@ export class Push {
             // Google's push taken by itself (the push app gone): the row says so.
             const fallback = fcm ? (this.#env.shell?.fallback?.() ?? '') : '';
             if (fallback !== (this.#state.fallback ?? '')) this.#patch({ fallback });
-            // The public path seals nothing: its notices never say who wrote,
-            // and the row's "Push through another.im" says why.
+            // The public path seals nothing unless the account's server runs a
+            // mod_apush: its notices may not say who wrote, and the row's
+            // "Push through another.im" says why.
             say('on', rec.publicKey || pub ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service, pub);
         } catch (err) {
             // Removed meanwhile: whatever this run kept goes the way of the rest.
