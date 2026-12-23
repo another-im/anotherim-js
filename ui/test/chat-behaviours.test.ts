@@ -598,6 +598,23 @@ describe('swipe to reply', () => {
         expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
         await done();
     });
+
+    it("a double click's reply puts the caret at the field's end, the field focused already or not (WebKit keeps it there)", async () => {
+        const { rowOf, composer, done } = await page();
+        const theirs = HISTORY[PAVEL]![0]!;
+        const c = await composer();
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        area.value = 'so far';
+        area.focus();
+        area.setSelectionRange(0, 0);
+        const toEnd = vi.spyOn(c, 'focusAtEnd');
+        rowOf(theirs.timestamp).shadowRoot!.querySelector('.row')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true, button: 0 }));
+        await settle();
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to Pavel');
+        expect(toEnd).toHaveBeenCalledTimes(1);
+        expect(area.selectionStart).toBe(area.value.length);
+        await done();
+    });
 });
 
 // -- the composer's keys --------------------------------------------------------
