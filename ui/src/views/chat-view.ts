@@ -4451,7 +4451,15 @@ export class AimChatView extends LitElement {
             return;
         }
         const m = nextMention(await unreadMentions(store, this.acc, chat), this.#mentionsSeen);
-        if (m) store.history.gotoTimestamp(m.timestamp);
+        if (m) {
+            store.history.gotoTimestamp(m.timestamp);
+            return;
+        }
+        // Its row is not loaded, or a libtacky before 1.4.3 counts a late or
+        // rewritten one too: the oldest row unread again.
+        if (!chat.unread_again) return;
+        const r = await store.api.messageOwnRead(this.acc, chat.jid).catch(() => null);
+        if (r?.unread_again_ts) store.history.gotoTimestamp(Number(r.unread_again_ts));
     };
 
     #onMentionsMenu = (e: MouseEvent) => {

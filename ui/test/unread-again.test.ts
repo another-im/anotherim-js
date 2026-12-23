@@ -350,6 +350,29 @@ describe('a message unread again', () => {
         }
     });
 
+    it('the @ arrow goes to the one libtacky names when no mention is among the rows at hand', async () => {
+        const p = await page();
+        try {
+            await p.open(PAVEL);
+            // Counted as a mention by a libtacky before 1.4.3 (or its row not loaded): no row here says `mention`.
+            await p.peerEdit(FIRST, 'Did the archive relink? Say no.', { unread_again: 'mention' });
+            const row = HISTORY[PAVEL]!.find((m) => m.content?.body?.startsWith(FIRST))!;
+            p.view.messages = p.view.messages.filter((m) => m.timestamp !== row.timestamp);
+            await p.view.updateComplete;
+            const real = p.store.api.messageGoto.bind(p.store.api);
+            vi.spyOn(p.store.api, 'messageGoto').mockImplementation(async (...a) => {
+                const got = await real(...a);
+                return { ...got, messages: got.messages.filter((m) => m.timestamp !== row.timestamp) };
+            });
+            const goto = vi.spyOn(p.store.history, 'gotoTimestamp');
+            await vi.waitFor(() => expect(p.view.shadowRoot!.querySelector('.latest.mentions')).not.toBeNull());
+            p.view.shadowRoot!.querySelector<HTMLButtonElement>('.latest.mentions')!.click();
+            await vi.waitFor(() => expect(goto).toHaveBeenCalledWith(row.timestamp));
+        } finally {
+            await p.done();
+        }
+    });
+
     it('a quiet correction is neither lit nor counted, and its edit time is no link', async () => {
         const p = await page();
         try {
