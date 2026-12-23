@@ -1483,7 +1483,6 @@ export class AimCallView extends LitElement {
     }
 
     /** One round button; `pressed` makes it a switch (aria-pressed, the solid disc), its label fixed. */
-    /** `blocked`: why the button cannot work on this call; it stays pressable, and the press says that on the call. */
     #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative', labelled = false, pressed?: boolean) {
         return html`<button
             class="cbtn ${tone ? `cbtn--${tone}` : ''}"
