@@ -64,6 +64,7 @@ import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
 import { installInsertEmoji, windowListen } from './views/insert-emoji.js';
+import { installPictureEdit } from './state/picture-edit.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDropRaise, tauriDrops, useDropRaise, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
@@ -527,6 +528,8 @@ export async function main(): Promise<void> {
     if (inTauri && !android) installInsertEmoji(store, windowListen);
     // What another app shares from its share sheet: the Android app's alone (state/share-in.ts).
     if (!beside && android) installShareIn(store, android);
+    // A tray's picture edited in the phone's own editor (state/picture-edit.ts).
+    if (!beside && android) installPictureEdit(store, android);
     // The mock as a shell whose backend dials for itself (`?sockets`): the
     // account's connection route and its certificate answers, which only
     // the desktop and Android shells have (state/route.ts routesByBrowser,

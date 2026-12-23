@@ -3734,5 +3734,9 @@
   "Discard changes?": "¿Descartar los cambios?",
   "Discard": "Descartar",
   "Not enough free space on the device.": "No hay suficiente espacio libre en el dispositivo.",
-  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí."
+  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí.",
+  "Edit {name}": "Editar {name}",
+  "The picture editor could not be opened": "No se pudo abrir el editor de imágenes",
+  "The editor gave no picture back": "El editor no devolvió ninguna imagen",
+  "The edited picture could not be read": "No se pudo leer la imagen editada"
 }

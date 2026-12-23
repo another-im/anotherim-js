@@ -86,6 +86,18 @@ export interface AndroidShell {
     shareTaken(id: string): void;
     /** What is left of the share removed: its files sent or out of the tray, or it was cancelled. */
     shareDiscard(id: string): void;
+    // -- a picture edited before it is sent (state/picture-edit.ts, PictureEdits.kt); absent on an older shell --
+    /** Whether an app on the phone edits pictures of this type. */
+    canEditPicture?(mime: string): boolean;
+    /**
+     * The tray `{acc, jid, at, files: [{id | path, name, mime}]}` (JSON), its
+     * picture `at` opened in the phone's editor: `edit:<id>` or `error:<why>`.
+     */
+    editPicture?(json: string): string;
+    /** What editor `<id>` gave, once `__anotherEdited` said so: `{result, file?}` as JSON, or "". */
+    takeEdited?(id: string): string;
+    /** This page just started: a tray whose editor an earlier page opened is announced by `__anotherShare`. */
+    pictureEditsLeft?(): void;
     // -- push (the UnifiedPush connector, or FCM in the gms build) --
     /**
      * JSON: `available` (a distributor is installed, or FCM can be used),
@@ -357,6 +369,8 @@ export interface AndroidCallbacks {
     __anotherOAuthRedirect?: () => void;
     /** Another app shared something: take it with `takeShare`. */
     __anotherShare?: () => void;
+    /** The picture editor `editPicture` opened is back: read it with `takeEdited`. */
+    __anotherEdited?: (id: string) => void;
     /**
      * A call to show: `acc`'s `sid` (no `acc` from an older shell);
      * `answered`, just answered on the native surface, which ended its own

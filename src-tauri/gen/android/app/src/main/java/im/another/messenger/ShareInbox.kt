@@ -51,9 +51,10 @@ class ShareInbox(
    * What the page would have made of the bytes itself (ui/src/protocol/
    * thumbs.ts): the tray's and the pending row's picture (`preview`, the
    * long side THUMB_MAX), the XEP-0264 one that goes with the file
-   * (`thumb`, WIRE_MAX), and a video's length in ms (0 unknown).
+   * (`thumb`, WIRE_MAX), a video's length in ms (0 unknown), and whether
+   * an image moves.
    */
-  class Extras(val preview: Pic?, val thumb: Pic?, val durationMs: Long = 0)
+  class Extras(val preview: Pic?, val thumb: Pic?, val durationMs: Long = 0, val animated: Boolean = false)
 
   /**
    * A share copied in; `acc` and `jid` the chat it was sent to from the
@@ -69,6 +70,7 @@ class ShareInbox(
           x.preview?.let { o.put("preview", pic(it)) }
           x.thumb?.let { o.put("thumb", pic(it)) }
           if (x.durationMs > 0) o.put("duration", x.durationMs)
+          if (x.animated) o.put("animated", true)
         }
         files.put(o)
       }
@@ -92,6 +94,9 @@ class ShareInbox(
 
   /** The shares copied in and not yet discarded, by id. */
   private val live = HashMap<String, Share>()
+
+  /** Folders here that are no share's ([folder]), by id. */
+  private val kept = HashSet<String>()
 
   /**
    * The share the page has not settled yet: handed out by every [waiting]
@@ -141,7 +146,7 @@ class ShareInbox(
   ): Share? {
     val dir = root
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
-    dir.listFiles()?.forEach { if (it.name !in live) it.deleteRecursively() }
+    dir.listFiles()?.forEach { if (it.name !in live && it.name !in kept) it.deleteRecursively() }
     val id = UUID.randomUUID().toString()
     val here = File(dir, id)
     if (!here.mkdirs()) throw IOException("cannot create $here")
@@ -180,11 +185,28 @@ class ShareInbox(
     return share
   }
 
+  /** A new folder beside the shares' for a tray whose picture is being edited (PictureEdits), its id; it stays until [discard]. */
+  @Synchronized
+  fun folder(): Pair<String, File> {
+    val id = UUID.randomUUID().toString()
+    val here = File(root, id)
+    if (!here.mkdirs()) throw IOException("cannot create $here")
+    kept.add(id)
+    return Pair(id, here)
+  }
+
+  /** The folder `id` an earlier process made is still wanted. */
+  @Synchronized
+  fun keep(id: String) {
+    kept.add(id)
+  }
+
   /** A share's copies removed: sent or dropped from the tray, cancelled, or replaced before the page took it. */
   @Synchronized
   fun discard(id: String) {
     if (pending?.id == id) pending = null
-    if (live.remove(id) == null) return
+    val known = live.remove(id) != null
+    if (!kept.remove(id) && !known) return
     File(root, id).deleteRecursively()
   }
 
