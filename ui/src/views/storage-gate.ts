@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { credentialHelps, keyLossText, keystorePassing, mayBeLost, storageControl, type MainFailure, type StorageControl } from '../state/storage.js';
+import { credentialHelps, keyLossText, mayBeLost, storageControl, type MainFailure, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
 import { deviceLock, takeLockedNow, takeNoRelock } from '../state/device-lock.js';
 import { androidCallbacks } from '../state/android-shell.js';
@@ -788,24 +788,23 @@ export class AimStorageGate extends LitElement {
      * said as that, with no Start over.
      */
     #lostCard(c: StorageControl) {
-        const why = c.error || this.#key?.error || '';
-        if (why) console.warn('anotherim: this device\'s key did not open the store', why);
-        const passing = c.deviceAvailable && keystorePassing(c.deviceFailure);
-        const title = passing ? t('Your messages are locked') : t('Your data cannot be opened');
+        // A phone's failure that does not say the key is lost: '' where it is, or none was kept.
+        const failure = c.deviceAvailable && c.deviceFailure !== 'gone' && c.deviceFailure !== 'damaged' ? c.deviceFailure : '';
+        const title = failure ? t('Your messages are locked') : t('Your data cannot be opened');
         // The desktop's own reason is in the page's words (the keyring did not answer, ...): it is the line.
         const detail = !c.deviceAvailable ? this.#key?.error || '' : '';
-        const line = passing
-            ? c.mainFailureText(c.deviceFailure)
+        const line = failure
+            ? c.mainFailureText(failure)
             : c.deviceAvailable
               ? t("This phone's key no longer opens your data.")
               : detail || t('If your keyring is locked, unlock it and try again.');
         return html`<div class="card lost" role="dialog" aria-modal="true" aria-label=${title}>
             <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
-            <p class=${passing ? 'why' : detail ? 'blurb detail' : 'blurb'} role=${passing ? 'alert' : 'status'}>${line}</p>
+            <p class=${failure ? 'why' : detail ? 'blurb detail' : 'blurb'} role=${failure ? 'alert' : 'status'}>${line}</p>
             <div class="buttons">
                 <button type="button" class="btn go retry" ?disabled=${c.busy} @click=${() => void this.#retryDevice()}>${t('Try again')}</button>
             </div>
-            ${passing ? nothing : this.#startOverLink(c)}
+            ${failure && !mayBeLost(failure) ? nothing : this.#startOverLink(c)}
         </div>`;
     }
 

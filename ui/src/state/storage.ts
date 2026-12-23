@@ -135,11 +135,6 @@ export function mayBeLost(failure: MainFailure): boolean {
     return failure === 'gone' || failure === 'damaged' || failure === 'failed';
 }
 
-/** The failures of the phone's Keystore that pass (busy, stuck until a restart): never "cannot be opened". */
-export function keystorePassing(failure: MainFailure): boolean {
-    return failure === 'keystore' || failure === 'not-confirmed';
-}
-
 /**
  * The gate's hold over the store: '' none; `migrate` an unsplit store this
  * device opened, held behind the gate until the presence key splits it (the
@@ -411,12 +406,12 @@ export class StorageControl extends Observable {
         return !!this.#device?.deviceUnlockSaved() && !!this.#slots?.includes('device');
     }
 
-    /** The start's attempt with the device key is out. */
-    /** Why this device's key did not open the locked store (`keystorePassing`: the phone's Keystore, not the key). */
+    /** Why this device's key did not open the locked store, as a word. */
     get deviceFailure(): MainFailure {
         return this.#deviceFailure;
     }
 
+    /** The start's attempt with the device key is out. */
     get deviceTrying(): boolean {
         return this.#deviceTrying;
     }
@@ -1186,6 +1181,7 @@ export class StorageControl extends Observable {
         } catch (err) {
             this.release();
             this.#deviceTrying = false;
+            console.warn("anotherim: this device's key did not open the store", rawReason(err));
             this.#deviceFailure = presenceFailure(rawReason(err));
             // Where the device key was the only way in, the gate's lost card
             // says it in its own words (or, for a Keystore that does not
@@ -1253,7 +1249,12 @@ export class StorageControl extends Observable {
             await run();
         } catch (err) {
             this.#busy = false;
-            this.#error = keyringNoAnswer(err) ? t('The system keyring did not answer.') : errorText(err);
+            const why = rawReason(err);
+            this.#error = keyringNoAnswer(err)
+                ? t('The system keyring did not answer.')
+                : why.startsWith('unlock:')
+                  ? this.mainFailureText(presenceFailure(why))
+                  : errorText(err);
             this.changed();
             return;
         }

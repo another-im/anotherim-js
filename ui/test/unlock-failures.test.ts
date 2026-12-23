@@ -182,8 +182,8 @@ describe('the locked card on a phone (forge #303)', () => {
     });
 });
 
-describe("the locked store when the phone's Keystore does not answer (forge #303)", () => {
-    it('says so with Try again, not "cannot be opened", and no Start over', async () => {
+describe("the locked store the phone's own key did not open (forge #303)", () => {
+    async function lostGate(word: string) {
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const K = btoa('k'.repeat(32));
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'locked', deviceKey: K, keyOnly: true }), {
@@ -192,7 +192,7 @@ describe("the locked store when the phone's Keystore does not answer (forge #303
         await backend.start();
         const store = new Store(backend);
         desktopKey(store, null);
-        const shell = phone('unlock:keystore');
+        const shell = phone(word);
         store.feature('storage', (st) => new StorageControl(st, shell));
         await store.begin();
         const el = document.createElement('aim-storage-gate') as AimStorageGate;
@@ -200,16 +200,43 @@ describe("the locked store when the phone's Keystore does not answer (forge #303
         el.status = 'locked';
         document.body.replaceChildren(el);
         for (let i = 0; i < 50 && !el.shadowRoot?.querySelector('.lost'); i++) await wait(10);
-        const root = el.shadowRoot!;
         expect(shell.actions).toEqual(['open']);
-        expect(root.querySelector('h2')!.textContent).toBe('Your messages are locked');
-        expect([...root.querySelectorAll('.lost p')].map((p) => p.textContent!.trim())).toEqual([
-            "The phone's key store isn't responding. Try again, or restart the phone.",
-        ]);
-        expect([...root.querySelectorAll('.buttons button')].map((b) => b.textContent!.trim())).toEqual(['Try again']);
-        expect(root.querySelector('.start-over')).toBeNull();
-        expect(root.textContent).not.toMatch(/cannot be opened/);
+        const root = el.shadowRoot!;
+        return {
+            backend,
+            title: root.querySelector('h2')!.textContent,
+            lines: [...root.querySelectorAll('.lost p')].map((p) => p.textContent!.trim()),
+            buttons: [...root.querySelectorAll('.buttons button')].map((b) => b.textContent!.trim()),
+            startOver: !!root.querySelector('.more .start-over'),
+        };
+    }
+
+    const cases: [string, string, string, boolean][] = [
+        // word, the title, the line, Start over
+        ['unlock:keystore', 'Your messages are locked', "The phone's key store isn't responding. Try again, or restart the phone.", false],
+        // The answer to a prompt from before the page's reload: no word on the key.
+        ['unlock:no-prompt', 'Your messages are locked', "The unlock prompt didn't appear. Use your screen lock, or restart the phone.", false],
+        // Not told apart: no claim that the key is lost.
+        ['the backend refused', 'Your messages are locked', "Couldn't open your messages. Try again.", true],
+        ['this device keeps no key that opens the store', 'Your data cannot be opened', "This phone's key no longer opens your data.", true],
+        ['incorrect key', 'Your data cannot be opened', "This phone's key no longer opens your data.", true],
+    ];
+    for (const [word, title, line, startOver] of cases) {
+        it(`${word}: "${title}"${startOver ? ', Start over under Try again' : ', no Start over'}`, async () => {
+            const g = await lostGate(word);
+            expect([g.title, g.lines, g.buttons, g.startOver]).toEqual([title, [line], ['Try again'], startOver]);
+            await g.backend.stop();
+        });
+    }
+});
+
+describe("the shell's words outside the gate", () => {
+    it('Unlock with this device refused by a stuck service says it in words, never `unlock:stuck`', async () => {
+        const shell = phone('cancelled', 'unlock:stuck');
+        const { backend, control } = await lockedGate(shell);
+        await control.setDeviceUnlock(true);
+        expect(shell.actions).toEqual(['open-main', 'on']);
+        expect(control.error).toBe("The phone's fingerprint service isn't responding. Use your screen lock, or restart the phone.");
         await backend.stop();
     });
 });
-
