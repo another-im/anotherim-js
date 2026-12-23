@@ -51,6 +51,7 @@ class PushServiceRoboTest {
     app.getSharedPreferences("push_targets", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_mutes", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_stamps", Context.MODE_PRIVATE).edit().clear().commit()
+    app.getSharedPreferences("account_names", Context.MODE_PRIVATE).edit().clear().commit()
     // The run is PushConnectWorkerTest's: here it is only queued, never run.
     WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().setExecutor { }.build())
   }
@@ -291,6 +292,21 @@ class PushServiceRoboTest {
     // The same summary in a message's body is the generic notice, as before.
     PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())
     assertFalse(Robo.notices().isEmpty())
+  }
+
+  @Test fun aSenderlessPushNamesTheAccountByItsNameAndOffersNoSystemActions() {
+    // Issue #282: "New message (ann@x)" read as an e-mail address, and
+    // Android offered "Email contact" under it; the account by its name.
+    NativeFake.appUp = false
+    AccountNames.save(app, "Ann@x", "Ann Lee")
+    open("""{"acc":"ann@x","jid":"","kind":"alert","title":"another.im","body":"New message (ann@x)","count":1}""")
+    PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())
+    val n = chat("ann@x", "")!!
+    assertEquals("New message (Ann Lee)", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertFalse(n.allowSystemGeneratedContextualActions)
+    // No name (cleared): the JID, as before.
+    AccountNames.save(app, "ann@x", " ")
+    assertEquals("", AccountNames.of(app, "ann@x"))
   }
 
   @Test fun aReadPushOverFcmWithdrawsTheNoticeWhileTheAppIsFrozen() {
