@@ -5141,11 +5141,16 @@ export class AimChatView extends LitElement {
      * A finger dragged the bubble far enough, or the mouse double-clicked
      * its row: the same as Reply on its menu. The double click's (`caret`)
      * puts the caret in the field, which may have kept the focus
-     * (#mayTakeCaret's `own`).
+     * (#mayTakeCaret's `own`); easily made by accident, it leaves an edit
+     * or a waiting forward be, and does nothing with no field to answer in.
      */
     #onSwipeReply(e: CustomEvent<{ key: MsgKey; caret?: boolean }>) {
         const m = this.#find(e.detail.key);
         if (!this.store || !this.chat || !m || m.retracted) return;
+        if (e.detail.caret) {
+            const d = drafts(this.store).get(this.acc, this.chat.jid);
+            if (d.editing || d.forward || !this.composer) return;
+        }
         drafts(this.store).replyTo(this.acc, this.chat.jid, m);
         if (e.detail.caret) setTimeout(() => this.#takeCaret(true), 0);
     }

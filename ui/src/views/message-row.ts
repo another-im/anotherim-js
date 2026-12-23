@@ -5540,7 +5540,7 @@ export function scopeAt(e: Event): MenuScope {
  * message's words (in a `.body`, where it picks a word; `words` says
  * whether the point is on them rather than on the blank beside a line),
  * the quote (a click there goes to the quoted message), a file
- * (`data-att`, a click opens it),
+ * (`data-att`, a click opens it), a sticker (a click opens its pack),
  * or anything that is a control of its own: a link, a button, a field, a
  * player, something focusable or one that keeps its own gesture. Read off
  * the event's path up to the row.
@@ -5551,7 +5551,7 @@ export function fastReplyRefused(path: readonly EventTarget[], stop: EventTarget
         if (!(n instanceof HTMLElement)) continue;
         if (n.localName === 'aim-message-row') return false;
         if (n.classList.contains('body')) return words(n);
-        if (n.classList.contains('quote')) return true;
+        if (n.classList.contains('quote') || n.classList.contains('sticker-pic')) return true;
         if (n.dataset.att !== undefined || n.hasAttribute('data-own-swipe')) return true;
         if (/^(A|BUTTON|INPUT|TEXTAREA|SELECT|AUDIO|VIDEO|LABEL)$/.test(n.tagName) || n.isContentEditable) return true;
         if (n.hasAttribute('tabindex') || n.getAttribute('role') === 'button') return true;

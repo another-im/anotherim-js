@@ -109,6 +109,18 @@ describe('where it stays out', () => {
         expect(got).toEqual([]);
     });
 
+    it('on a sticker, whose click opens its pack', async () => {
+        const el = await draw(
+            msg({ sticker: true, content: { type: 'media', body: 'duck', attachments: [{ url: 'https://x.example/a.webp', mime: 'image/webp', name: 'a.webp', type: 'image' }] } } as never),
+            (r) => (r.transfers = { 'https://x.example/a.webp': { state: 'done', src: 'blob:x' } } as never),
+        );
+        const got = replies(el);
+        dbl(q(el, '.sticker-pic').firstElementChild!);
+        expect(got).toEqual([]);
+        dbl(q(el, '.row'));
+        expect(got).toHaveLength(1);
+    });
+
     it('on a retracted message, in selection mode, from a finger and for another button', async () => {
         const gone = await draw(msg({ retracted: true }));
         const a = replies(gone);
