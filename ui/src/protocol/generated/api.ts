@@ -342,13 +342,19 @@ export type CallRow = {
     sas_emoji?: string[];
     sas_names?: string[];
     sid?: string;
+    /** Since 1.5.0. When the call first connected, as <Active> tells it; absent before. */
+    since?: TimestampUs;
     /** `proposed|ringing|proceeded|new|connecting|active`; nothing terminal is ever listed. */
     state?: string;
     video_local: boolean;
     /** We muted our video (set_mute, set_video off). */
     video_muted: boolean;
+    /** Since 1.5.0. Our self-view, as the last <VideoPreview> told it: its `name` with a native media backend, its `id` with the `host` one. Absent while there is none, and always on a page with its own peer connection. */
+    video_preview?: string;
     /** The peer sends video: the call has a video content whose senders include it. On an incoming call its propose says so at first; on ours it is false until the peer accepts, and is then what its accept says (since 1.5.0; false for the whole call before). A renegotiation moves it (<Renegotiated>). A peer whose camera is off keeps it true: that is peer_video_muted. */
     video_remote: boolean;
+    /** Since 1.5.0. The peer's video, as the last <VideoTrack> told it: its `name` or `id`, as video_preview. Absent while there is none; it promises no picture (video_remote and peer_video_muted say that). */
+    video_track?: string;
 };
 
 /** A call's media statistics now (calls stats). Counters are totals since the call's media started; a field the backend does not measure is absent. */
@@ -636,6 +642,54 @@ export type ChatStyleImage = {
     url: string;
     /** Its width in pixels, 0 when unknown. */
     width: number;
+};
+
+/** Since 1.5.0. A Delta Chat contact's key (`chatmail contact`). */
+export type ChatmailContact = {
+    /** The mail address. */
+    addr: string;
+    /** The key mail to them is encrypted to, "" for none. */
+    fpr: string;
+    /** The contact's Autocrypt prefer-encrypt: mutual or nopreference. */
+    prefer: string;
+    /** Autocrypt Level 1's: disable, discourage, available or encrypt. */
+    recommendation: string;
+    /** Where the key came from: verified, autocrypt, gossip, or "". */
+    source: string;
+    /** Verified by SecureJoin. */
+    verified: boolean;
+};
+
+/** Since 1.5.0. A SecureJoin invite (`chatmail invite`). */
+export type ChatmailInvite = {
+    /** OPENPGP4FPR:<fingerprint>#a=…&i=…&s=… */
+    code: string;
+    /** Unix seconds. */
+    expires: number;
+    /** The account's fingerprint. */
+    fpr: string;
+    /** The same as https://i.delta.chat/#… */
+    link: string;
+};
+
+/** Since 1.5.0. The gateway's settings for the account (`chatmail prefs`). */
+export type ChatmailPrefs = {
+    /** none, contacts or all. */
+    classic: string;
+    /** The gateway sends receipts for cleartext mail. */
+    mdn: boolean;
+    /** Strangers' contact requests come in. */
+    strangers: boolean;
+};
+
+/** Since 1.5.0. Delta Chat on this account (`chatmail status`). */
+export type ChatmailStatus = {
+    /** The account's key, "" for none. */
+    fpr: string;
+    /** The gateway's domain, "" while none is known. */
+    gateway: string;
+    /** As `ox status` says. */
+    key_state: OxKeyState;
 };
 
 /** One client of the account as the server lists it (XEP-0494 `clients list`). Other fields may arrive, as strings. */
@@ -1353,7 +1407,7 @@ export type LibraryVersion = {
     features?: string[];
     /** Every protocol this version of the library may carry; the ones not in `protocols` were left out of this build. */
     known: string[];
-    /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree). openpgp, OpenPGP for XEP-0373 and XEP-0374, was named by the 1.3.0 betas and removed in 1.3.0. A later library may name more. */
+    /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0-beta6, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUX voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree), openpgp (since 1.5.0, OpenPGP: XEP-0373 and XEP-0374, module `ox`, off until the account's setting openpgp_enabled). chatmail (since 1.5.0: Delta Chat through a mail gateway, over openpgp). A later library may name more. */
     protocols: string[];
     /** The release, as XEP-0092 answers it (::tacky::version when the host set one). */
     version: string;
@@ -1668,7 +1722,7 @@ export type Message = {
     edited: boolean;
     /** 0, or when the correction the row shows was made (XEP-0308, which gives a correction no time of its own): the stamp our server's archive or the room's gave the correction (its MAM result, or a XEP-0203 delay our server or the room wrote), else the moment it reached this device; never a time the sender wrote. Each earlier form has its own in `message revisions`. */
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). `openpgp` only on a row a 1.3 beta stored (XEP-0374 and Delta Chat, removed in 1.3.0): readable as it was, never written now, sender_fp `pgp:<fingerprint>` of its signer, always untrusted_sender; an OpenPGP message now is `unreadable:urn:xmpp:openpgp:0`. `mls` only on a row a 1.3 beta stored (MLS, removed in 1.3.0): a room's or MUX channel's MLS row, readable as it was, never written now; a host that does not know a value shows the generic encrypted mark. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.5.0 also `openpgp`: a message under OpenPGP (XEP-0374, module `ox`), sender_fp `pgp:<fingerprint>` of the key that signed it, `untrusted_sender` when no known key of the sender did or that key is not used (`ox trust_list`), and always while OpenPGP is off for the account; or a Delta Chat mail (module `chatmail`), `untrusted_sender` until SecureJoin verified the key that signed it (`chatmail invite`, `join`); a message that does not open is `unreadable:urn:xmpp:openpgp:0`. `mls` only on a row a 1.3 beta stored (MLS, removed in 1.3.0): a room's or MUX channel's MLS row, readable as it was, never written now; a host that does not know a value shows the generic encrypted mark. */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
@@ -1782,7 +1836,7 @@ export type Message = {
     ttl?: number;
     /** Since 1.4.0. Set on a received message read already that is unread again because a peer's correction (XEP-0308) named us where the message did not (`mention`, since 1.5.0: a room message corrected to mention us or to reply to ours), came long after it (`late`: more than the installation setting `edit_attention_minutes`, 60 by default, after the message, by the server's time) or changed much of it (`changed`: more than `edit_attention_percent`, 30 by default, of the longer text by edit distance, or other numbers, or a negation more or less; words added at the end alone do not count). The row is counted in `ChatEntry.unread` and `unread_again`, and in `unread_mentions` when it is `mention` (since 1.5.0; before, every such row), `message own_read` names the first such row for a view to open on, and `message mark_own_read` naming the row reads it: the field goes, told by `<Edited>`. Local to this device: our read point (XEP-0490) does not move and nothing is sent. Absent otherwise; never on our own message, one still unread, or for a correction our read point has passed. */
     unread_again?: string;
-    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is a chat list entry's `last_message`, counted as unread or notified, but since 1.5.0 for a `not_for_us` or `crypto` message that came live in a 1:1 chat (ChatEntry `unread`, `last_message`; notify <Notify> `unreadable`); absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when a complete walk ends without opening it; a run that ends short (a drop, an archive error) leaves it sealed until a later complete one. */
+    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is a chat list entry's `last_message`, counted as unread or notified, but since 1.5.0 for a `not_for_us` or `crypto` message that came live in a 1:1 chat (ChatEntry `unread`, `last_message`; notify <Notify> `unreadable`); absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when a complete walk ends without opening it; a run that ends short (a drop, an archive error) leaves it sealed until a later complete one. Since 1.5.0 also `waiting`: a message a module carries its own way (Delta Chat's mail, module `chatmail`) that cannot be opened yet, the account's key not on this device or its content not fetched; opened in place when it can be (<Edited>, and the chat's <CatchupDone>). Since 1.5.0 also the first message of a device this one does not know yet, live or archived (its sender's device list or key is still being fetched, as when somebody has just joined a room): its body says that it waits, it is neither counted as unread nor notified, and it is decrypted in place (<Edited>) with one alert when the key is in; after a day without one it becomes the placeholder it would have been. */
     unreadable?: string;
     /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. On a `matrix` row: true when its sending device is blocked, or unverified on a user whose master key is verified, and since 1.3.0 on one with sender_fp `backup` (opened with a session restored from the key backup: its sender is vouched for by nothing; Element's "authenticity cannot be guaranteed"). Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). The sender is looked up by its prepared bare JID (since 1.2.0), so a message from the contact's JID in another spelling meets the contact's own rows and is flagged like theirs, never read as an unknown device's. */
     untrusted_sender?: boolean;
@@ -2813,7 +2867,7 @@ export type OmemoChatState = {
     peer_supports: string;
     /** Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`. */
     profiles: string[];
-    /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves, or a MUX channel made without encryption), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0-rc7: on, always: a MUX channel, OmemoRoomStatus.channel), `room_was_encrypted` (since 1.5.0: on, though the room is not eligible any more -- it says it is no longer members-only or non-anonymous, or its service a gateway -- because messages were encrypted in it here before: what is written there fails, never goes in the clear, until the user switches encryption off for the chat with set_enabled; a host says so and offers the switch). */
+    /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves, or a MUX channel made without encryption), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0-rc7: on, always: a MUX channel, OmemoRoomStatus.channel), `mode_pending` (since 1.5.0-beta2: a MUX room's own address that has not said yet whether its lobby is encrypted, ChatEntry.mux_encryption `unknown`; `enabled` is true because nothing is sent there in the clear meanwhile, and what is written waits: show neither a padlock nor an open one until <ChatState> says otherwise, a moment on a live connection), `room_was_encrypted` (since 1.5.0: on, though the room is not eligible any more -- it says it is no longer members-only or non-anonymous, or its service a gateway -- because messages were encrypted in it here before, or the user switched OMEMO on in it: what is written there fails, never goes in the clear, until the user switches encryption off for the chat with set_enabled; a host says so and offers the switch). */
     reason: string;
     /** Since 1.5.0. The OMEMO versions the chat may be written in, `v2` and/or `legacy`, whose device list of the peer is not known on this connection: not read yet, or the server answered its read with a passing error and it is asked for again. A message to the chat waits, pending, until every one of them is known, since a version left out would leave devices out: when one stays here while a message waits, that list is why. Empty for a room, for the account itself and for a peer without OMEMO. */
     unknown_lists?: string[];
@@ -3047,6 +3101,66 @@ export type OwnCaps = {
     node: string;
     /** The verification string. */
     ver: string;
+};
+
+/** Since 1.5.0. A key backup (`ox backup`). */
+export type OxBackup = {
+    /** The backup code, shown once. */
+    code: string;
+    /** The key's fingerprint. */
+    fpr: string;
+};
+
+/** Since 1.5.0. A chat's OpenPGP (`ox chat_state`). */
+export type OxChatState = {
+    /** The user set the chat to OpenPGP. */
+    enabled: boolean;
+    /** The contact's bare JID. */
+    jid: Jid;
+    /** How many keys of the contact a message goes to. */
+    keys: number;
+    /** Why a message could not go now, "" when it could: `no_key` (the account has no key yet; the first message makes one), `key_elsewhere` (its key is on another device), `peer_unknown` (the contact's keys were not read yet; the first message reads them), `peer_no_key`, `peer_key_unusable` (all they have are revoked or expired: `ox trust_list` says which), `peer_untrusted` (none of theirs is trusted). */
+    reason: string;
+    /** A message would go now. */
+    sendable: boolean;
+};
+
+/** Since 1.5.0. The account's OpenPGP key as a device sees it. */
+export type OxKeyState = 'none' | 'ready' | 'unpublished' | 'elsewhere';
+export const OxKeyStateValues = ['none', 'ready', 'unpublished', 'elsewhere'] as const;
+
+/** Since 1.5.0. The user's word on an OpenPGP key: `undecided` keys are used while none of the contact's is `trusted` (setting omemo.blind_trust), `untrusted` ones never. */
+export type OxKeyTrust = 'trusted' | 'undecided' | 'untrusted';
+export const OxKeyTrustValues = ['trusted', 'undecided', 'untrusted'] as const;
+
+/** Since 1.5.0. The account's OpenPGP key (`ox status`). */
+export type OxStatus = {
+    /** A backup was made or restored on this device. */
+    backup: boolean;
+    /** The fingerprint, "" for none. */
+    fpr: string;
+    /** none: no key anywhere; ready: here and published; unpublished: here, the server not yet in step; elsewhere: the server lists a key this device has no secret for. */
+    state: OxKeyState;
+};
+
+/** Since 1.5.0. One OpenPGP key of a contact with its trust (`ox trust_list`). */
+export type OxTrust = {
+    /** On the contact's key list as last read. One that is not is kept for the messages it signed. */
+    active: boolean;
+    /** The key's date as the list gives it (XEP-0082), "" for none. */
+    created: string;
+    /** A message can be encrypted to it now: not revoked, not expired, with an encryption subkey. */
+    encrypts: boolean;
+    /** 40 hex digits, uppercase. */
+    fingerprint: string;
+    /** When this device first read the key. */
+    first_seen: TimestampS;
+    /** Its holder revoked it: never used again, whatever copy of it is served later. A message it signed is `untrusted_sender`. */
+    revoked: boolean;
+    /** The user's word. */
+    trust: OxKeyTrust;
+    /** Its signature counts, and messages go to it while it is on the list and `encrypts`. */
+    usable: boolean;
 };
 
 /** A row of ours whose file has not reached the server (message pending_uploads): the local file it is, or will be, uploaded from. */
@@ -5221,6 +5335,99 @@ export type ChatlistUnpinArgs = {
     acc: Jid;
     /** The chat's JID. */
     jid: Jid;
+};
+
+export type ChatmailAcceptKeyArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The new key's fingerprint, as <KeyChanged> gave it. */
+    fpr: string;
+    /** The contact's JID at the gateway. */
+    jid: Jid;
+};
+
+export type ChatmailAddMemberArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The member's JID. */
+    jid: Jid;
+    /** The group's room. */
+    room: Jid;
+};
+
+export type ChatmailContactArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's JID at the gateway. */
+    jid: Jid;
+};
+
+export type ChatmailCreateGroupArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The members: Delta Chat contacts' JIDs, or users of the account's own domain. */
+    members?: Jid[];
+    /** The group's name. */
+    name: string;
+};
+
+export type ChatmailInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A group's room JID: an invite to the group. */
+    room?: Jid;
+};
+
+export type ChatmailJoinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The OPENPGP4FPR: code or the https://i.delta.chat/ link. */
+    code: string;
+    /** The user agreed that the code's key takes the place of the one verified for its address before. */
+    replace_key?: boolean | 0 | 1;
+};
+
+export type ChatmailPrefsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Classic mail (no Chat-Version): none, contacts or all. */
+    classic?: string;
+    /** Whether the gateway sends read receipts for cleartext mail. */
+    mdn?: boolean | 0 | 1;
+    /** Whether strangers' cleartext contact requests come in. */
+    strangers?: boolean | 0 | 1;
+};
+
+export type ChatmailRemoveMemberArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The member's JID. */
+    jid: Jid;
+    /** The group's room. */
+    room: Jid;
+};
+
+export type ChatmailRenameGroupArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The new name. */
+    name: string;
+    /** The group's room. */
+    room: Jid;
+};
+
+export type ChatmailSetGroupAvatarArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** An image file (PNG, JPEG, GIF or WebP, at most 64 KiB; the host scales it). */
+    path?: string;
+    /** The group's room. */
+    room: Jid;
+};
+
+export type ChatmailStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type ChatsHideArgs = {
@@ -8712,6 +8919,71 @@ export type OtrVerifyArgs = {
     value: boolean | 0 | 1;
 };
 
+export type OxBackupArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type OxChatStateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's bare JID. */
+    jid: Jid;
+};
+
+export type OxEnsureArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Make a key of this device's own although the account has one this device has no secret for: for a key that is lost. The other stays on the server beside it. Default 0. */
+    new?: boolean | 0 | 1;
+};
+
+export type OxIsEnabledArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's bare JID. */
+    jid: Jid;
+};
+
+export type OxRestoreArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The backup code; case, spaces and dashes are ignored. */
+    code: string;
+};
+
+export type OxSetEnabledArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's bare JID. */
+    jid: Jid;
+    /** 1 on, 0 off. */
+    value: boolean | 0 | 1;
+};
+
+export type OxStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type OxTrustArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The key's fingerprint, 40 hex digits; case, spaces and colons are ignored. */
+    fingerprint: string;
+    /** The contact's bare JID, or the account's own for another client's key on its list. */
+    jid: Jid;
+    /** The new trust. */
+    state: OxKeyTrust;
+};
+
+export type OxTrustListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's bare JID, or the account's own. */
+    jid: Jid;
+};
+
 export type PollsCloseArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -10830,6 +11102,52 @@ export type ChatlistRemoveEvent = {
     jid?: Jid;
 };
 
+/** A contact has another key than before (Delta Chat set up anew, or somebody else). `verified` true: SecureJoin verified the old one, and the new one answered an invite of ours; nothing changes until the user says so (`accept_key`). `verified` false: the contact's mail is signed by it now, or an invite was exchanged with it, and mail goes to it from here on. */
+export type ChatmailKeyChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The new key's fingerprint. */
+    fpr: string;
+    /** The contact. */
+    jid: Jid;
+    /** The old key's. */
+    old: string;
+    /** The old one was verified by SecureJoin. */
+    verified: boolean;
+};
+
+/** A message went in the clear to a contact who prefers encryption and whose key is not known yet. */
+export type ChatmailNoKeyEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The contact. */
+    jid: Jid;
+};
+
+/** A SecureJoin step happened (one line each for the host): request, auth-required, request-with-auth, done, failed. */
+export type ChatmailSecureJoinEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The group id, "" for a contact. */
+    group: string;
+    /** The contact. */
+    jid: Jid;
+    /** inviter or joiner. */
+    role: string;
+    /** The step. */
+    step: string;
+};
+
+/** A contact's key is verified (SecureJoin). */
+export type ChatmailVerifiedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The verified fingerprint. */
+    fpr: string;
+    /** The contact. */
+    jid: Jid;
+};
+
 /** The chat's shared pins changed: our pin_shared or unpin_shared, or a marker from someone allowed to set it, live or from history (the newest marker per message decides; one from someone not allowed is dropped). */
 export type ChatsSharedPinsEvent = {
     /** The account the event is about. */
@@ -12424,7 +12742,7 @@ export type MuxLeftEvent = {
     room: Jid;
 };
 
-/** A room this device knew as a plain MUC room, and used OMEMO in, is a MUX room now whose lobby is not encrypted (mux-0 6.4: a group in which some encrypt and some do not). We go on encrypting; the host may ask the user once, on opening the room, and answers with `lobby_choice`. Dismissing or not answering means going on encrypting. Told when the state changes; the chat's row carries it (ChatEntry.mux_lobby_choice). Each device asks for itself; one installed anew does not. */
+/** A room this device knew as a plain MUC room, and used OMEMO in, is a MUX room now whose lobby is not encrypted (mux-0 6.4: a group in which some encrypt and some do not). We go on encrypting; the host may ask the user once, on opening the room, and answers with `lobby_choice`. Dismissing or not answering means going on encrypting. Told when the state changes; the chat's row carries it (ChatEntry.mux_lobby_choice). Each device asks for itself; one installed anew does not. In the state `required` what the user writes there is kept pending and is not sent until they have answered, with no time limit: a host that does not show the question leaves those messages waiting for good, so it must show it (or call `lobby_choice`) wherever it lets the user write. */
 export type MuxLobbyChoiceEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12810,6 +13128,36 @@ export type OtrStateEvent = {
     state: OtrState;
     /** The trust of the peer's fingerprint: `untrusted` while none is known. */
     trust: OtrTrust;
+};
+
+/** The user's choice of OpenPGP for a chat changed (`set_enabled`). */
+export type OxEnabledEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The contact's bare JID. */
+    jid: Jid;
+    /** The new value. */
+    value: boolean;
+};
+
+/** The account's key changed here: made, published, restored, come from a verified device, or the server seen to list another device's. */
+export type OxStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The fingerprint (40 hex digits), "" for none. */
+    fpr: string;
+    /** As `status` says. */
+    state: OxKeyState;
+};
+
+/** A contact's keys, or the trust in them, changed. */
+export type OxTrustListEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The contact's bare JID. */
+    jid: Jid;
+    /** The keys, as `trust_list` answers them. */
+    trustList: OxTrust[];
 };
 
 /** A poll changed (since 1.2.0 the Fluux protocol): a reaction that changes its tally, its close, the creator's answer, or a <poll-closed/> message's check. */
@@ -13362,6 +13710,10 @@ export interface TackyEvents {
     'chatlist.Item': ChatlistItemEvent;
     'chatlist.Moved': ChatlistMovedEvent;
     'chatlist.Remove': ChatlistRemoveEvent;
+    'chatmail.KeyChanged': ChatmailKeyChangedEvent;
+    'chatmail.NoKey': ChatmailNoKeyEvent;
+    'chatmail.SecureJoin': ChatmailSecureJoinEvent;
+    'chatmail.Verified': ChatmailVerifiedEvent;
     'chats.SharedPins': ChatsSharedPinsEvent;
     'chats.Updated': ChatsUpdatedEvent;
     'conn.AuthError': ConnAuthErrorEvent;
@@ -13513,6 +13865,9 @@ export interface TackyEvents {
     'otr.Request': OtrRequestEvent;
     'otr.Smp': OtrSmpEvent;
     'otr.State': OtrStateEvent;
+    'ox.Enabled': OxEnabledEvent;
+    'ox.State': OxStateEvent;
+    'ox.TrustList': OxTrustListEvent;
     'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
@@ -14239,6 +14594,70 @@ export class ChatlistWire {
     }
 }
 
+/** Since 1.5.0. Delta Chat (chatmail) through the mail gateway of the account's domain (https://ns.another.im/mail/0, docs/protocol/mail-0.md). Off until the account turns it on (`setting set -acc A -key chatmail_enabled -value 1`), and a build option (WITH_CHATMAIL, which needs WITH_OPENPGP): off, there is no module, nothing is advertised, asked or published, and every method answers {TACKY MODULE_OFF chatmail}. On, module `ox` (the account's OpenPGP key) is on with it, whatever openpgp_enabled says; the host runs `ox ensure` once. The account's bare JID is its mail address; a Delta Chat contact bob@example.org is the JID bob\40example.org@<gateway> (XEP-0106), a group the room <group id>@<gateway>; their chats are ordinary chats and rooms whose `message send`, `send_file`, `send_album` (a mail a file), `edit`, `retract`, `react`, `forward`, `resend`, `retry_upload` and `mark_displayed` go through this module: the chatmail MIME (chatmail spec 0.37, RFC 9788 header protection), encrypted with OpenPGP to every recipient's key and our own and signed with the account's (`ox`), or in the clear to a contact no key was ever known of. Never in the clear in a group, nor in a chat that was encrypted before: a message without a key there fails (fail_reason `openpgp`, the address in `error`), and with the module off or its gateway unknown it is refused, {MESSAGE CARRIER_OFF chatmail}. Refused, {CHATMAIL REFUSED ...}: polls, captions changed later, files over about 34 MiB; {CHATMAIL NOT_MEMBER} in a group we left. The account's profile picture goes inside the next encrypted mail to each contact after it changes (at most 64 KiB). A mail whose ciphertext is over 64 KiB goes up to the account's upload service and travels by url both ways. Received mail is decrypted and stored as any message (Message.encryption `openpgp`): replies, files, stickers, voice, places, reactions, edits, retractions (kept, never deleted), receipts and timers with their XEPs' semantics; `untrusted_sender` unless SecureJoin verified the key that signed it. A mail that came before this device had the account's key, or whose ciphertext did not come, is a placeholder (Message.unreadable `waiting`) that turns into the message (`message <Edited>`, and the chat's <CatchupDone>) once it can be read. */
+export class ChatmailWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The user's word on another key of a contact, the one <KeyChanged> named. A contact SecureJoin verified who answered an invite of ours with it: it is verified in place of the old one and the invite goes on (<Verified>, <SecureJoin> done). A contact nobody verified whose mail it signs now: it speaks for them (groups) as the old one did. Errorcode {CHATMAIL NO_OFFER} when no such key is waiting. */
+    accept_key<T = string>(args: ChatmailAcceptKeyArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'accept_key', args);
+    }
+
+    /** A member added to a group: the Chat-Group-Member-Added mail to every member. Errorcode {CHATMAIL NO_MEMBER_KEY} for a member elsewhere whose key is not known: a group is never written to in the clear, and one such member would stop every message. {CHATMAIL NOT_MEMBER} in a group we left. {CHATMAIL GROUP_UNKNOWN} in a group only somebody unknown here has spoken of (sending to it fails so too). */
+    add_member<T = string>(args: ChatmailAddMemberArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'add_member', args);
+    }
+
+    /** What this device knows of a Delta Chat contact's key (Autocrypt). */
+    contact<T = ChatmailContact>(args: ChatmailContactArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'contact', args);
+    }
+
+    /** A new Delta Chat group: a room of the gateway with a new group id, its name and members told to the gateway, the first mail adding every member. Answers the room's JID. Errorcode {CHATMAIL NO_MEMBER_KEY} as add_member, {CHATMAIL NO_GATEWAY}, {CHATMAIL NO_KEY}: nothing is made then. */
+    create_group<T = Jid>(args: ChatmailCreateGroupArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'create_group', args);
+    }
+
+    /** A SecureJoin invite (securejoin.delta.chat) for the account, or for a group's room: the OPENPGP4FPR: code and its https://i.delta.chat/ link, both for a QR code. The INVITENUMBER is announced to the gateway; the invite lives seven days. A Delta Chat app or another libtacky client that scans it gets verified with this account both ways (chatmail <SecureJoin>). Errorcode {CHATMAIL NO_KEY} before `ox ensure`, {CHATMAIL NO_GATEWAY}. */
+    invite<T = ChatmailInvite>(args: ChatmailInviteArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'invite', args);
+    }
+
+    /** Join with a scanned or pasted SecureJoin code (either scheme): the handshake starts with the inviter (or the group's inviter) and goes on by itself; answers the contact's or room's JID. Errorcode {CHATMAIL SECUREJOIN BAD_CODE} for what is no invite, {CHATMAIL REFUSED v3} for an invite with no INVITENUMBER, {CHATMAIL KEY_DIFFERS <fingerprint>} for one naming another key than the one verified for its address (ask the user, then -replace_key 1), {CHATMAIL NO_GATEWAY}, {CHATMAIL NO_KEY}. */
+    join<T = Jid>(args: ChatmailJoinArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'join', args);
+    }
+
+    /** The gateway's settings for the account, set when given, then read back. */
+    prefs<T = ChatmailPrefs>(args: ChatmailPrefsArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'prefs', args);
+    }
+
+    /** A member removed from a group: the Chat-Group-Member-Removed mail to every member, the removed one included. With our own JID, we leave: the group stays readable and takes no message. */
+    remove_member<T = string>(args: ChatmailRemoveMemberArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'remove_member', args);
+    }
+
+    /** A group's new name: the Chat-Group-Name-Changed mail to every member, the room's name told to the gateway. */
+    rename_group<T = string>(args: ChatmailRenameGroupArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'rename_group', args);
+    }
+
+    /** A group's picture: the Chat-Group-Avatar mail with the image to every member, the room's avatar told to the gateway; without -path the picture is removed (Chat-Group-Avatar: 0). */
+    set_group_avatar<T = string>(args: ChatmailSetGroupAvatarArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'set_group_avatar', args);
+    }
+
+    /** The gateway found and the account's key. */
+    status<T = ChatmailStatus>(args: ChatmailStatusArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'status', args);
+    }
+}
+
 /** Per-chat mute policy, synced to our other devices (NOTIFY.md §2-§3) through the account's sync store since 1.4.0 (one entry per chat, sealed to our own devices under https://ns.another.im/sealed/1; until 1.3.10 one list on a private PEP node of its own, https://ns.another.im/mute/0, which is now read once to move it); pinned messages, drafts and (since 1.3.0) styles through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed the same way. Without an OMEMO identity drafts and mutes stay on this device and the pins go out in clear. Also which chats the host has on screen and how far down (show, hide, view, looking): memory-only, so the host hides its chats when the app goes to the background or the screen locks. */
 export class ChatsWire {
     readonly #backend: WireBackend;
@@ -14834,7 +15253,7 @@ export class JinglefileWire {
     }
 }
 
-/** Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_LIVEKIT, WITH_MATRIXRTC, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, and matrix for olm) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account. */
+/** Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_LIVEKIT, WITH_MATRIXRTC, WITH_OPENPGP, WITH_CHATMAIL, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, matrix for olm, ox for openpgp, chatmail) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account. */
 export class LibraryWire {
     readonly #backend: WireBackend;
 
@@ -15365,7 +15784,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'upload_encrypt', args);
     }
 
-    /** Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the account's upload service otherwise), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent. Since 1.4.1 `encrypt` 1 requires the upload to be encrypted and refuses it otherwise (errorcode {TACKY MESSAGE UPLOAD_CLEAR}), so a host that uploads ahead of its "Send unencrypted?" question never puts a file up in the clear unasked. */
+    /** Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the account's upload service otherwise), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`, also while it waits for a room to say whether it is encrypted). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent. Since 1.4.1 `encrypt` 1 requires the upload to be encrypted and refuses it otherwise (errorcode {TACKY MESSAGE UPLOAD_CLEAR}), so a host that uploads ahead of its "Send unencrypted?" question never puts a file up in the clear unasked. */
     upload_file<T = UploadedFile>(args: MessageUploadFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'upload_file', args);
     }
@@ -15974,7 +16393,7 @@ export class MuxWire {
         return this.#backend.request<T>('mux', 'leave', args);
     }
 
-    /** The user's answer about a room that is not encrypted and that we encrypted in (<LobbyChoice>, ChatEntry.mux_lobby_choice). encrypt and clear set the chat's OMEMO switch too, where it can be changed later; that switch answers the question as well. The answer is what is left to ask: empty, or `required` where OMEMO is not possible: only clear ends that, and what is written waits until then. An error for a room with no such question. */
+    /** The user's answer about a room that is not encrypted and that we encrypted in (<LobbyChoice>, ChatEntry.mux_lobby_choice). encrypt and clear set the chat's OMEMO switch too, where it can be changed later; that switch answers the question as well. Both reach the account's other verified devices, which then do not ask; dismiss does not. The answer is what is left to ask: empty, or `required` where OMEMO is not possible: only clear ends that, and what is written waits until then. An error for a room with no such question. */
     lobby_choice<T = string>(args: MuxLobbyChoiceArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'lobby_choice', args);
     }
@@ -16392,6 +16811,62 @@ export class OtrWire {
     /** Mark the peer's fingerprint the user compared verified by that comparison (1: trust `manual` over `untrusted`, while `smp`, the stronger, stays `smp`) or back to `untrusted` from either (0). The fingerprint compared is named and must be the current one, so a key exchange between reading it and confirming never marks another key. Replies with the trust now; otr <State> follows. Errorcode {OTR NO_FINGERPRINT} before any key exchange completed; {OTR FINGERPRINT_MISMATCH} when `fingerprint` is not the peer's current one (nothing is marked). */
     verify<T = OtrTrust>(args: OtrVerifyArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'verify', args);
+    }
+}
+
+/** Since 1.5.0. OpenPGP for XMPP: the account's OpenPGP key and its contacts' (XEP-0373) and one-to-one messages under them (XEP-0374). An option of the account, off unless its setting `openpgp_enabled` is 1: while it is off nothing of it is loaded, advertised, published or fetched, a received OpenPGP message is the notice `unreadable:urn:xmpp:openpgp:0`, and every method here answers errorcode {TACKY MODULE_OFF ox}. In a build without OpenPGP (WITH_OPENPGP=0) they answer {TACKY NOT_BUILT openpgp}.
+
+One key per account, Ed25519 with a Cv25519 subkey, made when first needed (`ensure`, or a first message), its public half in PEP for anyone to read, the secret half in the account's store and, sealed to the user's verified devices alone, in the account's sync store. A chat is written under OpenPGP only when the user chose it (`set_enabled`); a message then goes under OpenPGP or fails with fail_reason `encrypt`, never another way. Rooms are not covered. Unlike OMEMO, OpenPGP has no forward secrecy: whoever gets the secret key reads every message ever sent to it. */
+export class OxWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** A new backup code (24 characters in six groups of four, XEP-0373 5.4) and the secret key under it on the server, on a node only the account can read. The code is answered once and kept nowhere: the host shows it to the user. Refused with no key on this device, or offline. */
+    backup<T = OxBackup>(args: OxBackupArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'backup', args);
+    }
+
+    /** Whether a chat goes under OpenPGP and whether a message could be sent now. */
+    chat_state<T = OxChatState>(args: OxChatStateArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'chat_state', args);
+    }
+
+    /** The account's key made and published when it has none: answers its fingerprint once PEP holds it. Refused when the server lists a key this device has no secret for, or the sync store may hold one (`restore` it with the backup code, or verify a device that has it), and when the publish fails. */
+    ensure<T = string>(args: OxEnsureArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'ensure', args);
+    }
+
+    /** Whether the user set the chat to OpenPGP. */
+    is_enabled<T = boolean>(args: OxIsEnabledArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'is_enabled', args);
+    }
+
+    /** The secret key out of the server's backup with its code: answers the fingerprint. Refused when there is no backup, the code does not open it, it holds an RSA key (another client's; not used here), or this device has another key. */
+    restore<T = string>(args: OxRestoreArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'restore', args);
+    }
+
+    /** Write to a one-to-one chat under OpenPGP (1), or as before (0: OMEMO, or as `omemo set_enabled` says). Kept on this device. Turning it on makes the account's key if there is none and reads the contact's. Answers the new value. errorcode {OX ROOM} for a room or its occupant, {OX SELF} for the chat with oneself. Messages still waiting to be encrypted when it is turned off are failed, not sent another way. */
+    set_enabled<T = boolean>(args: OxSetEnabledArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'set_enabled', args);
+    }
+
+    /** The account's key as this device sees it. */
+    status<T = OxStatus>(args: OxStatusArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'status', args);
+    }
+
+    /** The user's word on a contact's key, by its fingerprint. As with OMEMO, once one key of a contact is `trusted` the others are not used until they are too. Answers the fingerprint. errorcode {OX NO_KEY} for a fingerprint not known here. */
+    trust<T = string>(args: OxTrustArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'trust', args);
+    }
+
+    /** A contact's keys as known here, read again from the server first when online. */
+    trust_list<T = OxTrust[]>(args: OxTrustListArgs): Promise<T> {
+        return this.#backend.request<T>('ox', 'trust_list', args);
     }
 }
 
@@ -17937,6 +18412,59 @@ export class ChatlistTell {
 
     unpin(args: ChatlistUnpinArgs): void {
         this.#backend.notify('chatlist', 'unpin', args);
+    }
+}
+
+/** `chatmail` with every method sent as a notify (no token, no reply). */
+export class ChatmailTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    accept_key(args: ChatmailAcceptKeyArgs): void {
+        this.#backend.notify('chatmail', 'accept_key', args);
+    }
+
+    add_member(args: ChatmailAddMemberArgs): void {
+        this.#backend.notify('chatmail', 'add_member', args);
+    }
+
+    contact(args: ChatmailContactArgs): void {
+        this.#backend.notify('chatmail', 'contact', args);
+    }
+
+    create_group(args: ChatmailCreateGroupArgs): void {
+        this.#backend.notify('chatmail', 'create_group', args);
+    }
+
+    invite(args: ChatmailInviteArgs): void {
+        this.#backend.notify('chatmail', 'invite', args);
+    }
+
+    join(args: ChatmailJoinArgs): void {
+        this.#backend.notify('chatmail', 'join', args);
+    }
+
+    prefs(args: ChatmailPrefsArgs): void {
+        this.#backend.notify('chatmail', 'prefs', args);
+    }
+
+    remove_member(args: ChatmailRemoveMemberArgs): void {
+        this.#backend.notify('chatmail', 'remove_member', args);
+    }
+
+    rename_group(args: ChatmailRenameGroupArgs): void {
+        this.#backend.notify('chatmail', 'rename_group', args);
+    }
+
+    set_group_avatar(args: ChatmailSetGroupAvatarArgs): void {
+        this.#backend.notify('chatmail', 'set_group_avatar', args);
+    }
+
+    status(args: ChatmailStatusArgs): void {
+        this.#backend.notify('chatmail', 'status', args);
     }
 }
 
@@ -19726,6 +20254,51 @@ export class OtrTell {
     }
 }
 
+/** `ox` with every method sent as a notify (no token, no reply). */
+export class OxTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    backup(args: OxBackupArgs): void {
+        this.#backend.notify('ox', 'backup', args);
+    }
+
+    chat_state(args: OxChatStateArgs): void {
+        this.#backend.notify('ox', 'chat_state', args);
+    }
+
+    ensure(args: OxEnsureArgs): void {
+        this.#backend.notify('ox', 'ensure', args);
+    }
+
+    is_enabled(args: OxIsEnabledArgs): void {
+        this.#backend.notify('ox', 'is_enabled', args);
+    }
+
+    restore(args: OxRestoreArgs): void {
+        this.#backend.notify('ox', 'restore', args);
+    }
+
+    set_enabled(args: OxSetEnabledArgs): void {
+        this.#backend.notify('ox', 'set_enabled', args);
+    }
+
+    status(args: OxStatusArgs): void {
+        this.#backend.notify('ox', 'status', args);
+    }
+
+    trust(args: OxTrustArgs): void {
+        this.#backend.notify('ox', 'trust', args);
+    }
+
+    trust_list(args: OxTrustListArgs): void {
+        this.#backend.notify('ox', 'trust_list', args);
+    }
+}
+
 /** `polls` with every method sent as a notify (no token, no reply). */
 export class PollsTell {
     readonly #backend: WireBackend;
@@ -20559,6 +21132,7 @@ export class TackyTell {
     readonly caps: CapsTell;
     readonly captcha: CaptchaTell;
     readonly chatlist: ChatlistTell;
+    readonly chatmail: ChatmailTell;
     readonly chats: ChatsTell;
     readonly clients: ClientsTell;
     readonly color: ColorTell;
@@ -20593,6 +21167,7 @@ export class TackyTell {
     readonly notify: NotifyTell;
     readonly omemo: OmemoTell;
     readonly otr: OtrTell;
+    readonly ox: OxTell;
     readonly polls: PollsTell;
     readonly presence: PresenceTell;
     readonly pubsub: PubsubTell;
@@ -20626,6 +21201,7 @@ export class TackyTell {
         this.caps = new CapsTell(backend);
         this.captcha = new CaptchaTell(backend);
         this.chatlist = new ChatlistTell(backend);
+        this.chatmail = new ChatmailTell(backend);
         this.chats = new ChatsTell(backend);
         this.clients = new ClientsTell(backend);
         this.color = new ColorTell(backend);
@@ -20660,6 +21236,7 @@ export class TackyTell {
         this.notify = new NotifyTell(backend);
         this.omemo = new OmemoTell(backend);
         this.otr = new OtrTell(backend);
+        this.ox = new OxTell(backend);
         this.polls = new PollsTell(backend);
         this.presence = new PresenceTell(backend);
         this.pubsub = new PubsubTell(backend);
@@ -20697,6 +21274,7 @@ export class TackyWire {
     readonly caps: CapsWire;
     readonly captcha: CaptchaWire;
     readonly chatlist: ChatlistWire;
+    readonly chatmail: ChatmailWire;
     readonly chats: ChatsWire;
     readonly clients: ClientsWire;
     readonly color: ColorWire;
@@ -20731,6 +21309,7 @@ export class TackyWire {
     readonly notify: NotifyWire;
     readonly omemo: OmemoWire;
     readonly otr: OtrWire;
+    readonly ox: OxWire;
     readonly polls: PollsWire;
     readonly presence: PresenceWire;
     readonly pubsub: PubsubWire;
@@ -20765,6 +21344,7 @@ export class TackyWire {
         this.caps = new CapsWire(backend);
         this.captcha = new CaptchaWire(backend);
         this.chatlist = new ChatlistWire(backend);
+        this.chatmail = new ChatmailWire(backend);
         this.chats = new ChatsWire(backend);
         this.clients = new ClientsWire(backend);
         this.color = new ColorWire(backend);
@@ -20799,6 +21379,7 @@ export class TackyWire {
         this.notify = new NotifyWire(backend);
         this.omemo = new OmemoWire(backend);
         this.otr = new OtrWire(backend);
+        this.ox = new OxWire(backend);
         this.polls = new PollsWire(backend);
         this.presence = new PresenceWire(backend);
         this.pubsub = new PubsubWire(backend);
@@ -20937,6 +21518,17 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chatlist.pin': 'request',
     'chatlist.reopen': 'request',
     'chatlist.unpin': 'request',
+    'chatmail.accept_key': 'request',
+    'chatmail.add_member': 'request',
+    'chatmail.contact': 'request',
+    'chatmail.create_group': 'request',
+    'chatmail.invite': 'request',
+    'chatmail.join': 'request',
+    'chatmail.prefs': 'request',
+    'chatmail.remove_member': 'request',
+    'chatmail.rename_group': 'request',
+    'chatmail.set_group_avatar': 'request',
+    'chatmail.status': 'request',
     'chats.hide': 'request',
     'chats.latest': 'request',
     'chats.looking': 'request',
@@ -21307,6 +21899,15 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'otr.start': 'request',
     'otr.state': 'request',
     'otr.verify': 'request',
+    'ox.backup': 'request',
+    'ox.chat_state': 'request',
+    'ox.ensure': 'request',
+    'ox.is_enabled': 'request',
+    'ox.restore': 'request',
+    'ox.set_enabled': 'request',
+    'ox.status': 'request',
+    'ox.trust': 'request',
+    'ox.trust_list': 'request',
     'polls.close': 'request',
     'polls.results': 'request',
     'polls.send': 'request',
@@ -21501,6 +22102,7 @@ export const SETTINGS: readonly SettingMeta[] = [
     { key: "attachment_autofetch_max", type: 'int', default: "5242880", min: 0, max: 4294967296, scope: 'installation', since: '1.2.2', doc: "The largest file auto-downloaded, in bytes." },
     { key: "attachment_autofetch_stickers", type: 'enum', default: "contacts", values: ["contacts", "never", "anyone"], scope: 'installation', since: '1.2.2', doc: "The same for a sticker." },
     { key: "calls_from_strangers", type: 'bool', default: "0", scope: 'account', since: '1.2.0', doc: "A stranger may ring; unset follows messages_from_strangers. Since 1.5.0 it holds while the main tier is closed too (storage `call`), by the value and the contacts as the main tier closed, the server's roster and what our other devices wrote since; where they cannot be read, or no full client has closed the main tier since the update, the call rings. An account's privacy choice since 1.4.0 (`setting set -acc A`; the installation's value only the starting value of an account without its own until its first read of the sync store, where a device that chose nothing takes the account's value, and an installation write that changes it sets every account's): synced to the account's devices unless `privacy_local`." },
+    { key: "chatmail_enabled", type: 'bool', default: "0", scope: 'account', since: '1.5.0', doc: "Delta Chat through the domain's mail gateway (module `chatmail`), and with it the account's OpenPGP key (module `ox`). Taken at once, both ways." },
     { key: "contacts_first", type: 'bool', default: "0", scope: 'account', since: '1.4.0', doc: "The host's: ask a stranger to add us before writing to them. libtacky reads none of it and syncs it as a privacy choice (1 the private value)." },
     { key: "edit_attention_minutes", type: 'int', default: "60", min: 0, max: 525600, scope: 'installation', since: '1.4.0', doc: "A peer's correction later than this many minutes makes a read message unread again; 0 is off." },
     { key: "edit_attention_percent", type: 'int', default: "30", min: 0, max: 100, scope: 'installation', since: '1.4.0', doc: "A correction changing more than this share of the text makes a read message unread again; 0 is off." },
@@ -21527,6 +22129,7 @@ export const SETTINGS: readonly SettingMeta[] = [
     { key: "offline", type: 'bool', default: "0", scope: 'installation', since: '1.1.5', readonlyRaw: true, doc: "Removed in 1.2.0: kept and does nothing." },
     { key: "omemo.blind_trust", type: 'bool', default: "1", scope: 'account', doc: "Trust a contact's new OMEMO devices until one is verified." },
     { key: "omemo.device_label", type: 'string', default: "", scope: 'account', doc: "This device's OMEMO label; unset is the client's name." },
+    { key: "openpgp_enabled", type: 'bool', default: "0", scope: 'account', since: '1.5.0', doc: "OpenPGP for XMPP (module `ox`): off, nothing of it is loaded, published or fetched, and a key this device published is taken off the server." },
     { key: "otr_enabled", type: 'bool', default: "1", scope: 'installation', since: '1.1.0', doc: "OTR v3 secret chats." },
     { key: "preserve_history", type: 'bool', default: "1", scope: 'installation', since: '1.0.0-rc1', readonlyRaw: true, doc: "Keep every message's earlier forms; writing 0 purges at once." },
     { key: "privacy_local", type: 'bool', default: "0", scope: 'account', since: '1.4.0', doc: "This device keeps its own privacy choices for the account: none put into the sync store, none taken from it; back at 0 it takes the account's. Never synced." },
