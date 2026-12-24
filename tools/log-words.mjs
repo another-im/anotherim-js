@@ -204,7 +204,7 @@ for (const f of files('src-tauri/gen/android/app/src', '.kt')) {
 }
 for (const f of files('ui/src', '.ts')) {
     const src = readFileSync(join(ROOT, f), 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '');
-    calls(src, /\b(?:trace|console\.(?:warn|error)|logWrite|new Error|mark|startMark|bootMark|bootLine|sink\??\.?|event)\s*\(/g, 900, 'ts');
+    calls(src, /\b(?:trace|console\.(?:warn|error)|logWrite|new Error|mark|startMark|bootMark|bootLine|line|report|sink\??\.?|event)\s*\(/g, 900, 'ts');
 }
 
 // The request API's module and method names, and its options.

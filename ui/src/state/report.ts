@@ -59,7 +59,7 @@ certificate verify failed\ncertificate has expired\nself signed certificate\nuna
 while executing\ninvoked from within\nprocedure line\nbody line\nno such variable\nno such element in array\ninvalid command name\nwrong args should be\ncannot read property\nis not a function
 is not defined\nis undefined\nfailed to fetch\nload failed\nbad request\nnot authorized\nitem not found\nservice unavailable\nremote server not found\nremote server timeout\nfeature not implemented
 not acceptable\nnot allowed\npolicy violation\nresource constraint\ninternal server error\nregistration required\nrecipient unavailable\nundefined condition\njid malformed\nunexpected request
-at line\nstarted version\ntimed out\nunhandled rejection\nuncaught error\nTypeError\nRangeError\nReferenceError\nSyntaxError\nError\nException\nAbortError\nNetworkError\nQuotaExceededError`;
+open failed\nwrite failed\nread failed\nos error\nEACCES\nENOENT\nEPERM\nENOSPC\nEEXIST\nEIO\nEPIPE\nECONNREFUSED\nECONNRESET\nETIMEDOUT\nENETUNREACH\nEHOSTUNREACH\nconflict\nforbidden\nsystem shutdown\nhost unknown\nhost gone\nsee other host\nconnection timeout\ninvalid xml\nnot well formed\nreset\ntemporary auth failure\ncredentials expired\naccount disabled\ninvalid mechanism\nmechanism too weak\nmalformed request\npayment required\nsubscription required\nredirect\nat line\nstarted version\ntimed out\nunhandled rejection\nuncaught error\nTypeError\nRangeError\nReferenceError\nSyntaxError\nError\nException\nAbortError\nNetworkError\nQuotaExceededError`;
 
 /** Words that stand alone between two values. */
 const LONE = 'acc chat a an and as at by for from in into is no not of on or the to was with after before ms s min h bytes kb mb kib mib hz khz fps px rows lines ok true false null none error warning info debug verbose fatal';
@@ -507,8 +507,13 @@ export class Anonymiser {
                 end = f.at + run.length - lead;
                 continue;
             }
+            const alone = !near(i - 1, i) && !near(i, i + 1);
+            // A mark between two words parts them: `privacy: `, `(accepted, `.
+            const beside = (j: number) => !near(Math.min(i, j), Math.max(i, j)) || /^\d+$/.test(found[j]!.text) || /[:;,()]/.test(text.slice(found[Math.min(i, j)]!.end, found[Math.max(i, j)]!.at));
+            const ok = /^[\w]+$/.test(f.text) && (phrased(i) || (this.#w.lone(f.text) && (whole ? alone : beside(i - 1) && beside(i + 1))));
+            // A known name that stands as the log's own word stays that word: a label in its place would tell what the name is.
             const name = this.#nameAt(found, i);
-            if (name && !(name.count === 1 && phrased(i))) {
+            if (name && !(name.count === 1 && ok)) {
                 out += this.#keep(this.#named(name.key));
                 end = found[i + name.count - 1]!.end;
                 continue;
@@ -517,10 +522,6 @@ export class Anonymiser {
                 out += this.#number(f.text, text.slice(f.end, f.end + 14));
                 continue;
             }
-            const alone = !near(i - 1, i) && !near(i, i + 1);
-            // A mark between two words parts them: `privacy: `, `(accepted, `.
-            const beside = (j: number) => !near(Math.min(i, j), Math.max(i, j)) || /^\d+$/.test(found[j]!.text) || /[:;,()]/.test(text.slice(found[Math.min(i, j)]!.end, found[Math.max(i, j)]!.at));
-            const ok = /^[\w]+$/.test(f.text) && (phrased(i) || (this.#w.lone(f.text) && (whole ? alone : beside(i - 1) && beside(i + 1))));
             out += ok ? f.text : CUT;
         }
         sep(text.length);

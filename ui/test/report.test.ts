@@ -197,4 +197,14 @@ describe('the anonymous report, attacked', () => {
         expect(lines).toHaveLength(1);
         expect(lines[0]).toMatch(/the proof of work failed$/);
     });
+
+    it('an account named as a word of the log does not turn that word into its label', () => {
+        const k: Known = { accounts: ['chat@quill.example', 'admin@thistle.example'], rooms: [], jids: [], names: [] };
+        const a = new Anonymiser(k);
+        // "chat" between two values is the log's own word, whoever is named so.
+        expect(a.record(`${T}::c: sync: (chat) 3 entries`)).toMatch(/\(chat\) 3 entries$/);
+        expect(a.record(`${T}::c: chat@quill.example is user1`)).toContain('user1@server1');
+        expect(a.record(`${T}::c: joined as Chat`)).not.toMatch(/chat/i);
+        expect(a.record(`${T}::c: joined as admin`)).not.toMatch(/admin/);
+    });
 });
