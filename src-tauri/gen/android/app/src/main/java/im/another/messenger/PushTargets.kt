@@ -147,6 +147,9 @@ object PushTargets {
 
   // -- a public registration's backoff ----------------------------------------
 
+  /** The fields `set_public_target`'s `options` takes (libtacky push.tcl PUBLIC_APUSH_FIELDS). */
+  private val PUBLIC_APUSH = listOf("apushCalls", "apushEncryptionPublicKey", "apushRead")
+
   /** The first wait after a refused public registration, doubling to [BACKOFF_MAX_MS] (state/push.ts PUBLIC_BACKOFF_MS). */
   const val BACKOFF_MS = 60_000L
   const val BACKOFF_MAX_MS = 3_600_000L
@@ -252,6 +255,14 @@ object PushTargets {
         val module = t.options.optString("pushModule")
         if (module.isEmpty()) continue
         val args = JSONObject().put("acc", t.acc).put("serviceJid", t.service).put("node", node).put("module", module).put("tag", t.tag)
+        // The apush fields the page declared beside them and the reader's
+        // choice of the mute lists, kept by the new node (libtacky sends
+        // them only to an account server with a mod_apush, and takes
+        // these fields alone; one from before them ignores both).
+        val apush = JSONObject()
+        for (k in PUBLIC_APUSH) if (t.options.has(k)) apush.put(k, t.options.get(k))
+        if (apush.length() > 0) args.put("options", apush)
+        args.put("muteLists", t.muteLists)
         out.add(Change(t.acc, t.service, t.node, node, args, public = true))
         continue
       }

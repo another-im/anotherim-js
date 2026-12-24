@@ -80,7 +80,7 @@ class PushTargetsTest {
     val c = all.single { it.acc == "ann@far" }
     assertEquals("set_public_target", c.method)
     assertEquals(
-      JSONObject().put("acc", "ann@far").put("serviceJid", "push.another.im").put("node", "fcm-token-2").put("module", "android").put("tag", "T1").toString(),
+      JSONObject().put("acc", "ann@far").put("serviceJid", "push.another.im").put("node", "fcm-token-2").put("module", "android").put("tag", "T1").put("muteLists", false).toString(),
       c.setTarget.toString(),
     )
     assertEquals("fcm-token-1", c.removeTarget.getString("node"))
@@ -97,6 +97,19 @@ class PushTargetsTest {
     PushTargets.clear(ctx)
     PushTargets.remember(ctx, """{"acc":"eve@far","service":"push.another.im","node":"fcm-token-1","options":{},"tag":"T4","via":"public"}""")
     assertTrue(PushTargets.changes(PushTargets.all(ctx), JSONObject().put("via", "fcm").put("token", "fcm-token-2")).isEmpty())
+  }
+
+  @Test fun aPublicTargetsNewNodeKeepsItsApushFieldsAndTheChoiceOfTheMuteLists() {
+    // What the page declared beside the module (PR #294): libtacky sends them only to an account server with a
+    // mod_apush, and takes these three fields alone.
+    PushTargets.remember(
+      ctx,
+      """{"acc":"ann@far","service":"push.another.im","node":"fcm-token-1","options":{"pushModule":"android","apushCalls":"also","apushEncryptionPublicKey":"KEY=","apushRead":"1","other":"x"},"muteLists":true,"tag":"T1","via":"public","way":"fcm"}""",
+    )
+    val args = PushTargets.changes(PushTargets.all(ctx), JSONObject().put("via", "fcm").put("token", "fcm-token-2")).single().setTarget
+    assertEquals(JSONObject().put("apushCalls", "also").put("apushEncryptionPublicKey", "KEY=").put("apushRead", "1").toString(), args.getJSONObject("options").toString())
+    assertTrue(args.getBoolean("muteLists"))
+    assertEquals("android", args.getString("module"))
   }
 
   @Test fun aRefusedPublicRegistrationWaitsOneMinuteDoublingToAnHourAndOneThatStoodWaitsNoMore() {
