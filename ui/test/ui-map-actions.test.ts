@@ -62,6 +62,19 @@ describe('a contact blocked while the chat is open', () => {
         expect(gate()).toBeNull();
     });
 
+    it('has the words typed before in the composer that comes back (issue #253)', async () => {
+        const view = await viewOf(PAVEL);
+        const area = () => view.shadowRoot!.querySelector('aim-composer')?.shadowRoot?.querySelector('textarea') ?? null;
+        await until(() => !!area());
+        area()!.value = 'half a line';
+        area()!.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        blocking(r.store).block(r.acc, PAVEL);
+        await until(() => !area());
+        blocking(r.store).unblock(r.acc, PAVEL);
+        await until(() => !!area()?.value);
+        expect(area()!.value).toBe('half a line');
+    });
+
     it('is offered no call, and is not rung (issue #261)', async () => {
         const callable = { ...row(PAVEL), callable: true };
         expect(r.store.reachOf(callable, r.acc)).toBe('yes');
