@@ -275,6 +275,40 @@ describe('the first line of a chat not known for what it is yet', () => {
         }
     });
 
+    it('its DECIDE_MS run from the connect: while the account is on its way up our server cannot have said', async () => {
+        const w = await writing(TG);
+        void w.store.begin();
+        const conn = (state: string) => w.transport.event('conn', 'State', { acc: ACC, state });
+        vi.useFakeTimers();
+        try {
+            conn('connecting');
+            w.write('one');
+            w.transport.answer('omemo', 'chat_state', DEFAULT);
+            await vi.advanceTimersByTimeAsync(DECIDE_MS * 3);
+            expect(w.wire()).toEqual([]);
+            conn('connected');
+            await vi.advanceTimersByTimeAsync(DECIDE_MS - 100);
+            expect(w.wire()).toEqual([]);
+            // The list in time: the line goes after the switch, not into a failure.
+            w.chats.get(ACC, TG);
+            w.transport.answer('omemo', 'chat_state', DEFAULT);
+            w.transport.event('search', 'Services', { acc: ACC, services: LISTED });
+            await vi.advanceTimersByTimeAsync(1);
+            expect(w.wire()).toEqual(['set_enabled 0', 'send one']);
+        } finally {
+            vi.useRealTimers();
+        }
+        // One that does not come up holds nothing.
+        const x = await writing(TG);
+        void x.store.begin();
+        x.transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        x.write('one');
+        expect(x.wire()).toEqual([]);
+        x.transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
+        await flush();
+        expect(x.wire()).toEqual(['send one']);
+    });
+
     it('waits for nothing offline, where our server\'s list cannot come: the line is libtacky\'s to keep, seen as waiting at once', async () => {
         const w = await writing();
         w.transport.event('conn', 'State', { acc: ACC, state: 'waiting' });

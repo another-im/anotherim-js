@@ -36,8 +36,8 @@ import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
  * Nor is it one to write under before it is known which gateways there are
  * (our server's list, the ones the account is linked to): at a gateway the
  * chat turns out to be off, and what libtacky had parked under OMEMO
- * meanwhile fails. A first line waits for that (`holdFirst`), DECIDE_MS at
- * the most.
+ * meanwhile fails. A first line waits for that (`holdFirst`), DECIDE_MS of a
+ * connection at the most.
  */
 export interface OmemoChatState {
     known: boolean;
@@ -112,7 +112,7 @@ export function notOmemo(s: Pick<OmemoChatState, 'reason'>): boolean {
     return s.reason === 'openpgp' || s.reason === 'chatmail';
 }
 
-/** How long a chat waits to hear whether its contact is behind a gateway. */
+/** How long a connected account's chat waits to hear whether its contact is behind a gateway. */
 export const DECIDE_MS = 3_000;
 
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
@@ -169,8 +169,8 @@ export class OmemoChats extends Observable {
     #rooms = new Set<string>();
     /** Gateway chats libtacky had on, switched off here once per session (`#settleGateway`). */
     #gatewayOff = new Set<string>();
-    /** Chats waiting to hear what they are, each with its bound (`#undecided`). */
-    #deciding = new Map<string, ReturnType<typeof setTimeout>>();
+    /** Chats waiting to hear what they are, each with its bound (`#undecided`); undefined till the account is connected. */
+    #deciding = new Map<string, ReturnType<typeof setTimeout> | undefined>();
     /** Chats that heard nothing in DECIDE_MS: they are what libtacky says. */
     #overdue = new Set<string>();
     /** First lines waiting for that, by chat, in the order they were written. */
@@ -194,6 +194,11 @@ export class OmemoChats extends Observable {
             }
             this.#decide();
             this.changed();
+        });
+        // One that did not come up holds nothing back (gateway-chat.ts `pending`).
+        store.backend.on('conn', 'State', () => {
+            // Once the store has the state too.
+            if (this.#deciding.size) queueMicrotask(() => this.#decide());
         });
         store.backend.on('omemo', 'ChatState', (args) => {
             const acc = String(args.acc ?? '');
@@ -222,6 +227,8 @@ export class OmemoChats extends Observable {
         // to be fetched again anyway.
         store.onConnected((acc) => {
             dropAccount(acc, this.#overdue);
+            // Their bound runs from here.
+            this.#decide();
             for (const k of [...this.#state.keys(), ...this.#reading.keys()]) {
                 if (!k.startsWith(`${acc}\n`)) continue;
                 this.#state.delete(k);
@@ -321,14 +328,17 @@ export class OmemoChats extends Observable {
         if (s && !unproven(s)) return false;
         const gw = gatewayChats(this.#store);
         if (!gw.pending(acc, jid) && !(!s && gw.encryptionGateway(acc, jid))) return false;
-        if (!this.#deciding.has(k)) {
-            this.#deciding.set(
-                k,
-                setTimeout(() => {
-                    this.#overdue.add(k);
-                    this.#decide();
-                }, DECIDE_MS),
-            );
+        const first = !this.#deciding.has(k);
+        // While the account is on its way up our server cannot have said anything: the time runs from the connect.
+        if (!this.#deciding.get(k)) {
+            const up = !['connecting', 'authenticating', 'binding'].includes(this.#store.state.connState[acc] ?? '');
+            const late = () => {
+                this.#overdue.add(k);
+                this.#decide();
+            };
+            this.#deciding.set(k, up ? setTimeout(late, DECIDE_MS) : undefined);
+        }
+        if (first) {
             // A plain server's own answer may come before our server's list, and changes nothing else that would tell.
             void gw.settled(acc, jid).then(() => this.#decide(), () => undefined);
         }
