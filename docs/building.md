@@ -54,7 +54,7 @@ Everyday targets:
 | `make`, `make web` | the browser client in `dist/web` |
 | `make backend` | `libtacky.a`, the media backend and the wasm backend, under `build/backend` |
 | `make test` | `test-ui`, `test-shell`, `test-worker`, and `test-embed` when `libtacky.a` is built |
-| `make check` | `tsc` and `make i18n-check`; offline, no audit |
+| `make check` | `tsc`, `make i18n-check` and `make log-words-check`; offline, no audit |
 | `make release-check` | before every release: `make check-pins` (`libtacky/` is the pinned commit) and `make audit` (online) |
 | `make audit` | `src-tauri/Cargo.lock` against the RustSec advisory database, fetched into `build/advisory-db` (`AUDIT_OFFLINE=1`: the cached copy). A vulnerability fails; unmaintained, unsound and yanked warn. `audit.toml` is the allow-list; each entry needs a reason and a date |
 | `make coverage` | `coverage-ui` and `coverage-shell`, reports in `build/coverage/` |
@@ -136,6 +136,8 @@ git submodule update --remote libtacky && git add libtacky
 
 and set `LIBTACKY_VERSION` to the new pin's release, abi and wire (`make
 check-pins` fails until the two agree). `make log-words` then reads the
-new log calls for the anonymous report. `LIBTACKY_PREBUILT` builds against
+new log calls for the anonymous report; so it does after a log line of
+the page or the shell is reworded (`make check` fails while the list
+keeps a word no log call has any more). `LIBTACKY_PREBUILT` builds against
 a libtacky built apart instead (README.md, "Building against a prebuilt
 libtacky"; [packaging.md](packaging.md)).
