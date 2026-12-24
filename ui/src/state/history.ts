@@ -2,6 +2,7 @@ import type { Backend } from '../protocol/backend.js';
 import { rawReason } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
+import { isDark } from '../protocol/model.js';
 import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js';
 import type { MessageOwnReadReply } from '../protocol/generated/api.js';
 import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protocol/message-key.js';
@@ -1339,7 +1340,7 @@ export class ChatHistory {
             // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
             return decryptedInPlace(withSenderFlag(merged(old, m), m.untrusted_sender === true), m);
         });
-        for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m)) && (!m.unreadable || this.#liveUnreadable.has(keyOf(m)))) messages.push(m);
+        for (const m of was) if (m.timestamp > top && !inPage.has(keyOf(m)) && (!isDark(m) || this.#liveUnreadable.has(keyOf(m)))) messages.push(m);
         this.#liveUnreadable.clear();
         const joint = was.findIndex((m) => keyOf(m) === keyOf(rows[0]!));
         const keep = joint > 0 && fresh.length >= this.#freshStored;

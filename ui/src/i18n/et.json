@@ -3703,5 +3703,6 @@
     "one": "Sinu kontol on {n} kontrollimata seade",
     "other": "Sinu kontol on {n} kontrollimata seadet"
   },
-  "Waiting for the key to this message.": "Ootame selle sõnumi võtit."
+  "Waiting for the key to this message.": "Ootame selle sõnumi võtit.",
+  "Not shown: the sender's encryption key changed": "Ei näidata: saatja krüpteerimisvõti muutus"
 }

@@ -1193,6 +1193,15 @@ export class AimMessageRow extends LitElement {
             .failed-line.too-long {
                 flex-wrap: wrap;
             }
+            .danger-line .show-keys {
+                padding: 0;
+                border: 0;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-decoration: underline;
+                cursor: pointer;
+            }
             .failed-line .why {
                 min-width: 0;
                 overflow-wrap: anywhere;
@@ -2836,7 +2845,7 @@ export class AimMessageRow extends LitElement {
                       </div>`
                     : danger
                       ? html`<div class="foot">
-                            <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
+                            <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}${m.unreadable === 'key_changed' ? html`<button type="button" class="show-keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : html`<span>${dangerWords(danger)}</span>`}</div>
                             ${this.#meta(m, own)}
                         </div>`
                       : pinned
@@ -5066,6 +5075,7 @@ export class AimMessageRow extends LitElement {
      */
     #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
+        if (m.unreadable === 'key_changed') return 'changed';
         if (m.encryption === 'omemo') return m.is_outgoing || m.transferred_from ? '' : keyDanger(this.#senderDetail(m));
         if (m.encryption === 'matrix' && this.matrixUi) return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';

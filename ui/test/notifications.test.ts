@@ -136,6 +136,9 @@ describe('Notifications: as Gajim and Dino show them', () => {
         transport.event('notify', 'Notify', { ...alert, jid: MIRA, nick: 'Mira' });
         transport.event('notify', 'Notify', { ...alert, jid: 'pavel@example.net', nick: 'Pavel' });
         expect(n.shown.map(([, a]) => [a.title, a.body])).toEqual([['Mira', "Encrypted message you can't read on this device"]]);
+        // One refused for a changed key is a warning of its own (libtacky 1.5).
+        transport.event('notify', 'Notify', { ...alert, jid: MIRA, nick: 'Mira', unreadable: 'key_changed', unread: 2 });
+        expect(n.shown.at(-1)![1].body).toBe("Not shown: the sender's encryption key changed");
     });
 
     it('shows a message in another chat, or with no chat open, while the window has the focus', async () => {

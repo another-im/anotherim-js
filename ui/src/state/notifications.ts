@@ -2,7 +2,7 @@ import { workspaces } from './workspaces.js';
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { useSharedPinNotices } from './pin-lines.js';
-import { isNotice, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, unreadableWords, type ChatEntry, type Message } from '../protocol/model.js';
+import { isNotice, keyChangedWords, meLocalName, noticeWords, roomOf, sameChat, spoilerWord, unreadableWords, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey, senderlessKeys } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -91,6 +91,11 @@ const pageClock: NoticeClock = {
 
 /** How many incoming rows the notices keep for their words (`Notifications.#seen`). */
 const SEEN_MAX = 64;
+
+/** What a notice says of a message this device could not read: a changed key is a warning of its own. */
+function noticeUnreadable(why: unknown): string {
+    return wireStr(why) === 'key_changed' ? keyChangedWords() : unreadableWords();
+}
 
 /** A row's key among those kept: a room's under its bare JID, however the event named it. */
 function seenKey(acc: string, jid: string, ts: number): string {
@@ -520,7 +525,7 @@ export class Notifications {
             // One this device cannot read (`unreadable`): said so, never
             // libtacky's "[OMEMO] ..." placeholder.
             const words = wireStr(args.unreadable)
-                ? unreadableWords()
+                ? noticeUnreadable(args.unreadable)
                 : flag(args.spoiler)
                   ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
                   : noticeWords(said, shown);
@@ -699,7 +704,7 @@ export class Notifications {
                 title,
                 // One this device cannot read (libtacky 1.5's `unreadable`) is said so while it is the
                 // only one waiting; beside others it is counted, as the shell's notice has it (SealedNotices.kt).
-                body: n === 1 && wireStr(args.unreadable) ? unreadableWords() : tn('{n} new message', '{n} new messages', n),
+                body: n === 1 && wireStr(args.unreadable) ? noticeUnreadable(args.unreadable) : tn('{n} new message', '{n} new messages', n),
                 unread: n,
                 mention,
                 sealed: true,

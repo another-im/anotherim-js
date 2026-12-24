@@ -3943,5 +3943,6 @@
     "many": "Непроверенных устройств в аккаунте: {n}",
     "other": "Непроверенных устройств в аккаунте: {n}"
   },
-  "Waiting for the key to this message.": "Ждём ключ к этому сообщению."
+  "Waiting for the key to this message.": "Ждём ключ к этому сообщению.",
+  "Not shown: the sender's encryption key changed": "Не показано: ключ шифрования отправителя изменился"
 }
