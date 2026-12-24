@@ -16,7 +16,6 @@ import { searchField, searchFieldStyles } from '../list-row.js';
 import { icon } from '../icon.js';
 import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
-import { touchWords } from '../pointer-words.js';
 import '../command-sheet.js';
 import './gateway-register.js';
 import { sheetBack } from '../sheet.js';
@@ -309,8 +308,18 @@ export class AimDiscoBrowser extends LitElement {
                 padding: 0 8px 0 0;
             }
 
+            /* Its name first: the button goes under it where there is no room beside it. */
+            .row.gateway {
+                flex-wrap: wrap;
+            }
+
+            .row.gateway .link,
+            .row.gateway .unlink {
+                margin-inline-start: auto;
+            }
+
             .row.gateway .look {
-                flex: 1 1 auto;
+                flex: 1 1 11em;
                 min-width: 0;
                 display: flex;
                 align-items: center;
@@ -596,7 +605,7 @@ export class AimDiscoBrowser extends LitElement {
     #level() {
         const here = this.here;
         const reason = this.#noCommands;
-        return html`<p class="caption intro">${touchWords() ? t("Your server's services. Tap one to look inside.") : t("Your server's services. Click one to look inside.")}</p>
+        return html`<p class="caption intro">${t('What your server offers.')}</p>
             <form class="where" @submit=${this.#go}>
                 <input
                     class="target"

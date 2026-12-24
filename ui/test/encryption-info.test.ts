@@ -210,7 +210,7 @@ describe('a device with a new key', () => {
         const { theirs } = await lists();
         const row = theirs.querySelector<HTMLElement>('.device[data-device="11"]')!;
         expect(row.querySelector('button.trust')).toBeNull();
-        expect(row.querySelector('.trust.compromised')!.textContent!.trim()).toBe('Compromised - key changed');
+        expect(row.querySelector('.trust.compromised')!.textContent!.trim()).toBe('Key changed');
         const shown = row.querySelector<Shadowed & { value: string }>('.new-key aim-fingerprint')!;
         expect(shown.value).toBe(NEW);
         expect(theirs.querySelector('.device[data-device="12"] .accept-key')).toBeNull();

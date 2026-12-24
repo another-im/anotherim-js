@@ -255,7 +255,7 @@ describe('one composer under the timeline and the thread (wide)', () => {
         expect(r.field().value).toBe('half a sentence');
         // The chip at once, offered (dimmed), not the target.
         const offered = () => r.view.shadowRoot!.querySelector<HTMLButtonElement>('.shared-composer .thread-target.offered');
-        expect(offered()!.textContent!.trim()).toBe('Thread opened · tap to write there');
+        expect(offered()!.textContent!.trim()).toBe('Thread opened · write there');
         expect(r.field().classList.contains('thread-composer')).toBe(false);
         await r.type('');
         expect(r.th.target).toBe('thread');

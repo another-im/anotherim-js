@@ -161,7 +161,7 @@ describe('Push.register, the other roads', () => {
         transport.answer('push', 'set_target', '');
         await done;
         expect(status()?.status).toBe('on');
-        expect(status()?.detail).toBe('This browser cannot open sealed summaries; notifications will not say who wrote.');
+        expect(status()?.detail).toBe('In this browser, notifications will not say who wrote.');
         expect(records.get(ACC)).toMatchObject({ privateKey: null, publicKey: '', node: args.node, service: 'push.another.im', stale: false });
     });
 

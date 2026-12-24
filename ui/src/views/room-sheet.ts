@@ -844,8 +844,8 @@ export class AimRoomSheet extends LitElement {
     #listHint(typed: Typed): string {
         const f = this.found;
         if (!this.#service) return this.own === null ? t('Looking for rooms…') : t('Your server lists no room service.');
-        if (f.loading) return t('Asking {service} …', { service: this.#service });
-        if (f.error) return `${t("Couldn't list rooms.")}\n${f.error}`;
+        if (f.loading) return t('Asking {service}…', { service: this.#service });
+        if (f.error) return `${t('Could not list the rooms.')}\n${f.error}`;
         if (f.loaded && !f.rooms.length) return t('That service lists no rooms.');
         // An address names its own room, listed here or not: no "none" for it.
         if (typed.kind === 'name' || typed.kind === 'words') return t('No room by that name.');
@@ -1074,7 +1074,7 @@ export class AimRoomSheet extends LitElement {
             .follow(acc, jid, nick, password)
             .then(
                 () => void store.openChat(`${jid}?join`, acc),
-                (err: unknown) => store.ui.toast(t("Couldn't follow {room}: {reason}", { room: jid, reason: errorText(err) }), 5000),
+                (err: unknown) => store.ui.toast(t('Could not follow {room}: {reason}', { room: jid, reason: errorText(err) }), 5000),
             );
         this.#close();
     };

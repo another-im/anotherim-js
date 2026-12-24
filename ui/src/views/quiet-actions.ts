@@ -477,7 +477,7 @@ export class AimBlockedSheet extends LitElement {
     override render() {
         const b = this.store ? blocking(this.store) : null;
         const list = b?.list(this.acc) ?? [];
-        const note = !b || !b.supported(this.acc) ? t('This server does not offer blocking (XEP-0191).') : list.length ? '' : t('Nobody is blocked.');
+        const note = !b || !b.supported(this.acc) ? t('This server does not offer blocking.') : list.length ? '' : t('Nobody is blocked.');
         return html`<aim-sheet data-sheet="blocked-contacts" heading=${t('Blocked contacts')}>
             <div class="settings">
                 <section class="card" aria-label=${t('Blocked contacts')}>

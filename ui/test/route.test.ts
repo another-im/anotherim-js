@@ -296,8 +296,8 @@ describe('the rail and the route', () => {
         expect(stateText('connected', true, true, 'tor')).toBe('connected via Tor');
         expect(stateText('connecting', true, true, 'tor')).toBe('connecting via Tor…');
         expect(stateText('waiting', true, true, 'i2p')).toBe('reconnecting via I2P…');
-        expect(stateText('authenticating', true, true, 'proxy')).toBe('authenticating via proxy…');
-        expect(stateText('binding', true, true, 'proxy')).toBe('binding via proxy…');
+        expect(stateText('authenticating', true, true, 'proxy')).toBe('signing in via proxy…');
+        expect(stateText('binding', true, true, 'proxy')).toBe('signing in via proxy…');
         expect(stateText('connected', true, true, 'direct')).toBe('connected');
         expect(stateText('conn-error', true, true, 'tor')).toBe('connection failed');
         expect(stateText('connected', false, true, 'tor')).toBe('disabled');

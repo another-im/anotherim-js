@@ -262,6 +262,9 @@ function takeReply(store: Store, c: ChatRef): MsgKey {
 /** A row brought into the feed's view, and nothing else moved (feed-follow.ts, shared with the thread pane). */
 export { revealIn };
 
+/** A padlock's name for a screen reader: its state; what the presses do stays in the tooltip, read after it. */
+const spoken = (title: string): string => title.split('; ', 1)[0]!;
+
 /** One of the picked messages' actions: the selection bar's button, and an item of its menu. */
 type SelectionAction = { id: string; label: string; icon: Parameters<typeof icon>[0]; run: () => void };
 
@@ -493,13 +496,21 @@ export class AimChatView extends LitElement {
                feed in the system lines' pill, so it moves nothing, with a
                close that this device remembers for the chat. */
             .plain-card {
+                max-width: 100%;
+                min-width: 0;
+            }
+
+            /* What floats over the top of the feed, one under another: the cards, then the history's pill. */
+            .tops {
                 position: absolute;
                 top: 8px;
                 left: var(--gutter);
                 right: var(--gutter);
                 z-index: 4;
                 display: flex;
-                justify-content: center;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
                 pointer-events: none;
             }
 
@@ -523,11 +534,10 @@ export class AimChatView extends LitElement {
                 color: var(--warning);
             }
 
+            /* Whole, on a second line where a phone has no room: cut short it lost the "not". */
             .plain-card .text {
                 min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                overflow-wrap: anywhere;
             }
 
             .plain-card .close {
@@ -797,6 +807,23 @@ export class AimChatView extends LitElement {
                 }
             }
 
+            /* The same with the window's own buttons in the bar: they take 110px of it. */
+            @container chat-header (max-width: 410px) {
+                header:has(aim-window-controls:not([hidden])) .tools .tool.search {
+                    display: none;
+                }
+
+                header:has(aim-window-controls:not([hidden])) .tools {
+                    gap: 0;
+                }
+            }
+
+            @container chat-header (max-width: 340px) {
+                header:has(aim-window-controls:not([hidden])) .who-button > aim-avatar {
+                    display: none;
+                }
+            }
+
             @container chat-header (max-width: 230px) {
                 .who-button > aim-avatar {
                     display: none;
@@ -925,14 +952,14 @@ export class AimChatView extends LitElement {
             }
 
             /* A Telegram secret chat's subtitle: its lock before the words. */
+            /* A block, for its ellipsis: a flex row cuts "not verified" off without a sign. */
             .secret-line {
-                display: flex;
-                align-items: center;
-                gap: 4px;
+                display: block;
             }
 
-            .secret-line .icon {
-                flex: 0 0 auto;
+            .secret-line svg {
+                margin-inline-end: 4px;
+                vertical-align: -2px;
             }
 
             /* An OTR secret chat's line under the name, in the session's tone. */
@@ -1367,6 +1394,7 @@ export class AimChatView extends LitElement {
 
             .pick-float .pick-pill {
                 height: 48px;
+                line-height: 46px;
                 padding: 0 24px;
                 border-radius: 24px;
                 font-size: 16px;
@@ -1415,8 +1443,8 @@ export class AimChatView extends LitElement {
                 flex: 0 1 auto;
                 min-width: 0;
                 height: 40px;
-                display: inline-flex;
-                align-items: center;
+                display: inline-block;
+                line-height: 38px;
                 padding: 0 20px;
                 border-radius: 20px;
                 background: var(--field);
@@ -1509,14 +1537,11 @@ export class AimChatView extends LitElement {
              * request would move the very edge the paging measures against.
              */
             .older {
-                position: absolute;
-                top: 8px;
-                left: 50%;
-                transform: translateX(-50%);
+                pointer-events: auto;
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                max-width: calc(100% - 96px);
+                max-width: calc(100% - 48px);
                 height: 26px;
                 padding: 0 10px;
                 border-radius: var(--radius-control);
@@ -1524,7 +1549,6 @@ export class AimChatView extends LitElement {
                 box-shadow: var(--shadow-raised);
                 color: var(--text-dim);
                 font-size: var(--font-size-tiny);
-                z-index: 2;
             }
 
             .older.net {
@@ -3304,17 +3328,19 @@ export class AimChatView extends LitElement {
                         @click=${this.#sweep.click}
                         @selectstart=${this.#sweep.selectstart}
                     >
-                        ${this.#plainCard()} ${this.#megolmOfferCard()}
-                        ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
-                            ? html`<aim-key-review-bar
-                                  .store=${this.store}
-                                  .acc=${this.acc}
-                                  .jid=${this.chat.jid}
-                                  .name=${name}
-                                  ?room=${!!this.chat.groupchat}
-                                  ?below=${!!this.#plainCardText() || !!this.#megolmOffered()}
-                              ></aim-key-review-bar>`
-                            : nothing}
+                        <div class="tops">
+                            ${this.#plainCard()} ${this.#megolmOfferCard()}
+                            ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
+                                ? html`<aim-key-review-bar
+                                      .store=${this.store}
+                                      .acc=${this.acc}
+                                      .jid=${this.chat.jid}
+                                      .name=${name}
+                                      ?room=${!!this.chat.groupchat}
+                                  ></aim-key-review-bar>`
+                                : nothing}
+                            ${this.#olderPill()}
+                        </div>
                         <div
                             class="scroll"
                             data-quiet-taps
@@ -3386,7 +3412,7 @@ export class AimChatView extends LitElement {
                             <div class="rows">${this.#body()}</div>
                         </div>
                         <div class="floatday" aria-hidden="true"></div>
-                        ${this.#olderPill()} <div class="latest-slot"></div>
+                        <div class="latest-slot"></div>
                     </div>
                     ${this.#pickBar()}
                     ${this.store && !self && !this.chat.groupchat && !isPm(this.chat) && !isMtproto(this.chat) && !secret
@@ -3490,7 +3516,7 @@ export class AimChatView extends LitElement {
             return html`<div class="shared-composer">
                 <button class="thread-target offered" data-thread=${pane.thread} @click=${take}>
                     <span class="mark">${icon('reply', 16)}</span>
-                    <span class="what">${t('Thread opened · tap to write there')}</span>
+                    <span class="what">${t('Thread opened · write there')}</span>
                 </button>
                 ${this.#composer(name)}
             </div>`;
@@ -3676,7 +3702,7 @@ export class AimChatView extends LitElement {
                 <aim-avatar .acc=${this.acc} .jid=${personOf(chat)} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="title"> ${kindLock('otr', 16, lockLabel(s.trust))}<span class="name">${name}</span> </span>
-                    <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust}
+                    <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust} title=${line}
                         >${line}${device ? html` <span class="device">· ${device}</span>` : nothing}</span
                     >
                 </span>
@@ -3732,7 +3758,7 @@ export class AimChatView extends LitElement {
     #roomLine(chat: ChatEntry) {
         // A destroyed room says so in place of what it was about.
         if (this.store && destroyedRooms(this.store).get(this.acc, chat.jid) && chat.room_state !== 'joined') {
-            return html`<span class="subject room-line room-line--destroyed">${t('This room was destroyed')}</span>`;
+            return html`<span class="subject room-line room-line--destroyed">${t('This room was deleted')}</span>`;
         }
         const about = this.store ? roomHeadcount(this.store).about(this.acc, chat.jid) : null;
         return html`<span class="subject room-line ${about?.subject.trim() ? '' : 'room-line--none'}">${roomSubtitle(about)}</span>`;
@@ -4651,9 +4677,9 @@ export class AimChatView extends LitElement {
             }
         }
         if (!day) return hide();
-        // Below the older pill while that one shows.
-        const older = this.renderRoot.querySelector<HTMLElement>('.older');
-        pill.style.top = `${el.offsetTop + 8 + (older ? older.offsetHeight + 8 : 0)}px`;
+        // Below what else floats there: the cards, the history's pill.
+        const tops = this.renderRoot.querySelector<HTMLElement>('.tops')?.offsetHeight ?? 0;
+        pill.style.top = `${el.offsetTop + 8 + (tops ? tops + 8 : 0)}px`;
         const label = day.textContent?.trim() ?? '';
         if (pill.textContent !== label) pill.textContent = label;
         pill.classList.add('on');
@@ -6181,7 +6207,7 @@ export class AimChatView extends LitElement {
                 @click=${keys}
                 @contextmenu=${(e: MouseEvent) => (e.preventDefault(), keys())}
             >
-                ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${what}</span>
+                ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(what)}</span>
             </button>`;
         }
         // A Matrix chat is never switched here (it is #gateway()'s, so not #lockSwitchable()): a tap opens
@@ -6261,7 +6287,7 @@ export class AimChatView extends LitElement {
                           ? megolmMarked(shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18))
                           : shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span
                   >`
-                : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
+                : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(title)}</span>
         </button>`;
     }
 

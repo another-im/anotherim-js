@@ -249,6 +249,10 @@ export class AimSignInCard extends LitElement {
             }
 
             .with-suffix .suffix {
+                /* A long server's name leaves the field its room. */
+                max-width: 55%;
+                overflow: hidden;
+                text-overflow: ellipsis;
                 color: var(--text-dim);
                 white-space: nowrap;
             }
@@ -837,7 +841,7 @@ export class AimSignInCard extends LitElement {
                           }}>${t('Create an account')}</b>
                   </p>`
                 : nothing}
-            ${ways.every((m) => m === 'restore' || m === 'conversations') ? html`<p class="hint">${t('This build offers no way to add an account here.')}</p>` : nothing}
+            ${ways.every((m) => m === 'restore' || m === 'conversations') ? html`<p class="hint">${t('Accounts cannot be added here in this version.')}</p>` : nothing}
         </div>`;
     }
 
@@ -924,7 +928,7 @@ export class AimSignInCard extends LitElement {
 
     #oauthScreen() {
         const o = this.#oauth;
-        if (!o) return html`<p class="hint">${t('This sign-in needs the backend.')}</p>`;
+        if (!o) return html`<p class="hint">${t('Signing in is not available here.')}</p>`;
         const acc = o.account;
         const server = acc.slice(acc.indexOf('@') + 1);
         if (this.pending) {
@@ -1283,7 +1287,7 @@ export class AimSignInCard extends LitElement {
             const error =
                 state === 'auth-error'
                     ? // The sign-in protocol's refusal says where its switch is.
-                      accounts.signInProtocolProblem(acc, 'signin') || t('The server did not accept the username or the password.')
+                      accounts.signInProtocolProblem(acc, 'signin') || t('Wrong username or password.')
                     : t('The server could not be reached. Check the server name and your connection.');
             this.#fail(acc, error);
         }
@@ -1423,7 +1427,7 @@ export class AimSignInCard extends LitElement {
 
     #ssoScreen() {
         const sso = this.#sso;
-        if (!sso) return html`<p class="hint">${t('The broker sign-in needs the backend.')}</p>`;
+        if (!sso) return html`<p class="hint">${t('Signing in is not available here.')}</p>`;
         const busy = sso.busy;
         let status = '';
         if (sso.stage === 'browser') status = t('Finish signing in in your browser, then come back here.');
@@ -1433,7 +1437,7 @@ export class AimSignInCard extends LitElement {
         const ready = !busy && url !== '' && sso.brokerUrlAllowed(url);
         return html`<div class="card sso">
             ${this.#brokerChooser(sso, busy)}
-            <p class="hint">${t('The broker signs you in on its own page and hands the account back here.')}</p>
+            <p class="hint">${t('You sign in on the broker’s own page.')}</p>
             ${status ? html`<p class="status" role="status">${status}</p>` : nothing}
             ${failed ? html`<p class="banner" role="alert">${sso.error}</p>` : nothing}
             ${busy
@@ -1492,7 +1496,7 @@ export class AimSignInCard extends LitElement {
 
     #register() {
         const reg = this.#registration;
-        if (!reg) return html`<p class="hint">${t('Registration needs the backend.')}</p>`;
+        if (!reg) return html`<p class="hint">${t('Accounts cannot be created here.')}</p>`;
         const busy = reg.busy || !!this.pending;
         const server = this.chosenServer;
         return html`<div class="card register">
@@ -1522,7 +1526,7 @@ export class AimSignInCard extends LitElement {
                           }}
                           @submit-form=${(e: CustomEvent<{ values: Record<string, string[]> }>) => this.#onSubmitForm(reg, e)}
                           @incomplete=${(e: CustomEvent<{ fields: Array<{ label: string }> }>) =>
-                              (this.formProblem = t('Still to answer: {fields}.', {
+                              (this.formProblem = t('Fill in the required fields first: {fields}', {
                                   fields: e.detail.fields.map((f) => f.label || t('a required field')).join(', '),
                               }))}
                           @cancel-form=${this.#back}
@@ -1551,7 +1555,7 @@ export class AimSignInCard extends LitElement {
         return html`${pow
                 ? html`<p class="status pow-note">
                       ${reg.sending
-                          ? t('Your device is solving the server’s proof of work…')
+                          ? t('Your device is passing the server’s check…')
                           : t('A short calculation proves you are not a robot; nothing to type.')}
                   </p>`
                 : nothing}
@@ -1622,7 +1626,7 @@ export class AimSignInCard extends LitElement {
         if (reg.state === 'registered' && !reg.registeredJid) {
             return t('The account was created, but the server gave no username, so it could not be added here.');
         }
-        return t('Not every server hands out accounts; the default one does.');
+        return t('Not every server lets you sign up; the default one does.');
     }
 
     /** Ask the provider what it needs: by itself on opening Create an account, and on Try again. */

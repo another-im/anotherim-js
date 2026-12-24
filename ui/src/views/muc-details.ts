@@ -57,6 +57,7 @@ import { openRoomEncryptionInfo } from './encryption-info.js';
 import { modernOnlyRow } from './modern-only.js';
 import { roomPicture } from '../state/room-picture.js';
 import { sec, ui } from './primitives.js';
+import { TileWords, tileWordStyles } from './profile-head.js';
 import { followEntries } from './room-follow-actions.js';
 import { readEyes } from '../state/read-eyes.js';
 import { hatPills, hatStyles } from './hats.js';
@@ -217,6 +218,7 @@ export class AimMucDetails extends LitElement {
         presenceDotStyles,
         hatStyles,
         ui,
+        tileWordStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -725,7 +727,7 @@ export class AimMucDetails extends LitElement {
                 <span class="tx"
                     ><span class="lb">${t('Subject')}</span>${r.subject
                         ? html`<p class="subject">${r.subject}</p>`
-                        : html`<span class="no-subject">${r.joined ? t('No topic set') : t('Nothing is known about this room until you are in it.')}</span>`}</span
+                        : html`<span class="no-subject">${r.joined ? t('No topic set') : t('Join the room to see its details.')}</span>`}</span
                 >
             </div>
             ${this.#joinFailed()} ${this.#youCard(muc, r)}`;
@@ -742,6 +744,8 @@ export class AimMucDetails extends LitElement {
         if (this.inline) details(this.store).togglePeople(this.acc, this.jid);
         else this.store.ui.open('muc-people', { acc: this.acc, jid: this.jid });
     }
+
+    protected readonly tileWords = new TileWords(this);
 
     /** The head's buttons: the people, an invitation, the mute, the room menu. */
     #tiles(muc: MucRoom) {
@@ -761,10 +765,10 @@ export class AimMucDetails extends LitElement {
      */
     #muteTile(muc: MucRoom, tile: (cls: string, glyph: IconName, word: string, run: (e: MouseEvent) => void) => unknown) {
         const row = this.#row();
-        if (!row) return tile('mute', 'notificationsOff', t('Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }));
+        if (!row) return tile('mute', 'notificationsOff', tc('chat row swipe', 'Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }));
         const muted = isMutedByUser(row);
         const entry = muteEntry(this.acc, row, this.store);
-        return tile('mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat notifications', 'Unmute') : t('Mute'), () => entry.run());
+        return tile('mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat row swipe', 'Unmute') : tc('chat row swipe', 'Mute'), () => entry.run());
     }
 
     /**
@@ -1262,7 +1266,7 @@ export class AimMucDetails extends LitElement {
                     run: () =>
                         void this.#ask({
                             title: t('Room subject'),
-                            text: t('What this room is about. Most rooms only let their moderators set it.'),
+                            text: t('What this room is about.'),
                             label: t('Subject'),
                             value: this.room.subject,
                             empty: true,
@@ -1274,7 +1278,7 @@ export class AimMucDetails extends LitElement {
                     run: () =>
                         void this.#ask({
                             title: t('Your nickname'),
-                            text: t('How this room sees you. Kept in the bookmark, so the next join uses it too.'),
+                            text: t('Your nickname in this room, remembered for next time.'),
                             label: t('Nickname'),
                             value: this.room.myNick,
                             hint: nickCharsWarning,
@@ -1309,16 +1313,16 @@ export class AimMucDetails extends LitElement {
                             .then((ok) => ok && chatActions(this.store).removeBookmarkAndClose(this.acc, this.jid)),
                 },
                 me?.affiliation === 'owner' && {
-                    label: t('Destroy room…'),
+                    label: t('Delete room…'),
                     icon: 'deleteForever',
                     danger: true,
                     separator: true,
                     run: () =>
                         void this.store.ui
                             .confirm({
-                                title: t('Destroy room'),
-                                text: t('Destroy {room} for everyone, permanently?', { room: muc.room }),
-                                confirm: t('Destroy'),
+                                title: t('Delete room'),
+                                text: t('Delete {room} for everyone, permanently?', { room: muc.room }),
+                                confirm: t('Delete'),
                                 danger: true,
                             })
                             .then((ok) => ok && muc.destroyRoom()),

@@ -614,12 +614,12 @@ export class AimStorageGate extends LitElement {
         const wantsPassphrase = unlocking || encrypting;
         // Said once the second entry is as long as the first, not at every key.
         const mismatch = encrypting && this.again.length >= this.entry.length && this.again !== this.entry && this.again !== '';
-        const title = unlocking ? t('Unlock local storage') : encrypting ? t('Enable encryption') : t('Remove encryption');
+        const title = unlocking ? t('Unlock another.im') : encrypting ? t('Enable encryption') : t('Remove encryption');
         const blurb = unlocking
             ? t('Enter your passphrase to open your messages.')
             : encrypting
               ? t('Everything on this device will be encrypted. It can take a while.')
-              : t('Local storage will be written back out as plaintext.');
+              : t('Everything on this device will be kept unencrypted.');
         // A failed migration is worth another try in place: nothing live was
         // touched, so retrying starts from scratch.
         const go = c.error && !unlocking ? t('Retry') : unlocking ? t('Unlock') : encrypting ? t('Encrypt') : t('Remove encryption');

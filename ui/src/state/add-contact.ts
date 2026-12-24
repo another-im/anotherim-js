@@ -175,7 +175,7 @@ export class ContactAdder extends Stateful<AddContactState> {
             candidates.push({ kind: g.kind, network: gatewayName(g), state: 'busy', resolution: null, label: text, error: '' });
             asks.push(() => {
                 run().then(
-                    (r) => this.#settle(gen, at, r.ok && r.jid ? { state: 'ready', resolution: r } : { state: 'error', error: r.label || t('That address leads nowhere.') }),
+                    (r) => this.#settle(gen, at, r.ok && r.jid ? { state: 'ready', resolution: r } : { state: 'error', error: r.label || t('No such address.') }),
                     (err: unknown) => this.#settle(gen, at, { state: 'error', error: reason(err) }),
                 );
             });

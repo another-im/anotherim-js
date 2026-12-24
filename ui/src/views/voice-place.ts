@@ -56,7 +56,8 @@ export class AimVoicePlace extends LitElement {
 
             /* The channel's name before the faces: they give way first. */
             .restore {
-                flex: 0 0 auto;
+                flex: 0 1 auto;
+                min-width: 3em;
                 max-width: 40%;
             }
 
@@ -78,13 +79,22 @@ export class AimVoicePlace extends LitElement {
                 .more.narrow {
                     display: inline;
                 }
+
+                /* Four of a finger's size leave the name a place. */
+                .quick {
+                    gap: 2px;
+                }
             }
 
             .faces {
                 display: flex;
                 align-items: center;
+                /* One line of them: a face with no room goes to a second, out of sight, never cut in half. */
+                flex-wrap: wrap;
+                height: 32px;
+                line-height: 32px;
                 gap: 4px;
-                flex: 1 1 auto;
+                flex: 1 1 0;
                 min-width: 0;
                 overflow: hidden;
             }

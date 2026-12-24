@@ -132,7 +132,7 @@ export class AimVerifyReminder extends LitElement {
             <span class="glyph" aria-hidden="true">${shield('unchecked', 'solid', 18)}</span>
             <span class="words">
                 <span class="line">
-                    ${n === 1 ? t('Unconfirmed device on your account') : tn('{n} unconfirmed device on your account', '{n} unconfirmed devices on your account', n)}
+                    ${n === 1 ? t('Unverified device on your account') : tn('{n} unverified device on your account', '{n} unverified devices on your account', n)}
                 </span>
                 ${named ? html`<span class="account">${shortJid(acc)}</span>` : nothing}
             </span>

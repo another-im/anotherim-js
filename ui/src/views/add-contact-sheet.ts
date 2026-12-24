@@ -173,7 +173,7 @@ export class AimAddContactSheet extends LitElement {
                       <button type="button" class="btn btn--quiet open-networks" @click=${this.#networks}>${t('Service discovery')}</button>
                   </p>`
                 : a.unreachable
-                  ? html`<p class="caption unreachable">${t('Not something this server can reach.')}</p>`
+                  ? html`<p class="caption unreachable">${t('This server cannot reach that address.')}</p>`
                   : nothing}
         </aim-sheet>`;
     }

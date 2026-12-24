@@ -208,7 +208,7 @@ describe("the room's hats", () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-hat-edit', props: { uri: 'urn:h', title: 'Host', hue: 120 } });
         expect(root.querySelector('[data-uri="urn:d"] .edit')!.getAttribute('aria-label')).toBe('Edit hat: Docs');
         // Each row's buttons name their hat, and the wearer (RV18 L9).
-        expect(root.querySelector('[data-uri="urn:d"] .destroy')!.getAttribute('aria-label')).toBe('Destroy hat: Docs');
+        expect(root.querySelector('[data-uri="urn:d"] .destroy')!.getAttribute('aria-label')).toBe('Delete hat: Docs');
         expect(root.querySelector('[data-uri="urn:h"] .unassign')!.getAttribute('aria-label')).toBe('Take off: Host, mira@x');
         root.querySelector<HTMLButtonElement>('[data-uri="urn:d"] .destroy')!.click();
         await flush();

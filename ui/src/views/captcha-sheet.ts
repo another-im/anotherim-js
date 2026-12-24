@@ -126,14 +126,14 @@ export class AimCaptchaSheet extends LitElement {
         return html`<aim-sheet data-sheet="captcha" heading=${heading}>
             ${kind === 'other'
                 ? html`<p class="caution unknown">
-                      ${t('You are not joining {jid}, so this CAPTCHA may be a trick to make you solve it for someone else.', { jid: c.from })}
+                      ${t('You are not joining {jid}. This may be a trick to make you solve it for someone else.', { jid: c.from })}
                   </p>`
                 : nothing}
             ${stuck
                 ? html`<p class="note pow" role="alert">
                       ${kind === 'room'
-                          ? t('This room asks for a proof of work that could not be completed.')
-                          : t('{jid} asks for a proof of work that could not be completed.', { jid: kind === 'server' ? c.key : c.from })}
+                          ? t('This room’s check could not be completed.')
+                          : t('The check {jid} asks for could not be completed.', { jid: kind === 'server' ? c.key : c.from })}
                   </p>`
                 : kind === 'room'
                   ? html`<p class="note caption">${t('{room} asks you to prove you are a person before it lets you in.', { room: name })}</p>`

@@ -185,16 +185,21 @@ export class AimChatPicker extends LitElement {
                 max-width: 55%;
             }
 
+            /* A block, not a flex row: only a block draws its ellipsis. */
             .sub {
-                display: flex;
-                align-items: center;
-                gap: 6px;
+                display: block;
                 min-width: 0;
                 overflow: hidden;
                 white-space: nowrap;
                 text-overflow: ellipsis;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            .sub.resolution {
+                display: flex;
+                align-items: center;
+                gap: 6px;
             }
 
             .sub.ok {

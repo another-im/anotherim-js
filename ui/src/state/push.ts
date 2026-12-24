@@ -752,7 +752,7 @@ export class Push {
             // The public path seals nothing unless the account's server runs a
             // mod_apush: its notices may not say who wrote, and the row's
             // "Push through another.im" says why.
-            say('on', rec.publicKey || pub ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service, pub);
+            say('on', rec.publicKey || pub ? '' : t('In this browser, notifications will not say who wrote.'), service, pub);
         } catch (err) {
             // Removed meanwhile: whatever this run kept goes the way of the rest.
             if (forgotten()) {

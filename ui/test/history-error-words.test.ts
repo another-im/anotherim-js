@@ -38,7 +38,8 @@ describe('the history pill’s words', () => {
             for (const why of ARCHIVE) expect(historyErrorText(why), `${lang}: ${why}`).not.toBe(why);
         }
         await setLanguage('en');
-        for (const why of ARCHIVE) expect(historyErrorText(why)).toBe(why);
+        // In English too the app's own words, never the archive's.
+        for (const why of ARCHIVE) expect(historyErrorText(why)).toMatch(/history/);
         expect(historyErrorText('item-not-found')).toBe('item-not-found');
         expect(historyErrorText('')).toBe('Could not load');
     });
@@ -68,7 +69,7 @@ describe('the history pill’s words', () => {
         v.requestUpdate();
         await v.updateComplete;
         const pill = v.shadowRoot!.querySelector('.older')!;
-        expect(pill.querySelector('.why')!.textContent).toBe('Не удалось связаться с архивом сообщений');
+        expect(pill.querySelector('.why')!.textContent).toBe('Не удалось получить историю с сервера');
         expect(pill.querySelector('.retry')!.textContent).toBe('Повторить');
         await backend.stop();
     });

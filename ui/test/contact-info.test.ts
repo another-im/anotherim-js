@@ -755,7 +755,7 @@ describe('<aim-contact-info> about a stranger', () => {
     it('offers the contact request (roster add) and, while they ask, sharing ours; no Remove contact', async () => {
         const { transport, q, qa, el, redraw } = await mounted(entry({ source: 'free', name: '', subscription: undefined }));
         expect(q('.card.sharing h3')!.textContent).toBe('Not in your contacts');
-        expect(q('.card.sharing .desc')!.textContent).toBe('You have a conversation with them but have never added them.');
+        expect(q('.card.sharing .desc')!.textContent).toBe('They are not in your contacts.');
         // Not ours to rename: no roster item, as Rename… on the list.
         expect(q('.head .rename')).toBeNull();
         expect(q('.head .name')!.textContent).toBe('reed');

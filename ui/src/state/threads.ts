@@ -450,7 +450,7 @@ export class Threads extends Observable {
         const s = this.#store.state;
         if (s.activeAccount !== acc || s.openChat !== jid) return;
         if (!id?.thread) {
-            this.#store.ui.toast(t('This message has no id yet, so it cannot open a thread.'));
+            this.#store.ui.toast(t('Wait until the message is sent, then open a thread.'));
             return;
         }
         this.openPane(id.thread, id.parent ?? '', m);

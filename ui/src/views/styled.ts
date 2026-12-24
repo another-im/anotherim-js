@@ -215,7 +215,7 @@ function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: 
             // A search's hit in the block keeps its wash; else a known language's colours.
             const hit = marks?.get(b);
             const known = !hit && !!codeLang(b.lang);
-            return html`<pre class="pre ${known ? 'pre--code' : ''}" tabindex="-1" @keydown=${preKey}>${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${known ? highlighted(b) : washed(text, 0, hit)}</code>${button}</pre>`;
+            return html`<pre class="pre ${known ? 'pre--code' : ''} ${copy ? 'pre--copy' : ''}" tabindex="-1" @keydown=${preKey}>${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${known ? highlighted(b) : washed(text, 0, hit)}</code>${button}</pre>`;
         }
         case 'quote':
             return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions, copy, marks))}</blockquote>`;
@@ -345,6 +345,11 @@ export const styledStyles = css`
         background: inherit;
         user-select: none;
         -webkit-user-select: none;
+    }
+
+    /* Its own room at the line's end: over a short line it hid the last letters. */
+    .pre--copy {
+        padding-inline-end: 34px;
     }
 
     @media (hover: hover) {

@@ -295,7 +295,7 @@ export class AimPresenceSheet extends LitElement {
                         />
                     </div>
                     ${this.more ? this.#picker() : this.#row()}
-                    <p class="caption">${t('One status for all your devices. Every XMPP app shows it.')}</p>
+                    <p class="caption">${t('One status for all your devices.')}</p>
                 </div>
                 ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
                 <div class="buttons">

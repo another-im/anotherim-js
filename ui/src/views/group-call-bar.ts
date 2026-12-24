@@ -76,7 +76,7 @@ export class AimGroupCallBar extends LitElement {
                 <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.chat || c.jid} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>
-                    <span class="state" role="status" aria-live="polite">${ms === null ? gridCallDown(c) : t('Connected')}</span>
+                    <span class="state ${ms === null ? '' : 'state--up'}" role="status" aria-live="polite">${ms === null ? gridCallDown(c) : t('Connected')}</span>
                     ${ms === null ? nothing : html`<span class="time">${duration(ms)}</span>`}
                 </span>
             </button>

@@ -387,7 +387,7 @@ describe("the browser's own media, where the page was given none", () => {
         eng.handle('MediaOpen', { acc: ACC, sid: 'c1', role: 'answer', ice_servers: [] });
         await flush();
         expect(notifies(transport, 'media_failed')).toEqual([
-            { acc: ACC, sid: 'c1', reason: 'This page cannot reach the microphone: it is not served over HTTPS.' },
+            { acc: ACC, sid: 'c1', reason: 'The microphone needs a secure page (https).' },
         ]);
     });
 

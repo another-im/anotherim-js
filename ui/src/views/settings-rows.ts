@@ -75,9 +75,10 @@ export const settingsStyles = css`
 
     .card > header h3 {
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
         justify-content: space-between;
-        gap: 12px;
+        gap: 2px 12px;
     }
 
     .where {
@@ -294,8 +295,11 @@ export const settingsStyles = css`
         transform: rotate(90deg);
     }
 
+    /* Its words break at a space where the row has no room for one line. */
     .row .btn {
-        white-space: nowrap;
+        max-width: 100%;
+        line-height: 1.2;
+        text-align: center;
     }
 
 

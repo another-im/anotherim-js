@@ -41,7 +41,7 @@ function wire(store: Store): void {
 function signedIn(store: Store, account: SsoAccount): void {
     const sso = ssoLogin(store);
     if (account.type !== 'password') {
-        sso.refuse(t('The sign-in service returned a {type} credential, which this build cannot use yet.', { type: account.type }));
+        sso.refuse(t('This version cannot use what the sign-in service returned ({type}).', { type: account.type }));
         return;
     }
     // A browser account has no TCP to dial, so it is given the WebSocket

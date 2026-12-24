@@ -7,7 +7,7 @@ describe('the camera’s refusals', () => {
     it('says the camera where a video was asked for', () => {
         const err = (name: string) => Object.assign(new Error(name), { name });
         expect(mediaErrorText(err('OverconstrainedError'), true)).toBe('The chosen camera or microphone is not available.');
-        expect(mediaErrorText(err('NoMediaDevices'), true)).toBe('This page cannot reach the camera or microphone: it is not served over HTTPS.');
+        expect(mediaErrorText(err('NoMediaDevices'), true)).toBe('The camera and microphone need a secure page (https).');
         expect(mediaErrorText(err('OverconstrainedError'), false)).toBe('The chosen microphone is not available.');
     });
 });

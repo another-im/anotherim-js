@@ -9,7 +9,7 @@ import { bareJid, plausibleJid } from './jid.js';
 
 /** A room's line under its name: its address and where its join stands. */
 export function bookmarkLine(b: RoomBookmark): string {
-    const where = bookmarkJoined(b) ? t('Joined') : b.state === 'joining' ? t('Joining…') : b.state === 'error' ? t("Couldn't join") : t('Not joined');
+    const where = bookmarkJoined(b) ? t('Joined') : b.state === 'joining' ? t('Joining…') : b.state === 'error' ? t('Join failed') : t('Not joined');
     return b.autojoin ? `${where} · ${t('Joins automatically')}` : where;
 }
 

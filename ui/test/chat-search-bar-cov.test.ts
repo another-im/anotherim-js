@@ -91,7 +91,7 @@ describe('<aim-chat-search-bar>', () => {
         const b = await bar(true);
         const server = b.root.querySelector<HTMLButtonElement>('.server')!;
         expect(server.textContent!.trim()).toBe('Server');
-        expect(server.title).toBe("Also search the server's archive");
+        expect(server.title).toBe('Also search on the server');
         expect(server.getAttribute('aria-pressed')).toBe('false');
         b.input.value = 'duck';
         b.input.dispatchEvent(new Event('input'));

@@ -76,8 +76,8 @@ export function mediaErrorText(err: unknown, video: boolean): string {
             return video ? t('The camera or microphone did not open in time.') : t('The microphone did not open in time.');
         case 'NoMediaDevices':
             return video
-                ? t('This page cannot reach the camera or microphone: it is not served over HTTPS.')
-                : t('This page cannot reach the microphone: it is not served over HTTPS.');
+                ? t('The camera and microphone need a secure page (https).')
+                : t('The microphone needs a secure page (https).');
         default:
             return video
                 ? t('camera or microphone unavailable: {why}', { why: message(err) })

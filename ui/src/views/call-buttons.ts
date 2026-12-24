@@ -19,7 +19,7 @@ export const callButtonStyles = css`
         font-size: var(--font-size-small);
         line-height: 1.2;
         text-align: center;
-        overflow-wrap: anywhere;
+        overflow-wrap: break-word;
         color: var(--call-ink);
     }
 

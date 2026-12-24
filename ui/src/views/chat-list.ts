@@ -1335,11 +1335,11 @@ export class AimChatList extends LitElement {
                 align-items: center;
                 justify-content: center;
                 gap: 5px;
-                padding: 0 4px;
+                padding: 0 2px;
                 border: 0;
                 border-radius: var(--radius-control);
                 font: inherit;
-                font-size: 11.5px;
+                font-size: 10.5px;
                 font-weight: 600;
                 line-height: 1.15;
                 text-align: center;
@@ -1358,6 +1358,14 @@ export class AimChatList extends LitElement {
 
             .row-action svg {
                 flex: none;
+            }
+
+            /* One line under the glyph: a second one had no room in the row's height. */
+            .row-action > span {
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .row-pin {
@@ -2292,7 +2300,7 @@ export class AimChatList extends LitElement {
                     ${line || a?.catchingUp(acc)
                         ? html`<span class="line">
                               <span class="presence ${tone ? `presence--${tone}` : ''}">${line}</span>
-                              ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Catching up on the archive')} title=${t('Catching up on the archive')}></span>` : nothing}
+                              ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Loading missed messages')} title=${t('Loading missed messages')}></span>` : nothing}
                           </span>`
                         : nothing}
                 </span>

@@ -404,11 +404,11 @@ export function resolutionText(r: GatewayResolution | null): string {
             case 'no-gateway':
                 return t('No {network} gateway on this server.', { network: networkName(r.kind) });
             case 'lookup-unsupported':
-                return t('This gateway has no lookup by number.');
+                return t('This gateway cannot find people by number.');
             case 'not-an-address':
-                return t('Not an address this server can reach: someone@server or a phone number.');
+                return t('Type an address like name@server, or a phone number.');
             default:
-                return r.label || r.error || t('That address leads nowhere on this server.');
+                return r.label || r.error || t('No such address on this server.');
         }
     }
     const label = r.label || r.jid;
@@ -554,7 +554,7 @@ export class AddressResolver extends Stateful<ResolveState> {
         this.#inflightFor = address;
         const refused: string[] = [];
         const asked = lookups.map(async (g) => {
-            let why = t('That address leads nowhere.');
+            let why = t('No such address.');
             try {
                 const jid = await gateways(this.#store).translate(this.#acc, g, address);
                 if (jid) return this.#answered(gen, address, translated(g, address, jid));
@@ -710,7 +710,7 @@ export async function startResolved(
     r: GatewayResolution,
     o: { name?: string; add?: boolean; status?: string; vetted?: boolean } = {},
 ): Promise<string> {
-    if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('That address leads nowhere.'));
+    if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('No such address.'));
     if (r.room) {
         // The room's own chat (room?join), never its bare JID as a person's.
         await openRoom(store, acc, r.jid);
@@ -722,7 +722,7 @@ export async function startResolved(
         // reason, and nothing opens; `vetted` when the caller asked already.
         if (!o.vetted) {
             const id = await identifyAddress(store, acc, r.jid);
-            if (!(await vetContact(store, acc, id))) throw new Error(notAContact(id) || t('That address leads nowhere.'));
+            if (!(await vetContact(store, acc, id))) throw new Error(notAContact(id) || t('No such address.'));
         }
         const name = (o.name ?? '').trim();
         // A line to go with the request (RFC 6121 <status/>), when given.

@@ -229,7 +229,7 @@ export class AimVerifyKeys extends LitElement {
                       ? html`<p class="caption">${t('The camera could not be opened. Paste the code instead.')}</p>`
                       : this.canScan
                         ? nothing
-                        : html`<p class="caption">${t('This browser cannot read a code off a camera. Paste the code instead.')}</p>`}
+                        : html`<p class="caption">${t('This browser cannot scan codes. Paste the code instead.')}</p>`}
                 <form class="paste" @submit=${this.#onPaste}>
                     <input type="text" name="code" placeholder="xmpp:…" aria-label=${t('The code as text')} />
                     <button class="btn btn--quiet" type="submit">${icon('check', 18)}<span class="sr-only">${t('Verify')}</span></button>

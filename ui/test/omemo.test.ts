@@ -193,7 +193,7 @@ describe('<aim-trust-list>', () => {
         expect(root.querySelectorAll('.device')).toHaveLength(3);
         expect(root.querySelectorAll('.device button.trust')).toHaveLength(2);
         expect(root.querySelector('aim-trust-picker')).toBeNull();
-        expect(root.querySelector('.trust.compromised')?.textContent).toContain('Compromised - key changed');
+        expect(root.querySelector('.trust.compromised')?.textContent).toContain('Key changed');
         expect(root.querySelector('.device[data-device="13"] button.trust')).toBeNull();
         expect(root.querySelector('.foot .set-all')?.textContent?.trim()).toBe('Set all keys…');
         expect(root.querySelector('.foot .clear-inactive')?.textContent?.trim()).toBe('Remove unused keys…');

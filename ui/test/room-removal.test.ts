@@ -104,7 +104,7 @@ describe('a room that put us out', () => {
         expect(got.reason.endsWith('😀…')).toBe(true);
         destroyedRooms(store);
         muc('Destroyed', { altRoom: '', reason: 'moved\nout' });
-        expect(roomGate(row(), true, false, destroyedRooms(store).get(ANN, ROOM))).toMatchObject({ why: 'This room was destroyed.', reason: 'moved out' });
+        expect(roomGate(row(), true, false, destroyedRooms(store).get(ANN, ROOM))).toMatchObject({ why: 'This room was deleted.', reason: 'moved out' });
     });
 
     it('is on screen over the composer: the reason as text, "Try again" after a ban', async () => {

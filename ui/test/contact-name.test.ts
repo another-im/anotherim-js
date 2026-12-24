@@ -42,7 +42,7 @@ describe('askContactName', () => {
         expect(d.type).toBe('prompt');
         if (d.type !== 'prompt') return;
         expect([d.title, d.label, d.value, d.address, d.confirm]).toEqual(['Add contact', 'Name', 'Mom', EVIL, 'Add contact']);
-        expect(d.text).toBe('The name they gave themselves. Change it to what you call them, or clear it.');
+        expect(d.text).toBe('The name they chose. Change it if you call them something else.');
         d.resolve('  Mallory ');
         expect(await answer).toBe('Mallory');
     });

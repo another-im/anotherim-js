@@ -334,7 +334,7 @@ export function refusal(err: unknown): string {
     if (/NO_FINGERPRINT/.test(text)) return t('No fingerprint yet: the secret chat has not been set up.');
     if (/FINGERPRINT_MISMATCH/.test(text)) return t('Their key changed while you were comparing. Compare the new one.');
     if (/FINGERPRINT_CHANGED/.test(text)) return t('Their key changed. Look at the new one before you write.');
-    if (/not implemented/i.test(text)) return t('Secret chats are not available with this version of the backend.');
+    if (/not implemented/i.test(text)) return t('Secret chats are not available in this version.');
     return reasonWords(text);
 }
 

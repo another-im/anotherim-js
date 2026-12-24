@@ -74,7 +74,7 @@ describe('opening a thread', () => {
     it('toasts that a message with no id yet cannot open a thread', async () => {
         const store = await withThreads([], { 'message.thread_id': { thread: '', parent: '' } });
         await threads(store).open(ROOT);
-        expect(store.ui.state.toast).toBe('This message has no id yet, so it cannot open a thread.');
+        expect(store.ui.state.toast).toBe('Wait until the message is sent, then open a thread.');
         expect(threads(store).pane).toBeNull();
     });
 
@@ -141,7 +141,7 @@ describe('a thread opened on a room message of ours just sent', () => {
         stanza('sid-just-sent');
         confirmed('sid-just-sent');
         await opening;
-        expect(store.ui.state.toast).not.toBe('This message has no id yet, so it cannot open a thread.');
+        expect(store.ui.state.toast).not.toBe('Wait until the message is sent, then open a thread.');
         expect(threads(store).pane?.thread).toBe('sid-just-sent');
         expect(asked.at(-1)).toBe('sid-just-sent');
     });
@@ -149,7 +149,7 @@ describe('a thread opened on a room message of ours just sent', () => {
     it("someone else's room row with no stanza-id is not waited for", async () => {
         const { store, sent } = await inRoom();
         await threads(store).open({ ...(sent as object), is_outgoing: false, from_jid: `${ROOM}/reed`, nick: 'reed' } as never);
-        expect(store.ui.state.toast).toBe('This message has no id yet, so it cannot open a thread.');
+        expect(store.ui.state.toast).toBe('Wait until the message is sent, then open a thread.');
         expect(threads(store).pane).toBeNull();
     });
 });

@@ -196,7 +196,7 @@ describe('a room asks a CAPTCHA on our join', () => {
         const fields = (challenge({}, true).form as { fields: Array<Record<string, JsonValue>> }).fields.filter((f) => f.var !== 'ocr');
         transport.event('captcha', 'Challenge', challenge({ form: { type: 'form', fields }, media: {} }));
         const { el, root, button, form, closed } = await sheet(store);
-        expect(root.querySelector('.pow')!.textContent).toContain('This room asks for a proof of work that could not be completed.');
+        expect(root.querySelector('.pow')!.textContent).toContain('This room’s check could not be completed.');
         expect(form()).toBeNull();
         expect(button('submit')).toBeNull();
         expect(button('dismiss')!.textContent!.trim()).toBe('Cancel');
@@ -333,7 +333,7 @@ describe('someone we are not joining asks a CAPTCHA', () => {
         transport.event('captcha', 'Challenge', challenge({ from: 'bot@spam.example', about: '', known: false, text: '' }));
         const { el, root, button } = await sheet(store, 'bot@spam.example');
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Verification request');
-        expect(root.querySelector('.unknown')!.textContent).toContain('You are not joining bot@spam.example, so this CAPTCHA may be a trick');
+        expect(root.querySelector('.unknown')!.textContent).toContain('You are not joining bot@spam.example. This may be a trick');
         expect(button('dismiss')!.hasAttribute('autofocus')).toBe(true);
         expect(captchas(store).waiting(ACC, 'bot@spam.example')).toBe(false);
         el.remove();
@@ -361,7 +361,7 @@ describe('our own server asks a CAPTCHA (a stanza of ours held)', () => {
         const fields = (challenge().form as { fields: Array<Record<string, JsonValue>> }).fields.filter((f) => f.var !== 'ocr');
         transport.event('captcha', 'Challenge', server({ form: { type: 'form', fields }, media: {} }));
         const { el, root, button } = await sheet(store, 'another.im');
-        expect(root.querySelector('.pow')!.textContent).toContain('another.im asks for a proof of work that could not be completed.');
+        expect(root.querySelector('.pow')!.textContent).toContain('The check another.im asks for could not be completed.');
         expect(button('again')).toBeNull();
         expect(button('dismiss')).not.toBeNull();
         el.remove();

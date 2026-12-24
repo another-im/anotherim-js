@@ -358,7 +358,7 @@ describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
         expect(conn.trouble).toMatchObject({ acc: ACC, code: 'SASL2_REQUIRED' });
         const el = await mount(store);
-        expect(words(el)).toBe('The server has no SASL2 Nothing was sent.');
+        expect(words(el)).toBe('The server has no modern sign-in Nothing was sent.');
         const open = vi.spyOn(store.ui, 'open');
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.settings')!.click();
         expect(open).toHaveBeenCalledWith('account', { acc: ACC, card: 'account' });
@@ -386,7 +386,7 @@ describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6
         transport.event('conn', 'AuthError', { acc: ACC, message: 'x', code: 'SASL2_ONLY' });
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
         const el = await mount(store);
-        expect(words(el)).toBe('The server needs SASL2 Turn on "Modern sign-in protocol".');
+        expect(words(el)).toBe('The server needs modern sign-in Turn on "Modern sign-in protocol".');
         transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
         transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
@@ -425,7 +425,7 @@ describe('the refused sign-in notice: its x, its mark, its way to the fix (0.9.6
         expect(el.hidden).toBe(true);
         expect(conn.trouble).toBeNull();
         expect(conn.dismissedTrouble).toMatchObject({ acc: ACC });
-        expect(m.shadowRoot!.querySelector('button.mark')!.getAttribute('title')).toBe('The server has no SASL2');
+        expect(m.shadowRoot!.querySelector('button.mark')!.getAttribute('title')).toBe('The server has no modern sign-in');
 
         // A reconnect refused the same way: still away.
         transport.event('conn', 'State', { acc: ACC, state: 'connecting' });

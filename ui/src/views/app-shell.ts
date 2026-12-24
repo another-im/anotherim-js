@@ -519,7 +519,7 @@ export class AimAppShell extends LitElement {
 
     override render() {
         const s = this.snapshot;
-        if (s.fatal) return html`<div class="gate"><p>${s.fatal}</p></div>`;
+        if (s.fatal) return html`<div class="gate"><p title=${s.fatal}>${t('another.im has stopped working. Restart it.')}</p></div>`;
         // The web StorageGate, for the same reason StorageGate.qml exists in
         // the Qt client: while the store is locked or a migration is pending,
         // `storage` is the only module tacky installs, so anything else the UI

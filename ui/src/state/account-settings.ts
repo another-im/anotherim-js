@@ -72,11 +72,6 @@ export class AccountSettings extends Observable {
         this.#store = store;
         this.acc = acc;
         const { backend } = store;
-        // tacky narrates a publish in two steps, which is the only progress
-        // there is to show while the upload is out.
-        backend.on('avatar', 'Progress', (args) => {
-            if (this.#avatarBusy && args.acc === acc) this.#setAvatarStatus(String(args.message ?? ''), false);
-        });
         // <Changed> carries the JID, not the nick; the cache holds the new value.
         backend.on('nick', 'Changed', (args) => {
             if (args.acc === acc && args.jid === acc) this.#readNick();
@@ -676,11 +671,11 @@ async function decodeOrRefuse(file: Blob): Promise<ImageBitmap | HTMLImageElemen
     try {
         source = await decode(file);
     } catch {
-        throw new Error('Unsupported image format');
+        throw new Error(t('That picture could not be read.'));
     }
     if (!source.width || !source.height) {
         if ('close' in source) source.close();
-        throw new Error('Unsupported image format');
+        throw new Error(t('That picture could not be read.'));
     }
     return source;
 }

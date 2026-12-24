@@ -279,7 +279,7 @@ describe('RoomCreator', () => {
         await step(late.transport, 'omemo', 'room_status', { eligible: false, enabled: false });
         await step(late.transport, 'bookmarks', 'item', '');
         await step(late.transport, 'mucsub', 'supported', false);
-        expect((await late.done).unencrypted).toBe('Messages in this group are not end-to-end encrypted yet: the room did not allow it in time.');
+        expect((await late.done).unencrypted).toBe('This group is not end-to-end encrypted yet: the room did not allow it in time.');
 
         const refused = await privateConfigured(prosody(), [], { omemoWaitMs: 0 });
         await step(refused.transport, 'omemo', 'room_status', { eligible: true, enabled: false });
@@ -288,7 +288,7 @@ describe('RoomCreator', () => {
         await step(refused.transport, 'omemo', 'room_status', { eligible: true, enabled: false });
         await step(refused.transport, 'bookmarks', 'item', '');
         await step(refused.transport, 'mucsub', 'supported', false);
-        expect((await refused.done).unencrypted).toBe('Messages in this group are not end-to-end encrypted: room not eligible: anonymous');
+        expect((await refused.done).unencrypted).toBe('This group is not end-to-end encrypted: room not eligible: anonymous');
     });
 
     it("says a private group is not encrypted when the server's form cannot make it members-only and non-anonymous", async () => {
@@ -297,7 +297,7 @@ describe('RoomCreator', () => {
         const { transport, done } = await privateConfigured(f);
         await step(transport, 'bookmarks', 'item', '');
         await step(transport, 'mucsub', 'supported', false);
-        expect((await done).unencrypted).toBe('The server refused a members-only, non-anonymous group, so it is not end-to-end encrypted.');
+        expect((await done).unencrypted).toBe('The server refused the settings encryption needs, so this group is not end-to-end encrypted.');
         expect(transport.calls('omemo', 'room_status')).toEqual([]);
     });
 

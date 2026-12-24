@@ -29,11 +29,11 @@ export function signInProtocolError(ev: { code?: unknown }, place: SwitchPlace =
         case 'DOWNGRADE_REFUSED':
             return t('The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.');
         case 'SASL2_REQUIRED':
-            return t('The server offers no SASL2, which this account requires. Nothing was sent.');
+            return t('The server has no modern sign-in, which this account requires. Nothing was sent.');
         case 'SASL2_ONLY':
             return place === 'signin'
-                ? t('The server needs SASL2. Turn on "Modern sign-in protocol" under Advanced settings.')
-                : t('The server needs SASL2. Turn on "Modern sign-in protocol" in the account settings.');
+                ? t('The server needs modern sign-in. Turn it on under Advanced settings.')
+                : t('The server needs modern sign-in. Turn it on in the account settings.');
         case 'CERT_PINNED_ONLY':
             // The switch sits beside the words in both places: one line serves both.
             return t('Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".');

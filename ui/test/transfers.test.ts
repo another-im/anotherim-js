@@ -977,7 +977,7 @@ describe('fetching an attachment', () => {
                 answer = (x) => x.finish(200, spoiled.buffer);
                 const t = await fetched(() => {}, url, { mime: 'image/png', size: 16 });
                 expect(t.state).toBe('failed');
-                expect(t.error).toBe('The file could not be decrypted: it does not match the key in the message.');
+                expect(t.error).toBe('The file is damaged or was changed. It has to be sent again.');
                 expect(t.error).not.toMatch(/operation-specific/);
                 expect(store.get('anotherim-attachments')?.map.has(PIC) ?? false).toBe(false);
 
@@ -994,7 +994,7 @@ describe('fetching an attachment', () => {
                 expect(line).not.toContain('/GET/pic.png');
             });
 
-            it('says how many bytes came against how many the message promised, and a Retry fetches again', async () => {
+            it('says the file did not arrive whole, and a Retry fetches again', async () => {
                 const enc = await encryptMedia(new TextEncoder().encode('a secret picture'));
                 const url = aesgcmUrl(PIC, enc);
                 answer = (x) => x.finish(200, enc.bytes.slice(0, 20));
@@ -1002,7 +1002,7 @@ describe('fetching an attachment', () => {
                 const attachments = new Attachments(await apiOn(new StubTransport()), (_u, tr) => (last = tr));
                 attachments.want(url, { mime: 'image/png', size: 16 });
                 await waitUntil(() => last?.state === 'failed');
-                expect(last?.error).toBe('The file could not be decrypted: 20 bytes arrived instead of 32. Try again.');
+                expect(last?.error).toBe('The file did not arrive whole. Try again.');
                 // The reader's Retry asks the server, not the cache.
                 answer = (x) => x.finish(200, enc.bytes);
                 attachments.want(url, { mime: 'image/png' });
@@ -1019,7 +1019,7 @@ describe('fetching an attachment', () => {
                 const attachments = new Attachments(await apiOn(new StubTransport()), () => {});
                 const err = await attachments.bytes(aesgcmUrl(PIC, enc)).catch((e: unknown) => e);
                 expect(err).toBeInstanceOf(UndecryptableAttachment);
-                expect((err as Error).message).toBe('The file could not be decrypted: it does not match the key in the message.');
+                expect((err as Error).message).toBe('The file is damaged or was changed. It has to be sent again.');
                 expect(lines.filter(([level]) => level === 'warning')).toHaveLength(1);
             });
         });

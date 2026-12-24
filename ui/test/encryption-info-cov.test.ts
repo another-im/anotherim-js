@@ -57,7 +57,7 @@ describe('the state line’s reason', () => {
     });
 
     it('says the build has no OMEMO', () => {
-        expect(encryptionReason(chat({ enabled: false, reason: 'unavailable' }), 'Reed')).toBe('This build of another.im has no OMEMO.');
+        expect(encryptionReason(chat({ enabled: false, reason: 'unavailable' }), 'Reed')).toBe('This version of another.im has no OMEMO.');
     });
 
     it('says encrypted for a reason it does not know when the chat is, and nothing when it is not', () => {
