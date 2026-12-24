@@ -12,7 +12,7 @@ Android for those (the shell audit of 2026-11-02, android-9).
 make test-android-device
 ```
 
-It needs the free debug apk, which the android image makes:
+It needs the debug apk, which the android image makes:
 
 ```
 ANOTHER_IM_ANDROID_DEBUG=1 make bundle-android     # dist/another-im-tauri-<version>-debug.apk
@@ -43,7 +43,7 @@ the host's `/dev/kvm`. Without KVM the lane prints a `SKIP` line and exits
 
 | check | what it does | what it asserts |
 |---|---|---|
-| `start` | cold start of MainActivity; the page over DevTools | the page answers with `AndroidShell`; `buildKind()` is `free`; `pushStatus()` sees a UnifiedPush distributor |
+| `start` | cold start of MainActivity; the page over DevTools | the page answers with `AndroidShell`; `pushStatus()` sees a UnifiedPush distributor |
 | `reply` | the page posts a chat's notice (`AndroidShell.notify`); the shade is pulled down over the app; Reply is tapped, words typed, Send (UI Automator's dump, `input`) | the reply reaches the backend through NoticeActions (with no account the backend refuses it), and the notice shows the words ("Not sent: …") |
 | `push` | the page registers with the distributor (`pushRegister`, a fresh VAPID key) and maps a tag to an account; the app is killed (`am kill`), the screen turned off, the device forced into deep Doze (`dumpsys deviceidle force-idle`); a push is sent through the distributor (`am broadcast` to it, which sends the connector's MESSAGE) | the sealed summary ("Alice", "2 new messages") is in `dumpsys notification` within 10 s (`push-summary`), posted by the push before the connect-on-push run starts (`push-order`, android-1); the run starts and ends under Doze and the summary stays up (`push-run`) |
 | `boot` | "Stay connected" switched on through the bridge (`setConnectedService`), the apk installed over itself | MY_PACKAGE_REPLACED reached BootReceiver, and ConnectedService runs in the foreground in the new process (android-5; a reboot's BOOT_COMPLETED takes the same path, slower) |
@@ -83,8 +83,8 @@ an x86_64 guest. The AOSP image without Google APIs lists `x86_64` alone,
 and the apk is arm64-only (libtacky-android.a and the prebuilt libwebrtc
 are built for aarch64), so on it nothing would install. With the bridge
 the lane runs the very libraries a phone runs, translated. The image's
-Play services are unused: the free flavour has no Google code and
-registers with the lane's own distributor.
+Play services are older than Firebase asks for, so the app offers no
+Google push there and registers with the lane's own distributor.
 
 ## What it does not cover yet
 
