@@ -105,6 +105,12 @@ export class GatewayChats extends Observable {
      * to the identity (network-badge.ts draws no mark until then).
      */
     #guessed = new Set<string>();
+    /**
+     * Chats with OMEMO of their own (`holdsOmemo`), by `acc|jid`: a
+     * gateway's identity is the peer's server's own claim, and one that
+     * claims it must not turn an encrypted chat to plaintext.
+     */
+    #omemo = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -132,7 +138,17 @@ export class GatewayChats extends Observable {
 
     /** Why a chat cannot be end-to-end encrypted: the gateway it goes through, or the gateway it is with. */
     encryptionGateway(acc: string, jid: string): GatewayChat | null {
+        if (this.#omemo.has(`${acc}|${jid.toLowerCase()}`)) return null;
         return this.gatewayFor(acc, jid) ?? this.gatewayItself(acc, jid);
+    }
+
+    /** What libtacky knows of the chat (state/omemo-chat.ts): the peer has OMEMO devices, or the person switched it on. */
+    holdsOmemo(acc: string, jid: string, holds: boolean): void {
+        const k = `${acc}|${jid.toLowerCase()}`;
+        if (holds === this.#omemo.has(k)) return;
+        if (holds) this.#omemo.add(k);
+        else this.#omemo.delete(k);
+        this.changed();
     }
 
     /** `encryptionGateway`, with the domain asked about behind it when that is still to do. */
