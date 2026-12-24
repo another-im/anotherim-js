@@ -6,7 +6,9 @@
  *   text over text   two words drawn on each other, nothing opaque between
  *   text under       a line partly hidden under something drawn over it
  *   control under    a button, link or field whose middle something covers
- *   text cut         words clipped by their box with no ellipsis
+ *   text cut         words clipped by their box with no ellipsis; a picker's value
+ *   word broken      a word of 4 to 18 letters on two lines
+ *   control cut      a button or field the box around it cuts in two sideways
  *   text spills      words out of the button, pill or card they belong to
  *   off the window   words or a control past the window's left or right edge
  *
@@ -89,6 +91,15 @@
     const lines = [], controls = [], roots = [];
     const CONTROL = 'button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio], [role=menuitem]';
     const range = document.createRange();
+    const broken = [], piece = document.createRange();
+    // Hyphens and slashes are places to break at; so is any letter of a very long word.
+    const breaks = (el, n) => {
+        for (const m of n.data.slice(0, 600).matchAll(/(?<![^\s"'(«„“])\p{L}{4,18}(?=[\s.,:;!?…"')»“”]|$)/gu)) {
+            piece.setStart(n, m.index); piece.setEnd(n, m.index + m[0].length);
+            const at = piece.getClientRects();
+            if (at.length > 1 && at[at.length - 1].top > at[0].top + 4 && clip(at[0], el)) broken.push([el, m[0]]);
+        }
+    };
     (function walk(root) {
         roots.push(root);
         for (const el of root.querySelectorAll('*')) {
@@ -103,7 +114,9 @@
                 if (n.nodeType !== 3 || !n.data.trim() || lines.length > 1500) continue;
                 range.selectNodeContents(n);
                 const words = n.data.trim().replace(/\s+/g, ' ');
-                for (const r of range.getClientRects()) if (r.width >= 2 && r.height >= 4) lines.push({ el, words, r, at: clip(r, el) });
+                const boxes = range.getClientRects();
+                if (boxes.length > 1 && lines.length < 1500) breaks(el, n);
+                for (const r of boxes) if (r.width >= 2 && r.height >= 4) lines.push({ el, words, r, at: clip(r, el) });
             }
         }
     })(document);
@@ -151,6 +164,9 @@
         if (clears(el, hit, (at.top + at.bottom) / 2)) continue;
         say('control under', el, (el.getAttribute('aria-label') || el.title || el.textContent || el.value || '').trim().replace(/\s+/g, ' '), hit);
     }
+
+    // Under an open menu or sheet: not what the person looks at.
+    const layered = (el) => { const r = el.getBoundingClientRect(); const hit = top(Math.min(Math.max((r.left + r.right) / 2, 1), W - 1), Math.min(Math.max((r.top + r.bottom) / 2, 1), H - 1)); const over = hit && layer(hit); return !!over && !inside(el, over); };
 
     // -- words: over one another, partly hidden, cut, out of their box ------
     // From here every element answers elementsFromPoint, a decoration too.
@@ -237,6 +253,20 @@
                 let covered = false;
                 for (let k = 0; k < Math.max(ia, ib); k++) if (!inside(under.el, s[k]) && opaque(s[k])) covered = true;
                 if (!covered) say('text over text', over.el, over.words, under.el, '"' + under.words.slice(0, 30) + '", ' + px(w) + ' by ' + px(h));
+            }
+        }
+        for (const [el, word] of broken) if (!layered(el)) say('word broken', el, word);
+        const pen = document.createElement('canvas').getContext('2d');
+        for (const el of controls) {
+            const r = el.getBoundingClientRect(), at = clip(r, el);
+            if (!at || layered(el)) continue;
+            const words = (el.getAttribute('aria-label') || el.title || el.textContent || '').trim().replace(/\s+/g, ' ');
+            if (at.hard && at.hard.x > 4 && !at.faded && !at.scrolledX && r.width > 8) say('control cut', el, words, at.hard.el, px(at.hard.x) + ' of it');
+            if (el.tagName === 'SELECT') {
+                const c = style(el), value = el.selectedOptions[0]?.textContent.trim() ?? '';
+                pen.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+                const over = pen.measureText(value).width - (el.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight));
+                if (over > 1.5) say('text cut', el, value, el, px(over) + ' of it');
             }
         }
         for (const el of controls) {

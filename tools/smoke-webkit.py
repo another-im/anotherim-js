@@ -520,6 +520,10 @@ PROBE = r"""
 OVERLAPS_MEANT = [
     # The history's pill and the cards float over the oldest rows: they come and go with the network, and a row moved aside for them would move the place read from.
     {'kind': 'text under', 'a': r'aim-message-row|div\.daybreak', 'b': r'div\.tops'},
+    # A licence keeps its own line ends: only a space hangs past the edge.
+    {'kind': 'text cut', 'a': r'pre\.license-text'},
+    # A chat's row slides aside under the finger, off its actions.
+    {'kind': 'control cut', 'a': r'li\.(swiping|revealed)'},
     # Faces in a row lie on one another on purpose.
     {'kind': 'text under', 'a': r'aim-avatar > div\.shape', 'b': r'div\.shape'},
     # A notice that slid in over the chat's top is there until it is answered or put away.
@@ -4141,7 +4145,7 @@ SCREENS = [
         '',
         "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
         '', '',
-        ('the chip offered, dimmed, the field still the chat\'s with its words', f"(() => {{ const o = {CHAT}.querySelector('.shared-composer .thread-target.offered'); const c = {CHAT}.querySelector('aim-composer'); return !!o && o.textContent.trim() === 'Thread opened · tap to write there' && Number(getComputedStyle(o).opacity) < 1 && !c.classList.contains('thread-composer') && c.value === 'half a sentence'; }})()"),
+        ('the chip offered, dimmed, the field still the chat\'s with its words', f"(() => {{ const o = {CHAT}.querySelector('.shared-composer .thread-target.offered'); const c = {CHAT}.querySelector('aim-composer'); return !!o && o.textContent.trim() === 'Thread opened · write there' && Number(getComputedStyle(o).opacity) < 1 && !c.classList.contains('thread-composer') && c.value === 'half a sentence'; }})()"),
     ]),
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
@@ -18982,7 +18986,7 @@ NARROW_RU = {
     'call strip failed': ([*CALL_CONNECTED, MINIMIZE, CALL_EVENT.format(name='Failed', extra=", reason: 'media path failed (ICE/DTLS)'"), ''], []),
     'video call': (["(() => { const n = anotherim.store.feature('native-calls', () => null); Object.defineProperty(n, 'available', { get: () => true }); Object.defineProperty(n, 'routes', { get: () => ['earpiece', 'speaker'] }); Object.defineProperty(n, 'route', { get: () => 'earpiece' }); })()",
                     *CALL_CONNECTED, FAKE_VIDEO, ''],
-                   [('our picture stands clear of the buttons', f"(() => {{ const a = [...{CALLVIEW}.querySelectorAll('video.self, canvas.self')].find((v) => !v.hidden).getBoundingClientRect(); const b = Math.min(...[...{CALLVIEW}.querySelectorAll('.controls .cbtn')].map((x) => x.getBoundingClientRect().top)); if (a.bottom > b) throw new Error('over by ' + Math.round(a.bottom - b) + ' px'); return true; }})()")]),
+                   [('our picture stands clear of the buttons', f"(() => {{ const stage = {CALLVIEW}.querySelector('.stage'); if (stage.classList.contains('idle')) {{ stage.dispatchEvent(new PointerEvent('pointermove', {{ bubbles: true, composed: true }})); throw new Error('the buttons are faded'); }} const a = [...{CALLVIEW}.querySelectorAll('video.self, canvas.self')].find((v) => !v.hidden).getBoundingClientRect(); const b = Math.min(...[...{CALLVIEW}.querySelectorAll('.controls .cbtn')].map((x) => x.getBoundingClientRect().top)); if (a.bottom > b) throw new Error('over by ' + Math.round(a.bottom - b) + ' px'); return true; }})()")]),
     'code line': ([OPEN_PAVEL, '', ONE_LINE_CODE, ''],
                   [('Copy hides none of a short line', f"(() => {{ const p = {ROWS}.at(-1).shadowRoot.querySelector('pre.pre'); const r = document.createRange(); r.selectNodeContents(p.querySelector('code')); const c = r.getBoundingClientRect(), b = p.querySelector('.pre-copy').getBoundingClientRect(); if (c.right > b.left && c.top < b.bottom && c.bottom > b.top) throw new Error('over ' + Math.round(c.right - b.left) + ' px'); return true; }})()")]),
     'voice strip': ([*_place_steps[:8], f"{GCV}.querySelector('.controls [data-action=chat]').click()", '', ''],
