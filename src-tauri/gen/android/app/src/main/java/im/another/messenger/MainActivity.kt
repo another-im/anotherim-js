@@ -1639,7 +1639,7 @@ class MainActivity : TauriActivity() {
           }
         }
         // With a PIN set nothing here makes a new K2: the PIN's wrap would open nothing.
-        if (make && !PinUnlock.saved(this@MainActivity)) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, andKeep)
+        if (PinGate.mayMakeKey(this@MainActivity, make)) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, andKeep)
         else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, andKeep)
       }
     }

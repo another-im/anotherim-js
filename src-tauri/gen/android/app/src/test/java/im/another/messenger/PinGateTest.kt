@@ -340,6 +340,19 @@ class PinGateTest {
     assertTrue(File(ctx.dir, PresenceUnlock.FILE).isFile)
   }
 
+  @Test fun noNewKeyIsMadeBehindAPin() {
+    assertTrue(PinGate.mayMakeKey(ctx, true))
+    assertFalse(PinGate.mayMakeKey(ctx, false))
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, null))
+    // "Unlock with this device" turned on again: with no fingerprint wrap it would make a new K2
+    assertFalse(PinGate.mayMakeKey(ctx, true))
+    val k2 = store.k2!!.copyOf()
+    assertEquals(UnlockFailure.GONE, DeviceUnlock.turnOn(ctx, store.request, DeviceUnlock.MainKey { use -> PresenceUnlock.withKey(ctx, prompt, "", "", use) }))
+    assertArrayEquals(k2, store.k2)
+    store.restart()
+    assertEquals("", PinGate.open(ctx, store.request, "123456", false))
+  }
+
   @Test fun aFingerprintWrapIsNeverMadeUnderAPlainKey() {
     assertEquals("", PinGate.create(ctx, store.request, "123456", finger, null))
     presence.bound = false

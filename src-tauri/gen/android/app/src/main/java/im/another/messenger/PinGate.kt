@@ -153,6 +153,13 @@ object PinGate {
     PinUnlock.withKey(context, pin) { k2 -> use(k2).also { if (it.isEmpty()) opened(k2) } }
   }
 
+  /**
+   * Whether an action that would make a new K2 where none opens (`on`,
+   * `split`) may do so: never while a PIN is set, whose wrap would then
+   * open a key the store no longer has.
+   */
+  fun mayMakeKey(context: Context, make: Boolean): Boolean = make && !PinUnlock.saved(context)
+
   /** `pinState()`: what the page draws from. */
   fun state(context: Context, canBiometrics: Boolean): String =
     JSONObject()
