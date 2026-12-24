@@ -152,11 +152,17 @@ class PushServiceRoboTest {
   }
 
   @Test fun aPushTheConnectorCouldNotDecryptOrOpenIsDropped() {
-    service().onMessage(PushMessage(byteArrayOf(1), false), "default")
+    // One whose envelope does not open is dropped as before.
     open("""{"error":"bad tag"}""")
     service().onMessage(PushMessage(byteArrayOf(1), true), "default")
     assertTrue(PushConnect.pending(app).isEmpty())
     assertTrue(Robo.notices().isEmpty())
+    // One the connector cannot decrypt is no message to open either, but
+    // says something came, quietly, and has the app catch up and register
+    // again (RouteHealthTest, M15).
+    service().onMessage(PushMessage(byteArrayOf(1), false), "default")
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertTrue(Robo.notices().values.all { it.channelId == PushNotices.QUIET_CHANNEL || it.flags and Notification.FLAG_GROUP_SUMMARY != 0 })
   }
 
   @Test fun aUnifiedPushPushIsNeverSaidToBeFcmsSoItsSummaryCannotNameTheAccount() {
@@ -289,15 +295,19 @@ class PushServiceRoboTest {
     assertTrue(queued().isEmpty())
     assertTrue(wakes().isEmpty())
     assertTrue(PushConnect.pending(app).isEmpty())
-    // The same summary in a message's body is the generic notice, as before.
+    // The same summary in a message's body names no chat: kept for a run,
+    // nothing shown now (SenderlessPushTest).
     PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())
-    assertFalse(Robo.notices().isEmpty())
+    assertTrue(Robo.notices().isEmpty())
+    assertFalse(PushConnect.pending(app).single().shown)
+    assertEquals(1, queued().size)
   }
 
   @Test fun aSenderlessPushNamesTheAccountByItsNameAndOffersNoSystemActions() {
     // Issue #282: "New message (ann@x)" read as an e-mail address, and
     // Android offered "Email contact" under it; the account by its name.
-    NativeFake.appUp = false
+    // With the app's backend out of sight the quiet notice goes up at once (SenderlessPushTest).
+    NativeFake.appUp = true
     AccountNames.save(app, "Ann@x", "Ann Lee")
     open("""{"acc":"ann@x","jid":"","kind":"alert","title":"another.im","body":"New message (ann@x)","count":1}""")
     PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())
@@ -358,11 +368,12 @@ class PushServiceRoboTest {
     Shell.waitFor("the backend woken") { NativeFake.requests.contains("conn network_changed {}") }
     // No backend in this process to take the propose: a headless run is asked for (A-3).
     assertEquals(1, queued().size)
-    // No caller: the plain notice says a call is coming.
+    // No caller (an unsealed call push, NL5): nothing rings on its word; it
+    // is kept for the run, whose backend rings for a real propose.
     open("""{"acc":"ann@x","jid":"","kind":"voip","t":${System.currentTimeMillis()},"body":"Incoming call","title":"another.im"}""")
     PushServiceImpl.deliver(app, byteArrayOf(1))
-    val n = Robo.notices().values.single { it.channelId == ShellNotifications.CHANNEL }
-    assertEquals("Incoming call", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertTrue(Robo.notices().values.none { it.channelId == ShellNotifications.CHANNEL })
+    assertEquals("", PushConnect.pending(app).single().jid)
   }
 
   @Test fun aCallEndPushStopsThePushsRingAndShowsNothing() {

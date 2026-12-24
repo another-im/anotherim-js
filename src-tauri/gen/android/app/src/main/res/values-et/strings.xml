@@ -69,4 +69,6 @@
     <!-- The shell's own screen over a page that did not come up (MainActivity.showStuck, BootWatch). -->
     <string name="window_stuck">Aken ei käivitunud.</string>
     <string name="window_retry">Proovi uuesti</string>
+    <string name="disconnected_title">Ühendus katkes</string>
+    <string name="disconnected_text">Ühenduse taastamiseks ava another.im.</string>
 </resources>

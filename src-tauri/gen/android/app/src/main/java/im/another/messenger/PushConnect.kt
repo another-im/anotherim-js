@@ -182,6 +182,36 @@ object PushConnect {
     if (left.size != all.size) write(context, left)
   }
 
+  /**
+   * A run is owed with no push kept: FCM dropped what it held for this
+   * phone (FcmService.onDeletedMessages), a push did not decrypt, or "Stay
+   * connected" could not go on (CatchUpWorker). The run connects and
+   * catches up; it shows nothing of its own when it cannot.
+   */
+  fun wantCatchUp(context: Context, yes: Boolean) {
+    prefs(context).edit().putBoolean("catch_up", yes).commit()
+  }
+
+  fun catchUpWanted(context: Context): Boolean = prefs(context).getBoolean("catch_up", false)
+
+  /** Mark the summaries `which` picks as shown, all kept for the run; those picked, as they were. */
+  @Synchronized
+  fun showWhere(context: Context, which: (Pending) -> Boolean): List<Pending> {
+    val all = read(context)
+    val mine = all.filter(which)
+    if (mine.isNotEmpty()) write(context, all.map { if (which(it)) it.copy(shown = true) else it })
+    return mine
+  }
+
+  /** Take out the summaries `which` picks; the rest stay. */
+  @Synchronized
+  fun takeWhere(context: Context, which: (Pending) -> Boolean): List<Pending> {
+    val all = read(context)
+    val (mine, rest) = all.partition(which)
+    if (mine.isNotEmpty()) write(context, rest)
+    return mine
+  }
+
   /** Take out the summaries kept before `before` (ms); later ones stay for the run that follows. */
   @Synchronized
   fun take(context: Context, before: Long): List<Pending> {
@@ -455,6 +485,14 @@ object PushConnect {
       expected = accounts.map(::k).toSet()
     }
 
+    /** The accounts the run's pushes name, when it is for pushes alone: [over] waits for these only. */
+    private var only: Set<String>? = null
+
+    /** Wait only for `accounts` (those of the summaries kept); none named waits for all, as before. */
+    fun only(accounts: Collection<String>) {
+      only = accounts.map(::k).filter { it.isNotEmpty() }.toSet().ifEmpty { null }
+    }
+
     fun broke(why: String) {
       if (broken == null) broken = why
     }
@@ -535,7 +573,10 @@ object PushConnect {
       broken?.let { return it }
       if (now - start >= RINGING_MAX_MS) return "budget"
       if (now - start >= BUDGET_MS && !ringing) return "budget"
-      val exp = expected ?: return null
+      val all = expected ?: return null
+      // A run for pushes waits for the accounts they name, not for another
+      // that cannot connect (libtacky connects every enabled account).
+      val exp = only?.let { o -> all.intersect(o).ifEmpty { null } } ?: all
       if (exp.isEmpty()) {
         broke("no enabled account")
         return broken

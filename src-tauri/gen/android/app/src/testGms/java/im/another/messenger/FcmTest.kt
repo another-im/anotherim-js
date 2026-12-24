@@ -92,16 +92,26 @@ class FcmTest {
     shadowOf(Looper.getMainLooper()).idle()
     assertTrue(Robo.notices().containsKey(chat))
     assertFalse(Robo.notices().containsKey(senderless))
-    // the push first: the chat's notice takes its place
+    // the push first: it names no chat, so only the quiet notice goes up
+    // (SenderlessPushTest), which the session's notice for the chat takes down
     Robo.reset()
     Robo.grantNotifications()
     NativeFake.appUp = true
     NativeFake.opened = opened
     service.onMessageReceived(push)
     shadowOf(Looper.getMainLooper()).idle()
-    assertTrue(Robo.notices().containsKey(senderless))
+    assertEquals(PushNotices.QUIET_CHANNEL, Robo.notices()[senderless]?.channelId)
     ShellNotifications.showMessage(app, "ann@x\u001felena@y", "elena", "hi", "ann@x", "elena@y", unread = 1, ts = System.currentTimeMillis() - 1_000)
     assertTrue(Robo.notices().containsKey(chat))
     assertFalse(Robo.notices().containsKey(senderless))
+  }
+
+  // H7: FCM dropped what it held for this phone (over 100 pending, or a month):
+  // a catch-up run fetches it rather than wait for the app to be opened.
+  @Test fun messagesFcmDroppedStartACatchUp() {
+    androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    val service = Robolectric.buildService(FcmService::class.java).create().get()
+    service.onDeletedMessages()
+    assertEquals(1, androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get().size)
   }
 }

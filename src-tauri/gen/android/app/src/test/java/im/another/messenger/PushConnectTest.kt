@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /*
@@ -15,6 +16,11 @@ import org.junit.Test
  * and which summaries it leaves to show.
  */
 class PushConnectTest {
+  // The words in English whatever a Robolectric test before this one left in NoticeWords.current.
+  @Before fun englishWords() {
+    NoticeWords.current = NoticeWords.English
+  }
+
   private val ctx = FakeContext()
   private val t0 = 1_790_000_000_000L
 

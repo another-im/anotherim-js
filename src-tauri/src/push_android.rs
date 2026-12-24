@@ -131,6 +131,7 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             // is a forgery, dropped; over UnifiedPush a summary is never
             // what says whose push it is (push_notice.rs push_account).
             let Some((acc, believed)) = push_account(
+                &body.t,
                 keys.tags.get(&body.t).map(String::as_str),
                 summary.as_ref().map(|s| s.account.as_str()),
                 fcm != 0,

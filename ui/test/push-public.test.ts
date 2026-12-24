@@ -115,13 +115,36 @@ describe('Push through the public App Server', () => {
             node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
             module: 'webpush',
             tag: rec.tag,
+            // for libtacky to send to an account server with a mod_apush alone
+            options: { apushCalls: 'also', ...(rec.publicKey ? { apushEncryptionPublicKey: rec.publicKey } : {}) },
+            muteLists: false,
         });
-        // Never set_target: no envelope key, no mute lists towards another server.
+        // Never set_target: the apush fields go with set_public_target, which
+        // keeps them from a server without a mod_apush (libtacky 1.4.3).
         expect(transport.calls('push', 'set_target')).toHaveLength(0);
         transport.answer('push', 'set_public_target', '');
         await done;
         expect(push.state.accounts[ACC]).toEqual({ status: 'on', detail: '', service: PUBLIC_SERVICE, public: true });
         expect(records.get(ACC)).toMatchObject({ service: PUBLIC_SERVICE, public: true, module: 'webpush', muteLists: false });
+    });
+
+    it('with the server filter on, a public target asks for the mute lists too (sent only where a mod_apush runs)', async () => {
+        const { transport, push } = await setup();
+        transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '1' });
+        await settle();
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.answer('push', 'support', { standard: 'supported', tacky: [], apush: true });
+        await settle();
+        transport.answer('adhoc', 'execute', {
+            status: 'completed',
+            form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }, { var: 'push-module', value: ['webpush'] }] },
+        });
+        await settle();
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toMatchObject({ muteLists: true, options: { apushCalls: 'also' } });
+        transport.answer('push', 'set_public_target', '');
+        await done;
     });
 
     it("the account's own App Server comes first: no public path asked", async () => {
@@ -155,6 +178,21 @@ describe('Push through the public App Server', () => {
             expect(transport.calls('push', 'set_public_target')).toHaveLength(0);
         });
     }
+
+    it('a disco that misses the own App Server once never moves a registration made there to the public path (M17)', async () => {
+        const { transport, push, records } = await setup();
+        records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: 'K', node: 'OWN-NODE', service: 'push.foreign.example', module: 'webpush' });
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        if (transport.calls('push', 'support').length) transport.answer('push', 'support', { standard: 'supported', tacky: [] });
+        await settle();
+        expect(toPublic(transport).filter(([, method]) => method !== 'support')).toEqual([]);
+        await done;
+        expect(transport.calls('push', 'remove_target')).toHaveLength(0);
+        expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', service: 'push.foreign.example' });
+        expect(records.get(ACC)?.service).toBe('push.foreign.example');
+    });
 
     it('a libtacky without `push support` (before 1.2.17) is no service, as before', async () => {
         const { transport, push } = await setup();
@@ -243,13 +281,22 @@ describe('Push through the public App Server', () => {
         });
         await settle();
         const tag = records.get(ACC)!.tag;
-        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-1', module: 'android', tag });
+        const apush = { apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=', apushRead: '1' };
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({
+            acc: ACC,
+            serviceJid: PUBLIC_SERVICE,
+            node: 'fcm-token-1',
+            module: 'android',
+            tag,
+            options: apush,
+            muteLists: false,
+        });
         transport.answer('push', 'set_public_target', '');
         await done;
         // The tag maps to the account: FCM's contentless push carries it as apushTag.
         expect(shell.map).toHaveBeenCalledWith(tag, ACC);
         expect(shell.registered).toHaveBeenCalledWith(
-            expect.objectContaining({ acc: ACC, service: PUBLIC_SERVICE, node: 'fcm-token-1', options: { pushModule: 'android' }, muteLists: false, via: 'public', way: 'fcm' }),
+            expect.objectContaining({ acc: ACC, service: PUBLIC_SERVICE, node: 'fcm-token-1', options: { pushModule: 'android', ...apush }, muteLists: false, via: 'public', way: 'fcm' }),
         );
         expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', public: true });
     });
@@ -271,13 +318,26 @@ describe('Push through the public App Server', () => {
         const done = t.push.register(ACC);
         await settle();
         expect(t.transport.calls('push', 'set_target')).toHaveLength(0);
-        expect(t.transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-2', module: 'android', tag: 'TAG' });
+        // With the apush fields and the reader's choice of the mute lists, as the full registration's
+        // (libtacky keeps them from a server without a mod_apush): a new node must not lose them.
+        const apush = { apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' };
+        expect(t.transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({
+            acc: ACC,
+            serviceJid: PUBLIC_SERVICE,
+            node: 'fcm-token-2',
+            module: 'android',
+            tag: 'TAG',
+            options: apush,
+            muteLists: false,
+        });
         t.transport.answer('push', 'set_public_target', '');
         await done;
         await settle();
         expect(t.transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-1' });
         expect(t.records.get(ACC)).toMatchObject({ node: 'fcm-token-2', public: true });
-        expect(shell.registered).toHaveBeenCalledWith(expect.objectContaining({ acc: ACC, node: 'fcm-token-2', via: 'public', way: 'fcm', options: { pushModule: 'android' } }));
+        expect(shell.registered).toHaveBeenCalledWith(
+            expect.objectContaining({ acc: ACC, node: 'fcm-token-2', via: 'public', way: 'fcm', options: { pushModule: 'android', ...apush }, muteLists: false }),
+        );
         expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE, public: true });
         // The same node again: nothing asked.
         const before = t.transport.sent.length;
@@ -346,6 +406,20 @@ describe('a public registration is made once, then left to libtacky', () => {
         }
         expect(transport.calls('push', 'set_public_target')).toHaveLength(1);
         expect(transport.calls('adhoc', 'execute')).toHaveLength(1);
+    });
+
+    it('registers again when the reader turns the server filter, so libtacky hears the choice', async () => {
+        const { transport, push } = await setup();
+        await run(transport, push);
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toMatchObject({ muteLists: false });
+        transport.event('setting', 'Changed', { key: SERVER_MUTE_LISTS, value: '1' });
+        await settle();
+        // The flip registers by itself or not: either way the next registration carries it.
+        if (transport.calls('push', 'set_public_target').length === 1) await run(transport, push);
+        else transport.answer('push', 'set_public_target', '');
+        await settle();
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toMatchObject({ muteLists: true });
+        expect(transport.calls('push', 'set_public_target').length).toBeGreaterThan(1);
     });
 
     it('registers again for a new subscription, and a day on', async () => {

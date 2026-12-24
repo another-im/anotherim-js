@@ -53,8 +53,10 @@ class PushServiceImpl : PushService() {
 
   override fun onMessage(message: PushMessage, instance: String) {
     PushLog.say("unifiedpush: received, decrypted ${message.decrypted}")
+    heard(this)
     if (!message.decrypted) {
       PushLog.warn("a push the connector could not decrypt")
+      undecryptable(this)
       return
     }
     deliver(this, message.content)
@@ -101,6 +103,9 @@ class PushServiceImpl : PushService() {
       // car's) has to stop whatever is in front, so it is opened first.
       if (MainActivity.inFront && !PushRoute.isCallEnd(content)) {
         PushLog.say("push: the app is in front, its live session tells of it")
+        // A push says the server holds something for a session it thinks
+        // gone: one that looks connected but froze or died is told to look.
+        nudge(context)
         return
       }
       NoticeWords.install(context)
@@ -147,6 +152,9 @@ class PushServiceImpl : PushService() {
       // woken to take what waits (PushWakeWorker), the messages locked or
       // not; the notice below goes up meanwhile, as before.
       if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context)
+      // "Stay connected"'s held session (ConnectedService): a dead socket is
+      // replaced now, not at the next keepalive alarm (NL2).
+      if (ConnectedService.holding) nudge(context)
       if (push == null) {
         PushLog.warn("push: not opened: " + out.optString("error"))
         return
@@ -196,6 +204,34 @@ class PushServiceImpl : PushService() {
           }
           return
         }
+      }
+      // A push that names no chat (stock mod_cloud_notify, apushd's public
+      // path, a summary that did not open; a call's naming no caller):
+      // nothing proves there is a message to tell of, or that its chat is
+      // not muted, so nothing goes up now. The run's `notify <Notify>` is
+      // the alert, with libtacky's mutes and read state applied; only a run
+      // that fails, runs out or has not started within LATE_MS shows the
+      // senderless notice, quietly (PushConnectWorker.fallback). With the
+      // app's backend up, the wake above has it look, and the quiet notice
+      // goes up at once.
+      if (jid.isEmpty()) {
+        if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+          PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
+          PushConnectWorker.enqueue(context)
+          PushConnectWorker.watch(context)
+          PushLog.say("push: names no chat, a headless run tells of what came ($who)")
+        } else {
+          // No run of ours to wait for, and nothing here says that backend
+          // will tell (frozen with its wake put off, its messages locked
+          // with the phone): the quiet notice now, which a connect or a
+          // chat's own notice takes down.
+          PushConnectWorker.fallback(
+            context,
+            listOf(PushConnect.Pending(push.key, acc, "", push.title, push.body, push.count, true, System.currentTimeMillis(), push.silent, push.ids)),
+          )
+          PushLog.say("push: names no chat, the running backend looks and the quiet notice says so ($who)")
+        }
+        return
       }
       // A chat the page said is muted (PushMutes): nothing for one muted
       // outright, mention or not; where mentions get through, a push the
@@ -350,6 +386,10 @@ class PushServiceImpl : PushService() {
         .put("auth", p.getString("auth", "") ?: "")
         .put("token", if (way == PushRoute.Way.FCM) fcmPrefs(context).getString("token", "") ?: "" else "")
         .put("envelope_key", PushCrypto.envelopeKey(PushCrypto.keysPath(context)))
+        // When a push last came, any way, any kind (H9: Settings' "Last push received"); 0 never.
+        .put("last_push", choicePrefs(context).getLong(KEY_HEARD, 0L))
+        // A push did not decrypt: every account is to register again (M15).
+        .put("reregister", choicePrefs(context).getBoolean(KEY_REREGISTER, false))
     }
 
     /**
@@ -366,6 +406,8 @@ class PushServiceImpl : PushService() {
      * connector asks the package manager and its database.
      */
     fun register(context: Context, vapid: String): String? {
+      // The page registers: a re-registration owed (M15) is under way.
+      choicePrefs(context).edit().remove(KEY_REREGISTER).apply()
       if (isOff(context)) return OFF
       // The push app in use went while no receiver heard it (the app stopped): as distributorGone.
       val using = choicePrefs(context).getString("using", null)
@@ -577,6 +619,95 @@ class PushServiceImpl : PushService() {
       }
       PushLog.say("push: a new token or endpoint with no app up: a headless run declares it (${changes.size})")
       PushConnectWorker.enqueue(app)
+    }
+
+    /**
+     * A push with nothing to show (FCM's `wake`, apushd's keepalive for a
+     * session the server holds): the app's backend out of sight is woken
+     * (PushWakeWorker), one in front nudged ([nudge]); never dropped, so a
+     * frozen or silently dead stream is replaced.
+     */
+    fun wake(context: Context) {
+      if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context) else nudge(context)
+    }
+
+    /**
+     * The running backend (the app's, or "Stay connected"'s held one) told
+     * `conn network_changed` -- a stream that died unseen is replaced, a
+     * live one answers a ping -- at most once a minute (PushWake.nudgeDue).
+     */
+    fun nudge(context: Context) {
+      // The library may be missing (a plain JVM test): no backend to nudge then.
+      if (!ConnectedService.holding && !runCatching { HeadlessBackend.appUp() }.getOrDefault(false)) return
+      if (!PushWake.nudgeDue(System.currentTimeMillis())) return
+      PushLog.say("push: the running backend told to look at its session")
+      background(Runnable {
+        val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
+        if (reply.contains("\"error\"")) PushLog.warn("conn network_changed: $reply")
+      })
+    }
+
+    /** [status]'s `last_push`, in [choicePrefs]. */
+    const val KEY_HEARD = "heard_at"
+
+    /** [status]'s `reregister`, in [choicePrefs]; [register] clears it. */
+    const val KEY_REREGISTER = "reregister"
+
+    /** How often a push that does not decrypt may say so and register again: once an hour. */
+    const val UNDECRYPTABLE_EVERY_MS = 3_600_000L
+
+    /** A push came, by either way and of any kind (H9). */
+    fun heard(context: Context) {
+      runCatching { choicePrefs(context).edit().putLong(KEY_HEARD, System.currentTimeMillis()).apply() }
+    }
+
+    /**
+     * FCM dropped what it held for this phone (FcmService.onDeletedMessages:
+     * over 100 pending, or past their time): nothing tells what, so the app
+     * catches up -- a run where none is up, the running backend woken
+     * otherwise (H7).
+     */
+    fun missed(context: Context) {
+      val app = context.applicationContext ?: context
+      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+        PushLog.say("push: messages were dropped on the way, a run catches up")
+        PushConnect.wantCatchUp(app, true)
+        PushConnectWorker.enqueue(app)
+      } else {
+        wake(app)
+      }
+    }
+
+    /**
+     * A push the connector could not decrypt (M15): the keys the server
+     * pushes with are not this registration's. Something came, so a quiet
+     * "New message", the app catches up ([missed]), and every account
+     * registers again -- now where the page is up, else at its next start
+     * ([status]'s `reregister`). The notice and the registration once an
+     * hour at most; the catch-up for every such push.
+     */
+    fun undecryptable(context: Context) {
+      try {
+        tellUndecryptable(context)
+      } catch (e: Exception) {
+        // Never in the way of the next push (no preferences in a plain JVM test either).
+        PushLog.warn("push: a push that did not decrypt, not told: $e")
+      }
+    }
+
+    private fun tellUndecryptable(context: Context) {
+      val app = context.applicationContext ?: context
+      val now = System.currentTimeMillis()
+      val p = choicePrefs(app)
+      val last = p.getLong("undecryptable_at", 0L)
+      // Each one may be a message: the catch-up every time, the rest once an hour.
+      missed(app)
+      if (last != 0L && now >= last && now - last < UNDECRYPTABLE_EVERY_MS) return
+      p.edit().putLong("undecryptable_at", now).putBoolean(KEY_REREGISTER, true).commit()
+      registeredHere = null
+      NoticeWords.install(app)
+      ShellNotifications.showSealed(app, "\u001f", "another.im", NoticeWords.current.newMessage(), "", "", 1, silent = true, quietChannel = true)
+      MainActivity.page?.pushChanged()
     }
 
     fun fcmFailed(error: String) {
