@@ -84,6 +84,10 @@ export class HistorySync extends Observable {
             this.#again(acc(a));
         });
         backend.on('history', 'Waiting', (a) => this.#again(acc(a)));
+        // Told once per device, until it is updated: it shares neither history nor trust with this one.
+        backend.on('history', 'DeviceOutdated', (a) =>
+            store.ui.toast(t('{device} runs an old version. Update it.', { device: historyDeviceName(String(a.label ?? ''), Number(a.device ?? 0)) }), 8000),
+        );
         backend.on('history', 'Received', (a) => this.#again(acc(a)));
         // A device of ours verified (by hand or by a QR link) changes who is asked.
         backend.on('omemo', 'TrustChanged', (a) => {

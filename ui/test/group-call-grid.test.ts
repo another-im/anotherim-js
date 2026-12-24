@@ -343,6 +343,17 @@ describe('GroupCallGrid', () => {
         expect(toast.mock.calls.filter(([w]) => w === "Can't call: your server has no relay")).toHaveLength(2);
     });
 
+    it("says a track the call's server did not take, whichever the call's kind, never the server's words", async () => {
+        const { transport, store } = await booted();
+        for (const [kind, track, words] of [
+            ['matrixrtc', 'microphone', 'The call did not take your microphone'],
+            ['muxvoice', 'camera', 'The call did not take your camera or screen'],
+        ]) {
+            transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, kind, code: 'track-refused', track, reason: 'LIMIT_EXCEEDED' } as never);
+            expect(store.ui.state.toast).toBe(words);
+        }
+    });
+
     it("asks before a participant's unencrypted leg (<Warning> unsealed): no means no join, Call anyway joins the call with allow_clear; one question at a time", async () => {
         const { transport, store } = await booted();
         const grid = groupCallGrid(store);

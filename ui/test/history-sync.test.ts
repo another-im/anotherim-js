@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { HistorySync, historyDeviceName, shortFingerprint } from '../src/state/history-sync.js';
 import type { Store } from '../src/state/store.js';
@@ -189,5 +189,16 @@ describe('HistorySync, a chat with unreadable messages', () => {
         sync.set(ACCOUNT, false);
         sync.askChat(ACCOUNT, 'reed@example.net', 70_000);
         expect(transport.calls('history', 'ask')).toHaveLength(3);
+    });
+});
+
+describe('HistorySync, a device on an old version', () => {
+    it('is said in one line, by its name or its number', async () => {
+        const { transport, store } = await world();
+        const toast = vi.fn();
+        (store as unknown as { ui: unknown }).ui = { toast };
+        transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device: 4242, jid: `${ACCOUNT}/laptop`, label: 'Laptop' });
+        transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device: 77, jid: `${ACCOUNT}/x`, label: '' });
+        expect(toast.mock.calls.map(([w]) => w)).toEqual(['Laptop runs an old version. Update it.', 'Device 77 runs an old version. Update it.']);
     });
 });

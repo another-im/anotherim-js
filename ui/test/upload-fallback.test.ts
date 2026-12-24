@@ -58,6 +58,32 @@ describe('a failed upload and the direct path (libtacky 1.2.9 <Status> direct)',
         expect(toast).toHaveBeenCalledWith('Upload failed: HTTP 413. Bob has no device online.', 6000);
     });
 
+    it("words each direct_reason, one it does not know as the contact's device taking none", () => {
+        const { store, toast } = fakeStore(true);
+        const said = (direct_reason: string) => {
+            onUploadStatus(store, failed({ direct: '0', direct_reason }));
+            return toast.mock.calls.at(-1)![0];
+        };
+        expect(said('offline')).toBe('Upload failed: HTTP 413. Bob has no device online.');
+        expect(said('unknown')).toBe("Upload failed: HTTP 413. Bob's device has not answered yet. Try again soon.");
+        expect(said('too-large')).toBe('Upload failed: HTTP 413. The file is too large to send directly.');
+        expect(said('unsupported')).toBe("Upload failed: HTTP 413. Bob's device takes no direct files.");
+        expect(said('new-word')).toBe("Upload failed: HTTP 413. Bob's device takes no direct files.");
+    });
+
+    it("words send_direct's refusal, never its error text", async () => {
+        const { store, toast } = fakeStore(true, () => Promise.reject(new Error('send_direct: too-large, the file is over 1048576 bytes')));
+        onUploadStatus(store, failed({ direct: '1' }));
+        await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('The file is too large to send directly.', 6000));
+    });
+
+    it('asks nothing after an upload the user stopped', () => {
+        const { store, confirm, toast } = fakeStore(true);
+        onUploadStatus(store, failed({ direct: '1', fail_reason: 'cancelled', error: 'cancelled' }));
+        expect(confirm).not.toHaveBeenCalled();
+        expect(toast).not.toHaveBeenCalled();
+    });
+
     it('does nothing without direct (a room, a gateway contact), nor for any other status', () => {
         const { store, confirm, toast } = fakeStore(true);
         onUploadStatus(store, failed({}));

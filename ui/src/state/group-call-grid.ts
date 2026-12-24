@@ -454,6 +454,11 @@ export class GroupCallGrid extends Observable {
                 store.ui.toast(t("Can't call: your server has no relay"), 5000);
                 return;
             }
+            // The call's server did not take a track of ours: nobody gets it, the call goes on (libtacky 1.5).
+            if (str(a.code) === 'track-refused') {
+                store.ui.toast(str(a.track) === 'microphone' ? t('The call did not take your microphone') : t('The call did not take your camera or screen'), 5000);
+                return;
+            }
             if (str(a.code) !== 'e2ee-track') return;
             const words = trackNotEncryptedText(str(a.track));
             if (words) store.ui.toast(words, 5000);
