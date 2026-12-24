@@ -3282,8 +3282,9 @@ export class Store {
         // and calls are too: replies and events come in the backend's order,
         // so a `chatlist <Item>` after this answer is newer and has to win
         // over it (a chat read meanwhile would otherwise get its unread back).
-        // Nothing waits for another account's calls.
-        if (!front) void this.#seedCalls(acc);
+        // Nothing waits for another account's calls. A session heard up before
+        // the accounts are known is read with them all in a moment (`#readAccounts`).
+        if (!front && this.#state.accountsKnown) void this.#seedCalls(acc);
         await Promise.all([list ? this.#rereadChats(acc) : undefined, front ? this.#reseedFront(acc) : undefined]);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the

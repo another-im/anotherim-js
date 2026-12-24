@@ -12,6 +12,7 @@ import './features.js';
 import { mockLinkVerified, mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
+import { makeEncryptedLobbies } from './mux.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
 import { quickOf } from './quick-replies.js';
@@ -276,6 +277,11 @@ export class MockTransport implements Transport {
      * (`hostUploads`), or '' to take it. A test sets it.
      */
     uploadFailure = '';
+    /** The MUX service makes encrypted rooms, from the start (`?enclobby`). */
+    encryptedLobbies(): void {
+        makeEncryptedLobbies();
+    }
+
     /** A room that has not said how it is encrypted: `upload_slot` answers when this settles. */
     slotWait: Promise<void> | null = null;
     /**
