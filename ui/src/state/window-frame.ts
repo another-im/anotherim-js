@@ -595,7 +595,8 @@ export function tauriWindowShell(): WindowShell {
         setSystemTitleBar: async (on) => read(await invoke<Wire>('window_frame_set', { systemTitleBar: on })),
         minimize: async () => (await win()).minimize(),
         toggleMaximize: async () => (await win()).toggleMaximize(),
-        close: async () => (await win()).close(),
+        // The window itself, whatever is open over the page (state/window-close.ts).
+        close: () => invoke<void>('window_close', { word: 'window' }),
         isMaximized: async () => (await win()).isMaximized(),
         isFullscreen: async () => (await win()).isFullscreen(),
         startDragging: async () => (await win()).startDragging(),
@@ -623,6 +624,7 @@ export function tauriWindowShell(): WindowShell {
 export function tauriConsoleWindowShell(win: Window = window): WindowShell {
     const shell: WindowShell = {
         ...tauriWindowShell(),
+        close: async () => (await import('@tauri-apps/api/window')).getCurrentWindow().close(),
         onResized: (fn) => win.addEventListener('resize', () => fn()),
     };
     delete shell.onFrameState;

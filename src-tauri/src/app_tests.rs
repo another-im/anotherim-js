@@ -2122,6 +2122,43 @@ fn page_windows(cx: &Ctx) {
     crate::page_window::on_focus(&main.as_ref().window(), true);
     assert_eq!(crate::page_window::latest(app).unwrap().label(), "main");
 
+    // The system's close (Alt+F4) with Settings open over the page: the page
+    // is asked to put it away, and the window stays.
+    let asked = hear(app, "page-window://put-away");
+    ok(&main, "window_close", json!({ "word": "open" }));
+    main.close().unwrap();
+    assert_eq!(next(&asked), json!({ "label": "main" }));
+    ok(&main, "window_close", json!({ "word": "put-away" }));
+    std::thread::sleep(Duration::from_millis(1300));
+    assert!(main.is_visible().unwrap(), "answered: still up");
+    // Nothing it could put away: the window goes; no answer: within a second or so.
+    main.close().unwrap();
+    next(&asked);
+    ok(&main, "window_close", json!({ "word": "nothing" }));
+    until("closed at the page's word", || !main.is_visible().unwrap());
+    main.show().unwrap();
+    until("shown for the page that hangs", || main.is_visible().unwrap());
+    let began = Instant::now();
+    main.close().unwrap();
+    next(&asked);
+    until("closed with no answer", || !main.is_visible().unwrap());
+    assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+    // Our own close button is the window's; KDE logging out asks nobody.
+    main.show().unwrap();
+    until("shown for its own button", || main.is_visible().unwrap());
+    ok(&main, "window_close", json!({ "word": "window" }));
+    until("closed by its own button", || !main.is_visible().unwrap());
+    main.show().unwrap();
+    until("shown for the logout", || main.is_visible().unwrap());
+    let kde = serve("org.kde.ksmserver", "/KSMServer", Ksmserver);
+    main.close().unwrap();
+    until("closed for the logout", || !main.is_visible().unwrap());
+    quiet(&asked);
+    drop(kde);
+    ok(&main, "window_close", json!({ "word": "clear" }));
+    main.show().unwrap();
+    until("shown with nothing open", || main.is_visible().unwrap());
+
     // The main window closed with another shown: only hidden.
     main.close().unwrap();
     until("the main window hidden", || !main.is_visible().unwrap());
@@ -2419,6 +2456,17 @@ fn notice_signals(cx: &Ctx) {
     ok(&main, "notify_call_withdraw", json!({ "key": "f1" }));
     ok(&main, "notify_withdraw", json!({ "key": key }));
     quiet(&actions);
+}
+
+/// KDE's session manager, logging out.
+struct Ksmserver;
+
+#[zbus::interface(name = "org.kde.KSMServerInterface")]
+impl Ksmserver {
+    #[zbus(name = "isShuttingDown")]
+    fn is_shutting_down(&self) -> bool {
+        true
+    }
 }
 
 /// The portal's connection: the one an earlier scenario serves the

@@ -12,6 +12,7 @@ import { Store, onStoreOpen } from './state/store.js';
 import { oauthSignIn } from './state/oauth-signin.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
+import { installWindowClose, tauriClose } from './state/window-close.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './state/keyboard-pad.js';
@@ -254,6 +255,7 @@ export async function main(): Promise<void> {
     // sealed files) is the page's fetch.
     if (transport instanceof WorkerTransport) serveWorkerHttp(backend, undefined, transport.files);
     installShellBack(store);
+    if (TauriTransport.available() && !androidShell()) installWindowClose(store, tauriClose);
     // Defined early, since the Android shell may poke them at any time; what
     // they say before the backend is up waits for it (Backend.notify).
     installShellLiveness(store);

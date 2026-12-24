@@ -95,6 +95,7 @@
         "allow-display-caps",
         "allow-window-caption",
         "allow-window-open",
+        "allow-window-close",
         "allow-apphost-files",
         "allow-apphost-open",
         "allow-apphost-send",

@@ -168,8 +168,8 @@ export const tauriWindows: WindowShell = {
         return await invoke<string>('window_open', { acc, view });
     },
     async close() {
-        const { getCurrentWindow } = await import('@tauri-apps/api/window');
-        await getCurrentWindow().close();
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('window_close', { word: 'window' });
     },
     onFocus(fn) {
         void import('@tauri-apps/api/event').then(({ listen }) =>

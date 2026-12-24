@@ -102,6 +102,7 @@ const COMMANDS: &[&str] = &[
     "window_frame_desktop",
     "window_caption",
     "window_open",
+    "window_close",
     "window_touch_move",
     "display_caps",
     "apphost_files",
