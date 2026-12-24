@@ -219,6 +219,7 @@ class MainActivity : TauriActivity() {
     AppHosts.closedToPage = { label ->
       page("window.__anotherAppHostClosed && window.__anotherAppHostClosed(" + JSONObject.quote(label) + ")")
     }
+    if (savedInstanceState == null) Thread({ SavedFiles.rescueBackups(applicationContext) }, "anotherim-backups").start()
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
