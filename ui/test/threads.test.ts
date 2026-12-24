@@ -19,7 +19,7 @@ import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThreadPane } from '../src/views/thread-pane.js';
-import { WAIT } from './timing.js';
+import { WAIT, waitUntil } from './timing.js';
 
 /*
  * XEP-0201 threads (THREADS.md §4), on the mock: with "Threads" on, the
@@ -77,7 +77,7 @@ describe('threads on the timeline', () => {
         expect(shown).toContain(ROOT.timestamp);
         for (const m of IN_THREAD) expect(shown).not.toContain(m.timestamp);
         const th = threads(store);
-        await settle();
+        await vi.waitFor(() => expect(th.list.length).toBeGreaterThan(0), WAIT);
         expect(requests('message', 'threads')).toEqual([{ acc: ACC, chat: MIRA, light: true }]);
         expect(th.list).toHaveLength(1);
         expect(th.list[0]).toMatchObject({ thread: 'oid-mallard', count: 2 });
@@ -585,8 +585,10 @@ describe('a root’s thread footer', () => {
         const emit = (module: string, name: string, args: Record<string, unknown>) => backend.notify('mock', 'emit', { module, name, args: { acc: ACC, ...args } } as never);
         // The session drops and comes up again; the list is asked for at once, before the room's walk.
         emit('conn', 'State', { state: 'disconnected' });
+        // Sent a moment later (state/thread-list.ts), nothing pending till then: one sent after the reply is stored would count it.
+        const before = requests('message', 'threads').length;
         emit('conn', 'State', { state: 'connected' });
-        await settle(40);
+        await waitUntil(() => requests('message', 'threads').length > before);
         await vi.waitFor(() => expect(backend.pendingCount).toBe(0), WAIT);
         const listed = requests('message', 'threads').length;
         // The room's walk stores a reply in the thread, told by no <New>: the footer cannot know yet.

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -10,7 +10,9 @@ import '../src/views/avatar.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
+import { OWN_SCROLL_MS } from '../src/views/touch-press.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { soon } from './timing.js';
 
 /*
  * A long press is a finger at rest, never one scrolling the chat (the tester,
@@ -24,9 +26,21 @@ import type { AimOverlays } from '../src/views/overlays.js';
  */
 
 const PAVEL = 'pavel@another.im';
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/*
+ * On a clock of the test's own, one for the whole file (touch-press.ts keeps
+ * when the last finger lifted): a gesture is its times, and on a loaded
+ * machine a frame's 16 ms took longer than the 150 that end the coasting.
+ */
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 async function page() {
+    const p = await soon(opened());
+    // The chat's own scroll to its newest message is over: the scrolls from here on are the finger's.
+    await wait(OWN_SCROLL_MS);
+    return p;
+}
+
+async function opened() {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
@@ -116,6 +130,8 @@ async function coast(p: { scroll: () => void }, ms: number) {
 }
 
 describe('scrolling a chat is never a long press on a message', () => {
+    beforeAll(() => void vi.useFakeTimers());
+    afterAll(() => void vi.useRealTimers());
     afterEach(() => document.body.replaceChildren());
 
     it('a flick: down, past the slop in small steps, the feed scrolling, up after the timer: no menu', async () => {
@@ -131,7 +147,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         p.pointer('pointerup', 0, -30);
         expect(p.store.ui.state.menu).toBeNull();
         expect(p.opened()).toBe(0);
-        await p.done();
+        await soon(p.done());
     });
 
     it('the feed scrolling under a finger that sends no move (the engine took the pan): no menu', async () => {
@@ -142,7 +158,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         expect(p.store.ui.state.menu).toBeNull();
         p.pointer('pointerup');
         expect(p.opened()).toBe(0);
-        await p.done();
+        await soon(p.done());
     });
 
     it('a touch that lands on the coasting feed and rests (the video): no menu, nor from the engine', async () => {
@@ -161,7 +177,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         expect(p.store.ui.state.menu).toBeNull();
         p.pointer('pointerup');
         expect(p.opened()).toBe(0);
-        await p.done();
+        await soon(p.done());
     });
 
     it('a small drift, the feed coasting on after the lift: no menu, and the late contextmenu is swallowed', async () => {
@@ -176,7 +192,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         await wait(300);
         expect(p.store.ui.state.menu).toBeNull();
         expect(p.opened()).toBe(0);
-        await p.done();
+        await soon(p.done());
     });
 
     // RVL-10: an upward or downward move past the slop, the swipe not yet
@@ -192,7 +208,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         await wait(550);
         expect(p.store.ui.state.menu).toBeNull();
         expect(p.opened()).toBe(0);
-        await p.done();
+        await soon(p.done());
     });
 
     it('a pointercancel (the engine took the touch for a pan) and then its contextmenu: no menu', async () => {
@@ -205,7 +221,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         await wait(500);
         expect(p.store.ui.state.menu).toBeNull();
         expect(p.opened()).toBe(0);
-        await p.done();
+        await soon(p.done());
     });
 
     it('a finger that rests, the feed long still: the menu opens at 500 ms, once', async () => {
@@ -222,7 +238,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         expect(p.store.ui.state.menu).toBeTruthy();
         p.pointer('pointerup', 2, 3);
         expect(p.opened()).toBe(1);
-        await p.done();
+        await soon(p.done());
     });
 
     // RVL-1: with the keyboard up, the engine's own long press (Android's
@@ -242,7 +258,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         expect(p.store.ui.state.menu).toBeTruthy();
         p.pointer('pointerup');
         expect(p.opened()).toBe(1);
-        await p.done();
+        await soon(p.done());
     });
 
     it('a scroller that does not hold the row moving meanwhile: the menu still opens', async () => {
@@ -254,7 +270,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         expect(p.store.ui.state.menu).toBeTruthy();
         p.pointer('pointerup');
         expect(p.opened()).toBe(1);
-        await p.done();
+        await soon(p.done());
     });
 
     it('a scroll of the app\'s own (no finger for seconds) right before a finger rests: the menu opens', async () => {
@@ -272,7 +288,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         } finally {
             later.mockRestore();
         }
-        await p.done();
+        await soon(p.done());
     });
 
     it("a mouse's right click right after a wheel's scroll is the menu as ever", async () => {
@@ -281,7 +297,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         p.rightClick();
         expect(p.store.ui.state.menu).toBeTruthy();
         expect(p.opened()).toBe(1);
-        await p.done();
+        await soon(p.done());
     });
 
     // RVL-2: with `touch-action: pan-y` the engine sends pointercancel when
@@ -319,7 +335,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         } finally {
             clock.mockRestore();
         }
-        await p.done();
+        await soon(p.done());
     });
 
     it('the coasting over (no scroll for 150 ms), seconds after the pan: a scroll of the app\'s own does not stand a later press down', async () => {
@@ -345,7 +361,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         } finally {
             clock.mockRestore();
         }
-        await p.done();
+        await soon(p.done());
     });
 
     // RVL-3: the feed following a new message while a finger rests on a row
@@ -356,7 +372,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         await wait(150);
         const last = p.store.state.messages[p.store.state.messages.length - 1]!;
         p.view.messages = [...p.store.state.messages, { ...last, id: 'rvl3-new', server_id: 'rvl3-new', timestamp: last.timestamp + 1000, is_outgoing: false, content: { type: 'text', body: 'new' } }];
-        await p.view.updateComplete;
+        await soon(p.view.updateComplete);
         // The engine's scroll event for the feed's follow, a frame later.
         await wait(16);
         p.feed.dispatchEvent(new Event('scroll'));
@@ -364,7 +380,7 @@ describe('scrolling a chat is never a long press on a message', () => {
         expect(p.store.ui.state.menu).toBeTruthy();
         p.pointer('pointerup');
         expect(p.opened()).toBe(1);
-        await p.done();
+        await soon(p.done());
     });
 
     it('the feed following a new message, then a touch landing on a feed a finger set coasting: still no press', async () => {
@@ -374,13 +390,13 @@ describe('scrolling a chat is never a long press on a message', () => {
         await coast(p, 100);
         const last = p.store.state.messages[p.store.state.messages.length - 1]!;
         p.view.messages = [...p.store.state.messages, { ...last, id: 'rvl3-new2', server_id: 'rvl3-new2', timestamp: last.timestamp + 1000, is_outgoing: false, content: { type: 'text', body: 'new' } }];
-        await p.view.updateComplete;
+        await soon(p.view.updateComplete);
         await coast(p, 60);
         p.pointer('pointerdown');
         await wait(600);
         expect(p.store.ui.state.menu).toBeNull();
         p.pointer('pointerup');
         expect(p.opened()).toBe(0);
-        await p.done();
+        await soon(p.done());
     });
 });
