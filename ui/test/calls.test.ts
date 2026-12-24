@@ -379,6 +379,14 @@ describe('an incoming call', () => {
         expect(calls()['tk-in']?.state).toBe('ended');
     });
 
+    it("of two calls that crossed, the dropped one's card goes at once and the other's stays (issue #279)", async () => {
+        const { transport, calls } = await ringing();
+        transport.emit('calls', 'Outgoing', { acc: ACC, sid: 'tk-out', to: 'pavel@another.im', video: false });
+        transport.emit('calls', 'Ended', { acc: ACC, sid: 'tk-out', outcome: 'unanswered', direction: 'out', reason: 'tie-break' });
+        expect(Object.keys(calls())).toEqual(['tk-in']);
+        expect(calls()['tk-in']?.state).toBe('ringing');
+    });
+
     it('answers the offer in order: devices, remote offer, candidates, answer', async () => {
         const { transport } = await ringing();
         // The three arrive in one burst, as the backend drains its buffer.

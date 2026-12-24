@@ -1389,6 +1389,13 @@ export class Calls {
             case 'Ended':
                 this.#nativePending.delete(key);
                 this.#close(key);
+                // Dropped for the other of two calls that crossed (issue #279): that one's card stays,
+                // and this one has no end to tell of.
+                if (wireStr(args.reason) === 'tie-break') {
+                    this.#update(key, (c) => ({ ...c, ...over(c), state: 'ended' }));
+                    this.dismiss(key);
+                    return;
+                }
                 this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended', outcome: wireStr(args.outcome) }));
                 return;
             case 'Failed':
