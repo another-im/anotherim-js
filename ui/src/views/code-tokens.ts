@@ -160,10 +160,12 @@ const JSON_ = () =>
         code('', 'true false null'),
     );
 
+// A key is looked for at every line's start, and `^` takes a lone \r, U+2028 and U+2029 for a line's end too: so must the
+// classes that read on from there, or a text of 10,000 such lines is read to its end from each.
 const YAML = () =>
     rules(
         [
-            ['key', String.raw`^[ \t]*(?:-[ \t]+)*(?:"[^"\n]*"|'[^'\n]*'|[^\s#:'"[\]{}&*!|>%@\x60,-][^\n:#]*):(?=\s|(?![^]))`],
+            ['key', String.raw`^[ \t]*(?:-[ \t]+)*(?:"[^"\n\r\u2028\u2029]*"|'[^'\n\r\u2028\u2029]*'|[^\s#:'"[\]{}&*!|>%@\x60,-][^\n\r\u2028\u2029:#]*):(?=\s|(?![^]))`],
             ['comment', String.raw`#.*|^(?:---|\.\.\.)$`],
             ['string', `${DOUBLE}|'[^'\n]*'?`],
             ['name', String.raw`[&*!][^\s,\[\]{}]+`],
@@ -189,7 +191,9 @@ const XML = () => {
 
 const DIFF = () =>
     rules([
-        ['comment', String.raw`^(?:\+\+\+|---|diff|index|new file|deleted file|old mode|new mode|similarity|rename) .*`],
+        // The two lines that name the files, together: alone, `--- x` is the line `-- x` taken out.
+        ['comment', String.raw`^--- .*\r?\n\+\+\+ .*`],
+        ['comment', String.raw`^(?:diff|index|new file|deleted file|old mode|new mode|similarity|rename) .*`],
         ['name', '^@@.*'],
         ['string', String.raw`^\+.*`],
         ['keyword', '^-.*'],

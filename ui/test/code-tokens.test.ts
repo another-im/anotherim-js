@@ -64,6 +64,9 @@ describe('the colours of each language', () => {
     it('diff: lines in and out, the places and the files', () => {
         expect(kinds('diff', '--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n same', '---', '+++', '@@', '-old', '+new', ' same')).toEqual(['comment', 'comment', 'name', 'keyword', 'string', '']);
     });
+    it('diff: a line out that starts with -- is a line out, not a file', () => {
+        expect(kinds('diff', '@@ -1 +1 @@\n--- drop it\n+-- keep it', 'drop', 'keep')).toEqual(['keyword', 'string']);
+    });
     it('words of other alphabets are whole words', () => {
         expect(kinds('js', 'какif = 1', 'как', 'if')).toEqual(['', '']);
     });
@@ -74,7 +77,7 @@ describe('any text', () => {
     const PARTS = [
         ' ', '\n', '\n  ', '\t', '\r\n', 'a', 'a ', 'a.', 'a,', 'a: ', '- ', '- a: ', '"', "'", '`', '\\', '\\"', '\\"\n', '"\\', '" ', "'\n", '""', '"""', "'''", '`${', '${', '$(', '$', '#', '# ',
         '/', '/a', '(/', '(/[', '(/[/', '(/a', '=/[a]', '(/\\', '[(/', '/*', '*/', '//', '--', '-', '+', '@', '@a', '@@', '<', '<a', '<a ', '<a b=', "<a b='", '<a "', '<!', '<!--', '<![CDATA[', '<?', '</', '>', '&', '&a', '&#', '!', '*a',
-        '1', '1.', '1e', '1_', '0x', '-1', 'r#', 'r#"', 'r##"', 'b\'', "'a", "'\\", '#[', '#![', '{', '}', '[', ']', '(', ')', '=', ':', '|', ';', '😀', 'ж', '\u2028', '\0',
+        '1', '1.', '1e', '1_', '0x', '-1', 'r#', 'r#"', 'r##"', 'b\'', "'a", "'\\", '#[', '#![', '{', '}', '[', ']', '(', ')', '=', ':', '|', ';', '😀', 'ж', '\u2028', 'a\u2028', 'a \u2029', 'a\r', '\0',
         'function ', 'async a', 'a=>(', 'a<', 'f"{', "f'{", '<<a\n', '"a":', '"a" ', '": ',
     ];
     it.each(LANGS)('%s: the pieces joined are the text, and a crafted one costs what its length does', (lang) => {
@@ -90,7 +93,7 @@ describe('any text', () => {
             }
         }
         // A few milliseconds each on a desk; a rule gone quadratic takes seconds.
-        expect(worst, `${lang} ${JSON.stringify(which)}`).toBeLessThan(400);
+        expect(worst, `${lang} ${JSON.stringify(which)}`).toBeLessThan(200);
     });
     it('random mixes of them too', () => {
         let seed = 7;
