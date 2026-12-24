@@ -44,8 +44,8 @@ object Background {
   const val DISCONNECTED_ID = 0x7f0a0004
 
   /** What the page reads (`ShellBridge.backgroundStatus`, `__anotherBackgroundChanged`). */
-  fun statusJson(exempt: Boolean, service: Boolean, stay: String = ""): String =
-    "{\"exempt\":$exempt,\"service\":$service,\"stay\":\"${stayWord(stay)}\"}"
+  fun statusJson(exempt: Boolean, service: Boolean, stay: String = "", autostart: String = ""): String =
+    "{\"exempt\":$exempt,\"service\":$service,\"stay\":\"${stayWord(stay)}\",\"autostart\":\"$autostart\"}"
 
   /** The answer as kept: `yes`, `no`, else '' (never asked). */
   fun stayWord(answer: String?): String = when (answer) {

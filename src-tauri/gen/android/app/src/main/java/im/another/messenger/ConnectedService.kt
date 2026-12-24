@@ -279,7 +279,7 @@ class ConnectedService : Service() {
     }
 
     /** What the page reads (ShellBridge.backgroundStatus). */
-    fun status(context: Context): String = Background.statusJson(exempt(context), wanted(context), stay(context))
+    fun status(context: Context): String = Background.statusJson(exempt(context), wanted(context), stay(context), VendorAutostart.offer(context))
 
     /** The reader's answer to staying connected (Background.KEY_STAY): `yes`, `no`, '' never asked. */
     fun stay(context: Context): String = Background.stayWord(prefs(context).getString(Background.KEY_STAY, null))

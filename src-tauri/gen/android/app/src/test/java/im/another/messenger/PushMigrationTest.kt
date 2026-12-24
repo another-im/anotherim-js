@@ -238,7 +238,7 @@ class PushMigrationTest {
     stay(service = false, answer = "yes")
     assertEquals(listOf("", true, "yes"), said())
     // The reader takes Google push and turns staying connected off; the next processes leave it so.
-    PushServiceImpl.chooseGoogle(app, true)
+    PushServiceImpl.chooseGoogle(app)
     ConnectedService.set(app, false)
     ConnectedService.setStay(app, "")
     repeat(3) {

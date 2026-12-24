@@ -8,11 +8,11 @@ import org.junit.Test
 
 class BackgroundTest {
   @Test fun statusIsTheFlagsAndTheAnswerAsJsonThePageReads() {
-    assertEquals("{\"exempt\":true,\"service\":false,\"stay\":\"\"}", Background.statusJson(exempt = true, service = false))
-    assertEquals("{\"exempt\":false,\"service\":true,\"stay\":\"yes\"}", Background.statusJson(exempt = false, service = true, stay = "yes"))
-    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"no\"}", Background.statusJson(exempt = false, service = false, stay = "no"))
+    assertEquals("{\"exempt\":true,\"service\":false,\"stay\":\"\",\"autostart\":\"\"}", Background.statusJson(exempt = true, service = false))
+    assertEquals("{\"exempt\":false,\"service\":true,\"stay\":\"yes\",\"autostart\":\"\"}", Background.statusJson(exempt = false, service = true, stay = "yes"))
+    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"no\",\"autostart\":\"\"}", Background.statusJson(exempt = false, service = false, stay = "no"))
     // Anything else kept is no answer.
-    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"\"}", Background.statusJson(exempt = false, service = false, stay = "maybe"))
+    assertEquals("{\"exempt\":false,\"service\":false,\"stay\":\"\",\"autostart\":\"\"}", Background.statusJson(exempt = false, service = false, stay = "maybe"))
     assertEquals("", Background.stayWord(null))
   }
 

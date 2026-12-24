@@ -566,10 +566,10 @@ class PushServiceRoboTest {
       assertEquals("fcm", status.getString("via"))
       assertTrue(status.getBoolean("available"))
       assertEquals("", status.getString("fallback"))
-      PushServiceImpl.chooseGoogle(app, false)
+      PushServiceImpl.choicePrefs(app).edit().putBoolean("google", false).commit()
       assertFalse(PushServiceImpl.status(app).getBoolean("google"))
       assertTrue(PushServiceImpl.status(app).getBoolean("google_offered"))
-      PushServiceImpl.chooseGoogle(app, true)
+      PushServiceImpl.chooseGoogle(app)
       assertTrue(PushServiceImpl.status(app).getBoolean("google"))
     } finally {
       PushServiceImpl.playServices = was
@@ -766,7 +766,7 @@ class PushServiceRoboTest {
       assertTrue(status.getBoolean("google_offered"))
       assertEquals("", status.getString("fallback"))
       // Picked: the way at once.
-      PushServiceImpl.chooseGoogle(app, true)
+      PushServiceImpl.chooseGoogle(app)
       assertEquals("fcm", PushServiceImpl.status(app).getString("via"))
     } finally {
       PushServiceImpl.playServices = was
@@ -839,7 +839,7 @@ class PushServiceRoboTest {
       PushServiceImpl.prefs(app).edit().putString("endpoint", "https://push.example/old").commit()
       registered("ann@x", "unifiedpush")
       registered("bea@y", "public", "unifiedpush")
-      PushServiceImpl.chooseGoogle(app, true)
+      PushServiceImpl.chooseGoogle(app)
       registered("ann@x", "fcm")
       PushServiceImpl.settle(app)
       assertEquals("de.monocles.chat", up.getSavedDistributor(app))

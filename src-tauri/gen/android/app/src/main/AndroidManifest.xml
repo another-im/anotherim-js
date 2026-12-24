@@ -63,6 +63,13 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- The vendors' own autostart switches (VendorAutostart.kt). -->
+        <package android:name="com.huawei.systemmanager" />
+        <package android:name="com.hihonor.systemmanager" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.coloros.safecenter" />
+        <package android:name="com.oplus.safecenter" />
+        <package android:name="com.vivo.permissionmanager" />
     </queries>
 
     <!-- No backup and no device-to-device transfer of anything the app keeps:

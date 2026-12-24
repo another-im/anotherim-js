@@ -947,10 +947,6 @@ class MainActivity : TauriActivity() {
       return pendingActivation.getAndSet(null)?.toString() ?: ""
     }
 
-    /** Which build this is, `free` or `gms` (app/build.gradle.kts), for the settings' version line. */
-    @JavascriptInterface
-    fun buildKind(): String = "gms"
-
     /**
      * The system's clock, `h23` or `h12` (Settings' "Use 24-hour format",
      * else the locale's), which every time the page writes follows
@@ -976,10 +972,14 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun pushStatus(): String = PushServiceImpl.status(this@MainActivity).toString()
 
-    /** Google's push picked or dropped (state/delivery.ts useGoogle); the new pushStatus. */
+    /**
+     * The reader picked the way pushes come (state/delivery.ts pushThrough):
+     * `google`, or a UnifiedPush distributor's package; the new pushStatus.
+     * The page registers again.
+     */
     @JavascriptInterface
-    fun pushUseGoogle(on: Boolean): String {
-      PushServiceImpl.chooseGoogle(this@MainActivity, on)
+    fun pushThrough(way: String): String {
+      if (way == "google") PushServiceImpl.chooseGoogle(this@MainActivity) else PushServiceImpl.chooseDistributor(this@MainActivity, way)
       return PushServiceImpl.status(this@MainActivity).toString()
     }
 
@@ -1042,16 +1042,6 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun accountName(acc: String, name: String) = AccountNames.save(this@MainActivity, acc, name)
-
-    /**
-     * The reader picked the UnifiedPush distributor [pkg] (state/delivery.ts
-     * chooseDistributor); the new pushStatus. The page registers again.
-     */
-    @JavascriptInterface
-    fun pushChooseDistributor(pkg: String): String {
-      PushServiceImpl.chooseDistributor(this@MainActivity, pkg)
-      return PushServiceImpl.status(this@MainActivity).toString()
-    }
 
     @JavascriptInterface
     fun pushUnregister() {
@@ -1467,7 +1457,7 @@ class MainActivity : TauriActivity() {
 
     // -- the background path (state/delivery.ts, ConnectedService.kt) ---------
 
-    /** JSON: `exempt` (from battery optimisation), `service` (the foreground service is wanted). */
+    /** JSON: `exempt` (from battery optimisation), `service` (the foreground service is wanted), `stay` (the answer), `autostart` (VendorAutostart.offer). */
     @JavascriptInterface
     fun backgroundStatus(): String = ConnectedService.status(this@MainActivity)
 
@@ -1511,7 +1501,13 @@ class MainActivity : TauriActivity() {
       runOnUiThread { ConnectedService.set(this@MainActivity, on) }
     }
 
-    /** The reader's answer to staying connected, `yes` or `no` (Background.KEY_STAY); read back in backgroundStatus. */
+    /** The vendor's autostart switch, or the app's page in the system's settings (VendorAutostart). */
+    @JavascriptInterface
+    fun openAutostart() {
+      runOnUiThread { VendorAutostart.open(this@MainActivity) }
+    }
+
+    /** The reader's answer to staying connected, `yes`, `no` or '' to be asked again (Background.KEY_STAY); read back in backgroundStatus. */
     @JavascriptInterface
     fun setStayConnected(answer: String) = ConnectedService.setStay(this@MainActivity, answer)
 

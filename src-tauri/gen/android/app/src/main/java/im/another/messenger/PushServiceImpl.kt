@@ -496,7 +496,7 @@ class PushServiceImpl : PushService() {
     const val CHOOSE = "choose a UnifiedPush distributor: several are installed"
 
     /**
-     * The reader picked [pkg] (the bridge's pushChooseDistributor): kept,
+     * The reader picked [pkg] (the bridge's pushThrough): kept,
      * the next register goes to it, the old one's registration withdrawn by
      * the connector as it saves the new one. Not installed: nothing kept.
      */
@@ -567,12 +567,9 @@ class PushServiceImpl : PushService() {
       return if (p.contains("google")) p.getBoolean("google", false) else null
     }
 
-    /** Google's push picked or dropped; the page withdraws the registrations of a dropped one first. */
-    fun chooseGoogle(context: Context, on: Boolean) {
-      choicePrefs(context).edit().apply {
-        putBoolean("google", on).remove(KEY_FALLBACK)
-        if (on) remove("distributor").remove("using")
-      }.commit()
+    /** The reader picked Google push: the next register asks for its token. */
+    fun chooseGoogle(context: Context) {
+      choicePrefs(context).edit().putBoolean("google", true).remove(KEY_FALLBACK).remove("distributor").remove("using").commit()
       registeredHere = null
       forgetDistributors()
     }

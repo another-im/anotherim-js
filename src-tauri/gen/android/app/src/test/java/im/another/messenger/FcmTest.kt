@@ -79,7 +79,7 @@ class FcmTest {
     PushServiceImpl.playServices = { true }
     // Turned down, off, or a push app picked: the page's start, its register and its withdrawal.
     val cases = listOf<() -> Unit>(
-      { PushServiceImpl.chooseGoogle(app, false) },
+      { PushServiceImpl.choicePrefs(app).edit().putBoolean("google", false).commit() },
       { PushServiceImpl.setOff(app, true) },
       {
         Robo.installDistributor("io.heckel.ntfy", "ntfy")
