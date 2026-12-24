@@ -3,6 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import { t } from '../../i18n/index.js';
 import { coordinates } from '../../state/content.js';
+import { TauriTransport } from '../../protocol/tauri-transport.js';
+import { desktopOs } from '../../state/desktop-key.js';
 import { androidShell, type AndroidShell } from '../../state/android-shell.js';
 import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
@@ -22,12 +24,16 @@ export interface Fix {
  * Whether the platform can say where we are: what the attach menu's
  * Location asks before offering it. The Android app asks its shell (the
  * WebView's own geolocation is granted nothing there); elsewhere the page's.
+ * Never the Linux app, whose WebKitGTK has it and whose shell grants it to no
+ * page (app.rs, `connect_permission_request`).
  */
 export function canLocate(
-    nav: Partial<Pick<Navigator, 'geolocation'>> = globalThis.navigator ?? {},
+    nav: Partial<Pick<Navigator, 'geolocation' | 'userAgent'>> = globalThis.navigator ?? {},
     shell: Pick<AndroidShell, 'locate'> | null = androidShell(),
+    tauri = TauriTransport.available(),
 ): boolean {
     if (shell) return typeof shell.locate === 'function';
+    if (tauri && desktopOs(nav.userAgent ?? '') === 'linux') return false;
     return !!nav.geolocation && typeof nav.geolocation.getCurrentPosition === 'function';
 }
 
