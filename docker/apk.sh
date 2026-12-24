@@ -20,7 +20,10 @@
 # project's client file, google-services.json, named by
 # ANOTHER_IM_GOOGLE_SERVICES (the Makefile mounts it at
 # /google-services.json) and copied into gen/android/app; without it the
-# apk builds all the same and offers no Google push.
+# apk builds all the same and offers no Google push. A release signed with
+# a key is refused without it: installed over an app that pushes through
+# Google it would end those pushes. ANOTHER_IM_NO_GOOGLE_PUSH=1 builds it so
+# on purpose (a contributor's own build).
 #
 # The pieces, in order:
 #   1. the UI, npm ci and vite, into ui/dist (tauri.conf.json's frontendDist);
@@ -43,6 +46,12 @@
 #      :app:createUniversalDebugUnitTestCoverageReport` and read the diff);
 #   5. zipalign and apksigner when a key was named.
 set -euo pipefail
+
+if [ -n "${ANOTHER_QT_ANDROID_KEYSTORE-}" ] && [ -z "${ANOTHER_IM_ANDROID_DEBUG-}" ] &&
+    [ -z "${ANOTHER_IM_GOOGLE_SERVICES-}" ] && [ -z "${ANOTHER_IM_NO_GOOGLE_PUSH-}" ]; then
+    echo "apk.sh: a signed release needs ANOTHER_IM_GOOGLE_SERVICES (google-services.json): without it whoever updates loses Google push. ANOTHER_IM_NO_GOOGLE_PUSH=1 builds one without on purpose." >&2
+    exit 1
+fi
 
 app=$(cd "$(dirname "$0")/.." && pwd)
 root=${TACKY_ROOT:?the backend root: make apk sets it}

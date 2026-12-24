@@ -37,7 +37,9 @@ the native parts and the wasm worker.
 
 The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are
-set.
+set. A signed release without `ANOTHER_IM_GOOGLE_SERVICES` is refused: over
+an app that pushes through Google it would end those pushes;
+`ANOTHER_IM_NO_GOOGLE_PUSH=1` builds one without on purpose.
 
 The apk's version code is minor * 1000 + patch from 0.11 on (0.11.0 is
 11000, 0.11.3 is 11003): Tauri's own rule for a `tauri.conf.json` that
