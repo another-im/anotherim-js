@@ -885,6 +885,48 @@ class PushConnectWorkerTest {
     assertEquals(1, NativeFake.stopped)
   }
 
+  /**
+   * libtacky 1.5.0-beta2 in the call tier: a caller its kept contacts do not
+   * name is judged up to 5 s after the propose, past the walk's end too. The
+   * run waits for the word, here longer than its quiet spell.
+   */
+  @Test fun theRunStaysUpUntilAStrangersCallIsDecidedAndItsRingStops() {
+    val shell = CallsShell.get(app)
+    shell.coordinator.pushRinging("ann@x", "eve@y", "s1")
+    val b = Backend()
+    b.status = "call"
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    var walked = 0L
+    var said = false
+    NativeFake.onPoll = {
+      if (walked == 0L && b.asked.contains("chatlist get")) walked = System.currentTimeMillis()
+      if (walked != 0L && !said && System.currentTimeMillis() - walked >= PushConnect.QUIET_MS + 1_000) {
+        said = true
+        assertTrue("the ring stood until the word", shell.coordinator.hasCalls())
+        // As native_calls.rs hands it over, on the backend's thread.
+        NativeCalls.onCallEvent(NativeCalls.BLOCKED, """{"acc":"ann@x","from":"eve@y","reason":"stranger"}""")
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+      }
+    }
+    run()
+    assertTrue(said)
+    assertFalse(shell.coordinator.hasCalls())
+    assertNull(Robo.notices()[CallNotifier.id(CallCoordinator.ringKey("ann@x", "eve@y"))])
+    assertTrue(NativeFake.requests.none { it.startsWith("calls reject") })
+    assertEquals(1, NativeFake.stopped)
+  }
+
+  @Test fun aBlockForAnotherReasonStopsNoRing() {
+    val shell = CallsShell.get(app)
+    shell.coordinator.pushRinging("ann@x", "bob@x", "s1")
+    NativeCalls.onCallEvent(NativeCalls.BLOCKED, """{"acc":"ann@x","from":"bob@x","reason":"blocked"}""")
+    NativeCalls.onCallEvent(NativeCalls.BLOCKED, "not json")
+    shadowOf(android.os.Looper.getMainLooper()).idle()
+    assertTrue(shell.coordinator.hasCalls())
+    shell.coordinator.refused("ann@x", "bob@x")
+  }
+
   @Test fun nothingKeptAndNoCallRingingStartsNoBackend() {
     CallsShell.get(app)
     run()

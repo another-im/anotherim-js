@@ -263,8 +263,11 @@ more:
   OMEMO device is announced and the peer sends its DTLS fingerprint in the
   clear (DTLS still encrypts the media; the call's security line says
   `encryption none` and the SAS is shown), a peer that insists on a
-  sealed fingerprint fails closed; the roster is not there to hold back a
-  stranger's propose (the push rang it already); the call's history row is
+  sealed fingerprint fails closed; a stranger's
+  propose is turned away by what the messages' tier left it as it closed
+  (libtacky 1.5.0-beta2; up to 5 s for a caller it does not know):
+  `message <Blocked>` reason `stranger` stops the ring the push started and
+  no missed call is shown (`CallCoordinator.refused`); the call's history row is
   kept in memory and written when the messages open.
 - When the person later unlocks the phone and passes the gate (`open-main`,
   one prompt, `unlock {mainKey}` from `call`), libtacky opens the main tier

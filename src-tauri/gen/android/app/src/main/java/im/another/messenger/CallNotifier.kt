@@ -300,6 +300,9 @@ class CallNotifier(private val context: Context) : CallUi {
     NotificationManagerCompat.from(context).notify(tag, NoticeIds.MISSED_ID, n)
   }
 
+  override fun hideMissed(acc: String, peer: String) =
+    NotificationManagerCompat.from(context).cancel(NoticeIds.missedTag(acc, peer), NoticeIds.MISSED_ID)
+
   override fun openCall(sid: String) = openCall("", sid, answered = false)
 
   override fun openCall(acc: String, sid: String, answered: Boolean) {

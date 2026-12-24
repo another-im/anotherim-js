@@ -28,7 +28,8 @@ package im.another.messenger
  *   backend's `<Ended>`/`<Failed>` names the push's sid (libtacky reads the
  *   call's end from the archive when the propose never came live: another
  *   device of ours took it, or the caller gave up), when a `callend` push
- *   says so (mod_apush's, [pushEnded]), or after [PUSH_RING_MS] as missed.
+ *   says so (mod_apush's, [pushEnded]), when the backend turned the caller
+ *   away as a stranger ([refused]), or after [PUSH_RING_MS] as missed.
  *   A push for a sid already over here rings nothing: FCM can land after
  *   the stream brought the propose and another device's answer.
  *
@@ -110,6 +111,12 @@ class CallCoordinator(
   private val over = LinkedHashMap<String, Long>()
   private val listeners = ArrayList<() -> Unit>()
 
+  /** The callers ([ringKey]) the backend turned away as strangers, and when ([REFUSED_MS]). */
+  private val refused = HashMap<String, Long>()
+
+  /** The pushes' rings shown missed with no propose behind them, by [ringKey], and when ([refused] takes such a notice back). */
+  private val missedPush = HashMap<String, Long>()
+
   /**
    * Our microphone muted, as the page or the notification's Mute last set
    * it. The backend's gain is process-wide (the page's mute is `audio
@@ -148,10 +155,13 @@ class CallCoordinator(
    * the propose comes. `sid` is the summary's call id, "" when it names none:
    * a call this app already has under it (answered, up), or one already over
    * here, rings nothing. Whether a ring is up for it now: false for a call
-   * over or already taken here, for which no run need connect.
+   * over or already taken here, for which no run need connect. `backendUp`:
+   * a backend runs here, so the caller it turned away a moment ago
+   * ([refused]) before this push landed is this call's.
    */
-  fun pushRinging(acc: String, peer: String, sid: String = ""): Boolean {
+  fun pushRinging(acc: String, peer: String, sid: String = "", backendUp: Boolean = true): Boolean {
     val key = ringKey(acc, peer)
+    if (backendUp && refused[key]?.let { now() - it <= REFUSED_MS } == true) return false
     if (calls.values.any { it.key == key && it.incoming && it.phase == Phase.RINGING }) return true
     if (expected.containsKey(key)) return true
     if (sid.isNotEmpty() && (calls.containsKey(callId(acc, sid)) || isOver(acc, sid))) return false
@@ -171,8 +181,15 @@ class CallCoordinator(
     gone(key, if (exp.declined) EndCause.REJECTED else if (exp.answered) EndCause.REMOTE else EndCause.MISSED)
     // The answered push's screen goes, another live call's stays (or comes back).
     if (exp.answered) showOngoingOrNone()
-    if (!exp.declined) ui.showMissed(exp.acc, exp.peer)
+    if (!exp.declined) missed(key, exp)
     changed()
+  }
+
+  private fun missed(key: String, exp: Expected) {
+    val t = now()
+    missedPush.entries.removeAll { t - it.value > REFUSED_MS }
+    missedPush[key] = t
+    ui.showMissed(exp.acc, exp.peer)
   }
 
   // -- what the backend says -------------------------------------------------
@@ -291,8 +308,25 @@ class CallCoordinator(
     exp.cancel()
     gone(key, if (exp.declined) EndCause.REJECTED else if (missed) EndCause.MISSED else EndCause.REMOTE)
     if (exp.answered) showOngoingOrNone()
-    if (missed && !exp.declined) ui.showMissed(exp.acc, exp.peer)
+    if (missed && !exp.declined) missed(key, exp)
     changed()
+  }
+
+  /**
+   * The backend turned `peer` away as a stranger (`message <Blocked>`
+   * reason `stranger`): the ring a push of theirs started stops, and no
+   * notice of the call stays, the missed one of a caller who gave up before
+   * the backend had decided neither. The event names no call and, with the
+   * messages open, comes for a message too: a call the backend itself told
+   * of stands, and one it tells of after this rings.
+   */
+  fun refused(acc: String, peer: String) {
+    val key = ringKey(acc, peer)
+    val t = now()
+    refused.entries.removeAll { t - it.value > REFUSED_MS }
+    refused[key] = t
+    if (missedPush.remove(key)?.let { t - it <= REFUSED_MS } == true) ui.hideMissed(acc, peer)
+    expected[key]?.let { dropExpected(key, it, missed = false) }
   }
 
   /**
@@ -672,6 +706,9 @@ class CallCoordinator(
      */
     const val RING_MAX_MS = 60_000L
 
+    /** How long a caller turned away stays so for a push landing late: a push's ring. */
+    const val REFUSED_MS = PUSH_RING_MS
+
     /** How long a call's sid is remembered as over, for a push arriving late: two of the longest rings. */
     const val OVER_KEPT_MS = 2 * 600_000L
 
@@ -705,6 +742,8 @@ interface CallUi {
   fun showOngoing(call: CallCoordinator.Ongoing)
   fun hideOngoing()
   fun showMissed(acc: String, peer: String)
+  /** The missed call's notice of `peer` goes: the backend turned them away. */
+  fun hideMissed(acc: String, peer: String) {}
   /** The call was answered here: the app shows its call screen. */
   fun openCall(sid: String)
 
