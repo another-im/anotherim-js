@@ -56,12 +56,13 @@ object SavedFiles {
     return uri to kept
   }
 
-  private val BACKUP = Regex("another-im-.*\\.(aimbak|xml)")
+  private val BACKUP = Regex("another-im-.*\\.aimbak")
 
   /**
    * Backups made up to 0.10.3 went into the app's own folder (Android/data/…/files/Download), which
    * no file manager opens and an uninstall deletes: each goes to Downloads, and from there only
-   * once it is whole in Downloads. One that does not fit stays for the next start.
+   * once it is whole in Downloads. One that does not fit stays for the next start, and so does a
+   * plain document (.xml): it may hold passwords, which nothing puts in a shared folder unasked.
    */
   fun rescueBackups(context: Context) {
     val old = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.listFiles() ?: return

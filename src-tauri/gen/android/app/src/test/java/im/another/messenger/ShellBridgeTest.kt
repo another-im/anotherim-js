@@ -560,8 +560,9 @@ class ShellBridgeTest {
     assertTrue(old.isFile && doc.isFile && downloads.rows.isEmpty())
     downloads.refuseWrites = false
     SavedFiles.rescueBackups(app)
-    assertEquals(mapOf(old.name to "sealed", doc.name to "<x/>"), downloads.saved())
-    assertFalse(old.exists() || doc.exists())
+    assertEquals(mapOf(old.name to "sealed"), downloads.saved())
+    assertFalse(old.exists())
+    assertTrue("a plain document is not put in a shared folder unasked", doc.isFile)
     assertTrue(other.isFile)
   }
 
