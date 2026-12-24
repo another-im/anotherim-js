@@ -210,13 +210,12 @@ describe('<aim-message-row> with a styled body', () => {
         expect(body.textContent).toBe('*strong span*');
     });
 
-    it('draws a marked row as the washed body it indexes, even when it has a tree', async () => {
+    it('washes the marks over the tree, the formatting kept (issue #261)', async () => {
         const el = await mount(document.createElement('aim-message-row') as AimMessageRow);
         el.message = row(STRONG);
         el.marks = [{ offset: 1, length: 6 }];
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.body--styled')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.m-match')!.textContent).toBe('strong');
+        expect(el.shadowRoot!.querySelector('.body--styled .s-bold .m-match')!.textContent).toBe('strong');
         expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('*strong span*');
     });
 

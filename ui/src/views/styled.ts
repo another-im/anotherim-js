@@ -1,6 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
-import type { StyledBlock, StyledRun } from '../protocol/model.js';
+import type { StyledBlock, StyledRun, TextRange } from '../protocol/model.js';
 import { icon } from './icon.js';
 import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from './linkify.js';
 
@@ -41,12 +41,91 @@ const STYLE_CLASS: Record<string, string> = {
     mono: 's-mono',
 };
 
-/** One run: plain text, or a span carrying the classes of every style over it. */
-export function styledRun(r: StyledRun): TemplateResult | string {
+/** The search's marks in each line's and block's own text (`marksIn`): UTF-16 [start, end) pairs, in order. */
+export type StyledMarks = ReadonlyMap<StyledBlock, ReadonlyArray<readonly [number, number]>>;
+
+/** What stands before a quoted line's own text in the body. */
+const QUOTED = /^[>\s]*$/;
+const FENCE = /^[>\s]*```/;
+
+/**
+ * `marks`, which count code points into the body as sent, as ranges in the
+ * tree's own texts (issue #261). The tree has no offsets, but its lines are
+ * the body's in order, less the quote marks before them and the fences, so
+ * each is found again by walking the body's lines beside it.
+ */
+export function marksIn(blocks: readonly StyledBlock[], body: string, marks: readonly TextRange[]): StyledMarks {
+    const at: number[] = [0];
+    for (const ch of body) at.push(at[at.length - 1]! + ch.length);
+    const unit = (n: number) => at[Math.min(Math.max(Number(n) || 0, 0), at.length - 1)]!;
+    const ranges = marks.map((m) => [unit(m.offset), unit(Number(m.offset) + Number(m.length))] as const).sort((a, b) => a[0] - b[0]);
+    const lines: Array<{ text: string; at: number }> = [];
+    let start = 0;
+    for (const text of body.split('\n')) {
+        lines.push({ text, at: start });
+        start += text.length + 1;
+    }
+    const out = new Map<StyledBlock, Array<readonly [number, number]>>();
+    let next = 0;
+    // The body line ending in `text`: its marks, moved to `base` in the block's text.
+    const take = (b: StyledBlock, text: string, base: number) => {
+        const i = lines.findIndex((l, n) => n >= next && l.text.endsWith(text) && QUOTED.test(l.text.slice(0, l.text.length - text.length)));
+        if (i < 0) return;
+        next = i + 1;
+        const from = lines[i]!.at + lines[i]!.text.length - text.length;
+        for (const [s, e] of ranges) {
+            const a = Math.max(s, from) - from;
+            const z = Math.min(e, from + text.length) - from;
+            if (a >= z) continue;
+            const list = out.get(b) ?? [];
+            const last = list.at(-1);
+            // Marks that overlap are one wash.
+            if (last && base + a < last[1]) list[list.length - 1] = [last[0], Math.max(last[1], base + z)];
+            else list.push([base + a, base + z]);
+            out.set(b, list);
+        }
+    };
+    const walk = (b: StyledBlock) => {
+        if (b.kind === 'quote') (b.blocks ?? []).forEach(walk);
+        else if (b.kind === 'pre') {
+            const fence = lines.findIndex((l, n) => n >= next && FENCE.test(l.text));
+            if (fence >= 0) next = fence + 1;
+            let base = 0;
+            for (const text of (b.text ?? '').split('\n')) {
+                take(b, text, base);
+                base += text.length + 1;
+            }
+            if (FENCE.test(lines[next]?.text ?? '')) next++;
+        } else take(b, (b.runs ?? []).map((r) => r.text).join(''), 0);
+    };
+    blocks.forEach(walk);
+    return out;
+}
+
+/** `text`, which stands at `from` in its line, with the marks over it washed. */
+function washed(text: string, from: number, marks: ReadonlyArray<readonly [number, number]> = []): TemplateResult | string {
+    const out: Array<TemplateResult | string> = [];
+    let at = 0;
+    for (const [s, e] of marks) {
+        const a = Math.max(s - from, at);
+        const z = Math.min(e - from, text.length);
+        if (a >= z) continue;
+        if (a > at) out.push(text.slice(at, a));
+        out.push(html`<span class="m-match">${text.slice(a, z)}</span>`);
+        at = z;
+    }
+    if (!out.length) return text;
+    if (at < text.length) out.push(text.slice(at));
+    return html`${out}`;
+}
+
+/** One run: plain text, or a span carrying the classes of every style over it; `marks` washed, the run standing at `from` in its line. */
+export function styledRun(r: StyledRun, from = 0, marks?: ReadonlyArray<readonly [number, number]>): TemplateResult | string {
+    const text = washed(r.text, from, marks);
     const classes = (r.styles ?? []).map((s) => STYLE_CLASS[s]).filter((c): c is string => !!c);
     if (r.marker) classes.push('marker');
-    if (!classes.length) return r.text;
-    return html`<span class=${classes.join(' ')}>${r.text}</span>`;
+    if (!classes.length) return text;
+    return html`<span class=${classes.join(' ')}>${text}</span>`;
 }
 
 /**
@@ -117,7 +196,7 @@ export function preKey(e: KeyboardEvent): void {
 }
 
 /** One block: a line of runs, a preformatted frame, or a quotation of blocks. */
-function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: CopyBlock): TemplateResult {
+function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: CopyBlock, marks?: StyledMarks): TemplateResult {
     switch (b.kind) {
         case 'pre': {
             const text = b.text ?? '';
@@ -128,12 +207,12 @@ function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: 
                       copy(text);
                   }}>${icon('contentCopy', 16)}</button>`
                 : nothing;
-            return html`<pre class="pre" tabindex="-1" @keydown=${preKey}>${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${text}</code>${button}</pre>`;
+            return html`<pre class="pre" tabindex="-1" @keydown=${preKey}>${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${washed(text, 0, marks?.get(b))}</code>${button}</pre>`;
         }
         case 'quote':
-            return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions, copy))}</blockquote>`;
+            return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions, copy, marks))}</blockquote>`;
         default:
-            return html`<div class="line">${styledLine(b.runs ?? [], mentions)}</div>`;
+            return html`<div class="line">${styledLine(b.runs ?? [], mentions, marks?.get(b))}</div>`;
     }
 }
 
@@ -145,28 +224,28 @@ function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: 
  * code or swallows the `*` that closes a span. A run an address crosses is
  * drawn in pieces, the link's inside the run's span.
  */
-function styledLine(runs: StyledRun[], mentions: readonly StyledMention[] = []): Array<TemplateResult | string> {
+function styledLine(runs: StyledRun[], mentions: readonly StyledMention[] = [], marks?: ReadonlyArray<readonly [number, number]>): Array<TemplateResult | string> {
     const plain = runs.map((r) => (r.marker || r.styles?.includes('mono') ? ' '.repeat(r.text.length) : r.text)).join('');
     const found = mentions.length ? mentionRangesIn(plain, mentions) : [];
     const web = linkRanges(plain);
     const links = found.length ? [...web.filter((l) => !found.some((m) => l.start < m.end && m.start < l.end)), ...found].sort((a, b) => a.start - b.start) : web;
-    if (!links.length) return runs.map(styledRun);
     let at = 0;
     return runs.map((r) => {
-        const from = at;
+        let from = at;
         at += r.text.length;
         const pieces = cut(r.text, from, links);
-        if (pieces.length === 1 && !pieces[0]!.link) return styledRun(r);
+        if (pieces.length === 1 && !pieces[0]!.link) return styledRun(r, from, marks);
         return pieces.map((p) => {
-            const drawn = styledRun({ ...r, text: p.text });
+            const drawn = styledRun({ ...r, text: p.text }, from, marks);
+            from += p.text.length;
             return p.link ? link(drawn, p.link) : drawn;
         });
     }).flat();
 }
 
-/** The whole body, block by block, its mentions as chips; `copy` gives each preformatted block a Copy button. */
-export function styled(blocks: StyledBlock[], mentions: readonly StyledMention[] = [], copy?: CopyBlock): TemplateResult {
-    return html`${blocks.map((b) => styledBlock(b, mentions, copy))}`;
+/** The whole body, block by block, its mentions as chips; `copy` gives each preformatted block a Copy button; `marks` are the search's (`marksIn`). */
+export function styled(blocks: StyledBlock[], mentions: readonly StyledMention[] = [], copy?: CopyBlock, marks?: StyledMarks): TemplateResult {
+    return html`${blocks.map((b) => styledBlock(b, mentions, copy, marks))}`;
 }
 
 /** The classes `styled` puts out, for the element that draws a body. */

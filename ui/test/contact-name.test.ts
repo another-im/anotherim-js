@@ -47,14 +47,14 @@ describe('askContactName', () => {
         expect(await answer).toBe('Mallory');
     });
 
-    it('names the network for the address of a Telegram user, a number nobody reads', async () => {
+    it('shows the address of a Telegram user as it is, not the network name (issue #261)', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         gateways(store).apply(ACC, [
             { jid: 'telegram.another.im', name: 'Telegram', category: 'gateway', type: 'telegram', features: [], identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] },
         ]);
         void askContactName(store, { acc: ACC, jid: TG, name: 'Mari Kask' });
         const d = store.ui.state.dialog!;
-        expect(d.type === 'prompt' && d.address).toBe('Telegram');
+        expect(d.type === 'prompt' && d.address).toBe(TG);
     });
 });
 

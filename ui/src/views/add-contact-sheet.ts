@@ -68,6 +68,12 @@ export class AimAddContactSheet extends LitElement {
     /** Words typed in already: a shared contact's JID or phone (views/rows/contact-card.ts). */
     @property({ type: String }) text = '';
 
+    /** The name a shared contact came with, theirs to change before the add (issue #261); '' offers none. */
+    @property({ type: String }) name = '';
+
+    /** Whether the name's field is there: it stays while the name is cleared. */
+    @state() private offered = false;
+
     @state() private adding!: AddContactState;
 
     /** An optional line sent with the request (RFC 6121 <status/>), shown on their side. */
@@ -89,6 +95,7 @@ export class AimAddContactSheet extends LitElement {
         this.#adder.subscribe((s) => (this.adding = s));
         this.#adder.refreshServices();
         if (this.text) this.#adder.set(this.text);
+        this.offered = !!this.name;
         // The roster may land or move while the sheet is up.
         this.#offStore = this.store.subscribe(() => this.requestUpdate());
         if (this.acc && this.acc !== this.store.state.activeAccount) {
@@ -134,6 +141,17 @@ export class AimAddContactSheet extends LitElement {
                     .value=${this.text}
                     @input=${(e: Event) => this.#adder?.set((e.target as HTMLInputElement).value)}
                 />
+                ${this.offered
+                    ? html`<input
+                          id="add-name"
+                          type="text"
+                          autocomplete="off"
+                          placeholder=${t('Name')}
+                          aria-label=${t('Name')}
+                          .value=${this.name}
+                          @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                      />`
+                    : nothing}
                 <input
                     id="add-note"
                     class="note"
@@ -224,7 +242,7 @@ export class AimAddContactSheet extends LitElement {
     async #add(c: Candidate) {
         const r = c.resolution;
         if (!r || this.checking) return;
-        const name = c.kind === 'telegram' && c.label.startsWith('@') ? c.label : '';
+        const name = this.name.trim() || (c.kind === 'telegram' && c.label.startsWith('@') ? c.label : '');
         let jid = r.jid;
         if (!r.room) {
             this.checking = r.jid;
@@ -249,7 +267,7 @@ export class AimAddContactSheet extends LitElement {
 
 registerDialog('add-contact', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-add-contact-sheet .store=${store} .acc=${acc} .text=${String(props.text ?? '')}></aim-add-contact-sheet>`;
+    return html`<aim-add-contact-sheet .store=${store} .acc=${acc} .text=${String(props.text ?? '')} .name=${String(props.name ?? '')}></aim-add-contact-sheet>`;
 });
 
 declare global {

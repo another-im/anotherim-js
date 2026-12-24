@@ -1,7 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { gatewayFor } from './gateway-chat.js';
-import { addressText } from './stranger-name.js';
+import { addressHint } from './stranger-name.js';
 import { chatActions } from './chat-actions.js';
 import { identifyShown, once, vetContact } from './identify.js';
 
@@ -37,7 +37,8 @@ export function askContactName(store: Store, o: { acc: string; jid: string; name
             label: t('Name'),
             value: name,
             confirm: t('Add contact'),
-            address: addressText(o.jid, gateway),
+            // The address itself, not a network's name (issue #261); a Matrix one as Matrix writes it.
+            address: addressHint(o.jid, gateway).address || o.jid,
         })
         .then((v) => (v === null ? null : v.trim()));
 }

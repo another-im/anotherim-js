@@ -1848,12 +1848,12 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
 
 <li aria-current="false" class="revealed" data-jid="mira@example.org" data-unread="0" style="--reveal-w:246px;--reveal-dx:246">
   <div class="row-actions">
-    <button aria-label="Pin chat" class="row-action row-pin" style="--i:0" tabindex="0">
-      <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="22">
-        <path d="M12 17v5">
-        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
+    <button aria-label="Close chat" class="row-action row-close" style="--i:0" tabindex="0">
+      <svg aria-hidden="true" class="icon" data-icon="close" fill="none" focusable="false" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="22">
+        <path d="M18 6 6 18">
+        <path d="m6 6 12 12">
       <span aria-hidden="true">
-        "Pin"
+        "Close"
     <button aria-label="Mute…" class="row-action row-mute" style="--i:1" tabindex="0">
       <svg aria-hidden="true" class="icon" data-icon="notificationsOff" fill="none" focusable="false" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="22">
         <path d="M10.268 21a2 2 0 0 0 3.464 0">
@@ -1862,12 +1862,12 @@ exports[`the chat list's rows, as markup > every row of the mock, then picked in
         <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05">
       <span aria-hidden="true">
         "Mute"
-    <button aria-label="Close chat" class="row-action row-close" style="--i:2" tabindex="0">
-      <svg aria-hidden="true" class="icon" data-icon="close" fill="none" focusable="false" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="22">
-        <path d="M18 6 6 18">
-        <path d="m6 6 12 12">
+    <button aria-label="Pin chat" class="row-action row-pin" style="--i:2" tabindex="0">
+      <svg aria-hidden="true" class="icon" data-icon="pushPin" fill="none" focusable="false" height="22" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" viewBox="0 0 24 24" width="22">
+        <path d="M12 17v5">
+        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z">
       <span aria-hidden="true">
-        "Close"
+        "Pin"
   <button class="row" part="chat-row">
     <span class="face">
       <aim-avatar .acc="ann@another.im" .jid="mira@example.org" .name="Mira">

@@ -63,7 +63,7 @@ import './encryption-info.js';
 import './account-menu.js';
 import './profile-editor.js';
 import './own-sessions.js';
-import { mtproto } from '../state/mtproto.js';
+import { isMtproto, mtproto, mtprotoPeer, secretChatLabel } from '../state/mtproto.js';
 import { statusText } from '../state/one-status.js';
 import { shownJid } from '../protocol/jid.js';
 
@@ -786,13 +786,23 @@ export class AimContactInfo extends LitElement {
         const off = st.known && !st.enabled;
         // Through a gateway: "Not encrypted", the hover naming the network, and the window says why there are no keys.
         const through = encryptionGateway(this.store, this.acc, this.jid);
+        // Their Telegram secret chat is the one open: its lock and key, not the ordinary chat's "Not encrypted" (issue #261).
+        const open = s.chats.find((c) => sameChat(c, this.acc, s.openChat));
+        const secret = open && isMtproto(open) && mtprotoPeer(open) === this.jid ? open : null;
+        const sinfo = secret ? mtproto(this.store).info(this.acc, secret.jid) : null;
         // A Matrix chat with Matrix's own encryption on: the closed padlock, "Via Matrix, end-to-end encrypted".
         const mxOn = matrixChats(this.store).entry(this.acc, this.jid)?.encrypted === true;
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&
                 this.#callTile(name),
-            through
+            secret
+                ? this.#tile('encryption secret', 'lock', secretChatLabel(sinfo), () => this.store.ui.open('mtproto-key', { acc: this.acc, chat: secret.jid, name }), {
+                      off: sinfo?.state !== 'ready',
+                      disabled: sinfo?.state !== 'ready',
+                      long: true,
+                  })
+                : through
                 ? this.#tile('encryption gateway', mxOn ? 'lock' : 'lockOpen', mxOn ? matrixLine(through, true) : gatewayLine(), () => this.#encryption(this.jid), {
                       off: !mxOn,
                       title: mxOn ? matrixExplanation(through, true) : gatewayCardText(through),

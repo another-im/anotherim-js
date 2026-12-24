@@ -257,7 +257,8 @@ describe('the chat list row', () => {
     }
 
     it("draws the stranger's address after the name, on the name's line; the roster's Mom has none", async () => {
-        const { row } = await list([mom, impostor, contactNick]);
+        const wrote = { timestamp: 5, is_outgoing: false, content: { type: 'text', body: 'hi' } } as unknown as ChatEntry['last_message'];
+        const { row } = await list([mom, { ...impostor, last_message: wrote }, contactNick]);
         const addr = row(EVIL).querySelector('.title .addr')!;
         expect(addr).not.toBeNull();
         expect(addr.getAttribute('data-address')).toBe(EVIL);

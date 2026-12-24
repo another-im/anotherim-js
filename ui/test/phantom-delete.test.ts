@@ -55,7 +55,7 @@ describe('the red notice', () => {
         expect(notices.message).toBe('');
 
         transport.event('error', 'Background', { message: 'disk full' });
-        expect(notices.message).toBe('disk full');
+        expect(notices.message).toBe('Something went wrong');
         notices.dismiss();
     });
 

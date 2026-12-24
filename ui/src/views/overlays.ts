@@ -187,9 +187,8 @@ export class AimOverlays extends LitElement {
                 display: block;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                /* Read whole: a touch screen has no hover for the rest (issue #249). */
+                white-space: normal;
             }
 
             /* The address under the title, copied on a click; its copy button at the head's end. */
@@ -1067,6 +1066,8 @@ export class AimOverlays extends LitElement {
         const k = scrim ? cssPerWindowPx(scrim) : 1;
         // Kept above the point it opened upwards from: no taller than the room there, the rest scrolling.
         el.style.maxHeight = m.up && m.keepAbove ? `${Math.max(120, (m.y - bounds.top - 8) * k)}px` : '';
+        // Measured at the left edge: at the pointer it had only the room right of it, and kept that width (issue #249).
+        el.style.left = '0';
         const size = el.getBoundingClientRect();
         const p = placeInside(m.up ? { x: m.x, y: m.y - size.height } : m, size, bounds, k);
         el.style.left = `${p.left}px`;

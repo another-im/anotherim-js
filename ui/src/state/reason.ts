@@ -68,6 +68,8 @@ const TRAILING = /^([\s\S]*\S)\s+\(([a-z]+(?:-[a-z]+)*)\)$/;
  */
 export function reasonWords(text: string): string {
     const s = text.trim();
+    // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
+    if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {
