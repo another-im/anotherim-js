@@ -264,6 +264,16 @@ describe('OmemoChats', () => {
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
     });
 
+    it("asks for a room's state by its chat's address, which libtacky knows for a room's before it has heard it", async () => {
+        const { transport, store } = await begun();
+        const omemo = new OmemoChats(store);
+        omemo.getRoom(ACC, 'new@conference.example');
+        expect(transport.calls('omemo', 'chat_state').map(([a]) => a.jid)).toEqual(['new@conference.example?join']);
+        transport.answer('omemo', 'chat_state', { jid: 'new@conference.example', enabled: true, explicit: false, peer_supports: 'yes', reason: 'channel', profiles: ['v2'] });
+        await flush();
+        expect(omemo.getRoom(ACC, 'new@conference.example').profiles).toEqual(['v2']);
+    });
+
     // The 2026-10-30 audit of 0.7.16, L1: a domain marked down was left
     // unprobed until the next connect; libtacky's own mark lasts ten minutes.
     it('asks a domain that no server answered for again once its mark lapses, and then fetches the chat ahead', async () => {

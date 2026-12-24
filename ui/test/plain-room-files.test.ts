@@ -32,9 +32,9 @@ async function seeded() {
     return store;
 }
 
-/** The room's OMEMO as `on` says, every other chat's off. */
+/** The room's OMEMO as `on` says, asked by its chat's address (libtacky takes a bare one it has not heard for a person's), every other chat's off. */
 function omemo(store: Store, on: boolean) {
-    return vi.spyOn(store.api, 'omemoChatState').mockImplementation(async (_acc, jid) => ({ jid, enabled: on && jid === ROOM }) as never);
+    return vi.spyOn(store.api, 'omemoChatState').mockImplementation(async (_acc, jid) => ({ jid, enabled: on && jid === `${ROOM}?join` }) as never);
 }
 
 afterEach(() => {

@@ -224,7 +224,7 @@ export class OmemoChats extends Observable {
     }
 
     /**
-     * A room's state by its bare JID, for the versions its members speak
+     * A room's state, kept by its bare JID, for the versions its members speak
      * (the switch and the rest are `omemoRooms`'); nothing is prepared for it.
      */
     getRoom(acc: string, room: string): OmemoChatState {
@@ -337,7 +337,8 @@ export class OmemoChats extends Observable {
         if (!this.#reading.has(k)) {
             const gen = ++this.#gen;
             this.#reading.set(k, gen);
-            this.#store.api.omemoChatState(acc, jid).then(
+            // A room by its chat's address: by the bare one libtacky takes a room it has not heard for a person.
+            this.#store.api.omemoChatState(acc, this.#rooms.has(k) ? `${jid}?join` : jid).then(
                 (st) => {
                     if (this.#reading.get(k) !== gen) return;
                     this.#reading.delete(k);
