@@ -1556,7 +1556,7 @@ class MainActivity : TauriActivity() {
     /**
      * `create` (a: the PIN, b: "1" for the fingerprint too), `open` (a),
      * `open-bio`, `change` (a: the old PIN or "" for the fingerprint, b: the
-     * new), `bio-on` (a), `bio-off`; answered as `__anotherDeviceUnlock(error)`
+     * new), `bio-on` (a), `bio-off` (a); answered as `__anotherDeviceUnlock(error)`
      * like [deviceUnlock], on the same queue. The PIN comes from the page's
      * own keypad and goes no further than PinUnlock; it is never logged.
      */
@@ -1580,7 +1580,7 @@ class MainActivity : TauriActivity() {
             "open-bio" -> PinGate.openBio(ctx, request, presence(make = false, biometricOnly = true), DeviceLock.closeHeld)
             "change" -> PinGate.change(ctx, a, b, presence(make = false, biometricOnly = true))
             "bio-on" -> if (strongBiometrics()) PinGate.biometricsOn(ctx, a, fingerprint()) else UnlockFailure.NO_BIOMETRICS
-            "bio-off" -> PinGate.biometricsOff(ctx)
+            "bio-off" -> PinGate.biometricsOff(ctx, a)
             else -> "unknown action $action"
           }
         } catch (e: Exception) {

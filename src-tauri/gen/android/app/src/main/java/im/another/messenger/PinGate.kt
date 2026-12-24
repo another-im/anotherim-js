@@ -142,12 +142,18 @@ object PinGate {
   fun biometricsOn(context: Context, pin: String, biometrics: Biometrics): String =
     PinUnlock.withKey(context, pin) { k2 -> biometrics.adopt(k2) }
 
-  /** `bio-off`: the fingerprint wrap gone; only where a PIN is the other way in. */
-  fun biometricsOff(context: Context): String {
-    if (!PinUnlock.saved(context)) return PinUnlock.NONE
-    PresenceUnlock.forget(context)
-    return ""
-  }
+  /**
+   * `bio-off`: the fingerprint wrap gone, by the PIN. Only a PIN that
+   * opens proves there is another way in: one who has opened by the finger
+   * for months and no longer knows the PIN, or whose phone lost the PIN's
+   * Keystore key, would otherwise delete the only way that still works. A
+   * wrong PIN counts as a try and the wrap stays.
+   */
+  fun biometricsOff(context: Context, pin: String): String =
+    PinUnlock.withKey(context, pin) {
+      PresenceUnlock.forget(context)
+      ""
+    }
 
   private fun pinKey(context: Context, pin: String, opened: (ByteArray) -> Unit) = DeviceUnlock.MainKey { use ->
     PinUnlock.withKey(context, pin) { k2 -> use(k2).also { if (it.isEmpty()) opened(k2) } }

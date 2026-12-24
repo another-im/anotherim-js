@@ -345,7 +345,7 @@ class PinGateTest {
 
   @Test fun theFingerprintIsTurnedOffAndOnByThePin() {
     assertEquals("", PinGate.create(ctx, store.request, "123456", finger, adopt))
-    assertEquals("", PinGate.biometricsOff(ctx))
+    assertEquals("", PinGate.biometricsOff(ctx, "123456"))
     assertFalse(state().getBoolean("biometrics"))
     assertTrue(presence.keys.isEmpty())
     assertEquals(PinUnlock.WRONG, PinGate.biometricsOn(ctx, "000000", adopt))
@@ -354,8 +354,29 @@ class PinGateTest {
     assertTrue(state().getBoolean("biometrics"))
     // never without a PIN: the fingerprint wrap would be the only way in
     PinUnlock.forget(ctx)
-    assertEquals(PinUnlock.NONE, PinGate.biometricsOff(ctx))
+    assertEquals(PinUnlock.NONE, PinGate.biometricsOff(ctx, "123456"))
     assertTrue(File(ctx.dir, PresenceUnlock.FILE).isFile)
+  }
+
+  @Test fun theFingerprintIsNotTurnedOffByOneWhoDoesNotKnowThePin() {
+    // months of opening by the finger: the PIN is forgotten
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, adopt))
+    assertEquals(PinUnlock.WRONG, PinGate.biometricsOff(ctx, "000000"))
+    assertEquals(PinUnlock.WRONG, PinGate.biometricsOff(ctx, ""))
+    assertTrue("the only way in that still works stays", state().getBoolean("biometrics"))
+    assertEquals(1, state().getInt("fails"))
+    store.restart()
+    assertEquals("", PinGate.openBio(ctx, store.request, finger, false))
+    // ... nor when the Keystore lost the PIN's key
+    hw.keys.clear()
+    assertEquals(PinUnlock.GONE, PinGate.biometricsOff(ctx, "123456"))
+    assertTrue(state().getBoolean("biometrics"))
+    // the way out: a new PIN by the fingerprint, then off with it
+    assertEquals("", PinGate.change(ctx, "", "654321", finger))
+    assertEquals("", PinGate.biometricsOff(ctx, "654321"))
+    assertFalse(state().getBoolean("biometrics"))
+    store.restart()
+    assertEquals("", PinGate.open(ctx, store.request, "654321", false))
   }
 
   @Test fun noNewKeyIsMadeBehindAPin() {
