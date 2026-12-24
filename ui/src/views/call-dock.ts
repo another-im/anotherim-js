@@ -13,6 +13,7 @@ import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { applyPlayback, feedNative, feedSinks, mediaHome, releaseSinks } from './call-media.js';
 import { sameChat } from '../protocol/model.js';
+import { ownFrames, ownPicture } from '../state/call-video.js';
 import { callWindowsOf } from '../state/call-window.js';
 import { groupCallGrid } from '../state/group-call-grid.js';
 import { minimizedGridCalls } from '../state/ongoing-calls.js';
@@ -140,8 +141,8 @@ export class AimCallDock extends LitElement {
             // A call in a window of its own (state/call-window.ts) is drawn
             // there, frames and all: this window asks for none of them.
             const windowed = windows?.covers(c.key) ?? false;
-            feedSinks(c.key, c.remoteStream, c.localStream);
-            feedNative(c.key, windowed ? '' : c.remoteVideoName, windowed || c.cameraOff ? '' : c.selfVideoName);
+            feedSinks(c.key, c.remoteStream, ownPicture(c).stream);
+            feedNative(c.key, windowed ? '' : c.remoteVideoName, windowed ? '' : ownFrames(c));
             if (!this.#opened.has(c.key)) {
                 this.#opened.add(c.key);
                 if (!windowed) this.store.ui.open('call', { sid: c.key });

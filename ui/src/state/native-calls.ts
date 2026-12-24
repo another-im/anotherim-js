@@ -1,6 +1,7 @@
 import { androidCallbacks, callShell, type AndroidCallShell } from './android-shell.js';
 import { type Call, callOver, ringingAtUs } from './calls.js';
 import { holdScreenOn } from './keep-screen-on.js';
+import { peerScreenVideo } from './call-video.js';
 import { mediaErrorText } from './media-errors.js';
 import { endOtherCalls } from './one-call.js';
 import type { Store } from './store.js';
@@ -254,9 +255,9 @@ export class NativeCalls {
     }
 }
 
-/** Whether `c` is a video call of ours with a picture on it: our camera, or the peer's. */
+/** Whether `c` is a call of ours with a picture on it: our camera, the peer's, or its shared screen beside it. */
 function showsVideo(c: Call): boolean {
-    return c.video && !callOver(c) && !ringingAtUs(c) && (!c.cameraOff || !c.peerCameraOff);
+    return !callOver(c) && !ringingAtUs(c) && ((c.video && (!c.cameraOff || !c.peerCameraOff)) || peerScreenVideo(c));
 }
 
 /** `acc`'s call `sid` among the cards (keyed by `callKey`, or the sid alone while no other account has it); `acc` '' takes the card under `sid`. */

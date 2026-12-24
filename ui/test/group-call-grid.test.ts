@@ -655,6 +655,25 @@ describe('<aim-group-call-view>', () => {
         expect(store.ui.state.toast).toBe(said);
     });
 
+    it('a Muji participant\'s screen beside their camera (libtacky 1.5.0) is a tile of its own, unasked, focused as it comes', async () => {
+        const { el, transport } = await view();
+        const say = async (over: Record<string, JsonValue>) => {
+            transport.event('groupcall', 'State', state({ participants: [{ nick: 'Bob', jid: 'bob@x', joined: true, video: true, stream: 'bob-cam', ...over }] as never }));
+            await flush();
+            await el.updateComplete;
+        };
+        await say({ screen: 'bob-screen' });
+        expect(tiles(el).map((x) => [x.dataset.tile, x.stream])).toEqual([
+            [screenTileId('Bob'), 'bob-screen'],
+            ['Bob', 'bob-cam'],
+            ['self', 'self-frames'],
+        ]);
+        expect(tiles(el).find((x) => x.focused)?.dataset.tile).toBe(screenTileId('Bob'));
+        expect(el.shadowRoot!.querySelector('.shares')).toBeNull();
+        await say({});
+        expect(tiles(el).map((x) => x.dataset.tile)).toEqual(['Bob', 'self']);
+    });
+
     describe('camera and screen together in a call through a server (calls status screen_with_camera, libtacky 1.5.0-beta2)', () => {
         const bob = (over: Record<string, JsonValue> = {}) => ({ nick: '@bob:m.org', jid: 'bob@gw', occupant_id: '@bob:m.org|DEV1', joined: true, video: true, stream: 'bob-cam', screen: 'bob-screen', watching: true, ...over });
         async function sfu(both: boolean) {

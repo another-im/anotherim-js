@@ -69,6 +69,16 @@ describe('the screen during a call', () => {
         expect(on).toEqual([true, false]);
     });
 
+    it('stays on in a voice call while the peer shares its screen in it', async () => {
+        const { on, event } = await booted();
+        await event('calls', 'Outgoing', { sid: 'a2', to: PAVEL, video: false });
+        await event('calls', 'Active', { sid: 'a2' });
+        await event('calls', 'ScreenShare', { sid: 'a2', jid: PAVEL, enabled: true, mid: 's1', name: 'peer-screen' });
+        expect(on).toEqual([true]);
+        await event('calls', 'ScreenShare', { sid: 'a2', jid: PAVEL, enabled: false, mid: 's1' });
+        expect(on).toEqual([true, false]);
+    });
+
     it('stays on through a group or voice call, whose microphone Android cuts once the phone locks', async () => {
         const { on, event } = await booted();
         const state = (phase: string) => event('groupcall', 'State', { jid: 'voice@conference.another.im', kind: 'muxvoice', phase, participants: [] });

@@ -9,7 +9,8 @@ import { t } from '../i18n/index.js';
 import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import { adoptVideo, feedNative, mediaHome, parkVideo, releaseSinks } from './call-media.js';
+import { adoptVideo, callSinks, feedNative, mediaHome, parkVideo, releaseSinks } from './call-media.js';
+import { ownFrames, peerScreenVideo } from '../state/call-video.js';
 import { remoteVideo } from './call-view.js';
 import { sheetRenderer } from './sheets/registry.js';
 import { holdLayer, trapTab } from './modal-layer.js';
@@ -18,12 +19,14 @@ import { titleBarStyles, windowTitleBar } from './window-controls.js';
 import './call-view.js';
 import './calls.js';
 import './avatar.js';
+import './call-tile.js';
 
 /**
  * The call's own window on the desktop (`?view=call`, state/call-window.ts):
  * the call screen of the sheet (`aim-call-view`), the whole window, with
  * its pin, full screen and tile buttons; or, minimised, the floating tile --
- * the peer's picture (their avatar without one), Mute and Hang up over it
+ * the peer's picture (their avatar without one; of its screen and its camera
+ * the one that was large, the screen whole), Mute and Hang up over it
  * while the pointer is on it, dragged anywhere and let go into the nearest
  * corner, a click bringing the window back.
  *
@@ -109,6 +112,12 @@ export class AimCallWindow extends LitElement {
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
+            }
+
+            .tile .pic > aim-call-tile {
+                position: absolute;
+                inset: 0;
+                cursor: inherit;
             }
 
             .tile .pic > .self {
@@ -293,7 +302,7 @@ export class AimCallWindow extends LitElement {
         if (!c) return;
         if (this.mode.mini) {
             const box = this.pic;
-            if (box && remoteVideo(c)) {
+            if (box && remoteVideo(c) && !this.#screenFirst(c)) {
                 const s = adoptVideo(c.key, box);
                 const native = !!c.remoteVideoName;
                 s.remote.hidden = native;
@@ -321,10 +330,10 @@ export class AimCallWindow extends LitElement {
         this.name = entry?.name || c?.peer || '';
         if (c) {
             // The frames, drawn here and only here.
-            const fed = `${c.remoteVideoName}|${c.cameraOff ? '' : c.selfVideoName}`;
+            const fed = `${c.remoteVideoName}|${ownFrames(c)}`;
             if (fed !== this.#fed) {
                 this.#fed = fed;
-                feedNative(c.key, c.remoteVideoName, c.cameraOff ? '' : c.selfVideoName);
+                feedNative(c.key, c.remoteVideoName, ownFrames(c));
             }
             const title = callWindowTitle(this.name);
             if (title !== this.#title) {
@@ -404,6 +413,11 @@ export class AimCallWindow extends LitElement {
         return render({ sid: c.key, windowTools: this.page.canPlace ? this.mode : { ...this.mode, canPlace: false } }, { store: this.store, close: () => this.page.close(), id: 0, mode: 'window' });
     }
 
+    /** The tile shows the peer's shared screen rather than its camera. */
+    #screenFirst(c: Call): boolean {
+        return peerScreenVideo(c) && !(remoteVideo(c) && callSinks(c.key).cameraFirst);
+    }
+
     #tile(c: Call) {
         const over = callOver(c);
         const ringingIn = ringingAtUs(c);
@@ -418,9 +432,13 @@ export class AimCallWindow extends LitElement {
             @pointerup=${this.#up}
             @pointercancel=${() => (this.#press = null)}
         >
-            ${remoteVideo(c)
-                ? html`<div class="pic"></div>`
-                : html`<div class="face"><aim-avatar .acc=${c.acc} .jid=${c.peer} .name=${this.name}></aim-avatar></div>`}
+            ${this.#screenFirst(c)
+                ? html`<div class="pic">
+                      <aim-call-tile bare video .stream=${c.peerScreenName ?? ''} .media=${c.peerScreenStream ?? null}></aim-call-tile>
+                  </div>`
+                : remoteVideo(c)
+                  ? html`<div class="pic"></div>`
+                  : html`<div class="face"><aim-avatar .acc=${c.acc} .jid=${c.peer} .name=${this.name}></aim-avatar></div>`}
             <div class="over">
                 <div class="label">${this.name}${clock ? html`<small>${clock}</small>` : nothing}</div>
                 <div class="buttons">

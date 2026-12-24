@@ -2029,10 +2029,13 @@ export class TackyApi {
      * Mark the call's video as our screen (1) or our camera again (0): a
      * Jingle description-info with the XEP-0507 category, which the peer
      * lays out as a screen. The pixels are the page's to switch. Refused on
-     * a call with no video content.
+     * a call with no video content. Where the call takes camera and screen
+     * together (`screen_with_camera`, libtacky 1.5.0) it starts and ends the
+     * screen itself, the camera untouched: `parentWindow` is the picker's
+     * parent then, as set_video's.
      */
-    callsSetScreenShare(acc: string, sid: string, enabled: boolean): Promise<string> {
-        return this.wire.calls.set_screen_share<string>({ acc, sid, enabled: enabled ? 1 : 0 });
+    callsSetScreenShare(acc: string, sid: string, enabled: boolean, parentWindow = ''): Promise<string> {
+        return this.wire.calls.set_screen_share<string>({ acc, sid, enabled: enabled ? 1 : 0, ...(enabled && parentWindow ? { parent_window: parentWindow } : {}) });
     }
 
     /** Every call in flight for an account: what a page that reloaded has to ask. */

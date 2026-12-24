@@ -4,18 +4,38 @@ import type { FrameSource, VideoFrame } from '../video-frames.js';
  * The mock's frame streams (`mock nativeVideo`): pictures made here, 15 a
  * second, where the shell would serve a camera's -- someone against a window
  * for the peer (`mock-remote-*`), a darker room for the self-view
- * (`mock-self-*`). Any other name is a stream that has gone.
+ * (`mock-self-*`), and a page of text for a shared screen
+ * (`mock-remote-screen-*`, `mock-self-screen-*`). Any other name is a stream that has gone.
  */
 export const mockFrames: FrameSource = async (name, after, signal) => {
     if (!name.startsWith('mock-')) return 'gone';
     await new Promise((r) => setTimeout(r, after ? 66 : 0));
     if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    if (/^mock-(remote|self)-screen-/.test(name)) return screenPicture(after + 1);
     return picture(name.startsWith('mock-self-'), after + 1);
 };
 
 /** Y/U/V of an RGB colour, BT.601 limited range. */
 function yuv(r: number, g: number, b: number): [number, number, number] {
     return [16 + 0.257 * r + 0.504 * g + 0.098 * b, 128 - 0.148 * r - 0.291 * g + 0.439 * b, 128 + 0.439 * r - 0.368 * g - 0.071 * b];
+}
+
+/** A shared screen, 16:9: a window with a side bar and lines of text, the cursor's line moving. */
+function screenPicture(seq: number): VideoFrame {
+    const width = 640;
+    const height = 360;
+    const y = new Uint8Array(width * height).fill(225);
+    const u = new Uint8Array((width / 2) * (height / 2)).fill(128);
+    const v = new Uint8Array((width / 2) * (height / 2)).fill(128);
+    const box = (x: number, top: number, w: number, h: number, luma: number) => {
+        for (let py = top; py < top + h; py++) y.fill(luma, py * width + x, py * width + x + w);
+    };
+    box(0, 0, width, 26, 70);
+    box(0, 26, 140, height - 26, 190);
+    for (let i = 0; i < 9; i++) box(16, 44 + i * 30, 70 + ((i * 37) % 40), 8, 120);
+    for (let i = 0; i < 14; i++) box(168, 48 + i * 21, 260 + ((i * 83) % 170), 7, 90);
+    box(164, 44 + (Math.floor(seq / 8) % 14) * 21, 3, 15, 30);
+    return { seq, width, height, y, u, v };
 }
 
 function picture(self: boolean, seq: number): VideoFrame {

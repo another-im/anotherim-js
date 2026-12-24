@@ -2087,6 +2087,18 @@ export class MockTransport implements Transport {
             // XEP-0507's category on our video content: the screen, or the camera again.
             case 'calls.set_screen_share': {
                 const sid = String(args.sid ?? '');
+                // Where camera and screen go together (`mock twoVideos`): the screen on a line of its own.
+                const both = `calls.both:${sid}`;
+                if (this.#featureState.has(both)) {
+                    const on = wireBool(args.enabled);
+                    if (this.#featureState.get(both) === on) return '';
+                    this.#featureState.set(both, on);
+                    if (!on) this.#emit('calls', 'MediaRemoveScreen', { acc, sid });
+                    this.#emit('calls', 'ScreenShare', { acc, sid, jid: acc, enabled: on });
+                    if (on && hasWebRtc()) this.#emit('calls', 'MediaAddScreen', { acc, sid });
+                    else if (on) this.#emit('calls', 'VideoPreview', { acc, sid, direction: 'preview', name: `mock-self-screen-${sid}`, source: 'screen' });
+                    return '';
+                }
                 const call = this.#calls.get(sid);
                 if (!call) throw new Error(`set_screen_share: no such call ${sid}`);
                 if (!call.video && !call.videoLocal) throw new Error(`set_screen_share: call ${sid} has no video`);
@@ -2700,7 +2712,8 @@ export class MockTransport implements Transport {
             this.#emit('calls', 'MediaRemote', { acc, sid, type: 'answer', sdp: pc.localDescription?.sdp ?? '' });
             call.negotiated = true;
             if (again) {
-                const video = /^m=video [1-9]/m.test(sdp);
+                // A screen on a line of its own counts for nothing here.
+                const video = sdp.split(/^(?=m=)/m).some((m) => /^m=video [1-9]/.test(m) && !/^a=msid:\S+ screen\s*$/m.test(m));
                 call.videoLocal = video;
                 this.#emit('calls', 'Renegotiated', { acc, sid, video_local: video, video_remote: video });
             }

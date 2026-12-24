@@ -16,6 +16,7 @@ import { androidCallbacks } from '../src/state/android-shell.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
 import { AimCallDock, failureText, stripStatus } from '../src/views/call-dock.js';
 import { callSinks, sinkSids } from '../src/views/call-media.js';
+import type { AimCallTile } from '../src/views/call-tile.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { deepActiveElement, type AimSheet } from '../src/views/sheet.js';
 import { registerSheet } from '../src/views/sheets/registry.js';
@@ -1714,6 +1715,126 @@ describe('video added to a call, and the screen (#80, #81)', () => {
 });
 
 // Issue #250 K152: "peer connection unavailable: Can't find variable: RTCPeerConnection" reached the call screen.
+describe('the peer\'s screen and camera at once (libtacky 1.5.0)', () => {
+    /** A native call with video both ways, the peer's screen beside its camera when `screen`. */
+    async function call(screen = true) {
+        const w = await window_('native');
+        const ev = (name: string, args: Record<string, JsonValue> = {}) => w.transport.event('calls', name, { acc: ACC, sid: 's', ...args });
+        ev('Outgoing', { to: 'pavel@example.test', video: true });
+        ev('Active');
+        ev('VideoPreview', { direction: 'preview', name: 'self' });
+        ev('VideoTrack', { mid: 'video', name: 'peer-cam' });
+        const share = (on: boolean) => ev('ScreenShare', { jid: 'pavel@example.test', enabled: on, mid: 's1', ...(on ? { name: 'peer-screen' } : {}) });
+        if (screen) share(true);
+        await w.settle();
+        const root = () => w.view()!.shadowRoot!;
+        const camera = () => root().querySelector<HTMLElement>('canvas.remote')!;
+        const shared = () => root().querySelector<AimCallTile>('aim-call-tile.shared');
+        const press = async (el: Element, dx = 0) => {
+            el.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 50, clientY: 500, bubbles: true, composed: true }));
+            el.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 50 + dx, clientY: 500, bubbles: true, composed: true }));
+            el.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 50 + dx, clientY: 500, bubbles: true, composed: true }));
+            await w.settle();
+        };
+        return { ...w, ev, share, root, camera, shared, press };
+    }
+
+    it('the screen has the stage, whole, and the camera is a small button in it that makes it the large one', async () => {
+        const c = await call();
+        expect(c.shared()).toMatchObject({ stream: 'peer-screen', bare: true });
+        expect(c.shared()!.classList.contains('small')).toBe(false);
+        expect(c.shared()!.shadowRoot!.querySelector('.name')).toBeNull();
+        expect(c.camera().hidden).toBe(false);
+        expect(c.camera().classList.contains('small')).toBe(true);
+        expect([c.camera().getAttribute('role'), c.camera().tabIndex, c.camera().getAttribute('aria-label')]).toEqual(['button', 0, 'Pavel']);
+        const stage = c.root().querySelector('.stage')!;
+        expect(stage.classList.contains('peer-screen')).toBe(true);
+        expect(c.root().querySelector('.sharing')!.textContent).toBe('Sharing their screen');
+        expect(c.root().querySelector('.center')).toBeNull();
+        // A tap: they change places, the very same elements.
+        const [cam, scr] = [c.camera(), c.shared()];
+        await c.press(cam);
+        expect([c.camera() === cam, c.shared() === scr]).toEqual([true, true]);
+        expect([cam.classList.contains('small'), scr!.classList.contains('small')]).toEqual([false, true]);
+        expect([scr!.getAttribute('role'), scr!.getAttribute('aria-label')]).toEqual(['button', "Pavel's screen"]);
+        expect(cam.hasAttribute('role')).toBe(false);
+        expect(stage.classList.contains('peer-screen')).toBe(false);
+        // The keyboard swaps them too.
+        scr!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
+        await c.settle();
+        expect(cam.classList.contains('small')).toBe(true);
+    });
+
+    it('dragged, the small one goes to the other corner and ours takes its place; nothing swaps', async () => {
+        const c = await call();
+        const stage = c.root().querySelector('.stage')!;
+        expect(stage.getAttribute('data-corner')).toBe('br');
+        c.view()!.getBoundingClientRect = () => new DOMRect(0, 0, 360, 640);
+        c.camera().getBoundingClientRect = () => new DOMRect(16, 400, 108, 144);
+        await c.press(c.camera(), 220);
+        expect(stage.getAttribute('data-corner')).toBe('bl');
+        expect(c.camera().classList.contains('small')).toBe(true);
+    });
+
+    it('either one over, the other has the stage: no avatar between, the element the same', async () => {
+        const c = await call();
+        const [cam, scr] = [c.camera(), c.shared()];
+        c.ev('PeerState', { audio_muted: false, video_muted: true, held: false });
+        await c.settle();
+        expect([cam.hidden, c.shared() === scr, scr!.classList.contains('small'), c.root().querySelector('.center')]).toEqual([true, true, false, null]);
+        c.ev('PeerState', { audio_muted: false, video_muted: false, held: false });
+        c.share(false);
+        await c.settle();
+        expect(c.shared()).toBeNull();
+        expect([cam.hidden, cam.classList.contains('small'), cam.hasAttribute('role'), c.root().querySelector('.sharing')]).toEqual([false, false, false, null]);
+    });
+
+    it('the choice outlives the sheet put aside, and a call with one picture knows none of it', async () => {
+        const c = await call();
+        await c.press(c.camera());
+        c.esc(c.sheet()!);
+        await c.settle();
+        expect(c.sheet()).toBeNull();
+        c.store.ui.open('call', { sid: 's' });
+        await c.settle();
+        expect(c.shared()!.classList.contains('small')).toBe(true);
+        // Shared anew, the screen is the large one again.
+        c.share(false);
+        await c.settle();
+        c.share(true);
+        await c.settle();
+        expect(c.shared()!.classList.contains('small')).toBe(false);
+        const one = await call(false);
+        expect(one.shared()).toBeNull();
+        expect(one.camera().classList.contains('small')).toBe(false);
+    });
+
+    it('a voice call in which only a screen is shared shows it on the stage', async () => {
+        const w = await window_('native');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        w.transport.event('calls', 'ScreenShare', { acc: ACC, sid: 's', jid: 'pavel@example.test', enabled: true, mid: 's1', name: 'peer-screen' });
+        await w.settle();
+        const r = w.view()!.shadowRoot!;
+        expect(r.querySelector('.stage')!.classList.contains('stage--video')).toBe(true);
+        expect(r.querySelector('aim-call-tile.shared')).not.toBeNull();
+        expect(r.querySelector('.center')).toBeNull();
+    });
+
+    it('our own screen beside the camera is the self-view only while the camera is off, and no mirror', async () => {
+        const c = await call(false);
+        c.ev('VideoPreview', { direction: 'preview', name: 'self-screen', source: 'screen' });
+        await c.settle();
+        const self = c.root().querySelector<HTMLElement>('canvas.self')!;
+        expect([self.hidden, self.classList.contains('screen'), self.classList.contains('mirror')]).toEqual([false, false, true]);
+        expect(callSinks('s').selfNative.name).toBe('self');
+        c.store.callAction('s', 'camera');
+        await c.settle();
+        expect([self.hidden, self.classList.contains('screen'), self.classList.contains('mirror')]).toEqual([false, true, false]);
+        expect(callSinks('s').selfNative.name).toBe('self-screen');
+    });
+});
+
 describe('why a call failed, in words', () => {
     it('never shows a script error, nor the page\u2019s own "peer connection unavailable"', () => {
         const setUp = 'The call could not be set up.';

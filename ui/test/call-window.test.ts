@@ -27,7 +27,7 @@ import {
 import type { AimCallDock } from '../src/views/call-dock.js';
 import type { AimCallWindow } from '../src/views/call-window-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
-import { feedNative } from '../src/views/call-media.js';
+import { callSinks, feedNative } from '../src/views/call-media.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
 import { dialogMeta, dialogMode } from '../src/state/dialogs.js';
 import { useWindowShell, windowFrame, type FrameStatus, type WindowShell } from '../src/state/window-frame.js';
@@ -820,6 +820,25 @@ describe('<aim-call-window>', () => {
         await m.settle();
         expect(m.log).toContain('drag');
         expect(m.log).not.toContain('mini false');
+    });
+
+    it('the tile shows the peer\'s shared screen, whole, or the camera once that is the large one', async () => {
+        const m = await mounted({ mini: true });
+        const both = { video: true, remoteVideoName: 'tv-3', peerScreenMid: 's1', peerScreenName: 'tv-4' };
+        m.ears.sync!(liveCall(both));
+        await m.settle();
+        const pic = () => m.el.shadowRoot!.querySelector<HTMLElement>('.tile .pic')!;
+        expect(pic().querySelector('aim-call-tile')).toMatchObject({ stream: 'tv-4', bare: true });
+        expect(pic().querySelector('canvas.remote')).toBeNull();
+        callSinks('k1').cameraFirst = true;
+        m.ears.sync!(liveCall({ ...both, muted: true }));
+        await m.settle();
+        expect(pic().querySelector('aim-call-tile')).toBeNull();
+        expect(pic().querySelector<HTMLCanvasElement>('canvas.remote')!.hidden).toBe(false);
+        // The camera off: the screen whatever was picked.
+        m.ears.sync!(liveCall({ ...both, peerCameraOff: true }));
+        await m.settle();
+        expect(pic().querySelector('aim-call-tile')).not.toBeNull();
     });
 
     it('drags the tile by a finger through the shell’s touch move, by the mouse through the pointer’s (forge #82)', async () => {

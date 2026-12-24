@@ -36,10 +36,10 @@ import { Observable } from './observable.js';
  */
 
 /** A call as the call window is told of it: the page's own streams stay in the owner. */
-export type CallSnapshot = Omit<Call, 'remoteStream' | 'localStream'>;
+export type CallSnapshot = Omit<Call, 'remoteStream' | 'localStream' | 'screenStream' | 'peerScreenStream'>;
 
 export function snapshotOf(c: Call): CallSnapshot {
-    const { remoteStream: _remote, localStream: _local, ...rest } = c;
+    const { remoteStream: _remote, localStream: _local, screenStream: _own, peerScreenStream: _theirs, ...rest } = c;
     return rest;
 }
 

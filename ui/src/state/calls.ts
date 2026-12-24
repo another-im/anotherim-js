@@ -6,7 +6,7 @@ import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { reason } from './reason.js';
-import { browserDisplayMedia, canCaptureScreen, newVideoTransceivers, videoSender } from './call-video.js';
+import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender, withOurLines } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 import {
     attachFrameTransform,
@@ -170,6 +170,22 @@ export interface Call {
     /** The peer's video is its screen (`<ScreenShare>`, CallRow.category). */
     peerScreen: boolean;
     /**
+     * Camera and screen go together in this call: this device sends both and
+     * the peer takes two videos (libtacky 1.5.0, `<ScreenWithCamera>`,
+     * CallRow.screen_with_camera). Else a shared screen has the camera's place.
+     */
+    both?: boolean;
+    /** The screen we share (`screen`) stands beside our camera, on a video of its own. */
+    beside?: boolean;
+    /** That screen for our self-view: the page's own, or the native engine's frame stream. */
+    screenStream?: MediaStream | null;
+    selfScreenName?: string;
+    /** The peer shares its screen beside its camera: the line's mid (`<ScreenShare>` `mid`), '' while it does not. */
+    peerScreenMid?: string;
+    /** That screen: the page's track, in a stream of its own, or the native engine's frame stream. */
+    peerScreenStream?: MediaStream | null;
+    peerScreenName?: string;
+    /**
      * Video can be added to this call once it is up, so an audio call has
      * the Camera button: where the page holds the peer connection,
      * and on the native engine whose backend renegotiates (webrtc, as
@@ -198,6 +214,8 @@ export interface CallDeps {
     displayMedia: (constraints: DisplayMediaStreamOptions) => Promise<MediaStream>;
     /** Whether `displayMedia` can work here at all: false on phones and where the webview has none. */
     canDisplay: () => boolean;
+    /** The backend was asked to take two videos of a peer's (call-video.ts TWO_VIDEOS). */
+    twoVideos: boolean;
     /**
      * A group call's leg heard (its remote stream) or let go (`null`). A
      * leg has no card, so the dock's sinks never see it, and Chrome decodes
@@ -274,6 +292,12 @@ const BURIED_KEPT = 256;
 /** The events a card that is over still takes: how it ended, and the close of what is left of its media. */
 const OVER_TAKES = new Set(['Ended', 'Failed', 'MediaClose', 'MediaDataClose']);
 
+/** Video of ours offered mid-call, and what for. */
+interface Offered {
+    track: MediaStreamTrack;
+    purpose: 'camera' | 'screen';
+}
+
 interface Peer {
     pc: RTCPeerConnection;
     /** Null for a data-only peer connection, which carries no media. */
@@ -291,7 +315,13 @@ interface Peer {
     closed: boolean;
     /** Our screen's track while it is shared (on the video sender instead of the camera; an SFU publisher's own line). */
     screen: MediaStreamTrack | null;
-    /** An SFU publisher's screen line (`<MediaAddScreen>`), what `<MediaRemoveScreen>` takes off. */
+    /**
+     * The screen is on a line of its own (`<MediaAddScreen>`: an SFU
+     * publisher's, or a call's whose screen is beside the camera), what
+     * `<MediaRemoveScreen>` takes off; null while that line is still to be
+     * made (`#offerOrWait`). Without `ownLine` it has the camera's sender.
+     */
+    ownLine?: boolean;
     screenSender?: RTCRtpSender | null;
     /** The shared screen's sound on an SFU publisher (`<MediaAddScreen> -audio 1`): its track and its own line. */
     screenAudio?: MediaStreamTrack | null;
@@ -300,7 +330,27 @@ interface Peer {
      * The video we offered mid-call (CONTRACT-video.md case 1) and what it
      * was for, until `<Renegotiated>` says how it went: one at a time.
      */
-    pending: { track: MediaStreamTrack; purpose: 'camera' | 'screen' } | null;
+    pending: Offered | null;
+    /**
+     * In a call that takes two videos (`Call.both`) an offer of ours waits
+     * for the exchange under way, or is made again when the peer's came
+     * first: `due` until the next `<Renegotiated>`, `waiting` the camera
+     * that has no line yet.
+     */
+    due?: boolean;
+    waiting?: Offered | null;
+    /**
+     * Ours lost to the peer's change: `said` once `<Renegotiated> -rejected`
+     * told it with our offer still on the pc, `given` once the peer's offer
+     * came first and ours gave way. The other of the two then means nothing new.
+     */
+    crossed?: '' | 'said' | 'given';
+    /** The video tracks the peer sends, by their line's mid. */
+    videos?: Map<string, MediaStreamTrack>;
+    /** Lines the peer's offer marked as a screen of its own, until `<ScreenShare>` names them. */
+    marked?: Set<string>;
+    /** The line `<ScreenShare>` says is the peer's screen beside its camera, '' for none. */
+    peerScreen?: string;
     /** The first offer/answer has been applied: a later `<MediaRemote> offer` is the peer's renegotiation. */
     negotiated: boolean;
     /** A group call's leg: its sound went to `legAudio`, not to a card. */
@@ -405,6 +455,7 @@ export class Calls {
             micPermission: deps.micPermission ?? browserMicPermission,
             displayMedia: deps.displayMedia ?? browserDisplayMedia,
             canDisplay: deps.canDisplay ?? (deps.displayMedia ? () => true : canCaptureScreen),
+            twoVideos: deps.twoVideos ?? TWO_VIDEOS,
             legAudio: deps.legAudio ?? ((key, remote) => this.#legSink(key, remote)),
             frameTransform: deps.frameTransform ?? attachFrameTransform,
             frameStreams: deps.frameStreams ?? frameStreams,
@@ -718,12 +769,12 @@ export class Calls {
         const peer = this.#peers.get(key);
         if (!c.cameraOff) {
             this.setCameraOff(key, true);
-            if (!c.screen) this.tellMuted(key, 'video', true);
+            if (!inPlace(c)) this.tellMuted(key, 'video', true);
             return;
         }
         if (!peer || peer.closed || peer.channel || (peer.local?.getVideoTracks().length ?? 0) > 0 || !peer.local) {
             this.setCameraOff(key, false);
-            if (!c.screen) this.tellMuted(key, 'video', false);
+            if (!inPlace(c)) this.tellMuted(key, 'video', false);
             return;
         }
         if (peer.pending || c.state !== 'active') return;
@@ -742,14 +793,14 @@ export class Calls {
                 track?.stop();
                 return;
             }
-            if (peer.screen) {
+            if (peer.screen && !peer.ownLine) {
                 // The screen is on the sender: the camera takes it back when the share ends.
                 local.addTrack(track);
                 this.#update(key, (x) => ({ ...x, cameraOff: false }));
                 this.#applyTracks(key);
                 return;
             }
-            const sender = videoSender(peer.pc);
+            const sender = videoSender(peer.pc, peer.screenSender);
             if (sender) {
                 if (!(await putOn(peer, sender, track))) return;
                 local.addTrack(track);
@@ -770,7 +821,8 @@ export class Calls {
      * it was, and goes back on the sender when the share ends, whether by
      * this button or the browser's own "Stop sharing" (the track's `ended`).
      * `calls set_screen_share` marks the content as the screen for the peer
-     * (XEP-0507).
+     * (XEP-0507). Where the call takes both (`Call.both`) the screen goes
+     * beside the camera instead (`#shareBeside`).
      */
     shareScreen(key: string, on: boolean): void {
         const c = this.#calls[key];
@@ -782,7 +834,12 @@ export class Calls {
         const peer = this.#peers.get(key);
         if (!c || !peer || peer.closed || peer.channel) return;
         if (!on) {
-            this.#stopScreen(key, peer);
+            if (c.beside) this.#stopBeside(key, c, peer);
+            else this.#stopScreen(key, peer);
+            return;
+        }
+        if (c.both) {
+            this.#shareBeside(key, c);
             return;
         }
         if (peer.screen || peer.pending || c.state !== 'active') return;
@@ -849,6 +906,56 @@ export class Calls {
         if (c.cameraOff) this.tellMuted(key, 'video', true);
     }
 
+    /**
+     * Our screen beside the camera, where the page holds the media: picked
+     * now, inside the click, then `set_screen_share`; libtacky answers with
+     * `<MediaAddScreen>`, which takes the picked screen (`#addScreen`).
+     */
+    #shareBeside(key: string, c: Call): void {
+        if (c.screen || c.state !== 'active' || this.#picking.has(key)) return;
+        this.#picking.add(key);
+        let asked: Promise<MediaStream>;
+        try {
+            asked = this.#deps.displayMedia({ video: true, audio: false });
+        } catch (err) {
+            asked = Promise.reject(err);
+        }
+        asked
+            .then(async (stream) => {
+                const now = this.#calls[key];
+                if (!now || callOver(now) || !this.#peers.has(key)) {
+                    stopStream(stream);
+                    return;
+                }
+                this.dropScreen(key);
+                this.#pickedScreens.set(key, stream);
+                await this.api.callsSetScreenShare(c.acc, c.sid, true);
+            })
+            .catch((err: unknown) => {
+                this.dropScreen(key);
+                const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+                if (name !== 'NotAllowedError' && name !== 'AbortError') this.warn(key, t('The screen could not be shared.'));
+            })
+            .finally(() => this.#picking.delete(key));
+    }
+
+    /** The calls whose screen picker is open (`#shareBeside`). */
+    #picking = new Set<string>();
+
+    /** The screen beside the camera stopped: the capture let go at once, then libtacky told; its `<MediaRemoveScreen>` takes the line off. */
+    #stopBeside(key: string, c: Call, peer: Peer): void {
+        this.#endBeside(key, peer);
+        this.api.callsSetScreenShare(c.acc, c.sid, false).catch(() => undefined);
+    }
+
+    #endBeside(key: string, peer: Peer): void {
+        if (peer.screen) {
+            peer.screen.onended = null;
+            peer.screen.stop();
+        }
+        this.#update(key, (x) => (x.beside ? { ...x, ...NOT_BESIDE } : x));
+    }
+
     // -- video on the native engine ---------------------------------------
     //
     // The desktop and Android apps: libwebrtc in the backend holds the
@@ -867,7 +974,7 @@ export class Calls {
      */
     #nativeCamera(key: string, c: Call): void {
         const on = !(c.video && !c.cameraOff);
-        if (c.screen) {
+        if (inPlace(c)) {
             this.#update(key, (x) => ({ ...x, cameraOff: !on }));
             return;
         }
@@ -910,7 +1017,7 @@ export class Calls {
     setAway(away: boolean): void {
         if (away) {
             for (const c of Object.values(this.#calls)) {
-                if (c.state !== 'active' || !c.video || c.cameraOff || c.screen || !this.#isNative(c.key)) continue;
+                if (c.state !== 'active' || !c.video || c.cameraOff || inPlace(c) || !this.#isNative(c.key)) continue;
                 this.#awayCameras.add(c.key);
                 this.#update(c.key, (x) => ({ ...x, cameraOff: true }));
                 void this.#nativeSetVideo(c.key, false);
@@ -919,7 +1026,7 @@ export class Calls {
         }
         const keys = [...this.#awayCameras].filter((key) => {
             const c = this.#calls[key];
-            return !!c && !callOver(c) && c.video && c.cameraOff && !c.screen;
+            return !!c && !callOver(c) && c.video && c.cameraOff && !inPlace(c);
         });
         this.#awayCameras.clear();
         if (keys.length) void this.#cameraBack(keys);
@@ -990,7 +1097,12 @@ export class Calls {
      * state is kept for when the share ends.
      */
     #nativeShare(key: string, c: Call): void {
-        if (c.screen || !c.canScreen || c.state !== 'active' || this.#nativePending.has(key)) return;
+        if (c.screen || !c.canScreen || c.state !== 'active') return;
+        if (c.both) {
+            this.#nativeShareBeside(key);
+            return;
+        }
+        if (this.#nativePending.has(key)) return;
         const had = c.video;
         if (!had) this.#nativePending.set(key, 'screen');
         // An audio call's camera is off: that is what comes back after.
@@ -1011,9 +1123,28 @@ export class Calls {
             });
     }
 
+    /** Our screen beside the camera: `set_screen_share` is the whole of it, the picker over the call's window. */
+    #nativeShareBeside(key: string): void {
+        this.#update(key, (x) => ({ ...x, screen: true, beside: true }));
+        void this.screenParent(key).then((parent) => {
+            const now = this.#calls[key];
+            // Stopped while the shell named the window: nothing was asked.
+            if (!now?.screen) return;
+            this.api.callsSetScreenShare(now.acc, now.sid, true, parent).catch((err: unknown) => {
+                console.warn('anotherim: calls set_screen_share refused', message(err));
+                this.#update(key, (x) => ({ ...x, ...NOT_BESIDE, warning: t('The screen could not be shared.') }));
+            });
+        });
+    }
+
     /** Stop sharing: the mark off, and the camera back as it was (on, or muted). */
     #nativeUnshare(key: string, c: Call): void {
         if (!c.screen) return;
+        if (c.beside) {
+            this.#update(key, (x) => ({ ...x, ...NOT_BESIDE }));
+            this.api.callsSetScreenShare(c.acc, c.sid, false).catch(() => undefined);
+            return;
+        }
         this.#update(key, (x) => ({ ...x, screen: false }));
         // A share still being offered: its <Renegotiated> turns it off.
         if (this.#nativePending.get(key) === 'screen') return;
@@ -1031,11 +1162,13 @@ export class Calls {
      */
     #nativeRenegotiated(key: string, args: Args): void {
         const pending = this.#nativePending.get(key);
-        this.#nativePending.delete(key);
         const c = this.#calls[key];
-        if (!c) return;
         const sending = wireBool(args.video_local);
         const receiving = wireBool(args.video_remote);
+        // The exchange of a screen beside the camera, which counts in neither: our camera's comes after it.
+        if (c?.both && pending === 'camera' && !sending && !wireBool(args.rejected)) return;
+        this.#nativePending.delete(key);
+        if (!c) return;
         const names = { ...(sending ? {} : { selfVideoName: '' }), ...(receiving ? {} : { remoteVideoName: '' }) };
         if (wireBool(args.rejected)) {
             this.#update(key, (x) => ({
@@ -1043,7 +1176,7 @@ export class Calls {
                 ...names,
                 video: sending || receiving,
                 cameraOff: pending || !sending ? true : x.cameraOff,
-                screen: pending === 'screen' || !sending ? false : x.screen,
+                screen: !x.beside && (pending === 'screen' || !sending) ? false : x.screen,
             }));
             const now = this.#calls[key];
             if (now && pending) this.#onVideoRefused(now);
@@ -1055,8 +1188,8 @@ export class Calls {
             ...x,
             ...names,
             video: sending || receiving,
-            cameraOff: x.screen && sending && pending !== 'screen' ? x.cameraOff : cameraOff,
-            ...(sending ? {} : { screen: false }),
+            cameraOff: inPlace(x) && sending && pending !== 'screen' ? x.cameraOff : cameraOff,
+            ...(sending || x.beside ? {} : { screen: false }),
             ...(receiving ? {} : { peerScreen: false }),
         }));
         if (pending !== 'screen' || !sending) return;
@@ -1072,11 +1205,17 @@ export class Calls {
      * Our own `<ScreenShare>`: enabled 0 that this page did not ask for is
      * the share stopped by the system (the portal's Stop, the picker
      * cancelled, the stream gone). libtacky has muted our video and told
-     * the peer; the buttons follow, the camera off.
+     * the peer; the buttons follow, the camera off. A screen beside the
+     * camera ends alone, whoever ended it (the peer took it off, or turned
+     * it away): the camera is not touched.
      */
     #ownScreenShare(key: string, enabled: boolean): void {
         const c = this.#calls[key];
         if (!c || enabled || !c.screen || !this.#isNative(key)) return;
+        if (c.beside) {
+            this.#update(key, (x) => ({ ...x, ...NOT_BESIDE }));
+            return;
+        }
         this.#nativePending.delete(key);
         this.#update(key, (x) => ({ ...x, screen: false, cameraOff: true }));
     }
@@ -1091,7 +1230,15 @@ export class Calls {
         const c = this.#calls[key];
         const { pc } = peer;
         const local = peer.local;
-        const stable = !pc.signalingState || pc.signalingState === 'stable';
+        const stable = isStable(pc);
+        // In a call that takes two videos the camera waits for the exchange under way.
+        if (c?.both && purpose === 'camera' && local && !peer.closed && c.state === 'active' && (peer.pending || !stable)) {
+            peer.waiting = { track, purpose };
+            peer.due = true;
+            local.addTrack(track);
+            this.#update(key, (x) => ({ ...x, video: true, cameraOff: false, localStream: local }));
+            return;
+        }
         if (!c || peer.closed || !local || c.state !== 'active' || peer.pending || !stable) {
             if (purpose === 'screen') track.onended = null;
             track.stop();
@@ -1105,10 +1252,51 @@ export class Calls {
             peer.screen = track;
             this.#update(key, (x) => ({ ...x, video: true, screen: true, localStream: new MediaStream([track]) }));
         }
-        pc.addTrack(track, local);
+        this.#cameraLine(peer, track, local);
+        if (c.both) {
+            peer.due = false;
+            await this.#offerPublisher(peer, c.acc, c.sid);
+            return;
+        }
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         this.api.callsLocalDescription(c.acc, c.sid, pc.localDescription?.sdp ?? offer.sdp ?? '', 'offer');
+    }
+
+    /**
+     * Our new video's line. `addTrack` takes any line that never sent, so
+     * beside the peer's screen it would take that one, where the peer looks
+     * for nothing: a line of its own then.
+     */
+    #cameraLine(peer: Peer, track: MediaStreamTrack, local: MediaStream): void {
+        if (peer.peerScreen || peer.marked?.size) peer.pc.addTransceiver(track, { direction: 'sendrecv', streams: [local] });
+        else peer.pc.addTrack(track, local);
+    }
+
+    /**
+     * Our next offer in a call that takes two videos, the lines it needs made
+     * for it: now, or once the exchange under way is over (`#renegotiated`).
+     */
+    async #offerOrWait(key: string, peer: Peer, acc: string, sid: string): Promise<void> {
+        const { pc, waiting, local, screen } = peer;
+        if (!isStable(pc)) {
+            peer.due = true;
+            return;
+        }
+        peer.due = false;
+        peer.waiting = null;
+        if (waiting && local) {
+            // The peer's own camera, come first, brought a line that takes ours.
+            const sender = videoSender(pc, peer.screenSender);
+            if (!sender) {
+                peer.pending = waiting;
+                this.#cameraLine(peer, waiting.track, local);
+            } else if (await putOn(peer, sender, waiting.track)) this.tellMuted(key, 'video', !!this.#calls[key]?.cameraOff);
+        }
+        if (screen && peer.ownLine && !peer.screenSender) {
+            peer.screenSender = pc.addTransceiver(screen, { direction: 'sendonly', streams: [new MediaStream([screen])] }).sender;
+        }
+        await this.#offerPublisher(peer, acc, sid);
     }
 
     /**
@@ -1116,20 +1304,76 @@ export class Calls {
      * video added or taken away. Ours refused -- the gateway's Telegram
      * contact, a client without content-add -- puts the camera (or the
      * screen) back off, says so in passing, and the audio call goes on.
+     *
+     * In a call that takes two videos a refusal may only say that the
+     * peer's change came first: ours is made again after it (`#lost`).
      */
     #renegotiated(key: string, args: Args): void {
         const peer = this.#peers.get(key);
+        if (peer) this.#unmark(peer);
+        if (peer && this.#calls[key]?.both && wireBool(args.rejected)) {
+            this.#enqueue(key, async () => {
+                if (!peer.closed && !this.#lost(peer)) this.#settled(key, peer, args);
+            });
+            return;
+        }
+        this.#settled(key, peer, args);
+        if (!peer?.due) return;
+        this.#enqueue(key, async () => {
+            const c = this.#calls[key];
+            if (c && peer.due && !peer.closed) await this.#offerOrWait(key, peer, c.acc, c.sid);
+        });
+    }
+
+    /** Whether `<Renegotiated> -rejected` tells of an offer the peer's change came before: it waits to be made again. */
+    #lost(peer: Peer): boolean {
+        if (peer.crossed === 'given') {
+            peer.crossed = '';
+            return true;
+        }
+        if (peer.pc.signalingState !== 'have-local-offer') return false;
+        peer.crossed = 'said';
+        return true;
+    }
+
+    /**
+     * The peer's offer comes over ours: ours is answered here, its new lines
+     * rejected (`refusal`, which says why it is no rollback), and made again
+     * after the peer's, the camera and the screen on new lines, neither
+     * asked of the person again.
+     */
+    async #giveWay(peer: Peer): Promise<void> {
+        const { pc, screenSender } = peer;
+        peer.crossed = peer.crossed === 'said' ? '' : 'given';
+        peer.due = true;
+        peer.waiting ??= peer.pending;
+        peer.pending = null;
+        const sdp = refusal(pc.localDescription?.sdp ?? '', pc.currentRemoteDescription?.sdp ?? '', pc.currentLocalDescription?.sdp ?? '');
+        try {
+            await pc.setRemoteDescription({ type: 'answer', sdp });
+        } catch (err) {
+            // Left to the browser's own rollback under the peer's offer; the lines stay for the next one.
+            console.warn('anotherim: our offer did not give way', message(err));
+            return;
+        }
+        if (screenSender && !pc.getTransceivers().some((tr) => tr.sender === screenSender && tr.currentDirection !== 'stopped')) peer.screenSender = null;
+    }
+
+    #settled(key: string, peer: Peer | undefined, args: Args): void {
         const pending = peer?.pending ?? null;
         if (peer) peer.pending = null;
-        const sending = wireBool(args.video_local);
+        // A camera waiting for its turn is ours all the same.
+        const sending = wireBool(args.video_local) || !!peer?.waiting;
         const receiving = wireBool(args.video_remote);
         if (wireBool(args.rejected)) {
+            // No camera of ours was in it: what the call has stays.
+            if (!pending && this.#calls[key]?.both) return;
             if (pending && peer) this.#dropVideo(peer, pending.track);
             this.#update(key, (c) => ({
                 ...c,
                 video: sending || receiving,
                 cameraOff: true,
-                screen: false,
+                screen: c.beside ? c.screen : false,
                 localStream: null,
             }));
             const c = this.#calls[key];
@@ -1139,7 +1383,7 @@ export class Calls {
         if (peer && !sending) {
             // Our video content went (the peer removed it): the camera and the screen stop with it.
             for (const tr of peer.local?.getVideoTracks() ?? []) this.#dropVideo(peer, tr);
-            if (peer.screen) this.#dropVideo(peer, peer.screen);
+            if (peer.screen && !peer.ownLine) this.#dropVideo(peer, peer.screen);
         }
         if (peer && !receiving && peer.remote) {
             for (const tr of peer.remote.getVideoTracks()) peer.remote.removeTrack(tr);
@@ -1147,7 +1391,7 @@ export class Calls {
         this.#update(key, (c) => ({
             ...c,
             video: sending || receiving,
-            ...(sending ? {} : { cameraOff: true, screen: false, localStream: null }),
+            ...(sending ? {} : { cameraOff: true, screen: c.beside ? c.screen : false, localStream: null }),
             ...(receiving ? {} : { peerScreen: false }),
             remoteStream: peer?.remote ?? c.remoteStream,
         }));
@@ -1159,7 +1403,7 @@ export class Calls {
         }
         // The peer's video taken with nothing of ours on it yet: the peer is
         // told our camera is off, so it shows our name rather than black.
-        if (!pending && sending && !peer.screen && (peer.local?.getVideoTracks().length ?? 0) === 0) this.tellMuted(key, 'video', true);
+        if (!pending && sending && !(peer.screen && !peer.ownLine) && (peer.local?.getVideoTracks().length ?? 0) === 0) this.tellMuted(key, 'video', true);
     }
 
     /** One of our video tracks off the call: stopped, out of the stream, no longer the screen. */
@@ -1210,8 +1454,8 @@ export class Calls {
             this.#enqueue(key, async () => {
                 // While the screen is shared the camera is not on the sender:
                 // the new one waits in the stream for the share to end.
-                const sharing = trackKind === 'video' && peer.screen !== null;
-                const sender = sharing ? null : peer.pc.getSenders?.().find((s) => s.track?.kind === trackKind);
+                const sharing = trackKind === 'video' && peer.screen !== null && !peer.ownLine;
+                const sender = sharing ? null : peer.pc.getSenders?.().find((s) => s.track?.kind === trackKind && s !== peer.screenSender);
                 if (!sharing && !sender?.replaceTrack) {
                     this.#update(key, (c) => ({ ...c, warning: t('The new device is used from the next call.') }));
                     return;
@@ -1274,8 +1518,15 @@ export class Calls {
      * (`tools/smoke-webkit.py`), which runs on the mock backend with no
      * WebRTC to connect a call with. Neither engine calls it.
      */
-    showStreams(key: string, remote: MediaStream | null, local: MediaStream | null): void {
-        this.#update(key, (c) => ({ ...c, video: true, remoteStream: remote, localStream: local }));
+    showStreams(key: string, remote: MediaStream | null, local: MediaStream | null, screens: { peer?: MediaStream; own?: MediaStream } = {}): void {
+        this.#update(key, (c) => ({
+            ...c,
+            video: !!remote || !!local,
+            remoteStream: remote,
+            localStream: local,
+            ...(screens.peer ? { peerScreenStream: screens.peer } : {}),
+            ...(screens.own ? { screenStream: screens.own } : {}),
+        }));
     }
 
     /** Take an ended or failed card down. */
@@ -1336,6 +1587,7 @@ export class Calls {
                 peerCameraOff: Boolean(row.peer_video_muted),
                 peerHeld: Boolean(row.peer_held),
                 peerScreen: row.category === 'screen',
+                ...seededScreens(row),
                 encryption: row.encryption === 'omemo' ? 'omemo' : 'none',
                 trust: row.encryption === 'omemo' ? wireStr(row.omemo_trust) : '',
                 sas: sasOf(row.sas_emoji, row.sas_names),
@@ -1451,6 +1703,10 @@ export class Calls {
                 // A peer that sealed its calls with us before sends this one in
                 // the clear (libtacky 1.3.5): a server on the way may have
                 // stripped the seal, so the emoji are what is left to check.
+                if (wireStr(args.reason).startsWith(SCREEN_REFUSED)) {
+                    this.#update(key, (c) => ({ ...c, warning: t('The screen could not be shared.') }));
+                    return;
+                }
                 if (wireStr(args.reason).startsWith(UNSEALED)) {
                     this.#update(key, (c) => ({ ...c, warning: t('Encrypted before, not now: compare the emoji') }));
                     return;
@@ -1497,13 +1753,23 @@ export class Calls {
                 return;
             case 'VideoPreview':
                 if (!wireStr(args.name)) return;
-                this.#learn(key, { video: true, selfVideoName: wireStr(args.name) });
+                // Our screen beside the camera has a self-view of its own, and may have been shared from another window.
+                if (args.source === 'screen') this.#learn(key, { screen: true, beside: true, selfScreenName: wireStr(args.name) });
+                else this.#learn(key, { video: true, selfVideoName: wireStr(args.name) });
                 return;
             case 'VideoEnded':
                 this.#early.delete(key);
                 this.#update(key, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
                 return;
+            case 'ScreenWithCamera':
+                this.#learn(key, { both: wireBool(args.enabled) });
+                return;
             case 'ScreenShare': {
+                // With a mid: the peer's screen on a line of its own, beside its camera (a group call's leg's too).
+                if (wireStr(args.mid)) {
+                    this.#peerScreen(key, wireStr(args.mid), wireBool(args.enabled), wireStr(args.name));
+                    return;
+                }
                 // Ours is said by our own button, but for the share the
                 // system stopped; the peer's lays its picture out as a screen.
                 const c = this.#calls[key];
@@ -1776,6 +2042,15 @@ export class Calls {
                 (peer.guarded ??= new Map()).set(e.track.id, e.track);
             }
             seen.add(e.track);
+            const mid = (e as { transceiver?: RTCRtpTransceiver }).transceiver?.mid ?? '';
+            if (e.track.kind === 'video' && mid && !sfu) {
+                (peer.videos ??= new Map()).set(mid, e.track);
+                // A screen beside the camera: never the camera's picture, and shown once <ScreenShare> names it.
+                if (peer.marked?.has(mid) || peer.peerScreen === mid) {
+                    this.#showPeerScreen(key, peer);
+                    return;
+                }
+            }
             remote.addTrack(e.track);
             // An encrypted call's: decrypted as it comes.
             this.#applyFrames(peer);
@@ -1856,8 +2131,12 @@ export class Calls {
             const peer = this.#peers.get(key);
             if (!peer || peer.closed) return;
             const { pc } = peer;
+            if (type === 'offer' && peer.negotiated && !peer.sfu && this.#deps.twoVideos) {
+                for (const mid of markedScreens(sdp)) if (mid !== peer.peerScreen) (peer.marked ??= new Set()).add(mid);
+            }
             try {
-                await pc.setRemoteDescription({ type, sdp });
+                if (type === 'offer' && this.#calls[key]?.both && pc.signalingState === 'have-local-offer') await this.#giveWay(peer);
+                await pc.setRemoteDescription({ type, sdp: type === 'offer' && this.#calls[key]?.both ? withOurLines(sdp, pc.currentLocalDescription?.sdp ?? '') : sdp });
                 if (type !== 'offer') {
                     peer.negotiated = true;
                     return;
@@ -1867,7 +2146,7 @@ export class Calls {
                 // camera still off until the button (a track then, no second round).
                 // Not on an SFU call's leg: the server's offers there are
                 // everyone else's tracks, taken recvonly as they come.
-                if (peer.negotiated && !peer.sfu) for (const tr of newVideoTransceivers(pc)) tr.direction = 'sendrecv';
+                if (peer.negotiated && !peer.sfu) for (const tr of newVideoTransceivers(pc, peer.marked)) tr.direction = 'sendrecv';
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription(answer);
                 peer.negotiated = true;
@@ -1883,6 +2162,43 @@ export class Calls {
                 this.api.callsMediaFailed(acc, sid, `remote ${type} rejected: ${message(err)}`);
             }
         });
+    }
+
+    /**
+     * `<ScreenShare>` with a mid: that line of the peer's is its screen, on
+     * or over, beside its camera. It comes again once the native engine has
+     * the frames' stream (`name`).
+     */
+    #peerScreen(key: string, mid: string, on: boolean, name: string): void {
+        const peer = this.#peers.get(key);
+        const was = peer?.peerScreen || this.#calls[key]?.peerScreenMid || '';
+        if (!on && was && was !== mid) return;
+        if (peer) {
+            peer.peerScreen = on ? mid : '';
+            peer.marked?.delete(mid);
+            const track = peer.videos?.get(mid);
+            // Not marked in the offer: it was taken for the camera.
+            if (on && track) peer.remote?.removeTrack(track);
+            if (!on) peer.videos?.delete(mid);
+        }
+        if (this.#calls[key] || !peer) this.#learn(key, on ? { peerScreenMid: mid, peerScreenName: name } : { peerScreenMid: '', peerScreenName: '', peerScreenStream: null });
+        if (peer) this.#showPeerScreen(key, peer);
+    }
+
+    /** The peer's screen, a stream of its own, onto its card (or a group call's grid). */
+    #showPeerScreen(key: string, peer: Peer): void {
+        const track = peer.peerScreen ? peer.videos?.get(peer.peerScreen) : undefined;
+        if (!this.#calls[key]) this.#legsChanged();
+        else if (track) this.#update(key, (c) => ({ ...c, remoteStream: peer.remote, peerScreenStream: this.#streamOf(track) }));
+    }
+
+    /** The exchange is over and nothing named a line marked as a screen: a picture like any other. */
+    #unmark(peer: Peer): void {
+        for (const mid of peer.marked ?? []) {
+            const track = peer.videos?.get(mid);
+            if (track && mid !== peer.peerScreen) peer.remote?.addTrack(track);
+        }
+        peer.marked?.clear();
     }
 
     #candidate(key: string, candidate: string, mid: string): void {
@@ -1918,6 +2234,8 @@ export class Calls {
         peer.screenAudio?.stop();
         peer.screenAudio = null;
         peer.pending = null;
+        peer.waiting = null;
+        this.dropScreen(key);
         peer.pc.onicecandidate = null;
         peer.pc.onconnectionstatechange = null;
         peer.pc.ontrack = null;
@@ -1936,7 +2254,7 @@ export class Calls {
             }
         }
         peer.pc.close();
-        this.#update(key, (c) => ({ ...c, remoteStream: null, localStream: null, screen: false }));
+        this.#update(key, (c) => ({ ...c, remoteStream: null, localStream: null, ...NOT_BESIDE, peerScreenStream: null }));
     }
 
     // -- a group call's legs, for its grid (state/group-call-grid.ts) ----
@@ -2123,7 +2441,7 @@ export class Calls {
         return true;
     }
 
-    /** A publisher's new offer, reported with its screen's lines named `screen` and `screen_audio` (screenMsid). */
+    /** Our new offer, reported with our screen's lines named `screen` and `screen_audio` (screenMsid): an SFU publisher's, or a call's that takes two videos. */
     async #offerPublisher(peer: Peer, acc: string, sid: string): Promise<void> {
         this.#applyFrames(peer);
         const offer = await peer.pc.createOffer();
@@ -2132,7 +2450,7 @@ export class Calls {
         this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id, peer.screenAudio?.id ?? '') : sdp, 'offer');
     }
 
-    /** Screens picked inside the click that shares (`pickScreen`), by account, for the `<MediaAddScreen>` that follows. */
+    /** Screens picked inside the click that shares (`pickScreen`, `#shareBeside`), by account or call key, for the `<MediaAddScreen>` that follows. */
     #pickedScreens = new Map<string, MediaStream>();
 
     /**
@@ -2174,9 +2492,9 @@ export class Calls {
     }
 
     /** A picked screen no `<MediaAddScreen>` took (the share refused): stopped. */
-    dropScreen(acc: string): void {
-        const s = this.#pickedScreens.get(acc);
-        this.#pickedScreens.delete(acc);
+    dropScreen(from: string): void {
+        const s = this.#pickedScreens.get(from);
+        this.#pickedScreens.delete(from);
         if (s) stopStream(s);
     }
 
@@ -2187,13 +2505,23 @@ export class Calls {
      * its msid track id `screen` (the cid libtacky told the call's server),
      * and the new offer. Ended from the browser's own bar, the share stops
      * (`onScreenEnded`, the grid's set_screen_share off).
+     *
+     * The same on a one-to-one call's own pc where camera and screen go
+     * together (libtacky 1.5.0): a line of its own beside the camera's.
      */
     #addScreen(key: string, acc: string, sid: string, sound = false): void {
-        const picked = this.#pickedScreens.get(acc);
-        this.#pickedScreens.delete(acc);
+        const from = this.#calls[key] ? key : acc;
+        const picked = this.#pickedScreens.get(from);
+        this.#pickedScreens.delete(from);
+        // Over: a call's screen ends at libtacky here, an SFU call's in the grid.
+        const ended = (why: string) => {
+            if (!this.#calls[key]) return this.#screenEnded(acc, why);
+            this.api.callsSetScreenShare(acc, sid, false).catch(() => undefined);
+            if (why) this.warn(key, t('The screen could not be shared.'));
+        };
         this.#enqueue(key, async () => {
             const peer = this.#peers.get(key);
-            if (!peer || peer.closed || peer.sfu !== 'publisher' || peer.screen) {
+            if (!peer || peer.closed || (peer.sfu !== 'publisher' && !this.#calls[key]) || peer.screen) {
                 if (picked) stopStream(picked);
                 return;
             }
@@ -2203,7 +2531,7 @@ export class Calls {
                     stream = await bounded(sound ? this.#displayWithSound() : this.#deps.displayMedia({ video: true, audio: false }), stopStream);
                 } catch (err) {
                     const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
-                    this.#screenEnded(acc, name === 'NotAllowedError' || name === 'AbortError' ? '' : message(err));
+                    ended(name === 'NotAllowedError' || name === 'AbortError' ? '' : message(err));
                     return;
                 }
             }
@@ -2219,9 +2547,17 @@ export class Calls {
             // A screen of text: sharp rather than smooth.
             if ('contentHint' in track) track.contentHint = 'detail';
             track.onended = () => {
-                if (peer.screen === track) this.#screenEnded(acc, '');
+                if (peer.screen !== track) return;
+                if (this.#calls[key]) this.#endBeside(key, peer);
+                ended('');
             };
             peer.screen = track;
+            peer.ownLine = true;
+            if (this.#calls[key]) {
+                this.#update(key, (c) => ({ ...c, screen: true, beside: true, screenStream: this.#streamOf(track) }));
+                await this.#offerOrWait(key, peer, acc, sid);
+                return;
+            }
             const tr = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [new MediaStream([track])] }) as RTCRtpTransceiver | undefined;
             peer.screenSender = tr?.sender ?? null;
             if (!this.#frameNew(peer, peer.screenSender)) {
@@ -2230,6 +2566,7 @@ export class Calls {
                 this.#dropSender(peer, peer.screenSender, track);
                 audio?.stop();
                 peer.screen = null;
+                peer.ownLine = false;
                 peer.screenSender = null;
                 this.#screenEnded(acc, t('encryption failed'));
                 return;
@@ -2252,12 +2589,14 @@ export class Calls {
 
     /** `<MediaRemoveScreen>`: the screen's line off the publisher, the capture stopped, the new offer reported. */
     #removeScreen(key: string, acc: string, sid: string): void {
-        this.dropScreen(acc);
+        this.dropScreen(this.#calls[key] ? key : acc);
         this.#enqueue(key, async () => {
             const peer = this.#peers.get(key);
             const track = peer?.screen;
-            if (!peer || peer.closed || !track || peer.sfu !== 'publisher') return;
+            if (!peer || peer.closed || !track || (peer.sfu !== 'publisher' && !peer.ownLine)) return;
+            if (this.#calls[key]) this.#endBeside(key, peer);
             peer.screen = null;
+            peer.ownLine = false;
             track.onended = null;
             track.stop();
             peer.screenAudio?.stop();
@@ -2265,6 +2604,8 @@ export class Calls {
             const senders = [peer.screenSender, peer.screenAudioSender];
             peer.screenSender = null;
             peer.screenAudioSender = null;
+            // Never offered (the exchange under way had the pc): nothing to say of it.
+            if (!peer.sfu && !senders[0]) return;
             for (const sender of senders) {
                 if (!sender) continue;
                 try {
@@ -2273,6 +2614,7 @@ export class Calls {
                     console.warn('anotherim: the screen line did not leave the call', message(err));
                 }
             }
+            if (!peer.sfu) return this.#offerOrWait(key, peer, acc, sid);
             await this.#offerPublisher(peer, acc, sid);
         });
     }
@@ -2367,15 +2709,26 @@ export class Calls {
         if (!id) return null;
         for (const peer of this.#legPeers()) {
             const track = peer.remote?.getTracks().find((t) => t.id === id);
-            if (!track) continue;
-            let s = this.#trackStreams.get(track);
-            if (!s) {
-                s = new MediaStream([track]);
-                this.#trackStreams.set(track, s);
-            }
-            return s;
+            if (track) return this.#streamOf(track);
         }
         return null;
+    }
+
+    /** A Muji leg's shared screen beside its camera, by its line's mid (participants[].screen); null for none. */
+    legScreen(acc: string, sid: string, mid: string): MediaStream | null {
+        const peer = this.#peers.get(this.#keyOf(acc, sid));
+        const track = peer && !peer.closed && mid ? peer.videos?.get(mid) : undefined;
+        return track ? this.#streamOf(track) : null;
+    }
+
+    /** A track in a stream of its own, the same object each time. */
+    #streamOf(track: MediaStreamTrack): MediaStream {
+        let s = this.#trackStreams.get(track);
+        if (!s) {
+            s = new MediaStream([track]);
+            this.#trackStreams.set(track, s);
+        }
+        return s;
     }
 
     /** Our camera on a leg, for the grid's self-view where the page captures it; null without one. */
@@ -2519,7 +2872,31 @@ function sinceMs(v: unknown): number {
 
 /** What a call that has just ended drops: its frame streams and the peer's state; and when it ended. */
 function over(c: Call): Partial<Call> {
-    return { remoteVideoName: '', selfVideoName: '', peerMuted: false, peerCameraOff: false, peerHeld: false, screen: false, peerScreen: false, endedAt: c.endedAt || Date.now() };
+    return { remoteVideoName: '', selfVideoName: '', peerMuted: false, peerCameraOff: false, peerHeld: false, ...NOT_BESIDE, peerScreen: false, both: false, peerScreenMid: '', peerScreenName: '', peerScreenStream: null, endedAt: c.endedAt || Date.now() };
+}
+
+/** No screen of ours beside the camera (nor in its place). */
+const NOT_BESIDE = { screen: false, beside: false, screenStream: null, selfScreenName: '' } as const;
+
+/** Whether our shared screen has the camera's place, rather than one of its own beside it. */
+function inPlace(c: Pick<Call, 'screen' | 'beside'>): boolean {
+    return c.screen && !c.beside;
+}
+
+/** No offer or answer of the pc's is under way. */
+function isStable(pc: RTCPeerConnection): boolean {
+    return !pc.signalingState || pc.signalingState === 'stable';
+}
+
+/** The screens beside the cameras of a call the backend still has (CallRow, libtacky 1.5.0). */
+function seededScreens(row: CallRow & { screen_with_camera?: boolean; screen_preview?: string; peer_screen?: string; peer_screen_track?: string }): Partial<Call> {
+    const own = wireStr(row.screen_preview);
+    return {
+        both: Boolean(row.screen_with_camera),
+        ...(own ? { screen: true, beside: true, selfScreenName: own } : {}),
+        peerScreenMid: wireStr(row.peer_screen),
+        peerScreenName: wireStr(row.peer_screen_track),
+    };
 }
 
 function blank(key: string, sid: string, acc: string): Call {
@@ -2554,6 +2931,13 @@ function blank(key: string, sid: string, acc: string): Call {
         localStream: null,
         screen: false,
         peerScreen: false,
+        both: false,
+        beside: false,
+        screenStream: null,
+        selfScreenName: '',
+        peerScreenMid: '',
+        peerScreenStream: null,
+        peerScreenName: '',
         addVideo: false,
         canScreen: false,
     };
@@ -2572,6 +2956,9 @@ export const PARENT_MS = 2500;
 
 /** calls.tcl `ScreenLost`'s warning, before the backend's reason. */
 const SCREEN_ENDED = 'screen sharing ended:';
+
+/** calls.tcl `ScreenRefused`'s warning: the peer turned the screen beside the camera away. */
+const SCREEN_REFUSED = 'the screen was not shared:';
 
 /** The reasons the person ended the share themselves (tacky-media screen_portal.cc). */
 const QUIET_SCREEN_ENDS = ['the screen share was cancelled', 'the screen share was stopped', 'the screen share ended'];

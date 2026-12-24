@@ -292,10 +292,11 @@ export class AimGroupCallView extends LitElement {
 
     override willUpdate(): void {
         // A screen newly watched comes up focused (Discord's stream view); one let go leaves the grid as it was.
-        // A MatrixRTC call's screen is its sharer's own tile (issue #253) unless their camera is beside it.
+        // A MatrixRTC call's screen is its sharer's own tile (issue #253) unless their camera is beside it;
+        // a Muji call's screen beside the camera comes unasked.
         const c = this.call;
         const now = new Set(
-            !c || c.kind === 'muji' ? [] : c.participants.filter((p) => p.watching).map((p) => (ownScreenTile(c, p) ? screenTileId(p.occupantId || p.nick) : p.nick)),
+            !c ? [] : (c.kind === 'muji' ? watchedScreens(c) : c.participants.filter((p) => p.watching)).map((p) => (ownScreenTile(c, p) ? screenTileId(p.occupantId || p.nick) : p.nick)),
         );
         for (const id of now) if (!this.#screens.has(id)) this.spotlight = id;
         this.#screens = now;
@@ -442,7 +443,9 @@ export class AimGroupCallView extends LitElement {
     #screenTile(c: GridCall, id: string, p: GridParticipant | null, compact: boolean, main: boolean) {
         const native = this.store.state.mediaEngine === 'native';
         const stream = p ? p.screen : c.screenPreview;
-        const media = native || !stream ? null : withVideo(this.store.callEngine.legTrack(stream));
+        const engine = this.store.callEngine;
+        // On the page a Muji leg names the screen by its line, an SFU call by its track.
+        const media = native || !stream ? null : withVideo(c.kind === 'muji' && p ? engine.legScreen(c.acc, p.sid, stream) : engine.legTrack(stream));
         return html`<aim-call-tile
             data-tile=${id}
             data-screen=${p ? p.nick : 'self'}
@@ -613,17 +616,20 @@ function speaks(level: number | undefined): boolean {
     return level !== undefined && level >= SPEAKING_LEVEL;
 }
 
-/** The screens we watch that have a tile of their own, as their sharers. */
+/** The screens we watch that have a tile of their own, as their sharers; a Muji call's come without being asked for. */
 function watchedScreens(c: GridCall): GridParticipant[] {
-    return c.participants.filter((p) => p.watching && ownScreenTile(c, p));
+    return c.participants.filter((p) => (p.watching || c.kind === 'muji') && ownScreenTile(c, p));
 }
 
 /**
  * Whether the screen we watch of `p` stands beside their camera's tile: always
  * a voice channel's; a MatrixRTC call's while their camera is on too, where
- * camera and screen go together, else it is their one tile's picture.
+ * camera and screen go together, else it is their one tile's picture. A Muji
+ * call names a screen (`p.screen`, libtacky 1.5.0) only where it has a line
+ * of its own beside the camera's.
  */
 function ownScreenTile(c: GridCall, p: GridParticipant): boolean {
+    if (c.kind === 'muji') return !!p.screen;
     return c.kind === 'muxvoice' || (c.kind === 'matrixrtc' && c.both && !!p.screen && !!p.stream && p.video && !p.videoMuted);
 }
 
