@@ -92,7 +92,8 @@ function networkWord(n: Network, g: GatewayChat): string {
         case 'skype':
             return 'Skype';
         case 'email':
-            return t('Email');
+            // Any mail gateway is `smtp`: its own name says which (Delta Chat).
+            return g.name.trim() || t('Email');
         case 'bridge':
             return gatewayName(g);
     }

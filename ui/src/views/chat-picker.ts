@@ -58,8 +58,14 @@ interface Row {
     network?: string;
 }
 
-/** What the picker has chosen: a row, or the typed address (New chat). */
-type Choice = { kind: 'row'; acc: string; jid: string } | { kind: 'address' } | null;
+/** What the picker has chosen: a row, or the typed address (New chat), `via` a gateway's JID for it. */
+type Choice = { kind: 'row'; acc: string; jid: string } | { kind: 'address'; via?: string } | null;
+
+/** A resolution's words, with its network's glyph where we draw one. */
+function verdictWords(r: GatewayResolution) {
+    const glyph = r.kind === 'telegram' || r.kind === 'sip' || r.kind === 'matrix' ? icon(r.kind, 14) : nothing;
+    return html`${glyph}<span>${resolutionText(r)}</span>`;
+}
 
 /**
  * Text that could be an address rather than a name to search for: a JID, an
@@ -308,7 +314,7 @@ export class AimChatPicker extends LitElement {
     @state() private picked: string[] = [];
     @state() private chosen: Choice = null;
     @state() private add = true;
-    @state() private resolving: ResolveState = { address: '', resolution: null, busy: false, error: '' };
+    @state() private resolving: ResolveState = { address: '', resolution: null, answers: [], busy: false, error: '' };
     /** Invite: addresses added by hand, ticked like rows (`picked`). */
     @state() private addresses: string[] = [];
     /** Invite: the line that goes with it. */
@@ -675,12 +681,25 @@ export class AimChatPicker extends LitElement {
         this.chosen = { kind: 'row', acc: r.acc, jid: r.jid };
     }
 
-    #tapAddress() {
-        if (this.chosen?.kind === 'address') {
+    #tapAddress(via?: string) {
+        if (this.chosen?.kind === 'address' && this.chosen.via === via) {
             this.#confirm();
             return;
         }
-        this.chosen = { kind: 'address' };
+        this.chosen = { kind: 'address', via };
+    }
+
+    /** What the chosen address row starts: the gateway's answer it stands for, or the text's own resolution. */
+    #chosenAddress(): GatewayResolution | null {
+        const via = this.chosen?.kind === 'address' ? this.chosen.via : undefined;
+        return via ? (this.resolving.answers.find((a) => a.jid === via) ?? null) : this.resolving.resolution;
+    }
+
+    /** The gateways' answers no other row shows: each a row of its own. */
+    #answers(typedRow: boolean): GatewayResolution[] {
+        if (this.mode !== 'new-chat') return [];
+        const { answers, resolution } = this.resolving;
+        return typedRow ? answers.filter((a) => a.jid !== resolution?.jid) : answers;
     }
 
     /** The action button's words, and whether it does anything. */
@@ -705,7 +724,7 @@ export class AimChatPicker extends LitElement {
         }
         const c = this.chosen;
         if (this.mode === 'share') return { label: t('Open chat'), enabled: c?.kind === 'row' };
-        const enabled = !this.starting && (c?.kind === 'row' || (c?.kind === 'address' && !!this.resolving.resolution?.ok));
+        const enabled = !this.starting && (c?.kind === 'row' || (c?.kind === 'address' && !!this.#chosenAddress()?.ok));
         return { label: t('Start chat'), enabled };
     }
 
@@ -728,6 +747,7 @@ export class AimChatPicker extends LitElement {
         const rows = this.#visible();
         const newChat = this.mode === 'new-chat';
         const address = newChat && addressShaped(this.query);
+        const answers = this.#answers(address);
         const typed = this.#typedAddress();
         const gw = this.#gatewayHits();
         const single = newChat || sharing;
@@ -764,8 +784,10 @@ export class AimChatPicker extends LitElement {
             </div>
             <ul class="picker-list list ${single ? 'one' : ''}">
                 ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
-                ${address ? html`<li class="section sec" data-section="address">${t('By address')}</li>${this.#addressRow()}` : nothing} ${this.#sections(rows)} ${this.#gatewaySection(gw)}
-                ${!rows.length && !address && !typed && !gw.rows.length
+                ${address ? html`<li class="section sec" data-section="address">${t('By address')}</li>${this.#addressRow()} ${answers.map((a) => this.#answerRow(a))}` : nothing}
+                ${this.#sections(rows)} ${this.#gatewaySection(gw)}
+                ${!address && answers.length ? html`<li class="section sec" data-section="address">${t('By address')}</li>${answers.map((a) => this.#answerRow(a))}` : nothing}
+                ${!rows.length && !address && !answers.length && !typed && !gw.rows.length
                     ? html`<li>${listEmpty(this.#emptyText())}</li>`
                     : nothing}
             </ul>
@@ -948,11 +970,10 @@ export class AimChatPicker extends LitElement {
     /** "Start a chat with <address>", with the resolver's verdict under it and the roster tick. */
     #addressRow() {
         const { resolution: r, busy, error, address } = this.resolving;
-        const on = this.chosen?.kind === 'address';
+        const on = this.chosen?.kind === 'address' && !this.chosen.via;
         let verdict: { text: unknown; cls?: string; kind?: string } = { text: address };
         if (r) {
-            const glyph = r.kind === 'telegram' || r.kind === 'sip' || r.kind === 'matrix' ? icon(r.kind, 14) : nothing;
-            verdict = { text: html`${glyph}<span>${resolutionText(r)}</span>`, cls: r.ok ? 'ok' : 'bad', kind: r.kind };
+            verdict = { text: verdictWords(r), cls: r.ok ? 'ok' : 'bad', kind: r.kind };
         } else if (busy) {
             verdict = { text: t('Looking up…') };
         } else if (error) {
@@ -970,6 +991,24 @@ export class AimChatPicker extends LitElement {
             inside: check,
             onOpen: () => this.#tapAddress(),
             trailing: r?.room ? nothing : this.#tick(),
+        });
+    }
+
+    /** A gateway's address for the typed text, beside the text's own row. */
+    #answerRow(a: GatewayResolution) {
+        const on = this.chosen?.kind === 'address' && this.chosen.via === a.jid;
+        return listRow({
+            rowCls: 'row picker-row picker-address',
+            rowData: { jid: a.jid },
+            pressed: on,
+            avatar: { name: this.query.trim(), jid: a.jid, mark: 'personAdd', size: 40 },
+            title: t('Start a chat with {address}', { address: this.resolving.address }),
+            sub: verdictWords(a),
+            subCls: 'sub resolution ok',
+            subData: { kind: a.kind },
+            inside: check,
+            onOpen: () => this.#tapAddress(a.jid),
+            trailing: on ? this.#tick() : nothing,
         });
     }
 
@@ -1159,7 +1198,7 @@ export class AimChatPicker extends LitElement {
     /** The old form's Start: with the resolution that stands, else after asking once more. */
     #startAddress() {
         if (!this.#resolver) return;
-        const ready = this.#resolver.ready();
+        const ready = this.chosen?.kind === 'address' && this.chosen.via ? this.#chosenAddress() : this.#resolver.ready();
         if (ready) {
             this.#start(ready);
             return;

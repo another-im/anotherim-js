@@ -61,7 +61,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Last seen (XEP-0319)
 - Invitation links and QR codes
 - Telegram chats found by name in New chat and the search, listed by the gateway (disco#items node `contacts`), opened without a roster add
-- Add contact by address, Telegram @username, Matrix ID or phone number
+- Add contact by address, or by whatever a linked gateway looks up: @username, Matrix ID, mail address, phone number
 - A stranger's name shown with their address
 - A contact's page lists the rooms in common: rooms you are in whose occupants show them by their address
 

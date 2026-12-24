@@ -5442,7 +5442,7 @@ SCREENS = [
         "",
         ('Add contact… is the one way in on the bar, no Find on Telegram beside them even linked', f"[...{CB}.querySelectorAll('[slot=actions].action')].map((b) => b.dataset.action).join() === 'add-contact'"),
         f"{CB}.querySelector('.action[data-action=add-contact]').click()",
-        ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram @username · phone (Telephone)'; }})()"),
+        ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram: @username or phone · Telephone: Phone number'; }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'zoe@example.net'; i.dispatchEvent(new Event('input')); }})()",
         ('an address is a row at once, with Add', f"(() => {{ const h = {AC}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].dataset.jid === 'zoe@example.net' && h[0].querySelector('.add').textContent.trim() === 'Add'; }})()"),
         # Someone in the roster is a contact already: Message, not Add.
@@ -5459,22 +5459,22 @@ SCREENS = [
         "",
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        ('the Telegram contact found by @username offers Message, inside the screen', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=telegram]'); const b = h && h.querySelector('.message'); return !!b && b.getBoundingClientRect().right <= window.innerWidth && h.querySelector('.l1').textContent === 'Mari Kask' && h.querySelector('.l2').textContent === 'In your contacts'; }})()"),
+        ('the Telegram contact found by @username offers Message, inside the screen', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=telegram]'); const b = h && h.querySelector('.message'); return !!b && b.getBoundingClientRect().right <= window.innerWidth && h.querySelector('.l1').textContent === 'Mari Kask' && h.querySelector('.l2').textContent === 'Telegram · In your contacts'; }})()"),
         ('nothing sideways', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth; }})()"),
     ], '', None, 'day'),
     ('add contact unlinked', 1100, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
         "anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })",
-        ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · phone (Telephone)'"),
+        ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · Telephone: Phone number'"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
-        ('and an @username reaches nothing, but says to link Telegram under Service discovery, with the way there', f"!{AC}.querySelector('.hits') && !{AC}.querySelector('.unreachable') && {AC}.querySelector('.telegram-unlinked').textContent.includes('Link Telegram under Service discovery to add Telegram contacts.') && {AC}.querySelector('.telegram-unlinked .open-networks').textContent.trim() === 'Service discovery'"),
+        ('and an @username reaches nothing, but says to link Telegram under Service discovery, with the way there', f"!{AC}.querySelector('.hits .hit[data-jid]') && !{AC}.querySelector('.unreachable') && {AC}.querySelector('.unlinked').textContent.includes('Link Telegram under Service discovery to add its contacts.') && {AC}.querySelector('.unlinked .open-networks').textContent.trim() === 'Service discovery'"),
         ('the line and its button fit the sheet', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        f"{AC}.querySelector('.telegram-unlinked .open-networks').click()",
+        f"{AC}.querySelector('.unlinked .open-networks').click()",
         "",
         ('the button opens Service discovery over Add contact, at its gateways, Telegram there with Link…', f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'add-contact,disco' && !!{DISCO}.querySelector('.card.gateways .row.gateway[data-kind=telegram] .link')"),
         "anotherim.store.ui.close()",
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'just words'; i.dispatchEvent(new Event('input')); }})()",
-        ('anything else unreachable says so as before', f"!{AC}.querySelector('.telegram-unlinked') && !!{AC}.querySelector('.unreachable')"),
+        ('anything else gets the linked gateway\'s own refusal, and no way to link', f"!{AC}.querySelector('.unlinked') && !!{AC}.querySelector('.hits .hit.failed[data-kind=sip]')"),
     ]),
     # Calls, from the drawer: the
     # account's call log (calls-sheet.ts), the mock's five
@@ -5778,7 +5778,7 @@ SCREENS = [
         ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.example.org') && !!r.querySelector('[data-icon=telegram]'); }})()"),
         ('Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '+372 5550 0001'; i.dispatchEvent(new Event('input')); }})()",
-        ('a number resolves by telephone, with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution'); return !!r && r.dataset.kind === 'sip' && r.textContent.includes('by telephone') && !!s.querySelector('.picker-list li:has(.picker-address) #new-chat-add') && s.querySelector('.picker-list .picker-row') === s.querySelector('.picker-address'); }})()"),
+        ('a number resolves by telephone (and at any other gateway that knows it, a row each), with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution[data-kind=sip]'); return !!r && r.textContent.includes('via sip.another.im') && !!s.querySelector('.picker-list li:has(.picker-address) #new-chat-add') && s.querySelector('.picker-list .picker-row') === s.querySelector('.picker-address'); }})()"),
     ]),
     ('command', 1100, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
@@ -6724,7 +6724,7 @@ SCREENS = [
         ('a click starts nothing and leaves the menu', f"!!{SECRET_START_ITEM} && !{OVERLAYS}.querySelector('aim-secret-start')"),
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('every kind greyed with its reason', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
+        ('every kind greyed with its reason', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it']])"),
     ]),
     # The browser build has no mtproto module: the Telegram kind says so.
     ('secret start browser', 1100, 720, [
@@ -6734,7 +6734,7 @@ SCREENS = [
         "",
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('OTR open and the tap\'s; the Telegram kind there too, as on the desktop (only with Telegram contacts)', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
+        ('OTR open and the tap\'s, and no kind their gateway would have to relay', f"{KINDS_ARE}([['OTR secret chat', 1, 1, '']])"),
     ], '&browser'),
     # The one "Start secret chat" on a phone: a finger held on it opens its own
     # menu of kinds, and the lift picks nothing.

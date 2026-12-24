@@ -15,7 +15,6 @@ import { chatlistView, sameTask } from './chatlist-view.js';
 import { pinKey, workspaces, type Workspace } from './workspaces.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
-import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
 import { isNickCharsRefusal, nickCharsRefusal, refusedNickChars } from './nick-chars.js';
 import { requestNick } from './own-presence.js';
@@ -47,10 +46,10 @@ export type ChatSort = 'activity' | 'name';
  * elsewhere moves the list too. What the list shows beyond the
  * conversations of the account in front is the tag in front's to say.
  */
-/** A Telegram @username as typed into the search box (its gateway's jabber:iq:gateway takes it without the @). */
-const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
+/** A name on a gateway's network, as typed into the search box: `@name`, `@user:server`. */
+const AT_NAME = /^@\S{3,}$/;
 
-/** The pause before the Telegram gateway is asked who an @username in the search box is. */
+/** The pause before the gateways are asked who an @name in the search box is. */
 export const USERNAME_ASK_MS = 400;
 
 export class ChatActions extends Observable {
@@ -58,13 +57,15 @@ export class ChatActions extends Observable {
     #filter = '';
     /**
      * Usernames the list's search finds a contact by, bare JID (lower
-     * case) to `@name` (lower case): a gateway contact's Telegram @username,
+     * case) to `@name` (lower case): a gateway contact's name on its network,
      * from their vCard's NICKNAME (contact-info) or from the gateway's own
-     * answer to an @username typed into the search box.
+     * answer to an @name typed into the search box.
      */
     #usernames = new Map<string, string>();
     #askTimer: ReturnType<typeof setTimeout> | undefined;
-    /** Waiting for the gateways to say Telegram is linked, for the @username typed. */
+    /** `account gateway @name` it has answered: not asked again. */
+    #answered = new Set<string>();
+    /** Watching the gateways while an @name stands, for one that turns out to be linked. */
     #offWait: (() => void) | undefined;
 
     constructor(store: Store) {
@@ -109,7 +110,7 @@ export class ChatActions extends Observable {
      */
     rememberUsername(jid: string, username: string): void {
         const name = username.trim().toLowerCase();
-        if (!jid || !TELEGRAM_NAME.test(name)) return;
+        if (!jid || !AT_NAME.test(name)) return;
         const key = jid.toLowerCase();
         if (this.#usernames.get(key) === name) return;
         this.#usernames.set(key, name);
@@ -122,11 +123,11 @@ export class ChatActions extends Observable {
     }
 
     /**
-     * An @username typed into the search box: once the typing pauses, the
-     * linked Telegram gateway is asked whose it is (jabber:iq:gateway, as
-     * Add contact does), and the answer is remembered, so a contact or chat
-     * at that address is found by it. Nothing is asked for anything else,
-     * or with no Telegram linked.
+     * An @name typed into the search box: once the typing pauses, every
+     * linked gateway that translates is asked whose it is (jabber:iq:gateway,
+     * as Add contact does), and each answer is remembered, so a contact or
+     * chat at that address is found by it. Nothing is asked for anything
+     * else.
      */
     #askUsername(q: string): void {
         clearTimeout(this.#askTimer);
@@ -134,36 +135,33 @@ export class ChatActions extends Observable {
         this.#offWait?.();
         this.#offWait = undefined;
         const acc = this.#store.state.activeAccount;
-        if (!acc || !TELEGRAM_NAME.test(q) || [...this.#usernames.values()].includes(q.toLowerCase())) return;
+        if (!acc || !AT_NAME.test(q)) return;
         // The domain's gateways, listed once if nothing has listed them yet.
         const list = gateways(this.#store);
         list.ensure(acc);
-        const ask = (): boolean => {
-            const g = linkedTelegram(list.list(acc));
-            if (!g) return false;
-            this.#store.backend.request<unknown>('gateway', 'translate', { acc, jid: g.jid, address: q.slice(1) }).then(
-                (v) => {
-                    const jid = typeof v === 'string' ? v : '';
-                    if (jid) this.rememberUsername(jid, q);
-                },
-                () => {
-                    // No such user, or the gateway is away: nothing more is found.
-                },
-            );
-            return true;
+        const asked = new Set<string>();
+        const ask = () => {
+            for (const g of list.lookups(acc)) {
+                const key = `${acc} ${g.jid} ${q.toLowerCase()}`;
+                if (asked.has(key) || this.#answered.has(key)) continue;
+                asked.add(key);
+                list.translate(acc, g, q).then(
+                    (jid) => {
+                        this.#answered.add(key);
+                        if (jid) this.rememberUsername(jid, q);
+                    },
+                    () => {
+                        // Nobody by that name there, or the gateway is away: nothing more is found.
+                    },
+                );
+            }
         };
         this.#askTimer = setTimeout(() => {
             this.#askTimer = undefined;
-            if (ask()) return;
-            // Telegram not known to be linked yet (its registration or presence
-            // still being read): asked once it is, while the same words stand.
-            const off = list.subscribe(() => {
-                if (ask()) {
-                    off();
-                    if (this.#offWait === off) this.#offWait = undefined;
-                }
-            });
-            this.#offWait = off;
+            ask();
+            // One whose registration or presence is still being read is asked
+            // once it is known to be linked, while the same words stand.
+            this.#offWait = list.subscribe(ask);
         }, USERNAME_ASK_MS);
     }
 

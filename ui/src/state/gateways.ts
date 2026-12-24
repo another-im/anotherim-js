@@ -9,6 +9,7 @@ import { probeRoom } from './room-discovery.js';
 import { identifyAddress, notAContact, vetContact } from './identify.js';
 import { requestNick } from './own-presence.js';
 import { Observable, Stateful } from './observable.js';
+import { gatewayName } from './gateway-chat.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
@@ -114,17 +115,16 @@ export function translatesLocally(g: Pick<Service, 'features'> & { kind?: string
 }
 
 /**
- * A lookup can be offered on this gateway: it translates, and it is
- * not offline to us -- a Telegram gateway is offline until the account is
- * linked, and has nobody to look up before -- or the client translates its
- * addresses itself (`translatesLocally`), which needs nothing of its
- * presence: the Matrix gateway is a component, often with none to show.
+ * What is typed may be asked of this gateway, whatever its network: it
+ * translates, and the account is linked to it. One that registers
+ * (XEP-0077) says whether, and is offline to us until then; one that does
+ * not needs no linking, and may never have a presence to show.
  */
-export function offersLookup(g: Pick<Gateway, 'features' | 'show'> & { kind?: string }): boolean {
-    return (translates(g) && g.show !== 'offline') || translatesLocally(g);
+export function asksNames(g: Gateway): boolean {
+    return translates(g) && (!g.registers || (!needsLink(g) && g.show !== 'offline'));
 }
 
-/** XEP-0055 jabber:iq:search: a gateway that answers a search (a Telegram username). */
+/** XEP-0055 jabber:iq:search: a gateway that answers a search. */
 export const SEARCH_NS = 'jabber:iq:search';
 
 /** The service answers XEP-0055 searches. */
@@ -146,12 +146,11 @@ export const UNLINK_NODE = 'unregister';
  * there. One that registers (XEP-0077) says so itself: not registered
  * (XEP-0100 4.2's <registered/> missing). Until it has said, or for one
  * reached through its commands only, by its presence: offline to us with
- * commands -- a Telegram gateway sends unavailable until a Telegram account is
- * linked, and a plain available presence once it is.
+ * commands, and names to look up.
  */
-export function needsLink(g: Pick<Gateway, 'features' | 'show' | 'commands' | 'kind'> & Partial<Pick<Gateway, 'registers' | 'registered'>>): boolean {
+export function needsLink(g: Pick<Gateway, 'features' | 'show' | 'commands'> & Partial<Pick<Gateway, 'registers' | 'registered'>>): boolean {
     if (g.registers && g.registered !== undefined) return !g.registered;
-    return (g.commands || !!g.registers) && g.show === 'offline' && (translates(g) || searchable(g) || g.kind === 'telegram');
+    return (g.commands || !!g.registers) && g.show === 'offline' && (translates(g) || searchable(g));
 }
 
 /** The gateway's icon: the network's, or a plain arrow out for one we do not know. */
@@ -214,9 +213,14 @@ export class Gateways extends Observable {
         return this.list(acc).find((g) => g.jid.toLowerCase() === bare);
     }
 
-    /** The Telegram gateway a typed `@name` is asked of: one that translates and the account is linked to (`offersLookup`). */
-    telegramLookup(acc: string): Gateway | undefined {
-        return this.list(acc).find((g) => g.kind === 'telegram' && offersLookup(g));
+    /** The gateways what is typed is asked of (`asksNames`). */
+    lookups(acc: string): Gateway[] {
+        return this.list(acc).filter(asksNames);
+    }
+
+    /** One gateway's address for what was typed, sent as it was typed (XEP-0100 6.3); rejects with the gateway's words. */
+    async translate(acc: string, g: Gateway, address: string): Promise<string> {
+        return String((await this.#store.backend.request<JsonValue>('gateway', 'translate', { acc, jid: g.jid, address })) ?? '');
     }
 
     /** The Matrix gateway a typed Matrix ID is translated for, locally (`translatesLocally`). */
@@ -364,6 +368,8 @@ export interface ResolveState {
     /** The address as typed, trimmed. */
     address: string;
     resolution: GatewayResolution | null;
+    /** Every address the linked gateways gave for the text; the first is `resolution` too where the text is no address of its own. */
+    answers: GatewayResolution[];
     /** A resolve is out, or waiting its debounce. */
     busy: boolean;
     error: string;
@@ -377,7 +383,7 @@ export function resolutionText(r: GatewayResolution | null): string {
             case 'no-gateway':
                 return t('No {network} gateway on this server.', { network: networkName(r.kind) });
             case 'lookup-unsupported':
-                return t('Telegram contacts appear once they write to you; no lookup by number.');
+                return t('This gateway has no lookup by number.');
             case 'not-an-address':
                 return t('Not an address this server can reach: someone@server or a phone number.');
             default:
@@ -389,13 +395,8 @@ export function resolutionText(r: GatewayResolution | null): string {
 }
 
 const DEBOUNCE_MS = 250;
-/** A `@name` is asked of the gateway, which asks its network: the pause before that is longer. */
+/** A gateway asks its network: the pause before one is asked is longer. */
 const LOOKUP_DEBOUNCE_MS = 700;
-
-/** Text of the form `@name`: a Telegram username, as the gateway's lookup takes it. */
-export function atName(address: string): boolean {
-    return /^@[A-Za-z0-9_]+$/.test(address);
-}
 
 /** A Matrix user ID, `@user:server`; a room alias, `#room:server`. No port: a colon has no place in a JID's local part. */
 const MATRIX_ID = /^([@#])([^\s:@/"&'<>%]+):([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$/;
@@ -434,9 +435,10 @@ export function matrixResolution(gateway: string, address: string): GatewayResol
  * types (debounced) and once more on submit when the text moved since. A
  * plausible bare JID resolves at once, locally, as XMPP -- it needs no
  * gateway and no round trip to be chatted with -- and tacky's answer, when it
- * comes, refines the words (an address at the Telegram gateway says so). A
- * `@name` with a linked Telegram gateway that translates names is asked
- * of the gateway instead, `gateway translate`, whose answer is the JID. A
+ * comes, refines the words. Whatever its shape, the text also goes to every
+ * linked gateway that translates (`lookups`, `gateway translate`), and each
+ * address they give stands beside the plain one, or for it where the text is
+ * none: the first to come, a slow or refusing gateway holding nothing up. A
  * Matrix ID (`@alice:matrix.org`, `#room:matrix.org`) with a Matrix gateway
  * on the domain that does not translate is translated here, at once and
  * with no request (`matrixResolution`): tacky's `gateway resolve` knows
@@ -454,7 +456,7 @@ export class AddressResolver extends Stateful<ResolveState> {
     #off: () => void;
 
     constructor(store: Store, acc: string) {
-        super({ address: '', resolution: null, busy: false, error: '' });
+        super({ address: '', resolution: null, answers: [], busy: false, error: '' });
         this.#store = store;
         this.#acc = acc;
         // The gateways may be listed after the ID was typed: it is translated then.
@@ -477,15 +479,16 @@ export class AddressResolver extends Stateful<ResolveState> {
         const matrix = this.#matrix(address);
         const local = localResolution(address) ?? matrix;
         this.#resolved = local ? address : '';
-        this.patch({ address, resolution: local, error: '', busy: address !== '' && !matrix });
-        // A Matrix ID translated here is the whole answer: nothing to ask.
-        if (!address || matrix) return;
+        this.patch({ address, resolution: local, answers: [], error: '', busy: address !== '' && !matrix });
+        const lookups = gateways(this.#store).lookups(this.#acc).length > 0;
+        // A Matrix ID translated here, with no other gateway to ask, is the whole answer.
+        if (!address || (matrix && !lookups)) return;
         this.#timer = setTimeout(
             () => {
                 this.#timer = null;
                 void this.#ask(address);
             },
-            atName(address) ? LOOKUP_DEBOUNCE_MS : DEBOUNCE_MS,
+            lookups ? LOOKUP_DEBOUNCE_MS : DEBOUNCE_MS,
         );
     }
 
@@ -511,59 +514,79 @@ export class AddressResolver extends Stateful<ResolveState> {
         const r = this.state.resolution;
         if (!address || !r || this.#resolved !== address) return null;
         // An answer still out for older text does not hold this one up.
-        return r.kind === 'xmpp' || (!this.#timer && (!this.#inflight || this.#inflightFor !== address)) ? r : null;
+        return r.ok || (!this.#timer && (!this.#inflight || this.#inflightFor !== address)) ? r : null;
     }
 
     #ask(address: string): Promise<GatewayResolution | null> {
-        const matrix = this.#matrix(address);
-        if (matrix) {
-            this.#resolved = address;
-            this.patch({ resolution: matrix, busy: false, error: '' });
-            return Promise.resolve(matrix);
-        }
         const gen = this.#gen;
-        this.patch({ busy: true });
+        const matrix = this.#matrix(address);
+        const lookups = gateways(this.#store).lookups(this.#acc);
+        if (matrix) this.#resolved = address;
+        this.patch(matrix ? { resolution: matrix, busy: false, error: '' } : { busy: true });
+        if (matrix && !lookups.length) return Promise.resolve(matrix);
         this.#inflightFor = address;
-        const gw = atName(address) ? gateways(this.#store).telegramLookup(this.#acc) : undefined;
-        const asked: Promise<GatewayResolution> = gw
-            ? this.#store.backend
-                  .request<JsonValue>('gateway', 'translate', { acc: this.#acc, jid: gw.jid, address: address.slice(1) })
-                  .then((v) => translated(gw, address, v))
-            : this.#store.backend.request<Record<string, JsonValue>>('gateway', 'resolve', { acc: this.#acc, address }).then(resolutionOf);
-        const p = asked
-            .then(
-                (r) => {
-                    if (gen !== this.#gen) return null;
+        const refused: string[] = [];
+        const asked = lookups.map(async (g) => {
+            let why = t('That address leads nowhere.');
+            try {
+                const jid = await gateways(this.#store).translate(this.#acc, g, address);
+                if (jid) return this.#answered(gen, address, translated(g, address, jid));
+            } catch (err) {
+                why = reason(err);
+            }
+            refused.push(lookups.length > 1 ? `${gatewayName(g)}: ${why}` : why);
+        });
+        if (!matrix) asked.push(this.#askTacky(gen, address, lookups.length > 0));
+        const p = new Promise<GatewayResolution | null>((done) => {
+            // The first address to come starts the chat: no other answer is waited for.
+            const stands = () => {
+                if (gen === this.#gen && this.state.resolution?.ok) done(this.state.resolution);
+            };
+            for (const one of asked) void one.then(stands);
+            void Promise.all(asked).then(() => {
+                if (gen !== this.#gen) return done(null);
+                if (!this.state.resolution?.ok && lookups.length) {
+                    // The gateways' own words are the verdict: nobody by that name, locked, not linked.
+                    const g = lookups[0]!;
                     this.#resolved = address;
-                    this.patch({ resolution: r, busy: false, error: '' });
-                    this.#probeRoom(gen, r);
-                    return r;
-                },
-                (err: unknown) => {
-                    if (gen !== this.#gen) return null;
-                    if (gw) {
-                        // The gateway's own words are the verdict: nobody by that name, locked, not linked.
-                        const r: GatewayResolution = { kind: gw.kind, jid: '', gateway: gw.jid, label: reason(err), ok: false, error: 'lookup-failed' };
-                        this.#resolved = address;
-                        this.patch({ resolution: r, busy: false, error: '' });
-                        return r;
-                    }
-                    // tacky could not say: a plausible JID still stands on its own.
-                    const local = localResolution(address);
-                    this.#resolved = local ? address : '';
-                    this.patch({ resolution: local, busy: false, error: local ? '' : reason(err) });
-                    this.#probeRoom(gen, local);
-                    return local;
-                },
-            )
-            .finally(() => {
-                if (this.#inflight === p) {
-                    this.#inflight = null;
-                    this.#inflightFor = '';
+                    this.patch({ resolution: { kind: g.kind, jid: '', gateway: g.jid, label: refused.join(' · '), ok: false, error: 'lookup-failed' }, error: '' });
                 }
+                this.patch({ busy: false });
+                done(this.state.resolution);
             });
+        }).finally(() => {
+            if (this.#inflight === p) {
+                this.#inflight = null;
+                this.#inflightFor = '';
+            }
+        });
         this.#inflight = p;
         return p;
+    }
+
+    /** A gateway's address for the text: beside what stands, or for it while nothing does. */
+    #answered(gen: number, address: string, r: GatewayResolution): void {
+        const { answers, resolution } = this.state;
+        if (gen !== this.#gen || answers.some((a) => a.jid === r.jid)) return;
+        if (!resolution?.ok) this.#resolved = address;
+        this.patch({ answers: [...answers, r], ...(resolution?.ok ? {} : { resolution: r, busy: false, error: '' }) });
+    }
+
+    /** tacky's own reading of the text (`gateway resolve`); that it knows none says nothing while `others` are asked too. */
+    async #askTacky(gen: number, address: string, others: boolean): Promise<void> {
+        let r: GatewayResolution | null;
+        let error = '';
+        try {
+            r = resolutionOf(await this.#store.backend.request<Record<string, JsonValue>>('gateway', 'resolve', { acc: this.#acc, address }));
+        } catch (err) {
+            // tacky could not say: a plausible JID still stands on its own.
+            r = localResolution(address);
+            if (!r) error = reason(err);
+        }
+        if (gen !== this.#gen || (others && !r?.ok) || (this.state.resolution?.ok && this.state.answers.includes(this.state.resolution))) return;
+        this.#resolved = r ? address : '';
+        this.patch({ resolution: r, busy: false, error });
+        this.#probeRoom(gen, r);
     }
 
     /**
@@ -627,11 +650,9 @@ export function localResolution(address: string): GatewayResolution | null {
     return { kind: 'xmpp', jid, gateway: '', label: jid, ok: true, error: '' };
 }
 
-/** The gateway's answer to a `@name` as a resolution: "@name on Telegram via tg.example". */
-function translated(gw: Gateway, address: string, v: JsonValue): GatewayResolution {
-    const jid = String(v ?? '');
-    if (!jid) return { kind: gw.kind, jid: '', gateway: gw.jid, label: t('That address leads nowhere.'), ok: false, error: 'lookup-failed' };
-    return { kind: gw.kind, jid, gateway: gw.jid, label: t('{name} on {network}', { name: address, network: networkName(gw.kind) }), ok: true, error: '' };
+/** The gateway's answer as a resolution: "@name on Telegram via tg.example". */
+function translated(gw: Gateway, address: string, jid: string): GatewayResolution {
+    return { kind: gw.kind, jid, gateway: gw.jid, label: t('{name} on {network}', { name: address, network: gatewayName(gw) }), ok: true, error: '' };
 }
 
 export function resolutionOf(v: JsonValue | Record<string, JsonValue> | null | undefined): GatewayResolution {

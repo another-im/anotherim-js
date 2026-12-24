@@ -136,8 +136,8 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * every kind of contact. OTR is announced by the caps of a device of theirs
  * (https://ns.another.im/otr/0, `otr_capable`) or by OTR's whitespace tag on a message
  * of theirs (`otr_tagged`), and needs a device online; a Telegram secret chat by a Telegram contact whose gateway relays them
- * (`mtproto_capable`). Nothing announced, nothing is preferred: the entry
- * is inactive. The browser build carries both, as the desktop. With Expert settings' "Telegram
+ * (`mtproto_capable`), listed for no one else. Nothing announced, nothing is
+ * preferred: the entry is inactive. The browser build carries both, as the desktop. With Expert settings' "Telegram
  * secret chats" off (`mtprotoEnabled`, on by default) it is not listed, and a contact through a
  * gateway, whom OTR does not reach, has no kind at all: no entry.
  */
@@ -146,26 +146,20 @@ export function secretOptions(store: Store, acc: string, chat: ChatEntry): { opt
     const relayed = mtproto(store).capable(acc, chat.jid);
     // libtacky's mtproto_capable already says the contact is a gateway's
     // user, the row's word too while MTProto secret chats are switched off.
-    const gateway = gatewayFor(store, acc, chat.jid) ?? (relayed || row?.mtproto_capable === true ? { kind: 'telegram' } : null);
-    const throughGateway = t('Not through a gateway');
+    const gateway = !!gatewayFor(store, acc, chat.jid) || relayed || row?.mtproto_capable === true;
     const otrAnnounced = row?.otr_capable === true || row?.otr_tagged === true;
     const otr = gateway
-        ? throughGateway
+        ? t('Not through a gateway')
         : !otrAnnounced
           ? t('No device of theirs announces it')
           : row?.presence === ''
             ? t('No device of theirs is online')
             : '';
-    const telegram = relayed
-        ? ''
-        : gateway?.kind.toLowerCase() === 'telegram'
-          ? t('Their gateway does not relay them')
-          : t('Only with Telegram contacts');
-    const mtprotoOn = mtprotoEnabled(store.settings);
-    if (gateway && !mtprotoOn) return { options: [], preferred: null };
+    const capable = relayed && mtprotoEnabled(store.settings);
+    if (gateway && !capable) return { options: [], preferred: null };
     const options: SecretOption[] = [
         { kind: 'otr', available: !otr, reason: otr },
-        ...(mtprotoOn ? [{ kind: 'telegram' as const, available: !telegram, reason: telegram }] : []),
+        ...(capable ? [{ kind: 'telegram' as const, available: true, reason: '' }] : []),
     ];
     return { options, preferred: options.find((o) => o.available)?.kind ?? null };
 }
@@ -181,8 +175,7 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
  * what is judged by what it announces, never by its server's domain:
  *
  * - a Telegram contact through a gateway: "Start secret chat…", a Telegram
- *   secret chat, greyed with the reason when their gateway does not relay
- *   them;
+ *   secret chat, where the gateway relays them (`mtproto_capable`);
  * - an XMPP contact whose device announces OTR (https://ns.another.im/otr/0 in its caps,
  *   `otr_capable`, or OTR's whitespace tag, `otr_tagged`): "Start secret
  *   chat (OTR)…", greyed while no device of theirs is online. A Matrix
@@ -206,9 +199,8 @@ export function padlockStarters(store: Store, acc: string, chat: ChatEntry): Men
     };
     const gateway = gatewayFor(store, acc, chat.jid);
     if (gateway || mtproto(store).capable(acc, chat.jid)) {
-        const telegram = !gateway || gateway.kind.toLowerCase() === 'telegram';
-        // Not with Expert settings' "Telegram secret chats" off.
-        return telegram && option('telegram') ? [item('telegram', t('Start secret chat…'))] : [];
+        // Only where it relays them, and not with Expert settings' "Telegram secret chats" off.
+        return option('telegram') ? [item('telegram', t('Start secret chat…'))] : [];
     }
     const row = store.state.chats.find((c) => sameChat(c, acc, chat.jid));
     const items: MenuItem[] = [];

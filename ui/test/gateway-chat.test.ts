@@ -64,10 +64,12 @@ describe('gatewayFor', () => {
         expect(gatewayCardText(mx)).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
         const irc = gatewayFor(store, ACC, 'nick@irc.another.im')!;
         expect(gatewayName(irc)).toBe('IRC');
-        expect(gatewayCardText(irc)).toBe('Messages go through the gateway at irc.another.im and are not end-to-end encrypted');
+        expect(gatewayCardText(irc)).toBe('Messages go through the IRC gateway and are not end-to-end encrypted');
         expect(gatewayExplanation(irc)).toBe(
-            'Not end-to-end encrypted: the gateway at irc.another.im reads your messages to pass them on.',
+            'Not end-to-end encrypted: the IRC gateway at irc.another.im reads your messages to pass them on.',
         );
+        // A mail gateway goes by its own name.
+        expect(gatewayName({ jid: 'delta.x', kind: 'smtp', name: 'Delta Chat' })).toBe('Delta Chat');
         expect(gatewayName(gatewayFor(store, ACC, 'someone@xyz.another.im')!)).toBe('xyz.another.im');
     });
 
