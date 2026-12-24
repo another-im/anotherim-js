@@ -7,12 +7,12 @@ import { accountsState } from '../state/accounts.js';
 import { openRoom } from '../state/bookmarks.js';
 import { chatActions, joinErrorText } from '../state/chat-actions.js';
 import { RoomCreator, expectTypedJoin, localFromName, validLocal, type CreateState } from '../state/create-room.js';
-import { mux } from '../state/mux.js';
+import { RoomMadeOtherwise, mux } from '../state/mux.js';
 import { RoomDiscovery, domainRoomService, ownRoomServices, probeRoom, rememberService, rememberedServices, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
 import { roomFollow } from '../state/room-follow.js';
 import { errorText } from '../state/observable.js';
 import { classify } from '../state/deep-link.js';
-import { JOIN_MODELS, TEMPLATES, addressRefusal, slugOf, type MuxJoinModel, type MuxPreview, type MuxTemplate } from '../protocol/mux.js';
+import { JOIN_MODELS, TEMPLATES, addressRefusal, encryptedRefusal, lobbyEncryptable, slugOf, type MuxJoinModel, type MuxPreview, type MuxTemplate } from '../protocol/mux.js';
 import { chatAcc } from '../protocol/model.js';
 import { shownJid } from '../protocol/jid.js';
 import { registerDialog } from './sheets/registry.js';
@@ -124,6 +124,15 @@ export class AimRoomSheet extends LitElement {
 
             form.field {
                 margin-bottom: 6px;
+            }
+
+            label.encryption {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin: 10px 0 6px;
+                cursor: pointer;
             }
 
             /* What the field turned out to name, one quiet line under it. */
@@ -341,6 +350,10 @@ export class AimRoomSheet extends LitElement {
     @state() private model: MuxJoinModel = 'invite';
     @state() private template: MuxTemplate = 'private-group';
     @state() private listed = false;
+    /** The room's own chat end-to-end encrypted, where that is asked (`#encryptable`): on unless turned off. */
+    @state() private encrypted = true;
+    /** A room made with another encryption than asked for: what it is, and its address to open. */
+    @state() private otherwise: { room: string; text: string } | null = null;
     @state() private members: string[] = [];
     @state() private created: CreateState | null = null;
     @state() private busy = false;
@@ -625,6 +638,23 @@ export class AimRoomSheet extends LitElement {
 
     override render() {
         const join = this.mode === 'join';
+        if (this.otherwise) {
+            const { room, text } = this.otherwise;
+            return html`<aim-sheet data-sheet="create-room" heading=${t('New room')}>
+                <p class="made" role="alert">${text}</p>
+                <button slot="actions" class="btn btn--quiet cancel" @click=${this.#close}>${t('Close')}</button>
+                <button
+                    slot="actions"
+                    class="btn open-made"
+                    @click=${() => {
+                        this.#close();
+                        this.store.ui.open('mux-room', { acc: this.account, jid: room });
+                    }}
+                >
+                    ${t('Open')}
+                </button>
+            </aim-sheet>`;
+        }
         return html`<aim-sheet data-sheet=${join ? 'join-room' : 'create-room'} heading=${join ? t('Join room') : t('New room')}>
             ${this.#accounts().length > 1
                 ? html`<aim-account-select
@@ -1076,6 +1106,12 @@ export class AimRoomSheet extends LitElement {
         return !this.#isMux(this.#service) && this.model !== 'open';
     }
 
+    /** Whether the new room's encryption is asked: a private group or a team, where the service can (protocol/mux.ts). */
+    get #encryptable(): boolean {
+        const service = mux(this.store).services(this.account)?.find((s) => s.jid.toLowerCase() === this.#service);
+        return lobbyEncryptable(service, { template: this.template, join_model: this.model, public: this.listed });
+    }
+
     get #working(): boolean {
         return this.created?.phase === 'working' || this.busy;
     }
@@ -1114,6 +1150,23 @@ export class AimRoomSheet extends LitElement {
                 ${this.#privateGroup ? this.#memberFields() : nothing}
             </form>
             ${err ? html`<p class="error" role="alert">${err}</p>` : nothing}
+            ${this.#encryptable
+                ? html`<label class="encryption"
+                          ><span>${t('Encryption')}</span
+                          ><input
+                              type="checkbox"
+                              role="switch"
+                              class="switch"
+                              .checked=${this.encrypted}
+                              ?disabled=${this.#working}
+                              @change=${(e: Event) => (this.encrypted = (e.target as HTMLInputElement).checked)}
+                      /></label>
+                      <p class="note encryption-note" role="status">
+                          ${icon(this.encrypted ? 'lock' : 'lockOpen', 16)}<span
+                              >${this.encrypted ? t("Every member sees every member's address.") : t("The server and everyone let in can read it. Can't be changed later.")}</span
+                          >
+                      </p>`
+                : nothing}
             ${classic && this.#service
                 ? html`<p class="note">
                       ${this.#privateGroup
@@ -1228,17 +1281,30 @@ export class AimRoomSheet extends LitElement {
                     public: this.listed,
                     join_model: this.model,
                     template: this.template,
+                    ...(this.#encryptable ? { encryption: this.encrypted ? ('omemo' as const) : ('none' as const) } : {}),
                 });
                 this.#close();
                 store.ui.open('mux-room', { acc, jid: room });
             } catch (err) {
+                if (err instanceof RoomMadeOtherwise) {
+                    this.otherwise = {
+                        room: err.room,
+                        text:
+                            err.encryption === 'omemo'
+                                ? t('The room was made, but it is encrypted.')
+                                : err.encryption === 'none'
+                                  ? t('The room was made, but it is not encrypted.')
+                                  : t("The room was made, but the server didn't say whether it is encrypted."),
+                    };
+                    return;
+                }
                 const why = rawReason(err);
                 const kind = this.local ? addressRefusal(why) : '';
                 // A taken address is said under its field, opened for it.
                 if (kind) {
                     this.advanced = true;
                     this.taken = refusalText(kind);
-                } else this.error = reasonWords(why);
+                } else this.error = encryptedRefusal(why) ? t('This server has no encrypted rooms') : reasonWords(why);
             } finally {
                 this.busy = false;
             }

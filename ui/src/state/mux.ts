@@ -66,6 +66,8 @@ export interface MuxCreateOptions {
     public: boolean;
     join_model: MuxJoinModel;
     template: MuxTemplate;
+    /** Its own chat's encryption, for good; left out where the service has no such choice (protocol/mux.ts lobbyEncryptable). */
+    encryption?: 'omemo' | 'none';
 }
 
 export interface MuxInviteOptions {
@@ -130,6 +132,8 @@ export const SPACE_KIND = 'mux-space';
 
 /** Where a room page's folded categories are kept (`Mux.categoryFolded`). */
 const FOLDS_KEY = 'aim.mux.folds';
+/** The changed encryptions told on this device: `acc jid` -> what it claimed (#modeConflict). */
+const CONFLICTS_KEY = 'aim.mux.conflicts';
 
 /** The spaces unfolded in the chat list, this device's alone (`Mux.unfolded`): `acc room` keys. */
 const UNFOLDED_KEY = 'aim.mux.unfolded';
@@ -204,12 +208,8 @@ export class Mux extends Observable {
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
         });
-        // A channel says another encryption than this device holds: it is encrypted here for good, and the user is told.
-        on('ModeConflict', (a) => {
-            const jid = String(a.channel ?? '');
-            const name = this.channel(String(a.acc ?? ''), low(String(a.room ?? '')), low(jid))?.name || shownJid(jid);
-            store.ui.toast(t('{channel} changed its encryption. Messages here are encrypted.', { channel: name }), 8000);
-        });
+        // A room or a channel says another encryption than this device holds: it is encrypted here for good, and the user is told.
+        on('ModeConflict', (a) => this.#modeConflict(String(a.acc ?? ''), low(String(a.room ?? '')), low(String(a.channel ?? '')), String(a.claimed ?? '')));
         // Told before the join's error frame, so the join's catch finds it.
         on('JoinRefused', (a, s) => {
             s.refusals.set(low(String(a.room ?? '')), { condition: String(a.condition ?? ''), app: String(a.app ?? '') });
@@ -249,6 +249,30 @@ export class Mux extends Observable {
                 s.permsRetry.clear();
                 this.changed();
             }
+        });
+    }
+
+    /**
+     * Told once on this device for each word a room or channel changed to
+     * (libtacky tells it at every start), with the way to it; a voice
+     * channel, which has no chat to open, in passing.
+     */
+    #modeConflict(acc: string, room: string, jid: string, claimed: string): void {
+        const lobby = jid === room;
+        const ch = this.channel(acc, room, jid);
+        const name = lobby ? this.roomName(acc, room) : ch?.name || shownJid(jid);
+        const words = t('{channel} changed its encryption. Messages here are encrypted.', { channel: name });
+        const k = `${acc} ${jid}`;
+        const kept = localJson(CONFLICTS_KEY);
+        const told = (kept && typeof kept === 'object' ? kept : {}) as Record<string, string>;
+        if (told[k] === claimed) return;
+        localSetJson(CONFLICTS_KEY, { ...told, [k]: claimed });
+        if (ch?.kind === 'voice') {
+            this.#store.ui.toast(words, 8000);
+            return;
+        }
+        void this.#store.ui.confirm({ title: words, confirm: t('Open') }).then((ok) => {
+            if (ok) void this.openChannel(acc, jid);
         });
     }
 
@@ -617,8 +641,13 @@ export class Mux extends Observable {
         return p.allow.includes(perm) || p.allow.includes('administrator');
     }
 
-    /** Make a room; its JID, or throws with the service's words. */
+    /**
+     * Make a room; its JID, or throws with the service's words (a
+     * `RoomMadeOtherwise` when it was made, but not with the encryption
+     * asked for).
+     */
     async create(acc: string, o: MuxCreateOptions): Promise<string> {
+        let other = null as { jid: string; encryption: string } | null;
         const created = await this.#ask<MuxCreated>('create', {
             acc,
             service: o.service,
@@ -628,8 +657,16 @@ export class Mux extends Observable {
             public: o.public,
             join_model: o.join_model,
             template: o.template,
+            ...(o.encryption ? { encryption: o.encryption } : {}),
+        }).catch((err: unknown) => {
+            const m = modeMismatch(rawReason(err));
+            if (!m?.jid) throw err;
+            other = m;
+            return { room: m.jid, channels: [] } as MuxCreated;
         });
-        return (await this.#created(acc, created, { name: o.name, description: o.description ?? '', join_model: o.join_model, public: o.public })).room;
+        const { room } = await this.#created(acc, created, { name: o.name, description: o.description ?? '', join_model: o.join_model, public: o.public });
+        if (other) throw new RoomMadeOtherwise(room, other.encryption);
+        return room;
     }
 
     /**
@@ -1422,6 +1459,16 @@ function low(jid: string): string {
 export class ChannelMadeOtherwise extends Error {
     constructor(readonly encrypted: boolean) {
         super('the channel was made with another encryption');
+    }
+}
+
+/** A room was made, but not with the encryption asked for (`omemo` or `none`; else nobody could say). */
+export class RoomMadeOtherwise extends Error {
+    constructor(
+        readonly room: string,
+        readonly encryption: string,
+    ) {
+        super('the room was made with another encryption');
     }
 }
 

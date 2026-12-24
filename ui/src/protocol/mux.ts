@@ -123,6 +123,8 @@ export interface MuxService {
     /** The service's policy form (mux-policy-0), the fields the page reads. */
     policy?: {
         slug_max_length?: number;
+        /** A room's lobby can be made end-to-end encrypted (mux-0 §6.4). */
+        encrypted_lobby?: boolean;
         rules_url?: string;
         invite_max_lifetime?: number;
         invite_max_uses?: number;
@@ -326,13 +328,27 @@ export function addressRefusal(words: string): 'taken' | 'malformed' | '' {
 }
 
 /**
- * What a new channel turned out to be where the service made another mode
- * than asked for (libtacky 1.5's `mode_mismatch\n<jid>\n<encryption>`: the
- * channel exists; `unknown` when it did not say); null for another refusal.
+ * Whether a new room's encryption is asked for: a private group or a team,
+ * kept to those invited, on a service that can make its own chat (the
+ * lobby) encrypted. Any other room's is in the clear.
+ */
+export function lobbyEncryptable(service: MuxService | null | undefined, o: { template: MuxTemplate; join_model: MuxJoinModel; public: boolean }): boolean {
+    return service?.policy?.encrypted_lobby === true && (o.template === 'private-group' || o.template === 'team') && o.join_model !== 'open' && !o.public;
+}
+
+/**
+ * What a new room or channel turned out to be where the service made another mode
+ * than asked for (libtacky 1.5's `mode_mismatch\n<jid>\n<encryption>`: it
+ * exists; `unknown` when it did not say); null for another refusal.
  */
 export function modeMismatch(words: string): { jid: string; encryption: string } | null {
     const m = /(?:^|\s)mode_mismatch\n([^\n]*)\n(\S*)/.exec(words);
     return m ? { jid: m[1]!.toLowerCase(), encryption: m[2] || 'unknown' } : null;
+}
+
+/** Whether a new room was refused for being encrypted: its service makes none. */
+export function encryptedRefusal(words: string): boolean {
+    return /no encrypted rooms/.test(words);
 }
 
 /** Whether a new channel was refused for being unencrypted: a service without such channels, or libtacky's own word that this one cannot be. */

@@ -306,7 +306,7 @@ mockHandler('bookmarks.item', (args, ctx) => {
     return bookmarkItem?.(args, ctx);
 });
 
-mockHandler('mux.services', () => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^guest-[0-9a-f]+$|^[0-9]{16,}$', web: 'https://web.another.im/' } }] as unknown as JsonValue);
+mockHandler('mux.services', (_args, ctx) => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { encrypted_lobby: lobbyWorld(ctx).on, slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^guest-[0-9a-f]+$|^[0-9]{16,}$', web: 'https://web.another.im/' } }] as unknown as JsonValue);
 
 /** Another server's MUX service (`mux service`): mux.example.org names its web app, any other is none. */
 mockHandler('mux.service', (args) => {
@@ -983,6 +983,43 @@ mockHandler('mock.muxEncryption', (args, ctx) => {
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
     ctx.roomStatusTold?.(low(ctx.jid));
     return null;
+});
+
+/**
+ * Not a backend method: whether the mock's MUX service makes encrypted
+ * rooms (`on`, off until told; the services are read once, so say it before
+ * New room opens), and what it makes in place of the encryption asked for
+ * (`makes`: none, omemo, unsupported; the rest as asked).
+ *
+ *     anotherim.backend.notify('mock', 'encryptedLobby', { on: true, makes: 'none' })
+ */
+export function lobbyWorld(ctx: Pick<MockContext, 'state'>): { on: boolean; makes: string } {
+    let w = ctx.state.get('encrypted-lobby') as { on: boolean; makes: string } | undefined;
+    if (!w) ctx.state.set('encrypted-lobby', (w = { on: false, makes: '' }));
+    return w;
+}
+
+mockHandler('mock.encryptedLobby', (args, ctx) => {
+    const w = lobbyWorld(ctx);
+    if (typeof args.on === 'boolean') w.on = args.on;
+    w.makes = String(args.makes ?? '');
+    return null;
+});
+
+// A new room's own chat: as asked, else as such a service does by itself (mux-0 §4.1).
+const createRoom = findMockHandler('mux.create');
+mockHandler('mux.create', (args, ctx) => {
+    const { on, makes } = lobbyWorld(ctx);
+    const asked = String(args.encryption ?? '');
+    if (asked === 'omemo' && !on) throw new Error('This service makes no encrypted rooms');
+    const out = createRoom?.(args, ctx) as unknown as { room: string; channels: MuxChannel[]; encryption?: string };
+    if (!on) return out as unknown as JsonValue;
+    const kept = ['private-group', 'team'].includes(String(args.template ?? 'private-group')) && args.public !== true && args.join_model !== 'open' && !args.guests;
+    const said = makes || asked || (kept ? 'omemo' : 'none');
+    const lobby = roomAt(ctx, out.room).channels.find((c) => low(c.jid) === low(out.room));
+    if (lobby) lobby.encryption = said;
+    if (asked && said !== asked) throw new Error(`mode_mismatch\n${out.room}\n${said}`);
+    return { ...out, encryption: said } as unknown as JsonValue;
 });
 
 // A new channel asked for with `requires`, or without encryption.
