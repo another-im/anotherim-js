@@ -105,7 +105,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Calls
 
-- 1:1 audio and video calls
+- 1:1 audio and video calls; in the browser client (Chromium, Firefox) the
+  screen shared beside the camera with a peer that takes both, in the camera's place with any other
 - Group calls (Muji) in rooms: asked before any leg would go unencrypted;
   a big call and a full one said in words
 - Voice channels in MUX rooms on LiveKit: mute, deafen, screen sharing,
