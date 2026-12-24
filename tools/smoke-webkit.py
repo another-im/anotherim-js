@@ -3123,7 +3123,9 @@ SCREENS = [
             "window.__code('json:long').scrollIntoView({ block: 'center' })",
             ('a crafted block is coloured, its text whole', "window.__code('json:long').textContent.length === 19000 && !!window.__code('json:long').querySelector('.c-string')"),
             ('the page answered all along', "(() => { clearInterval(window.__beat); if (window.__late > 1500) throw new Error('late ' + Math.round(window.__late) + ' ms'); return true; })()"),
-        ] if not amber and not suffix and theme == 'night' else ["window.__code('yaml').scrollIntoView({ block: 'center' })", ""]),
+        ] if not amber and not suffix and theme == 'night' else []),
+        "window.__code('yaml').scrollIntoView({ block: 'center' })",
+        "",
     ], '&shellcsp', None, theme) for w, h, suffix, amber in ((1100, 1300, '', False), (1100, 1300, '', True), (390, 1300, ' phone', False)) for theme in ('night', 'day')],
     # A file's own menu and the words': Pavel sends three
     # pictures (two named alike) with a caption. A right-click on the third
