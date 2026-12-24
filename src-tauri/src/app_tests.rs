@@ -2782,7 +2782,7 @@ fn page_notices(cx: &Ctx) {
     const PAVEL: &str = "pavel@another.im";
     let looking = format!("anotherim.backend.request('chats', 'looking', {{ acc: 'ann@another.im', jid: '{PAVEL}' }})");
     let count = || cx.notices.shown.lock().unwrap().len();
-    main.navigate(main.url().unwrap().join("ui/index.html?backend=mock&quiet").unwrap()).unwrap();
+    main.navigate(main.url().unwrap().join("/ui/index.html?backend=mock&quiet").unwrap()).unwrap();
     main.show().unwrap();
     main.set_focus().unwrap();
     until("the mock page up with Pavel's chat", || {
