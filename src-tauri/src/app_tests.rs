@@ -1074,8 +1074,9 @@ fn files(cx: &Ctx) {
     std::fs::create_dir_all(&share_dir).unwrap();
     std::fs::write(share_dir.join("0"), b"a share").unwrap();
     assert_eq!(err(&main, "file_dropped_release", json!({ "path": share_dir.join("0") })), "not a held drop");
-    // At start, every held drop of an earlier run goes, and nothing else.
-    let stale = app.path().app_cache_dir().unwrap().join("incoming").join("drop-1-1");
+    // At start, every held drop of an earlier run goes, and nothing else
+    // (a pid past the kernel's largest: no such process).
+    let stale = app.path().app_cache_dir().unwrap().join("incoming").join("drop-4194999-1");
     std::fs::create_dir_all(&stale).unwrap();
     std::fs::write(stale.join("0"), b"left over").unwrap();
     crate::files::sweep_dropped(app);

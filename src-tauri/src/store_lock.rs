@@ -86,7 +86,7 @@ mod tests {
         use std::io::{BufRead, BufReader};
         let p = path("crash");
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--nocapture", "--exact", "tests::a_crash_keeps_nobody_out"])
+            .args(["--nocapture", "--exact", &format!("{}::a_crash_keeps_nobody_out", module_path!().split_once("::").unwrap().1)])
             .env(CHILD, &p)
             .stdout(std::process::Stdio::piped())
             .spawn()
