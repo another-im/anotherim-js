@@ -2525,6 +2525,7 @@
   "The server cannot be reached": "",
   "The server could not be reached. Check the server name and your connection.": "",
   "The server did not accept the username or the password.": "",
+  "The server did not accept this name. Try another.": "",
   "The server did not answer": "",
   "The server did not delete the account: {reason}": "",
   "The server does not accept this nickname. Try one without emoji.": "",

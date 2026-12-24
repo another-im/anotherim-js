@@ -2487,6 +2487,7 @@
   "The server cannot be reached": "Server pole kättesaadav",
   "The server could not be reached. Check the server name and your connection.": "Serveriga ei õnnestunud ühendust saada. Kontrolli serveri nime ja oma ühendust.",
   "The server did not accept the username or the password.": "Server ei võtnud kasutajanime või parooli vastu.",
+  "The server did not accept this name. Try another.": "Server ei võtnud seda nime vastu. Proovi teist.",
   "The server did not answer": "Server ei vastanud",
   "The server did not delete the account: {reason}": "Server ei kustutanud kontot: {reason}",
   "The server of {account} offers no push service.": "Konto {account} server ei paku tõuketeateid.",

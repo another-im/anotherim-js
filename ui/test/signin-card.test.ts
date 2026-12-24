@@ -554,6 +554,38 @@ describe('<aim-signin-card>: the Create account button', () => {
         });
     }
 
+    it('says a refused name at the name field, in our words, with no banner beside it', async () => {
+        const { backend, store } = await freshStore();
+        const submit = vi.spyOn(store.api, 'registerSubmit').mockImplementation(() => undefined);
+        const el = await mount(store, { sources: ['xmpp'] });
+        root(el).querySelector<HTMLElement>('.register')!.click();
+        await el.updateComplete;
+        const form = await formIn(el);
+        const fill = async (name: string, value: string) => {
+            const box = form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`)!;
+            if (!box) return;
+            if (box.type === 'checkbox') box.checked = true;
+            else box.value = value;
+            box.dispatchEvent(new Event(box.type === 'checkbox' ? 'change' : 'input'));
+            await form.updateComplete;
+            await el.updateComplete;
+        };
+        for (const f of (form.form as unknown as { fields: Array<{ var?: string }> }).fields) await fill(f.var!, f.var === 'username' ? 'ab' : 'secret');
+        root(el).querySelector<HTMLButtonElement>('.register-go')!.click();
+        await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce(), WAIT);
+        await backend.request('mock', 'emit', { module: 'register', name: 'Error', args: { token: submit.mock.calls[0]![0], message: 'Access denied by service policy' } });
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            await form.updateComplete;
+            expect(form.shadowRoot!.querySelector('.problem')?.textContent).toBe('The server did not accept this name. Try another.');
+        }, WAIT);
+        const box = form.shadowRoot!.querySelector(`#${FIELD_ID('username')}`)!;
+        expect(box.getAttribute('aria-invalid')).toBe('true');
+        expect(form.shadowRoot!.querySelectorAll('.problem')).toHaveLength(1);
+        expect(root(el).querySelector('.register-error')).toBeNull();
+        await backend.stop();
+    });
+
     /*
      * A refused sign-up (anotherim-swift #31's twin): ejabberd spends the
      * form's challenge on every submit, so Create account after "already

@@ -135,6 +135,28 @@ describe('Registration', () => {
         return { transport, reg };
     }
 
+    it('tells a refusal of the name from one taken, a captcha, a limit, and a server with words of its own', async () => {
+        const { transport, reg } = await refused(POW_FORM);
+        const said = (message: string) => {
+            transport.event('register', 'Error', { token: reg.token, message });
+            return reg.nameRefused;
+        };
+        for (const m of ['not-allowed', 'forbidden', 'not-acceptable', 'jid-malformed', 'Access denied by service policy', 'Not allowed', 'Malformed username']) expect(said(m), m).toBe(true);
+        for (const m of [
+            'conflict',
+            'User already exists',
+            'The CAPTCHA verification has failed',
+            'Users are not allowed to register accounts so quickly',
+            'resource-constraint',
+            'The password is too weak',
+            'Names here have at least five letters',
+        ])
+            expect(said(m), m).toBe(false);
+        // Before any answers went, it is not the name.
+        reg.start('other.example');
+        expect(said('Access denied by service policy')).toBe(false);
+    });
+
     it('after a refused submit, sends the answers with a fresh form, never the spent one', async () => {
         const { transport, reg } = await refused(POW_FORM);
         reg.submit({ username: ['duck'], password: ['pw'] });

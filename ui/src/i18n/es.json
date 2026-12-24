@@ -2529,6 +2529,7 @@
   "The server cannot be reached": "No se puede conectar con el servidor",
   "The server could not be reached. Check the server name and your connection.": "No se pudo contactar con el servidor. Comprueba el nombre del servidor y tu conexión.",
   "The server did not accept the username or the password.": "El servidor no aceptó el nombre de usuario o la contraseña.",
+  "The server did not accept this name. Try another.": "El servidor no aceptó este nombre. Prueba con otro.",
   "The server did not answer": "El servidor no respondió",
   "The server did not delete the account: {reason}": "El servidor no eliminó la cuenta: {reason}",
   "The server of {account} offers no push service.": "El servidor de {account} no ofrece push.",

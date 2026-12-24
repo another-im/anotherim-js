@@ -8,6 +8,14 @@ import { DIRECT, routeFields, type Route } from './route.js';
 /** `RegistrationController::State`, by name. */
 export type RegistrationState = 'idle' | 'connecting' | 'ready' | 'submitting' | 'registered' | 'failed';
 
+/**
+ * A refusal that says no more than a condition that fits a name: the bare
+ * condition (a server that sent no text), or ejabberd's stock words for it.
+ * A name taken, a captcha and a limit have words of their own.
+ * libtacky's `<Error>` tells the text alone, never the condition beside it.
+ */
+const NAME_REFUSED = /^(?:not-allowed|not-acceptable|forbidden|jid-malformed|policy-violation|not allowed|access denied by service policy|malformed username)\.?$/i;
+
 let tokenSeq = 0;
 
 /**
@@ -110,6 +118,11 @@ export class Registration extends Observable {
 
     get error(): string {
         return this.#error;
+    }
+
+    /** The answers were refused for what can only be the name in them: said at its field, the server's words adding nothing. */
+    get nameRefused(): boolean {
+        return this.#state === 'failed' && !!this.#form?.fields.some((f) => fieldVar(f) === 'username') && NAME_REFUSED.test(this.#error.trim());
     }
 
     get host(): string {

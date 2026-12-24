@@ -1505,12 +1505,13 @@ export class AimSignInCard extends LitElement {
                                 ${t('Try again')}
                             </button>`
                           : nothing}`}
-            ${reg.error ? html`<p class="banner register-error" role="alert">${reg.error}</p>` : nothing}
+            ${reg.error && !reg.nameRefused ? html`<p class="banner register-error" role="alert">${reg.error}</p>` : nothing}
             ${reg.form
                 ? html`${this.formProblem ? html`<p class="banner" role="alert">${this.formProblem}</p>` : nothing}
                       <aim-data-form
                           .form=${this.#formFor(reg)}
                           .media=${reg.media}
+                          .problems=${reg.nameRefused ? { username: t('The server did not accept this name. Try another.') } : {}}
                           ?busy=${busy}
                           bare
                           @answers-change=${(e: CustomEvent<{ complete: boolean }>) => {

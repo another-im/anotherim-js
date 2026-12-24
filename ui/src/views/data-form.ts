@@ -212,6 +212,12 @@ export class AimDataForm extends LitElement {
                 font-size: var(--font-size-large);
             }
 
+            .problem {
+                margin: 4px 0 0;
+                color: var(--negative);
+                font-size: var(--font-size-small);
+            }
+
             .instructions {
                 margin: 0 0 16px;
                 color: var(--text-dim);
@@ -248,6 +254,9 @@ export class AimDataForm extends LitElement {
      * `register <MediaReady>` names) or by its media `cid`.
      */
     @property({ attribute: false }) media: Record<string, string> = {};
+
+    /** What is wrong with an answer, by the field's `var`: said under its box. */
+    @property({ attribute: false }) problems: Record<string, string> = {};
 
     /** Answers, keyed by the field's `var`, always as a list as XEP-0004 has them. */
     @state() private values: Record<string, string[]> = {};
@@ -454,6 +463,7 @@ export class AimDataForm extends LitElement {
             }
             default: {
                 const media = f.media ? (this.media[fieldVar(f)] ?? this.media[f.media.cid]) : undefined;
+                const problem = this.problems[fieldVar(f)] ?? '';
                 return html`<div class="field">
                     ${this.#label(f)}
                     ${media ? html`<img class="media" src=${media} alt=${f.label || t('CAPTCHA')} />` : nothing}
@@ -463,9 +473,12 @@ export class AimDataForm extends LitElement {
                         name=${fieldVar(f)}
                         autocomplete=${autocomplete(f)}
                         ?required=${f.required}
+                        aria-invalid=${problem ? 'true' : nothing}
+                        aria-describedby=${problem ? `${id(f)}-problem` : nothing}
                         .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value)[0] ?? ''}
                         @input=${(e: Event) => this.#set(f, [(e.target as HTMLInputElement).value])}
                     />
+                    ${problem ? html`<p class="problem" id="${id(f)}-problem" role="alert">${problem}</p>` : nothing}
                 </div>`;
             }
         }

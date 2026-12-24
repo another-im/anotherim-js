@@ -2573,6 +2573,7 @@
   "The server cannot be reached": "Сервер недоступний",
   "The server could not be reached. Check the server name and your connection.": "Не вдалося зв’язатися із сервером. Перевірте назву сервера й своє з’єднання.",
   "The server did not accept the username or the password.": "Сервер не прийняв ім’я користувача або пароль.",
+  "The server did not accept this name. Try another.": "Сервер не прийняв це ім’я. Спробуйте інше.",
   "The server did not answer": "Сервер не відповів",
   "The server did not delete the account: {reason}": "Сервер не видалив обліковий запис: {reason}",
   "The server of {account} offers no push service.": "Сервер {account} не надає push.",
