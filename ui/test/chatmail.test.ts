@@ -19,6 +19,8 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/encryption-info.js';
 import '../src/views/muc-details.js';
+import type { AimAppShell } from '../src/views/app-shell.js';
+import '../src/views/app-shell.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import { menuItems } from '../src/views/menus.js';
 import { pollsAllowed } from '../src/views/sheets/poll-sheet.js';
@@ -518,6 +520,31 @@ describe('the invite', () => {
             el.remove();
         }
         vi.unstubAllGlobals();
+    });
+
+    it('one tapped in a chat is for that chat’s account alone; a build without Delta Chat does not speak of it', async () => {
+        const follow = async (w: { store: Store }, on = '') => {
+            const toast = vi.spyOn(w.store.ui, 'toast');
+            const shell = await mount<AimAppShell>('aim-app-shell', { store: w.store });
+            shell.followUri(MAIL_INVITE.link, on);
+            await until(() => toast.mock.calls.length || w.store.ui.state.sheets.length);
+            const said = [toast.mock.calls.map(([x]) => String(x).slice(0, 40)), w.store.ui.state.sheets.map((x) => [x.kind, x.props.acc])];
+            shell.remove();
+            toast.mockRestore();
+            return said;
+        };
+        const off = await world();
+        const other = 'ann.work@another.im';
+        off.store.api.wire.account.add({ acc: other, password: 'x' } as never);
+        off.backend.notify('account', 'enable', { acc: other });
+        await until(() => off.store.state.accounts.includes(other));
+        expect(await follow(off, ANN)).toEqual([['Turn on Delta Chat in My keys first.'], []]);
+        off.store.api.wire.setting.set({ acc: other, key: 'chatmail_enabled', value: '1' });
+        await until(() => mailChats(off.store).on(other));
+        expect(await follow(off, ANN)).toEqual([['Turn on Delta Chat in My keys first.'], []]);
+        expect(await follow(off)).toEqual([[], [['invite', other]]]);
+        const bare = await world({ without: ['openpgp', 'chatmail'] });
+        expect(await follow(bare, ANN)).toEqual([['The link is not one this app can open: h'], []]);
     });
 
     it('one pasted into Add contact leads there', async () => {

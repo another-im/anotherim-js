@@ -201,6 +201,17 @@ export class OpenPgp extends Observable {
         return this.#on.has(acc);
     }
 
+    /** Once the build and the account's switches have been read, or `ms` later: a link followed at the start is not judged before. */
+    whenKnown(acc: string, ms = 5000): Promise<void> {
+        const known = () => this.told && (!(this.built('openpgp') || this.built('chatmail')) || this.switchesKnown(acc));
+        if (known()) return Promise.resolve();
+        return new Promise((resolve) => {
+            const done = () => (clearTimeout(timer), off(), resolve());
+            const timer = setTimeout(done, ms);
+            const off = this.subscribe(() => known() && done());
+        });
+    }
+
     /** The account has an OpenPGP key in use: either module needs it. */
     keyed(acc: string): boolean {
         return this.on(acc, 'openpgp') || this.on(acc, 'chatmail');
