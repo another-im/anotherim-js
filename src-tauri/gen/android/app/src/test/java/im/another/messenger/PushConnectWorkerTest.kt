@@ -932,4 +932,23 @@ class PushConnectWorkerTest {
     run()
     assertEquals(0, NativeFake.attached)
   }
+
+  @Test fun theAppTakingTheBackendOverBetweenTwoFramesIsNoBrokenRun() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.install()
+    val answer = NativeFake.onSend
+    // Adopted as the run looks elsewhere: its next frame is refused.
+    NativeFake.onSend = { text ->
+      answer(text)
+      if (text.contains("storage") && text.contains("status")) {
+        NativeFake.adopted = true
+        NativeFake.sendOk = false
+      }
+    }
+    run()
+    assertEquals(0, NativeFake.stopped)
+    assertNull(chat("ann@x", "bob@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
 }

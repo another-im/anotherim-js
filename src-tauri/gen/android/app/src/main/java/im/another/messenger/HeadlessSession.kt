@@ -87,8 +87,9 @@ class HeadlessSession(
       why = over(run, now(), ringing.get())
     }
     val decidedAt = now()
-    if (why == null) {
+    if (why == null || HeadlessBackend.adopted()) {
       // The activity took the backend over: its page has the session now.
+      // Between two frames too: the next one is then refused, which is no broken run.
       PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: handed over to the app")
       settleErrands()
       PushConnect.take(ctx, decidedAt)
