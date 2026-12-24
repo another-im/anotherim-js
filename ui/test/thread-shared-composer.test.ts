@@ -90,7 +90,11 @@ async function rig() {
     const fire = (el: Element, type: string, detail: unknown = {}) =>
         el.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true, cancelable: true }));
     const type = async (text: string) => {
-        fire(field(), 'draft-input', { text });
+        // Into the field itself: words only told of leave it empty until some redraw of the chat fills it,
+        // and a redraw between "kept" and "" (the mock's own events, on a loaded machine) then left them there.
+        const area = field().shadowRoot!.querySelector('textarea')!;
+        area.value = text;
+        area.dispatchEvent(new Event('input', { bubbles: true }));
         await redraw(view);
     };
     return { backend, store, sent, view, th, pane, chip, field, fire, type };
