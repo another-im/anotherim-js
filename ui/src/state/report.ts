@@ -222,7 +222,7 @@ export class Anonymiser {
             .replace(/\\u([0-9a-f]{4})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)).replace(/[\p{Cf}\p{Co}\p{Cs}\p{Cc}]/gu, ' '))
             .replace(/\\\//g, '/')
             // `&#74;ohn` is John; one that would make a tag or a quote stays as it is written.
-            .replace(/&(?:amp;)*#(?:(\d{1,7})|x([0-9a-f]{1,6}));/gi, (all, d: string | undefined, h: string | undefined) => {
+            .replace(/&(?:amp;)*#(?:(\d{1,7})|x([0-9a-f]{1,6}));/gi, (_all, d: string | undefined, h: string | undefined) => {
                 const n = d ? Number(d) : parseInt(h!, 16);
                 const c = n > 0x1f && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : ' ';
                 return /[<>"'&\p{Cf}\p{Co}\p{Cc}]/u.test(c) ? ' ' : c;

@@ -1113,6 +1113,8 @@
   "Language, tray, autostart": "",
   "Larger files wait for a tap": "",
   "Largest size for auto-download": "",
+  "Last day": "",
+  "Last hour": "",
   "Last push: just now": "",
   "Last push: {n} day ago": {
     "one": "Last push: {n} day ago",
@@ -1126,8 +1128,6 @@
     "one": "Last push: {n} minute ago",
     "other": "Last push: {n} minutes ago"
   },
-  "Last day": "",
-  "Last hour": "",
   "Last reply just now": "",
   "Last reply on {date}": "",
   "Last reply {n} day ago": {
