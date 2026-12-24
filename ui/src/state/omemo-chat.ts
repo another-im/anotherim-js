@@ -29,8 +29,9 @@ import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
  * its reply is two bare words the reply layer cannot take.
  *
  * On by default while nothing is known of the peer is no state to show, nor
- * to write under, before the peer's domain has said what it is: at a
- * gateway the chat turns out to be off, and what libtacky had parked under
+ * to write under, before it is known which gateways there are (our server's
+ * list, the ones the account is linked to): at a gateway the chat turns out
+ * to be off, and what libtacky had parked under
  * OMEMO meanwhile fails. So such a chat is unknown until then (`#undecided`),
  * its padlock not drawn, and a first line waits with it (`holdFirst`); after
  * DECIDE_MS it is what libtacky says, as before.
@@ -99,7 +100,7 @@ export function notOmemo(s: Pick<OmemoChatState, 'reason'>): boolean {
     return s.reason === 'openpgp' || s.reason === 'chatmail';
 }
 
-/** How long a chat waits to hear what its contact's domain is. */
+/** How long a chat waits to hear whether its contact is behind a gateway. */
 export const DECIDE_MS = 3_000;
 
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
@@ -279,7 +280,7 @@ export class OmemoChats extends Observable {
     /**
      * Whether the chat is not known for what it is: its state is not read,
      * or on by nothing but the default with nothing known of the peer, and
-     * its domain has not said whether it is a gateway. Never once the
+     * it may yet turn out to be behind a gateway. Never once the
      * person chose, or the peer has shown OMEMO.
      */
     #undecided(acc: string, jid: string): boolean {
@@ -288,7 +289,7 @@ export class OmemoChats extends Observable {
         const s = this.#state.get(k);
         if (s && !(s.enabled && !s.explicit && s.peerSupports === 'unknown')) return false;
         const gw = gatewayChats(this.#store);
-        if (!gw.asking(acc, jid) && !(!s && gw.encryptionGateway(acc, jid))) return false;
+        if (!gw.pending(acc, jid) && !(!s && gw.encryptionGateway(acc, jid))) return false;
         if (!this.#deciding.has(k)) {
             this.#deciding.set(
                 k,
@@ -297,7 +298,7 @@ export class OmemoChats extends Observable {
                     this.#decide();
                 }, DECIDE_MS),
             );
-            // A plain server's answer changes nothing else that would tell.
+            // A plain server's own answer may come before our server's list, and changes nothing else that would tell.
             void gw.settled(acc, jid).then(() => this.#decide(), () => undefined);
         }
         return true;
@@ -462,19 +463,16 @@ export class OmemoChats extends Observable {
      * default while the peer's lists are still to come, it is switched off,
      * once per chat per session, so what goes out matches what is shown.
      * Never a chat whose peer has OMEMO devices, or that the person
-     * switched on (`holdsOmemo`): that a domain is a gateway is its own word.
-     * A first line held goes after the switch, in the clear, only where our
-     * server lists the gateway or the account is registered there; on the
-     * domain's word alone it goes before it, and fails with its words.
+     * switched on (`holdsOmemo`), nor one at a domain that only calls
+     * itself a gateway (gateway-chat.ts). A first line held goes after the
+     * switch, in the clear.
      */
     #settleGateway(acc: string, jid: string): void {
         const k = accChatKey(acc, jid);
         const s = this.#state.get(k);
         if (!s?.known || !s.enabled || this.#rooms.has(k) || this.#gatewayOff.has(k)) return;
-        const g = gatewayChats(this.#store).encryptionGateway(acc, jid);
-        if (!g) return;
+        if (!gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
         this.#gatewayOff.add(k);
-        if (g.claimed) this.#release(k);
         this.setEnabled(acc, jid, false);
     }
 

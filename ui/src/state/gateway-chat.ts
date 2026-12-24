@@ -6,6 +6,7 @@ import { gateways } from './gateways.js';
 import { mailChats } from './chatmail.js';
 import { networkName } from './network-badge.js';
 import { Observable } from './observable.js';
+import { onAccountRemoved } from './per-account.js';
 import { refusedAs } from './reason.js';
 
 /**
@@ -19,21 +20,22 @@ import { refusedAs } from './reason.js';
  * The bridge is told by its XEP-0030 identity: a Telegram gateway is `gateway/
  * telegram` (named "Telegram"), mod_matrix_gw `gateway/matrix` (no name).
  * A chat is a gateway chat when its bare JID's domain is a gateway's JID:
- * one the account's server lists (state/gateways.ts), else -- a gateway on
- * another server -- one whose `disco info` has a `gateway` identity, asked
- * once per domain per session. Until that is known the chat is a plain
- * one. The one rule for the contact card, the chat header's padlock and
+ * one the account's server lists (state/gateways.ts), or one on another
+ * server the person linked the account to from this app (REGISTERED). That
+ * a domain calls itself a gateway (its `disco info`) makes it none: any
+ * server can say so, and so can one a stranger got into the roster, whose
+ * item is no other than a registration's (XEP-0100 4.1: `to` or `both`).
+ * Its people are ordinary contacts in everything, their encryption first.
+ * The one rule for the contact card, the chat header's padlock and
  * its menu, the Encryption information window, and OmemoChats, which reads
  * such a chat as not encrypted and never turns it on.
  *
  * The chat with the gateway itself (its bare domain JID: its own lines,
  * its commands' answers) is no end-to-end chat either, the gateway being
- * the other end: `gatewayItself` names it, by the same listing or `disco
- * info` identity, and `encryptionGateway` is either, for what is said of
- * encryption alone. Not by the registration: once the account unlinked,
- * there is none, while libtacky, with no OMEMO list from the gateway on
- * record, would take the chat as encrypted by default and draw the
- * gateway's lines in it red as "Not encrypted".
+ * the other end: `gatewayItself` names it, by the same rule, and
+ * `encryptionGateway` is either, for what is said of encryption alone. One
+ * our server lists stays that once the account unlinked: its lines would be
+ * drawn red as "Not encrypted" otherwise.
  *
  * The exception is a Matrix gateway that carries Matrix's own end-to-end
  * encryption to the device (https://ns.another.im/matrix-e2e/0, matrix-e2ee-design.md):
@@ -48,9 +50,14 @@ export interface GatewayChat {
     kind: string;
     /** The identity's name, '' when it gives none. */
     name: string;
-    /** Only the domain's own word says it is one: our server does not list it and the account is not registered there. */
-    claimed?: boolean;
 }
+
+/**
+ * The installation setting that holds the gateways the person linked an
+ * account to here (XEP-0077, or a gateway's ad-hoc `register`), as a JSON
+ * list of `acc domain`, for those on other servers.
+ */
+export const REGISTERED = 'gateways_registered';
 
 /** The peer's domain, for a person's bare JID; '' for anything else (a server, a room's occupant, ourselves). */
 function peerDomain(acc: string, jid: string): string {
@@ -84,6 +91,15 @@ function fromInfo(domain: string, info: JsonValue | null | undefined): GatewayCh
     return null;
 }
 
+function listed(raw: string): string[] {
+    try {
+        const v = JSON.parse(raw || '[]') as unknown;
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
 /** How long a domain no server answered for is left alone: libtacky's own DOMAIN_DOWN_MS (omemo.tcl), ten minutes. */
 export const DEAD_MS = 10 * 60_000;
 
@@ -103,17 +119,13 @@ export class GatewayChats extends Observable {
      * keep its people unprobed all session).
      */
     #dead = new Map<string, number>();
-    /**
-     * Of `#known`, the ones `#remembered` guessed (no type: no network to
-     * draw): asked again once the account connects, so the guess gives way
-     * to the identity (network-badge.ts draws no mark until then).
-     */
-    #guessed = new Set<string>();
-    /**
-     * Chats with OMEMO of their own (`holdsOmemo`), by `acc|jid`: a
-     * gateway's identity is the peer's server's own claim, and one that
-     * claims it must not turn an encrypted chat to plaintext.
-     */
+    /** Accounts whose server's list was asked for here since their last connect: libtacky tells it by itself after one, a page opened later has to ask. */
+    #listAsked = new Set<string>();
+    /** `REGISTERED`, and whether it has been read. */
+    #registered = new Set<string>();
+    #read = false;
+    #reading = false;
+    /** Chats with OMEMO of their own (`holdsOmemo`), by `acc|jid`: never turned to plaintext, whatever carries them. */
     #omemo = new Set<string>();
 
     constructor(store: Store) {
@@ -121,11 +133,65 @@ export class GatewayChats extends Observable {
         this.#store = store;
         gateways(store).subscribe(() => this.changed());
         store.onConnected((acc) => {
-            for (const k of [...this.#failed]) if (k.startsWith(`${acc}|`)) this.#failed.delete(k);
+            this.#listAsked.delete(acc);
+            let again = false;
+            for (const k of [...this.#failed]) {
+                if (!k.startsWith(`${acc}|`)) continue;
+                this.#failed.delete(k);
+                again ||= !!this.#lookup(acc, k.slice(acc.length + 1));
+            }
             for (const k of [...this.#dead.keys()]) if (k.startsWith(`${acc}|`)) this.#dead.delete(k);
-            // Who looks at a guessed one asks it again now.
-            if ([...this.#guessed].some((k) => k.startsWith(`${acc}|`))) this.changed();
+            // Who looks at a gateway whose network is not known asks it again now.
+            if (again) this.changed();
+            this.#reading = false;
         });
+        store.settings.subscribe((key, value) => {
+            if (key !== REGISTERED) return;
+            this.#registered = new Set(listed(value));
+            this.changed();
+        });
+        // Out of the roster: unlinked, here or from another client (XEP-0100 4.3).
+        store.backend.on('roster', 'Changed', (a) => {
+            if (a.action === 'remove') void this.linked(String(a.acc ?? ''), String(a.jid ?? ''), false);
+        });
+        onAccountRemoved(store.backend, (acc) => void this.#note((all) => all.filter((k) => !k.startsWith(`${acc} `))));
+        this.#registered = new Set(listed(store.settings.get(REGISTERED)));
+    }
+
+    /** Asked for with the first domain our server does not list; again after a connect, should it have failed. */
+    #readRegistered(): void {
+        if (this.#read || this.#reading) return;
+        this.#reading = true;
+        this.#store.settings.read(REGISTERED).then(
+            () => {
+                this.#read = true;
+                this.changed();
+            },
+            () => undefined,
+        );
+    }
+
+    async #note(change: (all: string[]) => string[]): Promise<void> {
+        await this.#store.settings.load([REGISTERED]);
+        const was = listed(this.#store.settings.get(REGISTERED));
+        const now = change(was);
+        if (now.length !== was.length) this.#store.settings.set(REGISTERED, now.length ? JSON.stringify(now) : '');
+    }
+
+    /**
+     * The person linked the account to the service at `jid` from this app,
+     * or unlinked it. A service that is no gateway by its own `disco info`
+     * is not kept: a `register` command is offered by others too.
+     */
+    async linked(acc: string, jid: string, on: boolean): Promise<void> {
+        const domain = selfDomain(acc, jid).toLowerCase();
+        if (!acc || !domain) return;
+        if (on) {
+            await this.#ask(acc, domain);
+            if (!this.#known.get(`${acc}|${domain}`) && !gateways(this.#store).find(acc, domain)) return;
+        }
+        const k = `${acc} ${domain}`;
+        await this.#note((all) => (on === all.includes(k) ? all : on ? [...all, k] : all.filter((x) => x !== k)));
     }
 
     /** The gateway the chat goes through, as far as is known now; null for a plain chat or while unknown. */
@@ -155,10 +221,10 @@ export class GatewayChats extends Observable {
         this.changed();
     }
 
-    /** `encryptionGateway`, with the domain asked about behind it when that is still to do. */
+    /** `encryptionGateway`, with the domain (or its type) and our server's list asked about behind it when that is still to do. */
     wantEncryption(acc: string, jid: string): GatewayChat | null {
         const g = this.encryptionGateway(acc, jid);
-        if (!g) {
+        if (!g?.kind) {
             const domain = peerDomain(acc, jid) || selfDomain(acc, jid);
             try {
                 if (domain) void this.#ask(acc, domain);
@@ -169,12 +235,14 @@ export class GatewayChats extends Observable {
         return g;
     }
 
-    /** A gateway by its domain: the server's listing, else what its `disco info` said. */
+    /** A gateway by its domain: the server's listing, else one the account is linked to, as its `disco info` names it once it has answered. */
     #lookup(acc: string, domain: string): GatewayChat | null {
-        const listed = gateways(this.#store).find(acc, domain);
-        if (listed) return { jid: listed.jid.toLowerCase(), kind: listed.kind, name: listed.name };
+        const ours = gateways(this.#store).find(acc, domain);
+        if (ours) return { jid: ours.jid.toLowerCase(), kind: ours.kind, name: ours.name };
+        this.#readRegistered();
+        if (!this.#registered.has(`${acc} ${domain.toLowerCase()}`)) return null;
         const known = this.#known.get(`${acc}|${domain}`);
-        return known ? { ...known, ...(this.#remembered(acc, domain) ? {} : { claimed: true }) } : null;
+        return known === undefined ? { jid: domain, kind: '', name: '' } : known;
     }
 
     /** The gateway the chat goes through, its domain asked (`disco info`) once when the server does not list it. */
@@ -192,30 +260,16 @@ export class GatewayChats extends Observable {
         this.#failed.delete(k);
     }
 
-    /**
-     * A gateway known without its `disco info`, for when that failed: the
-     * account's roster holding the domain's own JID, which an XEP-0100
-     * registration puts there (a
-     * gateway restarting, or an IQ timing out, must not make its users
-     * plain chats whose keys are fetched and fail again). What an earlier answer
-     * said stays in `#known` across connects already. Nothing is written
-     * to the browser's storage: which networks an account bridges to is
-     * the account's business, not a plain file's.
-     */
-    #remembered(acc: string, domain: string): GatewayChat | null {
-        const st = this.#store.state;
-        if (st.activeAccount !== acc) return null;
-        const item = st.roster.find((r) => r.jid.toLowerCase() === domain.toLowerCase());
-        return item ? { jid: domain, kind: '', name: item.name ?? '' } : null;
-    }
-
-    /** The domain's gateway, its `disco info` asked once when the server does not list it. */
+    /** The domain's gateway, its `disco info` (and our server's list) asked once when the server does not list it. */
     #ask(acc: string, domain: string): Promise<GatewayChat | null> {
+        if (!this.#listAsked.has(acc)) {
+            this.#listAsked.add(acc);
+            gateways(this.#store).ensure(acc);
+        }
         const now = this.#lookup(acc, domain);
         const k = `${acc}|${domain}`;
         this.#lapse(k);
-        const guessed = this.#guessed.has(k);
-        if (now?.kind || (this.#known.has(k) && !guessed) || this.#failed.has(k)) return Promise.resolve(now);
+        if (now?.kind || this.#known.has(k) || this.#failed.has(k)) return Promise.resolve(now);
         const asking = this.#asking.get(k);
         if (asking) return asking;
         const p = this.#store.backend
@@ -224,8 +278,8 @@ export class GatewayChats extends Observable {
                 (info) => {
                     const g = fromInfo(domain, info);
                     this.#known.set(k, g);
-                    if (this.#guessed.delete(k) || g) this.changed();
-                    return g;
+                    if (g || now) this.changed();
+                    return this.#lookup(acc, domain);
                 },
                 (err: unknown) => {
                     this.#failed.add(k);
@@ -234,13 +288,7 @@ export class GatewayChats extends Observable {
                         // Told when it lapses, so a chat looked at meanwhile is prepared then.
                         setTimeout(() => this.changed(), DEAD_MS + 1);
                     }
-                    const g = this.#remembered(acc, domain);
-                    if (g && !guessed) {
-                        this.#known.set(k, g);
-                        this.#guessed.add(k);
-                        this.changed();
-                    }
-                    return g;
+                    return this.#lookup(acc, domain);
                 },
             )
             .finally(() => this.#asking.delete(k));
@@ -257,15 +305,19 @@ export class GatewayChats extends Observable {
         return this.#dead.has(k);
     }
 
-    /** Whether the peer's domain is being asked what it is, its answer still out. */
-    asking(acc: string, jid: string): boolean {
+    /** Whether the peer may yet turn out to be behind a gateway: our server's list, or which ones the account is linked to, is still to come. */
+    pending(acc: string, jid: string): boolean {
         const domain = peerDomain(acc, jid) || selfDomain(acc, jid);
-        return !!domain && this.#asking.has(`${acc}|${domain}`);
+        // Offline our server's list does not come: what is written then is libtacky's to keep, seen as waiting at once.
+        if (['disconnected', 'waiting', 'suspended', 'offline'].includes(this.#store.state.connState[acc] ?? '')) return false;
+        // A domain that says it is no gateway is none.
+        if (!domain || this.#known.get(`${acc}|${domain}`) === null || this.#lookup(acc, domain)) return false;
+        return !this.#read || !gateways(this.#store).known(acc);
     }
 
     /**
      * What the peer's domain is, once its `disco info` has answered (or
-     * failed): the gateway the chat goes through or is with, or null --
+     * failed; `unreachable`): the gateway the chat goes through or is with, or null --
      * at once for our own server's people and a domain already asked.
      */
     settled(acc: string, jid: string): Promise<GatewayChat | null> {
