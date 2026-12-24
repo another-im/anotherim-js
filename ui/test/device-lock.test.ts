@@ -893,7 +893,7 @@ describe('the main tier’s words while it is closed', () => {
 
     it('a close held back for a call: the tier read again after the lock’s settle opens it, and the chat on screen is shown again once', async () => {
         const { transport, store, lock, main } = await onScreen(false);
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         lock.locked();
         see('hidden');
         see('visible');
@@ -909,7 +909,7 @@ describe('the main tier’s words while it is closed', () => {
 
     it('the lock’s settle finding the tier closed keeps the words held', async () => {
         const { transport, store, lock, main } = await onScreen(false);
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         lock.locked();
         see('hidden');
         vi.advanceTimersByTime(LOCK_SETTLE_MS);
@@ -921,7 +921,7 @@ describe('the main tier’s words while it is closed', () => {
 
     it('past the last status read still closed, the tier is taken as closed and what waited fails, a request with no timer too (RV18 L3)', async () => {
         const { transport, store } = await seededStore({ [ANN]: [] });
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         try {
             void store.checkMainTier();
             transport.answer('storage', 'status', 'call');

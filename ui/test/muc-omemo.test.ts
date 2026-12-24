@@ -19,6 +19,7 @@ import '../src/views/muc-details.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { WAIT } from './timing.js';
 
 /*
  * OMEMO in a room (XEP-0384 §5.7, libtacky's `omemo room_status`): the
@@ -300,8 +301,10 @@ describe('the padlock in a room', () => {
             jid: ROOM,
             message: { is_outgoing: true, nick: 'ann', encryption: 'omemo', server_status: '', omemo_left_out: ['mira@example.org', 'zed@example.net'], content: { type: 'text', body: 'partial' } },
         });
+        const partial = () => [...view.shadowRoot!.querySelectorAll<Shadowed>('aim-message-row')].find((r) => (r as unknown as { message: { content: { body?: string } } }).message?.content?.body === 'partial');
+        await vi.waitFor(() => expect(partial()).toBeTruthy(), WAIT);
         await redraw();
-        const row = [...view.shadowRoot!.querySelectorAll<Shadowed>('aim-message-row')].find((r) => (r as unknown as { message: { content: { body?: string } } }).message?.content?.body === 'partial')!;
+        const row = partial()!;
         await row.updateComplete;
         expect(row.shadowRoot.querySelector('.left-out-line')!.textContent).toBe('Not delivered to Mira, zed@example.net');
         await done();
@@ -319,8 +322,8 @@ describe('the room\'s Encryption information window', () => {
         expect(members).toEqual(['mira@example.org', 'pavel@another.im']);
         const lists = [...root.querySelectorAll<Shadowed>('.members aim-trust-list')];
         expect(lists.map((l) => (l as unknown as { jid: string }).jid)).toEqual(members);
-        await lists[0]!.updateComplete;
-        expect(lists[0]!.shadowRoot.querySelectorAll('.device').length).toBeGreaterThan(0);
+        // Each list asks for its devices once it is on the page.
+        await vi.waitFor(() => expect(lists[0]!.shadowRoot.querySelectorAll('.device').length).toBeGreaterThan(0), WAIT);
         // Ours are "My OMEMO keys"; the mode is the padlock's menu.
         expect(root.querySelector('aim-trust-list.ours')).toBeNull();
         expect(root.querySelector('.toggle')).toBeNull();
