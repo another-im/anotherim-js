@@ -28,6 +28,7 @@ import './notifications-sheet.js';
 import './delivery-sheet.js';
 import './media-browser.js';
 import './contacts-first.js';
+import './sealed-gates.js';
 import './sso-signin.js';
 import './rooms.js';
 import './captcha-sheet.js';

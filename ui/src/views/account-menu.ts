@@ -106,7 +106,7 @@ export function accountMenuItems(store: Store, acc: string, opts: { pick?: boole
         { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
         { label: t('Stickers'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
         { label: t('Invite new contact'), icon: 'personAdd', disabled: !who, run: () => store.ui.open('invite', { acc }) },
-        { label: t('My OMEMO keys'), icon: 'key', disabled: !who, run: () => store.ui.open('encryption-info', { acc, jid: acc }) },
+        { label: t('My keys'), icon: 'key', disabled: !who, run: () => store.ui.open('encryption-info', { acc, jid: acc }) },
         { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.show('disco', { acc, jid: domainOf(acc) }) },
         { label: t('Connection info'), icon: 'globe', disabled: !has, run: () => store.ui.open('server-info', { acc }) },
         {

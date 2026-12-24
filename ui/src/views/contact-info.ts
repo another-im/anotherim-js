@@ -831,7 +831,7 @@ export class AimContactInfo extends LitElement {
         // Three, no More (the owner, 2026-12-14): status, invitations and the connection are the side menu's.
         const tiles = [
             this.#tile('message', 'bookmark', t('Saved messages'), () => this.#message()),
-            this.#tile('encryption', 'key', t('My OMEMO keys'), () => this.#encryption(acc)),
+            this.#tile('encryption', 'key', t('My keys'), () => this.#encryption(acc)),
             this.#tile('link-device', 'qrCode', t('Link new device'), () => this.store.ui.open('account', { acc, card: 'link-device' })),
         ];
         return html`${this.#head(name, { text: line, tone })}

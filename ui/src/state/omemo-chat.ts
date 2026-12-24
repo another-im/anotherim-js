@@ -2,7 +2,9 @@ import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { roomOf, type ChatEntry } from '../protocol/model.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
+import { mailChats } from './chatmail.js';
 import { gatewayChats } from './gateway-chat.js';
+import { openPgp } from './openpgp.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
@@ -73,6 +75,23 @@ const THROUGH_GATEWAY: OmemoChatState = {
     legacyJids: [],
 };
 
+/**
+ * A chat another encryption seals, as the views that only ask "is it
+ * encrypted" read it: OpenPGP the user chose (state/openpgp.ts), or Delta
+ * Chat's (state/chatmail.ts). `reason` says which; OMEMO's own switch, keys
+ * and versions have no word in it.
+ */
+function sealedOtherwise(reason: 'openpgp' | 'chatmail'): OmemoChatState {
+    return { known: true, enabled: true, explicit: true, peerSupports: 'unknown', reason, profiles: ['openpgp'], legacyJids: [] };
+}
+const BY_OPENPGP = sealedOtherwise('openpgp');
+const BY_CHATMAIL = sealedOtherwise('chatmail');
+
+/** Whether the state is another encryption's (`sealedOtherwise`). */
+export function notOmemo(s: Pick<OmemoChatState, 'reason'>): boolean {
+    return s.reason === 'openpgp' || s.reason === 'chatmail';
+}
+
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
 export function chatStateFrom(raw: unknown): OmemoChatState {
     const r = (raw ?? {}) as Record<string, unknown>;
@@ -134,6 +153,8 @@ export class OmemoChats extends Observable {
         onAccountRemoved(store.backend, (acc) => {
             if (dropAccount(acc, this.#state, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff)) this.changed();
         });
+        // Chosen for OpenPGP, or found to be Delta Chat's (which tells of OpenPGP's changes too).
+        mailChats(store).subscribe(() => this.changed());
         // A chat found to be a gateway's reads as off from then on.
         gatewayChats(store).subscribe(() => {
             for (const k of this.#state.keys()) {
@@ -196,6 +217,11 @@ export class OmemoChats extends Observable {
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
         const k = accChatKey(acc, jid);
+        if (!this.#rooms.has(k)) {
+            if (mailChats(this.#store).carries(acc, jid)) return BY_CHATMAIL;
+            const pgp = openPgp(this.#store).chat(acc, jid);
+            if (pgp.enabled) return BY_OPENPGP;
+        }
         this.#wanted.add(k);
         // Also later: a domain down when the chat was first looked at is asked again once its mark lapses.
         const known = this.#state.get(k);
@@ -205,6 +231,11 @@ export class OmemoChats extends Observable {
             return THROUGH_GATEWAY;
         }
         return this.#read(acc, jid);
+    }
+
+    /** OMEMO's own state, whatever else seals the chat: whether the contact has OMEMO to go back to. */
+    own(acc: string, jid: string): OmemoChatState {
+        return acc && jid ? this.#read(acc, jid) : UNKNOWN;
     }
 
     /** libtacky's own word on the chat, asked for on first use. */

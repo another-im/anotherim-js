@@ -791,7 +791,7 @@ describe('<aim-contact-info> about a gateway peer', () => {
 });
 
 describe('<aim-contact-info> about ourselves', () => {
-    it('is My profile: our name with a pencil, Saved messages, My OMEMO keys, Link new device (no More, 2026-12-14); no Call, switches or Block', async () => {
+    it('is My profile: our name with a pencil, Saved messages, My keys, Link new device (no More, 2026-12-14); no Call, switches or Block', async () => {
         const { store, q, qa, el } = await mounted(null, ACC);
         expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('My profile');
         expect(tiles(qa)).toEqual(['message', 'encryption', 'link-device']);

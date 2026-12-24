@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { gateways } from './gateways.js';
+import { mailChats } from './chatmail.js';
 import { networkName } from './network-badge.js';
 import { Observable } from './observable.js';
 
@@ -296,8 +297,12 @@ export function gatewayFor(store: Store, acc: string, jid: string): GatewayChat 
     return gatewayChats(store).gatewayFor(acc, jid);
 }
 
-/** The gateway a chat goes through or is with, for what is said of its encryption (`GatewayChats.encryptionGateway`). */
+/**
+ * The gateway a chat goes through or is with, for what is said of its encryption (`GatewayChats.encryptionGateway`).
+ * Not for a Delta Chat chat: this device encrypts it, the mail gateway only carries it (state/chatmail.ts).
+ */
 export function encryptionGateway(store: Store, acc: string, jid: string): GatewayChat | null {
+    if (mailChats(store).carries(acc, jid)) return null;
     return gatewayChats(store).encryptionGateway(acc, jid);
 }
 

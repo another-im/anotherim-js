@@ -1,0 +1,420 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { OxChatState, OxKeyState, OxKeyTrust, OxStatus, OxTrust } from '../protocol/generated/api.js';
+import { t } from '../i18n/index.js';
+import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
+import { localJson, localSetJson } from './local.js';
+import { Observable } from './observable.js';
+import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
+import { errorCode, rawReason, reasonWords } from './reason.js';
+import type { Store } from './store.js';
+
+/**
+ * OpenPGP for XMPP (libtacky's module `ox`, XEP-0373 and XEP-0374), and the
+ * account's two switches it and Delta Chat (state/chatmail.ts) hang on.
+ *
+ * Both are options of the build (`library version`'s `protocols`) and of the
+ * account (`openpgp_enabled`, `chatmail_enabled`, off by default, taken at
+ * once both ways). Where the build has neither, or the account has them off,
+ * nothing of them is drawn or asked: `on()` is the one gate every entry point
+ * reads. What stays is a chat set to OpenPGP while it is off (libtacky fails
+ * its messages rather than send them another way): `chosenOff` says so, for
+ * the one line in the composer's place.
+ *
+ * The backup code is never kept here, logged or told to a listener: `backup()`
+ * hands it to the one view that shows it.
+ */
+
+export const OPENPGP_ENABLED = 'openpgp_enabled';
+export const CHATMAIL_ENABLED = 'chatmail_enabled';
+
+export type KeyedModule = 'openpgp' | 'chatmail';
+
+/**
+ * Whether this app offers Delta Chat. False leaves it out of a release whole:
+ * no switch, and every way in reads `on()`; a chat it carried stays readable.
+ */
+const DELTA_CHAT = false;
+
+const SWITCH: Record<KeyedModule, string> = { openpgp: OPENPGP_ENABLED, chatmail: CHATMAIL_ENABLED };
+
+/** The setting libtacky keeps a chat's choice of OpenPGP in, read while its module is off and answers nothing. */
+const chatSetting = (jid: string) => `openpgp.chat.${jid}`;
+
+/** The other keys on an account's own list this device has shown, by account: a new one is told once. */
+const SEEN_KEYS = 'aim.openpgp.own-keys';
+
+/** An OpenPGP chat as the views read it. */
+export interface PgpChat {
+    known: boolean;
+    /** The user set the chat to OpenPGP. */
+    enabled: boolean;
+    sendable: boolean;
+    /** Why not (`OxChatState.reason`), "" when a message could go. */
+    reason: string;
+}
+
+const NO_CHAT: PgpChat = { known: false, enabled: false, sendable: false, reason: '' };
+
+const KEY_STATES: readonly OxKeyState[] = ['none', 'ready', 'unpublished', 'elsewhere'];
+
+export function keyFrom(raw: unknown): OxTrust {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    const trust = wireStr(r.trust) as OxKeyTrust;
+    return {
+        fingerprint: wireStr(r.fingerprint).toUpperCase(),
+        trust: trust === 'trusted' || trust === 'untrusted' ? trust : 'undecided',
+        active: wireBool(r.active),
+        usable: wireBool(r.usable),
+        revoked: wireBool(r.revoked),
+        encrypts: wireBool(r.encrypts),
+        created: wireStr(r.created),
+        first_seen: wireNum(r.first_seen),
+    };
+}
+
+/** What stands in a key's way, in the order a reader needs to hear it. */
+export type KeyFault = 'revoked' | 'expired' | 'gone' | '';
+
+/**
+ * Revoked by its holder; no longer able to take a message (expired, which
+ * `encrypts` also says of a key without an encryption subkey); off their list.
+ */
+export function keyFault(k: OxTrust): KeyFault {
+    if (k.revoked) return 'revoked';
+    if (!k.active) return 'gone';
+    return k.encrypts ? '' : 'expired';
+}
+
+/**
+ * A key that took another's place without the user's word: in use, undecided,
+ * and first seen after a key of the same contact that is gone or revoked. The
+ * contact may have a new phone, or somebody may be in between: a warning.
+ */
+export function keyChanged(k: OxTrust, all: readonly OxTrust[]): boolean {
+    if (keyFault(k) || k.trust !== 'undecided') return false;
+    return all.some((o) => o !== k && (!o.active || o.revoked) && o.first_seen < k.first_seen);
+}
+
+export class OpenPgp extends Observable {
+    #store: Store;
+    #built: ReadonlySet<string> | null = null;
+    #askedBuild = false;
+    #on = new Map<string, Record<KeyedModule, boolean>>();
+    #askedOn = new Set<string>();
+    #status = new Map<string, OxStatus>();
+    #askedStatus = new Set<string>();
+    #chats = new Map<string, PgpChat>();
+    #askedChats = new Set<string>();
+    #keys = new Map<string, OxTrust[]>();
+    #askedKeys = new Set<string>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        const on = (module: string, name: string, fn: (args: Record<string, JsonValue>) => void) => {
+            for (const n of [name, `<${name}>`]) store.backend.on(module, n, fn);
+        };
+        onAccountRemoved(store.backend, (acc) => {
+            const seen = (localJson(SEEN_KEYS) ?? {}) as Record<string, unknown>;
+            if (acc in seen) {
+                delete seen[acc];
+                localSetJson(SEEN_KEYS, seen);
+            }
+            if (dropAccount(acc, this.#on, this.#askedOn, this.#status, this.#askedStatus, this.#chats, this.#askedChats, this.#keys, this.#askedKeys)) this.changed();
+        });
+        on('setting', 'Changed', (args) => {
+            const acc = wireStr(args.acc);
+            const key = wireStr(args.key);
+            if (!acc) return;
+            if (key === OPENPGP_ENABLED || key === CHATMAIL_ENABLED) {
+                this.#switched(acc, key === OPENPGP_ENABLED ? 'openpgp' : 'chatmail', wireStr(args.value) === '1');
+            } else if (key.startsWith('openpgp.chat.')) this.#forgetChat(acc, key.slice('openpgp.chat.'.length));
+        });
+        on('ox', 'State', (args) => {
+            const acc = wireStr(args.acc);
+            if (!acc) return;
+            this.#status.set(acc, statusFrom({ ...this.#status.get(acc), fpr: args.fpr, state: args.state }));
+            // `backup` is not in the event, and the account's own list may have moved with it.
+            this.#askedStatus.delete(acc);
+            this.#askedKeys.delete(accChatKey(acc, acc));
+            for (const k of [...this.#askedChats]) if (k.startsWith(`${acc}\n`)) this.#askedChats.delete(k);
+            this.changed();
+        });
+        on('ox', 'Enabled', (args) => this.#forgetChat(wireStr(args.acc), wireStr(args.jid)));
+        on('ox', 'TrustList', (args) => {
+            const acc = wireStr(args.acc);
+            const jid = wireStr(args.jid);
+            if (!acc || !jid) return;
+            this.#setKeys(acc, jid, args.trustList);
+            this.#askedChats.delete(accChatKey(acc, jid));
+            this.changed();
+        });
+        store.onConnected((acc) => {
+            // Asked again: PEP is read afresh with each session.
+            for (const s of [this.#askedStatus, this.#askedChats, this.#askedKeys]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
+            this.changed();
+        });
+    }
+
+    // -- the build and the switches
+
+    /** Whether the library carries the module at all; false until it has said. */
+    built(module: KeyedModule): boolean {
+        if (!this.#askedBuild) {
+            this.#askedBuild = true;
+            this.#store.api.wire.library.version().then(
+                (v) => {
+                    this.#built = new Set(Array.isArray(v?.protocols) ? v.protocols : []);
+                    this.changed();
+                },
+                () => undefined,
+            );
+        }
+        return (module !== 'chatmail' || DELTA_CHAT) && (this.#built?.has(module) ?? false);
+    }
+
+    /** Whether the account has the module on, in a build that has it. */
+    on(acc: string, module: KeyedModule): boolean {
+        if (!acc || !this.built(module)) return false;
+        this.#readSwitches(acc);
+        return this.#on.get(acc)?.[module] ?? false;
+    }
+
+    /** Whether the account's switches have been read: before it nothing is drawn as off either. */
+    switchesKnown(acc: string): boolean {
+        this.#readSwitches(acc);
+        return this.#on.has(acc);
+    }
+
+    /** The account has an OpenPGP key in use: either module needs it. */
+    keyed(acc: string): boolean {
+        return this.on(acc, 'openpgp') || this.on(acc, 'chatmail');
+    }
+
+    setOn(acc: string, module: KeyedModule, on: boolean): void {
+        this.#store.api.wire.setting.set({ acc, key: SWITCH[module], value: on ? '1' : '0' });
+        this.#switched(acc, module, on);
+    }
+
+    #readSwitches(acc: string): void {
+        if (!acc || this.#askedOn.has(acc)) return;
+        this.#askedOn.add(acc);
+        this.#store.api.wire.setting.get_many<Record<string, string>>({ acc, keys: [OPENPGP_ENABLED, CHATMAIL_ENABLED] }).then(
+            (got) => {
+                if (this.#on.has(acc)) return;
+                this.#on.set(acc, { openpgp: wireStr(got?.[OPENPGP_ENABLED]) === '1', chatmail: wireStr(got?.[CHATMAIL_ENABLED]) === '1' });
+                this.changed();
+            },
+            // Asked again with the next look.
+            () => this.#askedOn.delete(acc),
+        );
+    }
+
+    #switched(acc: string, module: KeyedModule, on: boolean): void {
+        const was = this.#on.get(acc) ?? { openpgp: false, chatmail: false };
+        this.#askedOn.add(acc);
+        if (this.#on.has(acc) && was[module] === on) return;
+        this.#on.set(acc, { ...was, [module]: on });
+        // What was read while it was the other way does not hold.
+        dropAccount(acc, this.#status, this.#askedStatus, this.#chats, this.#askedChats, this.#keys, this.#askedKeys);
+        this.changed();
+    }
+
+    // -- the account's key
+
+    /** The account's key as this device sees it; null until read, and while neither module is on. */
+    status(acc: string): OxStatus | null {
+        if (!this.keyed(acc)) return null;
+        if (!this.#askedStatus.has(acc)) {
+            this.#askedStatus.add(acc);
+            this.#store.api.wire.ox.status({ acc }).then(
+                (s) => {
+                    this.#status.set(acc, statusFrom(s));
+                    this.changed();
+                },
+                () => undefined,
+            );
+        }
+        return this.#status.get(acc) ?? null;
+    }
+
+    /** The key made and published when there is none; `fresh`: one of this device's own beside a lost one. */
+    async ensure(acc: string, fresh = false): Promise<void> {
+        await this.#store.api.wire.ox.ensure({ acc, ...(fresh ? { new: true } : {}) });
+        this.#reread(acc);
+    }
+
+    /** A new backup code. The caller shows it once; nothing here keeps it. */
+    async backup(acc: string): Promise<string> {
+        const r = await this.#store.api.wire.ox.backup({ acc });
+        this.#reread(acc);
+        return wireStr(r?.code);
+    }
+
+    /** The key out of the server's backup with its code. */
+    async restore(acc: string, code: string): Promise<void> {
+        await this.#store.api.wire.ox.restore({ acc, code });
+        this.#reread(acc);
+    }
+
+    #reread(acc: string): void {
+        this.#askedStatus.delete(acc);
+        this.#askedKeys.delete(accChatKey(acc, acc));
+        this.changed();
+    }
+
+    // -- a chat
+
+    /** The chat's OpenPGP, asked on first use; a contact's bare JID only. */
+    chat(acc: string, jid: string): PgpChat {
+        if (!acc || !jid.includes('@') || jid.includes('/') || jid.endsWith('?join') || jid === acc) return NO_CHAT;
+        if (!this.built('openpgp') || !this.switchesKnown(acc)) return NO_CHAT;
+        const k = accChatKey(acc, jid);
+        if (!this.#askedChats.has(k)) {
+            this.#askedChats.add(k);
+            const set = (c: PgpChat) => {
+                if (!this.#askedChats.has(k)) return;
+                this.#chats.set(k, c);
+                this.changed();
+            };
+            if (this.on(acc, 'openpgp')) {
+                this.#store.api.wire.ox.chat_state({ acc, jid }).then(
+                    (s: OxChatState) => set({ known: true, enabled: wireBool(s?.enabled), sendable: wireBool(s?.sendable), reason: wireStr(s?.reason) }),
+                    () => undefined,
+                );
+            } else {
+                this.#store.api.wire.setting.get({ acc, key: chatSetting(jid) }).then(
+                    (v) => set({ known: true, enabled: wireStr(v) === '1', sendable: false, reason: 'off' }),
+                    () => undefined,
+                );
+            }
+        }
+        return this.#chats.get(k) ?? NO_CHAT;
+    }
+
+    /** The chat goes under OpenPGP: the user chose it, and the module is there to do it. */
+    chosen(acc: string, jid: string): boolean {
+        return this.on(acc, 'openpgp') && this.chat(acc, jid).enabled;
+    }
+
+    /** The chat is set to OpenPGP and OpenPGP is off: nothing can be sent there until one of the two changes. */
+    chosenOff(acc: string, jid: string): boolean {
+        const c = this.chat(acc, jid);
+        return c.known && c.enabled && !this.on(acc, 'openpgp');
+    }
+
+    /** Whether the padlock offers OpenPGP: it is on, and the contact has a key a message can go to (or it is chosen). */
+    offered(acc: string, jid: string): boolean {
+        if (!this.on(acc, 'openpgp')) return false;
+        const c = this.chat(acc, jid);
+        if (!c.known) return false;
+        return c.enabled || this.keys(acc, jid).some((k) => !keyFault(k) && k.trust !== 'untrusted');
+    }
+
+    async setChat(acc: string, jid: string, on: boolean): Promise<void> {
+        // Off while the module is off: it answers nothing, the setting is the choice.
+        if (!on && !this.on(acc, 'openpgp')) this.#store.api.wire.setting.set({ acc, key: chatSetting(jid), value: '0' });
+        else await this.#store.api.wire.ox.set_enabled({ acc, jid, value: on });
+        const k = accChatKey(acc, jid);
+        this.#chats.set(k, { ...(this.#chats.get(k) ?? NO_CHAT), known: true, enabled: on });
+        this.#askedChats.delete(k);
+        this.changed();
+    }
+
+    #forgetChat(acc: string, jid: string): void {
+        if (!acc || !jid) return;
+        if (this.#askedChats.delete(accChatKey(acc, jid))) this.changed();
+    }
+
+    // -- keys
+
+    /** A contact's keys, or the account's own; read from their server on first use. */
+    keys(acc: string, jid: string): readonly OxTrust[] {
+        if (!this.keyed(acc) || !jid.includes('@')) return [];
+        const k = accChatKey(acc, jid);
+        if (!this.#askedKeys.has(k)) {
+            this.#askedKeys.add(k);
+            this.#store.api.wire.ox.trust_list({ acc, jid }).then(
+                (l) => {
+                    this.#setKeys(acc, jid, l as unknown);
+                    this.changed();
+                },
+                () => undefined,
+            );
+        }
+        return this.#keys.get(k) ?? [];
+    }
+
+    async trust(acc: string, jid: string, fingerprint: string, state: OxKeyTrust): Promise<void> {
+        await this.#store.api.wire.ox.trust({ acc, jid, fingerprint, state });
+        const k = accChatKey(acc, jid);
+        this.#keys.set(k, (this.#keys.get(k) ?? []).map((x) => (x.fingerprint === fingerprint ? { ...x, trust: state } : x)));
+        this.#askedKeys.delete(k);
+        this.#askedChats.delete(k);
+        this.changed();
+    }
+
+    /** A key of theirs changed and nobody has said a word about it yet. */
+    changedKeys(acc: string, jid: string): OxTrust[] {
+        const all = this.keys(acc, jid);
+        return all.filter((k) => keyChanged(k, all));
+    }
+
+    /** The keys on the account's own list that are not this device's. */
+    others(acc: string): OxTrust[] {
+        const s = this.status(acc);
+        return s ? this.keys(acc, acc).filter((k) => k.active && (s.state === 'elsewhere' || s.fpr !== k.fingerprint)) : [];
+    }
+
+    #setKeys(acc: string, jid: string, raw: unknown): void {
+        const list = Array.isArray(raw) ? raw.map(keyFrom).filter((k) => k.fingerprint) : [];
+        this.#keys.set(accChatKey(acc, jid), list);
+        if (jid !== acc) return;
+        const now = list.filter((k) => k.active).map((k) => k.fingerprint);
+        const held = (localJson(SEEN_KEYS) ?? {}) as Record<string, unknown>;
+        const seen = Array.isArray(held[acc]) ? (held[acc] as unknown[]).map(String) : null;
+        const own = this.#status.get(acc)?.fpr ?? '';
+        // Which of them is ours is not known yet: judged with the next list.
+        if (!own) return;
+        const added = now.filter((f) => f !== own && !seen?.includes(f));
+        // The first list seen is no news: it is how things stood when OpenPGP was turned on.
+        if (seen && added.length) this.#store.ui.toast(t('A new OpenPGP key was added to your account'), 6000);
+        if (!seen || now.length !== seen.length || added.length || now.some((f) => !seen.includes(f))) localSetJson(SEEN_KEYS, { ...held, [acc]: now });
+    }
+}
+
+function statusFrom(raw: unknown): OxStatus {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    const state = wireStr(r.state) as OxKeyState;
+    return { fpr: wireStr(r.fpr).toUpperCase(), state: KEY_STATES.includes(state) ? state : 'none', backup: wireBool(r.backup) };
+}
+
+/** Why nothing can go in an OpenPGP chat now, in a line; "" for the reasons the first message settles by itself. */
+export function pgpWhyNot(reason: string, name: string): string {
+    switch (reason) {
+        case 'key_elsewhere':
+            return t('Your OpenPGP key is on another device. Enter its backup code here.');
+        case 'peer_no_key':
+            return t('{name} has no OpenPGP key', { name });
+        case 'peer_key_unusable':
+            return t("{name}'s OpenPGP key is revoked or has expired", { name });
+        case 'peer_untrusted':
+            return t('You trust none of the keys of {name}', { name });
+        default:
+            return '';
+    }
+}
+
+/** Why the backup code did not work, in the reader's words; libtacky's own for the rest. */
+export function restoreRefusal(err: unknown): string {
+    const code = errorCode(err);
+    const text = rawReason(err);
+    if (code === 'OX NO_BACKUP' || /no key backup/i.test(text)) return t('There is no backup of the key on the server.');
+    if (/\(RSA\)/.test(text)) return t("This backup is another app's and can't be used here.");
+    if (code === 'OX BAD_CODE' || /backup code does not open/i.test(text)) return t('Wrong code. Check it and try again.');
+    return reasonWords(text);
+}
+
+export function openPgp(store: Store): OpenPgp {
+    return store.feature('openpgp', (s) => new OpenPgp(s));
+}

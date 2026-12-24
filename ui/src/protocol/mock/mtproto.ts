@@ -344,7 +344,8 @@ mockHandler('file.download', (args, ctx) => {
 
 mockHandler('file.read', (args, ctx) => {
     const url = String(args.url ?? '');
-    if (!held(ctx).has(url)) throw new Error('file is not on disk');
+    // A Delta Chat contact's file, here as soon as its row is (mock/openpgp.ts).
+    if (!held(ctx).has(url) && !url.startsWith('p2p:0d0d')) throw new Error('file is not on disk');
     return AVATARS['pavel@another.im']!.data;
 });
 

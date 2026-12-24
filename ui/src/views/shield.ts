@@ -51,8 +51,14 @@ export function shieldFill(profiles: readonly string[] | undefined): ShieldFill 
     return legacy && !v2 ? 'outline' : 'solid';
 }
 
+/** What a row's shield names in its brackets: OMEMO's versions, or OpenPGP. */
+export function sealProfiles(m: Pick<Message, 'encryption' | 'omemo_profiles'>): readonly string[] | undefined {
+    return m.encryption === 'openpgp' ? ['openpgp'] : m.omemo_profiles;
+}
+
 /** The version in words for the label; "OMEMO" when none is known. */
 function versionWords(profiles: readonly string[] | undefined): string {
+    if (profiles?.includes('openpgp')) return t('OpenPGP');
     const v2 = profiles?.includes('v2') ?? false;
     const legacy = profiles?.includes('legacy') ?? false;
     if (v2 && legacy) return t('OMEMO 2 and 0.3');
@@ -366,6 +372,7 @@ export function shieldTrustWord(trust: ShieldTrust, detail = ''): string {
 
 /** The version in the title's brackets: OMEMO 2 whenever it is one of them, legacy OMEMO alone, "" for none known. */
 function titleVersion(profiles: readonly string[] | undefined): string {
+    if (profiles?.includes('openpgp')) return t('OpenPGP');
     if (profiles?.includes('v2')) return t('OMEMO 2');
     if (profiles?.includes('legacy')) return t('legacy OMEMO');
     return '';

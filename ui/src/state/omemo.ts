@@ -47,6 +47,12 @@ export interface OmemoDevice {
      * `megolm_device`): one device, one trust; "" or absent for none.
      */
     megolmDevice?: string;
+    /** An OpenPGP key's row (state/key-list.ts): its short id, shown for the device number. */
+    keyId?: string;
+    /** Why an inactive key is that, where it is known: revoked, expired. */
+    state?: string;
+    /** Its trust is not chosen in the list. */
+    fixed?: boolean;
 }
 
 /** What this client publishes as its device label until a person picks one. */
@@ -104,7 +110,7 @@ export function ownDeviceRow(acc: string, listJid: string, row: Pick<OmemoDevice
  * -- a key nobody was shown. So such a row offers nothing until its key is in.
  */
 export function settable(d: OmemoDevice): boolean {
-    return d.trust !== 'compromised' && d.fingerprint !== '';
+    return d.trust !== 'compromised' && d.fingerprint !== '' && !d.fixed;
 }
 
 /**

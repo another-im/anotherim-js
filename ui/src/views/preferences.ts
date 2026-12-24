@@ -88,6 +88,7 @@ import { refOf, trustedSenders } from '../state/trusted-senders.js';
 import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-only.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
+import { openPgp } from '../state/openpgp.js';
 import { accountCards } from './account-page.js';
 import './sticker-packs-sheet.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
@@ -1648,6 +1649,14 @@ export class AimPreferences extends LitElement {
                                   onClick: () => void this.#openAccount(acc, c.card),
                               }),
                           ),
+                          // The window of our own keys (encryption-info.ts), by its old name too.
+                          actionRow({
+                              title: t('My keys'),
+                              subtitle: t('Encryption keys of your devices'),
+                              keywords: `OMEMO ${t('Encryption')} ${openPgp(this.store).built('openpgp') ? 'OpenPGP PGP GPG' : ''} ${openPgp(this.store).built('chatmail') ? 'Delta Chat' : ''}`,
+                              cls: 'account-link my-keys',
+                              onClick: () => this.store.ui.open('encryption-info', { acc, jid: acc }),
+                          }),
                           actionRow({
                               title: t('Stickers'),
                               subtitle: t('Public packs on your server, and your own.'),
@@ -3819,6 +3828,8 @@ const PROTOCOL_PARTS: ReadonlyArray<readonly [protocol: string, part: string, sp
     ['mtproto', 'tacky-mtproto', 'MTProto 2.0'],
     ['olm', 'tacky-olm', 'Olm · Megolm'],
     ['livekit', 'tacky-livekit', 'LiveKit'],
+    ['openpgp', 'tacky-openpgp', 'OpenPGP'],
+    ['chatmail', 'chatmail', 'Delta Chat'],
 ];
 
 /**

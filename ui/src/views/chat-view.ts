@@ -25,12 +25,15 @@ import { askLongWay } from './long-message.js';
 import { droppedFiles, onShellDrop, raiseForDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
-import { omemoChats } from '../state/omemo-chat.js';
+import { notOmemo, omemoChats } from '../state/omemo-chat.js';
 import { deviceNames, keyName } from '../state/device-names.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
-import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
+import { keyOwners, omemoDevices, settable } from '../state/omemo.js';
+import { keyList, sealedBy, sealedKeys, type KeyList } from '../state/key-list.js';
+import { mailChats } from '../state/chatmail.js';
+import { openPgp } from '../state/openpgp.js';
 import { changedOnly, chatTrust, matrixShieldFill, matrixShieldLabel, matrixShieldTrust, outgoingTrust, senderDevice, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
 import { ownVerify } from '../state/own-verify.js';
@@ -234,6 +237,11 @@ const OLDER_SEALS: ReadonlySet<string> = new Set(['mls', 'openpgp', 'ox', 'pgp']
 function sealedRow(m: Message): boolean {
     return m.encryption === 'omemo' || m.encryption === 'matrix' || OLDER_SEALS.has(m.encryption ?? '') || (m.encryption ?? '').startsWith('unreadable:');
 }
+/** A row whose sender's key is in a trust list of ours: OMEMO's, or an OpenPGP one's. */
+function keyed(m: Message): boolean {
+    return m.encryption === 'omemo' || m.encryption === 'openpgp';
+}
+
 /** How close together the same membership change of several people is one line, microseconds. */
 const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
 
@@ -2312,6 +2320,8 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
+            // OpenPGP and Delta Chat (whose own changes tell of OpenPGP's).
+            mailChats(store).subscribe(bump),
             deviceNames(store).subscribe(bump),
             // An account switched off or on: the composer's "sending as" picture shows or goes (#sender).
             store.peekFeature<AccountsState>('accounts')?.subscribe(bump) ?? (() => undefined),
@@ -5895,14 +5905,14 @@ export class AimChatView extends LitElement {
         const store = this.store;
         if (store && m.encryption === 'matrix') return this.#matrixSenderTrust(chat, m);
         // A row another device handed over was read there, not here: no trust of ours.
-        if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
+        if (!store || !keyed(m) || m.transferred_from) return '';
         if (m.is_outgoing) {
             const send = this.#ownSend(chat, m);
             if (!send) return '';
             return send.trust === 'verified' || send.trust === 'trusted' ? send.trust : 'undecided';
         }
         if (!m.sender_fp) return '';
-        const row = this.#keysOf(chat, m.sender_fp)?.byFingerprint(m.sender_fp);
+        const row = this.#keysOf(chat, m.sender_fp, m)?.byFingerprint(m.sender_fp);
         if (!row) return '';
         return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
     }
@@ -5917,11 +5927,11 @@ export class AimChatView extends LitElement {
      */
     #ownSend(chat: ChatEntry, m: Message): { trust: string; weak: { device: OmemoDevice; mine: boolean }[] } | null {
         const store = this.store;
-        if (!store || !m.is_outgoing || m.encryption !== 'omemo' || m.transferred_from) return null;
-        const keys = this.#keys(chat);
+        if (!store || !m.is_outgoing || !keyed(m) || m.transferred_from) return null;
+        const keys = this.#keys(chat, m);
         if (!keys) return null;
-        const own = omemoDevices(store, this.acc, this.acc);
-        this.#follow(`own\n${this.acc}`, own);
+        const own: KeyList = m.encryption === 'openpgp' ? sealedKeys(store, this.acc, this.acc) : omemoDevices(store, this.acc, this.acc);
+        this.#follow(`own\n${this.acc}\n${m.encryption}`, own);
         const { trust, weak } = outgoingTrust(keys.rows, own.rows, keys.blindTrust, this.acc, m.sender_fp ?? '');
         const mine = new Set(own.rows);
         return { trust, weak: weak.map((device) => ({ device, mine: mine.has(device) })) };
@@ -5997,10 +6007,10 @@ export class AimChatView extends LitElement {
      * yet, or a key no device holds) it is the chat's, or nothing, and the
      * row reads libtacky's flag as undecided, never as refused.
      */
-    #keysOf(chat: ChatEntry, fingerprint: string): OmemoDevices | null {
+    #keysOf(chat: ChatEntry, fingerprint: string, m?: Message): KeyList | null {
         const store = this.store;
-        const own = this.#keys(chat);
-        if (!store || !fingerprint || own?.byFingerprint(fingerprint)) return own;
+        const own = this.#keys(chat, m);
+        if (!store || !fingerprint || m?.encryption === 'openpgp' || own?.byFingerprint(fingerprint)) return own;
         if (!chat.groupchat && !isPm(chat)) return own;
         // Another chat's: the lists its rows' keys led to are not this one's.
         const here = `${this.acc}\n${chat.jid}`;
@@ -6047,9 +6057,9 @@ export class AimChatView extends LitElement {
             this.#ownShieldMenu(e.detail.key, title, e.detail.subtitle, x, y);
             return;
         }
-        const keys = this.#keysOf(chat, fingerprint);
+        const keys = this.#keysOf(chat, fingerprint, this.#find(e.detail.key) ?? undefined);
         const row = keys?.byFingerprint(fingerprint);
-        const open = row && row.fingerprint !== '' && (row.trust === 'undecided' || (row.trust === 'trusted' && !row.verified));
+        const open = row && settable(row) && (row.trust === 'undecided' || (row.trust === 'trusted' && !row.verified));
         const items: MenuItem[] = [];
         if (keys && open && e.detail.trustable) {
             items.push(
@@ -6082,7 +6092,7 @@ export class AimChatView extends LitElement {
         if (!store || !chat) return;
         const m = this.messages.find((r) => keyOf(r) === key && r.is_outgoing);
         const send = m ? this.#ownSend(chat, m) : null;
-        const keys = this.#keys(chat);
+        const keys = this.#keys(chat, m);
         const weak = send?.weak ?? [];
         const items: MenuItem[] = [];
         if (weak.length > NAMED_WEAK) {
@@ -6105,7 +6115,7 @@ export class AimChatView extends LitElement {
                 items.push({ label: t('Verify {device}', { device: this.#deviceName(w.device, true) }), icon: 'shieldCheck', run: () => void ownVerify(store).start(this.acc, w.device.device) });
                 continue;
             }
-            if (!keys) continue;
+            if (!keys || !settable(w.device)) continue;
             items.push({ label: t('Trust {device}', { device: this.#deviceName(w.device, false) }), icon: 'shieldCheck', run: () => keys.trustKey(w.device.fingerprint, 'trusted') });
         }
         items.push({ label: t('Encryption information'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
@@ -6121,13 +6131,23 @@ export class AimChatView extends LitElement {
         else openEncryptionInfo(store, this.acc, chat.jid, chat.groupchat, true);
     }
 
-    /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */
-    #keys(chat: ChatEntry): OmemoDevices | null {
+    /**
+     * The chat's trust list (a room's: every member's devices), watched so a
+     * change redraws: of what the chat goes by now, or of what sealed `m`,
+     * which may be from before the chat's encryption was changed.
+     */
+    #keys(chat: ChatEntry, m?: Message): KeyList | null {
         const store = this.store;
         if (!store || isPm(chat)) return null;
         const subject = chat.groupchat ? roomOf(chat.jid) : chat.jid;
-        const keys = omemoDevices(store, this.acc, subject);
-        const watch = `${this.acc}\n${subject}`;
+        const now = keyList(store, this.acc, subject);
+        if (m && (m.encryption === 'openpgp') !== !!now.sealed) {
+            const then = m.encryption === 'openpgp' ? sealedKeys(store, this.acc, subject) : omemoDevices(store, this.acc, subject);
+            this.#follow(`then\n${subject}\n${m.encryption}`, then);
+            return then;
+        }
+        const keys = now;
+        const watch = `${this.acc}\n${subject}\n${keys.sealed ?? ''}`;
         if (this.#keysWatched !== watch) {
             this.#keysOff?.();
             this.#keysWatched = watch;
@@ -6190,14 +6210,17 @@ export class AimChatView extends LitElement {
     #lockButton() {
         const on = this.#lockOn();
         if (on === null) return nothing;
+        const chat = this.chat;
         const mx = this.#matrix();
         const mark = on && !mx ? this.#chatShield() : null;
         const via = this.#gateway();
         // A MUX channel (not its lobby) is an OMEMO room that is always
         // encrypted: no selector, a tap or a hold opens its keys.
-        if (!mx && !via && this.#channelForced()) {
+        // So is a Delta Chat chat, a contact's or a group's.
+        const forced = this.#sealed() === 'chatmail';
+        if (!mx && !via && (forced || this.#channelForced())) {
             // The label follows the icon: open while libtacky does not take the channel as encrypted.
-            const what = !on ? t('Not end-to-end encrypted') : mark ? (touchWords() ? t('{what}; tap for the OMEMO keys', { what: mark.label }) : t('{what}; click for the OMEMO keys', { what: mark.label })) : t('Encrypted with OMEMO');
+            const what = !on ? t('Not end-to-end encrypted') : forced ? (chat?.groupchat ? t('Encrypted with OpenPGP') : (mark?.label ?? t('Encrypted with OpenPGP'))) : mark ? (touchWords() ? t('{what}; tap for the OMEMO keys', { what: mark.label }) : t('{what}; click for the OMEMO keys', { what: mark.label })) : t('Encrypted with OMEMO');
             const keys = () => this.#openEncryption();
             return html`<button
                 class="tool lock channel-lock ${on ? '' : 'lock--off'}"
@@ -6215,6 +6238,7 @@ export class AimChatView extends LitElement {
         const swaps = this.#lockSwitchable();
         // Whether the selector (or, without OMEMO, the tap's menu) will offer Megolm, asked ahead so it is known by the time it opens.
         this.#megolmOffer();
+        if (chat) this.#pgpItem(chat);
         const touch = touchWords();
         const title = mx
             ? on
@@ -6229,7 +6253,11 @@ export class AimChatView extends LitElement {
             : via
             ? t('Not end-to-end encrypted')
             : swaps
-              ? mark
+              ? mark && this.#sealed()
+                  ? touch
+                      ? t('{what}; tap for the keys, hold to choose the encryption', { what: mark.label })
+                      : t('{what}; click for the keys, right-click to choose the encryption', { what: mark.label })
+                  : mark
                   ? touch
                       ? t('{what}; tap for the OMEMO keys, hold to choose the encryption', { what: mark.label })
                       : t('{what}; click for the OMEMO keys, right-click to choose the encryption', { what: mark.label })
@@ -6289,6 +6317,37 @@ export class AimChatView extends LitElement {
                   >`
                 : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(title)}</span>
         </button>`;
+    }
+
+    /** What seals the chat instead of OMEMO, Megolm and the secret chats (state/key-list.ts): OpenPGP the user chose, or a Delta Chat contact's or group's. */
+    #sealed(): 'openpgp' | 'chatmail' | '' {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || isPm(chat) || isMtproto(chat) || isSecret(chat)) return '';
+        if (chat.groupchat) return mailChats(store).carries(this.acc, chat.jid) ? 'chatmail' : '';
+        return sealedBy(store, this.acc, chat.jid);
+    }
+
+    /** The selector's OpenPGP item, where the contact has a key (state/openpgp.ts `offered`) or the chat is set to it. */
+    #pgpItem(chat: ChatEntry): MenuItem[] {
+        const store = this.store;
+        if (!store || chat.groupchat || isSelfChat(chat, this.acc) || this.#sealed() === 'chatmail') return [];
+        const pgp = openPgp(store);
+        const on = pgp.chat(this.acc, chat.jid).enabled;
+        if (!on && !pgp.offered(this.acc, chat.jid)) return [];
+        return [{ label: t('OpenPGP'), icon: 'lock', checked: on, run: () => void (on ? undefined : this.#setPgp(chat, true)) }];
+    }
+
+    async #setPgp(chat: ChatEntry, on: boolean): Promise<boolean> {
+        const store = this.store;
+        if (!store) return false;
+        try {
+            await openPgp(store).setChat(this.acc, chat.jid, on);
+            return true;
+        } catch (err) {
+            store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: reason(err) }), 5000);
+            return false;
+        }
     }
 
     /**
@@ -6478,6 +6537,7 @@ export class AimChatView extends LitElement {
         if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#channelForced() || this.#matrix()) return false;
         if (chat.groupchat) return roomSwitchable(omemoRooms(store).get(this.acc, chat.jid));
         const s = omemoChats(store).get(this.acc, chat.jid);
+        if (notOmemo(s)) return s.reason === 'openpgp';
         return s.known && (s.enabled || canEnable(s));
     }
 
@@ -6493,25 +6553,37 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat || !this.#lockSwitchable()) return;
         const room = roomOf(chat.jid);
+        const pgp = this.#sealed() === 'openpgp';
         const on = chat.groupchat ? omemoRooms(store).get(this.acc, chat.jid).enabled : this.#lockOn() === true;
         const set = chat.groupchat
             ? (v: boolean) => omemoRooms(store).setEnabled(this.acc, room, v)
-            : (v: boolean) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
+            : async (v: boolean) => {
+                  // OpenPGP put away first: it goes before OMEMO in libtacky, and a refusal leaves it on.
+                  if (pgp && !(await this.#setPgp(chat, false))) return;
+                  omemoChats(store).setEnabled(this.acc, chat.jid, v);
+              };
+        // In an OpenPGP chat OMEMO is offered where the contact has it.
+        const omemo = !pgp || omemoChats(store).own(this.acc, chat.jid).peerSupports !== 'no';
         // The secret chats the contact can take, under the choices.
         const starters = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);
         store.ui.menu({
             x: at.x,
             y: at.y,
             items: [
-                {
-                    label: t('OMEMO'),
-                    icon: 'lock',
-                    checked: on,
-                    run: () => {
-                        if (!on) void set(true);
-                    },
-                },
+                ...(omemo
+                    ? [
+                          {
+                              label: t('OMEMO'),
+                              icon: 'lock' as const,
+                              checked: on && !pgp,
+                              run: () => {
+                                  if (!on || pgp) void set(true);
+                              },
+                          },
+                      ]
+                    : []),
                 ...this.#megolmItem(chat),
+                ...this.#pgpItem(chat),
                 {
                     label: t('No encryption'),
                     icon: 'lockOpen',
@@ -6539,7 +6611,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return null;
-        if (this.#gateway() || this.#matrix() || this.#roomNever()) return null;
+        if (this.#gateway() || this.#matrix() || this.#roomNever() || this.#sealed()) return null;
         const mx = matrixChats(store);
         if (!mx.enabled || !mx.ownKeys(this.acc)?.device_id) return null;
         const v = mx.peek(this.acc, roomOf(chat.jid));
@@ -6559,7 +6631,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat) || isSecret(chat) || isMtproto(chat) || isSelfChat(chat, this.acc) || chat.mux_room) return null;
-        if (this.#gateway() || this.#matrix() || this.#roomNever()) return null;
+        if (this.#gateway() || this.#matrix() || this.#roomNever() || this.#sealed()) return null;
         return matrixChats(store).offer(this.acc, roomOf(chat.jid));
     }
 
@@ -6655,7 +6727,9 @@ export class AimChatView extends LitElement {
         // No OMEMO here, but Megolm may be (a contact or a room whose members have it and not OMEMO): offered first.
         const megolm = this.#megolmItem(chat);
         if (megolm.length && items.length) items[0] = { ...items[0]!, separator: true };
-        items.unshift(...megolm);
+        const pgp = this.#pgpItem(chat);
+        if (pgp.length && items.length && !megolm.length) items[0] = { ...items[0]!, separator: true };
+        items.unshift(...megolm, ...pgp);
         if (chat.groupchat && !this.#gateway()) {
             items.push({ label: t('Encryption information'), icon: 'info', run: () => this.#openEncryption() });
         }

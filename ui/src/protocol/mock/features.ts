@@ -30,6 +30,7 @@ import './group-calls.js';
 import './catchup.js';
 import './big-room.js';
 import './matrix.js';
+import './openpgp.js';
 import './mux.js';
 import './trusted-senders.js';
 import './mux-voice.js';
