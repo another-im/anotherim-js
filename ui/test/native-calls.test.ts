@@ -180,6 +180,26 @@ describe('with the Android app', () => {
         expect(sheets(store)).toEqual(['call:s2']);
     });
 
+    it('issue #280: a call answered on the notification is being set up here too, not still asking to be answered', async () => {
+        const { shell } = fakeShell();
+        const { transport, store } = await booted(shell);
+        // Only shown: it still rings.
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's1', from: PAVEL, video: false });
+        androidCallbacks().__anotherCallOpen!('s1', ACC, false);
+        expect(store.state.calls.s1!.state).toBe('ringing');
+        androidCallbacks().__anotherCallOpen!('s1', ACC, true);
+        expect(store.state.calls.s1!.state).toBe('connecting');
+        // Answered before the page heard of the call.
+        androidCallbacks().__anotherCallOpen!('s2', ACC, true);
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 's2', from: 'mira@example.org', video: false });
+        expect(store.state.calls.s2!.state).toBe('connecting');
+        // The shell told the backend; a call already up stays up.
+        expect(transport.calls('calls', 'accept')).toEqual([]);
+        transport.event('calls', 'Active', { acc: ACC, sid: 's2' });
+        androidCallbacks().__anotherCallOpen!('s2', ACC, true);
+        expect(store.state.calls.s2!.state).toBe('active');
+    });
+
     it("W255: tells a newer shell the account of the page's own Answer, and takes the whole hand-over at a fresh start", async () => {
         const BOB = 'bob@example.org';
         const { shell, calls } = fakeShell({

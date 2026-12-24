@@ -4280,6 +4280,13 @@
    "license": "BSD-3-Clause",
    "url": "https://lit.dev/",
    "kind": "npm"
+  },
+  {
+   "name": "qr",
+   "version": "0.7.2",
+   "license": "(MIT OR Apache-2.0)",
+   "url": "https://github.com/paulmillr/qr",
+   "kind": "npm"
   }
  ]
 }

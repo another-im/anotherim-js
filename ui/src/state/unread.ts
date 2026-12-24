@@ -25,14 +25,17 @@ import type { AppState, Store } from './store.js';
  * message ever reopened them. A new message reopens it, and its count is
  * back.
  *
- * The counts are kept here, apart from `store.state.chats`, because they
- * follow the *enabled* accounts and serve sources with no store (the tray's
- * page): every enabled account's list read once (`chatlist get`), then
- * followed by `chatlist <Item>` / `<Remove>` / `<Changed>`, which the backend
- * emits for whichever account they concern, and by the store's rows, each
- * under its own account. A chat read here or on another device comes back
- * as an `<Item>` with `unread` 0. An `<Item>` or `<Remove>` only notes its
- * row; the sum, which reads every row, runs once per burst (`batch.ts`).
+ * With a store (`state`), the rows are the store's own: `store.state.chats`
+ * holds every account's list, kept current by `chatlist <Item>`, `<Remove>`
+ * and `<Changed>`, so nothing is read again here -- each change of the
+ * store's rows is counted afresh, the enabled set (`account list enabled`,
+ * `<Enabled>`, `<Disabled>`) deciding which accounts count. A source with no
+ * store (the tray's page) keeps its own: every enabled account's list read
+ * once (`chatlist get`), then followed by those three events, which the
+ * backend emits for whichever account they concern. A chat read here or on
+ * another device comes back as an `<Item>` with `unread` 0. An `<Item>` or
+ * `<Remove>` only notes its row; the sum, which reads every row, runs once
+ * per burst (`batch.ts`).
  */
 export interface UnreadSource {
     readonly backend: Pick<Backend, 'on'>;
@@ -62,29 +65,21 @@ export class UnreadTotal extends Observable {
      */
     #recountSoon = new Coalesced(() => this.#recount(), steadySchedule());
 
+    /** The rows are the store's (`state`): no list of our own is read or followed. */
+    #derived: boolean;
+
     constructor(src: UnreadSource) {
         super();
         this.#src = src;
+        this.#derived = !!src.state;
         const { backend } = src;
-        backend.on('chatlist', 'Item', (a) => {
-            const acc = str(a.acc);
-            const item = a.item as unknown as ChatEntry | undefined;
-            if (!acc || !item || typeof item.jid !== 'string') return;
-            this.#put(acc, item);
-            this.#recountSoon.request();
-        });
-        backend.on('chatlist', 'Remove', (a) => {
-            if (this.#rows.get(str(a.acc))?.delete(str(a.jid))) this.#recountSoon.request();
-        });
-        backend.on('chatlist', 'Changed', (a) => {
-            const acc = str(a.acc);
-            if (this.#enabled.has(acc)) void this.#load(acc);
-        });
+        if (!this.#derived) this.#follow(backend);
         backend.on('account', 'Enabled', (a) => {
             const acc = str(a.acc);
             if (!acc) return;
             this.#enabled.add(acc);
-            void this.#load(acc);
+            if (this.#derived) this.#recount();
+            else void this.#load(acc);
         });
         backend.on('account', 'Disabled', (a) => {
             this.#enabled.delete(str(a.acc));
@@ -110,7 +105,19 @@ export class UnreadTotal extends Observable {
             const acc = state.activeAccount;
             if (state.chats === this.#chats) return;
             this.#chats = state.chats;
-            if (state.chats.length) {
+            if (this.#derived) {
+                // The store's rows are every account's whole list: counted afresh.
+                const rows = new Map<string, Map<string, Row>>();
+                for (const c of state.chats) {
+                    const on = chatAcc(c, acc);
+                    if (!on) continue;
+                    let mine = rows.get(on);
+                    if (!mine) rows.set(on, (mine = new Map()));
+                    mine.set(c.jid, row(c));
+                }
+                this.#rows = rows;
+                this.#recount();
+            } else if (state.chats.length) {
                 for (const c of state.chats) {
                     const on = chatAcc(c, acc);
                     if (on) this.#put(on, c);
@@ -121,6 +128,24 @@ export class UnreadTotal extends Observable {
         if (src.subscribe) src.subscribe(seen);
         if (src.state) seen(src.state);
         else this.refresh();
+    }
+
+    /** No store: `chatlist`'s three events kept on our own rows. */
+    #follow(backend: UnreadSource['backend']): void {
+        backend.on('chatlist', 'Item', (a) => {
+            const acc = str(a.acc);
+            const item = a.item as unknown as ChatEntry | undefined;
+            if (!acc || !item || typeof item.jid !== 'string') return;
+            this.#put(acc, item);
+            this.#recountSoon.request();
+        });
+        backend.on('chatlist', 'Remove', (a) => {
+            if (this.#rows.get(str(a.acc))?.delete(str(a.jid))) this.#recountSoon.request();
+        });
+        backend.on('chatlist', 'Changed', (a) => {
+            const acc = str(a.acc);
+            if (this.#enabled.has(acc)) void this.#load(acc);
+        });
     }
 
     /** N: the unread messages the title and the badge show. */
@@ -150,9 +175,12 @@ export class UnreadTotal extends Observable {
         this.#src.api.accountListEnabled().then(
             (jids) => {
                 this.#enabled = new Set(jids);
-                for (const acc of [...this.#rows.keys()]) if (!this.#enabled.has(acc)) this.#rows.delete(acc);
+                // Derived, the rows are the store's, every account's: a
+                // disabled one's stay (#recount skips them), so an
+                // <Enabled> counts it at once, not at its list's next change.
+                if (!this.#derived) for (const acc of [...this.#rows.keys()]) if (!this.#enabled.has(acc)) this.#rows.delete(acc);
                 this.#recount();
-                for (const acc of jids) void this.#load(acc);
+                if (!this.#derived) for (const acc of jids) void this.#load(acc);
             },
             () => undefined,
         );

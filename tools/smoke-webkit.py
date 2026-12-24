@@ -3667,6 +3667,25 @@ SCREENS = [
         ('a tap on the second opens both as an album, on the second', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items.map((x) => x.name).join() === 'one.png,two.png' && s.props.index === 1 && !!i && i.naturalWidth === 1600 && i.alt === 'two.png'; }})()"),
         ('nothing was sent', "!anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => a.name === 'one.png' || a.name === 'two.png'))"),
     ], '&uploads&stagehold', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
+    # A picture of the tray to the phone's own editor (Android, issue #275;
+    # the shell stood in for): Edit on the still pictures alone, the
+    # edited one in its tile's place, the caption and the others kept.
+    *[(f'tray picture edit{suffix}', w, 720, [
+        OPEN_PAVEL,
+        "window.__png = (name, type, color) => new Promise((done) => { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, 160, 120); window.__pngUrl = c.toDataURL('image/png'); c.toBlob((b) => done(new File([b], name, { type })), 'image/png'); })",
+        f"(async () => {{ const f = [await __png('one.png', 'image/png', '#3a7bd5'), await __png('two.gif', 'image/gif', '#e9c46a'), await __png('three.jpg', 'image/jpeg', '#2a9d8f')]; {DRAFTS}.attach('ann@another.im', 'pavel@another.im', f); {DRAFTS}.setText('ann@another.im', 'pavel@another.im', 'the trip'); }})()",
+        "",
+        ('Edit on the two still pictures, none on the GIF', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.length === 3 && t.map((x) => !!x.querySelector('button.edit')).join() === 'true,false,true'; }})()"),
+        ('it is named, and lies in the tile clear of the cross', f"(() => {{ const x = {COMPOSER}.querySelector('.tray .tile'); const b = x.querySelector('button.edit'); const r = b.getBoundingClientRect(); const c = x.querySelector('.x').getBoundingClientRect(); const o = x.getBoundingClientRect(); return b.title.includes('one.png') && b.textContent.trim() === b.title && !!b.querySelector('svg') && r.width >= 24 && r.height >= 24 && r.top >= c.bottom && r.right <= o.right && r.bottom <= o.bottom; }})()"),
+        ('a tap on it is its own, over the picture', f"(() => {{ const root = {COMPOSER}; const r = root.querySelector('.tray button.edit').getBoundingClientRect(); return !!root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button.edit'); }})()"),
+        f"{COMPOSER}.querySelector('.tray button.edit').click()",
+        "",
+        ('the tray handed to the shell, the first picture to edit', "(() => { const e = window.__edit && JSON.parse(window.__edit); return e?.at === 0 && e.jid === 'pavel@another.im' && e.files.map((f) => f.name).join() === 'one.png,two.gif,three.jpg'; })()"),
+        "__png('x.png', 'image/png', '#e63946').then(() => { window.__edited = JSON.stringify({ result: 'edited', file: { path: '/cache/incoming/e1/4', name: 'one.png', mime: 'image/png', size: 9, preview: { src: window.__pngUrl, width: 160, height: 120 } } }); window.__anotherEdited('e1'); })",
+        "",
+        ('the edited picture in its place, the others and the caption as they were', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile img')]; return t.map((i) => i.alt).join() === 'one.png,two.gif,three.jpg' && t[0].src === window.__pngUrl && {COMPOSER}.querySelector('textarea').value === 'the trip'; }})()"),
+        ('the viewer did not open and nothing was sent', "!anotherim.store.ui.state.sheets.length && !anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => a.name === 'one.png'))"),
+    ], '&keyring=android', None, theme) for suffix, w, theme in ((' phone', 380, 'night'), (' phone day', 380, 'day'), ('', 1100, 'night'))],
     # Every kind of file in the tray opens on a tap as the same file in a
     # message does (the owner, 0.10.0-rc5): a picture and a video as an album
     # in tray order, the video playing; a PDF the Open or Save… question; a
@@ -7719,10 +7738,14 @@ for _theme in ('night', 'day'):
         SCREENS.append((f'settings licenses{_phone} {_theme}', _w, _h, [
             *_open,
             ('the page is About: Version, then Licenses -- the app under the MPL 2.0, libtacky under the GPL 3.0 or later, the open source components counted', f"{LIC_TITLE} === 'About' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version,Licenses' && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'Free software under the MPL 2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'Free software under the GPL 3.0 or later' && /^\\d+ open source components? (is|are) used in this project$/.test({PREFS}.querySelector('.license-components .sub')?.textContent.trim() ?? '') && !{PREFS}.querySelector('.licenses-own .desc')"),
-            ('the two version rows, each with its copy button', f"{PREFS}.querySelectorAll('.about-build .version-row').length === 2 && {PREFS}.querySelectorAll('.about-build .version-copy').length === 2"),
             f"{PREFS}.querySelector('.license-components').click()", '',
             _loaded,
             ('All notices last, a way back to About', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices') && !!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back'))"),
+            ('nothing wider than the window', LIC_FITS),
+        ], '&tray', None, _theme))
+        SCREENS.append((f'about version{_phone} {_theme}', _w, _h, [
+            *_open,
+            ('the two version rows, under them one copy button and the developers\' room, each the width of the rows, their words whole', f"(() => {{ const box = {PREFS}.querySelector('.about-build .about-buttons'); const all = [...{PREFS}.querySelectorAll('.about-build .btn')]; const w = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight); return {PREFS}.querySelectorAll('.about-build .version-row').length === 2 && all.map((b) => b.classList[2]).join() === 'copy-build,developers-chat' && all.every((b) => Math.abs(b.getBoundingClientRect().width - w) < 2 && b.scrollWidth <= b.clientWidth + 1 && !b.disabled); }})()"),
             ('nothing wider than the window', LIC_FITS),
         ], '&tray', None, _theme))
         SCREENS.append((f'settings licenses group{_phone} {_theme}', _w, _h, [
@@ -7742,6 +7765,17 @@ for _theme in ('night', 'day'):
             f"{PREFS}.querySelector('.license-libtacky').click()",
             ('and libtacky\'s', f"({PREFS}.querySelector('.license-text')?.textContent ?? '').includes('GNU GENERAL PUBLIC LICENSE')"),
         ], '&tray', None, _theme))
+
+# About's Chat with the developers, in the room already: Settings gives way to its chat.
+SCREENS += [(f'about developers chat{_s}', _w, _h, [
+    "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'discuss@conference.another.im', autojoin: 1 })",
+    ('the room is in the list', "anotherim.store.state.chats.some((c) => c.jid === 'discuss@conference.another.im?join')"),
+    "anotherim.store.ui.open('preferences', { section: 'licenses' })",
+    ('the button is there', f"!!{PREFS}.querySelector('.developers-chat')"),
+    f"{PREFS}.querySelector('.developers-chat').click()",
+    '',
+    ('the room is in sight, nothing over it', f"anotherim.store.state.openChat === 'discuss@conference.another.im?join' && !anotherim.store.ui.state.sheets.length && !!{CHAT}.querySelector('aim-composer')?.getClientRects().length"),
+]) for _s, _w, _h in (('', 1100, 760), (' phone', 380, 760))]
 
 # Settings, Notifications, over the mock's desktop stand-in (`?tray`), which
 # plays the app's sound as the desktop app does. The rows are drawn into the
@@ -10965,7 +10999,10 @@ def network_badge_screens(theme, width=1100):
         (f'network badge list {theme}{phone}', width, 720, [
             f"anotherim.store.settings.set('status_dots', '1')",
             # The mock's rows carry no presence: Mari online, her row wears the badge and the online dot.
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
+            # Through the store, as tacky says it: a dot set on the list's rows alone
+            # went with the next list the shell handed down (Lena's request
+            # landing late on a loaded machine).
+            f"anotherim.backend.notify('mock', 'presence', {{ jid: '{TG_PEER}', show: 'available' }})",
             ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
@@ -10974,7 +11011,7 @@ def network_badge_screens(theme, width=1100):
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot.
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === 'pavel@another.im' ? {{ ...c, presence: 'available' }} : c); }})()",
+            "anotherim.backend.notify('mock', 'presence', { jid: 'pavel@another.im', show: 'available' })",
             # The ring (corner-mark.ts, design v3's kit): the surface's own colour cut round the mark, 1 to 1.5px, the same on both.
             ('one thin ring of the surface\'s colour round the dot and the badge, the same on both',
              f"(() => {{ const f = [...{LIST}.querySelectorAll('.face')].find((x) => x.querySelector('aim-avatar')?.jid === 'pavel@another.im'); const els = [f?.querySelector('.dot'), ({NET})(({TG_FACE}).querySelector('aim-avatar'))]; if (els.some((e) => !e)) return false; const sh = els.map((e) => getComputedStyle(e).boxShadow); const m = sh.map((x) => /(rgba?\\([^)]*\\)) 0px 0px 0px ([\\d.]+)px$/.exec(x.trim())); const p = document.createElement('span'); p.style.color = 'var(--surface)'; f.appendChild(p); const surface = getComputedStyle(p).color; p.remove(); return m.every((x) => !!x && +x[2] >= 1 && +x[2] <= 1.5) && sh[0] === sh[1] && m[0][1] === surface; }})()"),
@@ -11021,7 +11058,7 @@ def network_badge_screens(theme, width=1100):
             "",
             f"{PREFS}.querySelector('.network-badges').click()",
             ('badges off: the list wears no badge', f"anotherim.store.settings.get('network_badges') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].every((a) => !({NET})(a))"),
-            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
+            f"anotherim.backend.notify('mock', 'presence', {{ jid: '{TG_PEER}', show: 'available' }})",
             ('the dots kept', f"!!{LIST}.querySelector('.face .dot')"),
             f"{PREFS}.querySelector('.network-badges').click()",
             f"{PREFS}.querySelector('.status-dots').click()",
@@ -11324,6 +11361,12 @@ for _w in (1100, 360):
         "window.__dshare = ''; window.AndroidShell = new Proxy({ pushStatus: () => '', takeShare: () => window.__dshare, "
         "shareTaken: (id) => { window.__dshareTaken = id; window.__dshare = ''; }, shareDiscard: (id) => { window.__dshareDiscarded = id; window.__dshare = ''; } }, "
         "{ get: (t, k) => (k in t ? t[k] : () => '') })")
+
+# The Android shell as the tray's Edit needs it (issue #275): what it was handed kept, its answer set by the screen.
+for _s in (' phone', ' phone day', ''):
+    PRE_BOOT[f'tray picture edit{_s}'] = (
+        "window.AndroidShell = new Proxy({ pushStatus: () => '', canEditPicture: () => true, editPicture: (j) => { window.__edit = j; return 'edit:e1'; }, "
+        "takeEdited: () => window.__edited, fileBegin: (n) => 'h-' + n }, { get: (t, k) => (k in t ? t[k] : () => '') })")
 
 SCREENS += [
     *[(f'forward account select {_w} {_t}', _w, 720, [

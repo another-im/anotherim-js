@@ -637,7 +637,7 @@ export class Store {
             // the state directly and the schema table gives it no shape. A
             // close the Android shell asked for and libtacky holds back for a
             // call gates as `call` does (`shellStatus`).
-            const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus()));
+            const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus(true)));
             // A window beside the main one finds the store as the main one
             // left it; only the main window's start encrypts it.
             if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
@@ -650,6 +650,7 @@ export class Store {
                 return;
             }
         } catch (err) {
+            // An error reply, the backend gone, or no answer in Backend.OPEN_TIMEOUT_MS.
             this.#patch({ fatal: `storage.status did not answer: ${message(err)}` });
             return;
         }
@@ -2695,6 +2696,8 @@ export class Store {
         this.#keepFront();
     }
 
+    /** The accounts whose session has been up since the page began (`conn <State>`). */
+    #wasUp = new Set<string>();
     /** The main window keeps its account in front for the next start (`begin`). */
     #remembersFront = false;
     /** The storage gate's holds (`holdStorageGate`) still out. */
@@ -2715,6 +2718,10 @@ export class Store {
             const acc = wireStr(args.acc);
             const state = wireStr(args.state) as ConnState;
             const was = this.#state.connState[acc];
+            // The account's first session since the page began: the list the
+            // start read stands for it.
+            const first = state === 'connected' && !this.#wasUp.has(acc);
+            if (state === 'connected') this.#wasUp.add(acc);
             this.#presence.conn(acc, state);
             this.#patch({ connState: { ...this.#state.connState, [acc]: state } });
             // Only a session that came up is re-read. `conn pull State`
@@ -2724,7 +2731,16 @@ export class Store {
             if (state === 'connected' && was !== 'connected') {
                 const { [acc]: _gone, ...rest } = this.#state.connError;
                 this.#patch({ connError: rest });
-                detach(this.#reseed(acc), 'reseed');
+                // An account whose list the page has read, as its session
+                // comes up for the first time (the start's read, a reload's
+                // with the session already up), is not read again: one read
+                // is every chat's tail and tally on libtacky's one thread,
+                // the rows are as fresh, and `<Item>` and `<Remove>` keep
+                // them so. A session that comes back up is read again, which
+                // is what settles the presence held over the gap; so is one
+                // whose list is still to be read.
+                const listed = first && this.#state.chatsListed.includes(acc) && !this.#staleLists.has(acc);
+                detach(this.#reseed(acc, !listed), 'reseed');
                 for (const fn of [...this.#connected]) {
                     try {
                         fn(acc);
@@ -3001,7 +3017,7 @@ export class Store {
 
     /** Re-read the gate, and load once it is open. */
     async #recheckStorage(): Promise<void> {
-        const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus()));
+        const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus(true)));
         // `call` gates as `locked` does (storageGating): the store is open for
         // calls only and the chats stay behind the gate; a hold keeps it up
         // over an open store the gate is still splitting.
@@ -3133,13 +3149,13 @@ export class Store {
      * Re-read everything that depends on a live session: the account's
      * chats, and for the account in front its roster and calls too.
      */
-    async #reseed(acc: string): Promise<void> {
+    async #reseed(acc: string, list = true): Promise<void> {
         const front = acc === this.#state.activeAccount;
         // The chats land as soon as they are answered, not when the roster
         // and calls are too: replies and events come in the backend's order,
         // so a `chatlist <Item>` after this answer is newer and has to win
         // over it (a chat read meanwhile would otherwise get its unread back).
-        await Promise.all([this.#rereadChats(acc), front ? this.#reseedFront(acc) : undefined]);
+        await Promise.all([list ? this.#rereadChats(acc) : undefined, front ? this.#reseedFront(acc) : undefined]);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the
         // reader is reading (`ChatModel::handleEvent`).

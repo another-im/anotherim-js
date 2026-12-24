@@ -165,6 +165,8 @@ describe("a share sent to a chat's own target (the direct-share row, ChatShortcu
         const pavel = { jid: PAVEL, groupchat: false, acc: ACC } as never;
         expect(shareTarget({ acc: ACC, jid: 'lobby@rooms.example.net' }, [pavel, room], ACC, [ACC])).toBe(room);
         expect(shareTarget({ acc: 'Ann@Another.im', jid: 'Pavel@another.im' }, [pavel, room], ACC, [ACC])).toBe(pavel);
+        const [Bob, bob] = ['Bob', 'bob'].map((nick) => ({ jid: `lobby@rooms.example.net/${nick}`, groupchat: false, acc: ACC }) as never);
+        expect(shareTarget({ acc: ACC, jid: 'lobby@rooms.example.net/bob' }, [Bob!, bob!], ACC, [ACC])).toBe(bob);
         // Not in a list that has come: the picker; no list yet: wait; no such account: the picker.
         expect(shareTarget({ acc: ACC, jid: 'gone@x' }, [pavel], ACC, [ACC])).toBeNull();
         expect(shareTarget({ acc: ACC, jid: PAVEL }, [], ACC, [ACC])).toBeUndefined();
@@ -190,6 +192,22 @@ describe("a share sent to a chat's own target (the direct-share row, ChatShortcu
         expect(shell.shareTaken).toHaveBeenCalledWith('s1');
         expect(shell.shareDiscard).not.toHaveBeenCalled();
         expect(shareIn(store)!.pending).toBeNull();
+    });
+
+    it('stays with its account when another came to the front while the chat opened', async () => {
+        const WORK = 'ann@work.example';
+        const store = await aStore([ACC, WORK]);
+        let opened = () => {};
+        vi.spyOn(store, 'openChat').mockImplementation(() => new Promise<void>((done) => (opened = done)));
+        const shell = fakeShell(null);
+        installShareIn(store, shell);
+        shell.offer(aShare({ acc: ACC, jid: PAVEL }));
+        await vi.waitFor(() => expect(store.openChat).toHaveBeenCalled(), WAIT);
+        vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, activeAccount: WORK });
+        opened();
+        await vi.waitFor(() => expect(shell.shareTaken).toHaveBeenCalledWith('s1'), WAIT);
+        expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2);
+        expect(drafts(store).get(WORK, PAVEL).tray).toHaveLength(0);
     });
 
     it('over Settings too: every sheet closes and the chat shows', async () => {

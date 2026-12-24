@@ -601,6 +601,11 @@ export class Calls {
         this.#update(key, (x) => ({ ...x, state: 'connecting' }));
     }
 
+    /** Answered on the Android shell's own surface, which told the backend: the card is being set up, as after `accept`. */
+    answered(key: string): void {
+        this.#update(key, (c) => (ringingAtUs(c) ? { ...c, state: 'connecting' } : c));
+    }
+
     /*
      * Both end the card here too, as `CallsModel::reject` and `hangup` do: the
      * backend answers with `<Ended>` for a call it still knows, but when the

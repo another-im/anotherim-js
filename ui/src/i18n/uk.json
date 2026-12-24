@@ -433,6 +433,7 @@
   "Channel notifications": "Сповіщення каналу",
   "Channel notifications…": "Сповіщення каналу…",
   "Channels": "Канали",
+  "Chat with the developers": "Чат із розробниками",
   "Chat": "Чат",
   "Chat address": "Адреса для чату",
   "Chat app": "Месенджер",
@@ -561,6 +562,7 @@
   "Copy selection": "Копіювати виділене",
   "Copy text": "Копіювати текст",
   "Copy the fingerprint": "Копіювати відбиток",
+  "Copy version info": "Копіювати відомості про версію",
   "Could not accept the secret chat: {reason}": "Не вдалося прийняти секретний чат: {reason}",
   "Could not add the stickers: {reason}": "Не вдалося додати стікери: {reason}",
   "Could not answer the verification: {reason}": "Не вдалося відповісти на перевірку: {reason}",
@@ -2312,6 +2314,7 @@
   "Sticker packs": "Набори стікерів",
   "Stickers": "Стікери",
   "Still to answer: {fields}.": "Ще потрібно відповісти: {fields}.",
+  "Still working. This can take several minutes.": "Ще виконується. Це може тривати кілька хвилин.",
   "Stop": "Зупинити",
   "Stop camera": "Вимкнути камеру",
   "Stop hiding": "Більше не приховувати",
@@ -3906,5 +3909,9 @@
   "Discard changes?": "Відкинути зміни?",
   "Discard": "Відкинути",
   "Not enough free space on the device.": "Недостатньо вільного місця на пристрої.",
-  "No permission to write the file there.": "Немає дозволу записати туди файл."
+  "No permission to write the file there.": "Немає дозволу записати туди файл.",
+  "Edit {name}": "Редагувати {name}",
+  "The picture editor could not be opened": "Не вдалося відкрити редактор зображень",
+  "The editor gave no picture back": "Редактор не повернув зображення",
+  "The edited picture could not be read": "Не вдалося прочитати змінене зображення"
 }

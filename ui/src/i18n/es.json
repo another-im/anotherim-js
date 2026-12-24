@@ -428,6 +428,7 @@
   "Channel notifications": "Notificaciones del canal",
   "Channel notifications…": "Notificaciones del canal…",
   "Channels": "Canales",
+  "Chat with the developers": "Chat con los desarrolladores",
   "Chat": "Chat",
   "Chat address": "Dirección de chat",
   "Chat app": "App de chat",
@@ -553,6 +554,7 @@
   "Copy selection": "Copiar selección",
   "Copy text": "Copiar texto",
   "Copy the fingerprint": "Copiar la huella digital",
+  "Copy version info": "Copiar información de la versión",
   "Could not accept the secret chat: {reason}": "No se pudo aceptar el chat secreto: {reason}",
   "Could not add the stickers: {reason}": "No se pudieron añadir los stickers: {reason}",
   "Could not answer the verification: {reason}": "No se pudo responder a la verificación: {reason}",
@@ -2273,6 +2275,7 @@
   "Sticker packs": "Paquetes de stickers",
   "Stickers": "Stickers",
   "Still to answer: {fields}.": "Falta por responder: {fields}.",
+  "Still working. This can take several minutes.": "Seguimos en ello. Puede tardar varios minutos.",
   "Stop": "Detener",
   "Stop camera": "Detener cámara",
   "Stop hiding": "Dejar de ocultar",
@@ -3782,5 +3785,9 @@
   "Discard changes?": "¿Descartar los cambios?",
   "Discard": "Descartar",
   "Not enough free space on the device.": "No hay suficiente espacio libre en el dispositivo.",
-  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí."
+  "No permission to write the file there.": "No hay permiso para guardar el archivo ahí.",
+  "Edit {name}": "Editar {name}",
+  "The picture editor could not be opened": "No se pudo abrir el editor de imágenes",
+  "The editor gave no picture back": "El editor no devolvió ninguna imagen",
+  "The edited picture could not be read": "No se pudo leer la imagen editada"
 }

@@ -19,7 +19,10 @@ import androidx.core.content.ContextCompat
  * microphone keeps working there; its notification is CallNotifier's
  * ongoing one. Started and updated by [CallNotifier.showOngoing] with the
  * call's state in the intent, stopped by [CallNotifier.hideOngoing] when the
- * call ends. While it lives the call's audio is set up ([CallAudio]): audio
+ * call ends -- only once it is in the foreground: one started with
+ * startForegroundService and stopped before its startForeground crashes the
+ * app, so a call over by then ([wanted]) has the service stop itself right
+ * after it. While it lives the call's audio is set up ([CallAudio]): audio
  * focus held, the communication mode on (CallNotifier.showOngoing sets it
  * up too, for a call whose service the system would not start).
  *
@@ -34,8 +37,7 @@ class CallService : Service() {
 
   override fun onCreate() {
     super.onCreate()
-    running = true
-    CallsShell.get(this).audio.begin()
+    if (wanted) CallsShell.get(this).audio.begin()
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -46,6 +48,19 @@ class CallService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
+    foreground(call)
+    running = true
+    if (!wanted) {
+      // The call ended while the service came up.
+      running = false
+      NotificationManagerCompat.from(this).cancel(CallNotifier.ONGOING_ID)
+      stopSelfResult(startId)
+    }
+    return START_NOT_STICKY
+  }
+
+  /** The call's notice as this service's own, with the types the system grants now. */
+  private fun foreground(call: CallCoordinator.Ongoing) {
     val n = CallNotifier(this).ongoingNotification(call)
     var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
     if (granted(Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -62,7 +77,7 @@ class CallService : Service() {
         // included, and only its notice changes. Falling back to phoneCall
         // here took them away mid-call (#211).
         NotificationManagerCompat.from(this).notify(CallNotifier.ONGOING_ID, n)
-        return START_NOT_STICKY
+        return
       }
       try {
         ServiceCompat.startForeground(this, CallNotifier.ONGOING_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
@@ -72,7 +87,6 @@ class CallService : Service() {
         NotificationManagerCompat.from(this).notify(CallNotifier.ONGOING_ID, n)
       }
     }
-    return START_NOT_STICKY
   }
 
   private fun granted(permission: String): Boolean =
@@ -81,7 +95,8 @@ class CallService : Service() {
   override fun onDestroy() {
     running = false
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-    CallsShell.get(this).audio.end()
+    // Not a next call's, placed as this service was going: it has its audio already ([CallNotifier.showOngoing]).
+    if (!wanted) CallsShell.get(this).audio.end()
     super.onDestroy()
   }
 
@@ -103,9 +118,13 @@ class CallService : Service() {
     private const val EXTRA_STARTED = "started"
     private const val EXTRA_MUTED = "muted"
 
-    /** Whether the service is up, so an update is a plain start rather than a foreground one. */
+    /** Whether the service is up and past its startForeground: an update is a plain start, and it may be stopped from outside. */
     @Volatile
     var running = false
+
+    /** Whether there is a call to hold the service for ([CallNotifier.showOngoing] to [CallNotifier.hideOngoing]). */
+    @Volatile
+    var wanted = false
 
     fun intent(context: Context, call: CallCoordinator.Ongoing): Intent =
       Intent(context, CallService::class.java)

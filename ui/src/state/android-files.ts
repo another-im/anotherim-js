@@ -88,6 +88,24 @@ async function handOut(shell: AndroidFileShell, name: string, mime: string, byte
     return id;
 }
 
+/** Stage a file of the page's (a tray's picture, state/picture-edit.ts), read a piece at a time; the id. */
+export async function handOutBlob(shell: AndroidFileShell, name: string, blob: Blob): Promise<string> {
+    if (blob.size > ANDROID_FILE_CAP) throw new FileTooLarge();
+    const id = shell.fileBegin(name, blob.type);
+    if (id.startsWith('error:')) throw failed(id);
+    try {
+        for (let at = 0; at < blob.size; at += ANDROID_FILE_PIECE) {
+            const bytes = new Uint8Array(await blob.slice(at, at + ANDROID_FILE_PIECE).arrayBuffer());
+            const answer = shell.fileAppend(id, toBase64(bytes));
+            if (answer.startsWith('error:')) throw failed(answer);
+        }
+    } catch (err) {
+        shell.fileAbort(id);
+        throw err;
+    }
+    return id;
+}
+
 /** Stage `bytes`, then `finish` with the id: the shell's answer when `ok` takes it, else the error it names. */
 async function handOver(
     shell: AndroidFileShell,

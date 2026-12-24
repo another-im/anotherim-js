@@ -433,6 +433,7 @@
   "Channel notifications": "Уведомления канала",
   "Channel notifications…": "Уведомления канала…",
   "Channels": "Каналы",
+  "Chat with the developers": "Чат с разработчиками",
   "Chat": "Чат",
   "Chat address": "Адрес для чата",
   "Chat app": "Мессенджер",
@@ -561,6 +562,7 @@
   "Copy selection": "Копировать выделенное",
   "Copy text": "Копировать текст",
   "Copy the fingerprint": "Копировать отпечаток",
+  "Copy version info": "Копировать сведения о версии",
   "Could not accept the secret chat: {reason}": "Не удалось принять секретный чат: {reason}",
   "Could not add the stickers: {reason}": "Не удалось добавить стикеры: {reason}",
   "Could not answer the verification: {reason}": "Не удалось ответить на проверку: {reason}",
@@ -2312,6 +2314,7 @@
   "Sticker packs": "Наборы стикеров",
   "Stickers": "Стикеры",
   "Still to answer: {fields}.": "Ещё нужно ответить: {fields}.",
+  "Still working. This can take several minutes.": "Всё ещё выполняется. Это может занять несколько минут.",
   "Stop": "Стоп",
   "Stop camera": "Выключить камеру",
   "Stop hiding": "Больше не скрывать",
@@ -3906,5 +3909,9 @@
   "Discard changes?": "Сбросить изменения?",
   "Discard": "Сбросить",
   "Not enough free space on the device.": "Недостаточно свободного места на устройстве.",
-  "No permission to write the file there.": "Нет разрешения записать туда файл."
+  "No permission to write the file there.": "Нет разрешения записать туда файл.",
+  "Edit {name}": "Изменить {name}",
+  "The picture editor could not be opened": "Не удалось открыть редактор картинок",
+  "The editor gave no picture back": "Редактор не вернул картинку",
+  "The edited picture could not be read": "Не удалось прочитать изменённую картинку"
 }

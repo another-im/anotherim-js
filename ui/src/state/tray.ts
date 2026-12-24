@@ -1,5 +1,5 @@
 import type { Store } from './store.js';
-import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import { isMuted } from './mute.js';
 import { accountsState } from './accounts.js';
@@ -7,7 +7,6 @@ import { ownPresence } from './own-presence.js';
 import { t, tc } from '../i18n/index.js';
 import { canOpenWindows } from './windows.js';
 import { newWindow } from './undocked.js';
-import { Coalesced } from './batch.js';
 
 /**
  * The desktop shell's system tray (src-tauri/src/tray.rs), the page's half:
@@ -165,8 +164,8 @@ export class Tray extends Observable {
     #unread = new Map<string, Map<string, number>>();
     #reported = -1;
     #accounts: string[] = [];
-    /** A row's count noted: the total (every row's) is worked out once per burst (`batch.ts`). */
-    #reportSoon = new Coalesced(() => this.#report());
+    /** The store's rows last counted. */
+    #rows: readonly ChatEntry[] | null = null;
 
     constructor(store: Store, shell: TrayShell, storage: KeyStore | null = storageOrNull()) {
         super();
@@ -186,33 +185,24 @@ export class Tray extends Observable {
         void shell.labels(trayLabels()).catch(() => undefined);
         void this.refresh();
 
-        const { backend } = store;
-        backend.on('chatlist', 'Item', (args) => {
-            const acc = typeof args.acc === 'string' ? args.acc : '';
-            const item = args.item as unknown as ChatEntry | undefined;
-            if (!acc || !item || typeof item.jid !== 'string') return;
-            this.#chats(acc).set(item.jid, chatUnread(item));
-            this.#reportSoon.request();
-        });
-        backend.on('chatlist', 'Remove', (args) => {
-            const acc = typeof args.acc === 'string' ? args.acc : '';
-            if (this.#unread.get(acc)?.delete(String(args.jid ?? ''))) this.#reportSoon.request();
-        });
-        backend.on('chatlist', 'Changed', (args) => {
-            const acc = typeof args.acc === 'string' ? args.acc : '';
-            if (acc) void this.#read(acc);
-        });
+        // The count is the store's rows, every account's whole list, kept
+        // current by `chatlist`'s events: counted afresh whenever they move,
+        // nothing read again here.
         const follow = () => {
-            const now = store.state.accounts;
-            if (now === this.#accounts) return;
-            const before = new Set(this.#accounts);
-            this.#accounts = now;
-            for (const acc of now) if (!before.has(acc)) void this.#read(acc);
-            let dropped = false;
-            for (const acc of [...this.#unread.keys()]) {
-                if (!now.includes(acc)) dropped = this.#unread.delete(acc) || dropped;
+            const { accounts, chats, activeAccount } = store.state;
+            if (accounts === this.#accounts && chats === this.#rows) return;
+            this.#accounts = accounts;
+            this.#rows = chats;
+            const unread = new Map<string, Map<string, number>>();
+            for (const c of chats) {
+                const acc = chatAcc(c, activeAccount);
+                if (!acc || !accounts.includes(acc)) continue;
+                let m = unread.get(acc);
+                if (!m) unread.set(acc, (m = new Map()));
+                m.set(c.jid, chatUnread(c));
             }
-            if (dropped) this.#report();
+            this.#unread = unread;
+            this.#report();
         };
         store.subscribe(follow);
         follow();
@@ -357,31 +347,7 @@ export class Tray extends Observable {
         }
     }
 
-    #chats(acc: string): Map<string, number> {
-        let m = this.#unread.get(acc);
-        if (!m) {
-            m = new Map();
-            this.#unread.set(acc, m);
-        }
-        return m;
-    }
-
-    async #read(acc: string): Promise<void> {
-        let chats: ChatEntry[];
-        try {
-            chats = await this.#store.api.chatList(acc);
-        } catch {
-            return;
-        }
-        if (!this.#store.state.accounts.includes(acc)) return;
-        const m = new Map<string, number>();
-        for (const c of chats) if (typeof c.jid === 'string') m.set(c.jid, chatUnread(c));
-        this.#unread.set(acc, m);
-        this.#report();
-    }
-
     #report(): void {
-        this.#reportSoon.cancel();
         const n = this.total;
         if (n === this.#reported) return;
         this.#reported = n;

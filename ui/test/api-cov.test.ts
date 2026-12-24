@@ -49,6 +49,16 @@ describe('the backend\'s HTTP client', () => {
     });
 });
 
+describe('the read point', () => {
+    it('asks own_read for the timestamp alone (count 0): libtacky then counts no unread rows', async () => {
+        const { transport, backend } = await fakeBackend();
+        const asked = new TackyApi(backend).messageOwnRead(ACC, 'pavel@another.im');
+        expect(transport.calls('message', 'own_read').map(([a]) => a)).toEqual([{ acc: ACC, chat: 'pavel@another.im', count: 0 }]);
+        transport.answer('message', 'own_read', { timestamp: 42 });
+        await expect(asked).resolves.toEqual({ timestamp: 42 });
+    });
+});
+
 describe('small tells', () => {
     it('reads a chat that is not shown up to a message: the read point and the marker', async () => {
         const { transport, backend } = await fakeBackend();

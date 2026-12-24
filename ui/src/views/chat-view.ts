@@ -75,6 +75,7 @@ import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import { callReach, offlineCallTitle } from '../state/call-reach.js';
+import { pictureEdit } from '../state/picture-edit.js';
 import { standsFor, type LocalShot, type PendingUpload } from '../state/uploads.js';
 import type { StageView } from '../state/staging.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
@@ -5259,6 +5260,8 @@ export class AimChatView extends LitElement {
                 openAttachMenu(store, this.acc, chat, { x: e.detail.x, y: e.detail.y }, () => this.composer?.pickFiles())}
             .tray=${d.tray}
             .staged=${this.staged}
+            .pictures=${pictureEdit(store)}
+            @edit-tray=${(e: CustomEvent<{ id: string }>) => void pictureEdit(store)?.edit(this.acc, chat.jid, drafts(store).get(this.acc, chat.jid).tray, e.detail.id)}
             ?voice=${!secret && canRecord()}
             ?video=${!secret && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}

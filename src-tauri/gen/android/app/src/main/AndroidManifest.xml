@@ -63,6 +63,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- The tray's Edit is there only where an app edits pictures (MainActivity.canEditPicture). -->
+        <intent>
+            <action android:name="android.intent.action.EDIT" />
+            <data android:scheme="content" android:mimeType="image/*" />
+        </intent>
     </queries>
 
     <!-- No backup and no device-to-device transfer of anything the app keeps:

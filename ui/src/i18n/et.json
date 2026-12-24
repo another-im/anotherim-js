@@ -423,6 +423,7 @@
   "Channel notifications": "Kanali teavitused",
   "Channel notifications…": "Kanali teavitused…",
   "Channels": "Kanalid",
+  "Chat with the developers": "Vestlus arendajatega",
   "Chat": "Vestlus",
   "Chat address": "Vestlusaadress",
   "Chat app": "Vestlusrakendus",
@@ -545,6 +546,7 @@
   "Copy selection": "Kopeeri valik",
   "Copy text": "Kopeeri tekst",
   "Copy the fingerprint": "Kopeeri sõrmejälg",
+  "Copy version info": "Kopeeri versiooniteave",
   "Could not accept the secret chat: {reason}": "Salavestlust ei õnnestunud vastu võtta: {reason}",
   "Could not add the stickers: {reason}": "Kleepse ei õnnestunud lisada: {reason}",
   "Could not answer the verification: {reason}": "Kontrollile ei õnnestunud vastata: {reason}",
@@ -2236,6 +2238,7 @@
   "Sticker packs": "Kleepsupakid",
   "Stickers": "Kleepsud",
   "Still to answer: {fields}.": "Veel vastata: {fields}.",
+  "Still working. This can take several minutes.": "Töö käib endiselt. See võib võtta mitu minutit.",
   "Stop": "Peata",
   "Stop camera": "Peata kaamera",
   "Stop hiding": "Lõpeta peitmine",
@@ -3670,5 +3673,9 @@
   "Discard changes?": "Kas loobuda muudatustest?",
   "Discard": "Loobu",
   "Not enough free space on the device.": "Seadmes pole piisavalt vaba ruumi.",
-  "No permission to write the file there.": "Faili sinna kirjutamiseks pole luba."
+  "No permission to write the file there.": "Faili sinna kirjutamiseks pole luba.",
+  "Edit {name}": "Muuda {name}",
+  "The picture editor could not be opened": "Pildiredaktorit ei õnnestunud avada",
+  "The editor gave no picture back": "Redaktor ei andnud pilti tagasi",
+  "The edited picture could not be read": "Muudetud pilti ei õnnestunud lugeda"
 }
