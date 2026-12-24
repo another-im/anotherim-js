@@ -71,6 +71,10 @@ class MainActivity : TauriActivity() {
   /** The presence prompt's texts, from the page (deviceUnlockPrompt); the defaults serve an old page. */
   @Volatile private var promptTitle = "another.im"
   @Volatile private var promptSubtitle = ""
+  /** The fingerprint prompt's button that leaves for the app's PIN, from the page (pinWords). */
+  @Volatile private var pinNegative = "PIN"
+  /** Fingerprint unlocks (`pin open-bio`) asked for and not yet answered. */
+  private val bioQueued = java.util.concurrent.atomic.AtomicInteger(0)
   /**
    * A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen).
    * These hand-overs are set on the UI thread and taken on the WebView's bridge thread: atomic.
@@ -1572,6 +1576,81 @@ class MainActivity : TauriActivity() {
       }, "anotherim-presence").start()
     }
 
+    // -- the app PIN (docs/android-pin.md, PinGate.kt, PinUnlock.kt) -------------
+
+    /**
+     * JSON: `set` (a PIN wrap is kept), `biometrics` (a fingerprint wrap
+     * is), `canBiometrics` (a strong fingerprint or face is enrolled),
+     * `wait` (ms until a PIN may be tried), `fails`, `min`, `max`.
+     */
+    @JavascriptInterface
+    fun pinState(): String = PinGate.state(this@MainActivity, strongBiometrics())
+
+    /** The words of the button that leaves the fingerprint prompt for the PIN. */
+    @JavascriptInterface
+    fun pinWords(negative: String) {
+      pinNegative = negative.ifEmpty { "PIN" }
+    }
+
+    /**
+     * `create` (a: the PIN, b: "1" for the fingerprint too), `open` (a),
+     * `open-bio`, `change` (a: the old PIN or "" for the fingerprint, b: the
+     * new), `bio-on` (a), `bio-off` (a); answered as `__anotherDeviceUnlock(error)`
+     * like [deviceUnlock], on the same queue. The PIN comes from the page's
+     * own keypad and goes no further than PinUnlock; it is never logged.
+     */
+    @JavascriptInterface
+    fun pin(action: String, a: String, b: String) {
+      // The PIN does not wait behind a fingerprint prompt, shown or stuck: that one answers `cancelled` first.
+      // One still queued behind other work goes as soon as it is asked for.
+      if (action == "open-bio") bioQueued.incrementAndGet()
+      if (action == "open") {
+        if (bioQueued.get() > 0) PresenceUnlock.SystemPrompt.dismissNext() else PresenceUnlock.SystemPrompt.dismiss()
+      }
+      deviceWork.execute {
+        val ctx = this@MainActivity
+        val request = deviceRequest()
+        // A lock between the open and the copy drops the copy (DeviceLock.opened).
+        val mark = DeviceLock.fingerprintCloses
+        fun keepOpened(k2: ByteArray) {
+          Relock.keep(ctx, k2)
+          DeviceLock.opened(ctx, mark)
+        }
+        val err = try {
+          when (action) {
+            "create" -> PinGate.create(ctx, request, a, presence(make = false), if (b == "1" && strongBiometrics()) fingerprint() else null) { k2 -> keepOpened(k2) }
+            "open" -> PinGate.open(ctx, request, a, DeviceLock.closeHeld) { k2 -> keepOpened(k2) }
+            "open-bio" -> PinGate.openBio(ctx, request, presence(make = false, biometricOnly = true), DeviceLock.closeHeld)
+            "change" -> PinGate.change(ctx, a, b, presence(make = false, biometricOnly = true))
+            "bio-on" -> if (strongBiometrics()) PinGate.biometricsOn(ctx, a, fingerprint()) else UnlockFailure.NO_BIOMETRICS
+            "bio-off" -> PinGate.biometricsOff(ctx, a)
+            else -> "unknown action $action"
+          }
+        } catch (e: Exception) {
+          Log.w(PinGate.TAG, "$action failed: ${e.javaClass.simpleName}")
+          UnlockFailure.fromKeystore(e)
+        }
+        // The action and its answer, never its arguments (the device lane reads this: tools/android-device/pin.sh).
+        if (action == "open-bio" && bioQueued.decrementAndGet() <= 0) PresenceUnlock.SystemPrompt.keepNext()
+        Log.i(PinGate.TAG, "pin $action: ${err.ifEmpty { "done" }}")
+        deviceUnlockAnswer("pin $action", err)
+      }
+    }
+
+    /** Whether a strong fingerprint or face is enrolled and usable now. */
+    private fun strongBiometrics(): Boolean = try {
+      getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+        ?.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+        android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+    } catch (e: Exception) {
+      false
+    }
+
+    /** The fingerprint wrap of a K2 in hand, through one biometrics-only prompt. */
+    private fun fingerprint() = PinGate.Biometrics { k2 ->
+      PresenceUnlock.adopt(this@MainActivity, PresenceUnlock.SystemPrompt(this@MainActivity, negative = pinNegative), promptTitle, promptSubtitle, k2)
+    }
+
     /** Whether the store's device key (K1) is sealed by StrongBox; false where it is not, or where Android cannot tell (11). */
     @JavascriptInterface
     fun deviceUnlockStrongBox(): Boolean = DeviceUnlock.strongBox()
@@ -1584,8 +1663,8 @@ class MainActivity : TauriActivity() {
      * kept one (`open-main`: a missing key is an error, never a new one);
      * [credentialOnly]: the screen lock alone.
      */
-    private fun presence(make: Boolean, credentialOnly: Boolean = false): DeviceUnlock.MainKey {
-      val prompt = PresenceUnlock.SystemPrompt(this@MainActivity, credentialOnly)
+    private fun presence(make: Boolean, credentialOnly: Boolean = false, biometricOnly: Boolean = false): DeviceUnlock.MainKey {
+      val prompt = PresenceUnlock.SystemPrompt(this@MainActivity, credentialOnly, negative = if (biometricOnly) pinNegative else "")
       val title = promptTitle
       val subtitle = promptSubtitle
       // K2 just opened the messages: a copy kept for the silent reopen at
@@ -1603,7 +1682,8 @@ class MainActivity : TauriActivity() {
             }
           }
         }
-        if (make) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, andKeep)
+        // With a PIN set nothing here makes a new K2: the PIN's wrap would open nothing.
+        if (PinGate.mayMakeKey(this@MainActivity, make)) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, andKeep)
         else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, andKeep)
       }
     }

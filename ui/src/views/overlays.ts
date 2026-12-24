@@ -1751,7 +1751,7 @@ export class AimOverlays extends LitElement {
                             ${d.hint ? this.#promptHint(d.hint(this.#typed.get(d) ?? d.value)) : nothing}`
                       : nothing}
                 <div class="buttons">
-                    ${d.type === 'confirm' && d.noCancel ? nothing : html`<button type="button" class="btn btn--quiet cancel" @click=${cancel}>${t('Cancel')}</button>`}
+                    ${d.type === 'confirm' && d.noCancel ? nothing : html`<button type="button" class="btn btn--quiet cancel" @click=${cancel}>${(d.type === 'confirm' && d.cancel) || t('Cancel')}</button>`}
                     ${d.type === 'confirm' && d.alternate
                         ? html`<button type="button" class="btn btn--quiet alternate" @click=${() => d.onAlternate?.()}>
                               ${d.alternate}

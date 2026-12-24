@@ -229,6 +229,8 @@ export type DialogSpec =
            * dialog flips `on` as the user ticks.
            */
           option?: { label: string; sub?: string; on: boolean };
+          /** The Cancel button's words where they are not Cancel ("Later"). */
+          cancel?: string;
           /** A second way forward beside the confirm button (`Ui.choose`), and what it does. */
           alternate?: string;
           onAlternate?: () => void;
@@ -598,6 +600,7 @@ export class Ui {
         note?: string;
         typePhrase?: string;
         confirm?: string;
+        cancel?: string;
         danger?: boolean;
         safeFocus?: boolean;
     }): Promise<boolean> {
@@ -613,6 +616,7 @@ export class Ui {
                     note: opts.note,
                     typePhrase: opts.typePhrase,
                     confirm: opts.confirm ?? 'OK',
+                    ...(opts.cancel ? { cancel: opts.cancel } : {}),
                     danger: opts.danger,
                     safeFocus: opts.safeFocus,
                     resolve: (ok) => {

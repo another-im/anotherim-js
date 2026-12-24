@@ -368,6 +368,7 @@ object DeviceUnlock {
     // K2 with it: libtacky's clear_device_key cleared both tiers' device
     // slots, so the presence key opens nothing any more.
     PresenceUnlock.forget(context)
+    PinUnlock.forget(context)
     return ""
   }
 
@@ -445,7 +446,7 @@ object DeviceUnlock {
    * - a plaintext store (or one marked `pending-encrypt`): whatever this
    *   phone kept from before -- K1 and K2, their files and Keystore
    *   entries, from a store since started over or a decrypted one -- is
-   *   forgotten, since a plaintext store needs none of it; a new K1 is
+   *   forgotten (the PIN's wrap too), since a plaintext store needs none of it; a new K1 is
    *   sealed (StrongBox where there is one) and sent as `storage encrypt
    *   {key}`, the store's first and only slot, and kept once the store
    *   took it. Then, with [main], the split as [split] does it: K2 made
@@ -462,7 +463,7 @@ object DeviceUnlock {
    *
    * "" when the store is encrypted with this phone's key, else why not.
    */
-  fun encrypt(context: Context, request: Request, main: MainKey?): String {
+  fun encrypt(context: Context, request: Request, main: MainKey?, strict: Boolean = false): String {
     val info = answer(request.send("storage", "info", "{}"))
     if (info is Failed) return info.error
     val status = (info as? JSONObject)?.optString("status").orEmpty()
@@ -475,6 +476,7 @@ object DeviceUnlock {
     if (unsettled) return UNSETTLED
     forget(context)
     PresenceUnlock.forget(context)
+    PinUnlock.forget(context)
     val err = install(context) { key -> refusal(request.send("storage", "encrypt", encryptArgs(key).toString())) }
     if (err.isNotEmpty()) return err
     if (main == null) {
@@ -482,6 +484,8 @@ object DeviceUnlock {
       return ""
     }
     val split = split(request, main, null)
+    // With a PIN ([strict]) a split that failed is said: the PIN is not set, and is asked for again.
+    if (strict && split.isNotEmpty()) return split
     if (split == PresenceUnlock.CANCELLED) Log.i(TAG, "the presence prompt was cancelled; encrypted in one tier for now")
     else if (split.isNotEmpty()) Log.w(TAG, "encrypted in one tier for now: $split")
     return ""
@@ -506,6 +510,7 @@ object DeviceUnlock {
     if (err.isNotEmpty() && answer(request.send("storage", "status", "{}")) != "plaintext") return err
     forget(context)
     PresenceUnlock.forget(context)
+    PinUnlock.forget(context)
     return ""
   }
 

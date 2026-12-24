@@ -298,6 +298,35 @@ class KeystoreSealersTest {
     assertEquals(UnlockFailure.LOCKOUT, other.error)
   }
 
+  @Test fun aPromptThatIsOutIsTakenDownWhenThePinIsTypedUnderIt() {
+    val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+    // nothing is out: nothing happens
+    PresenceUnlock.SystemPrompt.dismiss()
+    // a prompt that never answers by itself (the phone's biometric service stuck while it shows)
+    val left = ask(a) { PresenceUnlock.SystemPrompt.dismiss() }
+    assertNull(left.cipher)
+    assertEquals(PresenceUnlock.CANCELLED, left.error)
+    // ... and the next prompt is its own
+    ShadowBiometricPrompt.reset()
+    assertEquals("", ask(a) { ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully() }.error)
+  }
+
+  @Test fun aPinTypedBeforeTheQueuedPromptShowsTakesThatPromptDownAndNoLaterOne() {
+    val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+    PresenceUnlock.SystemPrompt.dismissNext()
+    val left = ask(a) { }
+    assertNull(left.cipher)
+    assertEquals(PresenceUnlock.CANCELLED, left.error)
+    // the word is used up by that prompt
+    ShadowBiometricPrompt.reset()
+    assertEquals("", ask(a) { ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully() }.error)
+    // ... and taken back when the queued prompt answered before it was needed
+    PresenceUnlock.SystemPrompt.dismissNext()
+    PresenceUnlock.SystemPrompt.keepNext()
+    ShadowBiometricPrompt.reset()
+    assertEquals("", ask(a) { ShadowBiometricPrompt.authenticateCurrentSessionSuccessfully() }.error)
+  }
+
   @Test fun theSystemPromptIsNeverAskedForOnTheMainThread() {
     val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
     val answer = PresenceUnlock.SystemPrompt(a).ask(Cipher.getInstance("AES/GCM/NoPadding"), "", "")

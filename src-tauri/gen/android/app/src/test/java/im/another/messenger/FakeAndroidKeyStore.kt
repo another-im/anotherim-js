@@ -103,6 +103,8 @@ object FakeAndroidKeyStore {
       put("KeyGenerator.AES", Generator::class.java.name)
       put("SecretKeyFactory.AES", Factory::class.java.name)
       put("Cipher.AES/GCM/NoPadding", Gcm::class.java.name)
+      put("KeyGenerator.HmacSHA256", Generator::class.java.name)
+      put("Mac.HmacSHA256", Hmac::class.java.name)
     }
   }
 
@@ -197,6 +199,34 @@ object FakeAndroidKeyStore {
     ctor.isAccessible = true
     return ctor.newInstance(*args) as KeyInfo
   }
+
+  /**
+   * HMAC-SHA256 by the JDK's own, over an [Entry]'s bytes (the PIN's key,
+   * PinUnlock.KeystoreHardware). Any other key is refused, so a Mac made
+   * for a key of the JVM's goes to the JDK's provider as before.
+   */
+  class Hmac : javax.crypto.MacSpi() {
+    private val inner = javax.crypto.Mac.getInstance("HmacSHA256", "SunJCE")
+    override fun engineGetMacLength() = 32
+    override fun engineInit(key: Key, params: AlgorithmParameterSpec?) {
+      val e = key as? Entry ?: throw java.security.InvalidKeyException("not a Keystore key")
+      if (e.invalidated) throw KeyPermanentlyInvalidatedException("invalidated")
+      if (e.unlockedOnly && deviceLocked) throw UserNotAuthenticatedException("the device is locked")
+      macs++
+      inner.init(SecretKeySpec(e.bytes, "HmacSHA256"))
+    }
+    override fun engineUpdate(input: Byte) = inner.update(input)
+    override fun engineUpdate(input: ByteArray, offset: Int, len: Int) = inner.update(input, offset, len)
+    override fun engineDoFinal(): ByteArray {
+      finals++
+      return inner.doFinal()
+    }
+    override fun engineReset() = inner.reset()
+  }
+
+  /** How many times an HMAC key was taken into use ([macs]) and how many HMACs were made ([finals]). */
+  @Volatile var macs = 0
+  @Volatile var finals = 0
 
   /** AES-GCM by the JDK's own, over an [Entry]'s bytes; an invalidated entry refuses as the Keystore does. */
   class Gcm : CipherSpi() {

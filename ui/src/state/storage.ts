@@ -2,7 +2,7 @@ import { onPlaintextStart, onStoreOpen, type Store } from './store.js';
 import { rawReason } from './reason.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey, inDesktopApp, keyringNoAnswer } from './desktop-key.js';
-import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
+import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction, type PinAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 import { startMark } from '../startup-trace.js';
@@ -42,7 +42,32 @@ export type DeviceUnlockShell = Pick<
     | 'deviceUnlockEncrypt'
     | 'deviceUnlockDecrypt'
     | 'deviceUnlockStrongBox'
+    | 'pinState'
+    | 'pin'
+    | 'pinWords'
 >;
+
+/** The app's PIN as the shell has it (`AndroidShell.pinState`, docs/android-pin.md). */
+export interface PinState {
+    /** A PIN opens the messages. */
+    set: boolean;
+    /** So does the fingerprint or face. */
+    biometrics: boolean;
+    /** A strong fingerprint or face is enrolled on the phone. */
+    canBiometrics: boolean;
+    /** Milliseconds until the next PIN may be tried; 0 now. */
+    wait: number;
+    /** Wrong entries in a row. */
+    fails: number;
+    /** The PIN's length. */
+    min: number;
+    max: number;
+}
+
+const NO_PIN: PinState = { set: false, biometrics: false, canBiometrics: false, wait: 0, fails: 0, min: 6, max: 12 };
+
+/** Set once "Create a PIN?" was answered on an install from before the PIN (views/pin-steps.ts `offerPin`). */
+export const PIN_OFFERED = 'pin_offered';
 
 /** Where an account's walk over its stored encrypted files stands (`file <Sweep>`). */
 export interface SweepProgress {
@@ -230,6 +255,17 @@ export class StorageControl extends Observable {
     #decrypting = false;
     /** Each account's unsealing walk still under way (`file <Sweep>` mode `unseal`, done below total). */
     #unsealing = new Map<string, SweepProgress>();
+    /** The gate asks for a new PIN and waits (`#askNewPin`): told `true` once the store is encrypted under it, `false` for a plain store. */
+    #pinAsked: ((made: boolean) => void) | null = null;
+    /** The last PIN action's refusal, as the shell's word; '' for none. */
+    #pinWhy = '';
+    /** The action it refused. */
+    #pinAction: PinAction | '' = '';
+    /** A PIN is being checked at the gate; the fingerprint's prompt is out over the keypad. */
+    #pinTrying = false;
+    #bioTrying = false;
+    /** The shell made the PIN; the store is being read again before the gate goes. */
+    #pinSettling = false;
     /** `storage <FoundPlaintext>` came: this start found the store plaintext though no decrypt left it so (libtacky 1.3.5). */
     #found = false;
     /** The found-plaintext question is out (`#askFound`), once per window. */
@@ -910,6 +946,11 @@ export class StorageControl extends Observable {
             // person is asked rather than taken at it (`#askFound`).
             chosen = (await this.#store.settings.read(STORE_PLAIN).catch(() => '')) === '1';
             if (chosen) return;
+            // A phone with the app's PIN: the person makes one, or says no, first.
+            if (this.pinShell) {
+                if ((await this.#askNewPin()) && found) this.#store.ui.toast(t('Your data was found unencrypted and is encrypted again'), 6000);
+                return;
+            }
             const can = await orAfter(this.canEncryptWithDevice(true), KEY_STORE_WAIT_MS, false);
             if (can && (await this.encryptWithDevice())) {
                 if (found) this.#store.ui.toast(t('Your data was found unencrypted and is encrypted again'), 6000);
@@ -955,6 +996,10 @@ export class StorageControl extends Observable {
             confirm: t('Encrypt'),
         });
         if (!ok) return;
+        if (this.pinShell) {
+            this.#store.ui.open('app-pin', { mode: 'encrypt' });
+            return;
+        }
         if (await this.encryptWithDevice()) this.#store.ui.toast(t('Your data was found unencrypted and is encrypted again'), 6000);
     }
 
@@ -1021,7 +1066,8 @@ export class StorageControl extends Observable {
             this.#slots = null;
             this.#info = null;
             this.#mainFailure = '';
-            if (await this.canEncryptWithDevice(true)) await this.encryptWithDevice();
+            if (this.pinShell) await this.#askNewPin();
+            else if (await this.canEncryptWithDevice(true)) await this.encryptWithDevice();
         } catch (err) {
             this.#error = errorText(err);
             console.warn('anotherim: the store was not started over', this.#error);
@@ -1058,7 +1104,8 @@ export class StorageControl extends Observable {
      */
     async healDevice(): Promise<boolean> {
         const d = this.#device;
-        if (!d || !this.deviceTiers || !d.deviceUnlockSaved() || this.overLockScreen) return false;
+        // A new key would leave the PIN opening nothing.
+        if (!d || !this.deviceTiers || !d.deviceUnlockSaved() || this.overLockScreen || this.pinSet) return false;
         this.setDevicePrompt();
         try {
             await this.#askDevice('on');
@@ -1095,9 +1142,7 @@ export class StorageControl extends Observable {
         startMark('prompt');
         try {
             await this.#askDevice(credentialOnly ? 'open-main-credential' : 'open-main');
-            // The shell called a held close off with the fingerprint's K2
-            // (DeviceUnlock.callOff); this page's own mark of it goes too.
-            if (this.#store.closeHeld) this.#store.releaseClose();
+            this.#callOffClose();
         } catch (err) {
             this.#mainTrying = false;
             const why = rawReason(err);
@@ -1112,6 +1157,298 @@ export class StorageControl extends Observable {
         this.#mainTrying = false;
         this.changed();
         return true;
+    }
+
+    /**
+     * The shell called a held close off with the messages' key in hand
+     * (DeviceUnlock.callOff); this page's own mark of it goes too.
+     */
+    #callOffClose(): void {
+        if (this.#store.closeHeld) this.#store.releaseClose();
+    }
+
+    // -- the app's PIN on Android (docs/android-pin.md) -----------------
+
+    /** The shell keeps a PIN: without it nothing here changes from before. */
+    get pinShell(): boolean {
+        return typeof this.#device?.pin === 'function' && typeof this.#device.pinState === 'function';
+    }
+
+    /** The PIN as the phone has it now, asked afresh: the wait outlives a reload. */
+    get pinState(): PinState {
+        if (!this.pinShell) return NO_PIN;
+        try {
+            return { ...NO_PIN, ...(JSON.parse(this.#device!.pinState!()) as Partial<PinState>) };
+        } catch {
+            return NO_PIN;
+        }
+    }
+
+    /** A PIN opens the messages. */
+    get pinSet(): boolean {
+        return this.pinState.set;
+    }
+
+    /** The gate is to draw the steps of a new PIN: a first start, or after Start over. */
+    get pinWanted(): boolean {
+        return this.#pinAsked !== null;
+    }
+
+    /** The PIN was just made: the gate waits, and asks nothing more. */
+    get pinSettling(): boolean {
+        return this.#pinSettling;
+    }
+
+    /** The last PIN action's refusal, as the shell's word (`pin:wrong`, `unlock:stuck`, ...); '' for none. */
+    get pinWhy(): string {
+        return this.#pinWhy;
+    }
+
+    /** The same in words, one short line; '' while the wait says it. */
+    get pinError(): string {
+        return this.pinErrorText(this.#pinWhy);
+    }
+
+    /** A PIN is being checked at the gate. */
+    get pinTrying(): boolean {
+        return this.#pinTrying;
+    }
+
+    /** The fingerprint's prompt is out over the keypad. */
+    get bioTrying(): boolean {
+        return this.#bioTrying;
+    }
+
+    /** Forget the last refusal: a new step, or the person types again. */
+    clearPinError(): void {
+        if (!this.#pinWhy) return;
+        this.#pinWhy = '';
+        this.changed();
+    }
+
+    /** A PIN action's refusal in one short line. The PIN is the way in beside the fingerprint, so no line sends to the screen lock. */
+    pinErrorText(why: string): string {
+        if (!why || cancelled(why)) return '';
+        switch (why) {
+            case 'pin:wrong':
+                return t('Wrong PIN');
+            case 'pin:wait':
+                return '';
+            case 'pin:gone':
+                // With the fingerprint on there is a next step: said instead.
+                return this.pinState.biometrics ? t('Unlock with your fingerprint, then set a new PIN in Settings.') : t("The phone lost this PIN's key.");
+            case 'pin:count':
+                return t('Free some space on the phone, then try again.');
+            case 'pin:none':
+                return t('No PIN is set.');
+            case 'pin:length':
+                return t('6 to 12 digits');
+            case 'pin:bio-gone':
+                return t("Fingerprint unlock is off: the phone's fingerprints changed.");
+        }
+        // A change of the store's key that a restart finishes (libtacky's swap, the shell's kept wrap): trying again does nothing.
+        if (/restart (the app )?to complete it/.test(why)) return t('Restart the app to finish setting the PIN.');
+        const failure = presenceFailure(why);
+        switch (failure) {
+            case 'stuck':
+            case 'no-prompt':
+                return t("The phone's fingerprint service isn't responding.");
+            case 'lockout':
+            case 'lockout-permanent':
+                return t('Too many tries. Fingerprint is locked for now.');
+            case 'no-hardware':
+            case 'no-biometrics':
+                return t('No fingerprint or face is set up.');
+            case 'gone':
+            case 'damaged':
+            case 'failed':
+                // At a creation nothing was being opened.
+                return this.#pinAction === 'create' ? t("Couldn't set the PIN. Try again.") : t("Couldn't open your messages. Try again.");
+        }
+        return this.mainFailureText(failure);
+    }
+
+    /** One PIN action through the shell; resolves its refusal's word, '' when done. The PIN goes no further than this call. */
+    #askPin(action: PinAction, a = '', b = '', title = t('Unlock another.im')): Promise<string> {
+        const d = this.#device!;
+        d.deviceUnlockPrompt?.(title, '');
+        d.pinWords?.(t('Use PIN'));
+        this.#pinAction = action;
+        return new Promise((resolve) => {
+            const cbs = androidCallbacks();
+            // The fingerprint's prompt still out under this PIN: the shell
+            // answers its actions in the order they were asked (one work
+            // queue, and the PIN takes the prompt down first), so the first
+            // answer is the prompt's and the second the PIN's, whatever
+            // their words.
+            let prompt = action === 'open' && this.#bioTrying ? cbs.__anotherDeviceUnlock : undefined;
+            const answered = (error: string) => {
+                if (prompt) {
+                    const p = prompt;
+                    prompt = undefined;
+                    // Its own handler takes the callback down; this one goes back up for the PIN's answer.
+                    p(error);
+                    cbs.__anotherDeviceUnlock = answered;
+                    return;
+                }
+                delete cbs.__anotherDeviceUnlock;
+                resolve(error);
+            };
+            cbs.__anotherDeviceUnlock = answered;
+            d.pin!(action, a, b);
+        });
+    }
+
+    /**
+     * An action that changes the PIN or its fingerprint, `busy` meanwhile
+     * with the migration's progress. Resolves whether it was done;
+     * `pinWhy` says why not ('' after a cancel).
+     */
+    async #setPin(action: PinAction, a: string, b: string, title: string): Promise<boolean> {
+        if (!this.pinShell || this.#busy) return false;
+        this.#pinWhy = '';
+        let why = '';
+        await this.#act(async () => {
+            why = await this.#askPin(action, a, b, title);
+            this.#pinSettling = !why;
+        });
+        if (why && !cancelled(why)) {
+            console.warn('anotherim: the PIN was not changed', action, why);
+            this.#pinWhy = why;
+        }
+        // The shell may have made keys: where they are kept is asked again.
+        this.#hardware = undefined;
+        this.#strongBox = undefined;
+        await this.readSlots();
+        this.#pinSettling = false;
+        // The gate's hold ends in the same breath, so its steps are not drawn again.
+        if (!why && action === 'create') this.#pinAsked?.(true);
+        this.changed();
+        return !why;
+    }
+
+    /**
+     * Make the PIN: a plaintext store is encrypted and split under it, an
+     * open one gains it beside the fingerprint. `biometrics` turns that on
+     * as well, the system's prompt once; a prompt that failed leaves the
+     * PIN made, and says so.
+     */
+    async createPin(pin: string, biometrics: boolean): Promise<boolean> {
+        const status = this.#store.state.storageStatus;
+        const plain = status === 'plaintext' || status === 'pending-encrypt';
+        const title = biometrics ? t('Unlock with fingerprint or face') : t('Create a PIN');
+        let ok = await this.#setPin('create', pin, biometrics ? '1' : '', title);
+        if (!ok && plain) {
+            await this.#store.recheckStorage().catch(() => undefined);
+            if (this.#store.state.storageStatus === 'unlocked' && this.pinSet) {
+                ok = true;
+                this.#pinWhy = '';
+            }
+        }
+        if (ok) {
+            this.#leavePlain();
+            this.#pinAsked?.(true);
+            // The shell makes the PIN though the prompt failed or was cancelled ('' all the same): said, not left to be found out.
+            if (biometrics && !this.pinState.biometrics) this.#store.ui.toast(t('The fingerprint is not on. You can turn it on in Settings.'), 5000);
+        } else if (this.#step === 'migrate' && this.#pinWhy && !this.#pinWhy.startsWith('pin:')) {
+            // As a failed split: in on the store as it was, tried again at the next start.
+            this.#pinWhy = '';
+            this.release();
+            return false;
+        }
+        if (ok && this.#step === 'migrate') this.release();
+        return ok;
+    }
+
+    /** A new PIN, by the old one or ('') by the fingerprint. */
+    changePin(old: string, pin: string): Promise<boolean> {
+        return this.#setPin('change', old, pin, t('Change PIN'));
+    }
+
+    /**
+     * The fingerprint beside the PIN, on or off: either takes the PIN. Off
+     * too, or one who no longer knows the PIN would switch away the only
+     * way in that still works.
+     */
+    setPinBiometrics(on: boolean, pin: string): Promise<boolean> {
+        return this.#setPin(on ? 'bio-on' : 'bio-off', pin, '', t('Unlock with fingerprint or face'));
+    }
+
+    /**
+     * Open the messages by the PIN. The fingerprint's prompt may still be
+     * out (a service that never answers): its own late answer is not taken
+     * for the PIN's.
+     */
+    async openWithPin(pin: string): Promise<boolean> {
+        if (!this.pinShell || this.#pinTrying) return false;
+        this.#pinTrying = true;
+        this.#pinWhy = '';
+        const asked = this.#askPin('open', pin);
+        this.changed();
+        const why = await asked;
+        if (!why) await this.#pinOpened();
+        else if (!cancelled(why)) {
+            console.warn('anotherim: the PIN did not open the messages', why);
+            this.#pinWhy = why;
+        }
+        this.#pinTrying = false;
+        this.changed();
+        return !why;
+    }
+
+    /** Open them through the fingerprint's prompt, over the keypad. */
+    async openWithBiometrics(): Promise<boolean> {
+        if (!this.pinShell || this.#bioTrying || this.#pinTrying) return false;
+        this.#bioTrying = true;
+        this.#pinWhy = '';
+        this.changed();
+        startMark('prompt');
+        const why = await this.#askPin('open-bio');
+        if (!why) await this.#pinOpened();
+        else if (!cancelled(why)) {
+            console.warn('anotherim: the fingerprint did not open the messages', why);
+            // Not over what a PIN typed meanwhile is told.
+            if (!this.#pinTrying) this.#pinWhy = why;
+        }
+        this.#bioTrying = false;
+        this.changed();
+        return !why;
+    }
+
+    async #pinOpened(): Promise<void> {
+        this.#callOffClose();
+        await this.#store.recheckStorage().catch(() => undefined);
+    }
+
+    /** Hold the gate on the steps of a new PIN until it is made (true) or the person keeps a plain store (`keepPlain`). */
+    async #askNewPin(): Promise<boolean> {
+        try {
+            return await new Promise<boolean>((resolve) => {
+                this.#pinAsked = (made) => {
+                    this.#pinAsked = null;
+                    resolve(made);
+                };
+                this.changed();
+            });
+        } finally {
+            this.#pinAsked = null;
+            this.changed();
+        }
+    }
+
+    /**
+     * "Don't encrypt the database", after its two questions: the same
+     * choice Settings' switch writes (`decryptStore`), so no start asks or
+     * encrypts again; attachment encryption goes off with it at the open
+     * (`reconcilePlain`).
+     */
+    async keepPlain(): Promise<void> {
+        if (!this.#pinAsked) return;
+        const settings = this.#store.settings;
+        settings.set(STORE_PLAIN, '1');
+        // Read back: answered once libtacky has committed the write.
+        await settings.read(STORE_PLAIN).catch(() => '');
+        this.#pinAsked?.(false);
     }
 
     /**
