@@ -5,6 +5,7 @@ import { isClearChannel, isLobby } from '../protocol/mux.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { mailChats } from './chatmail.js';
+import { omemoChats } from './omemo-chat.js';
 import { gatewayChats, type GatewayChat } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
@@ -391,13 +392,16 @@ export class OmemoRooms extends Observable {
 
 /**
  * Whether `m` is a message of ours still waiting in a room that has not said
- * yet what it is: libtacky's row says `omemo` already (since 1.4.5), and yet
- * it goes in the clear should the room turn out to be open. Nothing is
- * claimed of its encryption (no shield, no version) until the room has spoken.
+ * yet what it is, or for a contact whose devices are still being looked for
+ * (state/omemo-chat.ts `looking`): libtacky's row says `omemo` already (since 1.4.5), and yet
+ * it goes in the clear should the room turn out to be open, or the contact to
+ * have none. Nothing is
+ * claimed of its encryption (no shield, no version) until that is known.
  */
 export function unheardRow(store: Store | null, acc: string, jid: string, m: Pick<Message, 'is_outgoing' | 'server_status'>): boolean {
-    if (!store || !m.is_outgoing || !m.server_status || m.server_status === 'sent' || !store.state.chats.some((c) => c.groupchat && sameChat(c, acc, jid))) return false;
-    return omemoRooms(store).get(acc, jid).waiting;
+    if (!store || !m.is_outgoing || !m.server_status || m.server_status === 'sent') return false;
+    if (store.state.chats.some((c) => c.groupchat && sameChat(c, acc, jid))) return omemoRooms(store).get(acc, jid).waiting;
+    return omemoChats(store).looking(acc, jid);
 }
 
 function strings(v: unknown): string[] {

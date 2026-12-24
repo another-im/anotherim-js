@@ -11,6 +11,7 @@
  * anything, so the entry chunk stays small.
  */
 import { pageTakesFrameTransforms } from './frame-e2ee.js';
+import { TWO_VIDEOS } from '../state/call-video.js';
 
 export type BackendKind = 'tauri' | 'mock' | 'worker';
 
@@ -30,6 +31,8 @@ export function workerUrl(): URL {
     // The page can put an SFU call's frames through the worker's transform
     // (frame-e2ee.ts): the backend then says it runs encrypted calls.
     if (pageTakesFrameTransforms()) url.searchParams.set('fe', '1');
+    // The page shows a peer's screen beside its camera (state/call-video.ts).
+    if (TWO_VIDEOS) url.searchParams.set('tv', '1');
     return url;
 }
 

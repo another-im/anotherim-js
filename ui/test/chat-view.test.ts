@@ -1936,6 +1936,77 @@ describe('<aim-chat-view> with the store', () => {
         }
     });
 
+    // The reader of 0.11-rc1, N1: a contact whose device lists were still out was drawn as encrypted, and the line
+    // written then went in the clear by itself once they turned out to have none.
+    it('claims nothing while the contact\'s devices are looked for: no padlock, no shield on the waiting line; then what is so', async () => {
+        const { store, view, frames, event, done } = await page();
+        const state = async (over: Record<string, JsonValue>) => {
+            event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { jid: PAVEL, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default', profiles: [], legacy_jids: [], ...over } });
+            await settle();
+            await view.updateComplete;
+        };
+        const own = store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'text')!;
+        const row = async (encryption = 'omemo', server_status = 'pending') => {
+            view.messages = [{ ...own, encryption, server_status } as Message];
+            await view.updateComplete;
+            const r = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+            await r.updateComplete;
+            return [!!r.shadowRoot!.querySelector('.meta .omemo'), r.exposed];
+        };
+        const lock = () => view.shadowRoot!.querySelector<HTMLElement>('header .tools .lock');
+        const key = () => view.shadowRoot!.querySelector<HTMLElement>('header .tools .looking');
+        await state({});
+        expect(lock()).toBeNull();
+        expect(key()!.getAttribute('title')).toBe('Checking encryption…');
+        expect(await row()).toEqual([false, false]);
+        // Either way can still be chosen, neither being in force.
+        key()!.click();
+        const items = store.ui.state.menu!.items;
+        expect(items.filter((i) => i.label === 'OMEMO' || i.label === 'No encryption').map((i) => i.checked)).toEqual([false, false]);
+        expect(items.at(-1)!.label).toBe('Encryption information');
+        items.find((i) => i.label === 'OMEMO')!.run!();
+        await settle();
+        await view.updateComplete;
+        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 1 }]);
+        // The person's choice: closed, devices known or not.
+        await state({ explicit: true, reason: 'explicit' });
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        expect(await row()).toEqual([true, false]);
+        await state({ enabled: false, peer_supports: 'no', reason: 'peer_unsupported' });
+        expect([key(), lock()!.classList.contains('lock--off')]).toEqual([null, true]);
+        await state({ peer_supports: 'yes', profiles: ['v2'] });
+        expect([key(), lock()!.classList.contains('lock--off')]).toEqual([null, false]);
+        expect(await row()).toEqual([true, false]);
+        await done();
+    });
+
+    it('blinks nothing in the padlock\'s place in a chat whose keys are known: the closed padlock is the first thing drawn there', async () => {
+        const seen: string[] = [];
+        const proto = customElements.get('aim-chat-view')!.prototype as { updated(...x: unknown[]): void };
+        const drawn = proto.updated;
+        proto.updated = function (this: AimChatView, ...a: unknown[]) {
+            drawn.apply(this, a);
+            if (this.chat?.jid !== PAVEL) return;
+            const b = this.shadowRoot!.querySelector('header .tools .lock, header .tools .looking');
+            seen.push(!b ? '' : b.classList.contains('looking') ? 'key' : b.classList.contains('lock--off') ? 'open' : 'closed');
+        } as typeof proto.updated;
+        const { store, view, event, done } = await page();
+        await settle();
+        await view.updateComplete;
+        // Another chat and back, and a new connection.
+        await store.openChat('reed@example.net');
+        await settle();
+        await store.openChat(PAVEL);
+        await settle();
+        event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        event('conn', 'State', { acc: ACC, state: 'connected' });
+        await settle();
+        await settle();
+        proto.updated = drawn;
+        expect([...new Set(seen.filter(Boolean))]).toEqual(['closed']);
+        await done();
+    });
+
     it('opens the selector on a long press, the click that ends it opening nothing more; a short tap is the window', async () => {
         const { store, view, done } = await page();
         await settle();

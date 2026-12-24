@@ -60,6 +60,8 @@ export interface PendingUpload {
     landed?: boolean;
     /** The server's slot is waited for: no byte can move yet, so its ring spins and never says "Stalled". */
     waiting?: boolean;
+    /** The account is not connected: nothing is asked of its server till it is, and the row says so. */
+    offline?: boolean;
     loaded: number;
     total: number;
     /** Set when it failed; the row then offers to dismiss it. */

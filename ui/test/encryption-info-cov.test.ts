@@ -52,8 +52,23 @@ afterEach(() => {
 });
 
 describe('the state line’s reason', () => {
-    it('says the keys are being fetched while their device lists have not come', () => {
-        expect(encryptionReason(chat({ peerSupports: 'unknown' }), 'Reed')).toBe('Messages to Reed are end-to-end encrypted. Their keys are being fetched.');
+    it('promises nothing while their device lists have not come, and says what is so once they have', async () => {
+        const { transport, root, redraw } = await page(PEER);
+        const said = () => [root.querySelector('.status .title')?.textContent, root.querySelector('.status .why')?.textContent, root.querySelector<SVGElement>('.status .glyph svg')?.dataset.icon];
+        transport.answer('omemo', 'chat_state', { jid: PEER, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        await redraw();
+        expect(said()).toEqual(['Checking encryption…', expect.stringMatching(/^Looking for \S+'s keys\. Whether messages will be encrypted is not known yet\.$/), 'key']);
+        const tell = async (state: Record<string, JsonValue>) => {
+            transport.event('omemo', 'ChatState', { acc: ACC, jid: PEER, state: { jid: PEER, explicit: false, ...state } });
+            await redraw();
+        };
+        await tell({ enabled: false, peer_supports: 'no', reason: 'peer_unsupported' });
+        expect(said()[0]).toBe('Not encrypted');
+        await tell({ enabled: true, peer_supports: 'yes', reason: 'default' });
+        expect(root.querySelector('.status')).toBeNull();
+        // The person's own choice is a promise whatever is known of theirs.
+        await tell({ enabled: true, explicit: true, peer_supports: 'unknown', reason: 'explicit' });
+        expect(root.querySelector('.status')).toBeNull();
     });
 
     it('says the build has no OMEMO', () => {

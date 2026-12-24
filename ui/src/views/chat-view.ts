@@ -6223,7 +6223,7 @@ export class AimChatView extends LitElement {
      */
     #lockButton() {
         const on = this.#lockOn();
-        if (on === null) return nothing;
+        if (on === null) return this.#lookingButton();
         const chat = this.chat;
         const mx = this.#matrix();
         const mark = on && !mx ? this.#chatShield() : null;
@@ -6331,6 +6331,20 @@ export class AimChatView extends LitElement {
                   >`
                 : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(title)}</span>
         </button>`;
+    }
+
+    /** Whether a contact's devices are still being looked for (state/omemo-chat.ts), so nothing can be said of the chat's encryption. */
+    #looking(): boolean {
+        const chat = this.chat;
+        return !!this.store && !!chat && !chat.groupchat && this.#lockOn() === null && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && omemoChats(this.store).get(this.acc, chat.jid).reason === 'looking';
+    }
+
+    /** In the padlock's place then: a key, neither open nor closed, whose menu is the padlock's selector, so either way can still be chosen. */
+    #lookingButton() {
+        if (!this.#looking()) return nothing;
+        const what = t('Checking encryption…');
+        const choose = (e: Event) => (e.preventDefault(), this.#lockSelector(below(e.currentTarget as Element)));
+        return html`<button class="tool looking" title=${what} aria-haspopup="menu" @click=${choose} @contextmenu=${choose}>${icon('key', 18)}<span class="sr-only">${what}</span></button>`;
     }
 
     /** What seals the chat instead of OMEMO, Megolm and the secret chats (state/key-list.ts): OpenPGP the user chose, or a Delta Chat contact's or group's. */
@@ -6552,7 +6566,7 @@ export class AimChatView extends LitElement {
         if (chat.groupchat) return roomSwitchable(omemoRooms(store).get(this.acc, chat.jid));
         const s = omemoChats(store).get(this.acc, chat.jid);
         if (notOmemo(s)) return s.reason === 'openpgp';
-        return s.known && (s.enabled || canEnable(s));
+        return s.reason === 'looking' || (s.known && (s.enabled || canEnable(s)));
     }
 
     /**
@@ -6568,6 +6582,7 @@ export class AimChatView extends LitElement {
         if (!store || !chat || !this.#lockSwitchable()) return;
         const room = roomOf(chat.jid);
         const pgp = this.#sealed() === 'openpgp';
+        const looking = this.#looking();
         const on = chat.groupchat ? omemoRooms(store).get(this.acc, chat.jid).enabled : this.#lockOn() === true;
         const set = chat.groupchat
             ? (v: boolean) => omemoRooms(store).setEnabled(this.acc, room, v)
@@ -6601,12 +6616,13 @@ export class AimChatView extends LitElement {
                 {
                     label: t('No encryption'),
                     icon: 'lockOpen',
-                    checked: !on,
+                    checked: !on && !looking,
                     run: () => {
-                        if (on) void this.#disableEncryption(chat, () => set(false));
+                        if (on || looking) void this.#disableEncryption(chat, () => set(false));
                     },
                 },
                 ...starters.map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
+                ...(looking ? [{ label: t('Encryption information'), icon: 'info' as const, separator: true, run: () => this.#openEncryption() }] : []),
             ],
         });
     }

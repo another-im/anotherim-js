@@ -2,6 +2,7 @@ import { wireBool } from '../protocol/coerce.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { Backend } from '../protocol/backend.js';
 import { roomOf } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
 import { rawReason, roomSilentLine } from './reason.js';
 
 /*
@@ -10,9 +11,13 @@ import { rawReason, roomSilentLine } from './reason.js';
  * could put a private room's file on a server in the clear with libtacky
  * having no say in it. No feature is asked for it (omemo-room.ts draws from
  * the same word): the guard must not depend on a view having been drawn.
+ *
+ * A one-to-one chat has a word too (`omemo chat_state`): on by the default
+ * alone, with the contact's devices still being looked for, it is `unknown`,
+ * for its messages go in the clear should there be none.
  */
 
-/** `sealed`: encrypted; `clear`: it is not, by the room or by the user; `unknown`: the room has not said yet what it is. */
+/** `sealed`: encrypted; `clear`: it is not, by the room, the contact or the user; `unknown`: that is not known yet. */
 export type RoomWord = 'sealed' | 'clear' | 'unknown';
 
 /** How long a file waits for the room's word: libtacky's own bound is half of it. */
@@ -23,11 +28,11 @@ export function roomWaitForTest(ms = ROOM_WAIT_MS): void {
     roomWaitMs = ms;
 }
 
-/** The room said nothing for ROOM_WAIT_MS: nothing was put up. */
+/** The room, or the contact's server, said nothing for ROOM_WAIT_MS: nothing was put up. */
 export class RoomUnknown extends Error {
     override name = 'RoomUnknown';
-    constructor() {
-        super(roomSilentLine());
+    constructor(room = true) {
+        super(room ? roomSilentLine() : t('The server did not answer'));
     }
 }
 
@@ -68,15 +73,27 @@ export async function roomWord(api: TackyApi, acc: string, chat: string): Promis
     }
 }
 
+/** A one-to-one chat's word now, likewise. */
+export async function chatWord(api: TackyApi, acc: string, chat: string): Promise<RoomWord> {
+    try {
+        const s = (await api.omemoChatState(acc, chat)) as { enabled?: unknown; explicit?: unknown; peer_supports?: unknown };
+        if (!wireBool(s?.enabled)) return 'clear';
+        return !wireBool(s.explicit) && s.peer_supports === 'unknown' ? 'unknown' : 'sealed';
+    } catch (err) {
+        if (hopeless(err)) throw err;
+        return 'unknown';
+    }
+}
+
 /**
- * The room's word once it has one. `onWait`: it has none yet, told once,
+ * The chat's word once it has one, a room's or (`room` false) a contact's. `onWait`: it has none yet, told once,
  * before the wait. Throws `RoomUnknown` at the bound, AbortError when stopped.
  */
-export async function awaitRoomWord(backend: Backend, api: TackyApi, acc: string, chat: string, signal?: AbortSignal, onWait?: () => void): Promise<'sealed' | 'clear'> {
-    const room = roomOf(chat).toLowerCase();
+export async function awaitRoomWord(backend: Backend, api: TackyApi, acc: string, chat: string, signal?: AbortSignal, onWait?: () => void, room = true): Promise<'sealed' | 'clear'> {
+    const jid = roomOf(chat).toLowerCase();
     let wake: () => void = () => undefined;
-    const off = backend.on('omemo', 'RoomStatus', (args) => {
-        if (String(args.acc ?? '') === acc && roomOf(String(args.jid ?? '')).toLowerCase() === room) wake();
+    const off = backend.on('omemo', room ? 'RoomStatus' : 'ChatState', (args) => {
+        if (String(args.acc ?? '') === acc && roomOf(String(args.jid ?? '')).toLowerCase() === jid) wake();
     });
     const until = Date.now() + roomWaitMs;
     const stop = () => wake();
@@ -84,13 +101,15 @@ export async function awaitRoomWord(backend: Backend, api: TackyApi, acc: string
     try {
         for (;;) {
             const said = new Promise<void>((r) => (wake = r));
-            const word = await roomWord(api, acc, chat);
+            const word = await (room ? roomWord : chatWord)(api, acc, chat);
             if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
             if (word !== 'unknown') return word;
+            // A contact's devices are looked for when asked.
+            if (onWait && !room) api.omemoPrepareChat(acc, chat);
             onWait?.();
             onWait = undefined;
             const left = until - Date.now();
-            if (left <= 0) throw new RoomUnknown();
+            if (left <= 0) throw new RoomUnknown(room);
             const timer = setTimeout(() => wake(), Math.min(left, ASK_AGAIN_MS));
             await said;
             clearTimeout(timer);
