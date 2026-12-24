@@ -592,6 +592,7 @@
   "Could not publish the picture": "Pilti ei õnnestunud avaldada",
   "Could not read that picture": "Seda pilti ei õnnestunud lugeda",
   "Could not read the log.": "Logi ei õnnestunud lugeda.",
+  "Could not read the room.": "Ruumi lugemine ei õnnestunud.",
   "Could not read the server info.": "Serveri teavet ei õnnestunud lugeda.",
   "Could not read your profile.": "Sinu profiili ei õnnestunud lugeda.",
   "Could not read {name}": "Faili {name} ei õnnestunud lugeda",
