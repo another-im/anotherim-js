@@ -3,7 +3,7 @@ import type { ChatmailContact, ChatmailInvite } from '../protocol/generated/api.
 import { roomOf, sameChat, type Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
-import { domainOf, unescapeNode } from '../protocol/jid.js';
+import { domainOf, escapeNode, unescapeNode } from '../protocol/jid.js';
 import { drafts } from './drafts.js';
 import { localJson, localSetJson } from './local.js';
 import { Observable } from './observable.js';
@@ -340,6 +340,26 @@ export class MailChats extends Observable {
     /** The chat is carried, and can be written to: the module is on. */
     ready(acc: string, jid: string): boolean {
         return this.on(acc) && this.carries(acc, jid);
+    }
+
+    /**
+     * The key known so far of whoever has the mail address: asked under the
+     * address their chat or roster item really has, else under each of the
+     * server's gateways. '' where libtacky names none.
+     */
+    async knownKey(acc: string, addr: string): Promise<string> {
+        const { chats, roster } = this.#store.state;
+        const theirs = (jid: string) => jid.includes('@') && mailAddress(jid).toLowerCase() === addr.toLowerCase() && this.carries(acc, jid);
+        const jids = [
+            ...chats.filter((c) => !c.groupchat && (c.acc ?? acc) === acc).map((c) => c.jid),
+            ...roster.map((r) => r.jid),
+        ].filter(theirs);
+        for (const g of this.#gateways.get(acc) ?? []) jids.push(`${escapeNode(addr.toLowerCase())}@${g}`);
+        for (const jid of new Set(jids)) {
+            const fpr = await this.#store.api.wire.chatmail.contact({ acc, jid }).then((c) => c.fpr, () => '');
+            if (fpr) return fpr.toUpperCase();
+        }
+        return '';
     }
 
     /** What is known of a contact's key; null until read. */

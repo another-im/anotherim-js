@@ -324,10 +324,10 @@ export class AimInviteSheet extends LitElement {
     /** The two keys of a KEY_DIFFERS question, to be read out to the person. */
     async #bothKeys(code: string): Promise<string[]> {
         const inv = parseMailInvite(code);
-        const gateway = mailChats(this.store).gateway(this.acc);
-        const known = inv && gateway ? await this.store.api.wire.chatmail.contact({ acc: this.acc, jid: `${inv.addr.replace('@', '\\40')}@${gateway}` }).then((c) => c.fpr.toUpperCase(), () => '') : '';
+        if (!inv) return [];
+        const known = await mailChats(this.store).knownKey(this.acc, inv.addr);
         const spaced = (f: string) => f.match(/.{1,8}/g)?.join(' ') ?? f;
-        return [...(inv ? [t('In the invite: {key}', { key: spaced(inv.fpr) })] : []), ...(known ? [t('Known so far: {key}', { key: spaced(known) })] : [])];
+        return [t('In the invite: {key}', { key: spaced(inv.fpr) }), known ? t('Known so far: {key}', { key: spaced(known) }) : t('The key known so far could not be read.')];
     }
 
     async #toggleCamera() {

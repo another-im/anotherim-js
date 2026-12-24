@@ -7,6 +7,7 @@ import { previewParts } from '../src/views/chat-list.js';
 import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite, settleForTest } from '../src/state/chatmail.js';
 import { classify } from '../src/state/deep-link.js';
 import { authorOf } from '../src/state/authors.js';
+import { escapeNode, unescapeNode } from '../src/protocol/jid.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { drafts } from '../src/state/drafts.js';
 import { decide } from '../src/state/links.js';
@@ -450,6 +451,13 @@ describe('a big file, announced before it is here', () => {
     });
 });
 
+it('escapes a local part as XEP-0106 does, there and back', () => {
+    for (const [plain, node] of [['bob@example.org', 'bob\\40example.org'], ["o'neil@x", 'o\\27neil\\40x'], ['a\\b', 'a\\b'], ['a\\40b', 'a\\5c40b']] as const) {
+        expect(escapeNode(plain)).toBe(node);
+        expect(unescapeNode(node)).toBe(plain);
+    }
+});
+
 describe('the invite', () => {
     it('reads a code in either form, and nothing else', () => {
         expect(parseMailInvite(MAIL_ERIN_CODE)).toMatchObject({ fpr: MAIL_ERIN_FPR, addr: 'erin@example.org', name: 'Erin', group: '' });
@@ -623,6 +631,27 @@ describe('the invite', () => {
         const spaced = (f: string) => f.match(/.{1,8}/g)!.join(' ');
         expect(ask.mock.calls[0]![0]).toMatchObject({ danger: true, safeFocus: true, list: [`In the invite: ${spaced(MAIL_ERIN_FPR)}`, `Known so far: ${spaced('AB'.repeat(20))}`] });
         expect(transport.calls('chatmail', 'join')).toEqual([]);
+    });
+
+    it('the key known so far is asked under the address the contact really has, else under every gateway; with none it says so', async () => {
+        const { store, m } = await mail();
+        await until(() => m.carries(ANN, `kim\\40example.org@${MAIL_GATEWAY_2}`));
+        const keys: Record<string, string> = { [`kim\\40example.org@${MAIL_GATEWAY_2}`]: 'CD'.repeat(20), [`o\\27neil\\40example.org@${MAIL_GATEWAY}`]: 'EF'.repeat(20) };
+        const asked: string[] = [];
+        vi.spyOn(store.api.wire.chatmail, 'contact').mockImplementation((async (a: { jid: string }) => (asked.push(a.jid), { fpr: keys[a.jid] ?? '' })) as never);
+        expect(await m.knownKey(ANN, 'kim@example.org')).toBe('CD'.repeat(20));
+        expect(await m.knownKey(ANN, "O'Neil@example.org")).toBe('EF'.repeat(20));
+        // A contact whose chat is there: that address first.
+        asked.length = 0;
+        await m.knownKey(ANN, 'bob@example.org');
+        expect(asked[0]).toBe(MAIL_BOB);
+        vi.spyOn(store.api.wire.chatmail, 'join').mockRejectedValueOnce(new BackendError('chatmail', 'join', 'x', `CHATMAIL KEY_DIFFERS ${MAIL_ERIN_FPR}`));
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        const el = await mount('aim-invite-sheet', { store, acc: ANN, uri: MAIL_ERIN_CODE, network: 'chatmail' });
+        await until(() => el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')?.disabled === false);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
+        await until(() => ask.mock.calls.length);
+        expect((ask.mock.calls[0]![0] as { list: string[] }).list.at(-1)).toBe('The key known so far could not be read.');
     });
 
     it('words every refusal, by its code or by its text', () => {
