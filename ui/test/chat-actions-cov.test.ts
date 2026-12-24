@@ -7,6 +7,7 @@ import { openAttachment, retry } from '../src/views/chat-actions.js';
 import '../src/views/chat-actions.js';
 import { chatRow, seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
+import { BackendError } from '../src/protocol/backend.js';
 
 /*
  * The message menu's retries and the edges of its file verbs
@@ -46,6 +47,17 @@ afterEach(() => {
 });
 
 describe('the message menu, for a send that failed', () => {
+    it('under OpenPGP offers Retry and no way in the clear; an upload cut off by a switch of the encryption goes again', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [chat] });
+        const refused = failed({ encryption: 'openpgp' as Message['encryption'], fail_reason: 'encrypt' });
+        expect(failedItem(store, refused, 'Send without encryption…')).toBeUndefined();
+        expect(failedItem(store, refused, 'Retry')).toBeTruthy();
+        const cut = failed({ id: 'r44', encryption: 'openpgp' as Message['encryption'], content: { type: 'media', caption: '', attachments: [attachment({ url: '', name: 'a.pdf', path: '/tmp/a.pdf' })] } });
+        failedItem(store, cut, 'Retry')!.run();
+        expect(transport.calls('message', 'retry_upload')).toHaveLength(1);
+        expect(transport.calls('message', 'resend')).toHaveLength(0);
+    });
+
     it('resends a failed text with Retry, and an encryption refusal also offers it in the clear', async () => {
         const { transport, store } = await seededStore({ [ACC]: [chat] });
         const plain = failed();
@@ -157,5 +169,20 @@ describe('the message menu, around it', () => {
         expect(tab.close).toHaveBeenCalled();
         expect(tab.location.href).toBe('');
         expect(err).toHaveBeenCalledWith('anotherim: could not open the attachment', expect.any(Error));
+    });
+});
+
+describe('a retraction that could not be encrypted (libtacky 1.5)', () => {
+    it('leaves the message as it is and says why', async () => {
+        const { store } = await seededStore({ [ACC]: [chat] });
+        const toast = vi.spyOn(store.ui, 'toast');
+        vi.spyOn(store.api, 'messageRetract').mockRejectedValue(new BackendError('message', 'retract', 'The retraction could not be encrypted: x', 'TACKY_MESSAGE RETRACT ENCRYPTION'));
+        const m = failed({ server_status: 'received', encryption: 'openpgp' as Message['encryption'], own_id: 'o1' });
+        items(store, m).find((i) => /^Delete/.test(i.label))!.run();
+        await flush();
+        store.ui.state.dialog!.resolve('confirm' as never);
+        await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Message not deleted: Could not encrypt'));
+        expect(m.retracted).toBe(false);
+        expect(m.content?.body).toBe('hi');
     });
 });
