@@ -23,8 +23,7 @@ const HEADER = 1 + 2 + 4 + 16
 
 const hmac = (key, ...data) => data.reduce((h, d) => h.update(d), createHmac('sha256', key)).digest()
 
-function kekFor(pin, salt, iterations, rounds, kp) {
-  const s = pbkdf2Sync(pin, salt, iterations, 32, 'sha256')
+function kekFor(pin, salt, iterations, rounds, kp, s = pbkdf2Sync(pin, salt, iterations, 32, 'sha256')) {
   let h = s
   for (let i = 0; i < rounds; i++) h = hmac(kp, h)
   return hmac(s, LABEL, h)
@@ -118,8 +117,8 @@ for (const p of pins) {
     ["the PIN's half alone as the key", s],
     ['no hardware rounds', hmac(s, LABEL, s)],
   ]
-  for (const kp of pin ? found.slice(0, 400) : found.slice(0, 2)) guesses.push([`a made-up hardware key (${kp.length} bytes from the dump), ${rounds} rounds`, kekFor(p, salt, iterations, rounds, kp)])
-  for (const kp of found) guesses.push([`a made-up hardware key (${kp.length} bytes from the dump), 1 round`, kekFor(p, salt, iterations, 1, kp)])
+  for (const kp of pin ? found.slice(0, 400) : found.slice(0, 2)) guesses.push([`a made-up hardware key (${kp.length} bytes from the dump), ${rounds} rounds`, kekFor(p, salt, iterations, rounds, kp, s)])
+  for (const kp of found) guesses.push([`a made-up hardware key (${kp.length} bytes from the dump), 1 round`, kekFor(p, salt, iterations, 1, kp, s)])
   for (const [why, kek] of guesses) {
     tried++
     if (opens(kek, blob)) {

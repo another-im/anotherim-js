@@ -179,6 +179,9 @@ early=$(pin open $PIN)
 kill_app; start_app
 w2=$(state wait)
 adb root >/dev/null 2>&1; sleep 2; adb wait-for-device
+# adbd restarted as root: the log's reader went with it.
+kill "$logcat_pid" 2>/dev/null; adb logcat -T 1 -v threadtime >> "$out/logcat.txt" 2>&1 &
+logcat_pid=$!
 d0=$(adb shell date +%s | tr -d '\r')
 adb shell settings put global auto_time 0
 adb shell "date @$(( d0 + 3 * 86400 ))" >/dev/null 2>&1 || adb shell "su 0 date @$(( d0 + 3 * 86400 ))" >/dev/null 2>&1
