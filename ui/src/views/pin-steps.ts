@@ -73,7 +73,7 @@ export class AimPinSteps extends LitElement {
                 display: flex;
                 align-items: flex-start;
                 gap: 8px;
-                color: var(--text);
+                color: var(--text-primary);
                 font-size: inherit;
                 cursor: pointer;
             }
