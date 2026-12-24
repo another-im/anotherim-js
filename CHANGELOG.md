@@ -8,7 +8,7 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## 0.10.4 — 2026-12-24
 
-Built on libtacky 1.4.3 (48c7c1c81). A patch of the 0.10 line, with
+Built on libtacky 1.4.4 (93b6fccf3). A patch of the 0.10 line, with
 security fixes: please update.
 
 - Encryption stays on. A server could switch a chat's OMEMO off without
@@ -25,6 +25,9 @@ security fixes: please update.
 - After a call that ended muted, the next one was silent with Mute shown
   off. A mute now ends with its call.
 - The app no longer crashes at the end of some video calls.
+- An encrypted room could show an empty bubble after a restart, where an
+  edit came again or a message had not been read; it is read now, and
+  empty ones left from before clear when the room is joined.
 - Android: Save of a received file works again (0.10.0).
 - Android: a backup goes to Downloads. It went into a folder that no
   file manager opens and that goes with the app. Encrypted backups made
