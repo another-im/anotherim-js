@@ -88,18 +88,17 @@ export class AimRoomMembers extends LitElement {
                 display: flex;
                 gap: 2px;
                 margin-bottom: 8px;
+                overflow-x: auto;
+                scrollbar-width: none;
             }
 
             .tab {
-                flex: 1 1 auto;
-                min-width: 0;
-                padding: 7px 4px;
+                flex: 1 0 auto;
+                padding: 7px 8px;
                 border-radius: var(--radius-control);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
             }
 
             .tab[aria-selected='true'] {
@@ -223,6 +222,11 @@ export class AimRoomMembers extends LitElement {
         }
         if (this.#gen[tab] !== gen) return;
         this.lists = { ...this.lists, [tab]: next };
+    }
+
+    /** The tab picked is on screen, where they scroll. */
+    override updated(changed: Map<PropertyKey, unknown>) {
+        if (changed.has('tab')) this.renderRoot.querySelector('.tab[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
 
     #open(tab: MembersTab) {

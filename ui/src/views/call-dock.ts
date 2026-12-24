@@ -218,7 +218,7 @@ export class AimCallDock extends LitElement {
                 <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.peer} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>
-                    <span class="state" role="status" aria-live="polite">${word}</span>
+                    <span class="state ${elapsed === null ? '' : 'state--up'}" role="status" aria-live="polite" title=${word}>${word}</span>
                     ${elapsed === null ? nothing : html`<span class="time">${duration(elapsed)}</span>`}
                 </span>
             </button>

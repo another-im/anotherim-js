@@ -71,10 +71,20 @@ export class AimConnectionNotice extends LitElement {
                 color: var(--negative);
             }
 
+            /* The words and the button: side by side, or the button under them where it leaves them no room. */
+            .main {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px 8px;
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
             .words {
                 display: flex;
                 flex-direction: column;
-                flex: 1 1 auto;
+                flex: 1 1 14em;
                 min-width: 0;
             }
 
@@ -199,6 +209,7 @@ export class AimConnectionNotice extends LitElement {
             title=${trouble.error}
         >
             <span class="glyph" aria-hidden="true">${icon('triangleAlert', 18)}</span>
+            <div class="main">
             <span class="words">
                 <span class="line">${AimConnectionNotice.text(trouble)}</span>
                 ${why ? html`<span class="why">${why}</span>` : nothing}
@@ -229,6 +240,7 @@ export class AimConnectionNotice extends LitElement {
             ${!trouble.relink && !trouble.replaced
                 ? html`<button type="button" class="action settings" @click=${() => this.#settings(trouble)}>${t('Account settings')}</button>`
                 : nothing}
+            </div>
             <button type="button" class="dismiss" title=${t('Dismiss')} @click=${() => this.#conn?.dismiss(trouble.acc)}>
                 ${icon('close', 16)}<span class="sr-only">${t('Dismiss')}</span>
             </button>

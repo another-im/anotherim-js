@@ -40,6 +40,11 @@ export const sharedStyles = css`
 
     /* What is typed into stays selectable where app.css turns selection off
        for a touch screen (the long-press handles). */
+    /* A hint longer than its field ends in an ellipsis, not in half a letter. */
+    input:placeholder-shown {
+        text-overflow: ellipsis;
+    }
+
     input,
     textarea,
     [contenteditable]:not([contenteditable='false']) {

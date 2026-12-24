@@ -804,6 +804,10 @@ export class AimOverlays extends LitElement {
                 left: 50%;
                 bottom: 24px;
                 transform: translateX(-50%);
+                /* Placed by its middle it would get half the window at most. */
+                box-sizing: border-box;
+                width: max-content;
+                max-width: min(calc(100% - 32px), 560px);
                 z-index: 50;
                 padding: 8px 16px;
                 border-radius: var(--radius-card);

@@ -298,7 +298,7 @@ describe('the card about plain text, with a browser that keeps nothing', () => {
         p.store.api.omemoSetEnabled(ACC, PAVEL, false);
         await settle();
         await p.view.updateComplete;
-        const card = () => p.root.querySelector<HTMLElement>('.feed > .plain-card');
+        const card = () => p.root.querySelector<HTMLElement>('.tops > .plain-card');
         expect(card()).not.toBeNull();
         card()!.querySelector<HTMLButtonElement>('.close')!.click();
         await p.view.updateComplete;

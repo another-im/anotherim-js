@@ -56,6 +56,7 @@ import { openRoomEncryptionInfo } from './encryption-info.js';
 import { modernOnlyRow } from './modern-only.js';
 import { roomPicture } from '../state/room-picture.js';
 import { sec, ui } from './primitives.js';
+import { TileWords, tileWordStyles } from './profile-head.js';
 import { followEntries } from './room-follow-actions.js';
 import { readEyes } from '../state/read-eyes.js';
 import { hatPills, hatStyles } from './hats.js';
@@ -216,6 +217,7 @@ export class AimMucDetails extends LitElement {
         presenceDotStyles,
         hatStyles,
         ui,
+        tileWordStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -742,6 +744,8 @@ export class AimMucDetails extends LitElement {
         else this.store.ui.open('muc-people', { acc: this.acc, jid: this.jid });
     }
 
+    protected readonly tileWords = new TileWords(this);
+
     /** The head's buttons: the people, an invitation, the mute, the room menu. */
     #tiles(muc: MucRoom) {
         const tile = (cls: string, glyph: IconName, word: string, run: (e: MouseEvent) => void) =>
@@ -760,10 +764,10 @@ export class AimMucDetails extends LitElement {
      */
     #muteTile(muc: MucRoom, tile: (cls: string, glyph: IconName, word: string, run: (e: MouseEvent) => void) => unknown) {
         const row = this.#row();
-        if (!row) return tile('mute', 'notificationsOff', t('Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }));
+        if (!row) return tile('mute', 'notificationsOff', tc('chat row swipe', 'Mute'), () => this.store.ui.open('mute-chat', { acc: this.acc, jid: this.jid, name: this.#title(muc) }));
         const muted = isMutedByUser(row);
         const entry = muteEntry(this.acc, row, this.store);
-        return tile('mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat notifications', 'Unmute') : t('Mute'), () => entry.run());
+        return tile('mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat row swipe', 'Unmute') : tc('chat row swipe', 'Mute'), () => entry.run());
     }
 
     /**

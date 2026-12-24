@@ -1,4 +1,4 @@
-import { css } from 'lit';
+import { css, type LitElement, type ReactiveController } from 'lit';
 
 /**
  * The head of a person's page and the tiles under it, one look for the
@@ -178,7 +178,10 @@ export const profileHeadStyles = css`
         opacity: 0.5;
         cursor: default;
     }
+`;
 
+/** The tiles' words, for the pages with a head of tiles: whole at any width (TileWords). */
+export const tileWordStyles = css`
     .tile .word {
         display: block;
         max-width: 100%;
@@ -188,7 +191,7 @@ export const profileHeadStyles = css`
     }
 
     /* Five tiles (More beside Mute) in a phone's width: the words a
-       size down, and smaller still where they need it (#fitWords). */
+       size down, and smaller still where they need it (TileWords). */
     .tiles {
         container-type: inline-size;
     }
@@ -207,8 +210,7 @@ export const profileHeadStyles = css`
         }
     }
 
-    /* A word that does not fit even small (contact-info.ts
-       #fitWords): on two lines rather than cut. */
+    /* A word that does not fit even small (TileWords): on two lines rather than cut. */
     .tile .word.wrap {
         white-space: normal;
         overflow-wrap: anywhere;
@@ -225,3 +227,62 @@ export const profileHeadStyles = css`
         hyphens: manual;
     }
 `;
+
+/**
+ * Tiles of equal width and one size of words ("Шифрование" or
+ * "Krüpteerimine" longer than "Encryption"): all a half pixel smaller at a
+ * time, down to 8px, while one does not fit; and a word that still does not
+ * breaks onto a second line rather than losing its end. Again whenever the
+ * page is drawn or the tiles get another width.
+ */
+export class TileWords implements ReactiveController {
+    #host: LitElement;
+    #seen: ResizeObserver | null = null;
+    #el: Element | null = null;
+    #width = -1;
+
+    constructor(host: LitElement) {
+        this.#host = host;
+        host.addController(this);
+    }
+
+    hostUpdated() {
+        const tiles = this.#host.renderRoot.querySelector('.tiles');
+        if (tiles !== this.#el) {
+            this.#seen?.disconnect();
+            this.#el = tiles;
+            this.#seen = tiles && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(([e]) => {
+                // Only a new width: a word put on two lines changes the height.
+                const w = Math.round(e?.contentRect.width ?? 0);
+                if (w === this.#width) return;
+                this.#width = w;
+                this.#fit();
+            }) : null;
+            if (tiles) this.#seen?.observe(tiles);
+        }
+        this.#fit();
+    }
+
+    hostDisconnected() {
+        this.#seen?.disconnect();
+        this.#seen = null;
+        this.#el = null;
+    }
+
+    #fit() {
+        // "Not encrypted" (a gateway's chat) wraps at its space where it does not fit, and shrinks no other.
+        const words = [...this.#host.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
+        if (!words.length) return;
+        for (const w of words) {
+            w.style.fontSize = '';
+            w.classList.remove('wrap');
+        }
+        const over = () => words.filter((w) => w.scrollWidth > w.clientWidth + 0.5);
+        let size = parseFloat(getComputedStyle(words[0]!).fontSize) || 12;
+        while (over().length && size > 8) {
+            size -= 0.5;
+            for (const w of words) w.style.fontSize = `${size}px`;
+        }
+        for (const w of over()) w.classList.add('wrap');
+    }
+}

@@ -54,7 +54,7 @@ import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import { isGuestAccount } from '../state/guest-link.js';
-import { profileHeadStyles } from './profile-head.js';
+import { profileHeadStyles, TileWords, tileWordStyles } from './profile-head.js';
 import './avatar.js';
 import './qr-code.js';
 import './media-browser.js';
@@ -148,6 +148,7 @@ export class AimContactInfo extends LitElement {
         presenceTones,
         linkStyles,
         profileHeadStyles,
+        tileWordStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -564,17 +565,12 @@ export class AimContactInfo extends LitElement {
         this.#off = [];
         this.#muc?.dispose();
         this.#muc = null;
-        this.#tilesSeen?.disconnect();
-        this.#tilesSeen = null;
-        this.#tilesEl = null;
         this.#coverSeen?.disconnect();
         this.#coverSeen = null;
         this.#coverEl = null;
     }
 
-    #tilesSeen: ResizeObserver | null = null;
-    #tilesEl: Element | null = null;
-    #tilesWidth = -1;
+    protected readonly tileWords = new TileWords(this);
 
     override updated() {
         if (this.show && !this.#shown) {
@@ -591,20 +587,6 @@ export class AimContactInfo extends LitElement {
             this.#coverSeen = cover && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.#placeClose()) : null;
             if (cover) this.#coverSeen?.observe(cover);
         }
-        const tiles = this.renderRoot.querySelector('.tiles');
-        if (tiles !== this.#tilesEl) {
-            this.#tilesSeen?.disconnect();
-            this.#tilesEl = tiles;
-            this.#tilesSeen = tiles && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(([e]) => {
-                      // Only a new width: a word put on two lines changes the height.
-                      const w = Math.round(e?.contentRect.width ?? 0);
-                      if (w === this.#tilesWidth) return;
-                      this.#tilesWidth = w;
-                      this.#fitWords();
-                  }) : null;
-            if (tiles) this.#tilesSeen?.observe(tiles);
-        }
-        this.#fitWords();
         this.#placeClose();
     }
 
@@ -629,30 +611,6 @@ export class AimContactInfo extends LitElement {
         if (!b.width || !c.width) return;
         sheet.style.setProperty('--sheet-x-top', `${Math.round(b.top - c.top + 8)}px`);
         sheet.style.setProperty('--sheet-x-end', `${Math.round(c.right - b.right + 8)}px`);
-    }
-
-    /**
-     * The tiles' words whole in their tiles (five in a phone's width, and
-     * "Шифрование" or "Krüpteerimine" longer than "Encryption"): all a
-     * half pixel smaller at a time, down to 9px, while one does not fit;
-     * and a word that still does not breaks onto a second line rather
-     * than losing its end.
-     */
-    #fitWords() {
-        // "Not encrypted" (a gateway's chat) wraps at its space where it does not fit, and shrinks no other.
-        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
-        if (!words.length) return;
-        for (const w of words) {
-            w.style.fontSize = '';
-            w.classList.remove('wrap');
-        }
-        const over = () => words.filter((w) => w.scrollWidth > w.clientWidth + 0.5);
-        let size = parseFloat(getComputedStyle(words[0]!).fontSize) || 12;
-        while (over().length && size > 9) {
-            size -= 0.5;
-            for (const w of words) w.style.fontSize = `${size}px`;
-        }
-        for (const w of over()) w.classList.add('wrap');
     }
 
     #occupantKey() {
@@ -1175,7 +1133,7 @@ export class AimContactInfo extends LitElement {
         if (!chat) return false;
         const muted = isMutedByUser(chat);
         const entry = muteEntry(this.acc, chat, this.store);
-        return this.#tile(muted ? 'unmute' : 'mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat notifications', 'Unmute') : tc('chat notifications', 'Mute'), () => entry.run());
+        return this.#tile(muted ? 'unmute' : 'mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat row swipe', 'Unmute') : tc('chat row swipe', 'Mute'), () => entry.run());
     }
 
     /**

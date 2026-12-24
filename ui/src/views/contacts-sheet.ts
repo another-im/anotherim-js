@@ -209,10 +209,12 @@ export class AimContactsSheet extends LitElement {
             }
 
             .entry .state {
-                flex: none;
+                flex: 0 1 auto;
+                max-width: 38%;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-                white-space: nowrap;
+                line-height: 1.2;
+                text-align: end;
             }
 
             /* The ways in, on the left of the bar; the rest of it to the right. */

@@ -308,8 +308,18 @@ export class AimDiscoBrowser extends LitElement {
                 padding: 0 8px 0 0;
             }
 
+            /* Its name first: the button goes under it where there is no room beside it. */
+            .row.gateway {
+                flex-wrap: wrap;
+            }
+
+            .row.gateway .link,
+            .row.gateway .unlink {
+                margin-inline-start: auto;
+            }
+
             .row.gateway .look {
-                flex: 1 1 auto;
+                flex: 1 1 11em;
                 min-width: 0;
                 display: flex;
                 align-items: center;

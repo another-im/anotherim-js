@@ -252,14 +252,15 @@ export class AimCallView extends LitElement {
                 cursor: grabbing;
             }
 
+            /* Clear of the row of buttons, whatever number of lines it takes (--controls-h, #measureControls). */
             .stage[data-corner='br'] .self {
                 right: 16px;
-                bottom: 144px;
+                bottom: var(--controls-h, 144px);
             }
 
             .stage[data-corner='bl'] .self {
                 left: 16px;
-                bottom: 144px;
+                bottom: var(--controls-h, 144px);
             }
 
             .stage[data-corner='tr'] .self {
@@ -324,12 +325,12 @@ export class AimCallView extends LitElement {
 
             .stage[data-corner='br'] .flip {
                 right: 20px;
-                bottom: 148px;
+                bottom: calc(var(--controls-h, 144px) + 4px);
             }
 
             .stage[data-corner='bl'] .flip {
                 left: 20px;
-                bottom: 148px;
+                bottom: calc(var(--controls-h, 144px) + 4px);
             }
 
             .stage[data-corner='tr'] .flip {
@@ -879,21 +880,12 @@ export class AimCallView extends LitElement {
 
                 .controls .cbtn {
                     width: 68px;
+                    font-size: 11px;
                 }
 
                 .self {
                     width: 30%;
                     aspect-ratio: var(--self-aspect, 3 / 4);
-                }
-
-                .stage[data-corner='br'] .self,
-                .stage[data-corner='bl'] .self {
-                    bottom: 156px;
-                }
-
-                .stage[data-corner='br'] .flip,
-                .stage[data-corner='bl'] .flip {
-                    bottom: 160px;
                 }
 
                 /* A sheet from the bottom, as a phone draws one. */
@@ -1012,6 +1004,8 @@ export class AimCallView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#controlsSeen?.disconnect();
+        this.#controlsEl = null;
         for (const u of this.#unsubscribe) u();
         this.#unsubscribe = [];
         this.#timer?.();
@@ -1041,6 +1035,20 @@ export class AimCallView extends LitElement {
         }
         this.#placeVideo();
         this.#idleCheck();
+        this.#measureControls();
+    }
+
+    #controlsEl: HTMLElement | null = null;
+    #controlsSeen: ResizeObserver | null = null;
+
+    /** The buttons' height for our picture to stand over (`--controls-h`): on a phone they take two lines. */
+    #measureControls() {
+        const el = this.renderRoot.querySelector<HTMLElement>('.controls');
+        if (el === this.#controlsEl || typeof ResizeObserver === 'undefined') return;
+        this.#controlsSeen?.disconnect();
+        this.#controlsEl = el;
+        this.#controlsSeen = el ? new ResizeObserver(() => el.parentElement?.style.setProperty('--controls-h', `${el.offsetHeight}px`)) : null;
+        if (el) this.#controlsSeen?.observe(el);
     }
 
     /**

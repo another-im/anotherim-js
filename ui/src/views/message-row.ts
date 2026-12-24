@@ -1511,17 +1511,9 @@ export class AimMessageRow extends LitElement {
                 border-radius: var(--radius-control);
                 background: var(--field);
                 font-size: var(--font-size-small);
-            }
-
-            /* A direct transfer's card: the buttons wrap under a long name. */
-            .attachment--offer,
-            .attachment--direct {
+                /* The name first: with no room beside it the size and the button go under it. */
                 flex-wrap: wrap;
-            }
-
-            /* A share this device cannot open: its name and size, why on a line of its own under them. */
-            .attachment--unreadable {
-                flex-wrap: wrap;
+                row-gap: 4px;
             }
 
             .attachment--unreadable .why {
@@ -1539,7 +1531,7 @@ export class AimMessageRow extends LitElement {
             }
 
             .attachment .grow {
-                flex: 1;
+                flex: 1 1 16ch;
                 min-width: 0;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -3723,7 +3715,7 @@ export class AimMessageRow extends LitElement {
                   >
                       ${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}
                   </button>`
-                : html`<span class="grow">${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
+                : html`<span class="grow" title=${a.name || nothing}>${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
             ${failed && !retrying
                 ? html`<span class="dim why" role="status" title=${tr.error || t('Could not fetch it')}>${t('Download failed')}</span>`
                 : html`<span class="dim">${size(a.size)}</span>`}

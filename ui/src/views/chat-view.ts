@@ -479,13 +479,21 @@ export class AimChatView extends LitElement {
                feed in the system lines' pill, so it moves nothing, with a
                close that this device remembers for the chat. */
             .plain-card {
+                max-width: 100%;
+                min-width: 0;
+            }
+
+            /* What floats over the top of the feed, one under another: the cards, then the history's pill. */
+            .tops {
                 position: absolute;
                 top: 8px;
                 left: var(--gutter);
                 right: var(--gutter);
                 z-index: 4;
                 display: flex;
-                justify-content: center;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
                 pointer-events: none;
             }
 
@@ -509,11 +517,10 @@ export class AimChatView extends LitElement {
                 color: var(--warning);
             }
 
+            /* Whole, on a second line where a phone has no room: cut short it lost the "not". */
             .plain-card .text {
                 min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                overflow-wrap: anywhere;
             }
 
             .plain-card .close {
@@ -780,6 +787,23 @@ export class AimChatView extends LitElement {
 
                 .tools {
                     gap: 0;
+                }
+            }
+
+            /* The same with the window's own buttons in the bar: they take 110px of it. */
+            @container chat-header (max-width: 410px) {
+                header:has(aim-window-controls:not([hidden])) .tools .tool.search {
+                    display: none;
+                }
+
+                header:has(aim-window-controls:not([hidden])) .tools {
+                    gap: 0;
+                }
+            }
+
+            @container chat-header (max-width: 340px) {
+                header:has(aim-window-controls:not([hidden])) .who-button > aim-avatar {
+                    display: none;
                 }
             }
 
@@ -1495,14 +1519,11 @@ export class AimChatView extends LitElement {
              * request would move the very edge the paging measures against.
              */
             .older {
-                position: absolute;
-                top: 8px;
-                left: 50%;
-                transform: translateX(-50%);
+                pointer-events: auto;
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                max-width: calc(100% - 96px);
+                max-width: calc(100% - 48px);
                 height: 26px;
                 padding: 0 10px;
                 border-radius: var(--radius-control);
@@ -1510,7 +1531,6 @@ export class AimChatView extends LitElement {
                 box-shadow: var(--shadow-raised);
                 color: var(--text-dim);
                 font-size: var(--font-size-tiny);
-                z-index: 2;
             }
 
             .older.net {
@@ -3288,17 +3308,19 @@ export class AimChatView extends LitElement {
                         @click=${this.#sweep.click}
                         @selectstart=${this.#sweep.selectstart}
                     >
-                        ${this.#plainCard()} ${this.#megolmOfferCard()}
-                        ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
-                            ? html`<aim-key-review-bar
-                                  .store=${this.store}
-                                  .acc=${this.acc}
-                                  .jid=${this.chat.jid}
-                                  .name=${name}
-                                  ?room=${!!this.chat.groupchat}
-                                  ?below=${!!this.#plainCardText() || !!this.#megolmOffered()}
-                              ></aim-key-review-bar>`
-                            : nothing}
+                        <div class="tops">
+                            ${this.#plainCard()} ${this.#megolmOfferCard()}
+                            ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
+                                ? html`<aim-key-review-bar
+                                      .store=${this.store}
+                                      .acc=${this.acc}
+                                      .jid=${this.chat.jid}
+                                      .name=${name}
+                                      ?room=${!!this.chat.groupchat}
+                                  ></aim-key-review-bar>`
+                                : nothing}
+                            ${this.#olderPill()}
+                        </div>
                         <div
                             class="scroll"
                             data-quiet-taps
@@ -3374,7 +3396,7 @@ export class AimChatView extends LitElement {
                             <div class="rows">${this.#body()}</div>
                         </div>
                         <div class="floatday" aria-hidden="true"></div>
-                        ${this.#olderPill()} <div class="latest-slot"></div>
+                        <div class="latest-slot"></div>
                     </div>
                     ${this.#pickBar()}
                     ${this.store && !self && !this.chat.groupchat && !isPm(this.chat) && !isMtproto(this.chat) && !secret
@@ -4629,9 +4651,9 @@ export class AimChatView extends LitElement {
             }
         }
         if (!day) return hide();
-        // Below the older pill while that one shows.
-        const older = this.renderRoot.querySelector<HTMLElement>('.older');
-        pill.style.top = `${el.offsetTop + 8 + (older ? older.offsetHeight + 8 : 0)}px`;
+        // Below what else floats there: the cards, the history's pill.
+        const tops = this.renderRoot.querySelector<HTMLElement>('.tops')?.offsetHeight ?? 0;
+        pill.style.top = `${el.offsetTop + 8 + (tops ? tops + 8 : 0)}px`;
         const label = day.textContent?.trim() ?? '';
         if (pill.textContent !== label) pill.textContent = label;
         pill.classList.add('on');

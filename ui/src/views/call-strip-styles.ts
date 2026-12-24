@@ -77,14 +77,19 @@ export const callStripStyles = css`
 
     .name {
         font-weight: 600;
-        min-width: 0;
+        flex: 0 1 auto;
+        min-width: min(5em, 45%);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
+    /* The state gives way before the name; cut short it is whole in its tooltip. */
     .state {
-        flex: 0 0 auto;
+        flex: 0 9999 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         color: var(--text-dim);
         font-size: var(--font-size-small);
         white-space: nowrap;
@@ -122,6 +127,16 @@ export const callStripStyles = css`
     }
 
     /* A finger's size on a phone (WCAG's 44 px). */
+    @media (max-width: 600px) {
+        /* The clock running says "Connected"; a screen reader still hears it. */
+        .state--up {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            clip-path: inset(50%);
+        }
+    }
+
     @media (pointer: coarse), (max-width: 600px) {
         .quick {
             gap: 8px;
