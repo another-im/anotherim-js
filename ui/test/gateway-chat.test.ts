@@ -125,6 +125,42 @@ describe('OmemoChats for a gateway chat', () => {
     });
 });
 
+// That a domain is a gateway is its own word (disco#info), and the servers on the way can forge it.
+describe('a server that calls itself a gateway', () => {
+    const info = { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] };
+    const EVE = 'mari@other.example';
+
+    it.each([
+        ['the peer has OMEMO devices', { enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' }],
+        ['the person switched it on', { enabled: true, explicit: true, peer_supports: 'unknown', reason: 'explicit' }],
+    ])('never turns OMEMO off where %s', async (_why, state) => {
+        for (const first of ['state', 'info']) {
+            const { store, transport } = await bare();
+            const chats = omemoChats(store);
+            chats.get(ACC, EVE);
+            const answers = { state: () => transport.answer('omemo', 'chat_state', state), info: () => transport.answer('disco', 'info', info) };
+            answers[first as 'state' | 'info']();
+            await flush();
+            answers[first === 'state' ? 'info' : 'state']();
+            await flush();
+            expect(transport.calls('omemo', 'set_enabled')).toEqual([]);
+            expect(chats.get(ACC, EVE)).toMatchObject({ known: true, enabled: true });
+            expect(encryptionGateway(store, ACC, EVE)).toBeNull();
+        }
+    });
+
+    it('lets a chat it once turned off be turned on again', async () => {
+        const { store, transport } = await bare();
+        const chats = omemoChats(store);
+        chats.get(ACC, EVE);
+        transport.answer('disco', 'info', info);
+        transport.answer('omemo', 'chat_state', { enabled: false, explicit: true, peer_supports: 'yes', reason: 'off_by_user' });
+        await flush();
+        chats.setEnabled(ACC, EVE, true);
+        expect(transport.calls('omemo', 'set_enabled').map(([a]) => a)).toEqual([{ acc: ACC, jid: EVE, value: 1 }]);
+    });
+});
+
 // The chat with the gateway itself (#60, bmt: "After unlinking Telegram, all messages in the chat with the Telegram
 // gateway are shown as red bubbles marked "Not encrypted""): known by its listing or its disco identity, not by a
 // registration, so it reads as no end-to-end chat linked or not.

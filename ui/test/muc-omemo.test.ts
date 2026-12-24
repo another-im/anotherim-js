@@ -554,9 +554,8 @@ describe("the members' cards", () => {
 /*
  * A gateway's room (the user, 2026-10-26: the padlock says "No end-to-end
  * encryption", and no OMEMO toggle where OMEMO is impossible): a Telegram
- * group at tackygram's domain. libtacky's groups branch says so (room_status
- * eligible 0, reason `gateway`, as the mock does); a libtacky that does not
- * yet is caught by the room's domain being a gateway the app knows.
+ * group at a gateway's domain. libtacky's groups branch says so (room_status
+ * eligible 0, reason `gateway`, as the mock does), and only its word counts.
  */
 describe('a gateway room', () => {
     const TG_WHY = 'Not end-to-end encrypted: the Telegram gateway at telegram.another.im reads your messages to pass them on.';
@@ -620,20 +619,16 @@ describe('a gateway room', () => {
         await done();
     });
 
-    it("is caught by its gateway's domain when libtacky still calls it eligible, and switched off there once", async () => {
-        // A libtacky before the groups branch: a members-only, non-anonymous room, on by default.
-        const { store, frames, lock, redraw, done } = await page(
+    it("stays encrypted where libtacky says it is, whatever its service's domain claims to be", async () => {
+        const { store, frames, redraw, done } = await page(
             status({ jid: GATEWAY_ROOM, members: [keys('100200300@telegram.another.im')] }),
             GATEWAY_ROOM,
         );
         await redraw();
         await redraw();
-        expect(omemoRooms(store).get(ACC, GATEWAY_ROOM)).toMatchObject({ known: true, eligible: false, enabled: false, reasons: ['gateway'], members: [] });
-        expect(lock()!.classList.contains('lock--off')).toBe(true);
-        expect(lock()!.getAttribute('title')).toBe('Not end-to-end encrypted');
-        expect(frames('omemo', 'set_enabled').map((a) => [a.jid, !!a.value])).toEqual([[GATEWAY_ROOM, false]]);
-        lock()!.click();
-        expect(store.ui.state.menu!.items).toEqual([]);
+        expect(omemoRooms(store).get(ACC, GATEWAY_ROOM)).toMatchObject({ known: true, eligible: true, enabled: true });
+        expect(omemoRooms(store).gatewayOf(ACC, GATEWAY_ROOM)).toBeNull();
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
         await done();
     });
 
