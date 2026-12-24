@@ -5227,8 +5227,8 @@ export class AimChatView extends LitElement {
                 openAttachMenu(store, this.acc, chat, { x: e.detail.x, y: e.detail.y }, () => this.composer?.pickFiles())}
             .tray=${d.tray}
             .staged=${this.staged}
-            ?voice=${!secret && canRecord()}
-            ?video=${!secret && canRecordVideo()}
+            ?voice=${!secret && !isMtproto(chat) && canRecord()}
+            ?video=${!secret && !isMtproto(chat) && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
             @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
                 store.sendVoice(e.detail.blob, e.detail.durationMs)}
