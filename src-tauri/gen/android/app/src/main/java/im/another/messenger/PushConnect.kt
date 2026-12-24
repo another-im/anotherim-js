@@ -181,6 +181,15 @@ object PushConnect {
 
   fun catchUpWanted(context: Context): Boolean = prefs(context).getBoolean("catch_up", false)
 
+  /** Mark the summaries `which` picks as shown, all kept for the run; those picked, as they were. */
+  @Synchronized
+  fun showWhere(context: Context, which: (Pending) -> Boolean): List<Pending> {
+    val all = read(context)
+    val mine = all.filter(which)
+    if (mine.isNotEmpty()) write(context, all.map { if (which(it)) it.copy(shown = true) else it })
+    return mine
+  }
+
   /** Take out the summaries `which` picks; the rest stay. */
   @Synchronized
   fun takeWhere(context: Context, which: (Pending) -> Boolean): List<Pending> {

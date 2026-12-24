@@ -153,8 +153,8 @@ class SenderlessPushTest {
     assertTrue(posted().isEmpty())
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(15))
     assertEquals(PushNotices.QUIET_CHANNEL, posted().single().channelId)
-    // Taken: the run that comes later has nothing of it left to show.
-    assertTrue(PushConnect.pending(app).isEmpty())
+    // Kept as shown: the run that comes later shows it no second time, and still connects.
+    assertTrue(PushConnect.pending(app).single().shown)
   }
 
   @Test fun aCallPushNamingNoCallerDoesNotRing() {
@@ -192,5 +192,64 @@ class SenderlessPushTest {
     Thread.sleep(200)
     assertEquals(listOf("conn network_changed {}"), NativeFake.requests.toList())
     assertTrue(posted().isEmpty())
+  }
+
+  // -- where no session can read (review RVR) ---------------------------------
+
+  /** libtacky over a split store: the call tier only, the accounts connect and nothing is read. */
+  private fun callTier(accounts: List<String>, events: List<String>) {
+    backend(accounts, events)
+    val unsplit = NativeFake.onSend
+    NativeFake.onSend = { text ->
+      val f = JSONArray(text)
+      when (f.getString(0) + " " + f.getString(1)) {
+        "storage info" -> NativeFake.frames.add(result(f.optString(3), JSONObject().put("status", "call").put("split", true)))
+        "storage status" -> NativeFake.frames.add(result(f.optString(3), "call"))
+        else -> unsplit(text)
+      }
+    }
+  }
+
+  @Test fun inTheCallTierTheQuietNoticeStaysWhenTheAccountConnects() {
+    // The phone's own keys open the call tier only (the split store every
+    // install has): the run reads nothing, so its connect proves nothing
+    // and the quiet notice is all that says something came.
+    senderless()
+    callTier(listOf("ann@x"), listOf(connected("ann@x"), caughtUp("ann@x")))
+    run()
+    assertEquals(PushNotices.QUIET_CHANNEL, posted().single().channelId)
+  }
+
+  @Test fun aRunThatComesAfterTheLateNoticeStillConnectsAndTells() {
+    senderless()
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
+    assertEquals(PushNotices.QUIET_CHANNEL, posted().single().channelId)
+    // Kept for the run the system starts later, as shown: it connects and its Notify alerts.
+    assertTrue(PushConnect.pending(app).single().shown)
+    backend(listOf("ann@x"), listOf(connected("ann@x"), event("notify", "Notify", JSONObject().put("acc", "ann@x").put("jid", "bob@x").put("body", "hi").put("unread", 1)), caughtUp("ann@x")))
+    run()
+    assertEquals(PushNotices.CHANNEL, posted().single().channelId)
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun withTheAppsBackendOutOfSightTheQuietNoticeGoesUpAtOnce() {
+    // No run of ours to wait for, and nothing says the app's backend will
+    // tell (frozen, its messages locked): the wake, and the quiet notice now.
+    NativeFake.appUp = true
+    senderless()
+    assertEquals(PushNotices.QUIET_CHANNEL, posted().single().channelId)
+    assertEquals(1, WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushWakeWorker.WORK).get().size)
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun aRunHandedOffToAHeldSessionShowsTheQuietNotice() {
+    senderless()
+    ConnectedService.holding = true
+    try {
+      run()
+    } finally {
+      ConnectedService.holding = false
+    }
+    assertEquals(PushNotices.QUIET_CHANNEL, posted().single().channelId)
   }
 }

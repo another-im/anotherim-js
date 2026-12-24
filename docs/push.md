@@ -573,8 +573,11 @@ Firebase starts from, without the google-services plugin.
   (`{"v":2,"kind","t","enc"}`, `kind` `message`, `call` or `read`, with no
   tag: one token serves every account), and from there it goes the UnifiedPush push's way
   (`PushServiceImpl.deliver`): the summary opened in Rust with the same
-  key, the account read from the summary's `account` where no tag names it
-  (`push_android.rs`), a call rung (`pushRinging`), the connect-on-push job
+  key, the account read from the summary's `account` where the push has no
+  tag at all; a tag the map does not know names no account and its summary
+  is not believed, as over UnifiedPush (`push_notice.rs` `push_account`:
+  any server holding the envelope key could register the token under a tag
+  of its own), a call rung (`pushRinging`), the connect-on-push job
   or the summary. A wake-up has nothing to show and is dropped.
 - **Upper case.** mod_apush writes the account (and the sender) nodeprepped,
   lower case, while the app names an account as it was typed. The account
@@ -619,12 +622,14 @@ support` has no public path. The register command runs
 once: libtacky keeps the target with its secret and enables it on every
 fresh session, so a connect with the same node and module asks
 push.another.im nothing (apushd allows 10 commands an hour per user). It
-runs again for a new node, a day after the last, or after a failure once
+runs again for a new node, a day after the last, when the reader turns
+the server filter (so libtacky hears the choice), or after a failure once
 its backoff (1 min, doubling to 1 h) is over. A new node never goes out
 with `set_target` (its secret is made for its node): the page in the call
 tier (`#registerLocked`) and the Android shell's PushTargets (`via:
 public`, the way under it in `way`) run `set_public_target` again with the
-module and tag registered before, under the same backoff, the shell's kept
+module and tag registered before, the apush fields and the reader's choice
+of the mute lists beside them, under the same backoff, the shell's kept
 in the `push_targets` preferences per account. A connect-on-push run sends
 it once that account is connected, the command being an IQ to
 push.another.im, and waits for its answer; a refusal leaves it owed for the
@@ -638,14 +643,21 @@ for every message of a muted room as much as for a 1:1. Nothing in such a
 push proves there is a message to tell of, or that its chat is not muted,
 so no shell sounds on its word alone:
 
-- **Android** (`PushServiceImpl.deliver`): nothing goes up. The push is kept
-  for a connect-on-push run (`PushConnect.Pending`, not shown), or, with the
-  app's backend up, that backend is woken (`PushWakeWorker`). The run's
-  `notify <Notify>` is the alert, libtacky's mutes, mentions and read state
-  applied; a run that settles with none shows nothing. A run that fails or
-  runs out, and a run not started 30 s on (`PushConnectWorker.watch`, the
+- **Android** (`PushServiceImpl.deliver`): with no backend in the process
+  nothing goes up. The push is kept for a connect-on-push run
+  (`PushConnect.Pending`, not shown). The run's `notify <Notify>` is the
+  alert, libtacky's mutes, mentions and read state applied; a run that
+  reads the messages and settles with none shows nothing. A run that fails
+  or runs out, and a run not started 30 s on (`PushConnectWorker.watch`, the
   expedited quota spent, Doze), shows the senderless notice "New message
-  (account)" on the quiet channel, at most once per account in 15 minutes.
+  (account)" on the quiet channel, at most once per account in 15 minutes;
+  one shown for a late run is kept as shown, so the run still connects when
+  the system starts it. Where nothing can read, the quiet notice is all
+  there is and goes up at once: a run in the call tier (a split store,
+  whose connect does not take it down; a `notify <Sealed>` for a chat
+  replaces it), the app's own backend out of sight (woken too,
+  `PushWakeWorker`: it may be frozen or have its messages locked with the
+  phone), and a run handed off to "Stay connected"'s held session.
   A call's push naming no caller (an unsealed `kind: call`) is the same: it
   rings for the run's propose, never on its own word. A burst of pushes
   shares one run (`PushConnectWorker.enqueue` adds none while one is queued

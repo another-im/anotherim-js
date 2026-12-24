@@ -306,7 +306,8 @@ class PushServiceRoboTest {
   @Test fun aSenderlessPushNamesTheAccountByItsNameAndOffersNoSystemActions() {
     // Issue #282: "New message (ann@x)" read as an e-mail address, and
     // Android offered "Email contact" under it; the account by its name.
-    NativeFake.appUp = false
+    // With the app's backend out of sight the quiet notice goes up at once (SenderlessPushTest).
+    NativeFake.appUp = true
     AccountNames.save(app, "Ann@x", "Ann Lee")
     open("""{"acc":"ann@x","jid":"","kind":"alert","title":"another.im","body":"New message (ann@x)","count":1}""")
     PushServiceImpl.deliver(app, """{"v":2,"kind":"message","t":""}""".toByteArray())

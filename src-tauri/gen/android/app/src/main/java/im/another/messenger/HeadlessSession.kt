@@ -333,8 +333,10 @@ class HeadlessSession(
           val state = args.optString("state")
           run.state(acc, state, t)
           // As the page's shell-mutes.ts: a connected account's senderless
-          // push notice goes, the session alerts for what deserves it.
-          if (state == "connected" && acc.isNotEmpty()) ShellNotifications.withdraw(ctx, "$acc\u001f")
+          // push notice goes, the session alerts for what deserves it. Not
+          // in the call tier, which reads nothing: there the notice is all
+          // that says something came, until a sealed one for a chat replaces it.
+          if (state == "connected" && acc.isNotEmpty() && !run.callOnly) ShellNotifications.withdraw(ctx, "$acc\u001f")
           // Its session is up: a public registration that waited for it goes now.
           if (state == "connected" && acc.isNotEmpty()) {
             val k = PushNotices.noticeJid(acc)

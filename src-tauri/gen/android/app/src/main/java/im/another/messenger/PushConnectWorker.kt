@@ -174,8 +174,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
    */
   private fun handOff(ctx: Context) {
     for (e in NoticeActions.take(ctx)) NoticeActions.done(ctx, e, NoticeActions.send(e))
-    // A push that named no chat is the running backend's to tell of.
-    val left = PushConnect.take(ctx, Long.MAX_VALUE).filter { it.jid.isNotEmpty() }
+    // A push that named no chat too, quietly: nothing here says the
+    // running backend reads (a held session opens the call tier only).
+    val left = PushConnect.take(ctx, Long.MAX_VALUE)
     if (!MainActivity.inFront) fallback(ctx, left)
   }
 
@@ -242,9 +243,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     /**
      * A push that names no chat was kept for a run: if none has started
      * [LATE_MS] on (the expedited quota spent, Doze), its senderless notice
-     * shows ([fallback]) and is taken, so the run, whenever it comes, shows
-     * it no second time. In this process only: one that dies meanwhile
-     * leaves it to the run.
+     * shows ([fallback]) and it is kept as shown, so the run, whenever the
+     * system starts it, still connects for it and shows it no second time.
+     * In this process only: one that dies meanwhile leaves it to the run.
      */
     fun watch(context: Context) {
       val app = context.applicationContext ?: context
@@ -254,7 +255,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     private fun late(context: Context, armed: Long) {
       if (running || startedAt >= armed) return
-      val late = PushConnect.takeWhere(context) { !it.shown && it.jid.isEmpty() && it.at <= armed }
+      val late = PushConnect.showWhere(context) { !it.shown && it.jid.isEmpty() && it.at <= armed }
       if (late.isEmpty()) return
       Log.i(PushServiceImpl.TAG, "connect-on-push: no run within ${LATE_MS / 1000} s, the senderless notice shown")
       fallback(context, late)

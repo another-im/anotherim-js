@@ -213,7 +213,8 @@ class PushServiceImpl : PushService() {
       // the alert, with libtacky's mutes and read state applied; only a run
       // that fails, runs out or has not started within LATE_MS shows the
       // senderless notice, quietly (PushConnectWorker.fallback). With the
-      // app's backend up, the wake above has it look instead.
+      // app's backend up, the wake above has it look, and the quiet notice
+      // goes up at once.
       if (jid.isEmpty()) {
         if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
           PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
@@ -221,7 +222,15 @@ class PushServiceImpl : PushService() {
           PushConnectWorker.watch(context)
           Log.i(TAG, "push: names no chat, a headless run tells of what came ($who)")
         } else {
-          Log.i(TAG, "push: names no chat, the running backend tells of what came ($who)")
+          // No run of ours to wait for, and nothing here says that backend
+          // will tell (frozen with its wake put off, its messages locked
+          // with the phone): the quiet notice now, which a connect or a
+          // chat's own notice takes down.
+          PushConnectWorker.fallback(
+            context,
+            listOf(PushConnect.Pending(push.key, acc, "", push.title, push.body, push.count, true, System.currentTimeMillis(), push.silent, push.ids)),
+          )
+          Log.i(TAG, "push: names no chat, the running backend looks and the quiet notice says so ($who)")
         }
         return
       }
