@@ -478,6 +478,11 @@ export class AimChatView extends LitElement {
             }
 
 
+            /* Its words and its button share the line on a phone too, the words wrapping beside the padlock. */
+            .plain-notice.held span {
+                flex: 1 1 12em;
+            }
+
             .plain-notice.unreachable span {
                 min-width: 0;
                 overflow-wrap: anywhere;

@@ -998,7 +998,10 @@ mockHandler('mock.lobbyChoice', (args, ctx) => {
     if (!row) throw new Error('item-not-found');
     row.mux_encryption = 'none';
     row.mux_lobby_choice = String(args.state ?? 'ask');
+    // We go on encrypting there, until the answer.
+    ctx.state.set(`${row.mux_lobby_choice === 'required' ? 'omemo-held' : 'mux-omemo'}:${low(row.jid)}`, true);
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    ctx.roomStatusTold?.(low(row.jid));
     return null;
 });
 
@@ -1008,6 +1011,10 @@ mockHandler('mux.lobby_choice', (args, ctx) => {
     if (!['encrypt', 'clear', 'dismiss'].includes(choice)) throw new Error('mux lobby_choice: -choice is encrypt, clear or dismiss');
     if (!row) throw new Error(`mux lobby_choice: there is nothing to choose in ${String(args.room ?? '')}`);
     if (row.mux_lobby_choice === 'required' && choice !== 'clear') return 'required';
+    if (choice === 'clear') {
+        for (const k of ['omemo-held', 'mux-omemo']) ctx.state.delete(`${k}:${low(row.jid)}`);
+        ctx.roomStatusTold?.(low(row.jid));
+    }
     if (row.mux_lobby_choice) {
         delete row.mux_lobby_choice;
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });

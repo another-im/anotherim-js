@@ -110,6 +110,9 @@ describe('a group in which not everyone encrypts', () => {
         expect(w.dialog()).toBeNull();
         const notice = () => v.el.shadowRoot!.querySelector<HTMLElement>('.plain-notice.held');
         await waitUntil(() => !!notice());
+        // Held: nothing says that it goes unencrypted.
+        expect(v.el.shadowRoot!.querySelector('header .tools .lock')!.classList.contains('lock--off')).toBe(false);
+        expect((v.el.shadowRoot!.querySelector('aim-composer') as HTMLElement & { note: string }).note).toBe('');
         expect(notice()!.querySelector('span')!.textContent).toBe('This room can no longer be encrypted, so nothing is sent');
         notice()!.querySelector('button')!.click();
         await settle();

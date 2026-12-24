@@ -16,6 +16,7 @@ import { JOIN_MODELS, TEMPLATES, addressRefusal, encryptedRefusal, lobbyEncrypta
 import { chatAcc } from '../protocol/model.js';
 import { shownJid } from '../protocol/jid.js';
 import { registerDialog } from './sheets/registry.js';
+import { switchStyles } from './primitives.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { infoHead, infoHeadStyles } from './info-head.js';
@@ -112,6 +113,7 @@ export class AimRoomSheet extends LitElement {
         formStyles,
         addressStyles,
         infoHeadStyles,
+        switchStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
