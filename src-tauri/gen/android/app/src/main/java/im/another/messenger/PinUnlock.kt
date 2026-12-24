@@ -132,6 +132,21 @@ object PinUnlock {
 
   private val lock = Any()
 
+  /**
+   * This process kept a new wrap after an answer that may have come after
+   * the store took its key ([makeWith]): nothing forgets it before a
+   * restart, when libtacky has finished or dropped its swap and the
+   * store's own word says which.
+   */
+  @Volatile
+  var unsettled = false
+    private set
+
+  /** A new process, as far as [unsettled] goes (src/test's restart). */
+  internal fun restartedForTest() {
+    unsettled = false
+  }
+
   private fun file(context: Context) = File(context.noBackupFilesDir, FILE)
   private fun pending(context: Context) = File(context.noBackupFilesDir, "$FILE.new")
   private fun triesFile(context: Context) = File(context.noBackupFilesDir, TRIES)
@@ -452,7 +467,10 @@ object PinUnlock {
             runCatching { proved(context) }
           }
           DeviceUnlock.refusedBeforeWriting(err) || err == PresenceUnlock.CANCELLED -> runCatching { dropPending(context) }
-          else -> Log.w(TAG, "the store may already have the new key ($err); the PIN's wrap is kept")
+          else -> {
+            unsettled = true
+            Log.w(TAG, "the store may already have the new key ($err); the PIN's wrap is kept until a restart settles it")
+          }
         }
       }
       return err

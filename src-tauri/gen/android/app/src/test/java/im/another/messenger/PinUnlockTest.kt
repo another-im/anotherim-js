@@ -102,6 +102,7 @@ class PinUnlockTest {
     PinUnlock.now = nowBefore
     PinUnlock.iterations = itBefore
     PinUnlock.targetMs = 1_000
+    PinUnlock.restartedForTest()
     ctx.dir.listFiles()?.forEach { it.delete() }
   }
 

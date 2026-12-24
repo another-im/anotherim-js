@@ -70,6 +70,11 @@ object PinGate {
     return when {
       status == "plaintext" || status == "pending-encrypt" -> DeviceUnlock.encrypt(context, request, made, strict = true)
       status != "unlocked" -> "storage is $status"
+      // A split of this process stopped after the store may have taken
+      // its key (libtacky finishes the swap at the next start): the wrap
+      // kept for it is not forgotten for a second try. As K1's
+      // DeviceUnlock.UNSETTLED.
+      !DeviceUnlock.isSplit(info) && PinUnlock.unsettled -> DeviceUnlock.UNSETTLED
       !DeviceUnlock.isSplit(info) -> {
         // No K2 in the store yet: a wrap left here opens nothing.
         PinUnlock.forget(context)
