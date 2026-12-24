@@ -28,13 +28,16 @@ import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
  * user or a domain no server answers for (`#prepare`) -- a notify, because
  * its reply is two bare words the reply layer cannot take.
  *
- * On by default while nothing is known of the peer is no state to show, nor
- * to write under, before it is known which gateways there are (our server's
- * list, the ones the account is linked to): at a gateway the chat turns out
- * to be off, and what libtacky had parked under
- * OMEMO meanwhile fails. So such a chat is unknown until then (`#undecided`),
- * its padlock not drawn, and a first line waits with it (`holdFirst`); after
- * DECIDE_MS it is what libtacky says, as before.
+ * On by default while nothing is known of the peer is no state to show: a
+ * message is parked until the peer's device lists are in, and goes in the
+ * clear by itself should they name none (libtacky's DefaultPlaintext). So
+ * nothing is claimed of such a chat (`LOOKING`) till the lists have said.
+ *
+ * Nor is it one to write under before it is known which gateways there are
+ * (our server's list, the ones the account is linked to): at a gateway the
+ * chat turns out to be off, and what libtacky had parked under OMEMO
+ * meanwhile fails. A first line waits for that (`holdFirst`), DECIDE_MS of a
+ * connection at the most.
  */
 export interface OmemoChatState {
     known: boolean;
@@ -45,7 +48,8 @@ export interface OmemoChatState {
     peerSupports: string;
     /**
      * Why, as libtacky says it: `explicit`, `default`, `off_by_user`,
-     * `peer_unsupported`, `room_not_eligible` or `unavailable`; "" until known.
+     * `peer_unsupported`, `room_not_eligible` or `unavailable`; "" until
+     * known; the page's own `gateway`, `openpgp`, `chatmail` and `looking`.
      */
     reason: string;
     /**
@@ -66,6 +70,14 @@ const UNKNOWN: OmemoChatState = {
     profiles: [],
     legacyJids: [],
 };
+
+/** On by default alone, the peer's devices still being looked for: `looking`, a reason of the page's. */
+const LOOKING: OmemoChatState = { ...UNKNOWN, reason: 'looking' };
+
+/** Whether libtacky's state says so: neither the person's choice nor the peer's devices, seen now or before, stand behind it. */
+function unproven(s: OmemoChatState): boolean {
+    return s.known && s.enabled && !s.explicit && s.peerSupports === 'unknown';
+}
 
 /**
  * A chat through a gateway, or with the gateway itself (state/gateway-chat.ts
@@ -100,7 +112,7 @@ export function notOmemo(s: Pick<OmemoChatState, 'reason'>): boolean {
     return s.reason === 'openpgp' || s.reason === 'chatmail';
 }
 
-/** How long a chat waits to hear whether its contact is behind a gateway. */
+/** How long a connected account's chat waits to hear whether its contact is behind a gateway. */
 export const DECIDE_MS = 3_000;
 
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
@@ -157,8 +169,8 @@ export class OmemoChats extends Observable {
     #rooms = new Set<string>();
     /** Gateway chats libtacky had on, switched off here once per session (`#settleGateway`). */
     #gatewayOff = new Set<string>();
-    /** Chats waiting to hear what they are, each with its bound (`#undecided`). */
-    #deciding = new Map<string, ReturnType<typeof setTimeout>>();
+    /** Chats waiting to hear what they are, each with its bound (`#undecided`); undefined till the account is connected. */
+    #deciding = new Map<string, ReturnType<typeof setTimeout> | undefined>();
     /** Chats that heard nothing in DECIDE_MS: they are what libtacky says. */
     #overdue = new Set<string>();
     /** First lines waiting for that, by chat, in the order they were written. */
@@ -182,6 +194,11 @@ export class OmemoChats extends Observable {
             }
             this.#decide();
             this.changed();
+        });
+        // One that did not come up holds nothing back (gateway-chat.ts `pending`).
+        store.backend.on('conn', 'State', () => {
+            // Once the store has the state too.
+            if (this.#deciding.size) queueMicrotask(() => this.#decide());
         });
         store.backend.on('omemo', 'ChatState', (args) => {
             const acc = String(args.acc ?? '');
@@ -210,6 +227,8 @@ export class OmemoChats extends Observable {
         // to be fetched again anyway.
         store.onConnected((acc) => {
             dropAccount(acc, this.#overdue);
+            // Their bound runs from here.
+            this.#decide();
             for (const k of [...this.#state.keys(), ...this.#reading.keys()]) {
                 if (!k.startsWith(`${acc}\n`)) continue;
                 this.#state.delete(k);
@@ -254,7 +273,19 @@ export class OmemoChats extends Observable {
             return THROUGH_GATEWAY;
         }
         const s = this.#read(acc, jid);
-        return s.known && this.#undecided(acc, jid) ? UNKNOWN : s;
+        return unproven(s) && !this.#rooms.has(k) ? LOOKING : s;
+    }
+
+    /** Whether nothing can be said yet of how the chat's messages go (`LOOKING`), as far as was read. */
+    looking(acc: string, jid: string): boolean {
+        const s = this.#state.get(accChatKey(acc, jid));
+        return !!s && unproven(s) && this.get(acc, jid).reason === 'looking';
+    }
+
+    /** Whether libtacky has said how the chat's messages go. */
+    settled(acc: string, jid: string): boolean {
+        const s = this.#state.get(accChatKey(acc, jid));
+        return !!s && !unproven(s);
     }
 
     /** Whether libtacky itself has the chat off, whatever is shown for it. */
@@ -294,17 +325,20 @@ export class OmemoChats extends Observable {
         const k = accChatKey(acc, jid);
         if (this.#rooms.has(k) || this.#overdue.has(k)) return false;
         const s = this.#state.get(k);
-        if (s && !(s.enabled && !s.explicit && s.peerSupports === 'unknown')) return false;
+        if (s && !unproven(s)) return false;
         const gw = gatewayChats(this.#store);
         if (!gw.pending(acc, jid) && !(!s && gw.encryptionGateway(acc, jid))) return false;
-        if (!this.#deciding.has(k)) {
-            this.#deciding.set(
-                k,
-                setTimeout(() => {
-                    this.#overdue.add(k);
-                    this.#decide();
-                }, DECIDE_MS),
-            );
+        const first = !this.#deciding.has(k);
+        // While the account is on its way up our server cannot have said anything: the time runs from the connect.
+        if (!this.#deciding.get(k)) {
+            const up = !['connecting', 'authenticating', 'binding'].includes(this.#store.state.connState[acc] ?? '');
+            const late = () => {
+                this.#overdue.add(k);
+                this.#decide();
+            };
+            this.#deciding.set(k, up ? setTimeout(late, DECIDE_MS) : undefined);
+        }
+        if (first) {
             // A plain server's own answer may come before our server's list, and changes nothing else that would tell.
             void gw.settled(acc, jid).then(() => this.#decide(), () => undefined);
         }

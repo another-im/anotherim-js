@@ -227,7 +227,7 @@ describe('OmemoChats', () => {
         await flush();
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
         // Opened: its state is known already, and now it is fetched ahead, once.
-        expect(omemo.get(ACC, MIRA)).toMatchObject({ known: true, peerSupports: 'unknown' });
+        expect(omemo.get(ACC, MIRA)).toMatchObject({ reason: 'looking', peerSupports: 'unknown' });
         await flush();
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: MIRA }, undefined]]);
         omemo.get(ACC, MIRA);

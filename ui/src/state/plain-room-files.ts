@@ -6,7 +6,7 @@ import { plainTargets } from './forward.js';
 import { gatewayChats } from './gateway-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import { isSecretChatJid } from './secret-chat.js';
-import { roomWord } from './room-word.js';
+import { chatWord, roomWord } from './room-word.js';
 import type { Store } from './store.js';
 
 /*
@@ -40,8 +40,8 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
     // A room's own chat (room?join) not listed yet is a room's all the same (Store.openChat).
     const room = row ? !!row.groupchat : /\?join$/.test(jid);
     if (!room && gatewayChats(store).encryptionGateway(acc, jid)) return true;
-    // A room that has not said yet what it is: nothing to ask about it. Its files wait, and the question stays owed (Store.#roomFirst).
-    if (room && (await roomWord(store.api, acc, jid).catch(() => 'clear')) === 'unknown') {
+    // A room that has not said yet what it is, a contact whose devices are being looked for: nothing to ask about it. Its files wait, and the question stays owed (Store.#roomFirst).
+    if ((await (room ? roomWord : chatWord)(store.api, acc, jid).catch(() => 'clear')) === 'unknown') {
         store.oweAsk(acc, jid, true);
         return true;
     }

@@ -6021,6 +6021,18 @@ SCREENS = [
         f"{sheet('aim-media-browser')}.querySelector('.tab[data-tab=video]').click()",
         ('Videos says it has none yet', f"{sheet('aim-media-browser')}.querySelector('.status').textContent.includes('No videos here yet.')"),
     ]),
+    # A contact whose device lists are still out: neither padlock in the
+    # header, a key in their place, and Encryption information says so.
+    *[(f'encryption looked for{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.backend.notify('mock', 'emit', { module: 'omemo', name: 'ChatState', args: { acc: 'ann@another.im', jid: 'pavel@another.im', state: { jid: 'pavel@another.im', enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default', profiles: [], legacy_jids: [] } } })",
+        "",
+        ('no padlock, a key in its place, inside the header', f"(() => {{ const h = {CHAT}.querySelector('header'); const k = h.querySelector('.tool.looking'); const r = k?.getBoundingClientRect(); const o = h.getBoundingClientRect(); return !{LOCK} && !!r && r.width > 0 && r.left >= o.left && r.right <= o.right + 0.5; }})()"),
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        "",
+        ('the window says it is not known yet', f"/not known yet/.test({sheet('aim-encryption-info')}.querySelector('.status.looking .why')?.textContent ?? '')"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
     # A contact's OMEMO keys, in the OMEMO keys window (encryption-info.ts over
     # trust-list.ts): the state card a heading and one sentence, no versions; a
     # row per key -- label, id and versions, last seen, the fingerprint in
