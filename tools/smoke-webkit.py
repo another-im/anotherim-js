@@ -10070,6 +10070,37 @@ def destroyed_screens(theme):
 
 SCREENS += destroyed_screens('night') + destroyed_screens('day')
 
+# A room that put us out (issue #299): kicked, then banned with a long
+# reason. The gate says how, by whom and why; after a ban its button is a
+# try, not a plain Join. Desktop and phone, Night and Day.
+def put_out(kind, code, actor, reason):
+    room = "acc: 'ann@another.im', jid: 'tacky@conference.another.im'"
+    emit = "anotherim.backend.notify('mock', 'emit', { module: 'muc', name: '%s', args: { " + room + ", nick: 'ann', %s } })"
+    return (f"anotherim.backend.notify('bookmarks', 'leave', {{ {room} }}); "
+            + emit % (kind, f"actor: '{actor}', reason: '{reason}'") + '; '
+            + emit % ('Left', f'involuntary: true, codes: [{code}, 110]'))
+
+
+def removed_screens(theme):
+    out = []
+    long = 'spam ' * 60
+    for kind, w in (('', 1100), (' phone', 380)):
+        fits = f"(() => {{ const g = {CHAT}.querySelector('aim-room-gate'); const r = g.getBoundingClientRect(); return [...g.shadowRoot.querySelectorAll('button, .why, .reason')].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.bottom <= innerHeight; }}) && g.scrollWidth <= g.clientWidth + 1; }})()"
+        out.append((f'put out of a room{kind} {theme}', w, 720, [
+            OPEN_ROOM,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            put_out('Kicked', 307, 'vm-gajim', 'kiwi kick'),
+            ('kicked: by whom, why, and Join', f"(() => {{ const g = {GONE_GATE}; return !!g && g.querySelector('.why').textContent === 'You were kicked from this room by vm-gajim.' && g.querySelector('.reason').textContent === 'Reason: kiwi kick' && g.querySelector('.join').textContent.trim() === 'Join'; }})()"),
+            ('it fits', fits),
+            put_out('Banned', 301, 'vm-gajim', long),
+            ('banned: a try, the long reason cut', f"(() => {{ const g = {GONE_GATE}; return !!g && g.querySelector('.why').textContent === 'You were banned from this room by vm-gajim.' && g.querySelector('.reason').textContent.endsWith('…') && g.querySelector('.join').textContent.trim() === 'Try again'; }})()"),
+            ('the long reason fits', fits),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += removed_screens('night') + removed_screens('day')
+
 # Following a room without joining it (MUC/Sub):
 # the mock's conference.another.im speaks it. Join room, a room's address
 # typed: "Follow" beside Join once the service has said so. Follow: the

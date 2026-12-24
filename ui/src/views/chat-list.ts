@@ -2099,9 +2099,16 @@ export class AimChatList extends LitElement {
                 // An account's colour (its label and ring), chosen here or on another device.
                 const offStyles = chatStyles(this.store).subscribe(() => this.requestUpdate());
                 const offLooks = profileStyles(this.store).subscribe(() => this.requestUpdate());
+                // An account's list read, or not to be read (`#unlisted`): the rows may be none before and after.
+                let { chatsListed: listed, chatsFailed: failed } = this.store.state;
+                const offRead = this.store.subscribe((st) => {
+                    if (st.chatsListed === listed && st.chatsFailed === failed) return;
+                    ({ chatsListed: listed, chatsFailed: failed } = st);
+                    this.requestUpdate();
+                });
                 // An account's XEP-0392 colour, its default, once it has come.
                 const offTints = this.store.colors.subscribe(() => this.#accountsShown > 1 && this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
+                this.#offSecret = () => (offSecret(), offRead(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
             } else this.#offSecret = undefined;
         }
     }
@@ -2646,7 +2653,7 @@ export class AimChatList extends LitElement {
                           </ul>`
                     : (this.store && this.filter) || dms?.length
                       ? nothing
-                      : listEmpty(this.#emptyText())}
+                      : this.#unlisted() || listEmpty(this.#emptyText())}
                 ${rv && dms ? this.#roomFoot(rv, dms) : nothing}
                 ${found.length
                     ? html`<div class="section">${t('Contacts')}</div>
@@ -3494,6 +3501,13 @@ export class AimChatList extends LitElement {
         return { rows: hits.hits.map(gatewayEntry), more: hits.total - hits.hits.length, network: nets.join(' · ') };
     }
 
+    /** In place of an empty list, for an account whose chats were not read yet (issue #301): reading, or it failed and is tried again. */
+    #unlisted() {
+        const s = this.store?.state;
+        if (!s || !this.acc || !s.accounts.includes(this.acc) || s.chatsListed.includes(this.acc)) return null;
+        return s.chatsFailed.includes(this.acc) ? listEmpty(t('Could not load the list.')) : listEmpty(t('Loading…'), '', true);
+    }
+
     /** Why the list is empty: the search, the workspace in front, or no chat at all. */
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
@@ -3716,7 +3730,7 @@ export class AimChatList extends LitElement {
                 ? html`<ul class="chats">
                       ${repeat(rows, this.#key, (c) => this.#row(c, null, false, plain))}
                   </ul>`
-                : listEmpty(empty)}
+                : this.#unlisted() || listEmpty(empty)}
         </div>`;
     }
 

@@ -991,12 +991,12 @@ export class Notifications {
     /** Stops waiting for the store on behalf of the last tap. */
     #pendingTap?: () => void;
 
-    /** Whether the store can place the notice's chat: the accounts are in, and the chat list of its account when that is ours. */
+    /** Whether the store can place the notice's chat: the accounts are in, and the chat list of its account when that is ours (or its read failed). */
     #settled(acc: string): boolean {
-        const { accountsKnown, chatsListed } = this.#store.state;
+        const { accountsKnown, chatsListed, chatsFailed } = this.#store.state;
         if (!accountsKnown) return false;
         const ours = this.#ours(acc);
-        return !ours || chatsListed.includes(ours);
+        return !ours || chatsListed.includes(ours) || chatsFailed.includes(ours);
     }
 
     /**
