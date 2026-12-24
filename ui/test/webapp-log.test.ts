@@ -129,7 +129,7 @@ describe('only while logging is on', () => {
         const callbacks: Record<string, unknown> = {};
         const opened: string[] = [];
         const a = androidLink(
-            { appHostFiles: () => undefined, appHostOpen: (json) => (opened.push(json), '{"label":"app-2"}'), appHostSend: () => undefined, appHostClose: () => undefined },
+            { appHostFiles: () => '', appHostOpen: (json) => (opened.push(json), '{"label":"app-2"}'), appHostSend: () => undefined, appHostClose: () => undefined },
             callbacks,
         );
         await a.open({ instance: 'b'.repeat(32), kind: 'web', title: 'Bot', url: 'https://w.example/', log: true });

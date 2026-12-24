@@ -53,6 +53,7 @@ import { WEB_APPS, guestWebLink, roomServer, webAppOf } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { localJson, localSet, localSetJson } from './local.js';
+import { FOLDS_KEY, UNFOLDED_KEY } from './local-keys.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
@@ -128,12 +129,6 @@ const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded', 'aim.mux.open'];
 /** The dialog kind of a room's page, the space panel (views/mux-space.ts). */
 export const SPACE_KIND = 'mux-space';
 
-/** Where a room page's folded categories are kept (`Mux.categoryFolded`). */
-const FOLDS_KEY = 'aim.mux.folds';
-
-/** The spaces unfolded in the chat list, this device's alone (`Mux.unfolded`): `acc room` keys. */
-const UNFOLDED_KEY = 'aim.mux.unfolded';
-
 function foldKey(acc: string, room: string): string {
     return `${normJid(acc)} ${roomOf(room).toLowerCase()}`;
 }
@@ -179,6 +174,9 @@ export class Mux extends Observable {
             // Its room's page goes with it (RVK-4): no channels, a "+" asking a missing account.
             const p = this.page;
             if (p && normJid(p.acc) === normJid(acc)) this.openPage('', null);
+            // Read again: what they held of it goes from the browser's storage (local-keys.ts).
+            this.#foldsRead = null;
+            this.#unfoldedRead = null;
             if (dropAccount(acc, this.#accounts, this.#ruleJoined)) this.changed();
         });
         dropOldFolds();

@@ -1,5 +1,5 @@
 import type { Store } from './store.js';
-import { Observable } from './observable.js';
+import { Observable, errorText } from './observable.js';
 
 /**
  * XEP-0191 from the client's side (NOTIFY.md §4). tacky's `blocking` module
@@ -78,22 +78,29 @@ export class Blocking extends Observable {
         return this.list(acc).includes(bare);
     }
 
-    /** Optimistic: the row reads blocked at once; tacky's `<Changed>` confirms or reverts. */
+    /** Optimistic: the row reads blocked at once; tacky's `<Changed>` confirms it, a refusal puts it back and says so. */
     block(acc: string, jid: string): void {
         const bare = jid.split('/')[0]!;
-        if (!this.isBlocked(acc, bare)) this.#lists.set(acc, [...this.list(acc), bare]);
-        this.#store.api.block(acc, [bare]);
+        const was = this.isBlocked(acc, bare);
+        this.#mark(acc, bare, true);
+        this.#store.api.block(acc, [bare]).catch((err: unknown) => this.#refused(acc, bare, was, err));
+    }
+
+    #mark(acc: string, bare: string, blocked: boolean): void {
+        const others = this.list(acc).filter((j) => j !== bare);
+        this.#lists.set(acc, blocked ? [...others, bare] : others);
         this.changed();
+    }
+
+    #refused(acc: string, bare: string, was: boolean, err: unknown): void {
+        this.#mark(acc, bare, was);
+        this.#store.ui.toast(errorText(err), 4000);
     }
 
     unblock(acc: string, jid: string): void {
         const bare = jid.split('/')[0]!;
-        this.#lists.set(
-            acc,
-            this.list(acc).filter((j) => j !== bare),
-        );
-        this.#store.api.unblock(acc, [bare]);
-        this.changed();
+        this.#mark(acc, bare, false);
+        this.#store.api.unblock(acc, [bare]).catch((err: unknown) => this.#refused(acc, bare, true, err));
     }
 
     /**

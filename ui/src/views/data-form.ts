@@ -256,9 +256,17 @@ export class AimDataForm extends LitElement {
         if (changed.has('form')) this.values = seed(this.form);
     }
 
-    /** The current answers. Exposed so a caller can validate before submitting. */
+    /** The current answers. Exposed so a caller can validate before submitting. A text of several lines goes as it was typed, a list of addresses without its blank lines. */
     get answers(): Record<string, string[]> {
-        return { ...this.values };
+        const out = { ...this.values };
+        for (const f of this.form?.fields ?? []) {
+            const v = out[fieldVar(f)];
+            if (!v) continue;
+            const lines = v.map((s) => s.trim());
+            if (f.type === 'jid-multi') out[fieldVar(f)] = lines.filter((s) => s !== '');
+            else if (f.type === 'text-multi' && lines.every((s) => s === '')) out[fieldVar(f)] = [];
+        }
+        return out;
     }
 
     /** Every required field has an answer. */
@@ -392,10 +400,8 @@ export class AimDataForm extends LitElement {
                         @input=${(e: Event) =>
                             this.#set(
                                 f,
-                                (e.target as HTMLTextAreaElement).value
-                                    .split('\n')
-                                    .map((s) => s.trim())
-                                    .filter((s) => s !== ''),
+                                // As typed: cleaned while typing, the box lost its blank lines and the caret its place.
+                                (e.target as HTMLTextAreaElement).value.split('\n'),
                             )}
                     ></textarea>
                 </div>`;

@@ -177,8 +177,22 @@ export class WebAppsHost {
     async open(target: WebAppTarget): Promise<void> {
         const { acc, chat } = target;
         if (!target.ref && !target.kind) return;
-        const what = target.ref ? `ref:${target.ref}` : `kind:${target.kind}`;
         const instance = await webAppInstance(acc, chat);
+        // A second press while the first is asked about or on its way: one app.
+        if (this.#opening.has(instance)) return;
+        this.#opening.add(instance);
+        try {
+            await this.#open(target, instance);
+        } finally {
+            this.#opening.delete(instance);
+        }
+    }
+
+    #opening = new Set<string>();
+
+    async #open(target: WebAppTarget, instance: string): Promise<void> {
+        const { acc, chat } = target;
+        const what = target.ref ? `ref:${target.ref}` : `kind:${target.kind}`;
         const running = this.#sessions.get(instance);
         if (running) {
             if (running.what === what) {

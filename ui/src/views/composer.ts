@@ -2650,7 +2650,8 @@ export class AimComposer extends LitElement {
      * it, and Ctrl+Tab still goes to the next chat.
      */
     #onKeydown(e: KeyboardEvent) {
-        if (e.isComposing) return;
+        // WebKit tells the Enter that picks an input method's word with the composition over, by code 229 alone.
+        if (e.isComposing || (e.key === 'Enter' && e.keyCode === 229)) return;
         this.#shiftBreak = false;
         // Any other key disarms a first Enter; a bare modifier, or the
         // unnamed key a soft keyboard sends before its input, does not.
