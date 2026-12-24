@@ -11,8 +11,9 @@ import java.util.concurrent.Executors
  * A line of the shell's own in the app's log (libtacky's `log write`, the
  * file "Send log" sends), as well as in logcat: what the shell did about a
  * page that did not come up (BootWatch) is read from a log the person sends,
- * where no logcat is to be had. Off the main thread, in order; a backend
- * that is not up (or refuses) leaves the line in logcat alone.
+ * where no logcat is to be had. Off the main thread, in order; a line no
+ * backend takes (none is up yet, or it refuses) waits for the next that
+ * one does ([send]).
  *
  * The push path's and the notices' lines ([line]: PushLog) keep their own
  * logcat tag and carry the shell's own time: the backend writes a line
@@ -70,8 +71,29 @@ object ShellLog {
     send(level, text)
   }
 
+  /** The most lines kept for a backend that is not up yet ([send]); the oldest go first. */
+  const val WAITING_MAX = 256
+
+  /** The lines no backend took yet, oldest first: the worker's own. */
+  private val waiting = ArrayDeque<String>()
+
+  /**
+   * To the backend, behind the lines it has not taken yet: a push comes to
+   * a process with no backend (its run starts one seconds later, or the
+   * app is opened), and what the shell did with it meanwhile -- the push
+   * received, its notice posted, the run asked for -- is what a log is
+   * sent for. Those lines wait here, in memory, and go out in order with
+   * the first line a backend takes.
+   */
   private fun send(level: String, text: String) {
-    work.execute { NativeCalls.requestOrError("log", "write", args(level, text)) }
+    work.execute {
+      waiting.addLast(args(level, text))
+      while (waiting.size > WAITING_MAX) waiting.removeFirst()
+      while (waiting.isNotEmpty()) {
+        if (NativeCalls.requestOrError("log", "write", waiting.first()).startsWith("{\"error\"")) break
+        waiting.removeFirst()
+      }
+    }
   }
 
   /** Everything handed over so far written (src/test). */

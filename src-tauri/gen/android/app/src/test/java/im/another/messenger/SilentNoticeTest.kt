@@ -91,6 +91,25 @@ class SilentNoticeTest {
     assertTrue(lines.none { it.contains(tlasol) || it.contains(acc) })
   }
 
+  // A push to a process started for it: no backend is up yet, so nothing
+  // takes the lines. They wait, and reach the log, in order and under
+  // their own times, once the run's backend (or the app's) is up.
+  @Test fun linesSaidBeforeABackendIsUpReachTheLogOnceOneIs() {
+    ShellLog.drain()
+    NativeFake.logs.clear()
+    NativeFake.logError = "no backend"
+    PushLog.say("push: one")
+    PushLog.warn("push: two")
+    ShellLog.drain()
+    assertTrue(NativeFake.logs.isEmpty())
+    NativeFake.logError = ""
+    PushLog.say("push: three")
+    ShellLog.drain()
+    val lines = NativeFake.logs.map { JSONObject(it) }
+    assertEquals(listOf("push: one", "push: two", "push: three"), lines.map { it.getString("text").substringAfter("] ") })
+    assertEquals(listOf("info", "warning", "info"), lines.map { it.getString("level") })
+  }
+
   // Two chats' notices, one read: the other stays.
   @Test fun readingOneOfTwoChatsLeavesTheOthersNotice() {
     fcm(message("m-bob") { put("jid", "bob@x").put("title", "bob") })

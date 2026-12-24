@@ -89,12 +89,12 @@ class HeadlessSession(
     val decidedAt = now()
     if (why == null) {
       // The activity took the backend over: its page has the session now.
-      Log.i(PushConnect.TAG, "handed over to the app")
+      PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: handed over to the app")
       settleErrands()
       PushConnect.take(ctx, decidedAt)
       return false
     }
-    Log.i(PushConnect.TAG, "run over: $why")
+    PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: run over: $why")
     settleErrands()
     // What waited for a chat list that never came goes out with the names known.
     for (acc in parked.keys.toList()) flush(acc)
@@ -310,7 +310,7 @@ class HeadlessSession(
   private fun sealing() {
     if (run.callOnly) return
     run.callOnly = true
-    Log.i(PushConnect.TAG, "the call tier only: sealing, the summaries now")
+    PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: the call tier only: sealing, the summaries now")
     showSummaries()
   }
 

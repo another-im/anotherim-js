@@ -19,6 +19,8 @@ object NativeFake {
   val requests = CopyOnWriteArrayList<String>()
   /** The `log write` arguments the shell sent (ShellLog), in order. */
   val logs = CopyOnWriteArrayList<String>()
+  /** Why `log write` is refused ("" when it is taken): no backend in the process yet. */
+  @Volatile var logError = ""
   /** The reply to a request; the default is `{"ok":null}`. */
   @Volatile var reply: (String, String, String) -> String = { _, _, _ -> "{\"ok\":null}" }
   @Volatile var attached = 0
@@ -53,6 +55,7 @@ object NativeFake {
   fun reset() {
     requests.clear()
     logs.clear()
+    logError = ""
     reply = { _, _, _ -> "{\"ok\":null}" }
     attached = 0
     startError = ""
@@ -86,6 +89,7 @@ class ShadowNativeCalls {
     // The shell's own lines (ShellLog) come from a thread of their own, in
     // between the requests a test counts: kept apart.
     if (module == "log" && method == "write") {
+      if (NativeFake.logError.isNotEmpty()) return "{\"error\":\"${NativeFake.logError}\"}"
       NativeFake.logs.add(args)
       return "{\"ok\":null}"
     }
