@@ -129,18 +129,24 @@ account row.
 Contacts › Add contact…. `ui/src/views/add-contact-sheet.ts`
 over `ContactAdder` in `ui/src/state/add-contact.ts`. One field, "Address,
 @username or phone number", a line under it naming what the server
-reaches (its own addresses; Telegram @username only while the Telegram
-gateway is linked; Matrix ID; phone, by the telephone gateway's name), and
-what the text resolves to as it is typed, a row each with Add: an XMPP
-address at once; a Matrix ID as mod_matrix_gw writes it; a Telegram
-@username or id through `gateway translate` (XEP-0100) on the linked
-gateway, after a short pause; a phone number through the telephone
-gateway's translation. While Telegram is not linked it is not named and an
-@username resolves to nothing; where the domain lists a Telegram gateway,
-an @username then says "Link Telegram under Service discovery to add
-Telegram contacts.", with a button that opens Service discovery over the
-sheet, scrolled to its gateways, and once linked there the text is asked
-again.
+reaches (its own addresses; every linked gateway that translates, by its
+network's name and its own prompt, XEP-0100 6.1; Matrix ID and phone for
+such a gateway that does not translate), and what the text resolves to as
+it is typed, a row each with Add: an XMPP address at once; a Matrix ID as
+mod_matrix_gw writes it; and, after a short pause, whatever the text's
+shape, the address each linked gateway gives for it (`gateway translate`,
+the text sent as typed), its row naming the network. A mail address looks
+like an XMPP one: the plain contact comes first and is what Enter adds.
+Once anything is reached, the gateways that know nobody are not shown, nor
+one address twice. A gateway is told by what it announces
+(`jabber:iq:gateway`, and `jabber:iq:register` where it is linked by
+registering), never by its network. An @name nothing reached while such a
+gateway is not linked says "Link {network} under Service discovery to add
+its contacts.", with a button that opens Service discovery over the sheet,
+scrolled to its gateways, and once linked there the text is asked again.
+New chat's address field asks the same gateways, for text with an @ or a
+number of five digits or more; the chat list's search
+asks them only for text that starts with @.
 
 ## Service discovery
 
@@ -173,10 +179,10 @@ noticed. Linked, libtacky adds the gateway to the roster and approves its
 subscription request (XEP-0100 4.1). Unlink… asks first, then sends
 `<remove/>` (`gateway unregister`), after which libtacky takes the gateway
 and its contacts out of the roster (4.3); a refusal is a toast with the
-gateway's words. A gateway with ad-hoc commands and no `jabber:iq:register`
-stands by its presence (offline to us until linked) and links by its
-`register` and `unregister` commands in the command sheet, the fallback.
-"Through your server" for a gateway that links neither way
+gateway's words. A gateway with no `jabber:iq:register` whose command list has `register`
+or `unregister` stands by its presence (offline to us until linked) and
+links by those commands in the command sheet, the fallback. "Through your
+server" for a gateway that links neither way, or whose list is not read yet
 (mod_matrix_gw, the telephone). The row,
 and its chevron, look inside the gateway. Then the Services, each by what
 it is in words (Group chats, People directory, File upload) over its

@@ -126,13 +126,13 @@ export type NetworkStanding = 'unlinked' | 'linked' | 'server';
  * Whether the account is linked to the gateway. One that registers
  * (jabber:iq:register, XEP-0100 4.1) is `linked` while its registration
  * says <registered/> (XEP-0100 4.2) and `unlinked` while it does not
- * (`needsLink`); one reached through its commands only, by its presence,
- * offline to us until linked. One with neither needs no linking --
+ * (`needsLink`); one that lists a link command instead (`linkNodes`), by its
+ * presence, offline to us until linked. One with neither needs no linking --
  * mod_matrix_gw, the telephone -- and is reached `server`, through the
  * account's own server.
  */
 export function standing(g: Gateway): NetworkStanding {
-    if (!g.commands && !g.registers) return 'server';
+    if (!g.registers && !g.linkNodes?.length) return 'server';
     return needsLink(g) ? 'unlinked' : 'linked';
 }
 

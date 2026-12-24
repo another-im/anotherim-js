@@ -1,6 +1,5 @@
 import { t, tn } from '../i18n/index.js';
 import { roomOf, type ChatEntry } from '../protocol/model.js';
-import { gatewayFor } from './gateway-chat.js';
 import { isPm } from './muc-pm.js';
 import { ttlLabel } from './mtproto.js';
 import { Observable } from './observable.js';
@@ -31,15 +30,8 @@ const ROLE_ASK_MS = 250;
 
 export const EPHEMERAL_CHOICES: readonly number[] = [0, 300, 3600, 28_800, 86_400, 604_800, 2_419_200];
 
-/** Telegram's month, as its auto-delete counts one (31 days). */
-export const TELEGRAM_MONTH = 2_678_400;
-
-/**
- * A Telegram contact's timers, through the gateway: the three Telegram's
- * auto-delete has (the gateway maps them; it answers another with the
- * nearest, which `<TimerChanged>` then says).
- */
-export const TELEGRAM_CHOICES: readonly number[] = [0, 86_400, 604_800, TELEGRAM_MONTH];
+/** A month of 31 days, as some networks count their auto-delete. */
+const MONTH = 2_678_400;
 
 /**
  * A chat's id as libtacky's `ephemeral` takes it: a contact's bare JID, a
@@ -211,11 +203,11 @@ export class Ephemeral extends Observable {
         }
     }
 
-    /** Pick the timer, from a menu at `at`: Telegram's three for a contact through its gateway; a room's for its moderators. */
+    /** Pick the timer, from a menu at `at`; a room's for its moderators. The one in force is listed whatever its length: the peer, or a gateway with timers of its own, may answer another than we asked for (`<TimerChanged>`). */
     menu(acc: string, jid: string, at: { x: number; y: number }): void {
         const now = this.timer(acc, jid);
         const room = jid.endsWith('?join');
-        const choices = !room && gatewayFor(this.#store, acc, jid)?.kind === 'telegram' ? TELEGRAM_CHOICES : EPHEMERAL_CHOICES;
+        const choices = [...new Set([...EPHEMERAL_CHOICES, now])].sort((a, b) => a - b);
         this.#store.ui.menu({
             x: at.x,
             y: at.y,
@@ -241,9 +233,9 @@ export class Ephemeral extends Observable {
     }
 }
 
-/** A timer in words: "Off", "5 minutes", "8 hours", "4 weeks", as a Telegram secret chat's (state/mtproto.ts); Telegram's month "1 month". */
+/** A timer in words: "Off", "5 minutes", "8 hours", "4 weeks", as a Telegram secret chat's (state/mtproto.ts); 31 days "1 month". */
 export function ephemeralLabel(seconds: number): string {
-    return seconds === TELEGRAM_MONTH ? tn('{n} month', '{n} months', 1) : ttlLabel(seconds);
+    return seconds === MONTH ? tn('{n} month', '{n} months', 1) : ttlLabel(seconds);
 }
 
 export function ephemeral(store: Store): Ephemeral {

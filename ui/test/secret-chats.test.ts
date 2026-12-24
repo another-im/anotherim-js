@@ -17,6 +17,7 @@ import { failReasonText } from '../src/views/message-row.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimSecretBar, AimSecretGate } from '../src/views/secret-bar.js';
 import type { AimSecretStart, AimSecretVerify } from '../src/views/secret-chats.js';
+import { gateways } from '../src/state/gateways.js';
 import { padlockStarters, showsSecretStart } from '../src/views/secret-chats.js';
 import { MTPROTO_ENABLED } from '../src/state/preferences.js';
 import { otrErrorWords, secretListLine, secretStatusLine } from '../src/views/secret-words.js';
@@ -742,12 +743,12 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         expect(await tapAsks({ mtproto_capable: true })).toBe('telegram');
     });
 
-    it('is inactive on a contact who announces nothing, and a tap starts nothing; its menu says why for each kind', async () => {
+    it('is inactive on a contact who announces nothing, and a tap starts nothing; its menu says why', async () => {
         expect(await tapAsks({})).toBe('nothing');
         const { store } = await world([chatRow({ jid: PEER, name: 'Romeo', presence: 'available' })]);
         const row = store.state.chats.find((c) => c.jid === PEER)!;
         expect(start(store, row)).toMatchObject({ inactive: true, subtitle: 'Not available' });
-        expect(kinds(store, row)).toEqual([shut(OTR, 'No device of theirs announces it'), shut(TELEGRAM, 'Only with Telegram contacts')]);
+        expect(kinds(store, row)).toEqual([shut(OTR, 'No device of theirs announces it')]);
     });
 
     it('lists every kind on its own menu, the tap one checked and what they cannot take greyed with the reason', async () => {
@@ -758,10 +759,20 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         ]);
         const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
         expect(start(store, row('juliet@example.net')).inactive).toBeUndefined();
-        expect(kinds(store, row('juliet@example.net'))).toEqual([open(OTR, '', true), shut(TELEGRAM, 'Only with Telegram contacts')]);
-        expect(kinds(store, row('mira@example.net'))).toEqual([shut(OTR, 'No device of theirs is online'), shut(TELEGRAM, 'Only with Telegram contacts')]);
+        expect(kinds(store, row('juliet@example.net'))).toEqual([open(OTR, '', true)]);
+        expect(kinds(store, row('mira@example.net'))).toEqual([shut(OTR, 'No device of theirs is online')]);
         // A Telegram contact: their gateway's secret chat, and not OTR.
         expect(kinds(store, row(TG_PEER))).toEqual([shut(OTR, 'Not through a gateway'), open(TELEGRAM, '', true)]);
+    });
+
+    it.each(['telegram', 'matrix'])('tells who takes a Telegram secret chat by mtproto_capable alone, not by the gateway (%s)', async (type) => {
+        const { store } = await world([chatRow({ jid: TG_PEER, name: 'Mari', presence: 'available' }), chatRow({ jid: `kert@telegram.example`, name: 'Kert', presence: 'available', mtproto_capable: true })]);
+        gateways(store).apply(ACC, [{ jid: 'telegram.example', name: 'Net', category: 'gateway', type, features: [], identities: [{ category: 'gateway', type, name: 'Net' }] }] as never);
+        const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
+        expect(start(store, row(TG_PEER))).toBeUndefined();
+        expect(padlockStarters(store, ACC, row(TG_PEER))).toEqual([]);
+        expect(kinds(store, row('kert@telegram.example'))).toEqual([shut(OTR, 'Not through a gateway'), open(TELEGRAM, '', true)]);
+        expect(padlockStarters(store, ACC, row('kert@telegram.example')).map((i) => [i.label, !!i.disabled])).toEqual([['Start secret chat…', false]]);
     });
 
     it('offers the Telegram kind in the browser build too, its worker carrying MTProto', async () => {
@@ -772,7 +783,7 @@ describe('the one Start secret chat (the user, 2026-11-02)', () => {
         // The worker transport says so (Transport.browser); the mock's `?browser` too.
         Object.defineProperty(store.backend, 'browser', { value: true });
         const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
-        expect(kinds(store, row(PEER))).toEqual([open(OTR, '', true), shut(TELEGRAM, 'Only with Telegram contacts')]);
+        expect(kinds(store, row(PEER))).toEqual([open(OTR, '', true)]);
         // A Telegram contact there: their gateway's secret chat, as on the desktop.
         expect(start(store, row(TG_PEER)).inactive).toBeUndefined();
         expect(kinds(store, row(TG_PEER))).toEqual([shut(OTR, 'Not through a gateway'), open(TELEGRAM, '', true)]);

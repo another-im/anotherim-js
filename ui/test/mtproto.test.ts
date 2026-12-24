@@ -491,8 +491,8 @@ describe('starting one', () => {
         const { transport, store } = await world([contact(), chatRow({ jid: 'pavel@another.im', source: 'roster' })]);
         // The one "Start secret chat" (2026-11-02): a Telegram secret chat is its kind for her alone.
         const start = (jid: string) => menuItems('chat-header', { acc: ACC, chat: store.state.chats.find((c) => c.jid === jid)! }, store).find((i) => i.label === 'Start secret chat');
-        const telegram = (jid: string) => start(jid)!.context!.find((c) => c.label === 'Telegram secret chat')!;
-        expect(telegram('pavel@another.im')).toMatchObject({ disabled: true, subtitle: 'Only with Telegram contacts' });
+        const telegram = (jid: string) => start(jid)!.context!.find((c) => c.label === 'Telegram secret chat');
+        expect(telegram('pavel@another.im')).toBeUndefined();
         expect(telegram(PEER)).toMatchObject({ disabled: false, checked: true });
         const info = menuItems('contact-info', { acc: ACC, jid: PEER, chat: null, kind: 'contact', address: PEER }, store).map((i) => i.label);
         expect(info).toContain('Start secret chat');
