@@ -17,6 +17,8 @@ import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -101,9 +103,14 @@ class PictureEditorTest {
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<out String>?) = 0
     override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-      ParcelFileDescriptor.open(served, ParcelFileDescriptor.MODE_READ_ONLY)
-    companion object { lateinit var served: File }
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+      if (uri.lastPathSegment == "never") held.await(20, TimeUnit.SECONDS)
+      return ParcelFileDescriptor.open(served, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+    companion object {
+      lateinit var served: File
+      var held = CountDownLatch(1)
+    }
   }
 
   @Test fun aUriOfTheEditorsOwnIsCopiedInByWhatItsBytesAre() {
@@ -119,6 +126,44 @@ class PictureEditorTest {
     Gallery.served.writeText("<svg/>")
     back(again, Activity.RESULT_OK, Intent().setData(Uri.parse("content://com.gallery/1")))
     assertEquals("failed", result(bad).getString("result"))
+  }
+
+  @Test fun aProviderThatNeverAnswersHoldsUpNoLaterEditAndItsLateAnswerCountsForNothing() {
+    Robolectric.buildContentProvider(Gallery::class.java).create(ProviderInfo().apply { authority = "com.gallery" })
+    Gallery.held = CountDownLatch(1)
+    Gallery.served = File.createTempFile("saved", ".bin").apply { writeBytes(picture(Color.GREEN)) }
+    val (stuck, sent) = open()
+    back(sent, Activity.RESULT_OK, Intent().setData(Uri.parse("content://com.gallery/never")))
+    val (id, again) = open()
+    back(again, Activity.RESULT_CANCELED)
+    try {
+      assertEquals("same", result(id).getString("result"))
+      assertEquals("", s.bridge.takeEdited(stuck))
+    } finally {
+      Gallery.held.countDown()
+    }
+  }
+
+  @Test fun filesOfATrayThatCouldNotBeHandedOverStayNowhere() {
+    val id = handOut("a.png", picture(Color.RED))
+    val gone = File(app.cacheDir, "incoming/x/0")
+    val answer = s.bridge.editPicture(
+      ask(JSONObject().put("id", id).put("name", "a.png").put("mime", "image/png"), JSONObject().put("path", gone.path).put("name", "b.png").put("mime", "image/png")),
+    )
+    assertTrue(answer, answer.startsWith("error:"))
+    assertTrue(File(app.cacheDir, FileHandout.STAGING_DIR).listFiles().orEmpty().isEmpty())
+  }
+
+  @Test fun aTrayAPageTookGoesWithThatPage() {
+    val (id, sent) = open()
+    s.bridge.pictureEditsLeft()
+    back(sent, Activity.RESULT_CANCELED)
+    Shell.waitFor("the tray offered") { s.page.calls("__anotherShare").isNotEmpty() }
+    s.bridge.shareTaken(id)
+    assertTrue(File(app.cacheDir, "incoming/$id").exists())
+    // The phone locked again: the page that took it reloads, and its tray is gone.
+    s.bridge.pictureEditsLeft()
+    assertFalse(File(app.cacheDir, "incoming/$id").exists())
   }
 
   @Test fun aUriIntoOurOwnDataOrNoContentUriIsRefused() {

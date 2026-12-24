@@ -5,6 +5,7 @@ import { androidCallbacks, type AndroidShell } from './android-shell.js';
 import { drafts, type QueuedFile } from './drafts.js';
 import { heldOf } from './held-file.js';
 import { Observable } from './observable.js';
+import { onAccountRemoved } from './per-account.js';
 import { parseFile, sharedFile } from './share-in.js';
 import type { Store } from './store.js';
 import { threads } from './threads.js';
@@ -39,7 +40,7 @@ export class PictureEdit extends Observable {
     /** Whether a picture moves, once read. */
     #moves = new WeakMap<File, boolean>();
     /** The pictures out, or back and still in a tray, by the shell's id. */
-    #out = new Map<string, { tile: string; file: File; settled?: boolean }>();
+    #out = new Map<string, { acc: string; tile: string; file: File; settled?: boolean }>();
     #starting = false;
 
     constructor(store: Store, shell: EditShell) {
@@ -49,6 +50,14 @@ export class PictureEdit extends Observable {
         store.subscribe(() => this.#settle());
         drafts(store).subscribe(() => this.#settle());
         threads(store).subscribe(() => this.#settle());
+        // A removed account's tray is not kept: the next page would offer it to another's chat.
+        onAccountRemoved(store.backend, (acc) => {
+            for (const [id, out] of this.#out) {
+                if (out.acc !== acc) continue;
+                this.#out.delete(id);
+                this.#shell.shareDiscard(id);
+            }
+        });
         // An editor may have been installed or removed meanwhile.
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') return;
@@ -112,7 +121,7 @@ export class PictureEdit extends Observable {
             if (!this.#inTray(picture.file)) throw new Error('gone');
             const answer = this.#shell.editPicture(JSON.stringify({ acc, jid, at, files }));
             if (!answer.startsWith('edit:')) throw new Error(answer);
-            this.#out.set(answer.slice('edit:'.length), { tile: id, file: picture.file });
+            this.#out.set(answer.slice('edit:'.length), { acc, tile: id, file: picture.file });
         } catch (err) {
             for (const s of staged) this.#shell.fileAbort(s);
             if (!this.#inTray(picture.file)) return;

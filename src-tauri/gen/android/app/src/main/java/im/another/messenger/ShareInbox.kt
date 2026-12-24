@@ -201,6 +201,10 @@ class ShareInbox(
     kept.add(id)
   }
 
+  /** Whether folder `id` is one of [folder]'s or [keep]'s still wanted. */
+  @Synchronized
+  fun keeps(id: String): Boolean = id in kept
+
   /** A share's copies removed: sent or dropped from the tray, cancelled, or replaced before the page took it. */
   @Synchronized
   fun discard(id: String) {

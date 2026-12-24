@@ -58,7 +58,11 @@ class PictureEdits(
 
   /** By id, the oldest first. */
   private val sessions = LinkedHashMap<String, Session>()
-  private var out: Session? = null
+  /** Read without the lock too: the main thread asks as the editor returns. */
+  @Volatile private var out: Session? = null
+
+  /** The trays a page took ([settle]) and has not done with ([discard]), by id. */
+  private val settled = HashSet<String>()
 
   private val sharedDir: File get() = File(cacheDir, FileHandout.SHARED_DIR)
 
@@ -101,22 +105,21 @@ class PictureEdits(
   }
 
   /** The editor whose return is awaited, if any. */
-  @Synchronized
   fun awaited(): Session? = out
 
   /**
-   * The editor returned: `ok` as it said, `returned` the stream of a URI it
+   * The editor of `asked` returned: `ok` as it said, `returned` the stream of a URI it
    * gave of its own, null for none. Copies and decodes, so off the main
    * thread; not under the lock, which the page's asks wait for. The
    * session, or null for one dropped meanwhile.
    */
-  fun finish(ok: Boolean, returned: (() -> InputStream?)?): Session? {
-    val s = synchronized(this) { out.also { out = null } } ?: return null
+  fun finish(ok: Boolean, asked: Session? = awaited(), returned: (() -> InputStream?)?): Session? {
+    val s = synchronized(this) { out?.takeIf { it === asked }?.also { out = null } } ?: return null
     val file = granted(s)
     val was = File(s.files[s.at].path)
     var came = returned != null
     var edited = returned?.let { receive(s, it) }
-    if (edited == null && file.isFile && !same(file, was)) {
+    if (edited == null && written(file, was)) {
       came = true
       edited = receive(s) { FileInputStream(file) }
     }
@@ -218,12 +221,17 @@ class PictureEdits(
   /** The picture left the tray it was in, or a new page has the tray: offered no more. Its files stay till [discard]. */
   @Synchronized
   fun settle(id: String) {
-    sessions.remove(id)
+    if (sessions.remove(id) != null) settled.add(id)
   }
+
+  /** A page starts: the one before is gone with the trays it took, and nothing will discard their files. Before this one takes any. */
+  @Synchronized
+  fun pageGone() = settled.toList().forEach { discard(it) }
 
   /** Session `id`'s files removed. */
   @Synchronized
   fun discard(id: String) {
+    settled.remove(id)
     val s = sessions[id]
     if (s != null) drop(s) else inbox.discard(id)
   }
@@ -252,12 +260,16 @@ class PictureEdits(
 
   /**
    * A new process whose window is restored: the one before was killed under
-   * the editor, whose return is still to come. Its tray from `edit.json`.
+   * the editor, whose return is still to come. Its tray from `edit.json`;
+   * any other an earlier process left goes.
    */
   @Synchronized
   fun restore() {
-    if (sessions.isNotEmpty()) return
-    val dir = left().maxByOrNull { File(it, STATE).lastModified() } ?: return
+    if (sessions.isEmpty()) left().filter { !inbox.keeps(it.name) }.maxByOrNull { File(it, STATE).lastModified() }?.let { restore(it) }
+    left().forEach { if (!inbox.keeps(it.name)) it.deleteRecursively() }
+  }
+
+  private fun restore(dir: File) {
     try {
       val o = JSONObject(File(dir, STATE).readText())
       val names = o.getJSONArray("files")
@@ -320,6 +332,14 @@ class PictureEdits(
       if (!held && f.parentFile != outbox.canonicalFile) return null
       return f.takeIf { it.isFile && !java.nio.file.Files.isSymbolicLink(given.toPath()) }
     }
+
+    /** Whether the editor wrote into the `file` it was given, a copy of `was`; not where either is gone. */
+    private fun written(file: File, was: File): Boolean =
+      try {
+        file.isFile && !same(file, was)
+      } catch (_: IOException) {
+        false
+      }
 
     private fun same(a: File, b: File): Boolean {
       if (a.length() != b.length()) return false

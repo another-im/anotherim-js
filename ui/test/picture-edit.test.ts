@@ -215,6 +215,17 @@ describe('a picture out in the editor', () => {
         expect(e.names()).toEqual(['b.jpg']);
     });
 
+    it('goes from the shell with its account, for no later page to offer it elsewhere', async () => {
+        const e = await anEditor();
+        e.d.attach(ACC, PAVEL, [pic('a.jpg')]);
+        await e.edit(0);
+        e.back('e1', 'edited');
+        expect(e.shell.shareDiscard).not.toHaveBeenCalled();
+        await e.store.backend.request('account', 'remove', { acc: ACC });
+        await waitUntil(() => e.shell.shareDiscard.mock.calls.length > 0);
+        expect(e.shell.shareDiscard).toHaveBeenCalledWith('e1');
+    });
+
     it("in a thread's tray, comes back there", async () => {
         const e = await anEditor();
         const MIRA = 'mira@example.org';

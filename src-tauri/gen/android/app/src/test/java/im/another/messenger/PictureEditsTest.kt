@@ -179,6 +179,21 @@ class PictureEditsTest {
     assertTrue(File(cache, "incoming").listFiles()!!.isEmpty())
   }
 
+  @Test fun aRestoredWindowKeepsNoTrayButTheOneInTheEditor() {
+    val back = album()
+    edits.finish(ok = false, returned = null)
+    edits(ShareInbox(cache)).restore()
+    assertFalse(File(cache, "incoming/${back.id}").exists())
+  }
+
+  @Test fun anEarlierEditorsReturnIsNotTheNextOnes() {
+    val old = album()
+    val s = edits.begin("ann@h", "bob@h", 0, listOf(src("d.jpg", "JPG d")))
+    assertNull(edits.finish(ok = true, asked = old) { ByteArrayInputStream("JPG x".toByteArray()) })
+    assertEquals(s, edits.awaited())
+    assertEquals("JPG d", edits.granted(s).readText())
+  }
+
   @Test fun aReturnForADroppedTrayCountsForNothing() {
     val s = album()
     edits.discard(s.id)

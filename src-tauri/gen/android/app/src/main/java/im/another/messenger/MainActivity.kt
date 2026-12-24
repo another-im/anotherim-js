@@ -585,7 +585,8 @@ class MainActivity : TauriActivity() {
    * own, taken only from another app's provider as a share's is
    * (ShareInbox.accepts), or having written into the file it was granted,
    * whose URI some give back. The grant is taken back, and the page told:
-   * the one that asked, or a newer one that a tray waits.
+   * the one that asked, or a newer one that a tray waits. On a thread of
+   * its own: an editor's provider that never answers holds up nothing else.
    */
   private fun pictureEdited(ok: Boolean, data: Intent?) {
     val uri = try {
@@ -594,20 +595,28 @@ class MainActivity : TauriActivity() {
       Log.w(TAG, "the picture editor's answer could not be read: $e")
       null
     }
-    shareWork.execute {
-      val granted = edits.awaited()?.let { pictureUri(edits.granted(it)) }
-      val returned: (() -> java.io.InputStream?)? = uri?.takeIf { it != granted }?.let { u ->
-        {
-          if (!ShareInbox.accepts(u.toString(), packageName) { ownsProvider(it) }) throw java.io.IOException("not another app's file")
-          contentResolver.openInputStream(u)
-        }
+    val asked = edits.awaited()
+    // Begun behind the share work: a killed process's tray is read back there first (onCreate).
+    shareWork.execute { Thread({ takeBack(asked ?: edits.awaited(), ok, uri?.toString()) }, "anotherim-edited").start() }
+  }
+
+  private fun takeBack(asked: PictureEdits.Session?, ok: Boolean, uri: String?) {
+    if (asked == null) return
+    val granted = pictureUri(edits.granted(asked))
+    val returned: (() -> java.io.InputStream?)? = uri?.takeIf { it != granted.toString() }?.let { u ->
+      {
+        if (!ShareInbox.accepts(u, packageName) { ownsProvider(it) }) throw java.io.IOException("not another app's file")
+        // Opened as it was checked: from its text, as a share's.
+        contentResolver.openInputStream(Uri.parse(u))
       }
-      val s = edits.finish(ok, returned)
-      if (granted != null) revokeUriPermission(granted, EDIT_GRANT)
-      if (s == null) return@execute
+    }
+    try {
+      val s = edits.finish(ok, asked, returned) ?: return
       ShellLog.info("picture editor: ${s.result}")
       if (s.orphan) page("window.__anotherShare && window.__anotherShare()")
       else page("window.__anotherEdited && window.__anotherEdited(" + JSONObject.quote(s.id) + ")")
+    } finally {
+      revokeUriPermission(granted, EDIT_GRANT)
     }
   }
 
@@ -1012,6 +1021,7 @@ class MainActivity : TauriActivity() {
     fun editPicture(json: String): String {
       val s: PictureEdits.Session
       val uri: Uri
+      val taken = ArrayList<File>()
       try {
         val o = JSONObject(json)
         val files = o.getJSONArray("files")
@@ -1020,12 +1030,14 @@ class MainActivity : TauriActivity() {
           val name = f.optString("name")
           val mime = f.optString("mime")
           val id = f.optString("id")
-          if (id.isNotEmpty()) PictureEdits.Source(handout.take(id).file, name, mime, move = true)
+          if (id.isNotEmpty()) PictureEdits.Source(handout.take(id).file.also { taken.add(it) }, name, mime, move = true)
           else PictureEdits.Source(PictureEdits.own(f.getString("path"), cacheDir, outbox) ?: throw java.io.IOException("not a file of the tray"), name, mime, move = false)
         }
         s = edits.begin(o.getString("acc"), o.getString("jid"), o.getInt("at"), sources)
         uri = pictureUri(edits.granted(s))
       } catch (e: Exception) {
+        // Taken from the hand-outs, so no fileAbort of the page's removes them.
+        taken.forEach { it.delete() }
         return fileFailed("edit", e)
       }
       val answer = onUiWait {
@@ -1048,6 +1060,7 @@ class MainActivity : TauriActivity() {
     /** A page started: a tray whose editor another page opened comes to it as a share (`__anotherShare`). */
     @JavascriptInterface
     fun pictureEditsLeft() {
+      edits.pageGone()
       shareWork.execute { if (edits.pageStarted()) page("window.__anotherShare && window.__anotherShare()") }
     }
 
