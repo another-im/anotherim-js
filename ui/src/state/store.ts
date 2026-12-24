@@ -257,6 +257,12 @@ export interface SignInServer {
     sasl2?: boolean;
 }
 
+/** One chat of one account. */
+export interface ChatRef {
+    acc: string;
+    jid: string;
+}
+
 /** How long `afterOpen` waits for a chat's first page. */
 const OPEN_WAIT_MS = 400;
 
@@ -2331,10 +2337,11 @@ export class Store {
     /**
      * Send a recorded voice note: an upload like any file's, marked `voice`
      * with its length so the other side draws a player (`message send_file`
-     * `-kind voice -duration`, as `ChatModel::sendVoice` sends it).
+     * `-kind voice -duration`, as `ChatModel::sendVoice` sends it). To the
+     * chat it was begun in (`to`), whichever is open by now.
      */
-    sendVoice(blob: Blob, durationMs: number): void {
-        this.#sendNote(blob, { kind: 'voice', duration: durationMs });
+    sendVoice(blob: Blob, durationMs: number, to?: ChatRef): void {
+        this.#sendNote(blob, { kind: 'voice', duration: durationMs }, to);
     }
 
     /**
@@ -2344,21 +2351,21 @@ export class Store {
      * (libtacky's `SfsNode`), so a client that knows no circles plays a
      * short square clip.
      */
-    sendVideoNote(blob: Blob, durationMs: number, side = 0): void {
-        this.#sendNote(blob, { kind: 'video_note', duration: durationMs, ...(side > 0 ? { width: side, height: side } : {}) });
+    sendVideoNote(blob: Blob, durationMs: number, side = 0, to?: ChatRef): void {
+        this.#sendNote(blob, { kind: 'video_note', duration: durationMs, ...(side > 0 ? { width: side, height: side } : {}) }, to);
     }
 
-    #sendNote(blob: Blob, note: NoteMark): void {
-        const { activeAccount, openChat } = this.#state;
-        if (!activeAccount || !openChat || !blob.size) return;
+    #sendNote(blob: Blob, note: NoteMark, to: ChatRef = { acc: this.#state.activeAccount, jid: this.#state.openChat }): void {
+        const { acc, jid } = to;
+        if (!acc || !jid || !blob.size) return;
         const video = note.kind === 'video_note';
         const stem = video ? 'video-message' : 'voice-message';
         const file = new File([blob], `${stem}-${new Date().toISOString().replace(/[:.]/g, '-')}.${noteExtension(blob.type || (video ? 'video/webm' : 'audio/webm'))}`, {
             type: blob.type || (video ? 'video/webm' : 'audio/webm'),
         });
         this.#notes.set(file, note);
-        this.#startUpload(activeAccount, openChat, file);
-        this.#sentHere(activeAccount, openChat);
+        this.#startUpload(acc, jid, file);
+        this.#sentHere(acc, jid);
     }
 
     /** A recorded note's marking, by the file object, so a retry sends it the same way. */

@@ -4,13 +4,14 @@ import { trayTappable, type QueuedFile } from '../state/drafts.js';
 import type { PictureEdit } from '../state/picture-edit.js';
 import type { StageView } from '../state/staging.js';
 import type { SendHold } from '../state/offline-send.js';
+import type { ChatRef } from '../state/store.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
 import type { LinkMetadata, PreviewKind } from '../protocol/model.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { safeImage } from './rows/link-card.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
+import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind, type Recording } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
 import { onDismissLayer } from '../state/shell.js';
 import { cssPerWindowPx } from '../state/scale.js';
@@ -130,6 +131,13 @@ function sendExtras(o: SendExtras): SendExtras {
         ...(o.spoiler ? { spoiler: true, ...(o.spoilerHint?.trim() ? { spoilerHint: o.spoilerHint.trim() } : {}) } : {}),
     };
 }
+
+/** `voice-note`, `video-note`: what was recorded, and the chat it was begun in. */
+export interface NoteDetail extends Recording {
+    to: ChatRef | null;
+}
+
+const sameRef = (a: ChatRef | null, b: ChatRef | null) => a?.acc === b?.acc && a?.jid === b?.jid;
 
 export interface SendMenuDetail {
     x: number;
@@ -1075,6 +1083,9 @@ export class AimComposer extends LitElement {
      */
     @property({ attribute: false }) fileGate: ((count: number) => Promise<boolean>) | null = null;
 
+    /** The chat the field stands under. One composer serves every chat: a note goes to the one it was begun in. */
+    @property({ attribute: false }) chatRef: ChatRef | null = null;
+
     /**
      * The chat's draft, which seeds the field whenever it changes from
      * outside; typing keeps it in step, so the host can bind it with
@@ -1904,8 +1915,12 @@ export class AimComposer extends LitElement {
         if (this.rec && !this.rec.locked) void this.#stopVoice(false);
     };
 
+    /** What the recording was begun with: its chat, and that chat's questions before the send. */
+    #noteFrom: Pick<AimComposer, 'chatRef' | 'sendGate' | 'fileGate'> = { chatRef: null, sendGate: null, fileGate: null };
+
     async #startVoice(locked: boolean) {
         if (this.#recorder) return;
+        this.#noteFrom = { chatRef: this.chatRef, sendGate: this.sendGate, fileGate: this.fileGate };
         this.voiceError = '';
         this.hint = '';
         const kind = this.recordMode;
@@ -1941,6 +1956,7 @@ export class AimComposer extends LitElement {
         const recorder = this.#recorder;
         if (!recorder) return;
         const kind = this.rec?.kind ?? 'voice';
+        const from = this.#noteFrom;
         if (!send) {
             recorder.cancel();
             this.#reset();
@@ -1950,9 +1966,11 @@ export class AimComposer extends LitElement {
         const note = await recorder.stop();
         if (!note) return;
         // Held: asked first, as Send is; a Cancel throws the note away.
-        if (this.hold && this.sendGate && !(await this.sendGate())) return;
-        if (this.fileGate && !(await this.fileGate(1))) return;
-        this.#fire(kind === 'video' ? 'video-note' : 'voice-note', note);
+        // Another chat since: `hold` is that one's, and the gate itself knows whether it must ask.
+        const ask = this.hold || !sameRef(from.chatRef, this.chatRef);
+        if (ask && from.sendGate && !(await from.sendGate())) return;
+        if (from.fileGate && !(await from.fileGate(1))) return;
+        this.#fire(kind === 'video' ? 'video-note' : 'voice-note', { ...note, to: from.chatRef });
     }
 
     #reset() {
@@ -2818,9 +2836,11 @@ export class AimComposer extends LitElement {
         // the answer; a Cancel keeps them there.
         if (this.#asking) return;
         this.#asking = true;
+        const from = this.chatRef;
         void (async () => (!gate || (await gate())) && (!fileGate || (await fileGate(files))))()
             .then((ok) => {
-                if (ok && !this.disabled && this.#sendable()) this.#sendNow(opts);
+                // Another chat meanwhile: its words are not the ones asked about.
+                if (ok && sameRef(from, this.chatRef) && !this.disabled && this.#sendable()) this.#sendNow(opts);
             })
             .finally(() => {
                 this.#asking = false;

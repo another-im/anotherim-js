@@ -100,7 +100,7 @@ import { veiled } from './hide-sender.js';
 import { hiddenSenders } from '../state/hidden-senders.js';
 import { saveAttachment } from './file-actions.js';
 import { presenceTones, presenceWords } from './chat-row-styles.js';
-import type { AimComposer, ComposerBanner, SendMenuDetail } from './composer.js';
+import type { AimComposer, ComposerBanner, NoteDetail, SendMenuDetail } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
@@ -5223,7 +5223,8 @@ export class AimChatView extends LitElement {
         // tells nobody that someone is typing.
         const secret = isSecret(chat);
         // The account not connected: the sends look inactive and ask first (state/offline-send.ts).
-        const hold = sendHold(store, this.acc);
+        const { acc } = this;
+        const hold = sendHold(store, acc);
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         // A room followed without joining (MUC/Sub): its gate stands in for
@@ -5242,8 +5243,9 @@ export class AimChatView extends LitElement {
             @sender-pick=${this.#onSenderPick}
             ?disabled=${!!out}
             .hold=${hold}
-            .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
-            .fileGate=${(n: number) => askPlainRoomFiles(store, this.acc, chat.jid, n)}
+            .chatRef=${{ acc, jid: chat.jid }}
+            .sendGate=${() => askOfflineSend(store, acc)}
+            .fileGate=${(n: number) => askPlainRoomFiles(store, acc, chat.jid, n)}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -5266,10 +5268,9 @@ export class AimChatView extends LitElement {
             ?voice=${!secret && canRecord()}
             ?video=${!secret && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
-            @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
-                store.sendVoice(e.detail.blob, e.detail.durationMs)}
-            @video-note=${(e: CustomEvent<{ blob: Blob; durationMs: number; width?: number }>) =>
-                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
+            @voice-note=${(e: CustomEvent<NoteDetail>) => store.sendVoice(e.detail.blob, e.detail.durationMs, e.detail.to ?? undefined)}
+            @video-note=${(e: CustomEvent<NoteDetail>) =>
+                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0, e.detail.to ?? undefined)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
                 if (!e.detail.text.trim() && modules.threads) threads(store).chatFieldEmpty();
