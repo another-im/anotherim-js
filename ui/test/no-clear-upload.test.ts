@@ -577,6 +577,22 @@ describe('a file for a contact whose devices are not known yet', () => {
         expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
     });
 
+    it('the late question passed over, the word gone for the moment: still owed, nothing goes in the clear unasked', async () => {
+        const { w, say, asked } = await contact('plain');
+        const state = vi.mocked(w.store.api.omemoChatState);
+        w.store.sendFile([text('a.txt')]);
+        await settle();
+        // The word comes, and is unknown again as the question reads it.
+        let n = 0;
+        state.mockImplementation(async (_a, jid) => ({ jid, ...(n++ === 1 ? LOOKING : none) }) as never);
+        w.wire.hear(['event', 'omemo', 'ChatState', { acc: w.acc, jid: PEER, state: { jid: PEER, ...none } }] as never);
+        await waitUntil(() => w.sent.length === 1);
+        expect(n).toBeGreaterThan(2);
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(puts).toEqual([WORDS]);
+        say(none);
+    });
+
     it('in a chat last written in the clear: asked about at Send, once, whatever is heard then; sealed where they have a device by now', async () => {
         for (const [answer, kind] of [[none, 'plain'], [some, 'OMEMO']] as const) {
             puts.length = 0;

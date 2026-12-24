@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import * as http from '../src/protocol/http.js';
 import { drafts } from '../src/state/drafts.js';
+import { omemoChats } from '../src/state/omemo-chat.js';
+import { waitUntil } from './timing.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
@@ -371,6 +374,8 @@ describe('the caret after a send, on the chat page', () => {
         await settle();
         expect(c.shadowRoot!.querySelector('.tile')).not.toBeNull();
         const down = tapSend(c);
+        // The field empties once libtacky has said whether the file must be asked about.
+        await waitUntil(() => !drafts(store).get(ACC, PAVEL).text);
         await settle();
         c = await composer();
         expect(down.defaultPrevented).toBe(true);
@@ -379,6 +384,42 @@ describe('the caret after a send, on the chat page', () => {
         expect(area(c)).toBe(a);
         expect(a.value).toBe('');
         expect(deepActiveElement()).toBe(a);
+        await done();
+    });
+
+    it('a file sent while libtacky does not say how the chat goes is taken at once: the field empty, its row waiting, one send for two presses', async () => {
+        const put = vi.spyOn(http, 'httpPut').mockResolvedValue(undefined as never);
+        const { store, composer, settle, done } = await page();
+        drafts(store).attach(ACC, PAVEL, [new File(['x'], 'x.txt', { type: 'text/plain' })]);
+        const c = await composer();
+        type(c, 'with a file');
+        await settle();
+        let busy = true;
+        const ask = store.api.omemoChatState.bind(store.api);
+        const release: Array<() => void> = [];
+        vi.spyOn(store.api, 'omemoChatState').mockImplementation(async (a, j) => (busy ? new Promise<void>((r) => release.push(r)) : Promise.resolve()).then(() => ask(a, j)));
+        const sent = vi.spyOn(store.api, 'messageSendFile');
+        // Nothing is known of the chat but what is asked now.
+        vi.spyOn(omemoChats(store), 'settled').mockReturnValue(false);
+        const t0 = Date.now();
+        tapSend(c);
+        tapSend(c);
+        await waitUntil(() => !drafts(store).get(ACC, PAVEL).text);
+        // Not the answer's time (none came), nor a request's 30 s.
+        expect(Date.now() - t0).toBeLessThan(1500);
+        expect(drafts(store).get(ACC, PAVEL).tray).toEqual([]);
+        const rows = () => store.state.uploads.filter((u) => u.name === 'x.txt');
+        await waitUntil(() => rows().length > 0);
+        await settle();
+        expect(rows()).toHaveLength(1);
+        expect(rows()[0]).toMatchObject({ caption: 'with a file', waiting: true, error: '' });
+        expect(sent).not.toHaveBeenCalled();
+        busy = false;
+        for (const r of release) r();
+        await waitUntil(() => sent.mock.calls.length > 0);
+        await settle();
+        expect(sent).toHaveBeenCalledTimes(1);
+        put.mockRestore();
         await done();
     });
 

@@ -1557,7 +1557,7 @@ export class Store {
     }
 
     /** The question of a room heard late and found in the clear, one for the files waiting together. */
-    #lateAsks = new Map<string, Promise<boolean>>();
+    #lateAsks = new Map<string, Promise<boolean | 'unknown'>>();
 
     /**
      * Files whose question ("Send unencrypted?") was passed over because their
@@ -1614,10 +1614,16 @@ export class Store {
         if (!ask) {
             const n = this.#state.uploads.filter((u) => u.chat === chat && u.waiting && !u.error).length || 1;
             // Imported here: its modules import this one.
-            ask = import('./plain-room-files.js').then((m) => m.askPlainRoomFiles(this, acc, chat, n)).finally(() => this.#lateAsks.delete(key));
+            ask = import('./plain-room-files.js')
+                .then((m) => m.askPlainRoomFiles(this, acc, chat, n, true))
+                // Passed over once more, the word gone for the moment: still owed.
+                .then((ok) => (this.#asksDue.delete(key) ? ('unknown' as const) : ok))
+                .finally(() => this.#lateAsks.delete(key));
             this.#lateAsks.set(key, ask);
         }
-        if (!(await ask)) throw new Error(t('Not sent'));
+        const ok = await ask;
+        if (!ok) throw new Error(t('Not sent'));
+        if (ok === 'unknown') return this.#roomFirst(id, acc, chat, file);
         this.#asksOwed.delete(file);
         if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
     }
