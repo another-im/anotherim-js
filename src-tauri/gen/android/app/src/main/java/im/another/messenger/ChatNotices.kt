@@ -131,13 +131,20 @@ object ChatNotices {
    */
   fun key(rawKey: String): String = PushNotices.normKey(rawKey.removeSuffix("?join"))
 
+  /**
+   * The most of a message a line keeps, in characters: more than a notice
+   * shows. Android takes a megabyte in one call, and past it posts nothing;
+   * the lines go twice into a notice (drawn, and in its state).
+   */
+  const val MAX_TEXT = 2_000
+
   /** A message read out of the store, for the chat whose notice is `prev` (null: none showing). */
   fun readable(
     prev: Notice?, key: String, acc: String, jid: String, title: String, sender: String, text: String,
     unread: Int, now: Long, row: String = "",
   ): Post {
     val kept = if (prev != null && prev.readable) prev.lines else emptyList()
-    val lines = (kept + Line(sender, text, now)).takeLast(MAX_LINES)
+    val lines = (kept + Line(sender, if (text.length > MAX_TEXT) text.take(MAX_TEXT) + "…" else text, now)).takeLast(MAX_LINES)
     val read = if (unread > 0) maxOf(unread, lines.size) else (if (prev != null && prev.readable) prev.read + 1 else 1)
     // Messages a push just rang for (or this notice did), read now: no second ring.
     val echo = prev != null && now >= prev.rungAt && now - prev.rungAt < COVER_MS && read <= prev.rung
