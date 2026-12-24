@@ -6,6 +6,7 @@ import { AddressResolver, asksNames, gateways, resolutionText } from '../src/sta
 import { Store } from '../src/state/store.js';
 import '../src/views/add-contact-sheet.js';
 import '../src/views/chat-picker.js';
+import { standing } from '../src/views/sheets/disco-browser.js';
 import { fakeBackend } from './fake-transport.js';
 
 /*
@@ -233,6 +234,20 @@ describe("New chat's address field", () => {
         r.dispose();
     });
 
+    it('sends the gateways what is shaped like an address, never words of a search', async () => {
+        const { store, asked } = await rig(ALL);
+        const r = new AddressResolver(store, ACC);
+        for (const text of ['mira', 'mira k', '1234', 'mail.example']) {
+            r.set(text);
+            await vi.advanceTimersByTimeAsync(800);
+        }
+        expect(asked()).toEqual([]);
+        r.set('+372 5550');
+        await vi.advanceTimersByTimeAsync(800);
+        expect(asked()).toEqual(ALL.map((g) => [g.service.jid, '+372 5550']));
+        r.dispose();
+    });
+
     it('lists a gateway’s address beside the plain one, and starts the one picked', async () => {
         const { transport, store, answer } = await rig(ALL);
         const el = document.createElement('aim-chat-picker');
@@ -286,6 +301,34 @@ describe("the chat list's search", () => {
             await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
         }
         expect(asked()).toHaveLength(count);
+    });
+});
+
+describe('a gateway that does not register', () => {
+    it('is to be linked only where its command list has the link command, and nothing is said until that is read', async () => {
+        const { transport, store, asked } = await rig([DC]);
+        const g = () => gateways(store).find(ACC, 'delta.x')!;
+        const lists = () => transport.calls('adhoc', 'list').map(([a]) => a.jid);
+        expect(lists()).toEqual(['delta.x']);
+        expect(standing(g())).toBe('server');
+        // Delta Chat's commands: no linking.
+        transport.answer('adhoc', 'list', [{ node: 'status', name: 'Status' }]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(standing(g())).toBe('server');
+        expect(asksNames(g())).toBe(true);
+        // An old gateway, linked by its command alone: read again as its presence moves.
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'delta.x' });
+        transport.answer('adhoc', 'list', [{ node: 'register', name: 'Link' }]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(standing(g())).toBe('unlinked');
+        expect(asksNames(g())).toBe(false);
+        // Linked: it has a presence, and the command that unlinks it.
+        transport.auto.set('presence.get', () => ({ show: '', status: '', priority: 0, idle_since: 0, client: {} }));
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'delta.x' });
+        transport.answer('adhoc', 'list', [{ node: 'unregister', name: 'Unlink' }]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(standing(g())).toBe('linked');
+        expect(asked()).toEqual([]);
     });
 });
 

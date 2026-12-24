@@ -696,10 +696,9 @@ export class AimChatPicker extends LitElement {
     }
 
     /** The gateways' answers no other row shows: each a row of its own. */
-    #answers(typedRow: boolean): GatewayResolution[] {
-        if (this.mode !== 'new-chat') return [];
+    #answers(): GatewayResolution[] {
         const { answers, resolution } = this.resolving;
-        return typedRow ? answers.filter((a) => a.jid !== resolution?.jid) : answers;
+        return answers.filter((a) => a.jid !== resolution?.jid);
     }
 
     /** The action button's words, and whether it does anything. */
@@ -747,7 +746,6 @@ export class AimChatPicker extends LitElement {
         const rows = this.#visible();
         const newChat = this.mode === 'new-chat';
         const address = newChat && addressShaped(this.query);
-        const answers = this.#answers(address);
         const typed = this.#typedAddress();
         const gw = this.#gatewayHits();
         const single = newChat || sharing;
@@ -784,10 +782,9 @@ export class AimChatPicker extends LitElement {
             </div>
             <ul class="picker-list list ${single ? 'one' : ''}">
                 ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
-                ${address ? html`<li class="section sec" data-section="address">${t('By address')}</li>${this.#addressRow()} ${answers.map((a) => this.#answerRow(a))}` : nothing}
+                ${address ? html`<li class="section sec" data-section="address">${t('By address')}</li>${this.#addressRow()} ${this.#answers().map((a) => this.#answerRow(a))}` : nothing}
                 ${this.#sections(rows)} ${this.#gatewaySection(gw)}
-                ${!address && answers.length ? html`<li class="section sec" data-section="address">${t('By address')}</li>${answers.map((a) => this.#answerRow(a))}` : nothing}
-                ${!rows.length && !address && !answers.length && !typed && !gw.rows.length
+                ${!rows.length && !address && !typed && !gw.rows.length
                     ? html`<li>${listEmpty(this.#emptyText())}</li>`
                     : nothing}
             </ul>

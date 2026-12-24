@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { bareJid, plausibleDomain, plausiblePeer } from '../views/jid.js';
 import { reason } from './reason.js';
+import { commandsOf } from './adhoc.js';
 import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
 import { identifyAddress, notAContact, vetContact } from './identify.js';
@@ -43,6 +44,8 @@ export interface Gateway extends Service {
      * undefined until asked, or for one that does not register.
      */
     registered?: boolean;
+    /** The link and unlink commands its command list has, for one that does not register; undefined until read. */
+    linkNodes?: string[];
     /** Its presence: `show` as the server has it, and the status text ("locked", "linked"). */
     show: string;
     status: string;
@@ -116,12 +119,12 @@ export function translatesLocally(g: Pick<Service, 'features'> & { kind?: string
 
 /**
  * What is typed may be asked of this gateway, whatever its network: it
- * translates, and the account is linked to it. One that registers
- * (XEP-0077) says whether, and is offline to us until then; one that does
- * not needs no linking, and may never have a presence to show.
+ * translates, and the account is linked to it where it wants that
+ * (`needsLink`). One that registers is offline to us until then; another may
+ * never have a presence to show.
  */
 export function asksNames(g: Gateway): boolean {
-    return translates(g) && (!g.registers || (!needsLink(g) && g.show !== 'offline'));
+    return translates(g) && !needsLink(g) && (!g.registers || g.show !== 'offline');
 }
 
 /** XEP-0055 jabber:iq:search: a gateway that answers a search. */
@@ -144,13 +147,14 @@ export const UNLINK_NODE = 'unregister';
 /**
  * The account has to link itself to this gateway before it reaches anyone
  * there. One that registers (XEP-0077) says so itself: not registered
- * (XEP-0100 4.2's <registered/> missing). Until it has said, or for one
- * reached through its commands only, by its presence: offline to us with
- * commands, and names to look up.
+ * (XEP-0100 4.2's <registered/> missing), and until it has said, its
+ * presence does: offline to us. One that does not register needs linking
+ * only where its command list has the link command, while it is offline.
  */
-export function needsLink(g: Pick<Gateway, 'features' | 'show' | 'commands'> & Partial<Pick<Gateway, 'registers' | 'registered'>>): boolean {
+export function needsLink(g: Pick<Gateway, 'features' | 'show'> & Partial<Pick<Gateway, 'registers' | 'registered' | 'linkNodes'>>): boolean {
     if (g.registers && g.registered !== undefined) return !g.registered;
-    return (g.commands || !!g.registers) && g.show === 'offline' && (translates(g) || searchable(g));
+    if (g.show !== 'offline') return false;
+    return g.registers ? translates(g) || searchable(g) : !!g.linkNodes?.includes(LINK_NODE);
 }
 
 /** The gateway's icon: the network's, or a plain arrow out for one we do not know. */
@@ -199,7 +203,7 @@ export class Gateways extends Observable {
             this.#readPresence(acc, jid);
             // Its presence moved (linked or unlinked elsewhere, the gateway
             // restarted): what its registration says may have too.
-            if (g.registers) this.readRegistration(acc, g.jid);
+            this.#readStanding(acc, g);
         });
     }
 
@@ -262,6 +266,7 @@ export class Gateways extends Observable {
                 commands: s.features.includes(COMMANDS_NS),
                 registers: s.features.includes(REGISTER_NS),
                 registered: old?.registered,
+                linkNodes: old?.linkNodes,
                 show: old?.show ?? '',
                 status: old?.status ?? '',
             });
@@ -270,7 +275,23 @@ export class Gateways extends Observable {
         for (const g of rows) {
             if (before.some((o) => o.jid.toLowerCase() === g.jid.toLowerCase())) continue;
             this.#readPresence(acc, g.jid);
-            if (g.registers) this.readRegistration(acc, g.jid);
+            this.#readStanding(acc, g);
+        }
+    }
+
+    /** How the account stands with it: its registration, else which link commands it lists (XEP-0050). */
+    #readStanding(acc: string, g: Gateway): void {
+        if (g.registers) this.readRegistration(acc, g.jid);
+        else if (g.commands) {
+            this.#store.backend.request<JsonValue>('adhoc', 'list', { acc, jid: g.jid }).then(
+                (v) => {
+                    const linkNodes = commandsOf(v, g.jid).map((c) => c.node).filter((n) => n === LINK_NODE || n === UNLINK_NODE);
+                    this.#set(acc, this.list(acc).map((o) => (o.jid === g.jid ? { ...o, linkNodes } : o)));
+                },
+                () => {
+                    // It will not list them: what was known stands.
+                },
+            );
         }
     }
 
@@ -435,7 +456,7 @@ export function matrixResolution(gateway: string, address: string): GatewayResol
  * types (debounced) and once more on submit when the text moved since. A
  * plausible bare JID resolves at once, locally, as XMPP -- it needs no
  * gateway and no round trip to be chatted with -- and tacky's answer, when it
- * comes, refines the words. Whatever its shape, the text also goes to every
+ * comes, refines the words. Text with an `@`, or a number, also goes to every
  * linked gateway that translates (`lookups`, `gateway translate`), and each
  * address they give stands beside the plain one, or for it where the text is
  * none: the first to come, a slow or refusing gateway holding nothing up. A
@@ -480,7 +501,7 @@ export class AddressResolver extends Stateful<ResolveState> {
         const local = localResolution(address) ?? matrix;
         this.#resolved = local ? address : '';
         this.patch({ address, resolution: local, answers: [], error: '', busy: address !== '' && !matrix });
-        const lookups = gateways(this.#store).lookups(this.#acc).length > 0;
+        const lookups = this.#lookups(address).length > 0;
         // A Matrix ID translated here, with no other gateway to ask, is the whole answer.
         if (!address || (matrix && !lookups)) return;
         this.#timer = setTimeout(
@@ -517,10 +538,16 @@ export class AddressResolver extends Stateful<ResolveState> {
         return r.ok || (!this.#timer && (!this.#inflight || this.#inflightFor !== address)) ? r : null;
     }
 
+    /** The gateways to ask: only for text shaped like an address, the field being New chat's search too. */
+    #lookups(address: string): Gateway[] {
+        const number = /^\+?[\d\s().-]+$/.test(address) && address.replace(/\D/g, '').length >= 5;
+        return number || address.includes('@') ? gateways(this.#store).lookups(this.#acc) : [];
+    }
+
     #ask(address: string): Promise<GatewayResolution | null> {
         const gen = this.#gen;
         const matrix = this.#matrix(address);
-        const lookups = gateways(this.#store).lookups(this.#acc);
+        const lookups = this.#lookups(address);
         if (matrix) this.#resolved = address;
         this.patch(matrix ? { resolution: matrix, busy: false, error: '' } : { busy: true });
         if (matrix && !lookups.length) return Promise.resolve(matrix);

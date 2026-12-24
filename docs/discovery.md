@@ -144,7 +144,8 @@ registering), never by its network. An @name nothing reached while such a
 gateway is not linked says "Link {network} under Service discovery to add
 its contacts.", with a button that opens Service discovery over the sheet,
 scrolled to its gateways, and once linked there the text is asked again.
-New chat's address field asks the same gateways; the chat list's search
+New chat's address field asks the same gateways, for text with an @ or a
+number of five digits or more; the chat list's search
 asks them only for text that starts with @.
 
 ## Service discovery
@@ -178,10 +179,10 @@ noticed. Linked, libtacky adds the gateway to the roster and approves its
 subscription request (XEP-0100 4.1). Unlink… asks first, then sends
 `<remove/>` (`gateway unregister`), after which libtacky takes the gateway
 and its contacts out of the roster (4.3); a refusal is a toast with the
-gateway's words. A gateway with ad-hoc commands and no `jabber:iq:register`
-stands by its presence (offline to us until linked) and links by its
-`register` and `unregister` commands in the command sheet, the fallback.
-"Through your server" for a gateway that links neither way
+gateway's words. A gateway with no `jabber:iq:register` whose command list has `register`
+or `unregister` stands by its presence (offline to us until linked) and
+links by those commands in the command sheet, the fallback. "Through your
+server" for a gateway that links neither way, or whose list is not read yet
 (mod_matrix_gw, the telephone). The row,
 and its chevron, look inside the gateway. Then the Services, each by what
 it is in words (Group chats, People directory, File upload) over its

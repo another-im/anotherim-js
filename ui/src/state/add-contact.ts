@@ -206,7 +206,7 @@ export class ContactAdder extends Stateful<AddContactState> {
             const phone = list.find((g) => g.kind === 'sip' && !translates(g));
             if (phone && phoneShaped(text)) ask(phone, () => this.#gatewayResolve(text));
         }
-        const unlinked = /^@./.test(text) ? list.filter((g) => translates(g) && g.registers && needsLink(g)).map(gatewayName) : [];
+        const unlinked = /^@./.test(text) ? list.filter((g) => translates(g) && needsLink(g)).map(gatewayName) : [];
         this.patch({ text, candidates, unreachable: !!text && !candidates.length, unlinked });
         if (!asks.length) return;
         this.#timer = setTimeout(() => {
