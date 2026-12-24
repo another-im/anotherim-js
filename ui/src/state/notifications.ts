@@ -601,8 +601,10 @@ export class Notifications {
             if (!acc || !chat || !this.#notifier.ready()) return;
             if (this.#notifier.sealedOutOfSight && !this.#sealedInSight(args)) return;
             // One message is told once: libtacky tells it live and again
-            // from the call tier's archive walk (its archive id as `server_id`).
-            if (this.#sealedAgain(keyFor(acc, chat), idsOf(args))) return;
+            // from the call tier's archive walk (its archive id as
+            // `server_id`). Asked only of one that would sound: a room's
+            // message told quietly may come again as a mention.
+            const again = () => this.#sealedAgain(keyFor(acc, chat), idsOf(args));
             const kind = wireStr(args.kind) || 'chat';
             // An OTR message or query of a secret chat (kind
             // `secret`, `chat` the sender's full JID, the secret chat's own):
@@ -614,7 +616,7 @@ export class Notifications {
                 const ctx = noticeContext();
                 const secretKey = keyFor(acc, chat);
                 const quiet = [ctx[secretKey], ctx[keyFor(acc, chat.split('/')[0] ?? chat)]].some((c) => !!c && c.quiet !== 0);
-                if (quiet) return;
+                if (quiet || again()) return;
                 const n = (this.#sealed.get(secretKey) ?? 0) + (Number(args.count ?? 1) || 1);
                 this.#sealed.set(secretKey, n);
                 this.#deliver(secretKey, {
@@ -639,7 +641,7 @@ export class Notifications {
             // ours), so it comes as anyone's. The room was written in there,
             // as a sent carbon says of a 1:1 (`<SealedRead>`): read, not counted.
             if (kind === 'groupchat' && known?.nick && nick === known.nick) {
-                onRead({ acc, jid: chat });
+                onRead({ acc, jid: chat, timestamp: args.timestamp });
                 return;
             }
             // A room alerts only where it was set to every message, or for a
@@ -650,6 +652,7 @@ export class Notifications {
             if (known?.quiet === 2) return;
             if (kind === 'groupchat' && known?.quiet !== 0 && !mention) return;
             if (kind === 'chat' && known && known.quiet !== 0) return;
+            if (again()) return;
             const key = keyFor(acc, chat);
             const n = (this.#sealed.get(key) ?? 0) + (Number(args.count ?? 1) || 1);
             this.#sealed.set(key, n);

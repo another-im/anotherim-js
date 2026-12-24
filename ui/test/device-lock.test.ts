@@ -314,6 +314,18 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         ]);
     });
 
+    // libtacky may tell a room's message first without `mention`, then again
+    // with it (once the bookmark's nick is known): the first told nobody.
+    it('rings for a mention told again as one, after the room kept quiet about it, and only once', async () => {
+        const { transport, n } = await wired();
+        const m = { acc: ANN, chat: ROOM, kind: 'groupchat', nick: 'bob', id: 'm1', server_id: 'S1' };
+        transport.event('notify', 'Sealed', { ...m, mention: 0 });
+        expect(n.shown).toEqual([]);
+        transport.event('notify', 'Sealed', { ...m, mention: 1 });
+        transport.event('notify', 'Sealed', { ...m, mention: 1 });
+        expect(n.shown.map(([, a]) => [a.body, a.mention])).toEqual([['1 new message', true]]);
+    });
+
     it('rings for a room on every message, and a room’s private message, with the nick', async () => {
         const { transport, n } = await wired();
         transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
