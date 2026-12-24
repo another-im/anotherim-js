@@ -1018,15 +1018,21 @@ mockHandler('mux.lobby_choice', (args, ctx) => {
 
 /**
  * Not a backend method: whether the mock's MUX service makes encrypted
- * rooms (`on`, off until told; the services are read once, so say it before
- * New room opens), and what it makes in place of the encryption asked for
+ * rooms (`on`, off until told; the services are read once, soon after the
+ * start: `?enclobby` has it on from there), and what it makes in place of the encryption asked for
  * (`makes`: none, omemo, unsupported; the rest as asked).
  *
  *     anotherim.backend.notify('mock', 'encryptedLobby', { on: true, makes: 'none' })
  */
+let lobbiesAtStart = false;
+/** `?enclobby`: on from the start. */
+export function makeEncryptedLobbies(): void {
+    lobbiesAtStart = true;
+}
+
 export function lobbyWorld(ctx: Pick<MockContext, 'state'>): { on: boolean; makes: string } {
     let w = ctx.state.get('encrypted-lobby') as { on: boolean; makes: string } | undefined;
-    if (!w) ctx.state.set('encrypted-lobby', (w = { on: false, makes: '' }));
+    if (!w) ctx.state.set('encrypted-lobby', (w = { on: lobbiesAtStart, makes: '' }));
     return w;
 }
 
