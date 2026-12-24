@@ -349,6 +349,15 @@ describe('the window', () => {
         transport.fail('verify', 'scan', '{VERIFY KEY_MISMATCH} not the pinned key');
         await redraw(el);
         expect(text(el, '.error')).toBe("The code's key is not this device's");
+        // By the code (libtacky 1.5.0), whatever the words.
+        await paste(`xmpp:${ACC}?omemo-sid-771001=${FP};verify=${'b'.repeat(32)};vsec=x`);
+        transport.fail('verify', 'scan', 'код от другой проверки', { code: 'VERIFY BAD_URI' });
+        await redraw(el);
+        expect(text(el, '.error')).toBe('This code is from another verification');
+        await paste(`xmpp:${ACC}?omemo-sid-771001=${FP2}`);
+        transport.fail('verify', 'scan', 'ключ не тот', { code: 'VERIFY KEY_MISMATCH' });
+        await redraw(el);
+        expect(text(el, '.error')).toBe("The code's key is not this device's");
         const code = `xmpp:${ACC}?omemo-sid-771001=${FP};verify=${'a'.repeat(32)};vsec=x`;
         await paste(code);
         expect(transport.calls('verify', 'scan').at(-1)![0]).toEqual({ acc: ACC, sid: 'a'.repeat(32), uri: code });

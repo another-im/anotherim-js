@@ -30,7 +30,7 @@ class BootTransport extends FakeTransport {
     /** What `calls status` answers. */
     status_: JsonValue = '';
     /** Requests refused, by `module.method`, with libtacky's words. */
-    refuse = new Map<string, string>();
+    refuse = new Map<string, string | [string, Record<string, JsonValue>]>();
     constructor(private readonly engine: MediaEngine) {
         super();
     }
@@ -55,7 +55,7 @@ class BootTransport extends FakeTransport {
         const key = `${module}.${method}`;
         const refuse = this.refuse.get(key);
         if (refuse) {
-            queueMicrotask(() => this.deliver(['error', token, refuse]));
+            queueMicrotask(() => this.deliver(typeof refuse === 'string' ? ['error', token, refuse] : ['error', token, ...refuse]));
             return;
         }
         const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
@@ -466,13 +466,13 @@ describe('GroupCallGrid', () => {
         expect(transport.calls('groupcall', 'join')).toEqual([]);
     });
 
-    it("says nothing when libtacky refuses the yes because the call ended (in_call, {TACKY GROUPCALL NOT_IN_CALL})", async () => {
+    it.each([['{TACKY GROUPCALL NOT_IN_CALL} join: not in the call'], [['звонок окончен', { code: 'TACKY GROUPCALL NOT_IN_CALL' }] as [string, Record<string, JsonValue>]]])("says nothing when libtacky refuses the yes because the call ended (in_call): %s", async (refusal) => {
         const { transport, store } = await booted();
         groupCallGrid(store);
         type Ask = { type: string; resolve: (ok: boolean) => void };
         const ask = () => store.ui.state.dialog as unknown as Ask | null;
         const toast = vi.spyOn(store.ui, 'toast');
-        transport.refuse.set('groupcall.join', '{TACKY GROUPCALL NOT_IN_CALL} join: not in the call');
+        transport.refuse.set('groupcall.join', refusal);
         transport.event('groupcall', 'State', state());
         await flush();
         transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: 'the call with Pavel cannot be encrypted' });
@@ -636,6 +636,23 @@ describe('<aim-group-call-view>', () => {
         // Watched, the screen comes up on the big tile, as a voice channel's does (issue #253 K109).
         const tile = el.shadowRoot!.querySelector<AimCallTile>('aim-call-tile[data-tile="@bob:m.org"]')!;
         expect(tile.focused).toBe(true);
+    });
+
+    it.each([
+        ['watch_stream: not-sharing: bob shares no screen', 'No longer sharing'],
+        [['экрана нет', { code: 'TACKY GROUPCALL NOT_SHARING' }] as [string, Record<string, JsonValue>], 'No longer sharing'],
+        [['Нельзя', { condition: 'forbidden', type: 'auth' }] as [string, Record<string, JsonValue>], 'Not allowed (Нельзя)'],
+    ])('a screen that cannot be watched says why: %s', async (refusal, said) => {
+        const { el, transport, store } = await view();
+        transport.refuse.set('groupcall.watch_stream', refusal);
+        const sharer = { nick: '@bob:m.org', jid: 'bob@gw', occupant_id: '@bob:m.org|DEV1', joined: true, video: false, stream: '' };
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [sharer] }));
+        transport.event('groupcall', 'ScreenShare', { acc: ACC, jid: ROOM, kind: 'matrixrtc', nick: '@bob:m.org', peer: 'bob@gw', self: false, sid: '@bob:m.org:DEV1', enabled: true });
+        await flush();
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.shares button[data-action]')!.click();
+        await waitUntil(() => !!store.ui.state.toast);
+        expect(store.ui.state.toast).toBe(said);
     });
 
     describe('camera and screen together in a call through a server (calls status screen_with_camera, libtacky 1.5.0-beta2)', () => {

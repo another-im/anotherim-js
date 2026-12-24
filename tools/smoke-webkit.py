@@ -769,6 +769,8 @@ WS_SWIPE = [
 # row, the list area's top, the incoming page's top and first row -- into
 # window.__ts; lifted, it waits for the glide to land and records the rows
 # then. window.__tabLift() lets a held one go.
+# The first three steps, up to where the drag is claimed, in one go: a finger that rests before it is a long press
+# (row-swipe.ts REST_MS), and three frames of a loaded machine can take that long.
 TAB_SWIPE_SLOW = ("window.__tabSwipe = async (x0, x1, n, lift) => { window.__ts = null; "
                   "const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const sc = L.querySelector('.scroll'); "
                   "const raf = () => new Promise((r) => requestAnimationFrame(() => r())); "
@@ -778,7 +780,7 @@ TAB_SWIPE_SLOW = ("window.__tabSwipe = async (x0, x1, n, lift) => { window.__ts 
                   "const p = (t, x) => sc.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 11, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); "
                   "window.__tabLift = () => p('pointerup', x1); "
                   "const frames = []; p('pointerdown', x0); "
-                  "for (let i = 1; i <= n; i++) { p('pointermove', Math.round(x0 + (x1 - x0) * i / n)); await raf(); "
+                  "for (let i = 1; i <= n; i++) { p('pointermove', Math.round(x0 + (x1 - x0) * i / n)); if (i > 3) await raf(); "
                   "const pk = L.querySelector('.peek'); const pr = pk ? pk.getBoundingClientRect() : null; "
                   "frames.push({ scrollTop: sc.scrollTop, row: first(), area: Math.round(sc.getBoundingClientRect().top), areaH: Math.round(sc.getBoundingClientRect().height), "
                   "peekTop: pr ? Math.round(pr.top) : null, peekH: pr ? Math.round(pr.height) : null, peekRow: pk ? rows(pk)[0] || null : null }); } "
@@ -4143,6 +4145,8 @@ SCREENS = [
         '',
         "anotherim.store.feature('drafts').setText('ann@another.im', 'mira@example.org', 'half a sentence')",
         '',
+        # A reply while the chat is still being read opens nothing (threads.ts `#autoOpen`): on a loaded machine that takes longer than a step.
+        ('the chat is read, the thread\'s root ours in it', "(() => { const h = anotherim.store.history.state; return !h.loadingOlder && !h.catchupBusy && h.messages.some((m) => m.own_id === 'oid-mallard' && m.is_outgoing); })()"),
         "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
         '', '',
         ('the chip offered, dimmed, the field still the chat\'s with its words', f"(() => {{ const o = {CHAT}.querySelector('.shared-composer .thread-target.offered'); const c = {CHAT}.querySelector('aim-composer'); return !!o && o.textContent.trim() === 'Thread opened · write there' && Number(getComputedStyle(o).opacity) < 1 && !c.classList.contains('thread-composer') && c.value === 'half a sentence'; }})()"),
@@ -5210,7 +5214,8 @@ SCREENS = [
     ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
     # What a room's own chat says of its encryption: encrypted, a closed
     # padlock; not said yet, or in a way this app does not know, one line in the
-    # field's place and no padlock; not encrypted, the note over the field.
+    # field's place and no padlock; not encrypted, an open padlock, and in a
+    # private room the note over the field (nobody takes an open one for encrypted).
     *[(f'mux room {says}{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
@@ -5221,10 +5226,20 @@ SCREENS = [
         check,
     ], '', None, theme) for says, check in (
         ('omemo', ('a closed padlock, a field with no note', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === ''")),
-        ('none', ('an open padlock and the note over the field', f"{LOCK}?.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === 'Not end-to-end encrypted'")),
+        ('none', ('open to anyone: an open padlock, no note', f"{LOCK}?.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === ''")),
         ('unknown', ('waiting: one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === 'Waiting for the room to answer…' && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
         ('unsupported', ('why nothing can be written, one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === \"This room's encryption needs a newer app.\" && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
     ) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    *[(f'mux room none private{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'muxEncryption', { jid: 'another@mux.another.im', encryption: 'none', private: true })",
+        "anotherim.backend.request('omemo', 'set_enabled', { acc: 'ann@another.im', jid: 'another@mux.another.im?join', value: 0 })",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "",
+        "",
+        ('an open padlock and the note over the field', f"{LOCK}?.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === 'Not end-to-end encrypted'"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
     # A group that became a room where not everyone encrypts asks once; one
     # that can no longer be encrypted says so under the header.
     *[(f'mux room choice{suffix}', width, 720, [
@@ -6057,14 +6072,14 @@ SCREENS = [
         ('the fold is open on the inactive key', f"{KEYS}.querySelector('.fold').getAttribute('aria-expanded') === 'true' && {KEYS}.querySelectorAll('.device.inactive').length === 1"),
         ('dimmed, "Unused" with the clock, no menu', f"(() => {{ const d = {KEYS}.querySelector('.device.inactive'); const t = d.querySelector('.trust'); return getComputedStyle(d.querySelector('.key-toggle')).opacity === '0.55' && t.tagName === 'SPAN' && t.textContent.trim() === 'Unused' && !!t.querySelector('svg[data-icon=schedule]'); }})()"),
     ]),
-    # The rows at phone width: the trust word at the end of the name's line
-    # (a changed key's long word under its key), the key under both, the
+    # The rows at phone width: the trust word on a line of its own under the
+    # name (a changed key's under its key), the key under both, the
     # groups wrapped to the width there is, nothing scrolling sideways.
     *[(f'phone encryption info{suffix}', 360, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
         *OPEN_KEYS,
-        ('each row has its trust word on its name\'s line and the key under it, a changed key\'s word under its key, inside the row', f"(() => {{ const rows = [...{KEYS}.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls').getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); const place = r.classList.contains('trust--compromised') ? c.top >= k.bottom - 1 : c.top <= n.top + 6 && c.bottom <= k.top + 1 && c.left >= n.right - 1; return place && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
+        ('each row has its trust word under its name and the key under that, a changed key\'s word under its key, inside the row', f"(() => {{ const rows = [...{KEYS}.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls').getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); const place = r.classList.contains('trust--compromised') ? c.top >= k.bottom - 1 : c.top >= n.bottom - 1 && c.bottom <= k.top + 1 && Math.abs(c.left - n.left) <= 1; return place && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Our own keys, from the Encryption tile of contact info about
@@ -6867,7 +6882,7 @@ SCREENS = [
         ("Pavel's chat menu has one Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => /secret chat/i.test(x)).join() === 'Start secret chat'"),
         f"(() => {{ const b = {SECRET_START_ITEM}; window.__smokeHeld = b; const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: r.left + 20, clientY: r.top + 10, bubbles: true, composed: true, cancelable: true }})); }})()",
         "",
-        ("held: the kinds' menu in its place, titled, OTR the tap's, on screen", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; const r = m.getBoundingClientRect(); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.length === 2 && b[0].getAttribute('aria-checked') === 'true' && r.left >= 0 && r.right <= innerWidth; }})()"),
+        ("held: the kinds' menu in its place, titled, OTR the tap's and alone (Telegram's is only listed for whom a gateway relays it), on screen", f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const b = [...m.querySelectorAll('button.item')]; const r = m.getBoundingClientRect(); return m.querySelector('.menu-title').textContent.trim() === 'Start secret chat' && b.length === 1 && b[0].getAttribute('aria-checked') === 'true' && r.left >= 0 && r.right <= innerWidth; }})()"),
         "(() => { const b = window.__smokeHeld; b.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 5, isPrimary: true, bubbles: true, composed: true, cancelable: true })); const e = new Event('touchend', { bubbles: true, composed: true, cancelable: true }); b.dispatchEvent(e); window.__smokeLift = e.defaultPrevented; })()",
         "",
         ('the lift is swallowed', "window.__smokeLift === true"),
@@ -7722,7 +7737,7 @@ CALM_PROBE = r"""(() => {
   Object.defineProperty = function (o, k, d) {
     if (o === globalThis && k === 'anotherim' && d && d.value && d.value.backend) {
       const b = d.value.backend; const r = b.request.bind(b);
-      b.request = (m, f, a) => { const key = m + '.' + f; if (key === 'setting.get' && /^omemo_modes_reset:/.test(a && a.key)) return Promise.resolve('1'); if (C.on) C.req[key] = (C.req[key] || 0) + 1; return r(m, f, a); };
+      b.request = (m, f, a) => { const key = m + '.' + f; if (key === 'setting.get' && /^omemo_modes_reset:/.test(a && a.key)) return Promise.resolve('1'); if (C.on) { const by = key === 'calls.list' ? key + ' ' + a.acc : key; C.req[by] = (C.req[by] || 0) + 1; } return r(m, f, a); };
     }
     return def.call(this, o, k, d);
   };
@@ -7779,8 +7794,8 @@ CALM_SETTLED = ('the page came back and its first seconds were watched',
 CALM_SAY = "(() => { throw new Error('calm reopen ' + __calm.say()); })()"
 CALM_STILL = ('nothing moved once drawn: a layout shift score under 0.02, no face popping in after its row',
               f"(__calm.shift < 0.02 && __calm.faces() === 0) || {CALM_SAY}")
-CALM_READS = ('the chat list read twice at most (the open, the session up), the roster and the calls once, not once per ask',
-              f"((__calm.req['chatlist.get'] || 0) <= 2 && (__calm.req['roster.get'] || 0) <= 1 && (__calm.req['calls.list'] || 0) <= 1) || {CALM_SAY}")
+CALM_READS = ('the chat list read twice at most (the open, the session up), the roster once and each account\'s calls once, not once per ask',
+              f"((__calm.req['chatlist.get'] || 0) <= 2 && (__calm.req['roster.get'] || 0) <= 1 && Object.entries(__calm.req).every(([k, n]) => !k.startsWith('calls.list ') || n <= 1)) || {CALM_SAY}")
 # The background and back: the page hidden and the stream gone with it, then in sight and the stream up again.
 CALM_HIDE = ("Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__vis || 'visible' }); "
              "Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__vis === 'hidden' }); "
@@ -9809,6 +9824,9 @@ TRUST_ON_NAME_LINE = ("((root) => { const rows = [...root.querySelectorAll('.dev
                       "const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); "
                       "return c.top <= n.top + 6 && c.bottom <= k.top + 1 && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }); })")
 
+# A phone's (under 480 px): the trust word under the name, where the name left it no room beside it.
+TRUST_UNDER_NAME = TRUST_ON_NAME_LINE.replace('c.top <= n.top + 6', 'c.top >= n.bottom - 1 && Math.abs(c.left - n.left) <= 1')
+
 
 def keys_column_screens(theme):
     last = f"[...{KEYS_COL_THEIRS}.querySelectorAll('button.trust')].at(-1)"
@@ -9832,7 +9850,7 @@ def keys_column_screens(theme):
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         '',
         *OPEN_KEYS,
-        ('every row has its trust word on its name\'s line, the key and its Remove under them', f"{TRUST_ON_NAME_LINE}({TRUST})"),
+        ('every row has its trust word under its name, the key and its Remove under them', f"{TRUST_UNDER_NAME}({TRUST})"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme)]
 
@@ -12264,7 +12282,8 @@ def addr_shows(box, jid, end=10, keep=3):
 PRESENCE_AFTER = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l.querySelector('.addr').getBoundingClientRect(); const p = l.querySelector('.rest > .subject').getBoundingClientRect(); "
                   "return p.width === 0 || (p.left >= a.right - 1 && p.right <= l.getBoundingClientRect().right + 1); })()")
 LONG_JID = 'mallory.with.a.rather.long.localpart@evil-but-official-looking.example'
-MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', { body: 'Hello' }); "
+# The gateways are listed first, as libtacky tells them after each connect (`search <Services>`): one only its own domain calls a gateway gets no mark.
+MEET_STRANGERS = ("anotherim.store.feature('gateways').ensure('ann@another.im'); anotherim.backend.notify('mock', 'stranger', { body: 'Hello' }); "
                   "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.example.org', name: 'Mari Kask', body: 'Hello' }); "
                   f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{LONG_JID}', name: 'Pavel Ivanov from the office, the real one', body: 'Hello' }})")
 SROW = "{LIST}.querySelector('li[data-jid=\"{jid}\"]')"

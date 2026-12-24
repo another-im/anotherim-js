@@ -6,6 +6,7 @@ import { gateways } from './gateways.js';
 import { mailChats } from './chatmail.js';
 import { networkName } from './network-badge.js';
 import { Observable } from './observable.js';
+import { refusedAs } from './reason.js';
 
 /**
  * A 1:1 chat with someone behind a gateway (XEP-0100): a Telegram user at
@@ -228,7 +229,7 @@ export class GatewayChats extends Observable {
                 },
                 (err: unknown) => {
                     this.#failed.add(k);
-                    if (/remote-server-(not-found|timeout)/.test(err instanceof Error ? err.message : String(err))) {
+                    if (refusedAs(err, { conditions: ['remote-server-not-found', 'remote-server-timeout'], text: /remote-server-(not-found|timeout)/ })) {
                         this.#dead.set(k, Date.now() + DEAD_MS);
                         // Told when it lapses, so a chat looked at meanwhile is prepared then.
                         setTimeout(() => this.changed(), DEAD_MS + 1);

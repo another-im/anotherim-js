@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import { roomOf } from '../protocol/model.js';
-import { channelOfRow, shownLevel, type MuxChannel, type MuxLevel } from '../protocol/mux.js';
+import { channelOfRow, type MuxChannel, type MuxLevel } from '../protocol/mux.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { mux } from '../state/mux.js';
@@ -89,7 +89,7 @@ export function categoryMenuItems(store: Store, acc: string, room: string, cat: 
     const chans = m.member(acc, room) ? m.categoryChannels(acc, room, cat) : [];
     const subs = m.subscriptions(acc, room);
     // The level all of them share, ticked; none ticked while they differ.
-    const have = new Set(chans.map((c) => shownLevel(subs?.find((x) => x.channel === low(c.jid))?.level)));
+    const have = new Set(subs ? chans.map((c) => m.levelOf(acc, room, c.jid)) : ['none']);
     const same = have.size === 1 ? [...have][0] : '';
     const levels: MuxLevel[] = ['all', 'mentions', 'none'];
     const items: MenuItem[] = [];

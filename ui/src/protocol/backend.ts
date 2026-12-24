@@ -34,6 +34,10 @@ export class BackendError extends Error {
         message: string,
         /** libtacky's own code, its words joined by spaces (`ErrorDetail.code`, 1.5.0); '' when there was none. */
         readonly code = '',
+        /** The stanza error's defined condition (`ErrorDetail.condition`), `unknown` when it named none; '' when no stanza error is behind it. */
+        readonly condition = '',
+        /** That stanza error's type (`auth`, `cancel`, `continue`, `modify`, `wait`). */
+        readonly type = '',
     ) {
         super(`${module}.${method}: ${message}`);
         this.name = 'BackendError';
@@ -382,8 +386,10 @@ export class Backend {
         return () => this.#refusedHandlers.delete(fn);
     }
 
-    /** Whether `why` is a refusal for want of the main tier: libtacky's (client.tcl) or this page's own (`TIER_CLOSED`). */
-    static tierRefusal(why: unknown): boolean {
+    /** Whether a refusal is for want of the main tier: by libtacky's code where it brought one, else by the words, its own (client.tcl) or this page's (`TIER_CLOSED`). */
+    static tierRefusal(why: unknown, code: unknown = ''): boolean {
+        // {TACKY TIER call MODULE}; `TACKY TIER full` is a client built without the module, which no opening brings.
+        if (typeof code === 'string' && code) return /^TACKY TIER call\b/.test(code);
         return typeof why === 'string' && why.includes('the main tier is closed');
     }
 
@@ -575,13 +581,13 @@ export class Backend {
         // Refused while the tier is already known closed: no open to wait
         // for here, so it fails at once with the tier's words rather than
         // by its timer, or never for one with none (RV18 L3).
-        if (isError(frame) && Backend.tierRefusal(frame[2]) && this.#tier === 'closed') {
+        if (isError(frame) && Backend.tierRefusal(frame[2], frame[3]?.code) && this.#tier === 'closed') {
             this.#pending.delete(token);
             if (pending.timer !== undefined) clearTimeout(pending.timer);
             pending.reject(new BackendError(pending.module, pending.method, Backend.TIER_CLOSED));
             return;
         }
-        if (isError(frame) && pending.frame && Backend.tierRefusal(frame[2]) && !this.#stopped && (pending.refused ?? 0) < Backend.TIER_RETRIES) {
+        if (isError(frame) && pending.frame && Backend.tierRefusal(frame[2], frame[3]?.code) && !this.#stopped && (pending.refused ?? 0) < Backend.TIER_RETRIES) {
             pending.refused = (pending.refused ?? 0) + 1;
             this.#deferred.set(token, pending.frame);
             if (this.#tier === 'open') this.setMainTier('unsure');
@@ -598,7 +604,8 @@ export class Backend {
         if (pending.timer !== undefined) clearTimeout(pending.timer);
         if (isError(frame)) {
             if (typeof frame[2] === 'string' && frame[2].includes('written by a newer libtacky')) newerStoreHook?.(frame[2]);
-            pending.reject(new BackendError(pending.module, pending.method, frame[2], typeof frame[3]?.code === 'string' ? frame[3].code : ''));
+            const said = (k: string): string => (typeof frame[3]?.[k] === 'string' ? (frame[3][k] as string) : '');
+            pending.reject(new BackendError(pending.module, pending.method, frame[2], said('code'), said('condition'), said('type')));
         } else {
             if (pending.module === 'account' && pending.method === 'list' && Array.isArray(frame[2])) {
                 for (const acc of frame[2]) if (typeof acc === 'string') this.#learn(acc);

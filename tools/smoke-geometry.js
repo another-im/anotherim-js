@@ -116,7 +116,7 @@
                 const words = n.data.trim().replace(/\s+/g, ' ');
                 const boxes = range.getClientRects();
                 if (boxes.length > 1 && lines.length < 1500) breaks(el, n);
-                for (const r of boxes) if (r.width >= 2 && r.height >= 4) lines.push({ el, words, r, at: clip(r, el) });
+                for (const r of boxes) if (r.width >= 2 && r.height >= 4) lines.push({ el, n, words, r, at: clip(r, el) });
             }
         }
     })(document);
@@ -188,6 +188,19 @@
     };
     const has = (l, x, y) => l.at && x > l.at.left && x < l.at.right && y > l.at.top && y < l.at.bottom;
     const shown = lines.filter((l) => l.at);
+    // In pre-wrap the spaces a line breaks at hang past the box, drawn by nobody: the words tell whether any is cut.
+    const hang = new Map();
+    const spaces = ({ el, n }, box) => {
+        if (style(el).whiteSpace !== 'pre-wrap') return false;
+        if (!hang.has(n)) {
+            const b = box.getBoundingClientRect(), l = b.left + box.clientLeft * Z;
+            hang.set(n, [...n.data.matchAll(/\S+/g)].every((m) => {
+                piece.setStart(n, m.index); piece.setEnd(n, m.index + m[0].length);
+                return [...piece.getClientRects()].every((q) => q.right <= l + box.clientWidth * Z + 1.5 && q.left >= l - 1.5);
+            }));
+        }
+        return hang.get(n);
+    };
     try {
         for (const l of shown) {
             const { at, r, el } = l;
@@ -215,7 +228,7 @@
                 // An ellipsis is drawn by the block that holds the line: not by one further out, not by a flex box.
                 const dots = (() => { for (let e = el; e; e = up(e)) { const k = style(e); if (k.webkitLineClamp && k.webkitLineClamp !== 'none') return true; if (!/^(inline|contents)$/.test(k.display)) return /^(block|inline-block|list-item|flow-root|table-cell)$/.test(k.display) && k.textOverflow === 'ellipsis' && k.overflowX !== 'visible'; } return false; })();
                 const tall = at.bottom - at.top;
-                if (h.x > 1.5 && !dots) say('text cut', el, l.words, h.el, px(h.x) + ' of it');
+                if (h.x > 1.5 && !dots && !spaces(l, h.el)) say('text cut', el, l.words, h.el, px(h.x) + ' of it');
                 if (h.y > r.height * 0.3 && tall < r.height * 0.75 && !dots) say('text cut', el, l.words, h.el, px(h.y) + ' of its height');
             }
             if ((r.left < -1.5 || r.right > W + 1.5) && !at.hard && !at.scrolledX) say('off the window', el, l.words, null, px(Math.max(-r.left, r.right - W)));

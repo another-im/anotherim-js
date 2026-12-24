@@ -43,6 +43,7 @@ import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
 import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
+import { watchMuxMentions } from './state/mux-mentions.js';
 import { roomFollow } from './state/room-follow.js';
 import { destroyedRooms } from './state/destroyed-rooms.js';
 import { roomRemovals } from './state/room-removals.js';
@@ -172,7 +173,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // stays half way, for the tile's ring; `?stagefail`: it fails.
         if (params.has('stagehold')) mock.stageHold = true;
         // `?enclobby`: the MUX service makes encrypted rooms (mux-0 §6.4), so New room asks.
-        if (params.has('enclobby')) (await import('./protocol/mock/mux.js')).makeEncryptedLobbies();
+        // By the mock itself: an import here made mux.ts a chunk of its own, run before the handlers it wraps.
+        if (params.has('enclobby')) mock.encryptedLobbies();
         // `?uploadhold`: a file the backend uploads stays at 9%, for the ring's numbers.
         if (params.has('uploadhold')) mock.uploadHold = true;
         // `?albumhold`: an album the backend uploads stops with its first file up and its second half way.
@@ -307,7 +309,10 @@ export async function main(): Promise<void> {
     // The rooms followed by MUC/Sub (state/room-follow.ts): read in every
     // window, followed by themselves from the main one alone.
     if (beside) roomFollow(store);
-    else roomFollow(store).watch();
+    else {
+        roomFollow(store).watch();
+        watchMuxMentions(store);
+    }
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);
     useAvatars(store.avatars);

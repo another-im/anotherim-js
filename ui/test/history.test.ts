@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { messageBody, type Message } from '../src/protocol/model.js';
-import { ChatHistory, HIGHLIGHT_MS } from '../src/state/history.js';
+import { ChatHistory, HIGHLIGHT_MS, historyErrorText } from '../src/state/history.js';
 import { markGuestAccount } from '../src/state/guest-link.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -102,14 +102,17 @@ describe('ChatHistory paging', () => {
         expect(history.state.loadError).toBe('');
     });
 
-    it('a room that refuses a guest its archive opens empty at the tail, no error, and its live rows come (anotherim-js#202)', async () => {
+    it.each([
+        ['You do not have access to that archive', undefined],
+        ['Архив закрыт', { condition: 'forbidden', type: 'auth' }],
+    ] as const)('a room that refuses a guest its archive opens empty at the tail, no error, and its live rows come (anotherim-js#202; %s)', async (words, detail) => {
         const ROOM = 'lobby@mux.another.im?join';
         const { transport, backend } = await fakeBackend();
         const history = new ChatHistory(backend, new TackyApi(backend));
         markGuestAccount(ACC, true);
         onTestFinished(() => markGuestAccount(ACC, false));
         const done = history.open(ACC, ROOM, true, true);
-        transport.fail('message', 'history', 'You do not have access to that archive');
+        transport.fail('message', 'history', words, detail && { ...detail });
         await done;
         expect(history.state).toMatchObject({ loadError: '', offlineWait: false, loadingOlder: false, atTail: true, olderExhausted: true, messages: [] });
         expect(history.inflight('init')).toBe(false);
@@ -130,6 +133,20 @@ describe('ChatHistory paging', () => {
         await done;
         expect(history.state.loadError).toBe('You do not have access to that archive');
         expect(history.state.olderExhausted).toBe(false);
+    });
+
+    it.each([
+        ['remote-server-timeout', 'The server did not send the history'],
+        ['service-unavailable', 'This server keeps no message history'],
+        ['feature-not-implemented', 'This server keeps no message history'],
+        ['forbidden', 'You have no access to this history'],
+    ])('says why by the condition, whatever the words: %s', async (condition, said) => {
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend));
+        const done = history.open(ACC, CHAT, false, true);
+        transport.fail('message', 'history', 'Архив недоступен', { condition, type: 'cancel' });
+        await done;
+        expect(historyErrorText(history.state.loadError)).toBe(said);
     });
 
     it('a person\u2019s chat whose archive refuses us still says so', async () => {

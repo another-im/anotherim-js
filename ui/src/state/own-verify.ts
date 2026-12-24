@@ -4,6 +4,7 @@ import type { OmemoTrust, VerifySession } from '../protocol/generated/api.js';
 import { wireBool } from '../protocol/coerce.js';
 import { onStoreOpen, type Store } from './store.js';
 import { Observable } from './observable.js';
+import { refusedAs } from './reason.js';
 import { PromptQueue } from './prompt-queue.js';
 import { dropAccount, onAccountRemoved } from './per-account.js';
 
@@ -106,9 +107,8 @@ export function verifyEndText(s: Pick<VerifySession, 'reason' | 'by'>): string {
 
 /** A scan's refusal in words, by libtacky's code. */
 export function scanErrorText(err: unknown): string {
-    const text = err instanceof Error ? err.message : String(err ?? '');
-    if (/\bBAD_URI\b/.test(text)) return t('This code is from another verification');
-    if (/\bKEY_MISMATCH\b/.test(text)) return t("The code's key is not this device's");
+    if (refusedAs(err, { code: /^(VERIFY|OMEMO) BAD_URI$/, text: /\bBAD_URI\b/ })) return t('This code is from another verification');
+    if (refusedAs(err, { code: /^VERIFY KEY_MISMATCH$/, text: /\bKEY_MISMATCH\b/ })) return t("The code's key is not this device's");
     return t('Verification failed');
 }
 

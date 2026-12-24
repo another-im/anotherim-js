@@ -44,11 +44,11 @@ import { isGuestAccount } from './guest-link.js';
  * A MUX room or channel is never subscribed over MUC/Sub: that would be a
  * choice of `all` over whatever the member or the room's rules chose (mux-0
  * §8). Its level is the service's own (`mux set_subscription`), and by itself
- * only one nobody chose is set: none at all, or `none` by default. It is
- * `all`, whatever the chat's own mute or "Mentions only" says: those decide
- * what alerts, as in any room. Joined again by hand after it was left, whose
- * leave set `none`, it is set again. Its menu has "Channel notifications…"
- * for the Follow verbs.
+ * only one nobody chose is set: none at all, or the service's default
+ * (`none`, or `mentions`). It is `all`, whatever the chat's own mute or
+ * "Mentions only" says: those decide what alerts, as in any room. Joined
+ * again by hand after it was left, whose leave set `none`, it is set again.
+ * Its menu has "Channel notifications…" for the Follow verbs.
  *
  * Off, nothing is subscribed or unsubscribed but by the user's own verbs.
  * A room the creator makes (state/create-room.ts) is subscribed there.
@@ -96,6 +96,8 @@ export class RoomFollow extends Observable {
     #refused = new Set<string>();
     /** `acc room` keys of rooms joined by hand after they were left: a level `none` there is the leave's (`joining`). */
     #again = new Set<string>();
+    /** `acc room` -> our levels in that MUX room, while a connect's or a join's pass goes over its channels. */
+    #levels = new Map<string, Promise<MuxSubscription[]>>();
     /** The automatic follow is the main window's (`watch`); a window beside it only reads. */
     #watching = false;
 
@@ -253,6 +255,7 @@ export class RoomFollow extends Observable {
         await Promise.all([...new Set(rows.map((c) => serviceOf(c.jid)))].filter(Boolean).map((sv) => this.supports(acc, sv)));
         await this.#store.settings.load([FOLLOW_ROOMS, UNFOLLOWED]).catch(() => undefined);
         if (!this.#watching || !this.auto) return;
+        this.#levels.clear();
         for (const c of rows.filter(inRoom)) await this.#auto(acc, bare(c.jid), c.nick ?? '');
     }
 
@@ -263,7 +266,9 @@ export class RoomFollow extends Observable {
         const on = await this.supports(acc, jid);
         if (!this.#watching || !on) return;
         await this.#store.settings.load([FOLLOW_ROOMS, UNFOLLOWED]).catch(() => undefined);
-        if (this.auto) await this.#auto(acc, bare(jid), nick);
+        if (!this.auto) return;
+        this.#levels.clear();
+        await this.#auto(acc, bare(jid), nick);
     }
 
     /** One room's automatic follow, where nothing says no. */
@@ -272,10 +277,13 @@ export class RoomFollow extends Observable {
         // refuses its subscription (anotherim-js#202), and the session ends with the tab.
         if (isGuestAccount(acc)) return;
         const k = key(acc, room);
-        if (this.followed(acc, room) || this.#out.has(k) || this.#refused.has(k) || this.#unfollowed().has(k)) return;
+        if (this.#out.has(k) || this.#refused.has(k) || this.#unfollowed().has(k)) return;
+        // Among the subscriptions already; a MUX channel is there at `mentions` too, which may be nobody's choice.
+        const isMux = this.#muxNow(acc, room);
+        if (!isMux && this.followed(acc, room)) return;
         // The creator subscribes the room it makes itself.
         if (isMaking(acc, room)) return;
-        if (this.#muxNow(acc, room) || (await mux(this.#store).knownRoom(acc, room))) return this.#muxLevel(acc, room, k);
+        if (isMux || (await mux(this.#store).knownRoom(acc, room))) return this.#muxLevel(acc, room, k);
         if (!(await this.supports(acc, room))) return;
         if (this.followed(acc, room) || !this.auto) return;
         await this.#subscribe(acc, room, nick || this.#nickFor(acc, room)).catch(() => this.#refused.add(k));
@@ -295,9 +303,11 @@ export class RoomFollow extends Observable {
         const parent = bare(row?.mux_room ?? room);
         this.#out.add(k);
         try {
-            const rows = await this.#store.backend.request<MuxSubscription[]>('mux', 'subscriptions', { acc, room: parent });
+            const rows = await this.#muxRows(acc, parent);
             const has = Array.isArray(rows) ? rows.find((s) => bare(s.channel) === room) : undefined;
-            const unchosen = !has || (has.level === 'none' && (this.#again.has(k) || (has.origin !== 'explicit' && !has.hat)));
+            // The service's own default, `none` or (mux 0.4) `mentions`, is nobody's choice; a rule's (`hat`) is the room's.
+            const byDefault = !!has && !has.hat && ((has.level === 'none' && has.origin !== 'explicit') || (has.level === 'mentions' && has.origin === 'default'));
+            const unchosen = !has || byDefault || (has.level === 'none' && this.#again.has(k));
             if (unchosen && this.auto) await this.#setMuxLevel(acc, parent, room);
             this.#again.delete(k);
         } catch {
@@ -305,6 +315,17 @@ export class RoomFollow extends Observable {
         } finally {
             this.#out.delete(k);
         }
+    }
+
+    /** Our levels in a MUX room, asked once for all its channels of one pass (`#levels`). */
+    #muxRows(acc: string, parent: string): Promise<MuxSubscription[]> {
+        const k = key(acc, parent);
+        let rows = this.#levels.get(k);
+        if (!rows) {
+            rows = this.#store.backend.request<MuxSubscription[]>('mux', 'subscriptions', { acc, room: parent });
+            this.#levels.set(k, rows);
+        }
+        return rows;
     }
 
     async #setMuxLevel(acc: string, parent: string, room: string): Promise<void> {

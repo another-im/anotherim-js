@@ -17,7 +17,7 @@ import { roomOf, type ChatEntry, type SasEmoji } from '../protocol/model.js';
 import { unescapeNode } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
-import { rawReason, reasonWords, reason } from './reason.js';
+import { errorCode, errorCondition, rawReason, reasonWords, reason } from './reason.js';
 import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
 import { wireBool, wireNum, wireStr } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
@@ -301,8 +301,9 @@ export function sasCancelText(code: string): string {
  * protocol/megolm.ts `megolmReason`), else its text as it came; "No
  * answer" for nothing at all.
  */
-export function megolmRefusalText(text: string): string {
-    switch (megolmReason(text)) {
+export function megolmRefusalText(text: string, code = '', condition = ''): string {
+    // {MATRIX NO_DEVICES} and its kind name the word themselves (1.5.0's ErrorDetail).
+    switch (megolmReason(/^MATRIX [A-Z_]+$/.test(code) ? code.slice(7).toLowerCase() : text)) {
         case 'no_devices':
             return t('Not every member has Megolm');
         case 'anonymous_room':
@@ -316,8 +317,9 @@ export function megolmRefusalText(text: string): string {
         case 'no_user':
             return t("This address can't use Megolm");
     }
-    if (/Megolm is off for this account/.test(text)) return t('Megolm is off for this account');
-    return reasonWords(text) || t('No answer');
+    // Of set_encrypted, the one asker with a code, NOT_READY says this alone.
+    if (code ? code === 'MATRIX NOT_READY' : /Megolm is off for this account/.test(text)) return t('Megolm is off for this account');
+    return reasonWords(text, condition) || t('No answer');
 }
 
 const NONE: MatrixView = {
@@ -705,7 +707,7 @@ export class MatrixChats extends Observable {
         } catch (err) {
             this.#switching.delete(k);
             this.changed();
-            throw new Error(megolmRefusalText(rawReason(err)));
+            throw new Error(megolmRefusalText(rawReason(err), errorCode(err), errorCondition(err)));
         }
         // Accepted, but <State> may never say encrypted (the members' devices never read): "Turning on…" gives up after a while.
         if (!this.#switching.has(k)) return;

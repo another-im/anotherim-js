@@ -10,6 +10,7 @@ import { deviceActivity, lastSeen, unusedFor } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { below } from './menus.js';
+import { refusedAs } from '../state/reason.js';
 import { deviceId, deviceName as readableName, deviceNames } from '../state/device-names.js';
 import { ownVerify } from '../state/own-verify.js';
 import './fingerprint.js';
@@ -888,10 +889,7 @@ export class AimTrustList extends LitElement {
         try {
             await d.acceptKey(row.device, row.newFingerprint);
         } catch (err) {
-            // An error frame carries its message alone: libtacky's for
-            // OMEMO FINGERPRINT_MISMATCH says the device "now claims another
-            // key than the one shown".
-            const mismatch = String((err as Error | undefined)?.message ?? err).includes('claims another key');
+            const mismatch = refusedAs(err, { code: /^OMEMO FINGERPRINT_MISMATCH$/, text: /claims another key/ });
             this.store.ui.toast(
                 mismatch ? t('The device changed its key again. Check the new one.') : t('The new key could not be accepted.'),
             );

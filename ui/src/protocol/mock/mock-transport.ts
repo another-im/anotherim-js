@@ -13,6 +13,7 @@ import { mockLinkVerified, mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockSeal } from './openpgp.js';
 import { mockAddedRoomMembers, mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
+import { makeEncryptedLobbies } from './mux.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
 import { quickOf } from './quick-replies.js';
@@ -22,7 +23,7 @@ import { wireBool } from '../coerce.js';
 import { toBase64 } from '../bytes.js';
 import { NO_PERSONAL_STORAGE, mockNoPersonalStorage, mockSelfChat } from './sync.js';
 import { mockCertRefusesConnect } from './certificates.js';
-import { failureFor, mockFailRequest, parseFailures, refuseJoin, type MockFailures } from './fail.js';
+import { failureDetail, failureFor, mockFailRequest, parseFailures, refuseJoin, type MockFailures } from './fail.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -116,7 +117,7 @@ export class MockTransport implements Transport {
      * room), an OMEMO room since 2026-11-28; the lobby stays open.
      */
     #roomMembers(room: string): string[] | null {
-        if (this.#roomHeld(room)) return null;
+        if (this.#roomHeld(room) || this.#roomSilent(room)) return null;
         const fixed = mockRoomMembers(room);
         if (fixed) return fixed;
         const row = this.#chats.find((c) => c.groupchat && bare(c.jid) === room);
@@ -129,11 +130,19 @@ export class MockTransport implements Transport {
         return this.#featureState.get(`omemo-held:${bare(jid)}`) === true;
     }
 
+    /** A room that has not said yet what it is (mock.roomSilent). */
+    #roomSilent(jid: string): boolean {
+        return this.#featureState.get(`omemo-silent:${bare(jid)}`) === true;
+    }
+
     /** `omemo chat_state`, as tacky answers it. */
     #omemoState(jid: string): Record<string, JsonValue> {
         const room = this.#isRoom(jid);
         const explicit = this.#omemo.has(bare(jid));
         const enabled = this.#omemoOn(jid);
+        if (room && this.#roomSilent(jid)) {
+            return { jid: bare(jid), enabled: true, explicit: false, peer_supports: 'unknown', reason: 'mode_pending', profiles: [], legacy_jids: [] };
+        }
         if (room) {
             const eligible = this.#roomEligible(jid);
             const reason = !eligible ? (enabled ? 'room_was_encrypted' : 'room_not_eligible') : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
@@ -172,9 +181,9 @@ export class MockTransport implements Transport {
             // A MUX room that says it is encrypted, or nothing yet, has no switch (mux SealedByOmemo).
             channel: this.#chats.some((c) => c.groupchat && bare(c.jid) === room && (['omemo', 'unknown', 'unsupported'].includes(c.mux_encryption ?? '') || c.mux_lobby_choice === 'required')),
             eligible,
-            enabled: this.#omemoOn(room),
+            enabled: this.#omemoOn(room) || this.#roomSilent(room),
             // Any other room is open to anyone and semi-anonymous, a server's default (issue #221).
-            reasons: eligible ? [] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only', 'anonymous'],
+            reasons: eligible ? [] : this.#roomSilent(room) ? ['unknown'] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only', 'anonymous'],
             members: keyed,
             attention: keyed.filter((m) => m.attention).length,
             offered: eligible || this.#omemoOn(room),
@@ -269,6 +278,11 @@ export class MockTransport implements Transport {
      * (`hostUploads`), or '' to take it. A test sets it.
      */
     uploadFailure = '';
+    /** The MUX service makes encrypted rooms, from the start (`?enclobby`). */
+    encryptedLobbies(): void {
+        makeEncryptedLobbies();
+    }
+
     /** A room that has not said how it is encrypted: `upload_slot` answers when this settles. */
     slotWait: Promise<void> | null = null;
     /**
@@ -662,7 +676,8 @@ export class MockTransport implements Transport {
         if (name === 'bookmarks.force_join' || name === 'muc.join') {
             this.#later(() => refuseJoin(ctx, name, args, reason), 300);
         }
-        if (token !== undefined) this.#send(['error', token, reason]);
+        const detail = failureDetail(this.failures, module, method);
+        if (token !== undefined) this.#send(detail ? ['error', token, reason, detail] : ['error', token, reason]);
         else console.warn(`mock backend: ${name} not carried out: ?fail= names it (${reason})`);
         return true;
     }

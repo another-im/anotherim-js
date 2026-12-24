@@ -4,7 +4,7 @@ import { isPm } from './muc-pm.js';
 import { ttlLabel } from './mtproto.js';
 import { Observable } from './observable.js';
 import { preservesHistory } from './preferences.js';
-import { reason } from './reason.js';
+import { reason, refusedAs } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
 
 /**
@@ -181,7 +181,7 @@ export class Ephemeral extends Observable {
             })
             .catch((err: unknown) => {
                 // "not implemented: ephemeral get_timer (XEP-0466; ...)": no module, no surface.
-                if (/not implemented/i.test(String((err as Error)?.message ?? err))) this.#missing.add(acc);
+                if (refusedAs(err, { code: /^TACKY NOT_IMPLEMENTED$/, text: /not implemented/i })) this.#missing.add(acc);
                 else this.#asked.delete(k);
             });
     }

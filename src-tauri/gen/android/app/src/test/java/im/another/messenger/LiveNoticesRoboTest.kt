@@ -15,6 +15,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -85,6 +86,21 @@ class LiveNoticesRoboTest {
     assertEquals(listOf("lunch?"), texts(chat("ann@x\u001froom@muc.x")!!))
     assertEquals("Room", ShellNotifications.titleOf(app, "ann@x\u001froom@muc.x"))
     assertEquals(1, asked())
+  }
+
+  @Test fun aFileSentWithNoCaptionIsNamedAndTheHiddenNoticeKeepsItsKind() {
+    tell(notify("bob@x", "").put("file_kind", "voice").put("file_duration", 12_000))
+    val n = chat(bob)!!
+    assertEquals(listOf("Voice message, 0:12"), texts(n))
+    // what the lock screen shows of it where the person hides content: how many, never the kind
+    assertEquals("1 new message", n.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertFalse(n.publicVersion.extras.toString().contains("Voice"))
+  }
+
+  @Config(qualifiers = "et")
+  @Test fun aFilesKindIsSaidInTheAppsLanguage() {
+    tell(notify("bob@x", "").put("file_kind", "voice").put("file_duration", 12_000))
+    assertEquals(listOf("Häälsõnum, 0:12"), texts(chat(bob)!!))
   }
 
   @Test fun inFrontThePageTellsItAndTheShellNothing() {

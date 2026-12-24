@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
@@ -166,7 +166,10 @@ describe('GatewayContacts', () => {
         expect(gc.list(ACC)).toHaveLength(MOCK_TELEGRAM_CHATS);
     });
 
-    it('asks a gateway still reading the chats again a little later, a few times at most', async () => {
+    it.each([
+        ['its words', () => new Error('disco.items: resource-constraint: The Telegram contacts and chats are still being read; ask again.')],
+        ['its condition', () => new BackendError('disco', 'items', 'Контакты ещё читаются', '', 'resource-constraint', 'wait')],
+    ])('asks a gateway still reading the chats again a little later, a few times at most (told by %s)', async (_how, busyError) => {
         const { store, request: first } = await seeded();
         // Telegram listed and linked first, with the real answers.
         gateways(store).ensure(ACC);
@@ -176,7 +179,7 @@ describe('GatewayContacts', () => {
         let busyLeft = 1;
         const request = vi.spyOn(store.backend, 'request').mockImplementation(async (m, f, a) => {
             if (m === 'disco' && f === 'items' && (a as { node?: string }).node === CONTACTS_NODE) {
-                if (busyLeft-- > 0) throw new Error('disco.items: resource-constraint: The Telegram contacts and chats are still being read; ask again.');
+                if (busyLeft-- > 0) throw busyError();
             }
             return real(m, f, a) as never;
         });

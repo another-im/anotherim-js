@@ -1,5 +1,5 @@
 import type { Store } from './store.js';
-import { unreadableWords } from '../protocol/model.js';
+import { fileKindWord, unreadableWords } from '../protocol/model.js';
 import { noticeChats } from './notice-context.js';
 import { noticeSoundName, soundOn, throttleMs } from './notifications.js';
 import { t } from '../i18n/index.js';
@@ -28,7 +28,15 @@ export function noticeShellContext(store: Store): string {
         chats: noticeChats(store),
         throttle: throttleMs(store) > 0,
         sound: soundOn(store) ? noticeSoundName(store) : '',
-        words: { reply: t('Reply'), read: t('Mark read'), send: t('Send'), placeholder: t('Message'), unreadable: unreadableWords() },
+        words: {
+            reply: t('Reply'),
+            read: t('Mark read'),
+            send: t('Send'),
+            placeholder: t('Message'),
+            unreadable: unreadableWords(),
+            // A file sent with no caption, by `notify <Notify>`'s `file_kind` (libtacky 1.5.0).
+            files: Object.fromEntries(['picture', 'video', 'voice', 'audio', 'file'].map((k) => [k, fileKindWord(k)])),
+        },
     });
 }
 

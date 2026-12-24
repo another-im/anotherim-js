@@ -5,6 +5,8 @@ import { icon, type IconName } from '../src/views/icon.js';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { OmemoMemberKeys, OmemoRoomStatus } from '../src/protocol/generated/api.js';
+import { keyOf } from '../src/protocol/message-key.js';
+import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_GATEWAY_ROOM } from '../src/protocol/mock/rooms.js';
 import { omemoRooms, roomOmemoImpossible, roomStateFrom, roomSwitchable } from '../src/state/omemo-room.js';
@@ -13,6 +15,7 @@ import { canEnable, roomEncryptionReason, roomEncryptionTitle } from '../src/vie
 import { unreachableReason } from '../src/state/omemo-room.js';
 import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
+import { viewXml } from '../src/views/chat-actions.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -131,6 +134,8 @@ async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
     }
     const notice = () => view.shadowRoot!.querySelector<HTMLElement>('.plain-notice');
     const event = (name: string, args: Record<string, JsonValue>) => inject(['event', 'omemo', name, args]);
+    /** The session's word: `disconnected`, then `connected` is a connection made anew. */
+    const conn = (state: string) => inject(['event', 'conn', 'State', { acc: ACC, state }]);
     const redraw = async () => {
         await settle();
         await view.updateComplete;
@@ -141,7 +146,7 @@ async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
         view.remove();
         overlays.remove();
     };
-    return { store, view, overlays, frames, lock, notice, event, redraw, done };
+    return { store, view, overlays, frames, lock, notice, event, conn, redraw, done };
 }
 
 /** The room's Encryption information window, its reads answered by the mock. */
@@ -162,8 +167,10 @@ describe('the room state line', () => {
         expect(roomStateFrom(status({}))).toMatchObject({ known: true, eligible: true, enabled: true, memberList: 'complete' });
         expect(roomStateFrom(status({ eligible: false, enabled: true, reasons: ['anonymous'] }))).toMatchObject({ enabled: true, held: true });
         expect(roomStateFrom(status({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatchObject({ enabled: false, held: false });
-        // Not told yet what the room is: nothing is refused.
-        expect(roomStateFrom(status({ eligible: false, enabled: true, reasons: ['unknown'] })).held).toBe(false);
+        // Not told yet what the room is: nothing is refused, and nothing is claimed, whatever `enabled` says.
+        for (const enabled of [true, false]) {
+            expect(roomStateFrom(status({ eligible: false, enabled, reasons: ['unknown'] }))).toMatchObject({ known: false, waiting: true, enabled: false, held: false });
+        }
     });
 
     it('says what a room that cannot use OMEMO is missing', () => {
@@ -200,6 +207,80 @@ describe('the padlock in a room', () => {
         expect(notice()).toBeNull();
         omemoRooms(store).setEnabled(ACC, ROOM, true);
         await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        expect(notice()).toBeNull();
+        await done();
+    });
+
+    for (const enabled of [true, false])
+        it(`claims nothing while the room has not said what it is (libtacky's enabled ${enabled}): no padlock, one line, writing allowed; its answer draws it`, async () => {
+            const SILENT = status({ eligible: false, enabled, offered: false, reasons: ['unknown'], members: [], member_list: 'none' });
+            const { store, view, lock, notice, event, redraw, done } = await page(SILENT);
+            expect(lock()).toBeNull();
+            expect(notice()!.textContent!.trim()).toBe('Waiting for the room to answer…');
+            expect(view.shadowRoot!.textContent).not.toMatch(/not end-to-end encrypted/i);
+            expect((view.shadowRoot!.querySelector('aim-composer') as unknown as { disabled: boolean }).disabled).toBe(false);
+            const el = await info(store);
+            expect(el.shadowRoot!.querySelector('.status .title')!.textContent).toBe('Checking encryption…');
+            expect(el.shadowRoot!.querySelector('.status')!.classList.contains('on')).toBe(false);
+            expect(el.shadowRoot!.querySelector('.status')!.classList.contains('off')).toBe(false);
+            el.remove();
+            event('RoomStatus', { acc: ACC, jid: ROOM, status: status({}) as unknown as JsonValue });
+            await redraw();
+            expect(notice()).toBeNull();
+            expect(lock()!.classList.contains('lock--off')).toBe(false);
+            await done();
+        });
+
+    it('a message of ours waiting in it wears no shield and names no version, though its row says omemo; the answer brings both', async () => {
+        const { store, view, event, redraw, done } = await page(status({ eligible: false, enabled: true, offered: false, reasons: ['unknown'], members: [], member_list: 'none' }));
+        const own = { ...store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'text')!, encryption: 'omemo', omemo_profiles: ['v2'] } as Message;
+        const theirs = { ...store.state.messages.find((m) => !m.is_outgoing && m.content?.type === 'text')!, encryption: 'omemo', omemo_profiles: ['v2'] } as Message;
+        const at = (m: Message) => ({ shield: !!view.shadowRoot!.querySelector(`aim-message-row[data-key="${keyOf(m)}"]`)!.shadowRoot!.querySelector('.meta .omemo') });
+        const show = async (m: Message, server_status: string) => {
+            view.messages = [theirs, { ...m, server_status } as Message];
+            await redraw();
+            const row = view.shadowRoot!.querySelector(`aim-message-row[data-key="${keyOf(m)}"]`) as unknown as { updateComplete: Promise<unknown> };
+            await row.updateComplete;
+            viewXml(store, ACC, ROOM, { ...m, server_status } as Message);
+            const version = (store.ui.state.sheets.at(-1)!.props as { version: string }).version;
+            store.ui.close();
+            return { ...at(m), version };
+        };
+        expect(await show(own, 'pending')).toEqual({ shield: false, version: '' });
+        expect(await show(own, 'failed')).toEqual({ shield: false, version: '' });
+        // What is sent, and what came, is as its row says.
+        expect((await show(own, '')).shield).toBe(true);
+        expect(at(theirs).shield).toBe(true);
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: status({}) as unknown as JsonValue });
+        expect(await show(own, 'pending')).toEqual({ shield: true, version: 'OMEMO 2' });
+        await done();
+    });
+
+    it('a row whose encryption is not known yet (`unknown`, libtacky 1.5) is drawn neither encrypted nor in the clear', async () => {
+        const { store, view, redraw, done } = await page();
+        const own = store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'text')!;
+        const draw = async (encryption: string) => {
+            view.messages = [{ ...own, encryption, server_status: 'pending' } as Message];
+            await redraw();
+            const row = view.shadowRoot!.querySelector(`aim-message-row[data-key="${keyOf(own)}"]`) as unknown as { exposed: boolean; updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+            await row.updateComplete;
+            return [!!row.shadowRoot.querySelector('.meta .omemo'), row.exposed];
+        };
+        expect(await draw('omemo')).toEqual([true, false]);
+        expect(await draw('unknown')).toEqual([false, false]);
+        expect(await draw('')).toEqual([false, true]);
+        await done();
+    });
+
+    it('stays as it was known while the room has not answered a new connection', async () => {
+        const { store, lock, notice, conn, redraw, done } = await page();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        const asked = vi.spyOn(store.api, 'omemoRoomStatus').mockResolvedValue(status({ eligible: false, enabled: true, offered: false, reasons: ['unknown'], members: [], member_list: 'none' }));
+        conn('disconnected');
+        conn('connected');
+        for (let i = 0; i < 4; i++) await redraw();
+        expect(asked).toHaveBeenCalled();
         expect(lock()!.classList.contains('lock--off')).toBe(false);
         expect(notice()).toBeNull();
         await done();

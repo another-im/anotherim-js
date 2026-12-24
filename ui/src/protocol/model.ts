@@ -1133,24 +1133,65 @@ export function mediaWord(m: Message, kind: PreviewKind): string {
     }
 }
 
+/** What a notice names its message's file by (`notify <Notify>` `file_kind`, `file_duration`; libtacky 1.5.0), '' and 0 when it says nothing. */
+export interface NoticeFile {
+    /** `picture`, `video` (a video note too), `voice`, `audio` or `file`. */
+    kind: string;
+    ms: number;
+}
+
+/** The word for a `file_kind`, '' for none and for one this build does not know. */
+export function fileKindWord(kind: string): string {
+    switch (kind) {
+        case 'picture':
+            return t('Picture');
+        case 'video':
+            return t('Video');
+        case 'voice':
+            return t('Voice message');
+        case 'audio':
+            return t('Audio');
+        case 'file':
+            return t('File');
+        default:
+            return '';
+    }
+}
+
+/** A voice message's or a video's word with its length after it, "Voice message, 0:12"; any other file's, or one of no stated length, as it is. */
+function withLength(word: string, file: NoticeFile | undefined): string {
+    if (!file || !(file.ms > 0) || (file.kind !== 'voice' && file.kind !== 'video')) return word;
+    const s = Math.max(1, Math.round(file.ms / 1000));
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const m = Math.floor(s / 60);
+    return `${word}, ${m < 60 ? m : `${Math.floor(m / 60)}:${pad(m % 60)}`}:${pad(s % 60)}`;
+}
+
 /**
  * A message notice's words (`notify <Notify>`'s `body` is the body or the
  * caption, so empty for a file sent without one): the words when there are
  * any, else what the chat list says of the row -- "Picture", "Voice
  * message", a sticker's emoji or "Sticker", a file's name. `m` is the row,
- * when the page has it; without it a lone `aesgcm://` link is still a file,
- * and nothing at all is "Message", never a blank line.
+ * when the page has it; without it `file`, what the event itself says of the
+ * message's file (libtacky 1.5.0), whose length a voice message or a video
+ * says either way. A lone `aesgcm://` link is still a file, and nothing at
+ * all is "Message", never a blank line.
  */
-export function noticeWords(body: string, m: Message | undefined): string {
+export function noticeWords(body: string, m: Message | undefined, file?: NoticeFile): string {
     if (m && !m.retracted) {
         if (m.sticker) return stickerWord(m);
         const kind = previewKind(m);
         // An action's caption is the body tacky worded, "* <nick> <rest>".
-        if (kind) return (m.me && body.startsWith('* ') ? body : (m.content?.caption ?? '')).replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
+        if (kind) return (m.me && body.startsWith('* ') ? body : (m.content?.caption ?? '')).replace(/\s+/g, ' ').trim() || (messageAttachments(m)[0]?.kind === 'animation' ? mediaWord(m, kind) : withLength(mediaWord(m, kind), file));
     }
     const text = body.trim();
-    if (/^aes(?:gcm|cbc):\/\/\S+$/i.test(text)) return t('File');
-    return text ? body : t('Message');
+    const named = fileKindWord(file?.kind ?? '');
+    if (/^aes(?:gcm|cbc):\/\/\S+$/i.test(text)) return named ? withLength(named, file) : t('File');
+    if (text) return body;
+    if (!named) return t('Message');
+    // Several files: how many, as the chat list says.
+    const all = m && !m.retracted ? messageAttachments(m) : [];
+    return all.length > 1 ? attachmentPreview(all) : withLength(named, file);
 }
 
 /** The media kind a glyph stands for ahead of a preview's words, `''` for words alone (`ChatListModel::previewKindOf`). */

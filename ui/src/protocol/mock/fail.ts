@@ -52,6 +52,15 @@ export function parseFailures(spec: string, into: MockFailures = new Map()): Moc
     return into;
 }
 
+/** What a rule's error frame carries as its fourth element (libtacky 1.5.0's ErrorDetail), by the rules it is of. */
+const details = new WeakMap<MockFailures, Map<string, Record<string, JsonValue>>>();
+
+/** The `ErrorDetail` that `module.method` is refused with, or undefined for a frame of three elements. */
+export function failureDetail(failures: MockFailures, module: string, method: string): Record<string, JsonValue> | undefined {
+    const d = details.get(failures);
+    return d?.get(`${module}.${method}`) ?? d?.get(`${module}.*`);
+}
+
 /** The reason `module.method` is refused with, or undefined when no rule names it. */
 export function failureFor(failures: MockFailures, module: string, method: string): string | undefined {
     if (module === 'mock' || failures.size === 0) return undefined;
@@ -93,13 +102,23 @@ export function mockRoomRefused(ctx: MockContext, jid: string, reason: string): 
 
 /*
  * `mock.fail {method, reason}`: a rule added at run time, as `?fail=`
- * would have it (`method` may hold several, as the switch's value does);
+ * would have it (`method` may hold several, as the switch's value does;
+ * `detail`, an object, is the frame's ErrorDetail: `{code}` or `{condition, type}`);
  * `{method, clear: 1}` takes that rule back, `{clear: 1}` alone all of
  * them. Answers the rules now in force, `module.method` to reason.
  */
 export function mockFailRequest(failures: MockFailures, args: Args): JsonValue {
     const clear = args.clear === true || args.clear === 1 || args.clear === '1';
     const method = String(args.method ?? '');
+    if (method) {
+        const mine = details.get(failures) ?? new Map<string, Record<string, JsonValue>>();
+        details.set(failures, mine);
+        for (const m of method.split(',')) {
+            const name = m.trim().toLowerCase();
+            if (!clear && args.detail && typeof args.detail === 'object' && !Array.isArray(args.detail)) mine.set(name, args.detail);
+            else mine.delete(name);
+        }
+    } else if (clear) details.delete(failures);
     if (clear && !method) failures.clear();
     else if (clear) for (const m of method.split(',')) failures.delete(m.trim().toLowerCase());
     else if (method) {

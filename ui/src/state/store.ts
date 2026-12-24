@@ -1,5 +1,7 @@
 import { metered } from './metered.js';
 import { rawReason, reasonWords } from './reason.js';
+import { accChatKey } from './per-account.js';
+import { awaitRoomWord, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
@@ -1035,6 +1037,8 @@ export class Store {
         // Into a thread (a thread pane's send): every file, each send of it.
         const thread: ThreadSend = extra.thread ? { thread: extra.thread, ...(extra.threadParent ? { threadParent: extra.threadParent } : {}) } : {};
         let any = false;
+        files = [...files];
+        this.#takeOwed(activeAccount, openChat, files);
         for (const file of files) {
             if (opts.silent || opts.animation || opts.spoiler) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption
@@ -1207,6 +1211,7 @@ export class Store {
         // The caption under the album, shown under the page's last row while
         // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
         for (const f of files) this.#sends.delete(f);
+        this.#takeOwed(acc, chat, files);
         const ids = files.map((f, i) => this.#pendingRow(acc, chat, f, i === files.length - 1 ? caption.trim() : '', opts.thread ?? ''));
         const fit = fitMentions(caption, mentions);
         detach(
@@ -1266,6 +1271,8 @@ export class Store {
         let held = '';
         const shell = heldOf(file);
         try {
+            if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
+            if (!still()) return null;
             // A Megolm chat's files go by path in a browser too (see #route).
             if (this.backend.files && (this.backend.hostUploads || (!shell && (this.#megolmChat(acc, chat) || this.#mailChat(acc, chat))))) {
                 const files = this.backend.files;
@@ -1312,8 +1319,10 @@ export class Store {
                 const up = await uploadOnly(this.api, acc, chat, file, {
                     saved: self,
                     noClear: this.#noClear(acc, chat),
+                    mayClear: this.#mayClear(acc, chat),
                     gateway: this.#behindGateway(acc, chat),
                     signal: abort.signal,
+                    onSlot: () => this.#patchUpload(id, (u) => ({ ...u, waiting: false })),
                     onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
                 });
                 this.#uploadTicks.delete(id);
@@ -1475,6 +1484,67 @@ export class Store {
         return !!this.peekFeature<MailChats>('chatmail')?.carries(acc, chat);
     }
 
+    #isRoom(acc: string, chat: string): boolean {
+        return !!this.#state.chats.find((c) => sameChat(c, acc, chat))?.groupchat || /\?join$/.test(chat);
+    }
+
+    /** `UploadHooks.mayClear`: a room's word, asked right before a PUT in the clear. */
+    #mayClear(acc: string, chat: string): (() => Promise<boolean>) | undefined {
+        if (!this.#isRoom(acc, chat)) return undefined;
+        return async () => (await roomWord(this.api, acc, chat).catch(() => 'unknown')) === 'clear';
+    }
+
+    /** The question of a room heard late and found in the clear, one for the files waiting together. */
+    #lateAsks = new Map<string, Promise<boolean>>();
+
+    /**
+     * Files whose question ("Send unencrypted?") was passed over because their
+     * room had not said yet what it is: owed until a yes, over a Retry or a
+     * Restart too, which send the same file.
+     */
+    #asksOwed = new WeakSet<File>();
+    /** Chats whose next send owes it: the gate over the composer let it through unasked (`oweAsk`). */
+    #asksDue = new Set<string>();
+
+    /** The gate's word for the send that follows (state/plain-room-files.ts): whether its question is still owed. */
+    oweAsk(acc: string, chat: string, owed: boolean): void {
+        if (owed) this.#asksDue.add(accChatKey(acc, chat));
+        else this.#asksDue.delete(accChatKey(acc, chat));
+    }
+
+    /** The files of a send take over what its gate left owed. */
+    #takeOwed(acc: string, chat: string, files: Iterable<File>): void {
+        if (this.#asksDue.delete(accChatKey(acc, chat))) for (const f of files) this.#asksOwed.add(f);
+    }
+
+    /**
+     * What every file for a room waits for before it goes, whichever way: that
+     * the room has said what it is (room-word.ts). Known already, and nothing
+     * changes. Where the room turns out to be in the clear, a file whose
+     * question is owed is asked about now, as it would have been at Send
+     * (state/plain-room-files.ts); a no leaves it on its row, "Not sent". With the account offline a file going by its path is
+     * libtacky's to keep, and to hold until the room has answered.
+     */
+    async #roomFirst(id: string, acc: string, chat: string, file: File): Promise<void> {
+        if (!this.#isRoom(acc, chat)) return;
+        const abort = this.#uploadAborts.get(id) ?? new AbortController();
+        this.#uploadAborts.set(id, abort);
+        this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
+        const word = await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal, () => this.#asksOwed.add(file));
+        if (word === 'sealed' || !this.#asksOwed.has(file)) return;
+        const key = accChatKey(acc, chat);
+        let ask = this.#lateAsks.get(key);
+        if (!ask) {
+            const n = this.#state.uploads.filter((u) => u.chat === chat && u.waiting && !u.error).length || 1;
+            // Imported here: its modules import this one.
+            ask = import('./plain-room-files.js').then((m) => m.askPlainRoomFiles(this, acc, chat, n)).finally(() => this.#lateAsks.delete(key));
+            this.#lateAsks.set(key, ask);
+        }
+        if (!(await ask)) throw new Error(t('Not sent'));
+        this.#asksOwed.delete(file);
+        if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
+    }
+
     /** Whether the chat's row says Megolm (encrypted with it, or a Matrix chat at a gateway). */
     #megolmChat(acc: string, chat: string): boolean {
         const entry = this.#state.chats.find((c) => sameChat(c, acc, chat));
@@ -1631,6 +1701,8 @@ export class Store {
         detach(
             (async () => {
                 try {
+                    if (this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
+                    this.#uploadAborts.delete(id);
                     const name = file.name || 'file';
                     let path: string;
                     if (shell) {
@@ -1683,6 +1755,11 @@ export class Store {
                     // against a lost event.
                     this.#dropLater(id);
                 } catch (err) {
+                    this.#uploadAborts.delete(id);
+                    if (err instanceof Error && err.name === 'AbortError') {
+                        this.#dropUpload(id);
+                        return;
+                    }
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
                     this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
@@ -1753,6 +1830,7 @@ export class Store {
             uploadForRow(this.api, acc, chat, file, {
                 ...this.#notes.get(file),
                 noClear: this.#noClear(acc, chat),
+                mayClear: this.#mayClear(acc, chat),
                 gateway: this.#behindGateway(acc, chat),
                 onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
             }).then(
@@ -2405,6 +2483,7 @@ export class Store {
         });
         this.#notes.set(file, note);
         this.#sends.set(file, { ...(replyTo ? { replyTo } : {}), ...this.#roomThread(acc, jid) });
+        this.#takeOwed(acc, jid, [file]);
         this.#startUpload(acc, jid, file);
         this.#sentHere(acc, jid);
     }
@@ -2527,7 +2606,7 @@ export class Store {
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
 
-        uploadAndSend(this.api, acc, chat, file, {
+        this.#roomFirst(id, acc, chat, file).then(() => uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
             ...this.#sends.get(file),
             ...this.#sendOpts.get(file),
@@ -2536,6 +2615,7 @@ export class Store {
             // Saved messages': the upload service (#192).
             saved: this.#selfChat(acc, chat),
             noClear: this.#noClear(acc, chat),
+            mayClear: this.#mayClear(acc, chat),
             onSent: (answer) => this.#keepRefused(id, file, answer),
             signal: abort.signal,
             onSlot: () => this.#patchUpload(id, (u) => ({ ...u, waiting: false })),
@@ -2548,7 +2628,7 @@ export class Store {
                 detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt');
             },
             onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
-        })
+        }))
             .then((url) => {
                 /*
                  * Held, not dropped. `send_file` is a notify, so the real row
@@ -3213,8 +3293,9 @@ export class Store {
         // and calls are too: replies and events come in the backend's order,
         // so a `chatlist <Item>` after this answer is newer and has to win
         // over it (a chat read meanwhile would otherwise get its unread back).
-        // Nothing waits for another account's calls.
-        if (!front) void this.#seedCalls(acc);
+        // Nothing waits for another account's calls. A session heard up before
+        // the accounts are known is read with them all in a moment (`#readAccounts`).
+        if (!front && this.#state.accountsKnown) void this.#seedCalls(acc);
         await Promise.all([list ? this.#rereadChats(acc) : undefined, front ? this.#reseedFront(acc) : undefined]);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the

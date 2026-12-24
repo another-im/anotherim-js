@@ -1,5 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
-import { rawReason } from './reason.js';
+import { errorCondition, reason, refusedAs } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import { isDark } from '../protocol/model.js';
@@ -7,7 +7,6 @@ import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js'
 import type { MessageOwnReadReply } from '../protocol/generated/api.js';
 import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protocol/message-key.js';
 import { t } from '../i18n/index.js';
-import { errorText } from './observable.js';
 import { learnLimit } from './long-message.js';
 import { wireStr } from '../protocol/coerce.js';
 import { isGuestAccount } from './guest-link.js';
@@ -748,7 +747,7 @@ export class ChatHistory {
     #fail(dir: HistoryDir, err: unknown): void {
         this.#inflight.delete(dir);
         this.#failed.add(dir);
-        const why = errorText(err);
+        const why = archiveWhy(err);
         console.warn(`anotherim: chat history (${dir}) failed:`, why);
         // A failed `fresh` leaves the window as it was, rows and all; the
         // next connect asks again (`retry`).
@@ -1474,7 +1473,20 @@ export const ARCHIVE_FORBIDDEN = 'You do not have access to that archive';
 
 /** Whether a page failed because the archive refused us (`forbidden`), not because it could not be read. */
 export function archiveRefused(err: unknown): boolean {
-    return rawReason(err).trim() === ARCHIVE_FORBIDDEN;
+    return refusedAs(err, { conditions: ['forbidden'], text: new RegExp(`^\\s*${ARCHIVE_FORBIDDEN}\\s*$`) });
+}
+
+/** libtacky's words for the condition an archive refused with (`ArchiveErrorText`), which the pill says in the reader's language. */
+const ARCHIVE_SAID: Record<string, string> = {
+    'remote-server-timeout': 'The message archive did not respond',
+    'service-unavailable': 'This server keeps no message archive',
+    'feature-not-implemented': 'This server keeps no message archive',
+    forbidden: ARCHIVE_FORBIDDEN,
+};
+
+/** Why a page failed, as `loadError` keeps it for `historyErrorText`: by the condition where the error named one (1.5.0), else its text. */
+function archiveWhy(err: unknown): string {
+    return ARCHIVE_SAID[errorCondition(err)] ?? reason(err);
 }
 
 /**
