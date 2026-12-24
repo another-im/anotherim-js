@@ -174,7 +174,12 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(to, at).unwrap();
         #[cfg(windows)]
-        assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&at).arg(to).status().unwrap().success() && at.symlink_metadata().unwrap().file_type().is_symlink());
+        {
+            // cmd takes a slash for a switch.
+            let cmd = |p: &Path| p.to_string_lossy().replace('/', "\\");
+            assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J", &cmd(&at), &cmd(to)]).status().unwrap().success());
+            assert!(at.symlink_metadata().unwrap().file_type().is_symlink());
+        }
     }
 
     #[test]
