@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
@@ -58,6 +59,8 @@ class MainActivity : TauriActivity() {
   private val pendingOAuth = AtomicReference<String?>(null)
   /** What another app shared with us, copied in and waiting for the page (ShareInbox; the process's, for every window). */
   private val shares by lazy { ShareInbox.of(cacheDir) }
+  /** Pictures of a tray out in the phone's editor (PictureEdits; the process's too). */
+  private val edits by lazy { PictureEdits.of(cacheDir, shares) }
   private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + (if (granted) "true" else "false") + ")")
   }
@@ -90,6 +93,8 @@ class MainActivity : TauriActivity() {
     // Approximate is enough for a shared place: either grant goes.
     then?.invoke(granted.values.any { it })
   }
+  /** The phone's picture editor (editPicture). Registered last: a restored window finds each by its order. */
+  private val pictureEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> pictureEdited(r.resultCode == RESULT_OK, r.data) }
   /** Shown over the lock screen only while a call is answered here; back to normal when none is left. */
   private val callsChanged: () -> Unit = {
     val now = calls.coordinator.hasCalls()
@@ -219,6 +224,10 @@ class MainActivity : TauriActivity() {
     AppHosts.closedToPage = { label ->
       page("window.__anotherAppHostClosed && window.__anotherAppHostClosed(" + JSONObject.quote(label) + ")")
     }
+    // Killed under the picture editor, the window comes back for its return;
+    // a fresh one has no editor to wait for. Before any share is copied in,
+    // which removes what it does not know.
+    shareWork.execute { if (savedInstanceState != null) edits.restore() else edits.clear() }
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
@@ -402,7 +411,10 @@ class MainActivity : TauriActivity() {
   override fun onDestroy() {
     // Finished for good (swiped from Recents, or given up on), not
     // recreated: the messages close with the task (DeviceLock).
-    if (isFinishing && !isChangingConfigurations) DeviceLock.taskRemoved(this)
+    if (isFinishing && !isChangingConfigurations) {
+      DeviceLock.taskRemoved(this)
+      shareWork.execute { edits.clear() }
+    }
     super.onDestroy()
     reaskHandler.removeCallbacks(reask)
     bootHandler.removeCallbacksAndMessages(null)
@@ -567,6 +579,48 @@ class MainActivity : TauriActivity() {
     }
     return ShareInbox.Source(name, mime) { resolver.openInputStream(uri) }
   }
+
+  /**
+   * The picture editor returned (PictureEdits.finish): with a URI of its
+   * own, taken only from another app's provider as a share's is
+   * (ShareInbox.accepts), or having written into the file it was granted,
+   * whose URI some give back. The grant is taken back, and the page told:
+   * the one that asked, or a newer one that a tray waits. On a thread of
+   * its own: an editor's provider that never answers holds up nothing else.
+   */
+  private fun pictureEdited(ok: Boolean, data: Intent?) {
+    val uri = try {
+      if (ok) data?.data ?: data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri else null
+    } catch (e: RuntimeException) {
+      Log.w(TAG, "the picture editor's answer could not be read: $e")
+      null
+    }
+    val asked = edits.awaited()
+    // Begun behind the share work: a killed process's tray is read back there first (onCreate).
+    shareWork.execute { Thread({ takeBack(asked ?: edits.awaited(), ok, uri?.toString()) }, "anotherim-edited").start() }
+  }
+
+  private fun takeBack(asked: PictureEdits.Session?, ok: Boolean, uri: String?) {
+    if (asked == null) return
+    val granted = pictureUri(edits.granted(asked))
+    val returned: (() -> java.io.InputStream?)? = uri?.takeIf { it != granted.toString() }?.let { u ->
+      {
+        if (!ShareInbox.accepts(u, packageName) { ownsProvider(it) }) throw java.io.IOException("not another app's file")
+        // Opened as it was checked: from its text, as a share's.
+        contentResolver.openInputStream(Uri.parse(u))
+      }
+    }
+    try {
+      val s = edits.finish(ok, asked, returned) ?: return
+      ShellLog.info("picture editor: ${s.result}")
+      if (s.orphan) page("window.__anotherShare && window.__anotherShare()")
+      else page("window.__anotherEdited && window.__anotherEdited(" + JSONObject.quote(s.id) + ")")
+    } finally {
+      revokeUriPermission(granted, EDIT_GRANT)
+    }
+  }
+
+  private fun pictureUri(file: File): Uri = FileProvider.getUriForFile(this, "$packageName.shared", file)
 
   /**
    * Answer from the notification or the lock-screen activity: when the call
@@ -931,15 +985,84 @@ class MainActivity : TauriActivity() {
      * finds it again (ShareInbox.waiting).
      */
     @JavascriptInterface
-    fun takeShare(): String = shares.waiting()?.toJson()?.toString() ?: ""
+    fun takeShare(): String = (shares.waiting() ?: edits.waiting())?.toJson()?.toString() ?: ""
 
     /** The share is in a chat's composer now: no longer handed out; its files stay till shareDiscard. */
     @JavascriptInterface
-    fun shareTaken(id: String) = shares.taken(id)
+    fun shareTaken(id: String) {
+      shares.taken(id)
+      edits.settle(id)
+    }
 
     /** What is left of the share removed: its files sent (moved out by `file_adopt`) or dropped from the tray, or it was cancelled. */
     @JavascriptInterface
-    fun shareDiscard(id: String) = shares.discard(id)
+    fun shareDiscard(id: String) = edits.discard(id)
+
+    // -- a picture edited before it is sent (state/picture-edit.ts, PictureEdits) --
+
+    /** Whether an app on the phone edits pictures of type `mime`: the tray's Edit button. */
+    @JavascriptInterface
+    fun canEditPicture(mime: String): Boolean =
+      try {
+        val ask = Intent(Intent.ACTION_EDIT).setDataAndType(Uri.parse("content://$packageName.shared/shared/picture"), FileHandout.cleanMime(mime))
+        packageManager.queryIntentActivities(ask, PackageManager.MATCH_DEFAULT_ONLY).any { it.activityInfo?.exported == true }
+      } catch (e: RuntimeException) {
+        false
+      }
+
+    /**
+     * The tray `{acc, jid, at, files: [{id | path, name, mime}]}`, each file
+     * a hand-out (`fileBegin`) or one the shell holds, with the picture at
+     * `at` opened in the phone's editor: ACTION_EDIT, that one file granted
+     * to read and write. `edit:<id>`, or `error:<why>`; what came of it is
+     * announced by `__anotherEdited(id)` and read by `takeEdited`.
+     */
+    @JavascriptInterface
+    fun editPicture(json: String): String {
+      val s: PictureEdits.Session
+      val uri: Uri
+      val taken = ArrayList<File>()
+      try {
+        val o = JSONObject(json)
+        val files = o.getJSONArray("files")
+        val outbox = File(applicationInfo.dataDir, "outbox")
+        val sources = (0 until files.length()).map { files.getJSONObject(it) }.map { f ->
+          val name = f.optString("name")
+          val mime = f.optString("mime")
+          val id = f.optString("id")
+          if (id.isNotEmpty()) PictureEdits.Source(handout.take(id).file.also { taken.add(it) }, name, mime, move = true)
+          else PictureEdits.Source(PictureEdits.own(f.getString("path"), cacheDir, outbox) ?: throw java.io.IOException("not a file of the tray"), name, mime, move = false)
+        }
+        s = edits.begin(o.getString("acc"), o.getString("jid"), o.getInt("at"), sources)
+        uri = pictureUri(edits.granted(s))
+      } catch (e: Exception) {
+        // Taken from the hand-outs, so no fileAbort of the page's removes them.
+        taken.forEach { it.delete() }
+        return fileFailed("edit", e)
+      }
+      val answer = onUiWait {
+        pictureEditor.launch(
+          Intent(Intent.ACTION_EDIT)
+            .setDataAndType(uri, s.mime)
+            .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(EDIT_GRANT),
+        )
+        "edit:${s.id}"
+      }
+      if (answer.startsWith("error:")) edits.discard(s.id)
+      return answer
+    }
+
+    /** What the editor of session `id` gave: `{result: edited|same|none|failed, file?}` JSON, or "". */
+    @JavascriptInterface
+    fun takeEdited(id: String): String = edits.answer(id)
+
+    /** A page started: a tray whose editor another page opened comes to it as a share (`__anotherShare`). */
+    @JavascriptInterface
+    fun pictureEditsLeft() {
+      edits.pageGone()
+      shareWork.execute { if (edits.pageStarted()) page("window.__anotherShare && window.__anotherShare()") }
+    }
 
     /** The notice tapped to open the app, once: `{"acc","jid"}` JSON, or "". */
     @JavascriptInterface
@@ -1848,6 +1971,9 @@ class MainActivity : TauriActivity() {
 
     /** A share's streams copied in (MainActivity.takeShare), in order, off the main thread. */
     private val shareWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-share") }
+
+    /** What the picture editor may do with the one file it is given. */
+    private const val EDIT_GRANT = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     /** The device key's actions from the bridge, in order, off the main thread. */
     private val deviceWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-deviceunlock") }

@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { trayTappable, type QueuedFile } from '../state/drafts.js';
+import type { PictureEdit } from '../state/picture-edit.js';
 import type { StageView } from '../state/staging.js';
 import type { SendHold } from '../state/offline-send.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
@@ -899,6 +900,14 @@ export class AimComposer extends LitElement {
                 box-shadow: var(--shadow-raised);
             }
 
+            /* The picture to the phone's editor (Android), under the cross. */
+            .tile .edit {
+                top: auto;
+                bottom: 2px;
+                width: 28px;
+                height: 28px;
+            }
+
             /* The tile's upload, over the picture: a ring while it goes, a retry when it failed. */
             .tile .up {
                 position: absolute;
@@ -1119,6 +1128,9 @@ export class AimComposer extends LitElement {
      * failed, nothing once it is up. A tile with none waits for Send.
      */
     @property({ attribute: false }) staged: Record<string, StageView> = {};
+    /** The phone's picture editor (state/picture-edit.ts): a picture it takes has an Edit button, which fires `edit-tray`. Null outside the Android app. */
+    @property({ attribute: false }) pictures: PictureEdit | null = null;
+    #offPictures: (() => void) | null = null;
 
     /**
      * The preview the message will carry (Send and show, state/link-previews.ts):
@@ -1378,6 +1390,7 @@ export class AimComposer extends LitElement {
     }
 
     override willUpdate(changed: PropertyValues<this>) {
+        if (changed.has('pictures')) this.#watchPictures();
         if (changed.has('mentionSource') && changed.get('mentionSource')?.room !== this.mentionSource?.room) {
             // Another room: its picks are not this one's people.
             this.chips = [];
@@ -1543,8 +1556,15 @@ export class AimComposer extends LitElement {
     /** The Android back gesture's and the document's Esc's step into the layers below (`#dismissLayer`). */
     #offLayer: (() => void) | null = null;
 
+    /** Drawn again when what the phone can edit changes. */
+    #watchPictures(): void {
+        this.#offPictures?.();
+        this.#offPictures = this.pictures?.subscribe(() => this.requestUpdate()) ?? null;
+    }
+
     override connectedCallback() {
         super.connectedCallback();
+        this.#watchPictures();
         this.#offLayer ??= onDismissLayer(
             this.#dismissLayer,
             () => this.isConnected && !!(this.rec || this.cmdPicker || this.mentionPicker || this.banner || this.tray.length),
@@ -1612,6 +1632,8 @@ export class AimComposer extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offPictures?.();
+        this.#offPictures = null;
         this.#offLayer?.();
         this.#offLayer = null;
         globalThis.removeEventListener?.('resize', this.#refit);
@@ -2067,6 +2089,18 @@ export class AimComposer extends LitElement {
                     >
                         ${icon('close', 14)}<span class="sr-only">${t('Remove {name}', { name: f.name })}</span>
                     </button>
+                    ${this.pictures?.editable(f)
+                        ? html`<button
+                              class="x edit"
+                              type="button"
+                              title=${t('Edit {name}', { name: f.name })}
+                              @pointerdown=${this.#keepCaret}
+                              @mousedown=${this.#keepCaret}
+                              @click=${() => this.#fire('edit-tray', { id: f.id })}
+                          >
+                              ${icon('edit', 16)}<span class="sr-only">${t('Edit {name}', { name: f.name })}</span>
+                          </button>`
+                        : nothing}
                 </div>`,
             )}
         </div>`;

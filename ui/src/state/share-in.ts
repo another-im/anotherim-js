@@ -58,6 +58,8 @@ export interface SharedFile {
     thumb?: WireThumb;
     /** A video's length, ms. */
     duration?: number;
+    /** An image that moves. */
+    animated?: boolean;
 }
 
 /** A share as the shell describes it. */
@@ -100,20 +102,7 @@ export function parseShare(json: string): IncomingShare | null {
     if (typeof o.id !== 'string' || !o.id) return null;
     const files = (Array.isArray(o.files) ? o.files : [])
         .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string')
-        .map((f) => {
-            const preview = pic(f.preview);
-            const thumb = pic(f.thumb);
-            const duration = typeof f.duration === 'number' && f.duration > 0 ? f.duration : 0;
-            return {
-                path: f.path as string,
-                name: typeof f.name === 'string' && f.name ? f.name : 'file',
-                mime: typeof f.mime === 'string' ? f.mime : '',
-                size: typeof f.size === 'number' ? f.size : 0,
-                ...(preview ? { preview } : {}),
-                ...(thumb ? { thumb } : {}),
-                ...(duration ? { duration } : {}),
-            };
-        });
+        .map(parseFile);
     return {
         id: o.id,
         text: typeof o.text === 'string' ? o.text : '',
@@ -121,6 +110,23 @@ export function parseShare(json: string): IncomingShare | null {
         files,
         skipped: typeof o.skipped === 'number' ? o.skipped : 0,
         ...(typeof o.jid === 'string' && o.jid && typeof o.acc === 'string' && o.acc ? { acc: o.acc, jid: o.jid } : {}),
+    };
+}
+
+/** One file of the shell's description. */
+export function parseFile(f: Record<string, unknown>): SharedFile {
+    const preview = pic(f.preview);
+    const thumb = pic(f.thumb);
+    const duration = typeof f.duration === 'number' && f.duration > 0 ? f.duration : 0;
+    return {
+        path: f.path as string,
+        name: typeof f.name === 'string' && f.name ? f.name : 'file',
+        mime: typeof f.mime === 'string' ? f.mime : '',
+        size: typeof f.size === 'number' ? f.size : 0,
+        ...(preview ? { preview } : {}),
+        ...(thumb ? { thumb } : {}),
+        ...(duration ? { duration } : {}),
+        ...(f.animated === true ? { animated: true } : {}),
     };
 }
 
@@ -142,7 +148,8 @@ export function shareTarget(
     const account = accounts.find((a) => a.toLowerCase() === acc);
     if (!account) return null;
     const mine = chats.filter((c) => chatAcc(c, activeAccount).toLowerCase() === acc);
-    const row = mine.find((c) => roomOf(c.jid).toLowerCase() === jid);
+    // As it is written first: two people of a room may differ in a nick's case alone.
+    const row = mine.find((c) => roomOf(c.jid) === roomOf(s.jid ?? '')) ?? mine.find((c) => roomOf(c.jid).toLowerCase() === jid);
     if (row) return row;
     return mine.length ? null : undefined;
 }
@@ -173,6 +180,7 @@ export function sharedFile(share: string, f: SharedFile): File {
         ...(f.preview ? { preview: f.preview } : {}),
         ...(f.thumb ? { thumb: f.thumb } : {}),
         durationMs: f.duration ?? 0,
+        ...(f.animated ? { animated: true } : {}),
     });
 }
 
@@ -270,6 +278,8 @@ export class ShareIn {
             }
         } else this.#discard(s);
         if (s.skipped) this.#store.ui.toast(tn('{n} file could not be shared.', '{n} files could not be shared.', s.skipped), 5000);
+        // Another may have waited behind it (a tray back from the picture editor, state/picture-edit.ts).
+        this.take();
     }
 
     /**
@@ -298,6 +308,7 @@ export class ShareIn {
         if (!s || s.id !== id) return;
         this.#pending = null;
         this.#discard(s);
+        this.take();
     }
 
     #discard(s: IncomingShare): void {
@@ -328,7 +339,8 @@ export async function shareInto(store: Store, acc: string, jid: string, files: r
     store.ui.closeAll();
     // The chat first, so it is there while the files are read in.
     await store.openChat(jid, acc).catch(() => undefined);
-    const on = store.state.activeAccount || acc;
+    // The account picked, not the one in front by now: the chat's page may have taken a while.
+    const on = acc || store.state.activeAccount;
     const d = drafts(store);
     if (words) d.addWords(on, jid, words);
     if (files.length) d.attach(on, jid, files);

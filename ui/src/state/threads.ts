@@ -8,7 +8,7 @@ import { fitMentions } from './mentions.js';
 import { ChatHistory } from './history.js';
 import { chatScreen } from './chat-screen.js';
 import type { QueuedFile, ReplyTarget } from './drafts.js';
-import { drafts, dropQueued, label, queueFiles, sendQueued } from './drafts.js';
+import { drafts, dropQueued, label, queueFiles, replaceQueued, sendQueued } from './drafts.js';
 import type { Store } from './store.js';
 import { preservesHistory, THREAD_AUTO_OPEN, USE_THREADS } from './preferences.js';
 import { Soon, threadList } from './thread-list.js';
@@ -254,6 +254,19 @@ export class Threads extends Observable {
         this.#tray = [...this.#tray, ...add];
         for (const q of add) this.#store.stageFile(pane.acc, pane.jid, q.id, q.file);
         this.changed();
+    }
+
+    /** Another file in a tile's place (the picture edited, state/picture-edit.ts): whether the tray has the tile. */
+    replace(id: string, file: File): boolean {
+        const pane = this.#pane;
+        const tray = pane && replaceQueued(this.#tray, id, file, () => `tq-${++this.#seq}`);
+        if (!pane || !tray) return false;
+        const was = this.#tray.find((q) => q.id === id)!;
+        this.#tray = tray;
+        dropQueued(this.#store, was);
+        this.#store.stageFile(pane.acc, pane.jid, tray.find((q) => q.file === file)!.id, file);
+        this.changed();
+        return true;
     }
 
     /** A tile's cross. */

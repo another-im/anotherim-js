@@ -75,6 +75,12 @@ class ConnectedService : Service() {
     }
     settled(this)
     running = true
+    if (!wanted(this)) {
+      // Switched off while it came up ([stop]).
+      running = false
+      stopSelfResult(startId)
+      return START_NOT_STICKY
+    }
     KeepaliveReceiver.schedule(this)
     session()
     return START_STICKY
@@ -323,9 +329,11 @@ class ConnectedService : Service() {
       ContextCompat.startForegroundService(context, Intent(context, ConnectedService::class.java))
     }
 
+    /** Stopped from outside only once in the foreground: before its startForeground that crashes the app (issue #278), and it stops itself then. */
     fun stop(context: Context) {
-      context.stopService(Intent(context, ConnectedService::class.java))
+      if (!running) return
       running = false
+      context.stopService(Intent(context, ConnectedService::class.java))
     }
 
     /** The activity came to the front, where Android lets it start the service: the service it is owed, if it is not up. */

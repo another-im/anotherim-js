@@ -175,8 +175,8 @@ export class NativeCalls {
 
     /**
      * Show `acc`'s call `sid` (`acc` '' from an older shell: the card under
-     * `sid`): now, or when the store has it. `answered` there: every other
-     * call of the page's is ended first.
+     * `sid`): now, or when the store has it. `answered` there: it is being
+     * set up, and every other call of the page's is ended first.
      */
     #open(sid: string, acc = '', answered = false): void {
         if (!sid) return;
@@ -186,7 +186,10 @@ export class NativeCalls {
             return;
         }
         this.#pendingOpen = null;
-        if (answered) void endOtherCalls(this.#store, { key: card.key });
+        if (answered) {
+            this.#store.callEngine.answered(card.key);
+            void endOtherCalls(this.#store, { key: card.key });
+        }
         this.#store.ui.open('call', { sid: card.key });
     }
 
@@ -206,9 +209,9 @@ export class NativeCalls {
                 }
                 continue;
             }
-            // Ringing to connecting is this page's own accept: the shell
-            // hears a call it answered itself as `Active` from the backend,
-            // and never as connecting.
+            // Ringing to connecting is an accept: this page's own, which the
+            // shell hears of here, or the shell's (#open), which knows it
+            // already and passes over the word.
             if (ringingAtUs(was) && c.state === 'connecting') {
                 try {
                     if (shell.callAcceptedOn) shell.callAcceptedOn(c.acc, c.sid);

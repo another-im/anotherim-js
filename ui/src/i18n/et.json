@@ -3664,5 +3664,9 @@
   "Discard changes?": "Kas loobuda muudatustest?",
   "Discard": "Loobu",
   "Not enough free space on the device.": "Seadmes pole piisavalt vaba ruumi.",
-  "No permission to write the file there.": "Faili sinna kirjutamiseks pole luba."
+  "No permission to write the file there.": "Faili sinna kirjutamiseks pole luba.",
+  "Edit {name}": "Muuda {name}",
+  "The picture editor could not be opened": "Pildiredaktorit ei õnnestunud avada",
+  "The editor gave no picture back": "Redaktor ei andnud pilti tagasi",
+  "The edited picture could not be read": "Muudetud pilti ei õnnestunud lugeda"
 }
