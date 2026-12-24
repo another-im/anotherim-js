@@ -1315,7 +1315,7 @@ export class Store {
         let held = '';
         const shell = heldOf(file);
         try {
-            if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
+            if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected' || this.#refused.has(file)) await this.#roomFirst(id, acc, chat, file);
             if (!still()) return null;
             // A Megolm chat's files go by path in a browser too (see #route).
             if (this.backend.files && (this.backend.hostUploads || (!shell && (this.#megolmChat(acc, chat) || this.#mailChat(acc, chat))))) {
@@ -1608,7 +1608,8 @@ export class Store {
      * changes. Where the chat turns out to be in the clear, a file whose
      * question is owed is asked about now, as it would have been at Send
      * (state/plain-room-files.ts); a no leaves it on its row, "Not sent". With the account offline a file going by its path is
-     * libtacky's to keep, and to hold until the room has answered.
+     * libtacky's to keep, and to hold until the room has answered. One the
+     * person refused is asked about offline too.
      */
     async #roomFirst(id: string, acc: string, chat: string, file: File): Promise<void> {
         await this.#online(id, acc);
@@ -1685,7 +1686,7 @@ export class Store {
 
     /** `#roomFirst` for a file put up from the tray, into a one-to-one chat (a room's waits in libtacky): false when it is not to go, its row saying why. */
     async #contactFirst(id: string, acc: string, chat: string, file: File): Promise<boolean> {
-        if (this.#isRoom(acc, chat) || (this.backend.hostUploads && this.#state.connState[acc] !== 'connected')) return true;
+        if (this.#isRoom(acc, chat) || (this.backend.hostUploads && this.#state.connState[acc] !== 'connected' && !this.#refused.has(file))) return true;
         try {
             await this.#roomFirst(id, acc, chat, file);
             if (this.#state.uploads.some((u) => u.id === id && u.waiting)) this.#patchUpload(id, (u) => ({ ...u, waiting: false }));
@@ -1856,7 +1857,7 @@ export class Store {
         detach(
             (async () => {
                 try {
-                    if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
+                    if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected' || this.#refused.has(file)) await this.#roomFirst(id, acc, chat, file);
                     this.#uploadAborts.delete(id);
                     const name = file.name || 'file';
                     let path: string;

@@ -633,6 +633,29 @@ describe('a file for a contact whose devices are not known yet', () => {
         expect(asked).toHaveBeenCalledTimes(1);
     });
 
+    it('refused at its row in an app, then tried again while not connected: asked again, and not handed over on a no', async () => {
+        const { w, say, asked } = await contact('plain');
+        Object.defineProperty(w.backend, 'hostUploads', { value: true, configurable: true });
+        asked.mockResolvedValue(false);
+        const row = () => w.store.state.uploads.at(-1);
+        w.store.sendFile([text('a.txt')]);
+        await settle();
+        say(none);
+        await waitUntil(() => row()?.error === 'Not sent');
+        w.wire.hear(['event', 'conn', 'State', { acc: w.acc, state: 'waiting' }] as never);
+        const first = row()!.id;
+        w.store.retryUpload(first);
+        await waitUntil(() => (row() && row()!.id !== first && !!row()!.error) || w.sent.length > 0);
+        expect(w.sent).toEqual([]);
+        expect(row()!.error).toBe('Not sent');
+        expect(asked).toHaveBeenCalledTimes(2);
+        asked.mockResolvedValue(true);
+        w.store.retryUpload(row()!.id);
+        await waitUntil(() => w.sent.length === 1);
+        expect(asked).toHaveBeenCalledTimes(3);
+        expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
+    });
+
     it('the late question passed over, the word gone for the moment: still owed, nothing goes in the clear unasked', async () => {
         const { w, say, asked } = await contact('plain');
         const state = vi.mocked(w.store.api.omemoChatState);
