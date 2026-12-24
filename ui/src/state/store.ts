@@ -1,5 +1,5 @@
 import { metered } from './metered.js';
-import { rawReason, reasonWords } from './reason.js';
+import { detailed, errorCondition, rawReason, reasonWords } from './reason.js';
 import { accChatKey } from './per-account.js';
 import { awaitRoomWord, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
@@ -3616,7 +3616,7 @@ export async function readable(file: File): Promise<boolean> {
 export function uploadError(err: unknown, file: File): string {
     if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) return t('Could not read {name}', { name: file.name || 'file' });
     // The backend's own words, without the command they came from.
-    return reasonWords(rawReason(err).replace(/^send_(file|album): /, ''));
+    return reasonWords(rawReason(err).replace(/^send_(file|album): /, ''), errorCondition(err), detailed(err));
 }
 
 function message(err: unknown): string {
