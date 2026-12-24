@@ -5,6 +5,27 @@ face is a second way in, offered after the PIN is made. Nothing here
 changes iOS or the desktop. Code: `PinUnlock.kt`, `PinGate.kt`,
 `PresenceUnlock.kt`, the page's `views/pin-*.ts` and `state/storage.ts`.
 
+## In short: what the PIN protects against, and what not
+
+- **Someone copies the app's files** (a backup, a forensic image of the
+  flash, a cloud copy): they get nothing. The PIN cannot even be
+  guessed there, because half of the key never leaves the phone's
+  secure hardware.
+- **Someone holds the unlocked phone** and types: four free tries, then
+  one try per 30 seconds growing to one per hour. Nothing is ever
+  erased, so a child or a pocket costs waiting, not messages.
+- **Someone has root on the phone itself** (malware with root, a lab
+  with an exploit and the phone in hand): the waits do not hold them,
+  only the hardware's speed does, about a second a guess. A 6-digit PIN
+  then lasts days, not years. Use 8 digits or more if that is your
+  worry. And root that stays on the phone can simply read the PIN as
+  you type it: no PIN design stops that.
+- **The fingerprint scanner breaks or the phone's biometric service
+  hangs**: the PIN works without them.
+- **You forget the PIN**: the fingerprint, if it is on, still opens and
+  lets you set a new PIN. Without it the messages on this phone are
+  gone (Start over); there is no recovery key.
+
 ## Why
 
 Until now the messages' key (K2, docs/push.md) had one wrap: a Keystore
@@ -166,13 +187,50 @@ KeyMint `Tag.aidl` (USAGE_COUNT_LIMIT), keystore2 `database.rs`,
 source.android.com Keystore features, Gatekeeper, Weaver,
 developer.android.com keystore and autobackup pages.
 
-## Open questions for the owner
+## Measured, and not
 
-1. After the delays: stay at one try an hour for ever (built), or erase
-   after N wrong PINs? Recommended: never erase. An erase by counter is
-   only our code (root skips it) and a child can trigger it.
-2. Is one second per PIN entry acceptable? It is the only brake on an
-   attacker with root. Recommended: yes.
-3. 6 to 12 digits, no letters. Recommended: yes.
-4. People updating: offered once, may say Later for ever. Recommended:
-   yes (nobody is forced; the screen-lock fallback they have stays).
+On the emulator (Android 15, `tools/android-device/pin.sh`) everything
+above runs against a real Android Keystore: create, kill and unlock,
+the waits across a kill, a moved date and a reboot, the fingerprint
+wrap and its invalidation by a new enrolment, the change of PIN, and
+the app's files tried offline. But the emulator's Keystore is
+**software**. What is NOT measured anywhere yet:
+
+- how long one HMAC takes inside a phone's TEE or StrongBox, so how
+  many rounds a real phone picks and whether an unlock takes about a
+  second there;
+- whether StrongBox on a given phone takes the key at all (the TEE is
+  the fallback) and how slow it is;
+- whether a phone's secure hardware runs several guesses at once.
+
+### The owner's hand test (a real phone, a debug or test build)
+
+1. Install on a phone that never had the app (or after Start over).
+   You should see "Create a PIN", not a fingerprint prompt.
+2. Enter a PIN twice, say Yes to the fingerprint, touch the sensor.
+   The app opens. `adb logcat -s anotherim-pinunlock` shows whether
+   StrongBox or the TEE keeps the key.
+3. Swipe the app from Recents, open it: the fingerprint prompt over the
+   keypad. Touch: opens at once.
+4. Again, but press "Use PIN" and type the PIN. Time it from OK to the
+   chats: about one second is right; three or more, tell us the phone.
+5. Type a wrong PIN five times: "Try again in 0:30", keypad off. Kill
+   the app, change the date in the phone's settings, open: the
+   countdown goes on. Reboot: it starts again at 0:30.
+6. Add a second fingerprint in the phone's settings, open the app: one
+   line says fingerprint unlock is off; the PIN opens; Settings ›
+   Privacy turns the fingerprint on again.
+7. Settings › Privacy › Change PIN: old, new twice. Close, open: only
+   the new one works.
+8. On a second, unimportant install: tap "Don't encrypt the database",
+   Yes, tick the box, OK: the app opens with no PIN, and Settings ›
+   Privacy shows Database encryption off.
+
+## Decided (the owner, 2026-12-24)
+
+- Delays only; nothing is ever erased after wrong PINs.
+- About one second a PIN entry is accepted.
+- 6 to 12 digits on the app's own keypad, no letters.
+- People updating are offered a PIN once; Later is remembered.
+- A PIN is removed only by turning database encryption off; a forgotten
+  PIN is replaced through the fingerprint.

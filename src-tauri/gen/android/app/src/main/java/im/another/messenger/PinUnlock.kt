@@ -278,9 +278,12 @@ object PinUnlock {
    * How many Keystore rounds take about [targetMs] on this phone under
    * the new key `alias`: the key loaded once and warmed, then [BATCHES]
    * runs of [BATCH] operations one after another, and the FASTEST run's
-   * mean decides. A run, because a guess pays many operations in a row
-   * and a single lucky one says little; the fastest, because a guess is
-   * made when the phone is idle, not while it is busy making keys.
+   * mean decides. A run, not the single fastest operation: one lucky
+   * sample (on the emulator a fifth of the usual time) would set a count
+   * that makes every unlock of the owner's take seconds, for a speed no
+   * attacker keeps up over a whole guess either. The fastest run, not the
+   * mean of all: a guess is made when the phone is idle, not while it is
+   * busy making keys.
    */
   private fun measure(alias: String): Int {
     val mac = hardware.open(alias)
