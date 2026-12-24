@@ -145,19 +145,21 @@ export class AimLogReport extends LitElement {
             if (!alive()) return;
             const ms = SPAN_MS[this.span];
             const made = await anonymousLines(logFiles(this.path), known, ms ? logStamp(new Date(Date.now() - ms)) : '', undefined, alive);
-            if (alive()) this.lines = [...this.#head(known.accounts.length, made.cut), ...made.lines];
+            if (alive()) this.lines = [...this.#head(known.accounts.length, made.cut, made.span), ...made.lines];
         } catch {
             if (alive()) this.failed = true;
         }
     }
 
-    #head(accounts: number, cut: boolean): string[] {
+    /** No date and no hour in it: the times below count from the first line. */
+    #head(accounts: number, cut: boolean, span: string): string[] {
         return [
             'another.im anonymous report',
             ...this.build,
             `push: ${this.#push()}`,
             `accounts: ${accounts}`,
-            `log: ${SPAN_WORDS[this.span]}${cut ? ', the newest 2 MB of it; older lines are left out' : ''}`,
+            `log: ${SPAN_WORDS[this.span]}, ${span} from its first line to its last${cut ? '; the newest 2 MB of it, older lines are left out' : ''}`,
+            `+0:00:00.000: time since the first line; sizes: two digits`,
             `…: cut from the line`,
         ];
     }

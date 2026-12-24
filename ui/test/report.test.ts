@@ -28,7 +28,7 @@ describe('the anonymous report', () => {
 
     it('keeps the lines readable: times, levels, objects, the words of the app, one label per address', async () => {
         const { lines } = await anonymousLines(one(CORPUS.join('\n')), KNOWN, '');
-        expect(lines[0]).toMatch(/^\[2026-12-24 04:35:00\.123 info\] user1@server1 ::tacky::client1\.bookmarks: room1@server\d+: the join failed \(not-authorized\); joining again in 30 s$/);
+        expect(lines[0]).toMatch(/^\[\+0:00:00\.000 info\] ::tacky::backend\.client\(user1@server1\)\.bookmarks: room1@server\d+: the join failed \(not-authorized\); joining again in 30 s$/);
         expect(lines[1]).toMatch(/shared pin of id\d+ in room1@server\d+ from room1@server\d+\/user\d+ dropped: the message came sealed, the marker did not$/);
         expect(lines.some((l) => l.endsWith('push: the app is in front, its live session tells of it'))).toBe(true);
         const stanza = lines.find((l) => l.startsWith("<message xmlns='jabber:client'"))!;
@@ -36,8 +36,8 @@ describe('the anonymous report', () => {
     });
 
     it('a known address behind the Android push hash is that address', async () => {
-        const { lines } = await anonymousLines(one(`${T}ottoline@quill.example ::c: x\n${T}shell.android: notice: withdrawn (acc #${hash('rosalind@quill.example')} chat #${hash('ottoline@quill.example')})`), KNOWN, '');
-        const who = /\] (user\d+)@/.exec(lines[0]!)![1];
+        const { lines } = await anonymousLines(one(`${T}::tacky::backend.client(ottoline@quill.example).conn: x\n${T}shell.android: notice: withdrawn (acc #${hash('rosalind@quill.example')} chat #${hash('ottoline@quill.example')})`), KNOWN, '');
+        const who = /client\((user\d+)@/.exec(lines[0]!)![1];
         expect(lines[1]).toContain(`acc #user1 chat #${who})`);
     });
 
@@ -126,7 +126,8 @@ describe('the anonymous report', () => {
         const newer = [line('03'), `${line('04')}\n    while executing`].join('\n');
         const none: Known = { accounts: [], rooms: [], jids: [], names: [] };
         const all = await anonymousLines(one(newer, older), none, '');
-        expect(all.lines.map((l) => l.slice(12, 14))).toEqual(['01', '02', '03', '04', 'ec']);
+        expect(all.lines.map((l) => l.slice(0, 14))).toEqual(['[+0:00:00.000 ', '[+1:00:00.000 ', '[+2:00:00.000 ', '[+3:00:00.000 ', '    while exec']);
+        expect(all.span).toBe('3:00:00');
         expect(all.cut).toBe(false);
         expect((await anonymousLines(one(newer, older), none, '2026-12-24 02:30:00')).lines).toHaveLength(3);
         const small = await anonymousLines(one(newer, older), none, '', 150);
@@ -229,5 +230,29 @@ describe('the anonymous report, attacked', () => {
         }
         expect(made('tea@muc.thistle.example: the join failed (not-authorized); joining again in 30 s')).toMatch(/^room\d+@server\d+: the join failed \(not-authorized\); joining again in 30 s$/);
         expect(made('pubsub: urn:xmpp:mds:displayed:0 not published: whether the server takes publish-options is not known (its disco#info did not answer)')).toContain('whether the server takes publish-options is not known (its disco#info did not answer)');
+    });
+
+    it('times count from the first line: no date, no hour, no time zone, no moment as a number', async () => {
+        const at = (s: string) => `[${s} info] ::tacky::backend.client(rosalind@quill.example).conn: `;
+        const text = [
+            `${at('2026-12-24 23:59:58.500')}the proof of work failed`,
+            `${at('2026-12-25 00:00:01.620')}certificate AA:BB:CC:DD:EE:FF:00:11 accepted for quill.example until Thu Dec 24 14:05:00 GMT 2026`,
+            `${at('2026-12-26 02:13:04.120')}asked in sight at 2026-12-24T14:05:09.123Z, ms=1798120000123 and 1798120000 s, at 14:05 on 24.12.2026 (+0200), file anotherim-2026-12-24.log`,
+            `${at('2026-12-26 02:13:05.120')}stanza in\n<message type='chat'><delay stamp='2026-12-24T14:05:09Z'/><body>at 14:05</body></message>`,
+        ].join('\n');
+        const { lines, span } = await anonymousLines(one(text), known, '');
+        expect(lines.map((l) => /^\[([^\]]*) [a-z]+\] /.exec(l)?.[1] ?? '')).toEqual(['+0:00:00.000', '+0:00:03.120', '+1d 02:13:05.620', '+1d 02:13:06.620', '']);
+        expect(span).toBe('1d 02:13:06');
+        const all = lines.join('\n');
+        expect(all).not.toMatch(/2026|14:05|23:59|Dec|Thu|GMT|0200|17981200/);
+        expect(lines[0]).toMatch(/the proof of work failed$/);
+    });
+
+    it('a size is told to two digits, a count and a duration as they are', () => {
+        expect(made('want: starting bytes=48213 auto=true')).toContain('bytes=48000');
+        expect(made('stream limits: 262144 bytes in one element')).toContain('260000 bytes');
+        expect(made('fetch: got 1.53MB and 987KB')).toMatch(/1\.5MB and 990KB/);
+        expect(made("<file size='48213' count='48213'/>")).toMatch(/size='48000' count='48213'/);
+        expect(made('reconnect attempt 3 in 247ms after 15481 ms')).toBe('reconnect attempt 3 in 247ms after 15481 ms');
     });
 });

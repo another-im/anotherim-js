@@ -85,7 +85,9 @@ describe('the anonymous report’s sheet', () => {
         const text = lines().join('\n');
         expect(lines().slice(0, 2)).toEqual(['another.im anonymous report', 'anotherim-js 0.11.0 (deb), commit abc']);
         expect(text).toMatch(/\npush: \S+/);
-        expect(text).toMatch(/\naccounts: \d+\nlog: last hour\n/);
+        expect(text).toMatch(/\naccounts: \d+\nlog: last hour, 0:00:59 from its first line to its last\n\+0:00:00\.000: time since the first line; sizes: two digits\n/);
+        expect(text).not.toMatch(new RegExp(`${now.getFullYear()}-|\\d\\d:\\d\\d:\\d\\d\\.000 info`));
+        expect(text).toContain('[+0:00:00.000 info] ');
         expect(text).toContain('user1@server1 ::');
         expect(text).toContain('connection refused');
         expect(text).not.toMatch(/ann@|pavel|Zorblax|holding the session/);

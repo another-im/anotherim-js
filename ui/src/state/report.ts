@@ -96,6 +96,38 @@ const TLDS = /\.(?:com|org|net|im|io|me|chat|ru|ua|uk|de|fr|eu|info|dev|app|xyz|
 const PLATFORM_CLASS =
     /^(?:java\.(?:io|lang|net|nio|security|util(?:\.concurrent)?)|javax\.(?:crypto|net(?:\.ssl)?)|android\.(?:app|content|database(?:\.sqlite)?|media|net|os|security|system|util)|kotlinx?(?:\.coroutines)?)(?:\.[A-Z][A-Za-z0-9$]*)+$/;
 
+/**
+ * When: a date, a clock time, a day's or a month's name, a time zone. A line's own time is told from the
+ * report's first line (`relativeTimes`); any other would give the day and the hour back.
+ */
+const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+const WHEN = new RegExp(
+    [
+        '(?<![\\p{L}\\p{N}])\\d{4}-\\d\\d-\\d\\d(?:[T ]\\d\\d:\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?)?(?:Z|[+-]\\d\\d:?\\d\\d)?(?![\\p{L}\\p{N}])',
+        '(?<![\\p{L}\\p{N}.])\\d{1,2}\\.\\d{1,2}\\.(?:19|20)\\d\\d(?![\\p{L}\\p{N}.])',
+        '(?<![\\p{L}\\p{N}./])\\d{1,2}/\\d{1,2}/(?:\\d{4}|\\d{2})(?![\\p{L}\\p{N}./])',
+        '(?<![\\p{L}\\p{N}.:\uE000])\\d{1,2}:\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?(?:\\s?[AP]\\.?M\\.?)?(?![\\p{L}\\p{N}:\uE001]|\\.\\d)',
+        `(?<![\\p{L}\\p{N}])(?:\\d{1,2}\\s+)?${MONTH}\\.?(?:\\s+\\d{1,2}(?![\\d:]))?,?(?:\\s+(?:19|20)\\d\\d)?(?![\\p{L}\\p{N}])`,
+        '(?<![\\p{L}\\p{N}])(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?,?(?![\\p{L}\\p{N}])',
+        '(?<![\\p{L}\\p{N}])(?:GMT|UTC)?[+-]\\d\\d:?\\d\\d(?![\\p{L}\\p{N}:])',
+    ].join('|'),
+    'gu',
+);
+
+/** A number that reads as a moment: seconds, milliseconds or microseconds since 1970, of 2001 to 2100. */
+function isEpoch(t: string): boolean {
+    const n = Number(t);
+    return (n >= 1e9 && n < 4.2e9) || (n >= 1e12 && n < 4.2e12) || (n >= 1e15 && n < 4.2e15);
+}
+
+/** A size to two digits: 48213 is 48000, 1.53 is 1.5. How large a file was to the byte can name the file. */
+export function twoDigits(n: string): string {
+    if (!/^\d+(?:\.\d+)?$/.test(n)) return n;
+    const v = Number(n);
+    if (n.includes('.')) return String(Number(v.toPrecision(2)));
+    return n.length <= 2 ? n : String(Math.round(v / 10 ** (n.length - 2)) * 10 ** (n.length - 2));
+}
+
 const IPV4 = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d)/;
 const URL_LIKE = /[a-z][a-z0-9+.-]*:\/\/[^\s"'<>{}]*|(?<![\p{L}\p{N}:])(?:xmpp|mailto|tel|sips?|geo|data|blob|mxc|matrix|magnet|sms|callto|tg):[^\s"'<>{}]+/giu;
 const TOKEN = /[^\s"'<>(){}[\],;|=]+/gu;
@@ -373,7 +405,7 @@ export class Anonymiser {
             if (name === 'xmlns' || name.startsWith('xmlns:') || name === 'node' || name === 'var') v = this.#w.namespaces.has(value) ? value : CUT;
             else if (JID_ATTRS.has(name)) v = VALUES.has(value) && !this.#hosts.has(hostKey(value)) ? value : this.#address(value);
             else if (SAFE_ATTRS.has(name) && VALUES.has(value)) v = value;
-            else if (COUNT_ATTRS.has(name) && /^\d{1,5}$/.test(value)) v = value;
+            else if (COUNT_ATTRS.has(name) && /^\d{1,5}$/.test(value)) v = name === 'size' ? twoDigits(value) : value;
             else if (ID_ATTRS.has(name) && value) v = /^\d{1,3}$/.test(value) ? value : this.#label('id', value);
             out += ` ${/^xmlns(?::|$)/.test(name) ? 'xmlns' : JID_ATTRS.has(name) || SAFE_ATTRS.has(name) || COUNT_ATTRS.has(name) || ID_ATTRS.has(name) || name === 'node' || name === 'var' ? name : 'other'}='${v}'`;
         }
@@ -388,7 +420,8 @@ export class Anonymiser {
             // `file: ` at the start is the module that speaks.
             !q && !dash && sep?.trim() === ':' && !t.slice(0, at).trim() ? all : `${q}${this.#keep(this.#w.idents.has(key) || key.split(/[_-]/).every((p) => this.#w.has(p)) ? dash + key : CUT)}${q}${sep ?? ' '}${this.#keep(CUT)}`);
         t = t.replace(/\b(pin|code|otp|passcode|password)\b(\W{0,3}(?:(?:is|was)\W{1,3})?)\d{4,}/gi, (_all, w: string, gap: string) => `${w}${gap}${this.#keep(CUT)}`);
-        t = t.replace(/\b(bytes|size|ms|\w+Ms|\w+Bytes|total)=(\d{5,10})\b/g, (_all, w: string, n: string) => `${w}=${this.#keep(n)}`);
+        t = t.replace(/\b(bytes|size|\w+Bytes|total)=(\d{1,12})\b/g, (_all, w: string, n: string) => `${w}=${this.#keep(twoDigits(n))}`);
+        t = t.replace(/\b(ms|\w+Ms)=(\d{5,10})\b/g, (_all, w: string, n: string) => `${w}=${this.#keep(isEpoch(n) ? CUT : n)}`);
         t = this.#shapes(t);
         // A quoted value is kept whole or, one word of it unknown, not at all but for its labels.
         t = t.replace(/"([^"\n]*)("|$)|(?<![\p{L}\p{N}])'([^'\n]*)'(?![\p{L}\p{N}])/gmu, (all, d: string | undefined, close: string | undefined, s: string | undefined, at: number) => {
@@ -407,6 +440,7 @@ export class Anonymiser {
     /** Everything known by its shape: links, paths, addresses, ids. */
     #shapes(text: string): string {
         let t = text.replace(URL_LIKE, (all) => this.#keep(this.#url(all)));
+        t = t.replace(WHEN, (all) => (/\d|^[A-Z]/.test(all) ? this.#keep(CUT) : all));
         t = t.replace(/(?<![\p{L}\p{N}\uE001.])(?:~|\.{1,2}|[A-Za-z]:)?(?:[\\/][^\s"'<>:;,(){}\\/\uE000]+){2,}[\\/]?/gu, () => this.#keep('<path>'));
         // Six words of digits, or one long run: a phone number, in whatever dress.
         t = t.replace(/(?<![\p{L}\p{N}.:_\uE000\/@-])\+?\(?\d[\d ().-]{5,}\d(?![\p{L}\p{N}_:@]|\.\d)/gu, (all) => {
@@ -458,7 +492,10 @@ export class Anonymiser {
         if (/^(?:[0-9a-f]{2}[:-]){5,}[0-9a-f]{2}$/i.test(t)) return this.#label('id', lower(t));
         if (isIpv6(t)) return this.#label('ip', lower(t));
         if (/^\d+$/.test(t)) return this.#number(t, after);
-        if (/^\d+(?:\.\d+)?(?:ms|s|h|B|k|KB|MB|KiB|MiB|%|x|px)$/.test(t) || /^\d\d:\d\d:\d\d(?:\.\d{1,3})?$/.test(t) || /^\d{1,5}\.\d{1,3}$/.test(t)) return t;
+        const sized = /^(\d+(?:\.\d+)?)(B|k|KB|MB|KiB|MiB)$/.exec(t);
+        if (sized) return twoDigits(sized[1]!) + sized[2]!;
+        if (/^\d+(?:\.\d+)?(?:ms|s|h|%|x|px)$/.test(t)) return isEpoch(t.replace(/\D+$/, '')) ? CUT : t;
+        if (/^\d{1,5}\.\d{1,3}$/.test(t)) return t;
         if (/^v?\d{1,3}\.\d{1,3}(?:\.\d{1,3})?(?:-(?:alpha|beta|rc|dev)[.\d]*)?$/.test(t)) return t;
         if (this.#w.namespaces.has(t)) return t;
         if (/^::[\w:.]+$/.test(t)) return t.replace(/[^:.]+/g, (seg) => (/^\d{1,4}$/.test(seg) || this.#w.idents.has(seg.replace(/\d{1,4}$/, '')) ? seg : CUT));
@@ -488,8 +525,12 @@ export class Anonymiser {
 
     /** A count, a time, a size: five digits or more only with their unit. */
     #number(t: string, after: string): string {
-        if (t.length <= 4) return t;
-        return t.length <= 12 && /^\s?(?:ms|bytes|byte|B|s|KB|MB|rows|messages|microseconds)\b/.test(after) ? t : /^.{6,}$/.test(t) ? this.#label('id', t) : CUT;
+        const unit = /^\s?(ms|bytes|byte|B|s|KB|MB|KiB|MiB|rows|messages|microseconds)\b/.exec(after)?.[1];
+        if (unit && /^(?:bytes?|B|KB|MB|KiB|MiB)$/.test(unit)) return t.length <= 12 ? twoDigits(t) : CUT;
+        // A year alone is a date.
+        if (t.length <= 4) return /^(?:19|20)\d\d$/.test(t) && !unit ? CUT : t;
+        if (isEpoch(t)) return unit ? CUT : this.#label('id', t);
+        return t.length <= 12 && unit ? t : /^.{6,}$/.test(t) ? this.#label('id', t) : CUT;
     }
 
     /** The words left: a known name to its label, a word of the log kept, any other cut. `whole`: a quoted value, judged as one. */
@@ -535,7 +576,9 @@ export class Anonymiser {
             const alone = !near(i - 1, i) && !near(i, i + 1);
             // A mark between two words parts them: `privacy: `, `(accepted, `.
             const beside = (j: number) => !near(Math.min(i, j), Math.max(i, j)) || /^\d+$/.test(found[j]!.text) || /[:;,()]/.test(text.slice(found[Math.min(i, j)]!.end, found[Math.max(i, j)]!.at));
-            const ok = /^[\w]+$/.test(f.text) && (phrased(i) || (this.#w.lone(f.text) && (whole ? alone : beside(i - 1) && beside(i + 1))));
+            // `bytes=`, `auto=`: a value's name in a line of the page, when it is a word of the code.
+            const key = text[f.end] === '=' && (this.#w.idents.has(f.text) || this.#w.has(f.text));
+            const ok = /^[\w]+$/.test(f.text) && (key || phrased(i) || (this.#w.lone(f.text) && (whole ? alone : beside(i - 1) && beside(i + 1))));
             // A known name that stands as the log's own word stays that word: a label in its place would tell what the name is.
             const name = this.#nameAt(found, i);
             if (name && !(name.count === 1 && ok)) {
@@ -640,6 +683,39 @@ export function logStamp(d: Date): string {
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
+const STAMP = /^\[(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)\.(\d{3}) /;
+/** A date or a clock time still in a line, read apart from the rules that cut them. */
+const WHEN_LEFT = /\d{4}-\d\d-\d\d|(?<![\w.:])\d{1,2}:\d\d:\d\d(?![\w:])/;
+
+/** `ms` as the report writes a time: `0:03:12.456`, `1d 02:13:05.120`. */
+export function sinceStart(ms: number): string {
+    const two = (n: number) => String(n).padStart(2, '0');
+    const t = Math.abs(ms);
+    const [d, h, m, s] = [Math.floor(t / 86_400_000), Math.floor(t / 3_600_000) % 24, Math.floor(t / 60_000) % 60, Math.floor(t / 1000) % 60];
+    return `${d ? `${d}d ${two(h)}` : h}:${two(m)}:${two(s)}.${String(t % 1000).padStart(3, '0')}`;
+}
+
+/**
+ * The lines with each one's time counted from the first: `[+0:03:12.456 info] `. No date, hour or time
+ * zone is left: a reader who was in a room at 14:05 cannot look the line up. `span`: first to last.
+ */
+export function relativeTimes(lines: readonly string[]): { lines: string[]; span: string } {
+    const at = (m: RegExpExecArray) => Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]), Number(m[7]));
+    let first: number | undefined;
+    let last = 0;
+    const out = lines.map((line) => {
+        const m = STAMP.exec(line);
+        const rest = m ? line.slice(m[0].length) : line;
+        const text = WHEN_LEFT.test(rest) ? `${/^[a-z]+\] /.exec(rest)?.[0] ?? ''}${CUT}` : rest;
+        if (!m) return text;
+        const ms = at(m);
+        first ??= ms;
+        last = ms;
+        return `[${ms < first ? '-' : '+'}${sinceStart(ms - first)} ${text}`;
+    });
+    return { lines: out, span: sinceStart(first === undefined ? 0 : last - first).replace(/\.\d+$/, '') };
+}
+
 /** The most the report holds, in characters: the newest lines. */
 export const REPORT_MAX = 2 * 1024 * 1024;
 
@@ -654,7 +730,8 @@ export async function anonymousLines(
     since: string,
     max = REPORT_MAX,
     alive: () => boolean = () => true,
-): Promise<{ lines: string[]; cut: boolean }> {
+): Promise<{ lines: string[]; cut: boolean; span: string }> {
+    const done = (back: string[], cut: boolean) => ({ ...relativeTimes(back.reverse()), cut });
     const a = new Anonymiser(known);
     await a.readHashes();
     const back: string[] = [];
@@ -666,17 +743,17 @@ export async function anonymousLines(
             const r = list[i]!;
             // What stands before a file's first stamp is the end of a record whose start is not here (the shell reads a long file from its last 8 MiB).
             if (!r.at) continue;
-            if (since && r.at < since) return { lines: back.reverse(), cut: false };
+            if (since && r.at < since) return done(back, false);
             if (Date.now() - turn > 12) {
                 await new Promise((done) => setTimeout(done, 0));
                 turn = Date.now();
-                if (!alive()) return { lines: [], cut: false };
+                if (!alive()) return { lines: [], cut: false, span: '' };
             }
             const text = a.record(r.text);
             size += text.length + 1;
-            if (size > max) return { lines: back.reverse(), cut: true };
+            if (size > max) return done(back, true);
             for (const line of text.split('\n').reverse()) if (line.trim()) back.push(line);
         }
     }
-    return { lines: back.reverse(), cut: false };
+    return done(back, false);
 }
