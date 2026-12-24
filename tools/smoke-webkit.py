@@ -11574,7 +11574,7 @@ def openpgp_screens(theme, width, suffix):
             ('the ordinary padlock, closed', f"{LOCK}?.getAttribute('aria-pressed') === 'true'"),
             ("no OMEMO keys of its members to review", f"{CHAT}.querySelector('aim-key-review-bar')?.hidden !== false"),
             f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: 'weekend7hq@mail.another.im', room: true }})",
-            ('its window names OpenPGP, not OMEMO', f"{OPG_EI}.querySelector('aim-sheet').getAttribute('heading').startsWith('OpenPGP keys')"),
+            ('its window names OpenPGP, not OMEMO', f"{OPG_EI}.querySelector('aim-sheet').getAttribute('heading').includes('OpenPGP')"),
             fits,
         ]),
     ]

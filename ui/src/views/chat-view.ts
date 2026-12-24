@@ -4345,7 +4345,8 @@ export class AimChatView extends LitElement {
                     fileGone: uploadGone(this.goneFiles, m),
                     contactKnown: m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid),
                     local: localShotsOf(this.localShots, m),
-                    author: rowAuthor(names, m, chat.groupchat, ownName),
+                    // Nobody we have a name for in a 1:1 chat: the chat's own, as the header has it.
+                    author: rowAuthor(names, !chat.groupchat && !m.is_outgoing && !m.nick && chat.name ? { ...m, nick: chat.name } : m, chat.groupchat, ownName),
                     forwardAuthor: this.#forwardAuthor(m, names),
                     avatarJid: avatars ? (ownInRoom ? this.acc : from) : '',
                     avatarNick: ownInRoom ? nickOf(from) || m.nick || '' : '',

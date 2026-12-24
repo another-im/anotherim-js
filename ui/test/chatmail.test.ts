@@ -6,6 +6,7 @@ import { noticeWords, type ChatEntry } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
 import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite } from '../src/state/chatmail.js';
 import { classify } from '../src/state/deep-link.js';
+import { authorOf } from '../src/state/authors.js';
 import { drafts } from '../src/state/drafts.js';
 import { decide } from '../src/state/links.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
@@ -87,8 +88,12 @@ describe('what a person reads of it', () => {
         const el = await mount('aim-encryption-info', { store, acc: ANN, jid: MAIL_BOB });
         await until(() => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading') === 'OpenPGP keys');
         expect((el.shadowRoot!.querySelector('aim-sheet') as unknown as { subheading: string }).subheading).toBe('Bob · bob@example.org');
-        const face = await mount('aim-avatar', { acc: ANN, jid: MAIL_BOB });
-        expect(face.shadowRoot!.textContent!.trim()).toBe('B');
+        const p = await page(store, MAIL_BOB);
+        await until(() => p.root.querySelector('aim-message-row'));
+        const rows = [...p.root.querySelectorAll<AimMessageRow>('aim-message-row')].filter((r) => !r.message?.is_outgoing);
+        expect([...new Set(rows.map((r) => r.author))]).toEqual(['Bob']);
+        // With no name at all, the address.
+        expect(authorOf({}, MAIL_BOB)).toBe('bob@example.org');
     });
 
     it('a group’s window says OpenPGP over its state', async () => {
