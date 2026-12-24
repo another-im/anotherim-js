@@ -313,6 +313,26 @@ describe('MUX rooms', () => {
         await w.done();
     });
 
+    it('raises a channel at `mentions` by the service\u2019s default, listed as a subscription already; not one chosen or ruled so; one question for the room', async () => {
+        const names = ['plain', 'chosen', 'ruled', 'older'];
+        const w = await world([muxed(LOBBY), ...names.map((n) => muxed(ch(n)))], {
+            mucsub: new Set([SUB, MUX]),
+            subs: new Map([[LOBBY, 'ann'], ...names.map((n) => [ch(n), 'ann'] as [string, string])]),
+            levels: [
+                { channel: LOBBY, level: 'all', origin: 'default' },
+                { channel: ch('plain'), level: 'mentions', origin: 'default' },
+                { channel: ch('chosen'), level: 'mentions', origin: 'explicit' },
+                { channel: ch('ruled'), level: 'mentions', origin: 'default', hat: 'https://ns.another.im/mux/hat/everyone' },
+                // A service that does not say whose choice it is.
+                { channel: ch('older'), level: 'mentions', origin: '' },
+            ],
+        });
+        await w.connect();
+        expect(levels(w)).toEqual([{ acc: ACC, room: LOBBY, channel: ch('plain'), level: 'all' }]);
+        expect(w.sent('subscribe')).toEqual([]);
+        await w.done();
+    });
+
     it('goes by the service where the row does not say yet, a room just joined', async () => {
         const w = await world([], { mucsub: new Set([SUB, MUX]), mux: [MUX] });
         await w.connect();
