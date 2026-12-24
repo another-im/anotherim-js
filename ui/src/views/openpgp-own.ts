@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
+import { saveCancelled } from '../protocol/transport.js';
 import type { Store } from '../state/store.js';
 import { mailChats } from '../state/chatmail.js';
 import { sealedKeys } from '../state/key-list.js';
@@ -230,10 +231,11 @@ export class AimOpenpgpOwn extends LitElement {
 
     async #save(): Promise<void> {
         try {
-            await this.store.saveBytes('another-im-openpgp-code.txt', new TextEncoder().encode(`${this.acc}\n${this.code}\n`));
+            const where = await this.store.saveBytes('another-im-openpgp-code.txt', new TextEncoder().encode(`${this.acc}\n${this.code}\n`), 'text/plain');
+            if (where) this.store.ui.toast(t('Saved to {path}.', { path: where }), 5000);
         } catch (err) {
-            // Said without what is in it; a save dialog put away is no failure.
-            console.warn('anotherim: the backup code was not saved:', err instanceof Error ? err.name : 'error');
+            // Said, or "I have saved it" loses the code for good; a save dialog put away is no failure.
+            if (!saveCancelled(err)) this.store.ui.toast(t('Could not save the file.'), 5000);
         }
     }
 

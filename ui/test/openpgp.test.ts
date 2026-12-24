@@ -148,6 +148,12 @@ describe('the switch and the key, in our own keys window', () => {
         expect(copied).toEqual([PGP_CODE]);
         expect(saved[0]).not.toContain(PGP_CODE);
         expect(saved[1]).toContain(PGP_CODE);
+        // A file that was not written is said: the code is on the screen this once.
+        const toast = vi.spyOn(store.ui, 'toast');
+        store.saveBytes = async () => Promise.reject(new Error('no space'));
+        q('.save')!.click();
+        await until(() => toast.mock.calls.some(([w]) => w === 'Could not save the file.'));
+        expect(q('.code')).not.toBeNull();
         q('.saved')!.click();
         await until(() => q('aim-trust-list.pgp'));
         expect(q('.code')).toBeNull();
