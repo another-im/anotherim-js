@@ -273,6 +273,8 @@
         for (const el of controls) {
             const r = el.getBoundingClientRect(), at = clip(r, el);
             if (!at || layered(el)) continue;
+            // A list slid aside under the finger, the next tab's page beside it (chat-list.ts): its rows leave by the edge on purpose.
+            if (at.hard && at.hard.el === el.getRootNode().host && at.hard.el.hasAttribute('data-tab-slide')) continue;
             const words = (el.getAttribute('aria-label') || el.title || el.textContent || '').trim().replace(/\s+/g, ' ');
             if (at.hard && at.hard.x > 4 && !at.faded && !at.scrolledX && r.width > 8) say('control cut', el, words, at.hard.el, px(at.hard.x) + ' of it');
             if (el.tagName === 'SELECT') {

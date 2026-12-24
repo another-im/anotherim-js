@@ -2996,7 +2996,7 @@ SCREENS = [
         ('the chat is drawn', f"{ROWS}.length > 0"),
         "anotherim.backend.notify('mock', 'emit', { module: 'author', name: 'Changed', args: { acc: 'ann@another.im', chat: 'pavel@another.im', from: 'pavel@another.im', name: 'pavel@another.im' } })",
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', me: true, content: { type: 'text', body: '/me bites' } } })",
-        ('the action names the local part, not the address', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.me-lead')?.textContent === '* pavel')"),
+        ('the action names them as the header does, not by the address', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.me-lead')?.textContent === '* Pavel')"),
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', reply_to_ts: 1, reply_body: 'earlier words', reply_author_jid: 'pavel@another.im', content: { type: 'text', body: 'and these' } } })",
         ('a reply quoting them names the local part too', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'pavel')"),
     ]),
@@ -13289,8 +13289,9 @@ PAVEL_ROW = f"[...{LIST}.querySelectorAll('li')].find((li) => li.querySelector('
 ROOM_ROW = f"{LIST}.querySelector('li[data-jid=\"tacky@conference.another.im\"] button.row')"
 ROW_MENU = "(() => {{ const b = {0}; const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()"
 OPEN_LEVELS = f"{MENU_ITEMS}.find((b) => b.textContent.trim().startsWith('Notifications')).click()"
-LEVELS = f"{MENU_ITEMS}.map((b) => b.textContent.trim()).join()"
-CHECKED = f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.textContent.trim()).join()"
+ITEM_NAME = "(b.querySelector('.line1') ?? b).textContent.trim()"
+LEVELS = f"{MENU_ITEMS}.map((b) => {ITEM_NAME}).join()"
+CHECKED = f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => {ITEM_NAME}).join()"
 
 
 def notify_levels_screens(theme):
@@ -13304,6 +13305,7 @@ def notify_levels_screens(theme):
             OPEN_LEVELS,
             ("a room's four levels, in the menu's place", f"{LEVELS} === 'All messages,Mentions only,Quiet,Off…'"),
             ("Mentions only checked, the room's default", f"{CHECKED} === 'Mentions only'"),
+            ('an encrypted room: what it does not do with the app closed, the line whole', f"{MENU_ITEMS}.some((b) => {{ const l = b.querySelector('.line2'); return !!l && l.scrollWidth <= l.clientWidth + 1 && getComputedStyle(l).whiteSpace !== 'nowrap'; }})"),
             MENU_INSIDE,
         ], '', None, theme))
         out.append((f'notification levels quiet{kind} {theme}', w, 720, [
@@ -18309,7 +18311,7 @@ def category_screens(theme, sfx):
         ('its menu: the levels for all its channels, Reset to default (the room has rules), then Rename… (the owner manages channels)', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'All messages|Mentions|Nothing|Reset to default|Rename…'"),
         f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Mentions').click()",
         "", "",
-        ('every text channel of Text at Mentions', "(() => { const m = anotherim.store.feature('mux'); return ['another@mux.another.im', 'another.dev@mux.another.im', 'another.releases@mux.another.im'].every((j) => m.subscriptionOf('ann@another.im', 'another@mux.another.im', j)?.level === 'mentions'); })()"),
+        ('every text channel of Text at Mentions', "(() => { const m = anotherim.store.feature('mux'); return ['another@mux.another.im', 'another.dev@mux.another.im', 'another.releases@mux.another.im'].every((j) => m.levelOf('ann@another.im', 'another@mux.another.im', j) === 'mentions'); })()"),
         CG_HEAD_MENU,
         "",
         ('the menu again: Mentions ticked', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Mentions').getAttribute('aria-checked') === 'true'"),
