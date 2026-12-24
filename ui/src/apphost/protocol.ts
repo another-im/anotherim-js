@@ -62,12 +62,15 @@ export function utf8Length(text: string): number {
     return n;
 }
 
+/** At most `max` characters, never half of an emoji: the shell takes no frame with one. */
+const cut = (s: string, max: number): string => (s.length > max ? s.slice(0, max).replace(/[\ud800-\udbff]$/, '') : s);
+
 /** A line of words: a string, control characters out, at most `max` characters. */
 export function line(v: unknown, max: number): string {
     if (typeof v !== 'string') return '';
     // eslint-disable-next-line no-control-regex
     const clean = v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
-    return clean.length > max ? clean.slice(0, max) : clean;
+    return cut(clean, max);
 }
 
 /** Whether a value is a Uint8Array, whichever window made it. */
@@ -88,7 +91,7 @@ export function linkAllowed(url: string): boolean {
 /** A file name from an app: its last path part, no control characters, bounded; 'file' when none is left. */
 export function fileName(v: unknown): string {
     const base = line(v, 1024).split(/[\\/]/).pop() ?? '';
-    const name = base.replace(/^\.+/, '').trim().slice(0, 200);
+    const name = cut(base.replace(/^\.+/, '').trim(), 200);
     return name || 'file';
 }
 

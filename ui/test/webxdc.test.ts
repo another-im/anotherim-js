@@ -464,6 +464,11 @@ describe('the links to a chrome', () => {
         expect(got).toEqual([long, '{"t":"after"}', long, '{"t":"after"}']);
     });
 
+    it("words are never cut inside an emoji, which the shell's frames cannot hold", () => {
+        const update = readFrameMessage({ webxdc: 'update', payload: '1', info: '', document: '', summary: `${'x'.repeat(MAX_SUMMARY - 1)}😀` });
+        expect(update).toMatchObject({ summary: 'x'.repeat(MAX_SUMMARY - 1) });
+    });
+
     it('pieces past the bound, or without a first one, are dropped, and the next message is not', () => {
         const j = new Joiner(10);
         expect(['(123456', '+789012', ')3'].map((p) => j.take(p))).toEqual([null, null, null]);
