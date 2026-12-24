@@ -406,6 +406,31 @@ export const settingsStyles = css`
         text-overflow: ellipsis;
     }
 
+    /* On a phone, words with no room beside a picker or a button take the
+       line, and the control the next one: never a word broken in two. */
+    @media (max-width: 480px) {
+        .row.choice,
+        .row:has(> .trail > .btn) {
+            flex-wrap: wrap;
+            row-gap: 8px;
+        }
+
+        .row.choice > .text {
+            flex: 999 1 126px;
+        }
+
+        .row:has(> .trail > .btn) > .text {
+            flex: 999 1 110px;
+        }
+
+        .row.choice > .trail,
+        .row:has(> .trail > .btn) > .trail {
+            flex: 1 0 auto;
+            max-width: 100%;
+            justify-content: flex-end;
+        }
+    }
+
     .row.field {
         display: grid;
         gap: 6px;
