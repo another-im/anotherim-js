@@ -179,6 +179,8 @@ describe('messages', () => {
         await rig.call('message', 'mark_own_read', { acc, chat: 'nobody@x' });
         expect(rig.seen('chatlist', 'Item')).toHaveLength(1);
         await expect(rig.call('message', 'own_read', { acc, chat: 'nobody@x' })).resolves.toEqual({ timestamp: 0, unread: 0 });
+        // `count: 0`: the watermark alone, as libtacky answers it since 1.3.0-rc4.
+        await expect(rig.call('message', 'own_read', { acc, chat: PAVEL, count: 0 })).resolves.toEqual({ timestamp: 0 });
     });
 
     it('retracts the chat\'s newest message once, putting the retracted row on the chat', async () => {

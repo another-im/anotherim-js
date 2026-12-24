@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { RESEED_RETRY_MS } from '../src/state/store.js';
-import { flush } from './fake-transport.js';
+import { flush, type FakeTransport } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
 /*
@@ -18,9 +18,22 @@ const ROOM = 'room@muc.another.im';
 const unread = (store: { state: { chats: Array<{ jid: string; unread: number }> } }) =>
     store.state.chats.find((c) => c.jid === ROOM)?.unread;
 
+/** The account's first session come and gone: the start's read of the list stands for it, the next session's is read again. */
+async function firstSession(transport: FakeTransport, settle: () => Promise<unknown> = flush) {
+    transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+    await settle();
+    transport.answer('roster', 'get', []);
+    await settle();
+    transport.answer('calls', 'list', []);
+    await settle();
+    transport.event('conn', 'State', { acc: ANN, state: 'disconnected' });
+    transport.sent = [];
+}
+
 describe('the re-read on connected', () => {
     it('lets a chatlist <Item> after the list answer win over it, though the calls answer later', async () => {
         const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: ROOM, groupchat: true, unread: 60 })] });
+        await firstSession(transport);
         transport.event('conn', 'State', { acc: ANN, state: 'connected' });
         await flush();
         transport.answer('chatlist', 'get', [chatRow({ jid: ROOM, groupchat: true, unread: 60 })] as never);
@@ -34,15 +47,16 @@ describe('the re-read on connected', () => {
         expect(unread(store)).toBe(0);
     });
 
-    it('re-reads only when the session comes up, not on a connected fired again', async () => {
+    it('re-reads only when the session comes back up, not on its first connect after the start nor on a connected fired again', async () => {
         const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: ROOM })] });
         let hooks = 0;
         store.onConnected(() => void hooks++);
         transport.event('conn', 'State', { acc: ANN, state: 'connected' });
         await flush();
-        expect(transport.calls('chatlist', 'get')).toHaveLength(1);
+        // The start's read is as fresh: the roster and calls alone.
+        expect(transport.calls('chatlist', 'get')).toHaveLength(0);
+        expect(transport.calls('roster', 'get')).toHaveLength(1);
         expect(hooks).toBe(1);
-        transport.answer('chatlist', 'get', [chatRow({ jid: ROOM })] as never);
         transport.answer('roster', 'get', []);
         await flush();
         transport.answer('calls', 'list', []);
@@ -71,6 +85,7 @@ describe('the re-read on connected', () => {
         const flush = () => vi.advanceTimersByTimeAsync(0);
         try {
             const listed = () => store.state.chats.some((c) => c.jid === ROOM + '?join');
+            await firstSession(transport, flush);
             transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
             transport.event('conn', 'State', { acc: ANN, state: 'connected' });
             await flush();

@@ -112,6 +112,27 @@ export class Backend {
     ]);
 
     /**
+     * How long the store's open may take: libtacky opens every account's
+     * store, and after an update rebuilds its indexes (a full read of the
+     * messages each), before `storage unlock` or the first `storage status`
+     * answers. On a big store that is minutes; given up after 30 s, the
+     * start said "storage.status did not answer" and a device key's unlock
+     * "This device could not open the store" over a store about to open.
+     * Bounded all the same: a backend alive but silent still ends in that
+     * error.
+     */
+    static readonly OPEN_TIMEOUT_MS = 30 * 60_000;
+
+    /**
+     * The words that open the store, given `OPEN_TIMEOUT_MS`. `storage
+     * status` only when asked for the open (`request`'s `opening`:
+     * `Store.begin`, `#recheckStorage`): read for the main tier
+     * (`Store.checkMainTier`) it keeps the 30 s whose failure that path
+     * acts on.
+     */
+    static readonly OPENING: ReadonlySet<string> = new Set(['storage.unlock']);
+
+    /**
      * How long an archive page may take: libtacky gives the server 60 s for
      * one MAM page and may ask again from another cursor before it answers,
      * so the default 30 s gave up on a slow archive that was still coming
@@ -379,8 +400,10 @@ export class Backend {
      *
      * @param args the argument object; the backend prefixes each key with `-`.
      *   The account key is **`acc`**, never `jid` (libtacky's docs/using.md).
+     * @param opts `opening`: asked for the store's open, given
+     *   `OPEN_TIMEOUT_MS` (see `OPENING`).
      */
-    request<T = JsonValue>(module: string, method: string, args: Args = {}): Promise<T> {
+    request<T = JsonValue>(module: string, method: string, args: Args = {}, opts: { opening?: boolean } = {}): Promise<T> {
         if (!this.#started) {
             return Promise.reject(new BackendError(module, method, 'backend not started'));
         }
@@ -393,11 +416,14 @@ export class Backend {
         }
         const token = this.#nextToken++;
         const name = `${module}.${method}`;
+        const opening = opts.opening || Backend.OPENING.has(name);
         const limit = Backend.UNTIMED.has(name)
             ? 0
-            : Backend.ARCHIVE.has(name) && this.#timeoutMs > 0
-              ? Math.max(this.#timeoutMs, Backend.ARCHIVE_TIMEOUT_MS)
-              : this.#timeoutMs;
+            : opening && this.#timeoutMs > 0
+              ? Math.max(this.#timeoutMs, Backend.OPEN_TIMEOUT_MS)
+              : Backend.ARCHIVE.has(name) && this.#timeoutMs > 0
+                ? Math.max(this.#timeoutMs, Backend.ARCHIVE_TIMEOUT_MS)
+                : this.#timeoutMs;
         return new Promise<T>((resolve, reject) => {
             const timer =
                 limit > 0
