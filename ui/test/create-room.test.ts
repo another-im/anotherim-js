@@ -369,7 +369,7 @@ describe('RoomCreator', () => {
         transport.fail('muc', 'set_config', 'not-acceptable');
         await step(transport, 'muc', 'destroy_room', '');
         const s = await done;
-        expect(s).toMatchObject({ phase: 'failed', error: 'not-acceptable', room });
+        expect(s).toMatchObject({ phase: 'failed', error: 'Not accepted', room });
         // Not left: ejabberd does not lock a new room, and would keep it with its defaults.
         expect(transport.calls('muc', 'destroy_room').map(([a]) => a)).toEqual([{ acc: ACC, jid: room }]);
         expect(transport.calls('muc', 'leave')).toEqual([]);
