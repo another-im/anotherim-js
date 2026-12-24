@@ -257,6 +257,22 @@ describe('the padlock in a room', () => {
         await done();
     });
 
+    it('a row whose encryption is not known yet (`unknown`, libtacky 1.5) is drawn neither encrypted nor in the clear', async () => {
+        const { store, view, redraw, done } = await page();
+        const own = store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'text')!;
+        const draw = async (encryption: string) => {
+            view.messages = [{ ...own, encryption, server_status: 'pending' } as Message];
+            await redraw();
+            const row = view.shadowRoot!.querySelector(`aim-message-row[data-key="${keyOf(own)}"]`) as unknown as { exposed: boolean; updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+            await row.updateComplete;
+            return [!!row.shadowRoot.querySelector('.meta .omemo'), row.exposed];
+        };
+        expect(await draw('omemo')).toEqual([true, false]);
+        expect(await draw('unknown')).toEqual([false, false]);
+        expect(await draw('')).toEqual([false, true]);
+        await done();
+    });
+
     it('stays as it was known while the room has not answered a new connection', async () => {
         const { store, lock, notice, conn, redraw, done } = await page();
         expect(lock()!.classList.contains('lock--off')).toBe(false);
