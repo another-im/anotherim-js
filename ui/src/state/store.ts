@@ -5,7 +5,7 @@ import { awaitRoomWord, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
 import { mediaTimings, type MediaTiming } from './media-timing.js';
 import { mediaOnScreen, onMediaInView } from './media-in-view.js';
-import { eventKey, type MsgKey } from '../protocol/message-key.js';
+import { keyOf, eventKey, type MsgKey } from '../protocol/message-key.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
@@ -951,7 +951,7 @@ export class Store {
             });
         const mail = this.#mailChat(acc, chat) || this.#mayBeMail(acc, chat) ? this.peekFeature<MailChats>('chatmail') : undefined;
         // Delta Chat refuses before a row is written: tried again, or said with the words put back.
-        const go = () => detach(mail ? mail.send(acc, chat, body, send) : send(), 'message.send');
+        const go = () => detach(mail ? mail.send(acc, chat, body, send, replyTo ? this.#state.messages.find((m) => keyOf(m) === replyTo) : undefined) : send(), 'message.send');
         // A contact written to for the first time, whose chat is not known for what it is yet: in a moment (state/omemo-chat.ts).
         const first = !mail && !this.#isRoom(acc, chat) && !this.#wroteTo(acc, chat);
         if (!first || !this.peekFeature<OmemoChats>('omemo-chat')?.holdFirst(acc, chat, go)) go();

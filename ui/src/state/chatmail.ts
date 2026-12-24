@@ -1,6 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { ChatmailContact, ChatmailInvite } from '../protocol/generated/api.js';
-import { roomOf, sameChat } from '../protocol/model.js';
+import { roomOf, sameChat, type Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { domainOf, unescapeNode } from '../protocol/jid.js';
@@ -379,13 +379,27 @@ export class MailChats extends Observable {
         return jid;
     }
 
+    /** The last text on its way into each chat: the next one goes after it, so a retry does not turn them round. */
+    #line = new Map<string, Promise<void>>();
+
     /**
      * A text sent into a Delta Chat chat. libtacky refuses it before it has a
      * row, so nothing in the chat would say so: while the gateway has not
      * answered yet (a moment after sign-in) it is tried again by itself; any
-     * other refusal is told, and the words go back into the empty field.
+     * other refusal is told, and the words go back into the field, before
+     * what was typed meanwhile, with the message they answered.
      */
-    async send(acc: string, jid: string, body: string, go: () => Promise<unknown>): Promise<void> {
+    send(acc: string, jid: string, body: string, go: () => Promise<unknown>, answers?: Message): Promise<void> {
+        const k = accChatKey(acc, jid);
+        const before = this.#line.get(k);
+        const p = (before ? before.then(() => this.#send(acc, jid, body, go, answers)) : this.#send(acc, jid, body, go, answers)).finally(() => {
+            if (this.#line.get(k) === p) this.#line.delete(k);
+        });
+        this.#line.set(k, p);
+        return p;
+    }
+
+    async #send(acc: string, jid: string, body: string, go: () => Promise<unknown>, answers?: Message): Promise<void> {
         for (let tries = 1; ; tries++) {
             try {
                 await go();
@@ -396,7 +410,11 @@ export class MailChats extends Observable {
                     continue;
                 }
                 const d = drafts(this.#store);
-                if (!d.get(acc, jid).text) d.setText(acc, jid, body);
+                const now = d.get(acc, jid);
+                if (!now.editing) {
+                    d.setText(acc, jid, now.text.trim() ? `${body}\n${now.text}` : body);
+                    if (answers && !now.reply && !now.forward) d.replyTo(acc, jid, answers);
+                } else d.addWords(acc, jid, body);
                 this.#store.ui.toast(t('Not sent: {reason}', { reason: mailRefusal(err) }), 5000);
                 return;
             }

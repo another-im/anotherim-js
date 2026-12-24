@@ -7,6 +7,7 @@ import { previewParts } from '../src/views/chat-list.js';
 import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite, settleForTest } from '../src/state/chatmail.js';
 import { classify } from '../src/state/deep-link.js';
 import { authorOf } from '../src/state/authors.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { drafts } from '../src/state/drafts.js';
 import { decide } from '../src/state/links.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
@@ -274,6 +275,27 @@ describe('the chat', () => {
         expect(tries).toBe(3);
         expect(toast).not.toHaveBeenCalled();
         expect(transport.calls('message', 'send')).toHaveLength(1);
+    });
+
+    it('a refused text comes back before what was typed meanwhile, with the message it answered; two lines keep their order', async () => {
+        const { store, transport } = await mail();
+        await store.openChat(MAIL_BOB);
+        await until(() => store.state.messages.length);
+        const d = drafts(store);
+        const m = store.state.messages.find((x) => !x.is_outgoing)!;
+        let refuse!: (e: unknown) => void;
+        vi.spyOn(store.api, 'messageSend').mockImplementationOnce(() => new Promise((_, no) => (refuse = no)) as never);
+        store.send('The first words', keyOf(m));
+        store.send('The second line');
+        await settle();
+        expect(transport.calls('message', 'send')).toEqual([]);
+        d.setText(ANN, MAIL_BOB, 'typed meanwhile');
+        refuse(new BackendError('message', 'send', 'x', 'CHATMAIL NO_KEY bob@example.org'));
+        await until(() => d.get(ANN, MAIL_BOB).text.startsWith('The first words'));
+        expect(d.get(ANN, MAIL_BOB).text).toBe('The first words\ntyped meanwhile');
+        expect(d.get(ANN, MAIL_BOB).reply?.key).toBe(keyOf(m));
+        await until(() => transport.calls('message', 'send').length);
+        expect(transport.calls('message', 'send')[0]).toMatchObject({ body: 'The second line' });
     });
 
     it('turned off, the chat stays, readable, and says in one line why nothing can be sent', async () => {
