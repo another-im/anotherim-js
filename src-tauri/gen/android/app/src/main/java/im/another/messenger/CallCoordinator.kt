@@ -206,8 +206,7 @@ class CallCoordinator(
         val c = calls.remove(callId(acc, sid)) ?: return endExpected(acc, sid, outcome)
         if (name == "Ended" && !c.incoming && c.phase == Phase.CALLING && outcome == "declined") busyDue = true
         val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
-        system.ended(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
-        ui.hideIncoming(c.key)
+        gone(c, if (missed) EndCause.MISSED else EndCause.REMOTE)
         showOngoingOrNone()
         if (missed) ui.showMissed(c.acc, c.peer)
       }
@@ -271,8 +270,7 @@ class CallCoordinator(
     }
     calls.remove(c.id)
     noteOver(c.acc, c.sid)
-    system.ended(c.key, EndCause.MISSED)
-    ui.hideIncoming(c.key)
+    gone(c, EndCause.MISSED)
     showOngoingOrNone()
     ui.showMissed(c.acc, c.peer)
     changed()
@@ -457,8 +455,7 @@ class CallCoordinator(
     if (c != null) {
       calls.remove(c.id)
       backend.reject(c.acc, c.sid)
-      system.ended(key, EndCause.REJECTED)
-      ui.hideIncoming(key)
+      gone(c, EndCause.REJECTED)
       showOngoingOrNone()
       changed()
       return
@@ -478,8 +475,7 @@ class CallCoordinator(
     val c = callOf(acc, sid) ?: return
     calls.remove(c.id)
     backend.hangup(c.acc, c.sid)
-    system.ended(c.key, EndCause.LOCAL)
-    ui.hideIncoming(c.key)
+    gone(c, EndCause.LOCAL)
     showOngoingOrNone()
     changed()
   }
@@ -616,6 +612,16 @@ class CallCoordinator(
   private fun ringingOf(c: Call) = Ringing(c.key, c.acc, c.peer, c.video, c.sid)
 
   private fun ongoingOf(c: Call) = Ongoing(c.sid, c.acc, c.peer, c.video, c.incoming, c.phase == Phase.ACTIVE, c.startedAt, muted)
+
+  /**
+   * `c` is over and out of [calls]: its system entry and its ring go, but
+   * for what a call that crossed it still has under the same key (the two
+   * rang each other, issue #279).
+   */
+  private fun gone(c: Call, cause: EndCause) {
+    if (calls.values.none { it.key == c.key }) system.ended(c.key, cause)
+    if (ringingCall(c.key) == null) ui.hideIncoming(c.key)
+  }
 
   private fun showOngoingOrNone() {
     heldForFocus.retainAll(calls.keys)

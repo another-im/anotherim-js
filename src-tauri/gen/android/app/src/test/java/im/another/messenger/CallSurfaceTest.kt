@@ -343,6 +343,17 @@ class CallSurfaceTest {
     assertEquals("bob@x", tap.getStringExtra(ShellNotifications.EXTRA_JID))
   }
 
+  /** Issue #279: two calls that rang each other share the peer, so the notice; the end of one leaves the other's. */
+  @Test fun ourCallEndedByTheirsLeavesTheirsRinging() {
+    shell
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"bob@x"}""")
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"unanswered"}""")
+    assertNotNull(ringing())
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""")
+    assertNull(ringing())
+  }
+
   @Test fun hangUpOfAPushsCallBeforeItsProposeDeclinesWhatIsExpected() {
     shell.coordinator.pushRinging("ann@x", "bob@x")
     // The push woke the backend for its propose.
