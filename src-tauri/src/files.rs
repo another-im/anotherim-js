@@ -73,12 +73,9 @@ use crate::open::{Saved, clean, split_ext};
 /// number scratch paths in one folder nor take each other's files. The
 /// user's alone (private_files.rs, N3-3).
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    static RUN: std::sync::OnceLock<Result<crate::xfer_runs::Run, String>> = std::sync::OnceLock::new();
+    static RUN: crate::xfer_runs::Current = crate::xfer_runs::Current::new();
     let root = xfer_root(app)?;
-    RUN.get_or_init(|| crate::xfer_runs::start(&root, crate::private_files::dir, crate::private_files::new_dir).map_err(|e| format!("{}: {e}", root.display())))
-        .as_ref()
-        .map(|run| run.dir.clone())
-        .map_err(Clone::clone)
+    RUN.dir(|| crate::xfer_runs::start(&root, crate::private_files::dir, crate::private_files::new_dir)).map_err(|e| format!("{}: {e}", root.display()))
 }
 
 /// This store's transfer folders' folder, the run folders under it.

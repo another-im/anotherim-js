@@ -35,6 +35,31 @@ pub struct Run {
     _lock: File,
 }
 
+/// This process's run folder, kept while it is there.
+#[derive(Default)]
+pub struct Current(std::sync::Mutex<Option<Run>>);
+
+impl Current {
+    pub const fn new() -> Self {
+        Current(std::sync::Mutex::new(None))
+    }
+
+    /// The folder, made by `start` at the first use, after a failure, and
+    /// once more when it was removed under a running app (Android's Clear
+    /// cache, a cleaner of `~/.cache`), which otherwise broke every transfer
+    /// until a restart.
+    pub fn dir(&self, start: impl FnOnce() -> io::Result<Run>) -> io::Result<PathBuf> {
+        let mut run = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(r) = run.as_ref().filter(|r| r.dir.is_dir()) {
+            return Ok(r.dir.clone());
+        }
+        let made = start()?;
+        let dir = made.dir.clone();
+        *run = Some(made);
+        Ok(dir)
+    }
+}
+
 /// Make a new run folder under `xfer` (made first if need be, by `mkdir`,
 /// which the caller makes private) and take its lock.
 pub fn start(xfer: &Path, mkdir: impl Fn(&Path) -> io::Result<()>, new_dir: impl Fn(&Path) -> io::Result<()>) -> io::Result<Run> {
@@ -127,6 +152,22 @@ mod tests {
         std::fs::write(b.dir.join("download-1"), b"b").unwrap();
         assert_eq!(std::fs::read(a.dir.join("download-1")).unwrap(), b"a");
         drop((a, b));
+        std::fs::remove_dir_all(&x).unwrap();
+    }
+
+    #[test]
+    fn a_folder_removed_under_the_app_is_made_again() {
+        let x = scratch("again");
+        let current = Current::new();
+        // A first try that fails (a full disk) is not the last.
+        assert!(current.dir(|| Err(io::Error::other("full"))).is_err());
+        let a = current.dir(|| start(&x, mk, new)).unwrap();
+        assert_eq!(current.dir(|| panic!("made once")).unwrap(), a);
+        std::fs::remove_dir_all(&x).unwrap();
+        let b = current.dir(|| start(&x, mk, new)).unwrap();
+        std::fs::write(b.join("download-1"), b"x").unwrap();
+        // Held by its lock as the first was.
+        assert_eq!(sweep(&x, Duration::ZERO, SystemTime::now()), Swept::default());
         std::fs::remove_dir_all(&x).unwrap();
     }
 
