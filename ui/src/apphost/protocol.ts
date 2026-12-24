@@ -387,3 +387,59 @@ export function base64ToBytes(b64: string): Uint8Array {
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
 }
+
+/** The most characters of a message in one piece: at three bytes each, under the shells' cap (apphost_logic.rs `MAX_POST_BYTES`, AppHosts.kt). */
+export const MAX_PIECE = 128 * 1024;
+
+/**
+ * A message as the shells carry it: whole when it is short, else in pieces
+ * the other side joins (`Joiner`), each led by where it stands: `(` the
+ * first, `+` a middle one, `)` the last. A message itself is JSON and
+ * starts with `{`. An app's whole history and a file for the chat are
+ * longer than the shells take at once.
+ */
+export function pieces(message: string): string[] {
+    if (message.length <= MAX_PIECE) return [message];
+    const out: string[] = [];
+    for (let at = 0; at < message.length; ) {
+        let end = Math.min(at + MAX_PIECE, message.length);
+        // Never between the halves of a surrogate pair, which no JSON carries apart.
+        const last = message.charCodeAt(end - 1);
+        if (end < message.length && last >= 0xd800 && last < 0xdc00) end--;
+        out.push((at === 0 ? '(' : end === message.length ? ')' : '+') + message.slice(at, end));
+        at = end;
+    }
+    return out;
+}
+
+/** The pieces of one sender's messages put together again; past `max` characters a message is dropped. */
+export class Joiner {
+    #parts: string[] | null = null;
+    #size = 0;
+    #max: number;
+
+    constructor(max = Infinity) {
+        this.#max = max;
+    }
+
+    /** What arrived: a whole message, or null while it is not there yet. */
+    take(piece: string): string | null {
+        const at = piece[0] ?? '';
+        if (at !== '(' && at !== '+' && at !== ')') return piece;
+        if (at === '(') {
+            this.#parts = [];
+            this.#size = 0;
+        }
+        if (!this.#parts) return null;
+        this.#parts.push(piece.slice(1));
+        this.#size += piece.length - 1;
+        if (this.#size > this.#max) this.#parts = null;
+        if (at !== ')' || !this.#parts) return null;
+        const whole = this.#parts.join('');
+        this.#parts = null;
+        return whole;
+    }
+}
+
+/** What a chrome may send in pieces at most: a file for the chat (MAX_CHAT_FILE, base64) and its words. */
+export const MAX_JOINED = Math.ceil(MAX_CHAT_FILE / 3) * 4 + 256 * 1024;
