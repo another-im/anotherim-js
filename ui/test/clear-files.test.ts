@@ -5,6 +5,7 @@ import type { InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { clearFiles, wentUpClear } from '../src/state/clear-files.js';
+import * as http from '../src/protocol/http.js';
 import { heldOf } from '../src/state/held-file.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
@@ -69,6 +70,7 @@ async function boot(m: Message, opts: { shell?: boolean; onDisk?: boolean; cache
     await store.begin();
     vi.spyOn(store.api, 'fileOnDisk').mockResolvedValue(!!opts.onDisk);
     await store.openChat(ROOM);
+    let land = () => undefined as void;
     const sent: string[] = [];
     for (const how of ['notify', 'request'] as const) {
         const was = (backend[how] as (...a: unknown[]) => unknown).bind(backend);
@@ -77,7 +79,7 @@ async function boot(m: Message, opts: { shell?: boolean; onDisk?: boolean; cache
             return was(mod, name, a);
         }) as never);
     }
-    const files = vi.spyOn(store, 'sendFile').mockImplementation(() => undefined);
+    const files = vi.spyOn(store, 'sendFile').mockImplementation((fs, extra) => void (land = () => [...fs].forEach((f) => extra?.ended?.(f, true))));
     const removed = vi.spyOn(store.api, 'messageDelete').mockResolvedValue('' as never);
     const view = document.createElement('aim-chat-view') as AimChatView;
     const draw = () => {
@@ -97,7 +99,7 @@ async function boot(m: Message, opts: { shell?: boolean; onDisk?: boolean; cache
     const buttons = () => [...(line()?.querySelectorAll('button') ?? [])].map((b) => b.textContent!.trim());
     const menu = () => menuItems('failed-message', { acc: ACC, chat: view.chat!, message: m }, store).map((i) => i.label);
     const press = (label: string) => [...line()!.querySelectorAll('button')].find((b) => b.textContent!.trim() === label)!.click();
-    return { store, view, line, buttons, menu, press, files, removed, sent, stop: async () => (view.remove(), await backend.stop()) };
+    return { store, view, line, buttons, menu, press, files, removed, sent, land: () => land(), inject, stop: async () => (view.remove(), await backend.stop()) };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -121,6 +123,12 @@ describe('a file that went up unencrypted, for a room encrypted now', () => {
         expect(w.line()!.textContent).toContain('Not sent: the file was uploaded unencrypted');
         expect(w.menu()).toContain('Retry');
         w.press('Retry');
+        await until(() => w.files.mock.calls.length > 0);
+        // Nothing of it is on record yet: the old row stays, and offers no second send.
+        await new Promise((r) => setTimeout(r, 20));
+        expect(w.removed).not.toHaveBeenCalled();
+        expect(w.buttons()).toEqual([]);
+        w.land();
         await until(() => w.removed.mock.calls.length > 0);
         expect(w.files).toHaveBeenCalledTimes(1);
         const [[files, extra]] = w.files.mock.calls as unknown as [[File[], Record<string, unknown>]];
@@ -135,10 +143,41 @@ describe('a file that went up unencrypted, for a room encrypted now', () => {
         const w = await boot(row({}, { path: '/data/outbox/voice.ogg', kind: 'voice', duration: 1500, mime: 'audio/ogg', name: 'voice.ogg' }), { shell: true, onDisk: true });
         await until(() => w.buttons().includes('Retry'));
         w.press('Retry');
+        await until(() => w.files.mock.calls.length > 0);
+        w.land();
         await until(() => w.removed.mock.calls.length > 0);
         const [[files, extra]] = w.files.mock.calls as unknown as [[File[], Record<string, unknown>]];
         expect(heldOf(files[0]!)).toMatchObject({ adopted: '/data/outbox/voice.ogg', size: 4 });
         expect(extra.notes).toEqual([{ kind: 'voice', duration: 1500 }]);
+        await w.stop();
+    });
+
+    it('goes only once libtacky has a row for the new one: a send that fails, or is taken away, leaves it with its Retry', async () => {
+        const w = await boot(row(), { cached: true });
+        w.files.mockRestore();
+        const slot = vi.spyOn(w.store.api, 'messageUploadSlot').mockRejectedValue(new Error('The room did not answer.'));
+        vi.spyOn(w.store.api, 'omemoRoomStatus').mockResolvedValue({ enabled: true, reasons: [], channel: false } as never);
+        await until(() => w.buttons().includes('Retry'));
+        w.press('Retry');
+        await until(() => !!w.store.state.uploads[0]?.error);
+        expect(slot).toHaveBeenCalled();
+        expect(w.removed).not.toHaveBeenCalled();
+        expect(w.buttons()).toEqual([]);
+        // The page's row taken away: the old one is all there is, and offers its Retry again.
+        w.store.cancelUpload(w.store.state.uploads[0]!.id);
+        await until(() => w.buttons().includes('Retry'));
+        // By its path this time refused by libtacky, then taken.
+        let answer: (v?: unknown) => void = () => undefined;
+        slot.mockResolvedValue({ put_url: 'https://u/p', get_url: 'https://u/g', headers: [], max_file_size: 0, encrypt: true, content_type: '' } as never);
+        const put = vi.spyOn(http, 'httpPut').mockResolvedValue(undefined as never);
+        const send = vi.spyOn(w.store.api, 'messageSendFile').mockReturnValue(new Promise((r) => (answer = r as never)) as never);
+        w.press('Retry');
+        await until(() => send.mock.calls.length > 0);
+        expect(w.removed).not.toHaveBeenCalled();
+        answer(1);
+        await until(() => w.removed.mock.calls.length > 0);
+        expect(w.removed).toHaveBeenCalledWith(ACC, ROOM, ['m-clear']);
+        put.mockRestore();
         await w.stop();
     });
 

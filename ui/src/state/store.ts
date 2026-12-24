@@ -1033,7 +1033,7 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean; notes?: ReadonlyArray<NoteMark | undefined> } & SendOptions & ThreadSend = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean; notes?: ReadonlyArray<NoteMark | undefined>; ended?: (file: File, sent: boolean) => void } & SendOptions & ThreadSend = {}): void {
         const opts: FileSendOptions = {
             ...(extra.silent ? { silent: true } : {}),
             // A GIF (state/gifs.ts): `send_file -animation 1`, played muted and looping.
@@ -1053,6 +1053,7 @@ export class Store {
         // Recorded notes sent once before (clear-files.ts): notes again.
         [...files].forEach((file, i) => extra.notes?.[i] && this.#notes.set(file, extra.notes[i]));
         for (const file of files) {
+            if (extra.ended) this.#ended.set(file, extra.ended);
             if (opts.silent || opts.animation || opts.spoiler) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption
             // (`send_file -caption`), a reply with them.
@@ -1197,8 +1198,19 @@ export class Store {
      * and its Retry, instead of going with the timer and leaving nothing.
      */
     #keepRefused(id: string, file: File, answer: Promise<unknown> | undefined): void {
-        answer?.catch((err: unknown) => this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) })));
+        answer?.then(
+            () => this.#ended.get(file)?.(file, true),
+            (err: unknown) => this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) })),
+        );
     }
+
+    /**
+     * Who waits for what becomes of a file sent (`sendFile`'s `ended`): told
+     * `true` once the backend has a row for it, `false` when the person takes
+     * the page's row away first. Neither for one that failed: its row, and
+     * its Retry, are still there.
+     */
+    #ended = new WeakMap<File, (file: File, sent: boolean) => void>();
 
     /** The page's row handed to the backend goes once the timer runs out, unless it failed meanwhile. */
     #dropLater(id: string): void {
@@ -2026,7 +2038,9 @@ export class Store {
         this.#stagedRows.delete(id);
         this.#uploadAborts.get(id)?.abort();
         this.#uploadAborts.delete(id);
+        const file = this.#uploadFiles.get(id);
         this.#dropUpload(id);
+        if (file) this.#ended.get(file)?.(file, false);
     }
 
     /**
