@@ -2435,6 +2435,7 @@
   "The messages leave this chat but stay in this device's archive. Nothing is deleted elsewhere.": "Sõnumid kaovad vestlusest, aga jäävad seadme arhiivi. Mujalt ei kustutata midagi.",
   "The microphone did not open in time.": "Mikrofon ei avanenud õigel ajal.",
   "The microphone is in use by another application.": "Mikrofon on teise rakenduse kasutuses.",
+  "The microphone stopped.": "Mikrofon lakkas töötamast.",
   "The name is their own choice; the address is who they are": "Nime valis ta ise; aadress näitab, kes ta on",
   "The name they gave themselves. Change it to what you call them, or clear it.": "Nimi, mille nad endale andsid. Muuda selleks, kuidas sa neid kutsud, või tühjenda.",
   "The native engine reports no statistics.": "Natiivne mootor statistikat ei anna.",

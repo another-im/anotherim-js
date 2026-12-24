@@ -2521,6 +2521,7 @@
   "The messages leave this chat but stay in this device's archive. Nothing is deleted elsewhere.": "Сообщения уйдут из чата, но останутся в архиве устройства. Больше нигде ничего не удаляется.",
   "The microphone did not open in time.": "Микрофон не открылся вовремя.",
   "The microphone is in use by another application.": "Микрофон занят другим приложением.",
+  "The microphone stopped.": "Микрофон отключился.",
   "The name is their own choice; the address is who they are": "Имя человек выбирает сам; кто он — говорит адрес",
   "The name they gave themselves. Change it to what you call them, or clear it.": "Имя, которое они указали сами. Замените на то, как вы их зовёте, или очистите.",
   "The native engine reports no statistics.": "Нативный движок не сообщает статистику.",

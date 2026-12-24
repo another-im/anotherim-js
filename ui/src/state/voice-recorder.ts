@@ -259,6 +259,12 @@ export class VoiceRecorder {
     /** The limit was reached; the owner decides what becomes of the note (the composer sends it). */
     onLimit: () => void = () => {};
 
+    /** The engine ended the recording by itself (the microphone went away): `stop` still hands back what there is. */
+    onEnded: () => void = () => {};
+
+    /** That note, until `stop` or `cancel` asks. */
+    #kept: Promise<Recording | null> | null = null;
+
     constructor(opts: RecorderOptions = {}) {
         this.kind = opts.kind ?? 'voice';
         this.maxMs = opts.maxMs ?? (this.kind === 'video' ? VIDEO_NOTE_MAX_MS : 0);
@@ -420,7 +426,11 @@ export class VoiceRecorder {
 
     #end(discard: boolean): Promise<Recording | null> {
         const rec = this.#recorder;
-        if (!rec) return Promise.resolve(null);
+        if (!rec) {
+            const kept = this.#kept;
+            this.#kept = null;
+            return discard || !kept ? Promise.resolve(null) : kept;
+        }
         return new Promise((resolve) => {
             this.#stopped = discard ? () => resolve(null) : resolve;
             if (rec.state !== 'inactive') rec.stop();
@@ -436,17 +446,19 @@ export class VoiceRecorder {
         const blob = new Blob(this.#chunks, { type: type.split(';')[0] });
         const square = this.#square;
         this.#teardown();
-        const done = this.#stopped;
+        const asked = this.#stopped;
         this.#stopped = null;
-        if (!(durationMs >= MIN_NOTE_MS && blob.size)) {
-            done?.(null);
+        const note = (async (): Promise<Recording | null> => {
+            if (!(durationMs >= MIN_NOTE_MS && blob.size)) return null;
+            if (video) return square ? { blob, durationMs, width: VIDEO_NOTE_SIZE, height: VIDEO_NOTE_SIZE } : { blob, durationMs };
+            return { blob: await asOggOpus(blob), durationMs };
+        })();
+        if (asked) {
+            void note.then(asked);
             return;
         }
-        if (video) {
-            done?.(square ? { blob, durationMs, width: VIDEO_NOTE_SIZE, height: VIDEO_NOTE_SIZE } : { blob, durationMs });
-            return;
-        }
-        void asOggOpus(blob).then((note) => done?.({ blob: note, durationMs }));
+        this.#kept = note;
+        this.onEnded();
     }
 
     /**

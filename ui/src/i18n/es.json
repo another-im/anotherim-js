@@ -2477,6 +2477,7 @@
   "The messages leave this chat but stay in this device's archive. Nothing is deleted elsewhere.": "Los mensajes salen de este chat pero quedan en el archivo del dispositivo. No se borra nada más.",
   "The microphone did not open in time.": "El micrófono no se abrió a tiempo.",
   "The microphone is in use by another application.": "Otra aplicación está usando el micrófono.",
+  "The microphone stopped.": "El micrófono se detuvo.",
   "The name is their own choice; the address is who they are": "El nombre lo eligen ellos; la dirección es quiénes son",
   "The name they gave themselves. Change it to what you call them, or clear it.": "El nombre que se dieron. Cámbialo por como los llamas tú, o bórralo.",
   "The native engine reports no statistics.": "El motor nativo no informa de estadísticas.",

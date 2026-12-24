@@ -156,6 +156,8 @@ interface Rec {
     /** 0..1 of the way up to the lock, for the hint over the button. */
     lift: number;
     kind: NoteKind;
+    /** When the engine ended it by itself; the note so far waits for Send or Cancel. */
+    ended?: number;
 }
 
 const MODE_KEY = 'anotherim.composer.recordMode';
@@ -1694,9 +1696,9 @@ export class AimComposer extends LitElement {
         const video = r.kind === 'video';
         return html`<div class="recording" role="status">
             <span class="dot"></span>
-            <span class="time">${duration(Date.now() - r.since)}</span>
+            <span class="time">${duration((r.ended ?? Date.now()) - r.since)}</span>
             <span class="hint"
-                >${r.locked
+                >${r.ended ? t('The microphone stopped.') : r.locked
                     ? video
                         ? t('Recording a video message')
                         : t('Recording a voice message')
@@ -1932,6 +1934,12 @@ export class AimComposer extends LitElement {
         recorder.onLimit = () => void this.#stopVoice(true);
         recorder.onCamera = () => {
             if (this.#recorder === recorder) this.requestUpdate();
+        };
+        recorder.onEnded = () => {
+            if (this.#recorder !== recorder || !this.rec) return;
+            clearInterval(this.#tick);
+            // A press still held sends at its release as ever; let go of already, the arrow does.
+            this.rec = { ...this.rec, ended: Date.now(), level: 0 };
         };
         this.rec = { since: Date.now(), level: 0, locked, lift: 0, kind };
         this.#tick = setInterval(() => this.requestUpdate(), kind === 'video' ? 100 : 500);
