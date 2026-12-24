@@ -44,6 +44,7 @@ import { ChatHistory, type HistoryHooks } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
 import { NotEncrypted, shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { GatewayChats } from './gateway-chat.js';
+import type { OmemoChats } from './omemo-chat.js';
 import { thumbnail, type WireThumb } from '../protocol/thumbs.js';
 import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
@@ -939,14 +940,27 @@ export class Store {
         // only logged, as a `<MethodError>` was while this was a notify.
         // Mentions (state/mentions.ts) count code points into `body`.
         const fit = fitMentions(body, mentions);
-        const sent = this.api.messageSend(acc, chat, body, {
-            ...(replyTo ? { replyTo } : {}),
-            ...(fit.length ? { mentions: fit } : {}),
-            ...opts,
-            ...threadArgs({ thread, threadParent }),
-        });
-        detach(sent, 'message.send');
+        const send = () =>
+            detach(
+                this.api.messageSend(acc, chat, body, {
+                    ...(replyTo ? { replyTo } : {}),
+                    ...(fit.length ? { mentions: fit } : {}),
+                    ...opts,
+                    ...threadArgs({ thread, threadParent }),
+                }),
+                'message.send',
+            );
+        // A contact written to for the first time, whose chat is not known for what it is yet: in a moment (state/omemo-chat.ts).
+        const first = !this.#isRoom(acc, chat) && !this.#wroteTo(acc, chat);
+        if (!first || !this.peekFeature<OmemoChats>('omemo-chat')?.holdFirst(acc, chat, send)) send();
         this.#sentHere(acc, chat);
+    }
+
+    /** Whether a message of ours is in the chat, as far as the page holds it. */
+    #wroteTo(acc: string, chat: string): boolean {
+        const { activeAccount, openChat, messages, chats } = this.#state;
+        if (acc === activeAccount && chat === openChat && messages.some((m) => m.is_outgoing)) return true;
+        return chats.find((c) => sameChat(c, acc, chat))?.last_message?.is_outgoing === true;
     }
 
     /**

@@ -4,6 +4,7 @@ import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Message, OccupantHat, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { clearFiles } from '../state/clear-files.js';
+import { onlyPlain } from './chat-actions.js';
 import { authorOf, namesWithSelf } from '../state/authors.js';
 import { mentionSource, type MentionSource } from '../state/mentions.js';
 import { pins } from '../state/pins.js';
@@ -143,6 +144,7 @@ export function messageRow(
         .direct=${o.direct}
         .directDevice=${store && o.direct?.peer ? deviceNames(store).name(acc, o.direct.peer) : ''}
         ?fileGone=${o.fileGone ?? false}
+        ?onlyPlain=${!!store && m.server_status === 'failed' && onlyPlain(store, acc, { jid, groupchat }, m)}
         .clearFile=${store ? clearFiles(store).of(acc, jid, m) : ''}
         ?contactKnown=${o.contactKnown ?? false}
         .trustOffer=${trustOffer(store, acc, jid, groupchat, m, o.author, f.people?.here?.())}

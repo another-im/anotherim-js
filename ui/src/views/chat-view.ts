@@ -88,6 +88,7 @@ import {
     canEdit,
     canResendPlain,
     confirmResendPlain,
+    offersRetry,
     isForcedChannel,
     canRetry,
     uploadGone,
@@ -3987,7 +3988,7 @@ export class AimChatView extends LitElement {
         const out: SelectionAction[] = [];
         if (lone && !lone.retracted) out.push({ id: 'reply', label: t('Reply'), icon: 'reply', run: act((m) => drafts(store).replyTo(this.acc, chat.jid, m)) });
         if (lone && canEdit(lone)) out.push({ id: 'edit', label: t('Edit'), icon: 'edit', run: act((m) => drafts(store).edit(this.acc, chat.jid, m)) });
-        if (lone && canRetry(lone) && !uploadGone(this.goneFiles, lone) && ['', 'here'].includes(clearFiles(store).of(this.acc, chat.jid, lone))) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
+        if (lone && offersRetry(store, this.acc, chat, lone)) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
         if (lone && canResendPlain(store, this.acc, chat, lone)) {
             out.push({
                 id: 'plain',

@@ -2463,6 +2463,8 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean }) fileGone = false;
     /** Our message whose file went up unencrypted into a room encrypted now: whether the file is here to go up again (state/clear-files.ts). */
     @property({ attribute: false }) clearFile: ClearFile = '';
+    /** Our message that can only go in the clear (chat-actions.ts `onlyPlain`): its button says that, and asks. */
+    @property({ type: Boolean }) onlyPlain = false;
 
     /** A shared contact's card names someone already in the roster: it offers no Add contact. */
     @property({ type: Boolean }) contactKnown = false;
@@ -3596,7 +3598,7 @@ export class AimMessageRow extends LitElement {
         return html`<div class="failed-line">
             <span class="why">${why}</span>
             ${keys ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : nothing}
-            <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
+            <button class="retry-send" @click=${this.#retrySend}>${this.onlyPlain ? t('Send without encryption…') : t('Retry')}</button>
         </div>`;
     }
 

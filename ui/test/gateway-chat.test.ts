@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
+import { Backend } from '../src/protocol/backend.js';
+import type { Message } from '../src/protocol/model.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { offersRetry, retry } from '../src/views/chat-actions.js';
+import { menuItems } from '../src/views/menus.js';
 import { gateways } from '../src/state/gateways.js';
 import { encryptionGateway, gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName, gatewayOf } from '../src/state/gateway-chat.js';
-import { omemoChats } from '../src/state/omemo-chat.js';
+import { DECIDE_MS, omemoChats } from '../src/state/omemo-chat.js';
 import type { AimContactInfo } from '../src/views/contact-info.js';
 import '../src/views/contact-info.js';
 import '../src/views/encryption-info.js';
@@ -124,6 +129,163 @@ describe('OmemoChats for a gateway chat', () => {
         chats.setEnabled(ACC, TG, true);
         expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
         expect(chats.get(ACC, TG).reason).toBe('gateway');
+    });
+});
+
+/*
+ * The first line to a contact just opened: libtacky has the chat on by
+ * default while it knows nothing of the peer and parks the line under OMEMO;
+ * the chat then turned out to be a gateway's, was switched off, and the line
+ * failed ("encryption was turned off before it could be sent").
+ */
+describe('the first line of a chat not known for what it is yet', () => {
+    const DEFAULT = { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' };
+    const PEER = '42@tg.example.net';
+    const GATEWAY = { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] };
+
+    /** A line written now: what went to the backend, in order, by the switch and the send. */
+    async function writing(jid = PEER) {
+        const { store, transport } = await bare();
+        const chats = omemoChats(store);
+        const wire = () => transport.sent.filter((f) => (f[0] === 'omemo' && f[1] === 'set_enabled') || (f[0] === 'message' && f[1] === 'send')).map((f) => `${f[1]} ${String((f[2] as { value?: unknown; body?: unknown }).value ?? (f[2] as { body?: unknown }).body)}`);
+        const write = (body: string) => {
+            const send = () => void store.api.messageSend(ACC, jid, body).catch(() => undefined);
+            if (!chats.holdFirst(ACC, jid, send)) send();
+        };
+        return { store, transport, chats, wire, write };
+    }
+
+    it('waits, no padlock drawn, and goes after the switch where the account is registered at the gateway; the next in their order', async () => {
+        const w = await writing();
+        w.store.state.roster.push({ jid: 'tg.example.net', name: 'Telegram', subscription: 'both' } as never);
+        Object.assign(w.store.state, { activeAccount: ACC });
+        w.write('one');
+        w.transport.answer('omemo', 'chat_state', DEFAULT);
+        await flush();
+        // Nothing is claimed of the chat, so nothing written can be taken for encrypted.
+        expect(w.chats.get(ACC, PEER).known).toBe(false);
+        w.write('two');
+        expect(w.wire()).toEqual([]);
+        w.transport.answer('disco', 'info', GATEWAY);
+        await flush();
+        expect(w.wire()).toEqual(['set_enabled 0', 'send one', 'send two']);
+        expect(w.chats.get(ACC, PEER)).toMatchObject({ known: true, enabled: false, reason: 'gateway' });
+        w.write('three');
+        expect(w.wire().at(-1)).toBe('send three');
+    });
+
+    it('the same where our server lists the gateway and only the chat\'s state is still out', async () => {
+        const w = await writing(TG);
+        gateways(w.store).apply(ACC, LISTED);
+        w.write('one');
+        expect(w.wire()).toEqual([]);
+        w.transport.answer('omemo', 'chat_state', DEFAULT);
+        await flush();
+        expect(w.wire()).toEqual(['set_enabled 0', 'send one']);
+    });
+
+    it("on the domain's word alone it is not put in the clear: it goes before the switch, and fails with its words", async () => {
+        const w = await writing();
+        w.write('one');
+        w.transport.answer('omemo', 'chat_state', DEFAULT);
+        await flush();
+        w.transport.answer('disco', 'info', GATEWAY);
+        await flush();
+        expect(w.wire()).toEqual(['send one', 'set_enabled 0']);
+    });
+
+    it('goes as ever once a plain server has answered, and the padlock is drawn then', async () => {
+        const w = await writing('mira@example.org');
+        w.write('one');
+        w.transport.answer('omemo', 'chat_state', DEFAULT);
+        await flush();
+        expect(w.wire()).toEqual([]);
+        let told = 0;
+        w.chats.subscribe(() => told++);
+        w.transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
+        await flush();
+        expect(w.wire()).toEqual(['send one']);
+        expect(told).toBeGreaterThan(0);
+        expect(w.chats.get(ACC, 'mira@example.org')).toMatchObject({ known: true, enabled: true });
+    });
+
+    it('waits for nothing where the padlock says what is so: devices known, the person\'s own choice, our own server', async () => {
+        for (const state of [{ ...DEFAULT, peer_supports: 'yes' }, { ...DEFAULT, explicit: true, reason: 'explicit' }]) {
+            const w = await writing();
+            expect(w.chats.get(ACC, PEER).known).toBe(false);
+            w.transport.answer('omemo', 'chat_state', state);
+            await flush();
+            expect(w.chats.get(ACC, PEER)).toMatchObject({ known: true, enabled: true });
+            w.write('one');
+            expect(w.wire()).toEqual(['send one']);
+        }
+        const w = await writing('pavel@another.im');
+        w.write('one');
+        expect(w.wire()).toEqual(['send one']);
+    });
+
+    it('waits DECIDE_MS at the latest', async () => {
+        const w = await writing();
+        vi.useFakeTimers();
+        try {
+            w.write('one');
+            w.transport.answer('omemo', 'chat_state', DEFAULT);
+            await vi.advanceTimersByTimeAsync(DECIDE_MS - 1);
+            expect(w.wire()).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(w.wire()).toEqual(['send one']);
+            // From then on the padlock shows what libtacky says, as before.
+            expect(w.chats.get(ACC, PEER)).toMatchObject({ known: true, enabled: true });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('is asked for a chat we never wrote in alone', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat('pavel@another.im');
+        const hold = vi.spyOn(omemoChats(store), 'holdFirst').mockReturnValue(true);
+        expect(store.state.messages.some((m) => m.is_outgoing)).toBe(true);
+        store.send('again');
+        expect(hold).not.toHaveBeenCalled();
+        Object.assign(store.state, { messages: [], chats: store.state.chats.map((c) => ({ ...c, last_message: undefined })) });
+        store.send('for the first time');
+        expect(hold).toHaveBeenCalledTimes(1);
+        await backend.stop();
+    });
+});
+
+describe('a message that was to be encrypted, to a contact behind a gateway', () => {
+    const failed = { id: 'm1', timestamp: 1, is_outgoing: true, server_status: 'failed', fail_reason: 'encrypt', encryption: 'omemo', reactions: {}, content: { type: 'text', body: 'hi' } } as unknown as Message;
+    const chat = { jid: TG, groupchat: false } as ChatEntry;
+
+    it('offers no Retry, which keeps it encrypted and fails for ever, but Send without encryption, asked first', async () => {
+        const { store, transport } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        omemoChats(store).get(ACC, TG);
+        const labels = () => menuItems('failed-message', { acc: ACC, chat, message: failed }, store).map((i) => i.label);
+        // libtacky has not said that the chat is off: Retry may still do.
+        expect(offersRetry(store, ACC, chat, failed)).toBe(true);
+        transport.answer('omemo', 'chat_state', { enabled: false, explicit: true, peer_supports: 'unknown', reason: 'off_by_user' });
+        await flush();
+        expect(labels()).toContain('Send without encryption…');
+        expect(labels()).not.toContain('Retry');
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        retry(store, ACC, TG, failed);
+        await flush();
+        expect(ask).toHaveBeenCalledTimes(1);
+        expect(transport.calls('message', 'resend')).toEqual([]);
+        ask.mockResolvedValue(true);
+        retry(store, ACC, TG, failed);
+        await flush();
+        expect(transport.calls('message', 'resend').map(([a]) => a)).toEqual([expect.objectContaining({ chat: TG, plaintext: 1 })]);
+        // Another kind of encryption, and any other failure, keep their Retry.
+        expect(offersRetry(store, ACC, chat, { ...failed, encryption: 'openpgp' })).toBe(true);
+        expect(offersRetry(store, ACC, chat, { ...failed, fail_reason: 'delivery' })).toBe(true);
+        expect(offersRetry(store, ACC, { jid: 'mira@example.org', groupchat: false } as ChatEntry, failed)).toBe(true);
     });
 });
 
