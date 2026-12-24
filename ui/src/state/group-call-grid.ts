@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { rawReason, reasonWords } from './reason.js';
 import type { GroupcallWire } from '../protocol/generated/api.js';
-import { roomOf } from '../protocol/model.js';
+import { roomOf, sameChat } from '../protocol/model.js';
 import { callDevices } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
@@ -205,6 +205,12 @@ function str(v: JsonValue | undefined): string {
 export function shownNick(nick: string): string {
     const m = /^@([^:]+):./.exec(nick);
     return m ? m[1]! : nick;
+}
+
+/** What a participant is called: their chat's name here when their JID is known, else their nick (a random one in a call made from a chat). */
+export function participantName(store: Store, acc: string, p: Pick<GridParticipant, 'nick' | 'jid'>): string {
+    const entry = p.jid ? store.state.chats.find((x) => sameChat(x, acc, p.jid)) : undefined;
+    return entry?.name || shownNick(p.nick);
 }
 
 export function gridKey(acc: string, jid: string): string {
@@ -467,12 +473,13 @@ export class GroupCallGrid extends Observable {
     async #askClear(acc: string, jid: string, nick: string): Promise<void> {
         const k = gridKey(acc, jid);
         if (!jid || this.#asking.has(k)) return;
-        const who = nick || t('a participant');
         // Their app may dial again every few seconds (Monocles): a no is not asked again.
         if (this.#refused.get(k)?.has(nick)) return;
-        // Nobody left in the call: a yes would dial no one, so it is only said.
         const c = this.#calls.get(k);
-        if (!c?.participants.length) {
+        const p = c?.participants.find((x) => x.nick === nick);
+        const who = p ? participantName(this.#store, acc, p) : nick || t('a participant');
+        // They are not in the call any more: a yes would dial no one, so it is only said.
+        if (!c || !this.#here(c, nick)) {
             this.#store.ui.toast(t("Can't encrypt the call with {name}", { name: who }), 5000);
             return;
         }
@@ -490,7 +497,7 @@ export class GroupCallGrid extends Observable {
                 if (this.#calls.get(k)?.since === since) this.#refused.set(k, (this.#refused.get(k) ?? new Set<string>()).add(nick));
                 return;
             }
-            if (!(await this.#stillIn(acc, jid, since))) return;
+            if (!(await this.#stillIn(acc, jid, nick, since))) return;
             // in_call: libtacky refuses it (NOT_IN_CALL) rather than joining the room afresh when the call ended meanwhile.
             await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true, in_call: true });
         } catch (err) {
@@ -505,17 +512,22 @@ export class GroupCallGrid extends Observable {
     /**
      * Whether the yes still has its call: libtacky's own list names the
      * room, and the page holds the same call it asked about (the same
-     * `since`) with someone still in it. The list's answer comes after any <Left> or <State>
+     * `since`) with the one it asked about still in it. The list's answer comes after any <Left> or <State>
      * libtacky said before it, so a call that ended under the question, or
      * a later call in the same room (which `in_call` alone would take the
      * yes for), is seen here; `in_call` then closes the moment between the
      * answer and the join.
      */
-    async #stillIn(acc: string, jid: string, since: number): Promise<boolean> {
+    async #stillIn(acc: string, jid: string, nick: string, since: number): Promise<boolean> {
         const calls = await this.#store.backend.request<JsonValue>('groupcall', 'list', { acc });
         const listed = Array.isArray(calls) && calls.some((c) => !!c && typeof c === 'object' && !Array.isArray(c) && roomOf(str(c.jid)) === roomOf(jid));
         const c = this.#calls.get(gridKey(acc, jid));
-        return listed && !!c?.participants.length && c.since === since;
+        return listed && !!c && c.since === since && this.#here(c, nick);
+    }
+
+    /** Whether the one a refused leg was with is in the call; anyone at all, where libtacky named nobody. */
+    #here(c: GridCall, nick: string): boolean {
+        return nick ? c.participants.some((p) => p.nick === nick) : c.participants.length > 0;
     }
 
     #state(acc: string, a: Args): void {

@@ -542,6 +542,29 @@ describe('<aim-group-call-view>', () => {
         expect(self!.speaking).toBe(false);
     });
 
+    it('asks about the one refused, by the name their chat has, and a yes after they left joins nothing though others stay', async () => {
+        const { transport, store } = await booted();
+        groupCallGrid(store);
+        const ask = () => store.ui.state.dialog as unknown as { type: string; text: string; resolve: (ok: boolean) => void } | null;
+        const p = (nick: string, jid: string, leg: string) => ({ nick, jid, joined: true, leg, video: false, stream: '', reason: '', warning: '' });
+        const mira = p('b77e', 'mira@example.test', 'active');
+        transport.event('chatlist', 'Item', { acc: ACC, jid: 'pavel@example.test', item: { jid: 'pavel@example.test', name: 'Pavel K', groupchat: false, unread: 0, last_activity: 1 } });
+        await waitUntil(() => store.state.chats.some((c) => c.jid === 'pavel@example.test'));
+        transport.event('groupcall', 'State', state({ participants: [p('3fa9', 'pavel@example.test', 'failed'), mira] }));
+        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'unsealed', nick: '3fa9', reason: 'the call with 3fa9 cannot be encrypted' });
+        await waitUntil(() => ask()?.type === 'confirm');
+        expect(ask()!.text).toContain('Pavel K');
+        expect(ask()!.text).not.toContain('3fa9');
+        transport.event('groupcall', 'State', state({ participants: [mira] }));
+        await flush();
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'list').length === 1);
+        transport.answer('groupcall', 'list', [{ acc: ACC, jid: ROOM, kind: 'muji' }]);
+        await flush();
+        await flush();
+        expect(transport.calls('groupcall', 'join')).toHaveLength(0);
+    });
+
     // Issue #276: a leg refused for want of encryption looked connected, the clock running.
     it('says a leg with no media is not connected, and runs no clock until one is up', async () => {
         const { el, transport } = await view();

@@ -3,8 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../state/store.js';
 import { callDevices, nextCamera, selfMirror, type DevicesState } from '../state/call-devices.js';
-import { SELF_ID, downWords, gridLayout, groupCallGrid, legDown, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
-import { sameChat } from '../protocol/model.js';
+import { SELF_ID, downWords, gridLayout, groupCallGrid, legDown, participantName, screenTileId, shownNick, unverifiedDevice, type CallKeys, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
@@ -415,8 +414,7 @@ export class AimGroupCallView extends LitElement {
     }
 
     #name(c: GridCall, p: GridParticipant): string {
-        const entry = p.jid ? this.store.state.chats.find((x) => sameChat(x, c.acc, p.jid)) : undefined;
-        return entry?.name || shownNick(p.nick);
+        return participantName(this.store, c.acc, p);
     }
 
     #tiles(c: GridCall, ids: string[], layout: GridLayout) {
@@ -496,7 +494,6 @@ export class AimGroupCallView extends LitElement {
         }
         let media: MediaStream | null = null;
         if (!native) media = withVideo(c.kind === 'muji' && p.sid ? engine.legStream(c.acc, p.sid) : engine.legTrack(p.stream));
-        const entry = p.jid ? this.store.state.chats.find((x) => sameChat(x, c.acc, p.jid)) : undefined;
         // A shared screen takes the tile's picture (a MatrixRTC call's), their camera otherwise; a voice channel's watched screen has a tile of its own.
         const screen = !!p.screen && c.kind !== 'muxvoice';
         if (!native && screen) media = withVideo(engine.legTrack(p.screen));
@@ -509,7 +506,7 @@ export class AimGroupCallView extends LitElement {
             data-tile=${p.nick}
             .acc=${c.acc}
             .jid=${p.jid}
-            .name=${entry?.name || shownNick(p.nick)}
+            .name=${this.#name(c, p)}
             .stream=${native ? (screen ? p.screen : p.stream) : ''}
             .media=${media}
             ?video=${screen || ((p.video || !!voice?.camera) && !p.videoMuted)}
