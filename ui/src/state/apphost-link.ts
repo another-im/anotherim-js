@@ -217,7 +217,8 @@ export function tauriLink(
 
 /** What AndroidShell gains for app hosting (CONTRACT: same JSON as the desktop commands). */
 export interface AndroidAppHost {
-    appHostFiles(json: string): void;
+    /** '' or why they were refused. */
+    appHostFiles(json: string): string;
     /** `{"label": …}` or `{"error": …}` as JSON. */
     appHostOpen(json: string): string;
     appHostSend(label: string, message: string): void;
@@ -243,7 +244,11 @@ export function androidLink(shell: AndroidAppHost, callbacks: Record<string, unk
     return {
         kind: 'android',
         async open(spec) {
-            for (const files of fileParts(spec.files ?? [])) shell.appHostFiles(JSON.stringify({ instance: spec.instance, files }));
+            for (const files of fileParts(spec.files ?? [])) {
+                const why = shell.appHostFiles(JSON.stringify({ instance: spec.instance, files }));
+                // Not opened with files missing: said, as the desktop does.
+                if (why) throw new Error(why);
+            }
             const answer = shell.appHostOpen(
                 JSON.stringify({ instance: spec.instance, kind: spec.kind, title: spec.title, ...(spec.url ? { url: spec.url } : {}), ...(spec.log ? { log: true } : {}) }),
             );

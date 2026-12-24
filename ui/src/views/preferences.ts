@@ -84,7 +84,7 @@ import { historySync } from '../state/history-sync.js';
 import { deliveryOf } from '../state/delivery.js';
 import { historyRows } from './account-fields.js';
 import { lockLine } from '../state/device-lock.js';
-import { trustedSenders } from '../state/trusted-senders.js';
+import { refOf, trustedSenders } from '../state/trusted-senders.js';
 import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-only.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
@@ -2224,9 +2224,10 @@ export class AimPreferences extends LitElement {
     #trustedLink() {
         const trust = trustedSenders(this.store);
         const names = this.store.state.accounts.flatMap((acc) => trust.list(acc).map((e) => this.#trustedName(acc, e)));
+        const older = this.store.state.accounts.some((acc) => trust.older(acc).length);
         return actionRow({
             title: t('Always download from'),
-            subtitle: names.length ? (names.length > 3 ? `${names.slice(0, 3).join(', ')}…` : names.join(', ')) : t('Nobody yet'),
+            subtitle: older ? t('Waiting for your choice') : names.length ? (names.length > 3 ? `${names.slice(0, 3).join(', ')}…` : names.join(', ')) : t('Nobody yet'),
             cls: 'trusted-open',
             onClick: () => void this.#enter('trusted'),
         });
@@ -2347,7 +2348,29 @@ export class AimPreferences extends LitElement {
                 noteRow(t('Their media downloads without a tap, even with Auto-download off.')),
                 ...(rows.length ? rows : [noteRow(t('Nobody yet. Add someone from a picture they sent or their profile.'), { cls: 'trusted-empty' })]),
             ]),
+            this.#trustedOlder(),
         ];
+    }
+
+    /** Whom an older version trusted (state/trusted-senders.ts `older`): Allow on each, or all of them away. */
+    #trustedOlder() {
+        const trust = trustedSenders(this.store);
+        const { accounts } = this.store.state;
+        const failed = (err: unknown) => this.store.ui.toast(errorText(err));
+        const all = accounts.flatMap((acc) => trust.older(acc).map((e) => ({ acc, who: refOf(e), e })));
+        if (!all.length) return nothing;
+        return card({ title: t('Added by an older version'), cls: 'trusted-older' }, [
+            noteRow(t('Any signed-in device could have added these.')),
+            ...all.map(({ acc, who, e }) =>
+                this.#trustedRow(acc, e, t('Allow'), 'trusted-old', () => void trust.setTrusted(acc, who, true, e.nick).catch(failed)),
+            ),
+            actionRow({
+                title: t('Remove all'),
+                cls: 'trusted-old-drop',
+                trailing: 'none',
+                onClick: () => void Promise.all(all.map(({ acc, who }) => trust.dropOlder(acc, who))).catch(failed),
+            }),
+        ]);
     }
 
     /**
@@ -2359,33 +2382,28 @@ export class AimPreferences extends LitElement {
         return e.jid ? personNameOf(this.store, acc, e.jid) || shownJid(e.jid) : e.nick || t('Room member');
     }
 
-    /**
-     * The people on the list, each account's, a row each with Remove. A
-     * room's occupant kept by occupant id says the room.
-     */
+    /** The people on the list, each account's, a row each with Remove. */
     #trustedRows() {
         const trust = trustedSenders(this.store);
-        const accounts = this.store.state.accounts;
-        const rows = accounts.flatMap((acc) =>
-            trust.list(acc).map((e) => {
-                const who = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
-                const name = this.#trustedName(acc, e);
-                const where = e.jid
-                    ? shownJid(e.jid) === name
-                        ? ''
-                        : shownJid(e.jid)
-                    : [t('In {room}', { room: shortJid(e.room) }), e.nick ? '' : e.occupant_id.slice(0, 8)].filter(Boolean).join(' · ');
-                const subtitle = accounts.length > 1 ? [where, shortJid(acc)].filter(Boolean).join(' · ') : where;
-                return actionRow({
-                    title: name,
-                    ...(subtitle ? { subtitle } : {}),
-                    cls: 'trusted-sender',
-                    trailing: { button: t('Remove') },
-                    onClick: () => void trust.setTrusted(acc, who, false).catch((err: unknown) => this.store.ui.toast(errorText(err))),
-                });
-            }),
+        return this.store.state.accounts.flatMap((acc) =>
+            trust.list(acc).map((e) =>
+                this.#trustedRow(acc, e, t('Remove'), 'trusted-sender', () =>
+                    void trust.setTrusted(acc, refOf(e), false).catch((err: unknown) => this.store.ui.toast(errorText(err))),
+                ),
+            ),
         );
-        return rows;
+    }
+
+    /** One person with a button; a room's occupant kept by occupant id says the room. */
+    #trustedRow(acc: string, e: TrustedSender, button: string, cls: string, onClick: () => void) {
+        const name = this.#trustedName(acc, e);
+        const where = e.jid
+            ? shownJid(e.jid) === name
+                ? ''
+                : shownJid(e.jid)
+            : [t('In {room}', { room: shortJid(e.room) }), e.nick ? '' : e.occupant_id.slice(0, 8)].filter(Boolean).join(' · ');
+        const subtitle = this.store.state.accounts.length > 1 ? [where, shortJid(acc)].filter(Boolean).join(' · ') : where;
+        return actionRow({ title: name, ...(subtitle ? { subtitle } : {}), cls, trailing: { button }, onClick });
     }
 
     /** Data and storage's Storage card: the cache, where there is one (`#cacheRows`). */

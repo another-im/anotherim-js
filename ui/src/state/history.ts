@@ -807,6 +807,8 @@ export class ChatHistory {
         if (down) {
             this.#afterCatchup = false;
             this.#chatDone = false;
+            // Drawn now: kept till the next one's end, they would go over newer ticks.
+            this.#releaseTicks();
             if (this.#state.catchupBusy || this.#state.settling) this.#patch({ catchupBusy: false, settling: false });
         }
         if (name === 'State') {

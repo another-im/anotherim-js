@@ -35,6 +35,8 @@ export interface PendingUpload {
      * Absent or '' for an upload the page makes itself.
      */
     path?: string;
+    /** The account it goes out from: another one may have the same chat. */
+    acc?: string;
     chat: string;
     name: string;
     size: number;

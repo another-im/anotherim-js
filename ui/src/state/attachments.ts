@@ -1014,11 +1014,10 @@ export class Attachments {
     }
 
     /** A thumbnail just drawn from the original: kept in the account's store (the cache has it already). */
-    #keepThumb(url: string, thumb: Thumb): void {
+    #keepThumb(acc: string, url: string, thumb: Thumb): void {
         // A lent file's address is the page's alone: nothing to keep under it.
         if (thumb.original || !(thumb.blob instanceof Blob) || isLocalUrl(url)) return;
         this.#notKept.delete(url);
-        const acc = this.#account();
         if (!acc) return;
         void thumb.blob
             .arrayBuffer()
@@ -2148,6 +2147,8 @@ export class Attachments {
      * (`#keepThumb`), so the next visit does not decode it again.
      */
     async #finish(url: string, blob: Blob, mime: string): Promise<void> {
+        // The account may change while the picture is decoded: the copy goes to the store of the one it was fetched for.
+        const acc = this.#account();
         const typed = blob.type === safeBlobType(mime) ? blob : new Blob([blob], { type: safeBlobType(mime) });
         // A picture whose header declares more pixels than any camera makes
         // is never handed to a decoder, here or in the row's <img>.
@@ -2160,7 +2161,7 @@ export class Attachments {
         const thumb = mime.startsWith('image/') ? await thumbnail(typed, undefined, () => markMedia(url, 'decode-start')) : null;
         if (mime.startsWith('image/')) markMedia(url, 'decode-done');
         const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
-        if (thumb) this.#keepThumb(url, thumb);
+        if (thumb) this.#keepThumb(acc, url, thumb);
         const width = thumb?.width ?? poster?.width ?? 0;
         const height = thumb?.height ?? poster?.height ?? 0;
         // Into the media cache, so the next visit draws it from memory; one

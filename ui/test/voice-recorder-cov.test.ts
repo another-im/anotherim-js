@@ -177,6 +177,25 @@ describe('recording a voice note', () => {
         expect(r.recording).toBe(false);
     });
 
+    it('a note the engine ended (its events and all) is told of and kept until it is asked for', async () => {
+        stubMedia();
+        vi.stubGlobal('AudioContext', undefined);
+        const t0 = performance.now();
+        const now = vi.spyOn(performance, 'now').mockReturnValue(t0);
+        const r = new VoiceRecorder();
+        r.onEnded = vi.fn();
+        await r.start();
+        now.mockReturnValue(t0 + 2000);
+        // The microphone unplugged: the last data and `stop`, nobody having asked.
+        FakeRecorder.last!.stop();
+        expect(r.onEnded).toHaveBeenCalledOnce();
+        now.mockReturnValue(t0 + 9000);
+        const note = await r.stop();
+        expect(note?.durationMs).toBe(2000);
+        expect(note?.blob.size).toBeGreaterThan(0);
+        expect(await r.stop()).toBeNull();
+    });
+
     it('a recorder the engine stopped by itself still hands back its note', async () => {
         stubMedia();
         vi.stubGlobal('AudioContext', undefined);

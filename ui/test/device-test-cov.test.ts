@@ -168,6 +168,22 @@ describe('the device checks on the Calls page', () => {
         expect(first.tracks[0]!.stop).toHaveBeenCalledTimes(2);
     });
 
+    it('closes a device that opened only after the page was left, or after a second press on Start', async () => {
+        const opened: Array<ReturnType<typeof fakeStream>> = [];
+        const answers: Array<() => void> = [];
+        mediaDevices(() => new Promise((r) => answers.push(() => (opened.push(fakeStream()), r(opened.at(-1)!)))));
+        const el = await mount({ kind: 'camera' });
+        void el.start();
+        await vi.waitFor(() => expect(answers).toHaveLength(1), WAIT);
+        void el.start();
+        await vi.waitFor(() => expect(answers).toHaveLength(2), WAIT);
+        el.remove();
+        for (const a of answers) a();
+        await vi.waitFor(() => expect(opened).toHaveLength(2), WAIT);
+        await new Promise((r) => setTimeout(r, 0));
+        for (const s of opened) expect(s.tracks[0]!.stop).toHaveBeenCalled();
+    });
+
     it('names why the device would not open', async () => {
         const cases: Array<[unknown, string]> = [
             [Object.assign(new Error('x'), { name: 'NotFoundError' }), 'no such device was found'],

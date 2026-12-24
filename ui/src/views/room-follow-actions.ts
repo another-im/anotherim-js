@@ -44,7 +44,7 @@ export function followEntries(acc: string, chat: ChatEntry, store: Store, row = 
             label: t('Unfollow'),
             icon: 'notificationsOff',
             separator: true,
-            run: () => void follow.unfollow(acc, chat.jid).catch(() => undefined),
+            run: () => void follow.unfollow(acc, chat.jid).catch((err: unknown) => store.ui.toast(errorText(err), 5000)),
         },
     ];
     if (joined) items.push({ label: t('Leave, keep following'), icon: 'logout', run: () => chatActions(store).leaveRoom(acc, chat.jid, true) });

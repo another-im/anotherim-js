@@ -258,6 +258,8 @@ describe('the cache', () => {
     it('saves our card with vcard set and keeps the answer; a refusal is said', async () => {
         const r = await rig();
         const v = vcardProfiles(r.store);
+        v.ensure(r.acc, r.acc);
+        await until(() => !v.loading(r.acc, r.acc));
         const f = fieldsOf(profileFrom({ fn: 'Ann Kask', tel: ['+372 5555 0303'] }));
         await expect(v.save(r.acc, f, 'public')).resolves.toBe(true);
         const sent = calls(r, 'vcard', 'set')[0]!.a;
@@ -444,6 +446,59 @@ async function editor() {
     return { r, el, q, qa };
 }
 
+describe('a card that could not be read', () => {
+    it('is no empty one: the editor says so with Try again and no Save, and nothing is written over it', async () => {
+        const r = await rig();
+        r.answer('vcard', 'get', () => {
+            throw new Error('remote-server-timeout');
+        });
+        const p = vcardProfiles(r.store);
+        p.ensure(r.acc, r.acc);
+        await until(() => p.failed(r.acc, r.acc));
+        const overlays = await overlaysFor(r.store);
+        r.store.ui.open('profile-edit', { acc: r.acc });
+        const el = await sheetEl<AimProfileEditor>(overlays, 'aim-profile-editor');
+        const q = <T extends Element = HTMLElement>(sel: string) => el.shadowRoot!.querySelector<T>(sel);
+        await until(() => !!q('.unread'));
+        expect(q('.unread')!.textContent).toBe('Could not read your profile.');
+        expect(q('#pf-fn')).toBeNull();
+        expect(q('button.save')).toBeNull();
+        expect(await p.save(r.acc, fieldsOf(profileFrom({ fn: 'Ann' })))).toBe(false);
+        expect(calls(r, 'vcard', 'set')).toEqual([]);
+        // Asked again, it comes with what is published.
+        r.answer('vcard', 'get', () => ({ fn: 'Ann Kask', tel: ['+372 5555 0101'] }));
+        q<HTMLButtonElement>('button.again')!.click();
+        await until(() => !!q('#pf-fn'));
+        expect(q<HTMLInputElement>('#pf-tel-0')!.value).toBe('+372 5555 0101');
+        await r.stop();
+    });
+
+    it('is asked again once the account connects, and our page does not call it empty meanwhile', async () => {
+        const r = await rig();
+        r.answer('vcard', 'get', () => {
+            throw new Error('offline');
+        });
+        const p = vcardProfiles(r.store);
+        const el = document.createElement('aim-contact-info') as AimContactInfo;
+        Object.assign(el, { store: r.store, acc: r.acc, jid: r.acc });
+        document.body.append(el);
+        await until(() => !!el.shadowRoot!.querySelector('.profile-unread'));
+        expect(el.shadowRoot!.querySelector('.profile-unread')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.profile-empty')).toBeNull();
+        el.remove();
+        p.ensure(r.acc, 'pavel@another.im');
+        await until(() => p.failed(r.acc, 'pavel@another.im'));
+        r.answer('vcard', 'get', () => ({ fn: 'Pavel' }));
+        r.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: r.acc, state: 'waiting' } });
+        r.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: r.acc, state: 'connected' } });
+        await until(() => !p.failed(r.acc, 'pavel@another.im'));
+        p.ensure(r.acc, 'pavel@another.im');
+        await until(() => p.get(r.acc, 'pavel@another.im')?.fn === 'Pavel');
+        expect(p.get(r.acc, 'pavel@another.im')?.fn).toBe('Pavel');
+        await r.stop();
+    });
+});
+
 describe('the editor', () => {
     it('edits the fields, adds and removes entries, picks Everyone, and Save writes vcard set and closes', async () => {
         const { r, el, q, qa } = await editor();
@@ -513,6 +568,8 @@ describe('the editor', () => {
 
     it('fills in what our card already says', async () => {
         const r = await rig();
+        vcardProfiles(r.store).ensure(r.acc, r.acc);
+        await until(() => !vcardProfiles(r.store).loading(r.acc, r.acc));
         await vcardProfiles(r.store).save(r.acc, fieldsOf(profileFrom({ fn: 'Ann Kask', bday: '--03-12', url: ['https://ann.example.org'] })), 'public');
         const overlays = await overlaysFor(r.store);
         r.store.ui.open('profile-edit', { acc: r.acc });

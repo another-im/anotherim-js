@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
+import type { TrustedSender } from '../src/protocol/generated/api.js';
 import { ownService } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
 import { trustedSenders } from '../src/state/trusted-senders.js';
@@ -63,7 +64,7 @@ function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
     };
 }
 
-async function seeded(settings: Record<string, string> = {}, trust: Record<string, string> | null = {}) {
+async function seeded(settings: Record<string, string> = {}, trust: Array<Partial<TrustedSender>> | null = []) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const begun = store.begin();
@@ -89,17 +90,17 @@ async function seeded(settings: Record<string, string> = {}, trust: Record<strin
     await flush();
     transport.answer('calls', 'list', []);
     await begun;
-    // The "Always download from" list, read from the sync store (none,
-    // unless the case says), so a stranger's file is judged at once; null
-    // leaves the store to be read on first use.
+    // The "Always download from" list, libtacky's (none, unless the case
+    // says), so a stranger's file is judged at once; null leaves it to be
+    // read on first use.
     if (trust) {
         void trustedSenders(store).read(ACC);
         await flush();
-        transport.answerSync(() => trust);
+        transport.answer('file', 'trusted_senders', trust as never);
         await flush();
     }
-    // A store read still out (null) stays answerable.
-    transport.sent = trust ? [] : transport.sent.filter((f) => f[0] === 'sync' && f[1] === 'list');
+    // The sync store's read stays answerable.
+    transport.sent = transport.sent.filter((f) => f[0] === 'sync' && f[1] === 'list');
     return { transport, store };
 }
 
@@ -168,27 +169,24 @@ describe('the contacts policy in a room (the user, 2026-11-22; libtacky 1.3.0-be
     });
 });
 
-describe('"Always download from" (the owner, 2026-12-03: trust in a person, kept in the sync store)', () => {
+describe('"Always download from" (the owner, 2026-12-03: trust in a person; issue #305: only from verified devices)', () => {
     const STRANGER = 'stranger@example.org';
     function direct(from: string, url: string): Message {
         return { ...fromRoom('x', url), jid: from, from_jid: from, nick: '' } as Message;
     }
 
-    it("a trusted stranger's picture comes by itself, the store read first; once another device drops them, the next waits", async () => {
+    it("a trusted stranger's picture comes by itself, the list read first; once another device drops them, the next waits", async () => {
         const { transport, store } = await seeded({}, null);
         const m = direct(STRANGER, 'https://files.example.org/s.png');
         store.fetchPreview(m, m.content!.attachments![0]!);
         await flush();
-        expect(transport.calls('sync', 'list').at(-1)?.[0]).toMatchObject({ acc: ACC, ns: 'shared' });
-        transport.answerSync(() => ({ [`autodl/${STRANGER}`]: '{"nick":"","at":1}' }));
+        transport.answer('file', 'trusted_senders', [{ jid: STRANGER, room: '', occupant_id: '', nick: '' }] as never);
         await flush();
         transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
         await flush();
         expect(opened).toEqual(['https://files.example.org/s.png']);
-        // libtacky's own list is not what decides any more.
-        expect(transport.calls('file', 'trusted_senders')).toEqual([]);
 
-        transport.event('sync', 'Changed', { acc: ACC, ns: 'shared', key: `autodl/${STRANGER}`, value: '', deleted: true, ts: 2, remote: true });
+        transport.event('file', 'TrustedSenders', { acc: ACC, senders: [] });
         await flush();
         const n = direct(STRANGER, 'https://files.example.org/s2.png');
         store.fetchPreview(n, n.content!.attachments![0]!);
@@ -196,8 +194,24 @@ describe('"Always download from" (the owner, 2026-12-03: trust in a person, kept
         expect(store.state.transfers['https://files.example.org/s2.png']?.state).toBe('idle');
     });
 
+    it("an entry under `shared`, which any device with the password writes, fetches nothing (issue #305)", async () => {
+        const { transport, store } = await seeded();
+        transport.answerSync(() => ({ [`autodl/${STRANGER}`]: '{"nick":"","at":1}' }));
+        await flush();
+        transport.event('sync', 'Changed', { acc: ACC, ns: 'shared', key: 'autodl/second@example.org', value: '{"nick":"","at":2}', deleted: false, ts: 2, remote: true });
+        await flush();
+        for (const jid of [STRANGER, 'second@example.org']) {
+            const m = direct(jid, `https://files.example.org/${jid}.png`);
+            store.fetchPreview(m, m.content!.attachments![0]!);
+            await flush();
+            expect(store.state.transfers[`https://files.example.org/${jid}.png`]?.state, jid).toBe('idle');
+        }
+        expect(opened).toEqual([]);
+        expect(trustedSenders(store).older(ACC).map((e) => e.jid)).toEqual([STRANGER, 'second@example.org']);
+    });
+
     it('works with "Auto-download from contacts" off: a trusted person\'s picture comes, a contact\'s and a stranger\'s wait', async () => {
-        const { transport, store } = await seeded({ attachment_autofetch: 'never' }, { [`autodl/${STRANGER}`]: '{"nick":"","at":1}' });
+        const { transport, store } = await seeded({ attachment_autofetch: 'never' }, [{ jid: STRANGER }]);
         for (const jid of [STRANGER, FRIEND, 'other@example.org']) {
             const m = direct(jid, `https://files.example.org/${jid}.png`);
             store.fetchPreview(m, m.content!.attachments![0]!);
@@ -211,7 +225,7 @@ describe('"Always download from" (the owner, 2026-12-03: trust in a person, kept
     });
 
     it('keeps the size cap and refuses an address literal of the local network', async () => {
-        const { store } = await seeded({ attachment_autofetch_max: '100' }, { [`autodl/${STRANGER}`]: '{"nick":"","at":1}' });
+        const { store } = await seeded({ attachment_autofetch_max: '100' }, [{ jid: STRANGER }]);
         const lan = direct(STRANGER, 'https://192.168.1.10/a.png');
         store.fetchPreview(lan, lan.content!.attachments![0]!);
         const plain = direct(STRANGER, 'http://files.example.org/b.png');
@@ -223,8 +237,7 @@ describe('"Always download from" (the owner, 2026-12-03: trust in a person, kept
     });
 
     it('in a room that hides JIDs: by the occupant id trusted in that room, never by the nick', async () => {
-        const occKey = `autodl/${ROOM}/occ-masked`;
-        const { transport, store } = await seeded({}, { [occKey]: '{"nick":"masked","at":1}' });
+        const { transport, store } = await seeded({}, [{ room: ROOM, occupant_id: 'occ-masked', nick: 'masked' }]);
         const m = { ...fromRoom('masked', 'https://files.example.org/m1.png'), occupant_id: 'occ-masked' };
         store.fetchPreview(m, m.content!.attachments![0]!);
         await flush();
@@ -247,7 +260,7 @@ describe('"Always download from" (the owner, 2026-12-03: trust in a person, kept
 
     it('in a room that shows JIDs: by the real JID behind the occupant id', async () => {
         const REAL = 'carol@example.org';
-        const { transport, store } = await seeded({}, { [`autodl/${REAL}`]: '{"nick":"","at":1}' });
+        const { transport, store } = await seeded({}, [{ jid: REAL }]);
         const m = { ...fromRoom('carol', 'https://files.example.org/c.png'), occupant_id: 'occ-carol' };
         store.fetchPreview(m, m.content!.attachments![0]!);
         await flush();

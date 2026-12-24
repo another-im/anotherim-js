@@ -290,6 +290,19 @@ describe('the join page', () => {
         await backend.stop();
     });
 
+    it('left while the session still connects: the join is over, not left waiting, and nothing brings it back', async () => {
+        const { backend, store, shell } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        const g = guest(store);
+        const joining = g.join();
+        expect(g.phase).toBe('joining');
+        await g.leave();
+        expect(await Promise.race([joining, new Promise((r) => setTimeout(() => r('waiting'), 1000))])).toBe(false);
+        expect(g.phase).toBe('left');
+        await backend.stop();
+    });
+
     it("sends a link for another server's room to that server's web app where the app knows it", async () => {
         // This page is example.org's; the link is for another.im's room, whose web app the app knows.
         const { backend, shell, sent } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN), { accounts: [] }, 'example.org');

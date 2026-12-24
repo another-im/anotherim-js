@@ -4,7 +4,7 @@ import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
 import type { Message } from '../src/protocol/model.js';
 import { Drafts, dropEdit } from '../src/state/drafts.js';
-import { attachDraftSync, DRAFT_SYNC_MS, EDIT_DRAFTS } from '../src/state/draft-sync.js';
+import { attachDraftSync, BAR_DRAFTS, DRAFT_SYNC_MS, EDIT_DRAFTS } from '../src/state/draft-sync.js';
 import { flush, type FakeTransport } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -143,6 +143,67 @@ describe('a correction that did not go', () => {
         expect(d.get(ANN, REED)).toMatchObject({ editing: 'm1', text: 'hello, fixed' });
         d.cancelEdit(ANN, REED);
         expect(d.get(ANN, REED).text).toBe('half a thought');
+    });
+});
+
+describe('a reply across a lock (the page is loaded again)', () => {
+    const k = `${ANN}\u001f${REED}`;
+    const bars = (transport: FakeTransport) => transport.calls('setting', 'set').filter(([a]) => a.key === BAR_DRAFTS).map(([a]) => (a.value ? (JSON.parse(String(a.value)) as unknown) : {}));
+    const reply = { key: 'p1', body: 'hi', outgoing: false, author: REED, ids: ['sid-1'] };
+
+    it('is kept on this device, and gone once sent or cancelled', async () => {
+        const { transport, d } = await synced();
+        transport.answerSettings();
+        await flush();
+        d.replyTo(ANN, REED, { ...theirs, server_id: 'sid-1' } as Message);
+        await flush();
+        expect(bars(transport).at(-1)).toEqual({ [k]: { reply } });
+        d.cancelReply(ANN, REED);
+        await flush();
+        expect(bars(transport).at(-1)).toEqual({});
+    });
+
+    it('comes back with the words, unless its message is gone', async () => {
+        for (const [messages, back] of [
+            [[{ ...theirs, id: 'p1', timestamp: 2 }], reply],
+            [[{ ...theirs, id: 'p1', timestamp: 2, retracted: true }], null],
+            [[], null],
+        ] as const) {
+            const { transport, d } = await synced();
+            transport.answerSettings((key) => (key === BAR_DRAFTS ? JSON.stringify({ [k]: { reply } }) : ''));
+            await flush();
+            expect(transport.calls('message', 'goto_reply').at(-1)![0]).toMatchObject({ acc: ANN, chat: REED, reply_id: 'sid-1' });
+            transport.answer('message', 'goto_reply', { anchor: messages.length ? 2 : 0, messages } as never);
+            await flush();
+            expect(d.get(ANN, REED).reply).toEqual(back);
+            vi.useRealTimers();
+        }
+    });
+
+    it('a waiting forward comes back too, without the picture that was the page’s own', async () => {
+        const { transport, d } = await synced();
+        transport.answerSettings();
+        await flush();
+        d.forward(ANN, REED, 'mole@example.net', ['m7'], { author: 'Mole', body: 'Photo', kind: 'image', thumb: 'blob:x' } as never);
+        await flush();
+        const kept = (bars(transport).at(-1) as Record<string, unknown>)[k];
+        expect(kept).toMatchObject({ forward: { chat: 'mole@example.net', keys: ['m7'], thumb: '' } });
+        const next = await synced();
+        next.transport.answerSettings((key) => (key === BAR_DRAFTS ? JSON.stringify({ [k]: kept }) : ''));
+        await flush();
+        expect(next.d.get(ANN, REED).forward).toMatchObject({ chat: 'mole@example.net', keys: ['m7'] });
+    });
+
+    it('a removed account leaves none of its words in the settings', async () => {
+        const { transport } = await synced();
+        const other = { key: 'p2', text: 'theirs', orig: 'x' };
+        transport.answerSettings((key) => (key === EDIT_DRAFTS ? JSON.stringify({ [k]: other, ['work@x.example\u001fa']: other }) : ''));
+        await flush();
+        transport.event('account', 'Removed', { acc: ANN });
+        await flush();
+        transport.answerSettings((key) => (key === EDIT_DRAFTS ? JSON.stringify({ [k]: other, ['work@x.example\u001fa']: other }) : ''));
+        await flush();
+        expect(editsWritten(transport)).toEqual({ ['work@x.example\u001fa']: other });
     });
 });
 

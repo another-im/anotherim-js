@@ -56,6 +56,26 @@ object SavedFiles {
     return uri to kept
   }
 
+  private val BACKUP = Regex("another-im-.*\\.(aimbak|xml)")
+
+  /**
+   * Backups made up to 0.10.3 went into the app's own folder (Android/data/…/files/Download), which
+   * no file manager opens and an uninstall deletes: each goes to Downloads, and from there only
+   * once it is whole in Downloads. One that does not fit stays for the next start.
+   */
+  fun rescueBackups(context: Context) {
+    val old = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.listFiles() ?: return
+    for (f in old) {
+      if (!f.isFile || !BACKUP.matches(f.name)) continue
+      try {
+        toDownloads(context, f, f.name, "application/octet-stream")
+        f.delete()
+      } catch (e: Exception) {
+        android.util.Log.w("anotherim", "an old backup stays where it was: ${e.javaClass.simpleName}")
+      }
+    }
+  }
+
   /** Whether Downloads has a file of this name that the app can see (its own; others' are MediaProvider's to avoid). */
   private fun taken(context: Context, collection: Uri, dir: String, name: String): Boolean =
     context.contentResolver.query(

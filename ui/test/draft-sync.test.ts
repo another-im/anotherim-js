@@ -85,6 +85,16 @@ describe('a draft whose timer outlives the backend', () => {
     });
 });
 
+describe('leaving a chat for one of another account', () => {
+    it('writes the words at once, under the account they were typed on', async () => {
+        const { transport, store, d } = await synced({ [ANN]: [chatRow({ jid: REED })], [WORK]: [chatRow({ jid: MOLE })] });
+        void store.openChat(REED, ANN);
+        d.setText(ANN, REED, 'half a thought');
+        void store.openChat(MOLE, WORK);
+        expect(written(transport)).toEqual([[ANN, `draft/${REED}`, 'half a thought']]);
+    });
+});
+
 describe("another device's draft", () => {
     it('is applied when stamped after the last local edit, and dropped when stamped before it', async () => {
         const { transport, d, sync } = await synced();

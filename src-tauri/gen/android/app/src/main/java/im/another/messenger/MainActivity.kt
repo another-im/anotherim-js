@@ -233,6 +233,7 @@ class MainActivity : TauriActivity() {
     // a fresh one has no editor to wait for. Before any share is copied in,
     // which removes what it does not know.
     shareWork.execute { if (savedInstanceState != null) edits.restore() else edits.clear() }
+    if (savedInstanceState == null) Thread({ SavedFiles.rescueBackups(applicationContext) }, "anotherim-backups").start()
     shareWork.execute { FileHandout.pruneOld(cacheDir) }
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
