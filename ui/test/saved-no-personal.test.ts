@@ -16,7 +16,7 @@ import { waitUntil } from './timing.js';
  * the normal HTTP upload. So their files go to the upload service, as a file
  * for any other chat does and as it did up to 0.9.0-beta12: where the backend
  * uploads (the shells) by `file upload` and the url, where the page does
- * (a browser) by `file slot` and its own PUT (1.3.0 takes no `-personal`); libtacky's
+ * (a browser) by `message upload_slot`, as any chat's, and its own PUT; libtacky's
  * personal upload is never asked. The mock refuses Saved messages' personal
  * uploads as libtacky does (`mock.noPersonalStorage`), so a send that asked
  * one would fail here.
@@ -156,21 +156,49 @@ describe('Saved messages on a server with no personal storage, in a browser (the
         store.sendVoice(voice(), 1500);
         store.sendFile([pic('e.png')]);
         await waitUntil(() => sends().length === 2);
-        // The upload service's slot, never libtacky's personal one.
-        expect(asked('message', 'upload_slot')).toEqual([]);
-        const slots = asked('file', 'slot');
+        // The account's own upload service, asked as for any chat: `file slot` answers text, with no address to read.
+        expect(asked('file', 'slot')).toEqual([]);
+        const slots = asked('message', 'upload_slot');
         expect(slots.length).toBe(2);
-        expect(slots.every((s) => !('personal' in s))).toBe(true);
+        expect(slots.every((s) => s.own === true && s.chat === SELF)).toBe(true);
+        // Each to its slot's address.
         expect(puts.length).toBe(2);
+        for (const u of puts) expect(u).toMatch(/^https?:\/\/[^/]+\/mock-upload\//);
         // Saved messages encrypt (the mock's own chat is an OMEMO one): the
-        // slot names no file, the GCM tag counted, the url carries the key.
-        const named = slots.find((s) => String(s.name).endsWith('.png'))!;
-        expect(String(named.name)).toMatch(/^[0-9a-f]{16}\.png$/);
-        expect(Number(named.size)).toBe(8 + 16);
+        // url carries the key. The hidden name and the GCM tag's 16 bytes are libtacky's, asked with the file's own.
+        expect(Number(slots.find((s) => s.name === 'e.png')!.size)).toBe(8);
         for (const s of sends()) expect(String(s.url)).toMatch(/^aesgcm:\/\/.*#[0-9a-f]+$/);
         // Each goes out when its own bytes are up: which of two uploads ends first is not this test's to say.
         expect(sends().map((s) => s.kind ?? '').sort()).toEqual(['', 'voice']);
         expect(store.state.uploads.filter((u) => u.error)).toEqual([]);
+    });
+
+    it('an album and a file put up from the tray go the same way', async () => {
+        const { store, sends, asked } = await open({ hostUploads: false });
+        store.sendAlbum([pic('f.png'), pic('g.png')], 'two');
+        await waitUntil(() => sends().length === 1);
+        const tray = pic('h.png');
+        store.stageFile(store.state.activeAccount, SELF, 'tile', tray);
+        await waitUntil(() => puts.length === 3);
+        expect(sends().length).toBe(1);
+        store.sendFile([tray]);
+        await waitUntil(() => sends().length === 2);
+        expect(puts.length).toBe(3);
+        for (const u of puts) expect(u).toMatch(/^https?:\/\/[^/]+\/mock-upload\//);
+        expect(asked('file', 'slot')).toEqual([]);
+        expect(asked('message', 'upload_slot').every((s) => s.own === true)).toBe(true);
+        expect(String(sends()[1]!.url)).toMatch(/^aesgcm:\/\/.*h\.png#[0-9a-f]+$/);
+        expect(store.state.uploads.filter((u) => u.error)).toEqual([]);
+    });
+});
+
+describe('a PUT', () => {
+    it('goes to a whole address alone', async () => {
+        const { httpPut } = await vi.importActual<typeof import('../src/protocol/http.js')>('../src/protocol/http.js');
+        const open = vi.spyOn(XMLHttpRequest.prototype, 'open');
+        for (const url of ['', '/upload/a.png', 'upload/a.png', '//', 'https://']) await expect(httpPut(url, 'x')).rejects.toThrow('Upload failed');
+        expect(open).not.toHaveBeenCalled();
+        open.mockRestore();
     });
 });
 

@@ -109,7 +109,7 @@ export interface UploadHooks {
      * account's own service (`upload_slot -own`).
      */
     gateway?: boolean;
-    /** The chat is Saved messages, the chat with oneself: its file goes to the upload service (`savedSlot`). */
+    /** The chat is Saved messages, the chat with oneself: its file goes to the account's own upload service. */
     saved?: boolean;
     /**
      * A tray's file put up ahead of Send (state/staging.ts): only into a
@@ -248,11 +248,9 @@ export async function uploadOnly(
     hooks: UploadHooks,
 ): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer; hash: string }> {
     const mime = file.type || 'application/octet-stream';
-    // Saved messages': the upload service's, never the personal storage
-    // (#192, `savedSlot`).
-    const slot = hooks.saved
-        ? await savedSlot(api, acc, chat, { name: file.name, size: file.size, mime })
-        : await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
+    // Saved messages' as any chat's, from the account's own upload service (#192):
+    // one question that also says whether the file is encrypted.
+    const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, hooks.saved ? { own: true } : {});
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
     // Stopped while the slot was waited for (up to a minute, in a room that has not said how it is encrypted).
     if (hooks.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
@@ -414,8 +412,9 @@ async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: s
  * Saved messages' files go to the upload service, the normal HTTP upload,
  * as any chat's do (issue #192; the owner, 2026-12-02: "we don't have
  * personal storage for now, so it's the normal HTTP upload"). libtacky
- * 1.3.0 has no personal storage at all; the host asks the account's
- * upload service itself (`file slot`, `file upload`) and sends by the url.
+ * 1.3.0 has no personal storage at all: the page takes a slot
+ * as for any chat (`uploadOnly`); for the backend's upload it asks the
+ * account's service itself (`file upload`) and sends by the url.
  * A style's or a wallpaper's picture is a shared item (shared-picture.ts).
  */
 
@@ -432,30 +431,6 @@ export function hiddenSlotName(name: string): string {
     const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
     const ext = /\.[a-z0-9]{1,10}$/.exec(name.toLowerCase())?.[0] ?? '';
     return hex + ext;
-}
-
-/**
- * `message upload_slot` for Saved messages: a slot of the account's upload
- * service (`file slot`), encrypted as the chat's files are
- * (`message upload_encrypt`), its name hidden then (`hiddenSlotName`) and
- * the GCM tag's 16 bytes counted.
- */
-export async function savedSlot(api: TackyApi, acc: string, chat: string, file: { name: string; size: number; mime: string }): Promise<UploadSlot> {
-    const encrypt = wireBool(await api.messageUploadEncrypt(acc, chat));
-    const slot = await api.wire.file.slot<Partial<UploadSlot>>({
-        acc,
-        name: encrypt ? hiddenSlotName(file.name) : file.name,
-        size: file.size + (encrypt ? 16 : 0),
-        mime: file.mime,
-    });
-    return {
-        put_url: String(slot?.put_url ?? ''),
-        get_url: String(slot?.get_url ?? ''),
-        headers: Array.isArray(slot?.headers) ? slot.headers.map(String) : [],
-        max_file_size: Number(slot?.max_file_size ?? 0) || 0,
-        encrypt,
-        content_type: String(slot?.content_type ?? '') || file.mime,
-    };
 }
 
 /**
