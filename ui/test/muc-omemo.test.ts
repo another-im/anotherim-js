@@ -298,8 +298,12 @@ describe('the padlock in a room', () => {
         const { store, view, redraw, done } = await page();
         const own = store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'text')!;
         const draw = async (encryption: string) => {
-            view.messages = [{ ...own, encryption, server_status: 'pending' } as Message];
-            await redraw();
+            const mine = [{ ...own, encryption, server_status: 'pending' } as Message];
+            // What the start still reads (a switch, a version) hands the view the store's own rows again: ours are put back until they stand.
+            do {
+                view.messages = mine;
+                await redraw();
+            } while (view.messages !== mine);
             const row = view.shadowRoot!.querySelector(`aim-message-row[data-key="${keyOf(own)}"]`) as unknown as { exposed: boolean; updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
             await row.updateComplete;
             return [!!row.shadowRoot.querySelector('.meta .omemo'), row.exposed];
