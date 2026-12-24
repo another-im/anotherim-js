@@ -6,6 +6,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.RemoteMessage
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,11 +18,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /*
- * Google push's half (Fcm.kt, FcmService.kt): whether Play services are there, the
- * token asked of Firebase and handed to PushServiceImpl, and FcmService's
- * data messages ending as a UnifiedPush push does. Robolectric has no Play
- * services, which is the "not available" side; Firebase is initialised with
- * a test project and cannot reach its servers, which is the "no token" side.
+ * Google push's half (Fcm.kt, FcmService.kt): when Firebase runs in the
+ * process and when nothing of it does, the token asked for and handed to
+ * PushServiceImpl, a push and a new token into a fresh process, and
+ * FcmService's data messages ending as a UnifiedPush push does. The apk
+ * under test has no google-services.json, so the project comes from
+ * [firebase]; it cannot reach its servers, which is the "no token" side.
  */
 @RunWith(RobolectricTestRunner::class)
 class FcmTest {
@@ -31,6 +33,21 @@ class FcmTest {
     Robo.reset()
     Robo.grantNotifications()
     PushServiceImpl.fcmPrefs(app).edit().clear().commit()
+    PushServiceImpl.choicePrefs(app).edit().clear().commit()
+    org.unifiedpush.android.connector.UnifiedPush.forceRemoveDistributor(app)
+    closed()
+  }
+
+  @After fun tearDown() {
+    PushServiceImpl.playServices = play
+    closed()
+  }
+
+  private val play = PushServiceImpl.playServices
+
+  /** No Firebase in the process, as a fresh one has it. */
+  private fun closed() {
+    for (a in FirebaseApp.getApps(app)) a.delete()
   }
 
   private fun firebase() {
@@ -42,13 +59,119 @@ class FcmTest {
     }
   }
 
-  @Test fun withoutPlayServicesFcmIsNotTheWayAndStoppingItDoesNothing() {
+  @Test fun withoutPlayServicesOrTheProjectsFileGooglePushIsNotTheWay() {
     assertFalse(Fcm.available(app))
     Fcm.stop(app)
     assertEquals("", JSONObject(PushServiceImpl.status(app).toString()).getString("via"))
+    assertFalse(Fcm.started(app))
+  }
+
+  // -- nothing of Google's runs unless Google push is the way -------------------
+
+  @Test fun theManifestStartsNoFirebaseWithTheProcess() {
+    val providers = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PROVIDERS).providers.orEmpty()
+    assertTrue(providers.isNotEmpty())
+    assertTrue(providers.none { it.name.contains("firebase", ignoreCase = true) })
+    assertFalse(Fcm.started(app))
+  }
+
+  @Test fun firebaseIsNotTouchedWhileTheWayIsNotGoogle() {
+    PushServiceImpl.playServices = { true }
+    // Turned down, off, or a push app picked: the page's start, its register and its withdrawal.
+    val cases = listOf<() -> Unit>(
+      { PushServiceImpl.chooseGoogle(app, false) },
+      { PushServiceImpl.setOff(app, true) },
+      {
+        Robo.installDistributor("io.heckel.ntfy", "ntfy")
+        PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+      },
+    )
+    for ((i, case) in cases.withIndex()) {
+      PushServiceImpl.choicePrefs(app).edit().clear().commit()
+      case()
+      PushServiceImpl.status(app)
+      runCatching { PushServiceImpl.register(app, "VAPID") }
+      assertFalse("case $i", Fcm.start(app))
+      Robolectric.buildService(FcmService::class.java).create()
+      PushServiceImpl.unregister(app)
+      assertFalse("case $i", Fcm.started(app))
+    }
+  }
+
+  @Test fun leavingGooglePushDeletesTheTokenAndClosesFirebase() {
+    PushServiceImpl.playServices = { true }
+    firebase()
+    PushServiceImpl.fcmPrefs(app).edit().putString("token", "tok").commit()
+    com.google.firebase.messaging.FirebaseMessaging.getInstance().isAutoInitEnabled = true
+    PushServiceImpl.setOff(app, true)
+    Fcm.stop(app)
+    assertFalse(app.getSharedPreferences("com.google.firebase.messaging", android.content.Context.MODE_PRIVATE).getBoolean("auto_init", true))
+    Shell.waitFor("Firebase closed") { !Fcm.started(app) }
+    // Turned on again before it was done: it stays.
+    PushServiceImpl.setOff(app, false)
+    firebase()
+    PushServiceImpl.fcmPrefs(app).edit().putString("token", "tok").commit()
+    Fcm.stop(app)
+    repeat(20) {
+      Thread.sleep(20)
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+    assertTrue(Fcm.started(app))
+  }
+
+  // -- a process the system started for a push ----------------------------------
+
+  /** What Play services hands the app: FirebaseInstanceIdReceiver starts the service with this. */
+  private fun fcmIntent(vararg data: Pair<String, String>) = android.content.Intent("com.google.android.c2dm.intent.RECEIVE").apply {
+    putExtra("google.message_id", "0:${System.nanoTime()}")
+    putExtra("from", "1")
+    for ((k, v) in data) putExtra(k, v)
+  }
+
+  @Test fun aPushIntoAFreshProcessIsShownThoughNoFirebaseRuns() {
+    // Google push is not (or no longer) the way: nothing starts Firebase, the push is shown all the same.
+    PushServiceImpl.playServices = { false }
+    NativeFake.appUp = true
+    NativeFake.opened = """{"acc":"ann@x","jid":"bob@x","count":2}"""
+    val service = Robolectric.buildService(FcmService::class.java).create().get()
+    service.handleIntent(fcmIntent("apushEncrypted" to "ENC", "apushKind" to "message"))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(1, Robo.notices().size)
+    assertFalse(Fcm.started(app))
+  }
+
+  @Test fun aPushIntoAFreshProcessStartsFirebaseWhereGooglePushIsTheWay() {
+    PushServiceImpl.playServices = { true }
+    NativeFake.appUp = true
+    NativeFake.opened = """{"acc":"ann@x","jid":"bob@x","count":2}"""
+    // The project's strings are not in the apk under test: a start is tried and finds none, and the push is shown.
+    val service = Robolectric.buildService(FcmService::class.java).create().get()
+    assertTrue(PushServiceImpl.viaGoogle(app))
+    service.handleIntent(fcmIntent("apushEncrypted" to "ENC", "apushKind" to "message"))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals(1, Robo.notices().size)
+    // With the project there, it runs: Firebase renews a token that needs it from here on.
+    firebase()
+    assertTrue(Fcm.start(app))
+  }
+
+  @Test fun aRefreshedTokenIntoAFreshProcessIsKeptAndDeclared() {
+    PushServiceImpl.playServices = { true }
+    androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app, androidx.work.Configuration.Builder().setExecutor { }.build())
+    PushServiceImpl.fcmPrefs(app).edit().putString("token", "old").commit()
+    PushTargets.remember(app, """{"acc":"ann@x","service":"push.x","node":"old","options":{"pushModule":"fcm"},"muteLists":false,"tag":"T","via":"fcm"}""")
+    val service = Robolectric.buildService(FcmService::class.java).create().get()
+    // As Firebase hands it over: FirebaseMessaging.invokeOnTokenRefresh.
+    service.handleIntent(android.content.Intent("com.google.firebase.messaging.NEW_TOKEN").putExtra("token", "new"))
+    assertEquals("new", PushServiceImpl.fcmPrefs(app).getString("token", ""))
+    // No page and no backend: a run declares it.
+    assertTrue(PushTargets.wanted(app))
+    assertEquals("new", PushTargets.changes(PushTargets.all(app), PushServiceImpl.status(app)).single().newNode)
+    PushTargets.clear(app)
   }
 
   @Test fun aTokenFirebaseCannotGiveIsSaidToThePage() {
+    PushServiceImpl.playServices = { true }
     firebase()
     val s = Shell()
     Fcm.fetch(app)

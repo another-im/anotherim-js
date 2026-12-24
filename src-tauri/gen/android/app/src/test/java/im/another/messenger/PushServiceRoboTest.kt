@@ -577,7 +577,6 @@ class PushServiceRoboTest {
   }
 
   @Test fun theManifestTurnsOffTheWebViewsSafeBrowsingAndMetrics() {
-    // Both builds.
     val meta = app.packageManager.getApplicationInfo(app.packageName, android.content.pm.PackageManager.GET_META_DATA).metaData
     assertNotNull(meta)
     assertFalse(meta!!.getBoolean("android.webkit.WebView.EnableSafeBrowsing", true))
@@ -784,7 +783,7 @@ class PushServiceRoboTest {
       PushServiceImpl.forgetDistributors()
       // Registered with it once; it went while the app was stopped.
       PushServiceImpl.choicePrefs(app).edit().putString("using", "io.heckel.ntfy").commit()
-      // The page's next register finds it gone. Going on through Google needs Firebase, which the gms build's JVM has not set up.
+      // The page's next register finds it gone.
       runCatching { PushServiceImpl.register(app, vapid) }
       assertEquals("fcm", PushServiceImpl.status(app).getString("via"))
       assertEquals("gone", PushServiceImpl.status(app).getString("fallback"))
@@ -794,67 +793,73 @@ class PushServiceRoboTest {
     }
   }
 
-  // The owner's ruling, 2026-12-07: in the build without Google the push app gone falls back to staying connected.
-  @Test fun theBuildWithoutGoogleStaysConnectedAgainWhenThePushAppGoesAndTheReaderSaidYes() {
-    val was = ConnectedService.free
+  // The owner's ruling, 2026-12-24: push and staying connected are two choices apart.
+  @Test fun neitherPushNorStayingConnectedTurnsTheOther() {
+    ConnectedService.prefs(app).edit().clear().commit()
     try {
-      ConnectedService.free = true
-      ConnectedService.prefs(app).edit().clear().commit()
       noSavedDistributor()
       installDistributor("io.heckel.ntfy", "ntfy")
       PushServiceImpl.forgetDistributors()
-      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
-      // Said yes, then the service turned off for the push app.
-      ConnectedService.setStay(app, "yes")
-      shadowOf(app).clearStartedServices()
-      uninstallDistributor("io.heckel.ntfy")
-      DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:io.heckel.ntfy")))
-      assertTrue(ConnectedService.wanted(app))
-      assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
-      assertTrue(org.json.JSONObject(ConnectedService.status(app)).getBoolean("service"))
+      for (stay in listOf(true, false)) {
+        ConnectedService.prefs(app).edit().putBoolean(Background.KEY_SERVICE, stay).putString(Background.KEY_STAY, "yes").commit()
+        shadowOf(app).clearStartedServices()
+        PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+        assertEquals(stay, ConnectedService.wanted(app))
+        PushServiceImpl.setOff(app, true)
+        assertEquals(stay, ConnectedService.wanted(app))
+        PushServiceImpl.setOff(app, false)
+        uninstallDistributor("io.heckel.ntfy")
+        PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
+        assertEquals(stay, ConnectedService.wanted(app))
+        assertNull(shadowOf(app).nextStartedService)
+        installDistributor("io.heckel.ntfy", "ntfy")
+        ConnectedService.prefs(app).edit().putBoolean(Background.KEY_SERVICE, !stay).commit()
+        assertFalse(PushServiceImpl.isOff(app))
+      }
     } finally {
-      ConnectedService.free = was
       ConnectedService.prefs(app).edit().clear().commit()
     }
   }
 
-  @Test fun thePushAppGoneStartsNothingWhereTheReaderSaidNoOrAnotherTookOverOrInTheGmsBuild() {
-    val was = ConnectedService.free
+  /** The other way let go: only once no account is registered through it, so one whose server cannot take the new keeps its pushes. */
+  @Test fun theOldWayIsLetGoOnlyOnceEveryAccountGoesTheNew() {
+    val was = PushServiceImpl.playServices
+    fun registered(acc: String, via: String, way: String = "") = PushTargets.remember(
+      app,
+      JSONObject().put("acc", acc).put("service", "push.x").put("node", "N").put("options", JSONObject()).put("tag", "T").put("via", via).put("way", way).toString(),
+    )
     try {
-      ConnectedService.prefs(app).edit().clear().commit()
       noSavedDistributor()
+      installDistributor("de.monocles.chat", "monocles chat")
       installDistributor("io.heckel.ntfy", "ntfy")
-      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
+      PushServiceImpl.playServices = { true }
+      val up = org.unifiedpush.android.connector.UnifiedPush
+      up.saveDistributor(app, "de.monocles.chat")
       PushServiceImpl.forgetDistributors()
-      PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
-      // Said no: nothing starts.
-      ConnectedService.free = true
-      ConnectedService.setStay(app, "no")
-      shadowOf(app).clearStartedServices()
-      uninstallDistributor("org.unifiedpush.distributor.sunup")
-      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
-      assertFalse(ConnectedService.wanted(app))
-      assertNull(shadowOf(app).nextStartedService)
-      // Said yes, but ntfy took over: nothing starts either.
-      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
-      PushServiceImpl.forgetDistributors()
-      PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
-      ConnectedService.setStay(app, "yes")
-      uninstallDistributor("org.unifiedpush.distributor.sunup")
-      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
-      assertEquals("io.heckel.ntfy", PushServiceImpl.status(app).getString("distributor"))
-      assertFalse(ConnectedService.wanted(app))
-      assertNull(shadowOf(app).nextStartedService)
-      // The gms build: as before, nothing starts.
-      ConnectedService.free = false
+      PushServiceImpl.prefs(app).edit().putString("endpoint", "https://push.example/old").commit()
+      registered("ann@x", "unifiedpush")
+      registered("bea@y", "public", "unifiedpush")
+      PushServiceImpl.chooseGoogle(app, true)
+      registered("ann@x", "fcm")
+      PushServiceImpl.settle(app)
+      assertEquals("de.monocles.chat", up.getSavedDistributor(app))
+      assertEquals("https://push.example/old", PushServiceImpl.prefs(app).getString("endpoint", ""))
+      registered("bea@y", "public", "fcm")
+      PushServiceImpl.settle(app)
+      assertNull(up.getSavedDistributor(app))
+      assertEquals("", PushServiceImpl.prefs(app).getString("endpoint", ""))
+      // And the other way about: Google's token goes with the last account that used it.
+      PushServiceImpl.fcmPrefs(app).edit().putString("token", "tok").commit()
       PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
-      uninstallDistributor("io.heckel.ntfy")
-      PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
-      assertFalse(ConnectedService.wanted(app))
-      assertNull(shadowOf(app).nextStartedService)
+      registered("ann@x", "unifiedpush")
+      PushServiceImpl.settle(app)
+      assertEquals("tok", PushServiceImpl.fcmPrefs(app).getString("token", ""))
+      registered("bea@y", "public", "unifiedpush")
+      PushServiceImpl.settle(app)
+      assertEquals("", PushServiceImpl.fcmPrefs(app).getString("token", ""))
     } finally {
-      ConnectedService.free = was
-      ConnectedService.prefs(app).edit().clear().commit()
+      PushServiceImpl.playServices = was
+      noSavedDistributor()
     }
   }
 
@@ -886,38 +891,13 @@ class PushServiceRoboTest {
     assertFalse(PushTargets.wanted(app))
     assertTrue(queued().isEmpty())
     assertTrue(NativeFake.requests.none { it.startsWith("push ") })
-    // A Firebase token (the gms build's onNewToken): not kept, the page not told.
+    // A Firebase token (onNewToken): not kept, the page not told.
     PushServiceImpl.fcmToken(app, "t1")
     assertEquals("", PushServiceImpl.fcmPrefs(app).getString("token", ""))
     // On again: the normal way, a register goes to the distributor once more (whatever it answers here).
     PushServiceImpl.setOff(app, false)
     assertFalse(PushServiceImpl.status(app).getBoolean("off"))
     assertTrue(PushServiceImpl.register(app, "VAPID") != PushServiceImpl.OFF)
-  }
-
-  @Test fun pushTurnedOffInTheBuildWithoutGoogleNeverFallsBackToStayingConnected() {
-    val was = ConnectedService.free
-    try {
-      ConnectedService.free = true
-      ConnectedService.prefs(app).edit().clear().commit()
-      noSavedDistributor()
-      installDistributor("io.heckel.ntfy", "ntfy")
-      PushServiceImpl.forgetDistributors()
-      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
-      // Said yes once, the service off for the push app; then Push turned off.
-      ConnectedService.setStay(app, "yes")
-      PushServiceImpl.setOff(app, true)
-      shadowOf(app).clearStartedServices()
-      uninstallDistributor("io.heckel.ntfy")
-      DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:io.heckel.ntfy")))
-      assertFalse(ConnectedService.wanted(app))
-      assertNull(shadowOf(app).nextStartedService)
-      assertEquals("yes", ConnectedService.stay(app))
-      assertTrue(PushServiceImpl.isOff(app))
-    } finally {
-      ConnectedService.free = was
-      ConnectedService.prefs(app).edit().clear().commit()
-    }
   }
 
   @Test fun aPickGoneWhileNoReceiverHeardIsForgottenWhenListedAgain() {

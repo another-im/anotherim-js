@@ -220,6 +220,11 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- Firebase starts only while Google push is the way (Fcm.start), not with every process. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
         <!-- No token until Google push is the way (Fcm.fetch). -->
         <meta-data
             android:name="firebase_messaging_auto_init_enabled"

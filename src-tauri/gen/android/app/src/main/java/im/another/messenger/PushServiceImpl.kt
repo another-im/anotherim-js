@@ -153,7 +153,8 @@ class PushServiceImpl : PushService() {
       if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context)
       // "Stay connected"'s held session (ConnectedService): a dead socket is
       // replaced now, not at the next keepalive alarm (NL2).
-      if (ConnectedService.holding) nudge(context)
+      val holding = ConnectedService.holding
+      if (holding) nudge(context)
       if (push == null) {
         PushLog.warn("push: not opened: " + out.optString("error"))
         return
@@ -193,7 +194,7 @@ class PushServiceImpl : PushService() {
           // No backend in this process to take the propose: a headless run brings it, so Decline
           // reaches the caller and Answer works from the notice. Asked for
           // once the ring is up, which is what the run checks for.
-          val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), ConnectedService.holding)
+          val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), holding)
           shell.onMain {
             val ringing = shell.coordinator.pushRinging(acc, jid, push.ids.firstOrNull() ?: "")
             if (run && ringing) {
@@ -211,10 +212,10 @@ class PushServiceImpl : PushService() {
       // the alert, with libtacky's mutes and read state applied; only a run
       // that fails, runs out or has not started within LATE_MS shows the
       // senderless notice, quietly (PushConnectWorker.fallback). With the
-      // app's backend up, the wake above has it look, and the quiet notice
-      // goes up at once.
+      // app's backend up, or the one "Stay connected" holds, it was told to
+      // look above, no run is queued, and the quiet notice goes up at once.
       if (jid.isEmpty()) {
-        if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+        if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
           PushConnect.remember(context, push, true, System.currentTimeMillis(), shown = false)
           PushConnectWorker.enqueue(context)
           PushConnectWorker.watch(context)
@@ -271,8 +272,10 @@ class PushServiceImpl : PushService() {
       // The summary is kept for the run, marked shown: it is what the run
       // waits for, and never shown a second time. A call's push without a
       // caller is a summary, as before.
-      // A contact request is all there is: no message to fetch.
-      if (!push.call && !push.subscribe && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      // A contact request is all there is: no message to fetch. Beside "Stay
+      // connected"'s held session no run either: the nudge has it look, and
+      // it tells of the same message by its id, so no second notice.
+      if (!push.call && !push.subscribe && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || holding)) {
         PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis(), shown = true)
         PushConnectWorker.enqueue(context)
         PushLog.say("push: no app up, a headless run connects for it ($who)")
@@ -306,6 +309,9 @@ class PushServiceImpl : PushService() {
     /** What [PushRegistration.pick] makes of the distributors now, with Play services and the reader's word on Google push. */
     private fun pick(context: Context, d: PushRegistration.Distributors = distributors(context)): PushRegistration.Pick =
       PushRegistration.pick(d, playServices(context), google(context))
+
+    /** Whether pushes come through Google push now: the pick, and push on. */
+    fun viaGoogle(context: Context): Boolean = !isOff(context) && pick(context) == PushRegistration.Pick.Google
 
     /** Whether Google push can be used here (Fcm.available); the tests say. */
     @Volatile
@@ -469,9 +475,8 @@ class PushServiceImpl : PushService() {
      * Whether the reader turned push off on this device (Settings' Push
      * switch, the bridge's pushSetOff; state/push.ts keeps it too). Kept
      * until turned on: while off nothing registers ([register]), a new
-     * token or endpoint is not declared ([moved], [fcmToken]), the retry
-     * chain stops (PushTargetsRetryWorker), and a push app gone does not
-     * fall back to staying connected (ConnectedService.fallBack).
+     * token or endpoint is not declared ([moved], [fcmToken]) and the retry
+     * chain stops (PushTargetsRetryWorker).
      */
     fun isOff(context: Context): Boolean = choicePrefs(context).getBoolean(KEY_OFF, false)
 
@@ -531,12 +536,10 @@ class PushServiceImpl : PushService() {
         if (pkg == p.getString("using", null)) remove("using")
       }.commit()
       registeredHere = null
-      val left = pick(app)
-      if (!isOff(app) && left == PushRegistration.Pick.Google) {
+      if (!isOff(app) && pick(app) == PushRegistration.Pick.Google) {
         PushLog.say("push: the push app went, through Google push now")
         p.edit().putString(KEY_FALLBACK, "gone").commit()
       }
-      ConnectedService.fallBack(app, left is PushRegistration.Pick.Use || left == PushRegistration.Pick.Google, isOff(app))
       if (tell) MainActivity.page?.pushChanged()
     }
 
@@ -644,12 +647,15 @@ class PushServiceImpl : PushService() {
      * The running backend (the app's, or "Stay connected"'s held one) told
      * `conn network_changed` -- a stream that died unseen is replaced, a
      * live one answers a ping -- at most once a minute (PushWake.nudgeDue).
+     * The held one has no activity to keep the phone awake for its answer or
+     * its redial: a short wake lock does, as the keepalive's.
      */
     fun nudge(context: Context) {
       // The library may be missing (a plain JVM test): no backend to nudge then.
       if (!ConnectedService.holding && !runCatching { HeadlessBackend.appUp() }.getOrDefault(false)) return
       if (!PushWake.nudgeDue(System.currentTimeMillis())) return
       PushLog.say("push: the running backend told to look at its session")
+      if (ConnectedService.holding) KeepaliveReceiver.wake(context)
       background(Runnable {
         val reply = NativeCalls.requestOrError("conn", "network_changed", "{}")
         if (reply.contains("\"error\"")) PushLog.warn("conn network_changed: $reply")
@@ -678,7 +684,7 @@ class PushServiceImpl : PushService() {
      */
     fun missed(context: Context) {
       val app = context.applicationContext ?: context
-      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      if (PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp() || ConnectedService.holding)) {
         PushLog.say("push: messages were dropped on the way, a run catches up")
         PushConnect.wantCatchUp(app, true)
         PushConnectWorker.enqueue(app)

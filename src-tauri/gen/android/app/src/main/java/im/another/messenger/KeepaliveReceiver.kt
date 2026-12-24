@@ -65,7 +65,8 @@ class KeepaliveReceiver : BroadcastReceiver() {
       am.cancel(pending(context))
     }
 
-    private fun wake(context: Context) {
+    /** The CPU held for a probe's answer, or the redial begun, and no longer. */
+    fun wake(context: Context) {
       val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
       runCatching {
         pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "anotherim:keepalive").apply {
