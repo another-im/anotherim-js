@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import { rawReason } from './reason.js';
+import { refusedAs, type RefusalSigns } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { roomOf, type CallInvite } from '../protocol/model.js';
@@ -47,7 +47,7 @@ export function inviteActions(inv: CallInvite, own: boolean): InviteActions {
 }
 
 /** libtacky's refusal of a call that could not be encrypted ({TACKY GROUPCALL ENCRYPTED}). */
-const NOT_ENCRYPTED = /cannot encrypt a call|GROUPCALL ENCRYPTED/;
+const NOT_ENCRYPTED: RefusalSigns = { code: /^TACKY GROUPCALL ENCRYPTED$/, text: /cannot encrypt a call|GROUPCALL ENCRYPTED/ };
 
 /**
  * Join the call of the invite `key` in `chat`, the camera off. A call
@@ -80,7 +80,7 @@ async function joinAsking(store: Store, join: (clear: boolean) => Promise<unknow
         await join(false);
         return;
     } catch (err) {
-        if (!NOT_ENCRYPTED.test(rawReason(err))) {
+        if (!refusedAs(err, NOT_ENCRYPTED)) {
             store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 4000);
             return;
         }

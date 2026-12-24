@@ -1,5 +1,5 @@
 import type { JsonValue } from '../protocol/frames.js';
-import { rawReason, reasonWords } from './reason.js';
+import { reason, refusedAs } from './reason.js';
 import type { GroupcallStateEvent, GroupcallWire } from '../protocol/generated/api.js';
 import { roomOf, sameChat } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
@@ -533,7 +533,7 @@ export class GroupCallGrid extends Observable {
             await this.#store.backend.request('groupcall', 'join', { acc, jid, allow_clear: true, in_call: true });
         } catch (err) {
             // The call ended between the yes and the join: nothing to say, nothing joined.
-            if (/NOT_IN_CALL/.test(rawReason(err))) return;
+            if (refusedAs(err, { code: /^TACKY GROUPCALL NOT_IN_CALL$/, text: /NOT_IN_CALL/ })) return;
             this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
         } finally {
             this.#asking.delete(k);
@@ -945,8 +945,8 @@ export class GroupCallGrid extends Observable {
                 else now.set(occupantId, before);
                 this.#patchParticipants(key);
             }
-            const words = rawReason(err);
-            this.#store.ui.toast(/not-sharing/.test(words) ? t('No longer sharing') : reasonWords(words), 4000);
+            const over = refusedAs(err, { code: /^TACKY GROUPCALL NOT_SHARING$/, text: /not-sharing/ });
+            this.#store.ui.toast(over ? t('No longer sharing') : reason(err), 4000);
         }
     }
 

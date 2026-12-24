@@ -25,6 +25,37 @@ export function errorCode(err: unknown): string {
 }
 
 /**
+ * The defined condition of the stanza error behind the failure (RFC 6120
+ * 8.3.3; 1.5.0's ErrorDetail), '' for none, or for one that says nothing
+ * (`unknown`, `undefined-condition`).
+ */
+export function errorCondition(err: unknown): string {
+    const c = err instanceof BackendError ? err.condition : '';
+    return c === 'unknown' || c === 'undefined-condition' ? '' : c;
+}
+
+/** What tells one refusal: libtacky's code (a pattern over its words), the stanza error's conditions, and the English words of a libtacky that sends neither. */
+export interface RefusalSigns {
+    code?: RegExp;
+    conditions?: readonly string[];
+    text: RegExp;
+}
+
+/**
+ * Whether `err` is the refusal `signs` describe. The code or the condition
+ * decides where the error brought one: a server words its text in the
+ * language it likes, and another refusal's words may hold ours. The words
+ * are read only for an error with neither (libtacky before 1.5.0, an error
+ * it gives no code, the page's own).
+ */
+export function refusedAs(err: unknown, signs: RefusalSigns): boolean {
+    const code = errorCode(err);
+    const condition = errorCondition(err);
+    if (code || condition) return !!(code && signs.code?.test(code)) || !!(condition && signs.conditions?.includes(condition));
+    return signs.text.test(rawReason(err));
+}
+
+/**
  * Short words for an XMPP stanza error condition (RFC 6120 8.3.3), '' for a
  * condition with none here (its text then stays as it came).
  */
@@ -79,9 +110,11 @@ export function roomSilentLine(): string {
  * room's only owner cannot leave)"); libtacky's "<what failed>
  * (<condition>)", which it writes after a server's own text too since 1.5,
  * gets the words in place of the condition, and nothing for one that says
- * nothing. Anything else stays as it came.
+ * nothing. `condition`, the one the error reply named beside its text (1.5.0),
+ * is said for a text that names none, in whatever language that is. Anything
+ * else stays as it came.
  */
-export function reasonWords(text: string): string {
+export function reasonWords(text: string, condition = ''): string {
     const s = text.trim().replace(COMMAND, '$1');
     // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
     if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
@@ -101,17 +134,24 @@ export function reasonWords(text: string): string {
     const tailWords = tail ? conditionWords(tail[2]!) : '';
     if (tail && tailWords) return `${tail[1]} (${tailWords})`;
     if (tail?.[2] === 'undefined-condition') return tail[1]!;
-    return s === text.trim() ? text : s;
+    if (s !== text.trim()) return s;
+    const said = conditionWords(condition);
+    if (!said) return text;
+    // No answer: the text is libtacky's own then, and says no more.
+    return !s || s === condition || condition === 'remote-server-timeout' ? said : `${said} (${s})`;
 }
 
 /**
  * The words to show for a failed request: the backend's own (`rawReason()`),
  * an XMPP condition said in short words and the server's text kept as the
- * detail. A caller that tells a refusal's kind reads `rawReason()`, never
+ * detail. A caller that tells a refusal's kind asks `refusedAs()`, never
  * this.
  */
 export function reason(err: unknown): string {
-    return reasonWords(rawReason(err));
+    const code = errorCode(err);
+    if (/^TACKY TIER call\b/.test(code)) return t('Your messages are locked');
+    if (code === 'MESSAGE ROOM_UNKNOWN') return roomSilentLine();
+    return reasonWords(rawReason(err), errorCondition(err));
 }
 
 /**
@@ -121,5 +161,5 @@ export function reason(err: unknown): string {
  * goes back by libtacky's own `message <Reactions>`.
  */
 export function reactionReason(err: unknown): string {
-    return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''));
+    return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''), errorCondition(err));
 }

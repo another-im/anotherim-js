@@ -641,3 +641,32 @@ describe('blocking (NOTIFY.md §4)', () => {
         expect(transport.calls('blocking', 'unblock').at(-1)![0]).toEqual({ acc: ACC, jid: [REED] });
     });
 });
+
+describe('Mentions only in an encrypted room says what it does not do', () => {
+    const ROOM = 'pond@rooms.example.org?join';
+    const LINE = 'With the app closed, mentions here do not ring.';
+    const lines = (c: ChatEntry, store: Store) => levelItems(ACC, c, store).filter((i) => i.subtitle).map((i) => [i.label, i.subtitle]);
+    const room = (over: Partial<ChatEntry> = {}) => chat({ jid: ROOM, groupchat: true, notify: 'mentions', muted: true, ...over });
+
+    it('a plain room, once it says it is encrypted; not in the clear, nor at another level, nor a contact', async () => {
+        const { transport, store } = await seeded([room()]);
+        // Asked as the chat's menu opens.
+        expect(lines(room(), store)).toEqual([]);
+        transport.answer('omemo', 'room_status', { eligible: true, enabled: true, reasons: [], members: [] } as never);
+        await flush();
+        expect(lines(room(), store)).toEqual([['Mentions only', LINE]]);
+        expect(levelItems(ACC, room(), store)[0]!.label).toBe('All messages');
+        // Its default is the same level, chosen by nobody.
+        expect(lines(room({ muted: false }), store)).toEqual([['Mentions only', LINE]]);
+        for (const over of [{ notify: 'all', muted: false }, { notify: 'none', muted: true, muted_until: 'never' }]) expect(lines(room(over), store)).toEqual([]);
+        transport.event('omemo', 'RoomStatus', { acc: ACC, jid: ROOM, status: { eligible: true, enabled: false, reasons: [], members: [] } });
+        expect(lines(room(), store)).toEqual([]);
+        expect(lines(chat({ jid: REED }), store)).toEqual([]);
+    });
+
+    it('a MUX channel by its row', async () => {
+        const { store } = await seeded([]);
+        const mux = (mux_encryption: string) => room({ jid: 'd.sec@m?join', mux_room: 'd@m', mux_encryption });
+        expect(['omemo', 'megolm', 'none', 'unknown'].map((e) => lines(mux(e), store).length)).toEqual([1, 1, 0, 0]);
+    });
+});

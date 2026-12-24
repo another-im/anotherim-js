@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
-import { rawReason, reasonWords } from '../state/reason.js';
+import { errorCondition, rawReason, reason } from '../state/reason.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
@@ -988,7 +988,7 @@ export class AimRoomSheet extends LitElement {
             this.onJoined?.(this.account, `${room}?join`);
         } else if (r.knocked) this.sent = true;
         // A nick whose characters the server refuses is told in those words (state/nick-chars.ts).
-        else this.error = isNickCharsRefusal('', r.error) ? nickCharsRefusal(this.nick.trim() || this.found.defaultNick) : r.error;
+        else this.error = r.nickRefused ? nickCharsRefusal(this.nick.trim() || this.found.defaultNick) : r.error;
     }
 
     /**
@@ -1014,7 +1014,7 @@ export class AimRoomSheet extends LitElement {
                     if (this.joining === jid) this.joining = '';
                     clearTimeout(this.#joinTimer);
                     const why = rawReason(err);
-                    if (isNickCharsRefusal('', why)) store.ui.toast(nickCharsRefusal(nick || this.found.defaultNick), 6000);
+                    if (isNickCharsRefusal(errorCondition(err), why, nick || this.found.defaultNick)) store.ui.toast(nickCharsRefusal(nick || this.found.defaultNick), 6000);
                     else store.ui.toast(t('Could not join {room}: {why}', { room: jid, why: joinErrorText(err) }), 5000);
                 });
         } else chatActions(store).joinRoom(acc, jid, nick, password);
@@ -1301,12 +1301,12 @@ export class AimRoomSheet extends LitElement {
                     return;
                 }
                 const why = rawReason(err);
-                const kind = this.local ? addressRefusal(why) : '';
+                const kind = this.local ? addressRefusal(why, errorCondition(err)) : '';
                 // A taken address is said under its field, opened for it.
                 if (kind) {
                     this.advanced = true;
                     this.taken = refusalText(kind);
-                } else this.error = encryptedRefusal(why) ? t('This server has no encrypted rooms') : reasonWords(why);
+                } else this.error = encryptedRefusal(why) ? t('This server has no encrypted rooms') : reason(err);
             } finally {
                 this.busy = false;
             }

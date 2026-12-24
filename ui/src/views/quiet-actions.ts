@@ -6,6 +6,7 @@ import { REPORT_IDS, blocking } from '../state/blocking.js';
 import { reason } from '../state/reason.js';
 import { isPm } from '../state/muc-pm.js';
 import { MUTE_CHOICES, chatLevel, isMutedByUser, isQuiet, muteEnd, mutes, roomNotifyMode, type ChatLevel, type RoomNotifyMode } from '../state/mute.js';
+import { closedMentionsLine } from '../state/closed-mentions.js';
 import { stamp } from './format.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -80,6 +81,8 @@ export function levelItems(acc: string, chat: ChatEntry, store: Store, now = Dat
     const m = mutes(store);
     const until = endWords(chat, now);
     const room = !!chat.groupchat;
+    // In force, by choice or as a room's default, in an encrypted room: what it does not do; All messages stands above it.
+    const deaf = closedMentionsLine(store, acc, chat, level);
     const items: Array<MenuItem | false> = [
         { label: t('All messages'), icon: 'notifications', checked: level === 'all', run: () => m.all(acc, chat.jid, room) },
         room && {
@@ -87,6 +90,7 @@ export function levelItems(acc: string, chat: ChatEntry, store: Store, now = Dat
             icon: 'notifications',
             checked: level === 'mentions',
             ...(level === 'mentions' && until ? { trail: until } : {}),
+            ...(deaf ? { subtitle: deaf } : {}),
             run: () => m.mentionsOnly(acc, chat.jid),
         },
         { label: t('Quiet'), icon: 'volumeOff', checked: level === 'quiet', run: () => m.quiet(acc, chat.jid) },
@@ -106,6 +110,8 @@ export function levelItems(acc: string, chat: ChatEntry, store: Store, now = Dat
  * levels in the menu's place (`levelItems`).
  */
 export function notificationsEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
+    // Asks a room's encryption now, so the levels have it when they open.
+    closedMentionsLine(store, acc, chat);
     return {
         label: t('Notifications'),
         icon: levelIcon(chatLevel(chat)),

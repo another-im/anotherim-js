@@ -105,6 +105,16 @@ class SealedNoticesTest {
     assertEquals(PushMutes.Decision.SHOW, SealedNotices.decide(s, emptyMap(), now))
   }
 
+  @Test fun whatAClearMessagesFileIsStaysOutOfTheSealedNotice() {
+    // libtacky 1.5.0 names it (`file_kind`) for a message that came in clear: content, as its words are
+    SealedNotices.show(app, sealed("bob@x").put("file_kind", "voice").put("file_duration", 12000))
+    val n = chat("ann@x", "bob@x")!!
+    for (shown in listOf(n, n.publicVersion)) {
+      assertEquals("1 new message", text(shown))
+      assertFalse(title(shown).contains("Voice"))
+    }
+  }
+
   @Test fun eachOneCountsAndOnlyTheFirstInTheWindowRings() {
     SealedNotices.show(app, sealed("bob@x"))
     var n = chat("ann@x", "bob@x")!!

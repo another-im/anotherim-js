@@ -1,5 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
-import { rawReason } from './reason.js';
+import { errorCondition, rawReason } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { t } from '../i18n/index.js';
 import { errorText, Stateful } from './observable.js';
@@ -269,7 +269,7 @@ export class RoomCreator extends Stateful<CreateState> {
             return await this.#backend.request<JsonValue>('muc', 'join', { acc, jid: room, nick });
         } catch (err) {
             const chars = refusedNickChars(nick);
-            if (!chars.length || !isNickCharsRefusal('', rawReason(err), nick)) throw err;
+            if (!chars.length || !isNickCharsRefusal(errorCondition(err), rawReason(err), nick)) throw err;
             const safe = safeNick(nick, acc.split('@')[0] ?? '');
             this.#check();
             const joined = await this.#backend.request<JsonValue>('muc', 'join', { acc, jid: room, nick: safe });

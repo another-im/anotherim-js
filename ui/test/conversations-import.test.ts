@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
+import { Backend, BackendError } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { mockCebFile } from '../src/protocol/mock/conversations.js';
@@ -83,6 +83,19 @@ describe('the Conversations import', () => {
         expect(control.omemoConflict).toBe(true);
         const result = await control.import('pw', 'replace');
         expect(result).toMatchObject({ acc: ACCOUNT, created: false, omemo: 'replaced', device: 4242 });
+        expect(control.omemoConflict).toBe(false);
+        await backend.stop();
+    });
+
+    it('tells that refusal by its code, whatever the words', async () => {
+        const { control, store, backend } = await opened();
+        await control.pick(ceb(ACCOUNT));
+        const refuse = vi.spyOn(store.api, 'accountImportConversationsBackup');
+        refuse.mockRejectedValueOnce(new BackendError('account', 'import_conversations_backup', 'ключ уже есть', 'TACKY CEB OMEMO_CONFLICT'));
+        await control.import('pw');
+        expect(control.omemoConflict).toBe(true);
+        refuse.mockRejectedValueOnce(new BackendError('account', 'import_conversations_backup', 'пароль не подходит', 'TACKY CEB PASSWORD'));
+        await control.import('pw');
         expect(control.omemoConflict).toBe(false);
         await backend.stop();
     });

@@ -381,7 +381,8 @@ export class Notifications {
     /**
      * The newest incoming rows, by `seenKey`, as `message <New>` brought
      * them: `notify <Notify>`'s body is a file's caption, so for one sent
-     * without one the notice reads its kind off the row (`noticeWords`).
+     * without one the notice reads its kind off the row (`noticeWords`), or
+     * off the event itself where the row is not here (`file_kind`).
      */
     #seen = new Map<string, Message>();
     /** Whether the page told libtacky this chat is on screen (`screen` below). */
@@ -523,7 +524,7 @@ export class Notifications {
                 ? unreadableWords()
                 : flag(args.spoiler)
                   ? spoilerWord({ spoiler_hint: shown?.spoiler ? (shown.spoiler_hint ?? '') : said === 'Spoiler' ? '' : said })
-                  : noticeWords(said, shown);
+                  : noticeWords(said, shown, { kind: wireStr(args.file_kind), ms: Number(args.file_duration) || 0 });
             // No new message but one read already that a correction made
             // unread again (libtacky 1.4, `edited`): its words as they are
             // now, said to be edited; quiet, as libtacky's `quiet` has it.
@@ -613,6 +614,7 @@ export class Notifications {
         // lock, else the address, and how many -- under the chat's key, so
         // the real notice replaces it once the messages open. Shown whatever
         // the window's focus: the chat cannot be on screen behind the gate.
+        // What a file is (`file_kind`, libtacky 1.5.0) is content too: not told.
         const onSealed = (args: Record<string, unknown>) => {
             const acc = wireStr(args.acc);
             const chat = wireStr(args.chat ?? args.jid);

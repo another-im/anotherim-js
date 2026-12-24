@@ -151,7 +151,9 @@ describe("a MUX room's categories as groups", () => {
         // Voice channels have no level to choose (mux-0 §8.2: not reached).
         expect(m.categoryChannels(ACC, MUX_ROOM, 'Voice')).toEqual([]);
         expect(await m.setCategoryLevel(ACC, MUX_ROOM, 'Text', 'mentions')).toBe('');
-        for (const j of [MUX_ROOM, DEV, RELEASES]) expect(m.subscriptionOf(ACC, MUX_ROOM, j)?.level).toBe('mentions');
+        // The room's own chat is in the clear; the service sees no mention in the encrypted channels, which it sends whole.
+        expect([MUX_ROOM, DEV, RELEASES].map((j) => m.subscriptionOf(ACC, MUX_ROOM, j)?.level)).toEqual(['mentions', 'all', 'all']);
+        await waitUntil(() => [MUX_ROOM, DEV, RELEASES].every((j) => m.levelOf(ACC, MUX_ROOM, j) === 'mentions'));
         expect(await m.setCategoryLevel(ACC, MUX_ROOM, 'Text', 'default')).toBe('');
         for (const j of [DEV, RELEASES]) expect(m.subscriptionOf(ACC, MUX_ROOM, j)?.origin ?? 'default').not.toBe('explicit');
     });

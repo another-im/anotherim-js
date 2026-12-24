@@ -2,6 +2,7 @@ import { writeFile } from '../protocol/transport.js';
 import type { ConversationsBackupInfo, ConversationsImport, ConversationsImportOmemo } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
+import { refusedAs } from './reason.js';
 
 /** What the picker accepts: Conversations names its files `<jid>.<date>.ceb`. */
 export const CONVERSATIONS_ACCEPT = '.ceb';
@@ -44,6 +45,8 @@ export class ConversationsImportControl extends Observable {
     #store: Store;
     #busy = false;
     #error = '';
+    /** That failure is `OMEMO_CONFLICT` (`omemoConflict`). */
+    #conflict = false;
     #info: ConversationsBackupInfo | null = null;
     #result: ConversationsImport | null = null;
     /** Where the picked file is on the bridge, '' while none is. */
@@ -138,7 +141,7 @@ export class ConversationsImportControl extends Observable {
      * screen offers the same choice then.
      */
     get omemoConflict(): boolean {
-        return /OMEMO identity here/.test(this.#error);
+        return this.#conflict;
     }
 
     /** Put `file` where the backend reads it and ask what it is. Resolves to the info, or null with `error` set. */
@@ -148,6 +151,7 @@ export class ConversationsImportControl extends Observable {
         this.#info = null;
         this.#result = null;
         this.#error = '';
+        this.#conflict = false;
         if (!file) {
             this.changed();
             return null;
@@ -190,6 +194,7 @@ export class ConversationsImportControl extends Observable {
         if (this.#busy || !this.#path) return null;
         this.#busy = true;
         this.#error = '';
+        this.#conflict = false;
         this.#result = null;
         this.#importing = this.#path;
         this.#progress = null;
@@ -200,6 +205,7 @@ export class ConversationsImportControl extends Observable {
             this.#info = null;
         } catch (err) {
             this.#error = errorText(err);
+            this.#conflict = refusedAs(err, { code: /^TACKY CEB OMEMO_CONFLICT$/, text: /OMEMO identity here/ });
         }
         this.#importing = '';
         this.#progress = null;
@@ -217,6 +223,7 @@ export class ConversationsImportControl extends Observable {
         await this.#drop();
         this.#info = null;
         this.#error = '';
+        this.#conflict = false;
         this.#busy = false;
         this.changed();
     }

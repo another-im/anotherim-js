@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Connect-on-push, the rules (docs/push.md, "Connected by a push"): a push
@@ -369,12 +370,13 @@ object PushConnect {
       else -> jid
     }
     // The body is the message's words or a file's caption: a file sent
-    // without one says what it is (`words`, [mediaWord] of the row), as the
+    // without one says what it is ([fileWords]: `words`, [mediaWord] of the
+    // row, else the event's own `file_kind`), as the
     // page's notices do, and nothing known says "New message", never a blank line.
     // One this device cannot read (`unreadable`) is told as that, never by
     // libtacky's "[OMEMO] ..." placeholder.
     val body = if (args.optString("unreadable").isNotEmpty()) NoticeWords.current.unreadable()
-    else args.optString("body").ifBlank { words ?: NoticeWords.current.newMessage() }
+    else args.optString("body").ifBlank { fileWords(args, words) ?: NoticeWords.current.newMessage() }
     val sender = if (room) nick else ""
     return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, message)
   }
@@ -392,29 +394,53 @@ object PushConnect {
   }
 
   /**
+   * What a file sent with no caption is told as: the row's own word, more
+   * exact (a video message, a file's name), else the kind the event names
+   * (`file_kind`, libtacky 1.5.0); a voice message or a video with its
+   * length (`file_duration`) after it: "Voice message, 0:12". Null for a
+   * message with no file, or an older libtacky and no row.
+   */
+  fun fileWords(args: JSONObject, word: String?): String? {
+    val w = NoticeWords.current
+    val kind = args.optString("file_kind")
+    val said = word ?: when (kind) {
+      "picture" -> w.picture()
+      "video" -> w.video()
+      "voice" -> w.voiceMessage()
+      "audio" -> w.audio()
+      "file" -> w.file()
+      else -> return null
+    }
+    val ms = args.optLong("file_duration", 0)
+    if (ms <= 0 || (kind != "voice" && kind != "video") || said !in setOf(w.voiceMessage(), w.video(), w.videoMessage())) return said
+    val s = ((ms + 500) / 1000).coerceAtLeast(1)
+    val length = if (s >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
+    return "$said, $length"
+  }
+
+  /**
    * What a notice calls a row that is a file, as the chat list does
-   * (protocol/model.ts mediaWord, in English as every notice of this
-   * backend is): "Picture", "Video", "Voice message", "Video message",
+   * (protocol/model.ts mediaWord), in the app's language: "Picture", "Video", "Voice message", "Video message",
    * "Sticker", the file's name, else "File"; several, "N attachments". Null
    * for a row with no file.
    */
   fun mediaWord(message: JSONObject?): String? {
     if (message == null || flag(message.opt("retracted"))) return null
     val c = message.optJSONObject("content") ?: return null
-    if (flag(message.opt("sticker"))) return "Sticker"
+    if (flag(message.opt("sticker"))) return NoticeWords.current.sticker()
     if (c.optString("type") != "media") return null
     val list = c.optJSONArray("attachments") ?: return null
     if (list.length() == 0) return null
-    if (list.length() > 1) return "${list.length()} attachments"
-    val a = list.optJSONObject(0) ?: return "File"
+    if (list.length() > 1) return NoticeWords.current.attachments(list.length())
+    val a = list.optJSONObject(0) ?: return NoticeWords.current.file()
     val kind = a.optString("kind")
     val mime = a.optString("mime")
     return when {
-      kind == "voice" -> "Voice message"
-      kind == "video_note" -> "Video message"
-      a.optString("type") == "video" || mime.startsWith("video/") -> "Video"
-      a.optString("type") == "image" -> "Picture"
-      else -> a.optString("name").ifEmpty { "File" }
+      kind == "voice" -> NoticeWords.current.voiceMessage()
+      kind == "video_note" -> NoticeWords.current.videoMessage()
+      a.optString("type") == "video" || mime.startsWith("video/") -> NoticeWords.current.video()
+      a.optString("type") == "image" -> NoticeWords.current.picture()
+      else -> a.optString("name").ifEmpty { NoticeWords.current.file() }
     }
   }
 

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { HAT_EVERYONE, HAT_MODERATOR, MUX_DEFAULT_SUBSCRIPTIONS, shownLevel, withRule } from '../src/protocol/mux.js';
 import { mux } from '../src/state/mux.js';
+import { watchMuxMentions } from '../src/state/mux-mentions.js';
+import { categoryMenuItems } from '../src/views/mux-channel-menus.js';
 import { Store } from '../src/state/store.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -154,6 +156,198 @@ describe('channel notifications', () => {
         expect(root.querySelector('.source')!.textContent).toBe('Your choice');
         root.querySelector<HTMLButtonElement>('.reset')!.click();
         expect(transport.calls('mux', 'set_subscription').at(-1)![0]).toMatchObject({ level: 'default' });
+    });
+});
+
+/*
+ * In an encrypted channel the service sees no mention: at `mentions` it sends
+ * nothing of it to a device that is away. "Mentions" is `all` there and
+ * mentions only on the device, whose level the account's other devices follow.
+ */
+describe('Mentions in an encrypted channel', () => {
+    const CH = 'd.sec@m';
+    const LINE = 'With the app closed, mentions here do not ring.';
+    type Levels = Array<Record<string, string>>;
+    const sub = (level: string, origin = 'explicit', hat = '', channel = CH): Levels[number] => ({ channel, level, origin, hat });
+
+    async function world(over: Partial<ChatEntry> | null, subs: Levels = [sub('none')]) {
+        const { transport, store } = await setup();
+        const m = mux(store);
+        transport.event('mux', 'Joined', { acc: ACC, room: 'd@m', nick: 'ann', occupant_id: 'o' });
+        store.state.activeAccount = ACC;
+        if (over) store.state.chats = [row({ jid: `${CH}?join`, acc: ACC, mux_room: 'd@m', mux_kind: 'text', mux_encryption: 'omemo', notify: 'all', ...over })];
+        void m.refreshRoom(ACC, 'd@m');
+        transport.answer('mux', 'room', { jid: 'd@m', is_room: true, member: true, features: [MUX_DEFAULT_SUBSCRIPTIONS] });
+        await flush();
+        m.subscriptions(ACC, 'd@m');
+        transport.answer('mux', 'subscriptions', subs as never);
+        await flush();
+        transport.sent = [];
+        const levels = () => transport.calls('mux', 'set_subscription').map(([a]) => [a.channel, a.level]);
+        const device = () => transport.calls('notify', 'set').map(([a]) => (a.muted === '1' ? 'mentions' : 'all'));
+        const answer = async (...rows: Levels) => {
+            transport.answer('mux', 'set_subscription', rows as never);
+            await flush();
+        };
+        /** libtacky's row for the device's level just set (or one set on another device). */
+        const rowSays = (notify: string, muted: boolean) => {
+            store.state.chats = store.state.chats.map((c) => ({ ...c, notify, muted, muted_until: '' }) as ChatEntry);
+        };
+        return { transport, store, m, levels, device, answer, rowSays };
+    }
+
+    it('is `all` at the service and mentions only here, and the sheet shows Mentions as chosen, at once and after', async () => {
+        const w = await world({});
+        const el = await mount<AimMuxNotify>('aim-mux-notify', { store: w.store, acc: ACC, room: 'd@m', jid: CH });
+        const root = el.shadowRoot!;
+        const checked = () => root.querySelector('[role="radio"][aria-checked="true"]')!.getAttribute('data-value');
+        root.querySelector<HTMLButtonElement>('[role="radio"][data-value="mentions"]')!.click();
+        expect(w.levels()).toEqual([[CH, 'all']]);
+        // Nothing here changes before the service took it.
+        expect(w.device()).toEqual([]);
+        await w.answer(sub('all'));
+        await el.updateComplete;
+        expect(w.device()).toEqual(['mentions']);
+        expect(checked()).toBe('mentions');
+        w.rowSays('mentions', true);
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(checked()).toBe('mentions');
+        expect(root.querySelector('.source')!.textContent).toBe('Your choice');
+        // What it does not do, with the way out beside it.
+        expect(root.querySelector('.deaf .desc')!.textContent).toBe(LINE);
+        root.querySelector<HTMLButtonElement>('.deaf button')!.click();
+        await w.answer(sub('all'));
+        await el.updateComplete;
+        expect(w.device()).toEqual(['mentions', 'all']);
+        expect(checked()).toBe('all');
+        expect(root.querySelector('.deaf')).toBeNull();
+    });
+
+    it('a refusal, or a service with no levels, leaves the device as it was', async () => {
+        const w = await world({}, []);
+        const done = w.m.setSubscription(ACC, 'd@m', CH, 'mentions');
+        w.transport.fail('mux', 'set_subscription', 'feature-not-implemented');
+        expect(await done).toBe('Not supported');
+        expect(w.device()).toEqual([]);
+        expect(w.m.levelOf(ACC, 'd@m', CH)).toBe('none');
+    });
+
+    it('All takes mentions only away here, not Quiet nor Off; Nothing touches the service alone', async () => {
+        for (const [over, level, device] of [
+            [{ notify: 'mentions', muted: true }, 'all', ['all']],
+            [{ notify: 'all', quiet: true }, 'all', []],
+            [{ notify: 'none', muted: true, muted_until: 'never' }, 'all', []],
+            [{ notify: 'mentions', muted: true }, 'none', []],
+        ] as Array<[Partial<ChatEntry>, 'all' | 'none', string[]]>) {
+            const w = await world(over);
+            void w.m.setSubscription(ACC, 'd@m', CH, level);
+            await w.answer(sub(level));
+            expect([w.levels(), w.device()]).toEqual([[[CH, level]], device]);
+        }
+    });
+
+    it('Reset to default has the device follow what the room’s rules say', async () => {
+        for (const [over, back, device] of [
+            [{ notify: 'mentions', muted: true }, sub('all', 'default', HAT_EVERYONE), ['all']],
+            [{ notify: 'all' }, sub('mentions', 'default', HAT_EVERYONE), ['mentions']],
+            [{ notify: 'all', quiet: true }, sub('mentions', 'default', HAT_EVERYONE), []],
+            [{ notify: 'mentions', muted: true }, sub('none', 'default'), []],
+        ] as Array<[Partial<ChatEntry>, Levels[number], string[]]>) {
+            const w = await world(over);
+            void w.m.setSubscription(ACC, 'd@m', CH, 'default');
+            await w.answer(back);
+            expect([w.levels(), w.device()]).toEqual([[[CH, 'default']], device]);
+        }
+    });
+
+    it('a channel in the clear is as it was: `mentions` at the service, nothing here, no line', async () => {
+        const w = await world({ mux_encryption: 'none', notify: 'mentions', muted: true });
+        void w.m.setSubscription(ACC, 'd@m', CH, 'mentions');
+        await w.answer(sub('mentions'));
+        expect([w.levels(), w.device()]).toEqual([[[CH, 'mentions']], []]);
+        const el = await mount<AimMuxNotify>('aim-mux-notify', { store: w.store, acc: ACC, room: 'd@m', jid: CH });
+        expect(el.shadowRoot!.querySelector('.deaf')).toBeNull();
+        // `all` in the clear shows as all, whatever the device alerts for.
+        void w.m.setSubscription(ACC, 'd@m', CH, 'all');
+        await w.answer(sub('all'));
+        expect(w.m.levelOf(ACC, 'd@m', CH)).toBe('all');
+        expect(w.device()).toEqual([]);
+    });
+
+    it('one that has not said whether it is encrypted is taken for encrypted, and nothing is claimed of it', async () => {
+        const w = await world({ mux_encryption: 'unknown' });
+        void w.m.setSubscription(ACC, 'd@m', CH, 'mentions');
+        await w.answer(sub('all'));
+        expect([w.levels(), w.device()]).toEqual([[[CH, 'all']], ['mentions']]);
+        w.rowSays('mentions', true);
+        const el = await mount<AimMuxNotify>('aim-mux-notify', { store: w.store, acc: ACC, room: 'd@m', jid: CH });
+        expect(el.shadowRoot!.querySelector('[role="radio"][aria-checked="true"]')!.getAttribute('data-value')).toBe('mentions');
+        expect(el.shadowRoot!.querySelector('.deaf')).toBeNull();
+    });
+
+    it('a second device shows Mentions once the account’s own level has come to it', async () => {
+        const w = await world({ notify: 'all' }, [sub('all')]);
+        expect(w.m.levelOf(ACC, 'd@m', CH)).toBe('all');
+        w.rowSays('mentions', true);
+        expect(w.m.levelOf(ACC, 'd@m', CH)).toBe('mentions');
+        // The room's own `all` is not ours: shown as it is.
+        const d = await world({ notify: 'mentions', muted: true }, [sub('all', 'default', HAT_EVERYONE)]);
+        expect(d.m.levelOf(ACC, 'd@m', CH)).toBe('all');
+    });
+
+    it('a whole category goes the same way, each channel by its own encryption', async () => {
+        const w = await world({});
+        const CLEAR = 'd.open@m';
+        w.store.state.chats.push(row({ jid: `${CLEAR}?join`, acc: ACC, mux_room: 'd@m', mux_kind: 'text', mux_encryption: 'none', notify: 'all' }));
+        void w.m.refreshChannels(ACC, 'd@m');
+        w.transport.answer('mux', 'channels', [
+            { jid: CH, kind: 'text', category: 'Text', encryption: 'omemo' },
+            { jid: CLEAR, kind: 'text', category: 'Text', encryption: 'none' },
+        ]);
+        await flush();
+        const done = w.m.setCategoryLevel(ACC, 'd@m', 'Text', 'mentions');
+        await w.answer(sub('none'), sub('mentions', 'explicit', '', CLEAR));
+        await w.answer(sub('all'), sub('mentions', 'explicit', '', CLEAR));
+        expect(await done).toBe('');
+        expect(w.levels()).toEqual([[CLEAR, 'mentions'], [CH, 'all']]);
+        expect(w.device()).toEqual(['mentions']);
+        w.rowSays('mentions', true);
+        const items = categoryMenuItems(w.store, ACC, 'd@m', 'Text');
+        expect(items.filter((i) => i.checked).map((i) => i.label)).toEqual(['Mentions']);
+    });
+
+    it('mends a `mentions` chosen before, once a session: not a rule’s, a default, one in the clear, nor a Quiet or Off here', async () => {
+        const names = ['old', 'ruled', 'plain', 'open', 'off'];
+        const j = (n: string) => `d.${n}@m`;
+        const w = await world(null);
+        w.store.state.chats = names.map((n) =>
+            row({
+                jid: `${j(n)}?join`, acc: ACC, mux_room: 'd@m', mux_kind: 'text', mux_encryption: n === 'open' ? 'none' : 'omemo',
+                ...(n === 'off' ? { notify: 'none', muted: true, muted_until: 'never' } : { notify: 'all' }),
+            }),
+        );
+        watchMuxMentions(w.store);
+        w.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        const asked = () => w.transport.calls('mux', 'subscriptions').length;
+        expect(asked()).toBe(1);
+        w.transport.answer('mux', 'subscriptions', [
+            sub('mentions', 'explicit', '', j('old')),
+            sub('mentions', 'default', HAT_EVERYONE, j('ruled')),
+            sub('mentions', 'default', '', j('plain')),
+            sub('mentions', 'explicit', '', j('open')),
+            sub('mentions', 'explicit', '', j('off')),
+        ]);
+        await flush();
+        await w.answer(sub('all', 'explicit', '', j('old')));
+        await w.answer(sub('all', 'explicit', '', j('off')));
+        expect(w.levels()).toEqual([[j('old'), 'all'], [j('off'), 'all']]);
+        expect(w.transport.calls('notify', 'set').map(([a]) => a.chat)).toEqual([`${j('old')}?join`]);
+        w.transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        w.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(asked()).toBe(1);
     });
 });
 

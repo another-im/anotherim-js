@@ -24,6 +24,16 @@ interface NoticeWords {
   fun newMessage(): String
   /** A message this device cannot read (`notify <Notify>`'s `unreadable`). */
   fun unreadable(): String
+  /** What a message's file is, for one sent with no caption (the page's words, protocol/model.ts). */
+  fun picture(): String
+  fun video(): String
+  fun videoMessage(): String
+  fun voiceMessage(): String
+  fun audio(): String
+  fun file(): String
+  fun sticker(): String
+  /** Several files: "2 attachments". */
+  fun attachments(count: Int): String
   /** The group summary's text: "from 2 chats". */
   fun fromChats(chats: Int): String
   /** A sealed chat's line in the group summary: "3 new messages from alice". */
@@ -55,6 +65,14 @@ interface NoticeWords {
     override fun mentioned(count: Int) = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
     override fun newMessage() = "New message"
     override fun unreadable() = "Encrypted message you can't read on this device"
+    override fun picture() = "Picture"
+    override fun video() = "Video"
+    override fun videoMessage() = "Video message"
+    override fun voiceMessage() = "Voice message"
+    override fun audio() = "Audio"
+    override fun file() = "File"
+    override fun sticker() = "Sticker"
+    override fun attachments(count: Int) = if (count == 1) "1 attachment" else "$count attachments"
     override fun fromChats(chats: Int) = if (chats == 1) "from 1 chat" else "from $chats chats"
     override fun messagesFrom(messages: String, title: String) = "$messages from $title"
     override fun you() = "You"
@@ -79,6 +97,14 @@ interface NoticeWords {
       if (count <= 1) res.getString(R.string.notice_mentioned) else res.getString(R.string.notice_mentioned_count, newMessages(count))
     override fun newMessage() = res.getString(R.string.notice_new_message)
     override fun unreadable() = res.getString(R.string.notice_unreadable)
+    override fun picture() = res.getString(R.string.notice_picture)
+    override fun video() = res.getString(R.string.notice_video)
+    override fun videoMessage() = res.getString(R.string.notice_video_message)
+    override fun voiceMessage() = res.getString(R.string.notice_voice_message)
+    override fun audio() = res.getString(R.string.notice_audio)
+    override fun file() = res.getString(R.string.notice_file)
+    override fun sticker() = res.getString(R.string.notice_sticker)
+    override fun attachments(count: Int) = res.getQuantityString(R.plurals.notice_attachments, count, count)
     override fun fromChats(chats: Int) = res.getQuantityString(R.plurals.notice_from_chats, chats, chats)
     override fun messagesFrom(messages: String, title: String) = res.getString(R.string.notice_messages_from, messages, title)
     override fun you() = res.getString(R.string.notice_you)

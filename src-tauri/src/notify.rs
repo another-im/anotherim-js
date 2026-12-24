@@ -728,6 +728,14 @@ mod mac {
         words: Words,
         /// What a message this device cannot read is told as.
         unreadable: Option<String>,
+        /// The words for a file sent with no caption, by `notify <Notify>`'s `file_kind`.
+        files: HashMap<String, String>,
+    }
+
+    /// The page's words for a file with no caption, "" where it gave none.
+    fn file_words(kind: &str, ms: i64) -> String {
+        let Ok(guard) = CONTEXT.lock() else { return String::new() };
+        guard.as_ref().map(|c| notice_mac::file_words(&c.files, kind, ms)).unwrap_or_default()
     }
 
     fn unreadable_words() -> String {
@@ -839,6 +847,11 @@ mod mac {
             sound: v.get("sound").and_then(|s| s.as_str()).filter(|s| !s.is_empty()).map(str::to_owned),
             words: words.clone(),
             unreadable: word("unreadable").filter(|w| !w.is_empty()).map(str::to_owned),
+            files: w
+                .and_then(|w| w.get("files"))
+                .and_then(|f| f.as_object())
+                .map(|f| f.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect())
+                .unwrap_or_default(),
         });
         drop(guard);
         if relabel {
@@ -975,7 +988,14 @@ mod mac {
                 let ids: Vec<String> = [s("id"), s("server_id")].into_iter().filter(|x| !x.is_empty()).collect();
                 let flag = |k: &str| args.get(k).is_some_and(|x| x.as_bool().unwrap_or(false) || x.as_i64().is_some_and(|n| n != 0) || x.as_str() == Some("1"));
                 // One this device cannot read: the page's words, not libtacky's "[OMEMO] ..." placeholder.
-                let body = if s("unreadable").is_empty() { s("body") } else { unreadable_words() };
+                let ms = args.get("file_duration").and_then(|d| d.as_i64()).unwrap_or(0);
+                let body = if !s("unreadable").is_empty() {
+                    unreadable_words()
+                } else if s("body").trim().is_empty() {
+                    file_words(&s("file_kind"), ms)
+                } else {
+                    s("body")
+                };
                 let arrival = Arrival { acc: s("acc"), jid: s("jid"), body, nick: s("nick"), mention: flag("mention"), silent: flag("silent") || flag("quiet"), edited: flag("edited"), ids };
                 shell_notice(arrival, s("message_id"));
             }

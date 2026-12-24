@@ -1,4 +1,4 @@
-import { rawReason } from './reason.js';
+import { refusedAs } from './reason.js';
 import { toBase64 } from '../protocol/bytes.js';
 import { sameJid } from '../protocol/jid.js';
 import type { ChatStyleImage } from '../protocol/model.js';
@@ -44,7 +44,7 @@ export class PictureError extends Error {}
 
 /** A picture over what one shared blob holds even at the smallest step (`PictureTooLarge`), or the server's own refusal of its size. */
 export function tooLarge(err: unknown): boolean {
-    return err instanceof PictureTooLarge || /TOO_LARGE|too large|exceeds server limit/i.test(rawReason(err));
+    return err instanceof PictureTooLarge || refusedAs(err, { code: /\bTOO_LARGE$/, text: /TOO_LARGE|too large|exceeds server limit/i });
 }
 
 /**
