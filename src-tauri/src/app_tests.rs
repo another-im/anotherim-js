@@ -1368,7 +1368,8 @@ fn notices(cx: &Ctx) {
     // and handed to the window's present (activation.rs; X11's here).
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActivationToken", &(up.id, "notice-token_TIME42")).unwrap();
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(up.id, "default")).unwrap();
-    assert_eq!(next(&clicks), json!({ "key": norm }));
+    let (acc, jid) = norm.split_once('\u{1f}').unwrap();
+    assert_eq!(next(&clicks), json!({ "key": norm, "acc": acc, "jid": jid }));
     until("shown", || main.is_visible().unwrap());
     // Dismissed by the person: forgotten, so a withdraw has nothing to close.
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(up.id, 2u32)).unwrap();
@@ -1503,7 +1504,6 @@ fn pushes(cx: &Ctx) {
     let mutes = std::fs::read_to_string(app.path().app_data_dir().unwrap().join("push-mutes.tsv")).unwrap_or_default();
     assert!(!mutes.contains("pavel"), "{mutes}");
 
-    ok(&main, "unifiedpush_unregister", json!({}));
     // The page told that message (its id is the push's), then the
     // distributor hands over the push it held: nothing in the words' place.
     let key = crate::push_notice::notice_key("ann@another.im", "pavel@another.im");
@@ -1519,6 +1519,7 @@ fn pushes(cx: &Ctx) {
     crate::unifiedpush::on_frame(r#"["event","message","<OwnRead>",{"acc":"ann@another.im","jid":"pavel@another.im","timestamp":1700000000000000}]"#);
     assert!(knows());
 
+    ok(&main, "unifiedpush_unregister", json!({}));
     assert_eq!(*dist.unregistered.lock().unwrap(), vec!["anotherim-test".to_owned()]);
     let kept: crate::push_crypto::Keys = serde_json::from_slice(&std::fs::read(app.path().app_config_dir().unwrap().join("unifiedpush.json")).unwrap()).unwrap();
     assert_eq!((kept.endpoint.as_str(), kept.tags.get("T1").map(String::as_str)), ("", Some("ann@another.im")));

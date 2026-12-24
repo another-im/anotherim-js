@@ -507,15 +507,10 @@ fn clicked(app: &AppHandle, key: &str, token: Option<String>) {
         // page opening the notice's chat (`key`: acc\x1fjid).
         crate::app::rise(app, token, crate::push_notice::chat_of(key));
     }
-    // Windows names the chat too (`listen`).
-    #[cfg(target_os = "windows")]
-    let payload = {
-        let (acc, jid) = crate::toast::chat_named(key);
-        serde_json::json!({ "key": key, "acc": acc, "jid": jid })
-    };
-    #[cfg(not(target_os = "windows"))]
-    let payload = serde_json::json!({ "key": key });
-    let _ = app.emit(ACTIVATED_EVENT, payload);
+    // The chat named too: a push's notice the page did not post, nor one
+    // from before it reloaded.
+    let (acc, jid) = crate::toast::chat_named(key);
+    let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key, "acc": acc, "jid": jid }));
 }
 
 /// Freedesktop body text is markup on most servers.
