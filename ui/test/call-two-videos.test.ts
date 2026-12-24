@@ -179,6 +179,8 @@ class FakePeerConnection {
             for (const l of this.#offered) l.mid = null;
         }
         this.#offered = [];
+        const count = (sdp?: string) => (sdp ?? '').match(/^m=/gm)?.length ?? 0;
+        if (count(d.sdp) < count(this.currentLocalDescription?.sdp)) throw new Error("The order of m-lines in subsequent offer doesn't match order from previous offer/answer.");
         this.signalingState = 'have-remote-offer';
         for (const section of (d.sdp ?? '').split(/\r\n(?=m=)/).slice(1)) {
             const mid = /a=mid:(\S+)/.exec(section)![1]!;
@@ -509,6 +511,44 @@ describe('the peer\'s change comes over ours, on the page', () => {
         expect(r.transport.to('set_mute').at(-1)).toMatchObject({ media: 'video', on: 0 });
         expect(r.call()).toMatchObject({ video: true, cameraOff: false });
         expect(r.pc.frozen).toBe(false);
+    });
+
+    it('two new lines of ours lost at once: the peer\'s offer has fewer lines than the pc, and is taken all the same', async () => {
+        // A voice call: camera and screen went into one offer, the peer adds one of the two at the same moment.
+        for (const theirs of ['camera', 'screen']) {
+            cameras = [];
+            screens = [];
+            const r = await rig({ video: false });
+            // Something under way holds both back, so they go together.
+            r.ev('MediaRemote', { type: 'offer', sdp: offerOf(camera('x1')) });
+            await settle();
+            r.ev('MediaRemote', { type: 'offer', sdp: offerOf(camera('x1').replace('m=video 9', 'm=video 0')) });
+            await r.over(false, false);
+            r.pc.signalingState = 'have-remote-offer';
+            r.eng.toggleCamera(SID);
+            await r.share();
+            r.pc.signalingState = 'stable';
+            await r.over(false, false);
+            const offers = () => r.transport.to('local_description').filter((d) => d.type === 'offer');
+            expect(offers()).toHaveLength(1);
+            expect([cameras.length, screens.length, r.pc.lines.filter((l) => l.sender.track?.kind === 'video').length]).toEqual([1, 1, 2]);
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+            r.ev('Renegotiated', { video_local: false, video_remote: false, rejected: true, reason: "the peer's own change came first" });
+            r.ev('MediaRemote', { type: 'offer', sdp: offerOf(theirs === 'camera' ? camera('n1') : slides('n1')) });
+            await settle();
+            expect(warn).not.toHaveBeenCalled();
+            warn.mockRestore();
+            expect(r.transport.to('local_description').at(-1)!.type).toBe('answer');
+            if (theirs === 'screen') r.ev('ScreenShare', { jid: PEER, enabled: 1, mid: 'n1' });
+            await r.over(theirs === 'camera', theirs === 'camera');
+            expect(offers()).toHaveLength(2);
+            expect(r.pc.frozen).toBe(false);
+            expect([cameras.length, screens.length, cameras[0]!.stopped, screens[0]!.stopped]).toEqual([1, 1, false, false]);
+            // Both of ours go out again, the camera on the line the peer's brought where there is one.
+            expect(r.pc.lines.find((l) => l.sender.track === cameras[0])!.mid === 'n1').toBe(theirs === 'camera');
+            expect(r.pc.lines.find((l) => l.sender.track === screens[0])!.direction).toBe('sendonly');
+            expect(r.call()).toMatchObject({ video: true, cameraOff: false, screen: true, beside: true });
+        }
     });
 
     it('with a peer that takes one video nothing of this: the browser\'s rollback, as before', async () => {

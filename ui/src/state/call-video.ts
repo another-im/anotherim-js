@@ -103,6 +103,13 @@ function answerDirection(theirs: string, offered: string): string {
     return sends ? (takes ? 'sendrecv' : 'sendonly') : takes ? 'recvonly' : 'inactive';
 }
 
+/** An SDP's head and its sections, lines ending in \n. */
+const split = (sdp: string) => sdp.trimEnd().split(/\r?\n(?=m=)/).map((x) => x.replace(/\r?\n/g, '\n'));
+const joined = (parts: string[]) => `${parts.join('\n').replace(/\n/g, '\r\n')}\r\n`;
+const midOf = (section: string) => /^a=mid:(\S+)$/m.exec(section)?.[1] ?? '';
+/** A section rejected (port 0), its mid kept. */
+const rejected = (section: string) => `${section.split('\n')[0]!.replace(/^(m=\S+) \d+/, '$1 0')}\nc=IN IP4 0.0.0.0\na=mid:${midOf(section)}\na=inactive`;
+
 const DIRECTION = /^a=(sendrecv|sendonly|recvonly|inactive)$/m;
 
 /**
@@ -114,8 +121,6 @@ const DIRECTION = /^a=(sendrecv|sendonly|recvonly|inactive)$/m;
  * on after one but never shows them again.
  */
 export function refusal(offer: string, remote: string, local: string): string {
-    const split = (sdp: string) => sdp.trimEnd().split(/\r?\n(?=m=)/).map((x) => x.replace(/\r?\n/g, '\n'));
-    const midOf = (section: string) => /^a=mid:(\S+)$/m.exec(section)?.[1] ?? '';
     const live = (section: string) => !/^m=\S+ 0 /.test(section) || /^a=bundle-only$/m.test(section);
     const direction = (section: string) => DIRECTION.exec(section)?.[1] ?? 'sendrecv';
     const [head = '', ...theirs] = split(remote);
@@ -125,7 +130,7 @@ export function refusal(offer: string, remote: string, local: string): string {
     const sections = split(offer).slice(1).map((ours) => {
         const mid = midOf(ours);
         const had = theirs.find((x) => midOf(x) === mid && live(x));
-        if (!had || !live(ours)) return `${ours.split('\n')[0]!.replace(/^(m=\S+) \d+/, '$1 0')}\nc=IN IP4 0.0.0.0\na=mid:${mid}\na=inactive`;
+        if (!had || !live(ours)) return rejected(ours);
         kept.push(mid);
         const said = `a=${answerDirection(direction(had), direction(ours))}`;
         return (DIRECTION.test(had) ? had.replace(DIRECTION, said) : `${had}\n${said}`)
@@ -135,7 +140,19 @@ export function refusal(offer: string, remote: string, local: string): string {
     });
     const group = `a=group:BUNDLE ${kept.join(' ')}`;
     const top = /^a=group:BUNDLE.*$/m.test(head) ? head.replace(/^a=group:BUNDLE.*$/m, group) : head;
-    return `${[top, ...sections].join('\n').replace(/\n/g, '\r\n')}\r\n`;
+    return joined([top, ...sections]);
+}
+
+/**
+ * The peer's offer with the lines it lacks of `local`, our description in
+ * force, at its end, rejected: it was made before the lines of an offer of
+ * ours that gave way (`refusal`), and a browser refuses one with fewer lines
+ * than the pc has.
+ */
+export function withOurLines(offer: string, local: string): string {
+    const parts = split(offer);
+    const lost = split(local).slice(parts.length);
+    return lost.length ? joined([...parts, ...lost.map(rejected)]) : offer;
 }
 
 /** A call's own pictures, as the self-view and the feeds read them. */

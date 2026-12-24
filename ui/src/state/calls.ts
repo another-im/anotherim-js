@@ -6,7 +6,7 @@ import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { reason } from './reason.js';
-import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender } from './call-video.js';
+import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender, withOurLines } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 import {
     attachFrameTransform,
@@ -2136,7 +2136,7 @@ export class Calls {
             }
             try {
                 if (type === 'offer' && this.#calls[key]?.both && pc.signalingState === 'have-local-offer') await this.#giveWay(peer);
-                await pc.setRemoteDescription({ type, sdp });
+                await pc.setRemoteDescription({ type, sdp: type === 'offer' && this.#calls[key]?.both ? withOurLines(sdp, pc.currentLocalDescription?.sdp ?? '') : sdp });
                 if (type !== 'offer') {
                     peer.negotiated = true;
                     return;
