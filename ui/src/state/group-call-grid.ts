@@ -2,9 +2,11 @@ import type { JsonValue } from '../protocol/frames.js';
 import { rawReason, reasonWords } from './reason.js';
 import type { GroupcallWire } from '../protocol/generated/api.js';
 import { roomOf, sameChat } from '../protocol/model.js';
+import { androidShell } from './android-shell.js';
 import { callDevices } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
+import { inTauriShell } from './install.js';
 import { holdScreenOn } from './keep-screen-on.js';
 import { errorText, Observable } from './observable.js';
 import type { Store } from './store.js';
@@ -348,6 +350,16 @@ export function trackNotEncryptedText(track: string): string {
             return '';
     }
 }
+/**
+ * The desktop shell told whether this window is in a group or voice call
+ * (call_window.rs `call_group`): it keeps the computer awake for one as it
+ * does for a one-to-one call's window.
+ */
+function tellInCall(on: boolean): void {
+    if (!inTauriShell() || androidShell()) return;
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('call_group', { on })).catch(() => undefined);
+}
+
 export class GroupCallGrid extends Observable {
     #store: Store;
     #calls = new Map<string, GridCall>();
@@ -379,6 +391,8 @@ export class GroupCallGrid extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        // A page just loaded is in no call yet: one it was in before the reload is told anew.
+        tellInCall(false);
         const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
             store.backend.on(module, name, (args) => {
                 const a = (args ?? {}) as Args;
@@ -678,7 +692,10 @@ export class GroupCallGrid extends Observable {
 
     #set(c: GridCall): void {
         this.#calls.set(c.key, c);
-        this.#screen ??= holdScreenOn();
+        if (!this.#screen) {
+            this.#screen = holdScreenOn();
+            tellInCall(true);
+        }
         this.changed();
     }
 
@@ -699,6 +716,7 @@ export class GroupCallGrid extends Observable {
         if (!this.#calls.size) {
             this.#screen?.();
             this.#screen = null;
+            tellInCall(false);
         }
         if (!this.#calls.size && this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsMuted(false);
         this.changed();
