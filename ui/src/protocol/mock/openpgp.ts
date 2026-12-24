@@ -25,6 +25,8 @@ import { MockRefusal, mockHandler, mockStartup, type MockContext } from './handl
  */
 
 export const MAIL_GATEWAY = 'mail.another.im';
+/** A second one the server knows: its own contacts, nothing else. */
+export const MAIL_GATEWAY_2 = 'mail2.another.im';
 export const MAIL_BOB = `bob\\40example.org@${MAIL_GATEWAY}`;
 export const MAIL_ERIN = `erin\\40example.org@${MAIL_GATEWAY}`;
 export const MAIL_DORA = `dora\\40example.org@${MAIL_GATEWAY}`;
@@ -209,7 +211,7 @@ mockHandler('ox.chat_state', (_args, ctx) => {
 
 mockHandler('chatmail.status', (_args, ctx) => {
     const w = needMail(ctx);
-    return { fpr: w.status.fpr, gateway: w.mail.settling ? '' : MAIL_GATEWAY, key_state: w.status.state };
+    return { fpr: w.status.fpr, gateway: w.mail.settling ? '' : MAIL_GATEWAY, gateways: w.mail.settling ? [] : [MAIL_GATEWAY, MAIL_GATEWAY_2], key_state: w.status.state };
 });
 
 mockHandler('chatmail.contact', (_args, ctx) => {
@@ -219,12 +221,13 @@ mockHandler('chatmail.contact', (_args, ctx) => {
         addr: ctx.jid.split('@')[0]!.replace('\\40', '@'),
         fpr: k?.fpr ?? '',
         prefer: k ? 'mutual' : 'nopreference',
+        addrs: [ctx.jid.split('@')[0]!.replace('\\40', '@')],
         recommendation: k ? 'encrypt' : 'disable',
         source: k ? (k.verified ? 'verified' : 'autocrypt') : '',
         verified: k?.verified ?? false,
-        offered: w.offers.get(ctx.jid) ?? '',
-        changed: '',
-        joining: w.joining.has(ctx.jid) ? 'request' : '',
+        offered: k?.verified ? (w.offers.get(ctx.jid) ?? '') : '',
+        changed: k?.verified ? '' : (w.offers.get(ctx.jid) ?? ''),
+        joining: w.joining.has(ctx.jid) ? 'requested' : '',
     };
 });
 

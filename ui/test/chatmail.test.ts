@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAIL_BOB, MAIL_DORA, MAIL_ERIN, MAIL_ERIN_CODE, MAIL_ERIN_FPR, MAIL_GATEWAY, MAIL_GROUP, MAIL_INVITE } from '../src/protocol/mock/openpgp.js';
+import { MAIL_BOB, MAIL_DORA, MAIL_ERIN, MAIL_ERIN_CODE, MAIL_ERIN_FPR, MAIL_GATEWAY, MAIL_GATEWAY_2, MAIL_GROUP, MAIL_INVITE } from '../src/protocol/mock/openpgp.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { noticeWords, type ChatEntry } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
@@ -49,7 +49,7 @@ async function mail(on = true) {
 }
 
 const rowOf = (store: Store, jid: string) => store.state.chats.find((c) => c.jid === jid)!;
-/** The list as a libtacky before `carrier` has it. */
+/** The list before any encrypted mail came or went: libtacky names no `carrier` yet. */
 const withoutCarrier = (store: Store) => {
     for (const c of store.state.chats as Array<ChatEntry & { carrier?: string }>) delete c.carrier;
 };
@@ -64,6 +64,8 @@ describe('whose a chat is', () => {
         expect(m.carries(ANN, MAIL_GATEWAY)).toBe(false);
         withoutCarrier(store);
         expect(m.carries(ANN, MAIL_BOB)).toBe(true);
+        // A contact of the server's second gateway, with no row yet.
+        await until(() => m.carries(ANN, `kim\\40example.org@${MAIL_GATEWAY_2}`));
         turn('chatmail_enabled', false);
         await until(() => !m.on(ANN));
         expect(m.carries(ANN, MAIL_BOB)).toBe(true);

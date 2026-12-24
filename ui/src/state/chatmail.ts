@@ -1,6 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { ChatmailContact, ChatmailInvite } from '../protocol/generated/api.js';
-import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
+import { roomOf, sameChat } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
 import { domainOf, unescapeNode } from '../protocol/jid.js';
@@ -91,6 +91,8 @@ export function parseMailInvite(text: string): MailInvite | null {
 export class MailChats extends Observable {
     #store: Store;
     #gateway = new Map<string, string>();
+    /** Every gateway known this session, the account's own among them: another serves its own contacts only. */
+    #gateways = new Map<string, readonly string[]>();
     #asked = new Set<string>();
     #contacts = new Map<string, ChatmailContact>();
     #askedContacts = new Set<string>();
@@ -105,7 +107,7 @@ export class MailChats extends Observable {
         for (const [acc, d] of Object.entries(held)) if (typeof d === 'string' && d) this.#gateway.set(acc, d);
         openPgp(store).subscribe(() => this.changed());
         onAccountRemoved(store.backend, (acc) => {
-            if (!dropAccount(acc, this.#gateway, this.#asked, this.#contacts, this.#askedContacts, this.#offers, this.#joins, this.#invites)) return;
+            if (!dropAccount(acc, this.#gateway, this.#gateways, this.#asked, this.#contacts, this.#askedContacts, this.#offers, this.#joins, this.#invites)) return;
             this.#keepGateways();
             this.changed();
         });
@@ -179,6 +181,7 @@ export class MailChats extends Observable {
             this.#store.api.wire.chatmail.status({ acc }).then(
                 (s) => {
                     const d = wireStr(s?.gateway).toLowerCase();
+                    this.#gateways.set(acc, (s?.gateways ?? []).map((g) => g.toLowerCase()));
                     // Not found yet this session: the one known before still names its chats.
                     if (d || !this.#gateway.has(acc)) this.#gateway.set(acc, d);
                     if (d) this.#keepGateways();
@@ -198,16 +201,18 @@ export class MailChats extends Observable {
 
     /**
      * Whether the chat is Delta Chat's, the module on or off. libtacky's own
-     * word is the row's `carrier` (1.5.0-rc1); without one, the domain of the
+     * word is the row's `carrier`, which a chat has once an encrypted mail came
+     * or went; for one just joined, or with no row yet, the domain of a
      * gateway this device knows. This is the only place that decides it.
      */
     carries(acc: string, jid: string): boolean {
         const bare = roomOf(jid).split('/')[0] ?? '';
         if (!acc || !bare.includes('@')) return false;
-        const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid)) as (ChatEntry & { carrier?: string }) | undefined;
+        const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
         if (row?.carrier) return row.carrier === 'chatmail';
         const d = this.gateway(acc);
-        return !!d && domainOf(bare).toLowerCase() === d;
+        const at = domainOf(bare).toLowerCase();
+        return !!d && (at === d || (this.#gateways.get(acc)?.includes(at) ?? false));
     }
 
     /** The chat is carried, and can be written to: the module is on. */
@@ -225,11 +230,10 @@ export class MailChats extends Observable {
                 (c) => {
                     this.#contacts.set(k, c);
                     // 1.5.0-rc1 says which key waits for an answer, also after a restart.
-                    const waits = c as ChatmailContact & { offered?: string; changed?: string; joining?: string };
-                    const fpr = wireStr(waits.offered) || wireStr(waits.changed);
-                    if (fpr) this.#offers.set(k, { fpr: fpr.toUpperCase(), verified: !!wireStr(waits.offered) });
-                    else if (waits.offered !== undefined) this.#offers.delete(k);
-                    if (waits.joining && !this.#joins.has(k)) this.#joins.set(k, { acc, jid, group: '', role: 'joiner', step: JOINING[waits.joining] ?? 'request', reason: '' });
+                    const fpr = c.offered || c.changed;
+                    if (fpr) this.#offers.set(k, { fpr: fpr.toUpperCase(), verified: !!c.offered });
+                    else this.#offers.delete(k);
+                    if (c.joining && !this.#joins.has(k)) this.#joins.set(k, { acc, jid, group: '', role: 'joiner', step: JOINING[c.joining] ?? 'request', reason: '' });
                     this.changed();
                 },
                 () => undefined,

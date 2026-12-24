@@ -1764,6 +1764,8 @@ export interface ChatEntry {
      * Absent from a backend from before it, which reads as `false`.
      */
     callable?: boolean;
+    /** The module that carries the chat its own way (`chatmail`: Delta Chat), absent for an ordinary chat and for one with no encrypted mail yet (libtacky 1.5.0; state/chatmail.ts `carries`). */
+    carrier?: string;
     /**
      * CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`,
      * `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot

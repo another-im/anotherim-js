@@ -307,8 +307,8 @@ describe('a chat', () => {
         const p = await page(store, PGP_CHANGED);
         await until(() => /a key that changed/.test(p.lock()?.title ?? ''));
         const bar = p.root.querySelector<HTMLElement>('aim-key-review-bar')!;
-        await until(() => bar.shadowRoot!.querySelector('.bar'));
-        expect(bar.shadowRoot!.querySelector('.text')!.textContent).toMatch(/^1 key of .+ to review$/);
+        // OMEMO's own two until the chat's choice is read.
+        await until(() => /^1 key of .+ to review$/.test(bar.shadowRoot!.querySelector('.text')?.textContent ?? ''));
         const el = await mount('aim-encryption-info', { store, acc: ANN, jid: PGP_CHANGED });
         expect(el.shadowRoot!.querySelector('aim-sheet')!.getAttribute('heading')).toBe('OpenPGP keys');
         const list = el.shadowRoot!.querySelector('aim-trust-list.theirs')!.shadowRoot!;
