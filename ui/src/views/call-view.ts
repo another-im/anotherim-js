@@ -13,7 +13,9 @@ import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
-import { adoptVideo, parkVideo } from './call-media.js';
+import { adoptVideo, callSinks, parkVideo } from './call-media.js';
+import { ownPicture, peerScreenVideo } from '../state/call-video.js';
+import './call-tile.js';
 import { callButtonStyles } from './call-buttons.js';
 import { failureText, outcomeText, stripStatus } from './call-dock.js';
 import { debugRows, debugText } from './call-debug.js';
@@ -36,6 +38,10 @@ import { personNameOf } from '../state/person-name.js';
  *  - the peer's video fills the screen; without it, their avatar large in
  *    the middle over a blurred wash of the same picture, darkened in Night
  *    and lightened in Day;
+ *  - a peer that shares its screen beside its camera (`Call.peerScreenMid`)
+ *    has the screen fill the stage and the camera small in the corner across
+ *    from ours; a tap on the small one swaps them, and when either ends the
+ *    other has the stage;
  *  - our camera, while it is on, is a small rounded tile in a corner, which
  *    a drag moves to another corner (a front camera's mirrored, as people expect to see
  *    themselves);
@@ -299,6 +305,61 @@ export class AimCallView extends LitElement {
             .self.screen {
                 transform: none;
                 object-fit: contain;
+            }
+
+            /* The peer's screen on a line of its own (a group call's tile,
+               only its picture): the stage's, as .remote. */
+            .shared {
+                position: absolute;
+                inset: 0;
+            }
+
+            /* The other of the peer's two pictures, its screen and its
+               camera: at its own shape, in the corner across from ours, so
+               neither is over the other however ours is dragged. */
+            .stage .small {
+                inset: auto;
+                width: clamp(96px, 22%, 220px);
+                height: auto;
+                max-height: 42%;
+                object-fit: contain;
+                border-radius: var(--radius-card, 12px);
+                background: #222;
+                box-shadow: 0 6px 24px rgb(0 0 0 / 35%);
+                border: 1px solid rgb(255 255 255 / 22%);
+                cursor: pointer;
+                z-index: 2;
+                transition:
+                    top 0.2s ease,
+                    bottom 0.2s ease;
+            }
+
+            .stage .shared.small {
+                aspect-ratio: 16 / 9;
+            }
+
+            .stage[data-corner$='r'] .small {
+                left: 16px;
+            }
+
+            .stage[data-corner$='l'] .small {
+                right: 16px;
+            }
+
+            .stage[data-corner^='b'] .small {
+                bottom: var(--controls-h, 144px);
+            }
+
+            .stage[data-corner^='t'] .small {
+                top: 96px;
+            }
+
+            .stage.idle[data-corner^='b'] .small {
+                bottom: 16px;
+            }
+
+            .stage.idle[data-corner^='t'] .small {
+                top: 16px;
             }
 
             /* Flip the camera: a small disc on the self-view's inner corner. */
@@ -894,6 +955,10 @@ export class AimCallView extends LitElement {
                     aspect-ratio: var(--self-aspect, 3 / 4);
                 }
 
+                .stage .small {
+                    width: 30%;
+                }
+
                 /* A sheet from the bottom, as a phone draws one. */
                 .panel {
                     top: auto;
@@ -1071,14 +1136,21 @@ export class AimCallView extends LitElement {
         // The page's own streams, or the native engine's frame streams on
         // the canvases: whichever the call has.
         const nativeRemote = !!c.remoteVideoName && !streamVideo(c.remoteStream);
-        const nativeSelf = !!c.selfVideoName && !c.localStream;
+        const nativeSelf = !!ownPicture(c).name && !ownPicture(c).stream;
         s.remote.hidden = !remoteVideo(c) || nativeRemote;
         s.remoteNative.canvas.hidden = !remoteVideo(c) || !nativeRemote;
         s.self.hidden = !selfView(c) || nativeSelf;
         s.selfNative.canvas.hidden = !selfView(c) || !nativeSelf;
-        s.self.classList.toggle('screen', !!c.screen);
-        s.selfNative.canvas.classList.toggle('screen', !!c.screen);
-        const mirror = selfMirror(c, this.devices.camera);
+        const own = ownPicture(c);
+        s.self.classList.toggle('screen', own.screen);
+        s.selfNative.canvas.classList.toggle('screen', own.screen);
+        // Beside the peer's screen, unless swapped: the camera is the small one.
+        const small = twoPictures(c) && !s.cameraFirst;
+        for (const el of [s.remote, s.remoteNative.canvas]) {
+            el.classList.toggle('small', small);
+            this.#swapButton(el, small ? this.peerName || c.peer : '');
+        }
+        const mirror = selfMirror({ localStream: c.localStream, screen: own.screen }, this.devices.camera);
         s.self.classList.toggle('mirror', mirror);
         s.selfNative.canvas.classList.toggle('mirror', mirror);
         // Our camera's real shape, for the tile: the video's frame size, or
@@ -1099,6 +1171,33 @@ export class AimCallView extends LitElement {
         this.#blurCheck();
     }
 
+    /** The small one of the peer's two pictures is a button that makes it the large one; `label` '' takes that off. */
+    #swapButton(el: HTMLElement, label: string) {
+        if (!label) {
+            for (const a of ['role', 'tabindex', 'aria-label', 'title']) el.removeAttribute(a);
+            return;
+        }
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        el.setAttribute('aria-label', label);
+        el.title = label;
+    }
+
+    /** The peer's screen and its camera change places. */
+    #swap() {
+        const c = this.call;
+        if (!c || !twoPictures(c)) return;
+        const s = callSinks(c.key);
+        s.cameraFirst = !s.cameraFirst;
+        this.requestUpdate();
+    }
+
+    #swapKey = (e: KeyboardEvent) => {
+        if ((e.key !== 'Enter' && e.key !== ' ') || !smallOf(e)) return;
+        e.preventDefault();
+        this.#swap();
+    };
+
     /**
      * The blurred copy behind a picture shown whole: the peer's picture,
      * drawn small a few times a second onto a canvas the CSS blurs and
@@ -1108,7 +1207,7 @@ export class AimCallView extends LitElement {
      * stream to give one).
      */
     #blurCheck() {
-        const want = !!this.#remoteSource && this.fit === 'contain' && !this.call?.peerScreen;
+        const want = !!this.#remoteSource && this.fit === 'contain' && !this.call?.peerScreen && !this.#screenFront();
         if (want && this.#blurTimer === undefined) {
             this.#drawBlur();
             this.#blurTimer = setInterval(() => this.#drawBlur(), BLUR_MS);
@@ -1116,6 +1215,12 @@ export class AimCallView extends LitElement {
             clearInterval(this.#blurTimer);
             this.#blurTimer = undefined;
         }
+    }
+
+    /** The peer's screen beside its camera is the large picture, or its only one. */
+    #screenFront(): boolean {
+        const c = this.call;
+        return !!c && peerScreenVideo(c) && !(twoPictures(c) && callSinks(c.key).cameraFirst);
     }
 
     #drawBlur() {
@@ -1139,7 +1244,7 @@ export class AimCallView extends LitElement {
     /** Whether the band and the row may fade: a connected call showing video, no panel open. */
     #canIdle(): boolean {
         const c = this.call;
-        return !!c && c.state === 'active' && !c.reconnecting && !c.peerHeld && !this.panel && (remoteVideo(c) || selfView(c));
+        return !!c && c.state === 'active' && !c.reconnecting && !c.peerHeld && !this.panel && (remoteVideo(c) || peerScreenVideo(c) || selfView(c));
     }
 
     #poke = () => {
@@ -1212,9 +1317,9 @@ export class AimCallView extends LitElement {
     // -- the self-view's corner -------------------------------------------
 
     #dragStart = (e: PointerEvent) => {
-        const el = e.composedPath()[0];
+        const el = smallOf(e) ?? e.composedPath()[0];
         if (!(el instanceof HTMLElement)) return;
-        if (!el.classList.contains('self')) {
+        if (!el.classList.contains('self') && !el.classList.contains('small')) {
             this.#fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             this.#spread = this.#fingers.size === 2 ? spreadOf(this.#fingers) : 0;
             return;
@@ -1252,12 +1357,19 @@ export class AimCallView extends LitElement {
         this.#drag = null;
         d.el.classList.remove('dragging');
         d.el.style.translate = '';
+        // The peer's small picture pressed and not moved: the two change places.
+        const small = d.el.classList.contains('small');
+        if (small && e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < TAP_SLOP) {
+            this.#swap();
+            return;
+        }
         const box = this.getBoundingClientRect();
         const tile = d.el.getBoundingClientRect();
         // Where the tile's middle was let go, moved by the drag.
         const cx = tile.left + tile.width / 2 + (e.clientX - d.x) - box.left;
         const cy = tile.top + tile.height / 2 + (e.clientY - d.y) - box.top;
-        this.corner = nearestCorner(cx, cy, box.width, box.height);
+        // The peer's sits across from ours: dragged, it takes its corner and ours the other.
+        this.corner = nearestCorner(small ? box.width - cx : cx, cy, box.width, box.height);
     };
 
     // -- drawing ----------------------------------------------------------
@@ -1267,14 +1379,16 @@ export class AimCallView extends LitElement {
         if (!c) return nothing;
         const terminal = callOver(c);
         const ringingIn = ringingAtUs(c);
-        const remote = remoteVideo(c);
+        const screen = peerScreenVideo(c);
+        const screenFront = this.#screenFront();
+        const remote = remoteVideo(c) || screen;
         const video = remote || selfView(c);
         const why = c.state === 'failed' ? failureText(c.endedReason) : c.warning;
         const name = this.peerName || c.peer;
         const pulse = callAlerting(c);
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
         const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';
-        const peerScreen = remote && c.peerScreen;
+        const peerScreen = (remoteVideo(c) && !screen && c.peerScreen) || screenFront;
         return html`<div
             data-testid="call"
             class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''} ${this.fit === 'cover' ? 'fit-cover' : ''} ${peerScreen ? 'peer-screen' : ''} ${side ? 'panel-side' : ''}"
@@ -1301,7 +1415,10 @@ export class AimCallView extends LitElement {
                 @pointerup=${this.#dragEnd}
                 @pointercancel=${this.#dragEnd}
                 @dblclick=${(e: Event) => this.#fitToggle(e)}
-            ></div>
+                @keydown=${this.#swapKey}
+            >
+                ${screen ? this.#shared(c, !screenFront, name) : nothing}
+            </div>
             ${this.#flip(c)}
             ${veil === 'held'
                 ? html`<div class="hold" data-veil="held" role="status">${icon('pause', 36)}<span>${t('{name} put the call on hold', { name })}</span></div>`
@@ -1330,7 +1447,7 @@ export class AimCallView extends LitElement {
                           >`
                         : nothing}</span
                 >
-                ${peerScreen && c.state === 'active' ? html`<span class="sharing" data-peer="screen">${t('Sharing their screen')}</span>` : nothing}
+                ${(peerScreen || screen) && c.state === 'active' ? html`<span class="sharing" data-peer="screen">${t('Sharing their screen')}</span>` : nothing}
                 ${this.peerHint.address
                     ? html`<bdi class="peer-address" dir=${this.peerHint.address.includes('@') ? 'ltr' : 'auto'}>${this.peerHint.address}</bdi>`
                     : nothing}
@@ -1346,6 +1463,22 @@ export class AimCallView extends LitElement {
             ${this.panel === 'stats' && !terminal ? this.#statsPanel(c) : nothing}
             ${this.panel === 'keys' && !terminal && sasShown(c, callGateway(this.store, c.acc, c.peer)) ? this.#keysPanel(c) : nothing}
         </div>`;
+    }
+
+    /** The peer's screen beside its camera: a group call's tile, only its picture. */
+    #shared(c: Call, small: boolean, name: string) {
+        const label = t("{name}'s screen", { name });
+        return html`<aim-call-tile
+            class="shared ${small ? 'small' : ''}"
+            bare
+            video
+            .stream=${c.peerScreenName ?? ''}
+            .media=${c.peerScreenStream ?? null}
+            role=${small ? 'button' : 'img'}
+            tabindex=${small ? '0' : nothing}
+            aria-label=${label}
+            title=${small ? label : nothing}
+        ></aim-call-tile>`;
     }
 
     /** The call window's own buttons: on top, full screen, and the floating tile. */
@@ -1370,7 +1503,7 @@ export class AimCallView extends LitElement {
     /** A double tap or click on the peer's picture: the other fit, for a mouse or one finger. */
     #fitToggle(e: Event) {
         const el = e.composedPath()[0];
-        if (el instanceof HTMLElement && el.classList.contains('self')) return;
+        if (smallOf(e) || (el instanceof HTMLElement && el.classList.contains('self'))) return;
         this.fit = this.fit === 'cover' ? 'contain' : 'cover';
     }
 
@@ -1724,8 +1857,22 @@ export function remoteVideo(c: Pick<Call, 'video' | 'remoteStream'> & Partial<Pi
 }
 
 /** Whether our own camera is on, or our screen shared, for the self-view. */
-export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & Partial<Pick<Call, 'selfVideoName' | 'screen'>>): boolean {
+export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & Partial<Pick<Call, 'selfVideoName' | 'screen' | 'beside' | 'screenStream' | 'selfScreenName'>>): boolean {
+    if (c.screen && c.beside) {
+        const own = ownPicture(c);
+        return !!own.stream || !!own.name;
+    }
     return c.video && (!!c.localStream || !!c.selfVideoName) && (!c.cameraOff || !!c.screen);
+}
+
+/** Whether the peer sends both its screen and its camera, each a picture to show. */
+export function twoPictures(c: Call): boolean {
+    return remoteVideo(c) && peerScreenVideo(c);
+}
+
+/** The peer's small picture an event came from, null for elsewhere. */
+function smallOf(e: Event): HTMLElement | null {
+    return (e.composedPath().find((x) => x instanceof HTMLElement && x.classList.contains('small')) as HTMLElement | undefined) ?? null;
 }
 
 /**
@@ -1739,6 +1886,9 @@ export function cameraButton(c: Pick<Call, 'video' | 'state'> & Partial<Pick<Cal
 
 /** How often the blurred copy behind a whole picture is redrawn. */
 const BLUR_MS = 250;
+
+/** How far the peer's small picture may move under a press that is still a tap. */
+const TAP_SLOP = 6;
 
 /** How far two fingers must close (or open) on the stage before the fit changes. */
 const PINCH_IN = 0.8;

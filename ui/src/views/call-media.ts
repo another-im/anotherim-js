@@ -41,6 +41,12 @@ export interface CallSinks {
      */
     remoteNative: NativeVideo;
     selfNative: NativeVideo;
+    /**
+     * Of the peer's two pictures (its screen beside its camera) the camera
+     * is the large one: a tap swapped them. Kept with the call, for the view
+     * that shows it next (the sheet again, the floating tile).
+     */
+    cameraFirst: boolean;
 }
 
 const sinks = new Map<string, CallSinks>();
@@ -72,7 +78,7 @@ export function callSinks(sid: string): CallSinks {
     const self = video('self');
     const remoteNative = new NativeVideo(canvas('remote'));
     const selfNative = new NativeVideo(canvas('self'));
-    s = { sid, audio, remote, self, remoteNative, selfNative };
+    s = { sid, audio, remote, self, remoteNative, selfNative, cameraFirst: false };
     sinks.set(sid, s);
     watchSight();
     home?.append(audio, remote, self, remoteNative.canvas, selfNative.canvas);

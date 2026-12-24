@@ -79,6 +79,16 @@ export class AimCallTile extends LitElement {
                 transform: scaleX(-1);
             }
 
+            /* A one-to-one call's shared screen (call-view.ts): the picture alone, whole. */
+            :host([bare]) {
+                border-radius: 0;
+                background: #000;
+            }
+
+            :host([bare]) .pic {
+                object-fit: contain;
+            }
+
             .face {
                 position: absolute;
                 inset: 0;
@@ -185,6 +195,8 @@ export class AimCallTile extends LitElement {
     @property({ type: Boolean, reflect: true }) focused = false;
     /** A tile in the strip: smaller marks. */
     @property({ type: Boolean, reflect: true }) compact = false;
+    /** The picture alone, whole: no name, no marks (a one-to-one call's shared screen). */
+    @property({ type: Boolean, reflect: true }) bare = false;
     /** Their media is not up: what to say so ("Connecting…", "Not connected"), over a dimmed face; '' once it is. */
     @property() down = '';
     /** A voice channel's: they hear nobody (themselves or a moderator). */
@@ -223,12 +235,19 @@ export class AimCallTile extends LitElement {
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
+        document.removeEventListener('visibilitychange', this.#sight);
         this.#native.stop();
         this.#video.srcObject = null;
     }
 
+    /** Back in sight (the Android app opened again): the frames asked for afresh, as call-media.ts `resumeSinks` does (#211). */
+    #sight = () => {
+        if (document.visibilityState === 'visible') this.#native.restart();
+    };
+
     override connectedCallback(): void {
         super.connectedCallback();
+        document.addEventListener('visibilitychange', this.#sight);
         // Moved within the grid (focus, a strip): played again as it was.
         this.#feed();
     }
@@ -274,7 +293,17 @@ export class AimCallTile extends LitElement {
             ${pic
                 ? nothing
                 : html`<div class="face ${this.down ? 'face--down' : ''}"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${this.face || this.name} nobadge></aim-avatar></div>`}
-            <div class="name">
+            ${this.bare ? nothing : this.#name(size)}
+            ${this.menu
+                ? html`<button type="button" class="more" data-action="tile-menu" aria-label=${t('Actions for {name}', { name: this.name })} title=${t('Actions')} @click=${this.#menu}>
+                      ${icon('moreHoriz', this.compact ? 14 : 16)}
+                  </button>`
+                : nothing}`;
+    }
+
+    /** The name and the marks over the picture's corner. */
+    #name(size: number) {
+        return html`<div class="name">
                 ${this.encrypted ? this.#shieldMark(size) : nothing}
                 <span class="text" title=${this.name}>${this.name}</span>
                 ${this.down ? html`<span class="mark" data-mark="down">${this.down}</span>` : nothing}
@@ -286,12 +315,7 @@ export class AimCallTile extends LitElement {
                 ${this.video
                     ? nothing
                     : html`<span class="mark" data-mark="camera-off" role="img" aria-label=${t('Camera off')} title=${t('Camera off')}>${icon('videoCamOff', size)}</span>`}
-            </div>
-            ${this.menu
-                ? html`<button type="button" class="more" data-action="tile-menu" aria-label=${t('Actions for {name}', { name: this.name })} title=${t('Actions')} @click=${this.#menu}>
-                      ${icon('moreHoriz', this.compact ? 14 : 16)}
-                  </button>`
-                : nothing}`;
+            </div>`;
     }
 }
 
