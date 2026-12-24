@@ -188,7 +188,7 @@ describe('HistorySync, a device on an old version', () => {
     const outdated = (transport: FakeTransport, device: number, label: string) =>
         transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device, jid: `${ACCOUNT}/x`, label });
 
-    it('is one line by its name or number, no popup, there after a restart, until put away or the account goes', async () => {
+    it('is said once in the app and stands as one line by its name or number, there after a restart and not said again, until put away or the account goes', async () => {
         const { transport, store, sync } = await world();
         const toast = vi.fn();
         (store as unknown as { ui: unknown }).ui = { toast };
@@ -206,8 +206,12 @@ describe('HistorySync, a device on an old version', () => {
         outdated(transport, 77, '');
         const said = ['Laptop runs an old version. Update it.', 'Device 77 runs an old version. Update it.'];
         expect(draw(store)).toMatchObject({ lines: said, current: false });
-        expect(toast).not.toHaveBeenCalled();
+        expect(toast.mock.calls.map(([w]) => w)).toEqual(said);
         const again = await world();
+        const later = vi.fn();
+        (again.store as unknown as { ui: unknown }).ui = { toast: later };
+        outdated(again.transport, 77, '');
+        expect(later).not.toHaveBeenCalled();
         expect(again.sync.outdated(ACCOUNT).map((d) => d.device)).toEqual([4242, 77]);
         draw(store).box.querySelector<HTMLButtonElement>('.history-outdated')!.click();
         expect(draw(store).lines).toEqual([said[1]]);

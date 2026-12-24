@@ -4,7 +4,7 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
-import { historyDeviceName, historySync, type HistoryLine } from '../state/history-sync.js';
+import { historySync, outdatedWords, type HistoryLine } from '../state/history-sync.js';
 import { confirmOwner } from '../state/owner-check.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -908,7 +908,7 @@ export function historyRows(store: Store, acc: string): TemplateResult[] {
     return [
         ...old.map((d) =>
             actionRow({
-                title: t('{device} runs an old version. Update it.', { device: historyDeviceName(d.label, d.device) }),
+                title: outdatedWords(d),
                 cls: 'history-outdated',
                 trailing: { button: t('Dismiss') },
                 onClick: () => sync.dismissOutdated(acc, d.device),

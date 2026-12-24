@@ -37,6 +37,11 @@ export function historyDeviceName(label: string, device: number): string {
     return label || t('Device {id}', { id: device });
 }
 
+/** What a device on an old version is told of with. */
+export function outdatedWords(d: OutdatedDevice): string {
+    return t('{device} runs an old version. Update it.', { device: historyDeviceName(d.label, d.device) });
+}
+
 /** A key's first group of eight, the short form the app shows a fingerprint in. */
 export function shortFingerprint(fp: string): string {
     return (fp || '').replace(/\s+/g, '').slice(0, 8);
@@ -91,7 +96,10 @@ export class HistorySync extends Observable {
         backend.on('history', 'DeviceOutdated', (a) => {
             const device = Number(a.device ?? 0);
             if (!acc(a) || !device) return;
-            this.#keepOutdated(acc(a), [...this.outdated(acc(a)).filter((d) => d.device !== device), { device, label: String(a.label ?? '') }]);
+            const label = String(a.label ?? '');
+            // Said once; the line in the settings stays.
+            if (!this.outdated(acc(a)).some((d) => d.device === device)) this.#store.ui.toast(outdatedWords({ device, label }), 8000);
+            this.#keepOutdated(acc(a), [...this.outdated(acc(a)).filter((d) => d.device !== device), { device, label }]);
         });
         backend.on('history', 'Received', (a) => this.#again(acc(a)));
         // A device of ours verified (by hand or by a QR link) changes who is asked.
