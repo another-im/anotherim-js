@@ -11,7 +11,7 @@ import { giveIds } from './ids.js';
 export const ACCOUNT = 'ann@another.im';
 
 /** A Telegram user, as the another.im Telegram gateway names one (people.ts lists the gateway). */
-export const TELEGRAM_PEER = '100200300@telegram.another.im';
+export const TELEGRAM_PEER = '100200300@telegram.example.org';
 
 export const ROSTER: RosterItem[] = [
     { jid: 'pavel@another.im', name: 'Pavel', subscription: 'both', approved: true, groups: ['Duck pond'] },

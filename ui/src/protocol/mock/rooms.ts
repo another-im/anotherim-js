@@ -18,9 +18,9 @@ const LISTED: Record<string, Array<{ jid: string; name: string; occupants: numbe
         { jid: 'quiet@conference.another.im', name: '', occupants: 1 },
     ],
     // The Telegram gateway's chats and channels: a room service of the own server (people.ts).
-    'telegram.another.im': [
-        { jid: '-1001003307527@telegram.another.im', name: 'Telegram Info', occupants: 0 },
-        { jid: '-1001004325579@telegram.another.im', name: 'Tallinn cyclists', occupants: 0 },
+    'telegram.example.org': [
+        { jid: '-1001003307527@telegram.example.org', name: 'Telegram Info', occupants: 0 },
+        { jid: '-1001004325579@telegram.example.org', name: 'Tallinn cyclists', occupants: 0 },
     ],
     // Another server's rooms, for Join room's "Rooms on another server":
     // example.org lists its room service in its disco#items (people.ts).
@@ -118,29 +118,29 @@ export const MOCK_ROOMS: Record<string, MockRoom> = {
             { jid: 'mira@example.org', nick: 'mira' },
         ],
     },
-    '-1001234567@telegram.another.im': {
+    '-1001234567@telegram.example.org': {
         subject: 'Sunday ride: Raadi at ten',
         occupants: [
             { nick: 'ann', jid: 'ann@another.im', role: 'participant', affiliation: 'member', show: '', status: '' },
-            { nick: 'Mari Kask', jid: '100200300@telegram.another.im', role: 'participant', affiliation: 'member', show: '', status: '' },
-            { nick: 'Jaan', jid: '100200301@telegram.another.im', role: 'moderator', affiliation: 'owner', show: '', status: '' },
+            { nick: 'Mari Kask', jid: '100200300@telegram.example.org', role: 'participant', affiliation: 'member', show: '', status: '' },
+            { nick: 'Jaan', jid: '100200301@telegram.example.org', role: 'moderator', affiliation: 'owner', show: '', status: '' },
         ],
     },
 };
 
 /**
- * A Telegram group through the server's gateway, as tackygram hosts it: a
- * room at the gateway's own domain. libtacky's groups branch says of such a
+ * A Telegram group through a gateway: a room at the gateway's own
+ * domain. libtacky's groups branch says of such a
  * room `room_status` eligible 0 with the reason `gateway`, and refuses
  * `set_enabled -value 1` (`OMEMO ROOM_NOT_ELIGIBLE gateway`); the mock does
  * the same. It is not in the chat list until `anotherim.backend.notify('mock',
  * 'gateway_room', {})` brings it (the smoke test's), so the other screens keep
  * their rows.
  */
-export const MOCK_GATEWAY_ROOM = '-1001234567@telegram.another.im';
-const GATEWAY_DOMAINS = ['telegram.another.im'];
+export const MOCK_GATEWAY_ROOM = '-1001234567@telegram.example.org';
+const GATEWAY_DOMAINS = ['telegram.example.org'];
 
-/** Whether a room is at a gateway's domain (a Telegram group at tackygram): no OMEMO there. */
+/** Whether a room is at a gateway's domain (a Telegram group): no OMEMO there. */
 export function mockGatewayRoom(room: string): boolean {
     return GATEWAY_DOMAINS.includes(room.split('/')[0]!.split('@')[1] ?? '');
 }

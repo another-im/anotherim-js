@@ -23,7 +23,7 @@ import { peopleAnswer } from './people-answer.js';
  */
 
 const ACC = 'ann@another.im';
-const TG = '911323@telegram.another.im';
+const TG = '911323@telegram.example.org';
 const MX = 'alice%matrix.org@matrix.another.im';
 
 const service = (jid: string, type: string, name: string) => ({
@@ -36,7 +36,7 @@ const service = (jid: string, type: string, name: string) => ({
 });
 
 const LISTED = [
-    service('telegram.another.im', 'telegram', 'Telegram'),
+    service('telegram.example.org', 'telegram', 'Telegram'),
     service('matrix.another.im', 'matrix', ''),
     service('bridge.another.im', 'xyz', 'Fancy bridge'),
 ];
@@ -86,7 +86,7 @@ describe('networkOfKind', () => {
     });
 
     it('words the badge as a contact or a room of the network, a bridge by its gateway', () => {
-        expect(networkBadge({ jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' })).toEqual({
+        expect(networkBadge({ jid: 'telegram.example.org', kind: 'telegram', name: 'Telegram' })).toEqual({
             network: 'telegram',
             label: 'Telegram contact',
         });
@@ -160,7 +160,7 @@ describe('the badge on <aim-avatar>', () => {
     it("marks a bridged room by its chat JID, tacky's room@service?join, in the chat list too", async () => {
         // libtacky lists a room as room@service?join; the badge took that for
         // no person's address and left Telegram groups bare (reported by tlasol).
-        const TG_ROOM = '-1001706433169@telegram.another.im?join';
+        const TG_ROOM = '-1001706433169@telegram.example.org?join';
         const { store } = await withGateways([chatRow({ jid: TG_ROOM, name: 'Tartu cyclists', groupchat: true, last_activity: 1 })]);
         expect(badgeOf(await avatar({ jid: TG_ROOM, room: true }))!.getAttribute('aria-label')).toBe('Telegram room');
         expect(badgeOf(await avatar({ jid: '#rust%matrix.org@matrix.another.im?join', room: true }))!.getAttribute('aria-label')).toBe('Matrix room');
@@ -223,19 +223,19 @@ describe('the badge on <aim-avatar>', () => {
         transport.answer('account', 'list', [ACC]);
         await flush();
         answerLists(transport, { [ACC]: [chatRow({ jid: TG, name: 'Tom' })] });
-        transport.answer('roster', 'get', [{ jid: 'telegram.another.im', name: 'Telegram', subscription: 'both', approved: true, groups: [] }] as never);
+        transport.answer('roster', 'get', [{ jid: 'telegram.example.org', name: 'Telegram', subscription: 'both', approved: true, groups: [] }] as never);
         await flush();
         transport.answer('calls', 'list', []);
         await booted;
         transport.sent = [];
         useNetworkBadges(networkBadges(store));
         const el = await avatar({ jid: TG, name: 'Tom' });
-        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.another.im' }]);
+        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.example.org' }]);
         transport.fail('disco', 'info', 'not-connected');
         await flush();
         await el.updateComplete;
         // A gateway all the same (no OMEMO offered), but no network to draw.
-        expect(gatewayFor(store, ACC, TG)).toMatchObject({ jid: 'telegram.another.im', kind: '' });
+        expect(gatewayFor(store, ACC, TG)).toMatchObject({ jid: 'telegram.example.org', kind: '' });
         expect(badgeOf(el)).toBeNull();
         // Not asked again while still unconnected, however often it is drawn.
         el.requestUpdate();
@@ -472,7 +472,7 @@ describe('the badge beside the dot beyond the chat list', () => {
     it('draws the dot on a room occupant the room says is a Telegram contact, in a bridged group or any room', async () => {
         await import('../src/views/muc-details.js');
         const { store, transport } = await withGateways(ROWS);
-        const GROUP = '-100123@telegram.another.im';
+        const GROUP = '-100123@telegram.example.org';
         const NONE = { kick: false, ban: false, make_moderator: false, grant_voice: false, revoke_voice: false, grant_membership: false, revoke_membership: false };
         const occ = (nick: string, jid = '') => ({ nick, jid, role: 'participant', affiliation: 'none', show: '', status: '', caps: { ...NONE } });
         const mount = async (room: string, people: unknown[]) => {

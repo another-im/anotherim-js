@@ -91,7 +91,7 @@ describe('askPlainRoomFiles', () => {
         const store = await seeded();
         omemo(store, false);
         const confirm = vi.spyOn(store.ui, 'confirm');
-        expect(await askPlainRoomFiles(store, ACC, '123+e2e-5@telegram.another.im', 1)).toBe(true);
+        expect(await askPlainRoomFiles(store, ACC, '123+e2e-5@telegram.example.org', 1)).toBe(true);
         const gw = await import('../src/state/gateway-chat.js');
         vi.spyOn(gw.gatewayChats(store), 'gatewayFor').mockImplementation(((_a: string, j: string) => (j === PAVEL ? { kind: 'telegram' } : null)) as never);
         expect(await askPlainRoomFiles(store, ACC, PAVEL, 1)).toBe(true);

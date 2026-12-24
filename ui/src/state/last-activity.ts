@@ -7,7 +7,7 @@ import type { Store } from './store.js';
 
 /**
  * When a gateway's contact was last online, from XEP-0012 (`roster
- * last_activity`; tackygram answers it from Telegram's
+ * last_activity`; a Telegram gateway answers it from Telegram's
  * `was_online`), for the presence line of a contact whose presence carries
  * no idle time (XEP-0319) and no status text: "Last seen 3 hours ago" in
  * the reader's own words and time zone, where the gateway's text would be
@@ -69,7 +69,7 @@ export function lastActivity(store: Store): LastActivity {
     return store.feature('last-activity', (s) => new LastActivity(s));
 }
 
-/** Telegram's coarse last-seen statuses, as tackygram words them (its gateway.tcl statusWords), in ours. */
+/** Telegram's coarse last-seen statuses, as a gateway words them, in ours. */
 function coarseSeen(words: string): string {
     switch (words.toLowerCase().replace(/\.$/, '')) {
         case 'last seen recently':
@@ -85,7 +85,7 @@ function coarseSeen(words: string): string {
     }
 }
 
-/** The time in an older tackygram's "Last seen 2026-10-26 22:41 UTC", ms since the epoch; 0 for any other words. */
+/** The time in an older gateway's "Last seen 2026-10-26 22:41 UTC", ms since the epoch; 0 for any other words. */
 function utcSeen(words: string): number {
     const m = /^last seen (\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))? ?UTC$/i.exec(words);
     if (!m) return 0;
@@ -98,7 +98,7 @@ function utcSeen(words: string): number {
  * way Telegram says it, in the reader's words and time zone, in the
  * colour of the show the gateway sends with it -- away amber, extended
  * away orange, offline grey. When they were last online comes
- * from XEP-0319's idle time on their presence (tackygram sends it when
+ * from XEP-0319's idle time on their presence (the gateway sends it when
  * Telegram gives the time), from an older gateway's "Last seen
  * 2026-10-26 22:41 UTC", or from XEP-0012 (`roster last_activity`, asked
  * now and then): "Last seen 10 minutes ago" under a day, "Last seen 3 Oct,
@@ -121,7 +121,7 @@ export function gatewaySeen(
     if (show === 'available' || show === 'chat') {
         // Online by the gateway's word, which Telegram knows for sure: not
         // the halfway "Last seen recently" a contact with no idle time gets.
-        // The gateway's own JID too (tackygram's presence says it is linked
+        // The gateway's own JID too (its presence says it is linked
         // and ready, never "Last seen recently").
         if (words || idleSinceUs > 0 || !acc || !jid || !(gatewayFor(store, acc, jid) || isGateway(store, acc, jid))) return null;
         return { text: showText('available'), show: 'available' };

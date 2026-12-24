@@ -130,9 +130,9 @@ describe('Service discovery', () => {
         root.querySelector<HTMLButtonElement>('.row.gateway[data-kind=telegram] .look')!.click();
         await wait(30);
         await el.updateComplete;
-        expect(el.here.jid).toBe('telegram.another.im');
+        expect(el.here.jid).toBe('telegram.example.org');
         // The field follows, with the name over the level.
-        expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('telegram.another.im');
+        expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('telegram.example.org');
         expect(root.querySelector('.here')!.textContent).toBe('Telegram');
         expect(root.querySelector('.items h3')!.textContent).toBe('Items');
         expect(root.querySelector('.card.gateways')).toBeNull();
@@ -145,7 +145,7 @@ describe('Service discovery', () => {
         // Back leaves the page, then goes up.
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
-        expect(el.here.jid).toBe('telegram.another.im');
+        expect(el.here.jid).toBe('telegram.example.org');
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await wait(30);
         await el.updateComplete;
@@ -299,13 +299,13 @@ describe('Service discovery', () => {
 
     it('filters by name and address, any case, marks and compatibility forms folded', () => {
         expect(foldText('ТЕЛЕГРАМ Ёлка Tõnu Ｔｅｓｔ')).toBe('телеграм елка tonu test');
-        const item = { jid: '-1001003268324@telegram.another.im', name: 'Канал Newочём' };
+        const item = { jid: '-1001003268324@telegram.example.org', name: 'Канал Newочём' };
         expect(itemMatches(item, '')).toBe(true);
         expect(itemMatches(item, '   ')).toBe(true);
         expect(itemMatches(item, 'канал')).toBe(true);
         expect(itemMatches(item, 'NEWОЧЕМ')).toBe(true);
         expect(itemMatches(item, ' 1001003268 ')).toBe(true);
-        expect(itemMatches(item, 'TELEGRAM.ANOTHER')).toBe(true);
+        expect(itemMatches(item, 'TELEGRAM.EXAMPLE')).toBe(true);
         expect(itemMatches(item, 'freebsd')).toBe(false);
         expect(itemMatches({ jid: 'upload.another.im', name: '' }, 'file', 'File upload')).toBe(true);
         expect(itemMatches({ jid: 'x@y', name: undefined as unknown as string }, 'x@')).toBe(true);
@@ -316,7 +316,7 @@ describe('Service discovery', () => {
         const names = ['Т—Ж', 'Telegram Info', 'Russian Business', 'StartAndroid', 'Канал Newочём', 'Pavel Durov', 'Blender_ru: вопрос-ответ.', 'freebsd_ru', 'Грокс', 'Код.ру', 'Типичный программист', 'Mobile Development'];
         expect(names.length).toBeGreaterThan(FILTER_FROM);
         transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [], forms: [] });
-        transport.answer('disco', 'items', names.map((name, i) => ({ jid: `-10010${i}@telegram.another.im`, name, node: '' })));
+        transport.answer('disco', 'items', names.map((name, i) => ({ jid: `-10010${i}@telegram.example.org`, name, node: '' })));
         await flush();
         await el.updateComplete;
         const input = root.querySelector<HTMLInputElement>('#disco-filter')!;

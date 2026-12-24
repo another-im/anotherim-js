@@ -499,7 +499,7 @@ export class AimContactInfo extends LitElement {
             mtproto(this.store).subscribe(bump),
             vcardProfiles(this.store).subscribe(() => {
                 bump();
-                // A gateway contact's @username (tackygram's NICKNAME): the chat list's search finds them by it.
+                // A gateway contact's @username (its vCard's NICKNAME): the chat list's search finds them by it.
                 const nick = this.vcard?.nickname ?? '';
                 if (nick.startsWith('@') && this.kind !== 'self') chatActions(this.store).rememberUsername(this.jid, nick);
             }),
@@ -1722,7 +1722,7 @@ contribute('contact-info', 102, ({ acc, jid, kind }, store) =>
 );
 
 /*
- * A gateway's contact's own commands (tackygram's: Block, Unblock,
+ * A gateway's contact's own commands (a Telegram contact's: Block, Unblock,
  * Refresh profile; a bot's Restart, Stop and block), on its page's More,
  * each run in the ad-hoc runner (command-sheet.ts) straight into its node.
  * A bot's /commands are the composer's, not these.

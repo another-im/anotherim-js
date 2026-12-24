@@ -662,7 +662,7 @@ export class Notifications {
                 return;
             }
             // A room alerts only where it was set to every message, or for a
-            // message that names us (libtacky 1.4.3's `mention`) unless the
+            // message that names us (libtacky 1.5.0's `mention`) unless the
             // room is silenced outright; a muted chat never; a room's
             // private message unless the room is muted.
             const mention = kind === 'groupchat' && flag(args.mention);
@@ -676,7 +676,7 @@ export class Notifications {
             const local = (j: string) => j.split('@')[0] || j;
             const roomName = known?.name || local(bare);
             // A 1:1 the kept context names no one for: the name the message
-            // gives its sender (libtacky 1.4.3's `name`, its XEP-0172 <nick/>),
+            // gives its sender (libtacky 1.5.0's `name`, its XEP-0172 <nick/>),
             // with the address beside it as for any name nobody vouched for
             // (the row-less 1:1 of onNotify), else the address's local part.
             const said = kind === 'chat' ? wireStr(args.name).trim() : '';

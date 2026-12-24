@@ -8,7 +8,7 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
  */
 
 const acc = ACCOUNT;
-const TG = 'telegram.another.im';
+const TG = 'telegram.example.org';
 const SIP = 'sip.another.im';
 /** A service that is no gateway. */
 const DIR = 'conference.another.im';
@@ -80,9 +80,9 @@ describe('addresses', () => {
             ok: true,
         });
         await expect(rig.call('gateway', 'resolve', { acc, address: '37251234567' })).resolves.toMatchObject({ jid: '+37251234567@sip.another.im' });
-        await expect(rig.call('gateway', 'resolve', { acc, address: 'Alice@Telegram.another.im/x' })).resolves.toMatchObject({
+        await expect(rig.call('gateway', 'resolve', { acc, address: 'Alice@Telegram.example.org/x' })).resolves.toMatchObject({
             kind: 'telegram',
-            jid: 'alice@telegram.another.im',
+            jid: 'alice@telegram.example.org',
             label: 'alice on Telegram',
         });
         await expect(rig.call('gateway', 'resolve', { acc, address: '555@sip.another.im' })).resolves.toMatchObject({
@@ -109,9 +109,9 @@ describe('addresses', () => {
         await expect(rig.call('gateway', 'prompt', { acc, jid: SIP })).resolves.toMatchObject({ prompt: 'Phone number' });
         await expect(rig.refused('gateway', 'prompt', { acc, jid: DIR })).resolves.toBe('The gateway does not translate addresses');
 
-        await expect(rig.call('gateway', 'translate', { acc, jid: TG, address: '+372 (5123) 4567' })).resolves.toBe('37251234567@telegram.another.im');
-        await expect(rig.call('gateway', 'translate', { acc, jid: TG, address: '@Bob_Builds' })).resolves.toBe('100200301@telegram.another.im');
-        await expect(rig.call('gateway', 'translate', { acc, jid: TG, address: 'someone_new' })).resolves.toBe('someone_new@telegram.another.im');
+        await expect(rig.call('gateway', 'translate', { acc, jid: TG, address: '+372 (5123) 4567' })).resolves.toBe('37251234567@telegram.example.org');
+        await expect(rig.call('gateway', 'translate', { acc, jid: TG, address: '@Bob_Builds' })).resolves.toBe('100200301@telegram.example.org');
+        await expect(rig.call('gateway', 'translate', { acc, jid: TG, address: 'someone_new' })).resolves.toBe('someone_new@telegram.example.org');
         await expect(rig.refused('gateway', 'translate', { acc, jid: TG, address: '!' })).resolves.toBe('No Telegram user ! (item-not-found)');
         await expect(rig.call('gateway', 'translate', { acc, jid: SIP, address: '+3725123 4567' })).resolves.toBe('+37251234567@sip.another.im');
         await expect(rig.refused('gateway', 'translate', { acc, jid: SIP, address: 'abc' })).resolves.toBe('Not a phone number (bad-request)');

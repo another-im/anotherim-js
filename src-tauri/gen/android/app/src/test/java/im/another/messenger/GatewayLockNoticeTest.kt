@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 
 /*
  * The owner, 2026-12-21 (Android gms, 0.10.3): a Telegram contact's message
- * (tackygram, 1332845929@telegram.another.im) on a locked phone came up
+ * (through a gateway, 1332845929@telegram.example.org) on a locked phone came up
  * titled "1332845929"; swiped away, it came back after the unlock with the
  * contact's name and the text.
  *
@@ -47,7 +47,7 @@ class GatewayLockNoticeTest {
 
   private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
 
-  /** The call tier's frame, as libtacky 1.4.2 writes it (no `name`) or 1.4.3 (`name`). */
+  /** The call tier's frame, as libtacky 1.4.2 writes it (no `name`) or 1.5.0 (`name`). */
   private fun sealed(name: String? = null): JSONObject {
     val o = JSONObject().put("acc", "ann@x").put("chat", tg).put("nick", "").put("kind", "chat").put("encrypted", false)
       .put("timestamp", now * 1000).put("silent", false).put("id", ids[0]).put("server_id", ids[1])

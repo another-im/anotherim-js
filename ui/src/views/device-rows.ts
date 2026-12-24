@@ -47,7 +47,7 @@ export function byDeviceUse(a: DeviceRow, b: DeviceRow): number {
 /**
  * What a device's line is called: its client's name from its caps, else its
  * resource. A presence from a bare JID has neither -- a gateway's own, as
- * tackygram's transport sends from tg.<domain> -- and is then the gateway's
+ * sent from its domain -- and is then the gateway's
  * disco name or its network's ("Telegram"), else the name the caller gives
  * (the chat's), else the JID: never an empty line.
  */

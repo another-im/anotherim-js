@@ -36,7 +36,7 @@ export const TELEGRAM_MONTH = 2_678_400;
 
 /**
  * A Telegram contact's timers, through the gateway: the three Telegram's
- * auto-delete has (tackygram maps them; it answers another with the
+ * auto-delete has (the gateway maps them; it answers another with the
  * nearest, which `<TimerChanged>` then says).
  */
 export const TELEGRAM_CHOICES: readonly number[] = [0, 86_400, 604_800, TELEGRAM_MONTH];

@@ -327,7 +327,7 @@ mockHandler('mock.poll_vote', (args, ctx) => {
 mockHandler('roster.last_activity', (args) => {
     // The gateway knows when its users were last on Telegram; anyone else's
     // server answers as a server with no such record would.
-    if (String(args.jid ?? '').endsWith('@telegram.another.im')) return { seconds: 3 * 3600 + 120, status: '' };
+    if (String(args.jid ?? '').endsWith('@telegram.example.org')) return { seconds: 3 * 3600 + 120, status: '' };
     throw new Error('item-not-found');
 });
 
@@ -357,7 +357,7 @@ export function contentRows(from: string, start: number): Message[] {
             edited_ts: at(3) + 90_000_000,
             content: { type: 'location', lat: 59.4401, lon: 24.7525, accuracy: 15, name: '', address: '', text: '', uri: '', live_until: Date.now() * 1000 + 3 * 3600 * 1_000_000, heading: 90, body: 'geo:59.4401,24.7525;u=15' },
         }),
-        base({ ...them, timestamp: at(4), content: { type: 'contact', jid: '100200301@telegram.another.im', name: 'Jaan Tamm', tel: ['+372 5555 1234'], body: '\u{1F464} Jaan Tamm\n+372 5555 1234\nxmpp:100200301@telegram.another.im' } }),
+        base({ ...them, timestamp: at(4), content: { type: 'contact', jid: '100200301@telegram.example.org', name: 'Jaan Tamm', tel: ['+372 5555 1234'], body: '\u{1F464} Jaan Tamm\n+372 5555 1234\nxmpp:100200301@telegram.example.org' } }),
         base({
             ...them,
             timestamp: at(6),
@@ -471,7 +471,7 @@ mockHandler('mock.content', (args, ctx) => {
 
 /*
  * The gateway contact of the fixtures (Mari Kask, TELEGRAM_PEER) as a bot
- * with a full profile once `mock content` ran with `bot: 1`: what tackygram
+ * with a full profile once `mock content` ran with `bot: 1`: what a gateway
  * says of a Telegram bot -- its vCard's About, phone, birthday,
  * @username and site, a client/bot identity, its /commands and its page's
  * commands. Read by contacts.ts (vcard fetch) and people.ts (disco info,
@@ -507,7 +507,7 @@ mockHandler('mock.bot', (_args, ctx) => {
 
 /*
  * A gateway's Retry, as any sender may offer one (XEP-0439 on a notice of
- * a file it could not bridge; tackygram does): `mock retryNotice` {jid?,
+ * a file it could not bridge): `mock retryNotice` {jid?,
  * fail?} lands, from the gateway contact (Mari Kask unless `jid`), a notice
  * offering one action, "Retry". Its press (`message select_action`) is
  * answered after RETRY_MS as such a sender answers: the notice corrected

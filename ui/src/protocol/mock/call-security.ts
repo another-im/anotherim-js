@@ -23,7 +23,7 @@ export function mockSecurity(acc: string, sid: string): Record<string, JsonValue
 
 /**
  * A gateway's `<Security>` (calls.tcl "A gateway's SAS"):
- * on a call to a Telegram user through tackygram, Telegram's four emoji in
+ * on a call to a Telegram user through a gateway, Telegram's four emoji in
  * place of our eight, with no indices and no names.
  */
 export function mockGatewaySecurity(acc: string, sid: string): Record<string, JsonValue> {

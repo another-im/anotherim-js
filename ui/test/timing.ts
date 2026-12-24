@@ -43,7 +43,7 @@ export async function soon<T>(p: Promise<T>): Promise<T> {
  * Lena's 800 ms on (mock/contacts.ts) and the Telegram gateway's 1600 ms on
  * (mock/people.ts), each a `roster <Subscribe>`.
  */
-const STAGED_KNOCKS = ['lena@example.org', 'telegram.another.im'];
+const STAGED_KNOCKS = ['lena@example.org', 'telegram.example.org'];
 
 /**
  * Whether everything the mock's boot sends of itself for `acc` has landed:

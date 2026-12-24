@@ -9,7 +9,7 @@ import { MOCK_PUSH_ENTRY, MOCK_PUSH_KEY_COMMAND, MOCK_PUSH_SERVICE, mockPushKeyS
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
  * disco#info identity in `identities`, GATEWAYS-CONTRACT.md): the
- * room service and two gateways -- Telegram (tackygram: registration with it, XEP-0077
+ * room service and two gateways -- Telegram (registration with it, XEP-0077
  * jabber:iq:register, its login stages -- method, QR code or phone, the code
  * -- as successive forms, the next carried in the refusal of the last; the
  * same stages as its `register` ad-hoc command, with `unregister` and
@@ -21,7 +21,7 @@ import { MOCK_PUSH_ENTRY, MOCK_PUSH_KEY_COMMAND, MOCK_PUSH_SERVICE, mockPushKeyS
  */
 
 const DOMAIN = 'another.im';
-const TELEGRAM = `telegram.${DOMAIN}`;
+const TELEGRAM = 'telegram.example.org';
 const SIP = `sip.${DOMAIN}`;
 const COMMANDS = 'http://jabber.org/protocol/commands';
 const GATEWAY = 'jabber:iq:gateway';
@@ -51,7 +51,7 @@ const SERVICES: MockService[] = [
         category: 'gateway',
         type: 'telegram',
         // Searchable: a public username answers with the person's address here.
-        // Its groups and channels are rooms of its own (tackygram's muc.tcl): conference/text beside the gateway identity.
+        // Its groups and channels are rooms of its own: conference/text beside the gateway identity.
         features: [COMMANDS, GATEWAY, REGISTER, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'http://jabber.org/protocol/muc', 'vcard-temp'],
         identities: [
             { category: 'gateway', type: 'telegram', name: 'Telegram' },
@@ -133,7 +133,7 @@ mockHandler('disco.info', (args, ctx) => {
     return { identities: s.identities, features: s.features } as unknown as JsonValue;
 });
 
-// -- the Telegram gateway: linked, or a login under way, as tackygram has it --
+// -- the Telegram gateway: linked, or a login under way --
 
 interface TgState {
     linked: boolean;
@@ -165,7 +165,7 @@ function tgState(ctx: MockContext): TgState {
 mockHandler('presence.get', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     if (jid === TELEGRAM) {
-        // Unavailable until linked, as tackygram is; a plain presence once it is.
+        // Unavailable until linked; a plain presence once it is.
         return { show: tgState(ctx).linked ? '' : 'offline', status: '', priority: 0, idle_since: 0, client: {} };
     }
     if (jid === SIP) return { show: '', status: '', priority: 0, idle_since: 0, client: {} };
@@ -300,7 +300,7 @@ mockHandler('disco.items', (args, ctx): JsonValue => {
         ];
     }
     if (jid === TELEGRAM && args.node === 'contacts') {
-        // The account's chats as tackygram lists them for the lazy roster
+        // The account's chats as the gateway lists them for the lazy roster
         // (node `contacts`, paged by RSM there; libtacky hands over the lot).
         if (!tgState(ctx).linked) throw new Error('item-not-found');
         return mockTelegramChats();
@@ -330,7 +330,7 @@ export const MOCK_TELEGRAM_CHATS = 1500;
 /**
  * The mock account's Telegram chats, most recent first: Mari Kask (the
  * roster's) and Tõnu Sepp at the head, then 1,498 invented people (no two
- * alike, none another Mari Kask), every seventh with a public @username in the name as tackygram gives it
+ * alike, none another Mari Kask), every seventh with a public @username in the name as the gateway gives it
  * ("Name (@username)"), every 97th with the "@username" alone.
  */
 export function mockTelegramChats(): Array<{ jid: string; name: string; node: string }> {
@@ -346,7 +346,7 @@ export function mockTelegramChats(): Array<{ jid: string; name: string; node: st
         const name = `${first} ${last}`;
         if (name === 'Tõnu Sepp') continue;
         const handle = `${first.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}_${last.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}`;
-        // tackygram's two forms: "Name (@username)", and "@username" alone for one with no name.
+        // The gateway's two forms: "Name (@username)", and "@username" alone for one with no name.
         const shown = i % 97 === 0 ? `@${handle}` : i % 7 === 0 ? `${name} (@${handle})` : name;
         out.push({ jid: `${id}@${TELEGRAM}`, name: shown, node: '' });
     }
@@ -456,7 +456,7 @@ mockHandler('gateway.translate', (args, ctx) => {
         const want = address.replace(/^@/, '').toLowerCase();
         const p = TELEGRAM_PEOPLE.find((x) => x.username.toLowerCase() === want);
         if (p) return p.jid;
-        // Any other @username: its name at the gateway, as tackygram answers one it has not met.
+        // Any other @username: its name at the gateway, as it answers one it has not met.
         if (/^@?[a-z][a-z0-9_]{2,31}$/.test(want)) return `${want}@${TELEGRAM}`;
         throw new Error(`No Telegram user ${address} (item-not-found)`);
     }
@@ -470,7 +470,7 @@ mockHandler('gateway.translate', (args, ctx) => {
 
 // -- commands --------------------------------------------------------------------
 
-/** tackygram's commands (component/main.tcl), with the item's own JID as adhoc.tcl lists it. */
+/** The Telegram gateway's commands, with the item's own JID as adhoc.tcl lists it. */
 const TELEGRAM_COMMANDS = [
     { node: 'register', name: 'Link Telegram account', jid: TELEGRAM },
     { node: 'unregister', name: 'Unlink Telegram account', jid: TELEGRAM },
@@ -553,7 +553,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
     const tg = tgState(ctx);
     switch (node) {
         case 'register': {
-            // tackygram's stages (docs/linking.md) under its own FORM_TYPE.
+            // The login's stages under their own FORM_TYPE.
             if (tg.linked) return completed('info', 'Linked to Telegram as Ann Tamm.');
             const sent = (args.form ?? {}) as { fields?: Array<{ var?: string; value?: string[] }> };
             const shown = args.sessionid ? String(sent.fields?.find((f) => f.var === 'step')?.value?.[0] ?? '') : '';
@@ -573,7 +573,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
     }
 });
 
-// -- XEP-0077 registration with the Telegram gateway (tackygram's register.tcl) --
+// -- XEP-0077 registration with the Telegram gateway --
 
 const TG_LOGIN_FORM = 'https://ns.another.im/gateway-login/1';
 
@@ -695,7 +695,7 @@ mockHandler('gateway.registration', (args, ctx): JsonValue => {
     if (jid !== TELEGRAM) throw new Error('The service does not register accounts (service-unavailable)');
     const tg = tgState(ctx);
     if (tg.linked) return { registered: true, instructions: 'Linked to Telegram as Ann Tamm.' };
-    // A get starts over: tackygram cancels the login under way, QR
+    // A get starts over: the gateway cancels the login under way, QR
     // or phone, and answers the choice of method.
     tg.step = 'idle';
     const form = TG_METHOD();

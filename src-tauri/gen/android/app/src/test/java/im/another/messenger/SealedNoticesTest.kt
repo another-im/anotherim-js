@@ -66,7 +66,7 @@ class SealedNoticesTest {
   }
 
   @Test fun aChatTheShellKnowsNoNameForIsTitledByTheNameItsMessageGives() {
-    // libtacky 1.4.3: `name`, the 1:1 message's XEP-0172 <nick/> (a gateway's contact,
+    // libtacky 1.5.0: `name`, the 1:1 message's XEP-0172 <nick/> (a gateway's contact,
     // the owner's "1332845929" of 2026-12-21), trimmed; a name showing wins, a room's
     // or a secret chat's never takes it.
     val tg = SealedNotices.parse(sealed("1332845929@telegram.x").put("name", " Ivan Petrov "))!!

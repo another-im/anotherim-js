@@ -33,7 +33,7 @@ const CLASSES: Record<string, AddressIdentity> = {
     'friend@slow.example': identity('unreachable', 'friend@slow.example', { reason: 'remote-server-timeout' }),
     'conference.another.im': identity('service', 'conference.another.im', { protocol: 'muc', category: 'conference', type: 'text' }),
     'another.im': identity('service', 'another.im', { category: 'server', type: 'im' }),
-    '100200300@telegram.another.im': identity('gateway', '100200300@telegram.another.im', { gateway: 'telegram.another.im', category: 'gateway', type: 'telegram' }),
+    '100200300@telegram.example.org': identity('gateway', '100200300@telegram.example.org', { gateway: 'telegram.example.org', category: 'gateway', type: 'telegram' }),
     'riho@another.im': identity('user', 'riho@another.im'),
 };
 
@@ -73,7 +73,7 @@ describe('notAContact', () => {
         expect(notAContact(CLASSES['friend@nowhere.invalid']!)).toBe('nowhere.invalid was not found.');
         expect(notAContact(CLASSES['friend@slow.example']!)).toBe('slow.example does not answer.');
         expect(notAContact(CLASSES['conference.another.im']!)).toBe('This is a room service, not a person.');
-        for (const ok of ['riho@another.im', '100200300@telegram.another.im', 'another.im']) expect(notAContact(CLASSES[ok]!)).toBe('');
+        for (const ok of ['riho@another.im', '100200300@telegram.example.org', 'another.im']) expect(notAContact(CLASSES[ok]!)).toBe('');
         expect(notAContact(identity('unknown', 'x@y.z', { reason: 'offline' }))).toBe('');
     });
 });
@@ -91,10 +91,10 @@ describe('addContactChecked', () => {
     it('adds a person, a gateway user and a server as before', async () => {
         const { store, transport } = await seededStore({ [ACC]: [] });
         classify(transport);
-        for (const jid of ['riho@another.im', '100200300@telegram.another.im', 'another.im']) {
+        for (const jid of ['riho@another.im', '100200300@telegram.example.org', 'another.im']) {
             expect(await addContactChecked(store, ACC, jid)).toBe(true);
         }
-        expect(adds(transport).map((a) => a.jid)).toEqual(['riho@another.im', '100200300@telegram.another.im', 'another.im']);
+        expect(adds(transport).map((a) => a.jid)).toEqual(['riho@another.im', '100200300@telegram.example.org', 'another.im']);
     });
 
     it('adds anything libtacky could not say (offline): nothing is known against it', async () => {
@@ -226,7 +226,7 @@ describe('the Add contact sheet', () => {
 
     it('keeps Add for a gateway user', async () => {
         const { root, type } = await sheet();
-        await type('100200300@telegram.another.im');
+        await type('100200300@telegram.example.org');
         expect(root.querySelector('.hit .add')).not.toBeNull();
     });
 });

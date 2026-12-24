@@ -105,7 +105,7 @@ export class MockTransport implements Transport {
     }
 
     #roomEligible(jid: string): boolean {
-        // A gateway's room (a Telegram group at tackygram) never is: libtacky's reason `gateway`.
+        // A gateway's room (a Telegram group) never is: libtacky's reason `gateway`.
         return !mockGatewayRoom(bare(jid)) && this.#roomMembers(bare(jid)) !== null;
     }
 
@@ -1416,7 +1416,7 @@ export class MockTransport implements Transport {
                 // `?twins`: every other account shares three of the first's 1:1 chats, for "send as".
                 if (this.#twins && this.#accounts.has(acc)) {
                     return this.#sortedChats()
-                        .filter((c) => !c.groupchat && !c.kind?.match(/secret|mtproto/) && c.jid !== acc && c.jid !== [...this.#accounts][0] && !c.jid.endsWith('telegram.another.im'))
+                        .filter((c) => !c.groupchat && !c.kind?.match(/secret|mtproto/) && c.jid !== acc && c.jid !== [...this.#accounts][0] && !c.jid.endsWith('telegram.example.org'))
                         .slice(0, 3)
                         .map((c) => ({ ...c, unread: 0, unread_mentions: 0, pinned: false })) as unknown as JsonValue;
                 }

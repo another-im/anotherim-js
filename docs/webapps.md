@@ -1,7 +1,7 @@
 # A bot's web apps behind a gateway
 
 A bot behind a gateway can have web pages of its own: Telegram's mini apps,
-through tackygram. libtacky speaks the wire (its mtproto module,
+through a Telegram gateway. libtacky speaks the wire (its mtproto module,
 `docs/protocol/mtproto-1.md` "Web apps"); this client opens the page in the
 same app host as webxdc apps (docs/webxdc.md, docs/webxdc-host.md).
 

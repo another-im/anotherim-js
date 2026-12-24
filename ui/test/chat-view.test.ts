@@ -1860,7 +1860,7 @@ describe('<aim-chat-view> with the store', () => {
         await settle();
         await view.updateComplete;
         // The mock's server lists no gateway here until asked: the domain's disco info said.
-        expect(frames('disco', 'info')).toContainEqual({ acc: ACC, jid: 'telegram.another.im' });
+        expect(frames('disco', 'info')).toContainEqual({ acc: ACC, jid: 'telegram.example.org' });
         const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg')!.dataset.icon).toBe('lockOpen');
@@ -1891,7 +1891,7 @@ describe('<aim-chat-view> with the store', () => {
     // #60 (bmt: "After unlinking Telegram, all messages in the chat with the Telegram gateway are shown as red
     // bubbles marked "Not encrypted""): the gateway's own chat is known by its disco identity, linked or not.
     it('draws the chat with the gateway itself as no end-to-end chat, its lines never red, even with libtacky on', async () => {
-        const GW = 'telegram.another.im';
+        const GW = 'telegram.example.org';
         const saved = HISTORY[GW];
         const peerChat = CHATS.find((c) => c.jid === TELEGRAM_PEER)!;
         CHATS.push({ ...peerChat, jid: GW, name: 'Telegram', subscription: 'none', last_message: undefined } as (typeof CHATS)[number]);

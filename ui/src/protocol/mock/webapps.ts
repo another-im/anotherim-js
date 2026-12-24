@@ -29,7 +29,7 @@ import { setTelegramLinked, telegramLinked } from './people.js';
  * with their marks put on or taken away.
  */
 
-export const DEMO_BOT = 'demoshop_bot@telegram.another.im';
+export const DEMO_BOT = 'demoshop_bot@telegram.example.org';
 
 /** What the mock was asked, for the tests and the smoke: opens, keeps, data. */
 interface WebAppsState {

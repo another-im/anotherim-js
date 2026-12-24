@@ -17,7 +17,7 @@ import { chatRow, seededStore } from './seeded-store.js';
  */
 
 const ACC = 'ann@another.im';
-const PEER = '100200300@telegram.another.im';
+const PEER = '100200300@telegram.example.org';
 const READY = `${PEER.replace('@', '+e2e-1001@')}`;
 const ASKED = `${PEER.replace('@', '+e2e-3003@')}`;
 const ENDED = `${PEER.replace('@', '+e2e-4004@')}`;

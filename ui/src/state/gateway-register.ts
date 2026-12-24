@@ -35,14 +35,14 @@ export const AUTO_ROUND_MS = 1500;
 
 /**
  * The FORM_TYPE of a gateway's login stages over its `register` ad-hoc
- * command (tackygram's docs/linking.md): `https://ns.another.im/gateway-login/1`
- * only (the old urn:tacky and urn:tackygram names are retired).
+ * command: `https://ns.another.im/gateway-login/1` only (its older names
+ * are retired).
  */
 export const GATEWAY_LOGIN_FORMS: readonly string[] = ['https://ns.another.im/gateway-login/1'];
 
 /**
- * The form is a stage the user only waits on: tackygram's `qr` and `wait`
- * steps (its docs/linking.md, the hidden `step` of a jabber:iq:register
+ * The form is a stage the user only waits on: the `qr` and `wait`
+ * steps (the hidden `step` of a jabber:iq:register
  * form, or of a login stage's form), which the gateway holds until the
  * login moves. Sent again by itself, as the command sheet's held `next` is,
  * so the QR code stays current and the scan is noticed with no button.
@@ -54,7 +54,7 @@ export function waitingStage(form: WireForm | null): boolean {
     return (type === REGISTER_NS || GATEWAY_LOGIN_FORMS.includes(type)) && (value('step') === 'qr' || value('step') === 'wait');
 }
 
-/** The hidden `step` a gateway's login stage carries (tackygram's docs/linking.md), '' for any other form. */
+/** The hidden `step` a gateway's login stage carries, '' for any other form. */
 export function stageStep(form: WireForm | null): string {
     if (!form) return '';
     const value = (v: string) => form.fields.find((f) => f.var === v)?.value?.[0] ?? '';
@@ -163,7 +163,7 @@ export class GatewayRegistration extends Stateful<RegistrationState> {
     /**
      * The sheet went away (Cancel, Esc, the back gesture): nothing more is
      * drawn. A login left half way (a QR code, a code asked for) is dropped
-     * at the gateway by a fresh get, whose answer goes nowhere: tackygram
+     * at the gateway by a fresh get, whose answer goes nowhere: the gateway
      * cancels the login a registration starts over from, so the next Link
      * starts at the choice of QR code or phone number.
      */
@@ -227,7 +227,7 @@ function blank(phase: RegistrationPhase): RegistrationState {
  * the sheet's element: an element drawn again (the overlays rebuilt as the
  * shell's gate comes and goes) takes the registration under way, and only
  * the sheet closed ends it. A new one would ask the gateway afresh, which
- * is how tackygram starts a login over: the phone's code asked again, and
+ * is how a login is started over: the phone's code asked again, and
  * the one the user went to read in Telegram void (PHONE_CODE_INVALID, r12).
  */
 interface LinkSession {
@@ -306,7 +306,7 @@ export interface KeptLink {
 
 export const KEPT_LINK_KEY = 'anotherim.gatewayLink';
 
-/** How long a kept login is gone on from; tackygram drops a login left longer itself. */
+/** How long a kept login is gone on from; the gateway drops a login left longer itself. */
 export const KEPT_LINK_MS = 10 * 60_000;
 
 /** The form with nothing secret in it: a value the gateway put in a code, password or private field is not kept. */

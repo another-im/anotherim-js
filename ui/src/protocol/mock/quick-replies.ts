@@ -14,7 +14,7 @@ import { stanzaId } from './ids.js';
  * peer unless `from` names someone (a room's occupant).
  *
  * The receiving side: `mock botKeyboard` {chat?} lands two messages from
- * the chat's peer (Pavel's unless `chat`), as tackygram hands a Telegram
+ * the chat's peer (Pavel's unless `chat`), as a gateway hands a Telegram
  * bot's keyboards over: a welcome with two buttons and a reply keyboard,
  * then a newer question with a reply keyboard of its own, so the first
  * one's replies are an older message's. Both come encrypted, as the chat

@@ -13,7 +13,7 @@ import { chatRow, seededStore } from './seeded-store.js';
  */
 
 const ACC = 'ann@another.im';
-const CHAT = 'secret-77@telegram.another.im';
+const CHAT = 'secret-77@telegram.example.org';
 
 async function opened(props: Record<string, string>) {
     const seeded = await seededStore({ [ACC]: [chatRow({ jid: CHAT, name: 'Mari Kask' })] });
@@ -43,7 +43,7 @@ describe('the key sheet opened by its kind', () => {
     it('takes the name the props give, and the address’s user part for a chat it has no row for', async () => {
         expect((await opened({ acc: ACC, chat: CHAT, name: 'Mari' })).sheet.name).toBe('Mari');
         document.body.replaceChildren();
-        expect((await opened({ acc: ACC, chat: 'other-1@telegram.another.im' })).sheet.name).toBe('other-1');
+        expect((await opened({ acc: ACC, chat: 'other-1@telegram.example.org' })).sheet.name).toBe('other-1');
     });
 
     it('says why the key could not be read, and closes on Close', async () => {

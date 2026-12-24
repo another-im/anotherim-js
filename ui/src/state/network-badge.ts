@@ -13,7 +13,7 @@ import { NETWORK_BADGES, showNetworkBadges } from './preferences.js';
  *
  * Told by the gateway the chat goes through (state/gateway-chat.ts): its
  * XEP-0030 `gateway` identity's type, as the registry and the bridges
- * (tackygram, mod_matrix_gw, slidge, biboumi, spectrum) spell it. A type
+ * (mod_matrix_gw, slidge, biboumi, spectrum) spell it. A type
  * we have no mark for still gets one, the plain bridge: the contact is on
  * another network all the same. No type at all -- a gateway known only by
  * its registration in the roster while its `disco info` could not be had,

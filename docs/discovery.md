@@ -163,11 +163,11 @@ says `<registered/>` (XEP-0100 4.2), linked with Unlink… after. Link… opens
 the Link sheet (`views/sheets/gateway-register.ts`,
 `state/gateway-register.ts`) over this one: the gateway's form, drawn as
 any data form, its images inline, and Next, which sends it (`gateway
-register`); a gateway whose linking takes more than one round (tackygram:
+register`); a gateway whose linking takes more than one round (Telegram:
 the phone, then the code Telegram sends, or a QR code to scan) answers
 with the next form inside its refusal, as XEP-0077 3.3 has it, and the
 sheet shows that form with the gateway's words above it ("wrong code"); a
-stage only waited on (tackygram's `qr` and `wait` steps) goes again by
+stage only waited on (the form's `step` is `qr` or `wait`) goes again by
 itself every 1.5 s, so the QR code stays current and the scan is
 noticed. Linked, libtacky adds the gateway to the roster and approves its
 subscription request (XEP-0100 4.1). Unlink… asks first, then sends
@@ -199,8 +199,8 @@ then the Nodes, each a level down. Commands is greyed, its reason on hover
 
 Still custom in this flow: the multi-round linking (XEP-0077 has one form
 and one answer; the next form in the refusal follows its 3.3 password
-change), tackygram's `step` names that tell a waited-on stage from one to
-fill (its docs/linking.md), and the ad-hoc commands for a gateway that does
+change), the form's hidden `step`, whose names tell a waited-on stage from
+one to fill, and the ad-hoc commands for a gateway that does
 not register.
 
 ## Connection info

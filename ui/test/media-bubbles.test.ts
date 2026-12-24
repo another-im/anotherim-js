@@ -256,7 +256,7 @@ describe('a video clip', () => {
     const clip = (over: Partial<Attachment> = {}, m: Partial<Message> = {}) =>
         msg({
             is_outgoing: false,
-            content: share({ url: 'https://tg.another.im/f/clip.mp4', mime: 'video/mp4', name: 'clip.mp4', size: 3_400_000, duration: 14_000, ...over }),
+            content: share({ url: 'https://tg.example.org/f/clip.mp4', mime: 'video/mp4', name: 'clip.mp4', size: 3_400_000, duration: 14_000, ...over }),
             ...m,
         });
 
@@ -288,7 +288,7 @@ describe('a video clip', () => {
         expect(plain.shadowRoot!.querySelector('.meta .plain, .meta .omemo')).toBeNull();
 
         const sealed = await draw(
-            (r) => (r.message = clip({ url: 'aesgcm://tg.another.im/f/clip.mp4#00' }, { encryption: 'omemo' })),
+            (r) => (r.message = clip({ url: 'aesgcm://tg.example.org/f/clip.mp4#00' }, { encryption: 'omemo' })),
         );
         expect(sealed.shadowRoot!.querySelector('.meta [aria-label="Trusted without checking"] svg.shield')).not.toBeNull();
     });

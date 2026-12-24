@@ -4452,7 +4452,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return;
         // A message a correction named us in, unread again, is counted
-        // with the mentions (libtacky 1.4.3, `mention`; a late or rewritten
+        // with the mentions (libtacky 1.5.0, `mention`; a late or rewritten
         // one is not, #287): the oldest such row drawn first, where it is
         // read by being seen.
         const again = chat.unread_again ? this.messages.find((m) => m.unread_again === 'mention') : undefined;
@@ -4465,7 +4465,7 @@ export class AimChatView extends LitElement {
             store.history.gotoTimestamp(m.timestamp);
             return;
         }
-        // Its row is not loaded, or a libtacky before 1.4.3 counts a late or
+        // Its row is not loaded, or a libtacky before 1.5.0 counts a late or
         // rewritten one too: the oldest row unread again.
         if (!chat.unread_again) return;
         const r = await store.api.messageOwnRead(this.acc, chat.jid).catch(() => null);

@@ -18,7 +18,7 @@ import { fakeBackend, flush } from './fake-transport.js';
  */
 
 const ACC = 'ann@another.im';
-const TG = '911323@telegram.another.im';
+const TG = '911323@telegram.example.org';
 const MX = 'alice%matrix.org@matrix.another.im';
 
 const service = (jid: string, type: string, name: string) => ({
@@ -31,7 +31,7 @@ const service = (jid: string, type: string, name: string) => ({
 });
 
 const LISTED = [
-    service('telegram.another.im', 'telegram', 'Telegram'),
+    service('telegram.example.org', 'telegram', 'Telegram'),
     // mod_matrix_gw names nothing.
     service('matrix.another.im', 'matrix', ''),
     service('irc.another.im', 'irc', 'IRC'),
@@ -49,13 +49,13 @@ describe('gatewayFor', () => {
         const { store } = await bare();
         gateways(store).apply(ACC, LISTED);
         const tg = gatewayFor(store, ACC, TG)!;
-        expect(tg).toEqual({ jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' });
+        expect(tg).toEqual({ jid: 'telegram.example.org', kind: 'telegram', name: 'Telegram' });
         expect(gatewayName(tg)).toBe('Telegram');
         // The padlock's words name no network (the user, 2026-10-26); the why does.
         expect(gatewayLine()).toBe('Not encrypted');
         expect(gatewayCardText(tg)).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
         expect(gatewayExplanation(tg)).toBe(
-            'Not end-to-end encrypted: the Telegram gateway at telegram.another.im reads your messages to pass them on.',
+            'Not end-to-end encrypted: the Telegram gateway at telegram.example.org reads your messages to pass them on.',
         );
         const mx = gatewayFor(store, ACC, MX)!;
         expect(gatewayName(mx)).toBe('Matrix');
@@ -76,8 +76,8 @@ describe('gatewayFor', () => {
         gateways(store).apply(ACC, LISTED);
         expect(gatewayFor(store, ACC, 'pavel@another.im')).toBeNull();
         expect(gatewayFor(store, ACC, ACC)).toBeNull();
-        expect(gatewayFor(store, ACC, 'telegram.another.im')).toBeNull();
-        expect(gatewayFor(store, ACC, 'room@telegram.another.im/nick')).toBeNull();
+        expect(gatewayFor(store, ACC, 'telegram.example.org')).toBeNull();
+        expect(gatewayFor(store, ACC, 'room@telegram.example.org/nick')).toBeNull();
         // Our own server's people are never asked about.
         expect(await gatewayOf(store, ACC, 'pavel@another.im')).toBeNull();
         expect(transport.calls('disco', 'info')).toEqual([]);
@@ -129,7 +129,7 @@ describe('OmemoChats for a gateway chat', () => {
 // gateway are shown as red bubbles marked "Not encrypted""): known by its listing or its disco identity, not by a
 // registration, so it reads as no end-to-end chat linked or not.
 describe('the chat with the gateway itself (#60)', () => {
-    const GW = 'telegram.another.im';
+    const GW = 'telegram.example.org';
 
     it('is a gateway for what is said of encryption, by its listing, linked or not; nobody else is', async () => {
         const { store } = await bare();
@@ -146,7 +146,7 @@ describe('the chat with the gateway itself (#60)', () => {
         expect(encryptionGateway(store, ACC, 'another.im')).toBeNull();
         expect(encryptionGateway(store, ACC, 'pavel@another.im')).toBeNull();
         expect(encryptionGateway(store, ACC, ACC)).toBeNull();
-        expect(encryptionGateway(store, ACC, 'room@telegram.another.im/nick')).toBeNull();
+        expect(encryptionGateway(store, ACC, 'room@telegram.example.org/nick')).toBeNull();
     });
 
     it('reads as off whatever libtacky says once unlinked, switches libtacky off once, and never turns it on', async () => {
@@ -259,7 +259,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
         const w = await encryptionWindow(store, TG);
         const root = w.shadowRoot!;
         expect(root.querySelector('.status.gateway .title')!.textContent).toBe('Not encrypted');
-        expect(root.querySelector('.status.gateway .why')!.textContent).toContain('the Telegram gateway at telegram.another.im');
+        expect(root.querySelector('.status.gateway .why')!.textContent).toContain('the Telegram gateway at telegram.example.org');
         expect(root.querySelector('aim-trust-list')).toBeNull();
         w.remove();
     });

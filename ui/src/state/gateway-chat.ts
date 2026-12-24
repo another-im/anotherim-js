@@ -7,13 +7,13 @@ import { Observable } from './observable.js';
 
 /**
  * A 1:1 chat with someone behind a gateway (XEP-0100): a Telegram user at
- * tackygram, a Matrix user at mod_matrix_gw. Such a chat cannot be end to
+ * a Telegram gateway, a Matrix user at mod_matrix_gw. Such a chat cannot be end to
  * end encrypted -- the far side is Telegram or Matrix, and the gateway is
  * the only endpoint there is -- so the app says so, naming the bridge,
  * where it would otherwise offer OMEMO, rather than fake OMEMO through
  * the gateway.
  *
- * The bridge is told by its XEP-0030 identity: tackygram is `gateway/
+ * The bridge is told by its XEP-0030 identity: a Telegram gateway is `gateway/
  * telegram` (named "Telegram"), mod_matrix_gw `gateway/matrix` (no name).
  * A chat is a gateway chat when its bare JID's domain is a gateway's JID:
  * one the account's server lists (state/gateways.ts), else -- a gateway on

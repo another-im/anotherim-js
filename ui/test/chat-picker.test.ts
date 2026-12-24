@@ -176,7 +176,7 @@ describe('the forward picker', () => {
         const { el, root, jids, row, type } = await mounted('forward');
         await type('nad');
         expect(jids()).toEqual([NADIA]);
-        await type('EXAMPLE.org');
+        await type('a@EXAMPLE.org');
         expect(jids()).toEqual([MIRA, NADIA]);
         row(MIRA).click();
         await el.updateComplete;
@@ -429,7 +429,9 @@ describe('the new chat picker', () => {
         expect(jids()).toEqual([TACKY]);
         await type('EXAMPLE.org');
         // A domain is an address too (issue #230): its Start chat row first, then the matches.
-        expect(jids()).toEqual(['EXAMPLE.org', MIRA, NADIA]);
+        expect(jids()[0]).toBe('EXAMPLE.org');
+        await type('a@EXAMPLE.org');
+        expect(jids()).toEqual(['a@EXAMPLE.org', MIRA, NADIA]);
         await type('xyz');
         expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
         el.remove();

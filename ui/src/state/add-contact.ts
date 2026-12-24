@@ -49,7 +49,7 @@ export interface AddContactState {
     telegramUnlinked: boolean;
 }
 
-/** A Telegram @username, as tackygram's jabber:iq:gateway takes it (without the @). */
+/** A Telegram @username, as its gateway's jabber:iq:gateway takes it (without the @). */
 const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
 /** A Telegram user id: digits only, a channel's with a minus. */
 const TELEGRAM_ID = /^-?\d{5,20}$/;

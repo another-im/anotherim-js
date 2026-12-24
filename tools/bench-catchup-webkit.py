@@ -109,7 +109,7 @@ SCENARIOS = {
               'drive': f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean).shadowRoot.querySelector('.play').click()"},
     'gif': {'open': '', 'setup': [WORLD, _smoke_gif(), '']},
     # The same GIF scrolled out of sight under 40 newer lines.
-    'gif-away': {'open': '', 'setup': [WORLD, _smoke_gif(), '', "for (let i = 0; i < 40; i++) anotherim.backend.notify('mock', 'threadReply', { jid: '100200300@telegram.another.im', body: 'a newer line ' + i })", '',
+    'gif-away': {'open': '', 'setup': [WORLD, _smoke_gif(), '', "for (let i = 0; i < 40; i++) anotherim.backend.notify('mock', 'threadReply', { jid: '100200300@telegram.example.org', body: 'a newer line ' + i })", '',
                                        f"(() => {{ const v = {ROWS}.map((r) => r.shadowRoot.querySelector('video.clip.animation')).find(Boolean); window.__gifSeen = v ? v.getBoundingClientRect().bottom : -1; }})()"]},
     'call': {'setup': [WORLD, "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 0 })", f"{CALLVIEW}.querySelector('[data-action=accept]').click()",
                        f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"]},

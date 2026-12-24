@@ -28,7 +28,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-const V0 = '100200300@telegram.another.im/e2e-1001';
+const V0 = '100200300@telegram.example.org/e2e-1001';
 
 async function opened(entries: Record<string, string>) {
     const transport = new MockTransport({ autoScript: false });
@@ -52,7 +52,7 @@ describe("a secret chat's pins and style", () => {
     it('knows a Telegram secret chat by either shape of its JID', () => {
         expect(isMtprotoJid(SECRET_CHAT)).toBe(true);
         expect(isMtprotoJid(V0)).toBe(true);
-        expect(isMtprotoJid('100200300@telegram.another.im')).toBe(false);
+        expect(isMtprotoJid('100200300@telegram.example.org')).toBe(false);
         expect(isMtprotoJid('room@conference.another.im/e2e fan')).toBe(false);
     });
 

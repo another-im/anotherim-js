@@ -27,7 +27,7 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-const MARI = '100200300@telegram.another.im';
+const MARI = '100200300@telegram.example.org';
 const rows = contentRows(MARI, 1_000_000_000_000_000);
 const kind = (k: string) => rows.find((r) => r.content?.type === k || r.content?.kind === k)!;
 
@@ -178,13 +178,13 @@ describe('a shared contact', () => {
         const el = await draw(m);
         const c = card(el, 'aim-contact-card');
         expect(c.querySelector('.title')!.textContent).toBe('Jaan Tamm');
-        expect(c.querySelector('.jid')!.textContent).toBe('100200301@telegram.another.im');
+        expect(c.querySelector('.jid')!.textContent).toBe('100200301@telegram.example.org');
         expect(c.querySelector('.tel')!.textContent).toBe('+372 5555 1234');
         const got = actions(el);
         c.querySelector<HTMLButtonElement>('button.message')!.click();
         c.querySelector<HTMLButtonElement>('button.add')!.click();
         expect(got.map((a) => a.action)).toEqual(['open-chat', 'add-contact']);
-        expect(got[1]!.text).toBe('100200301@telegram.another.im');
+        expect(got[1]!.text).toBe('100200301@telegram.example.org');
     });
 
     it('offers no Add contact for someone in the roster already', async () => {

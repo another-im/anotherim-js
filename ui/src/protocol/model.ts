@@ -46,7 +46,7 @@ export interface Message {
      * A received message read already that a peer's correction (XEP-0308)
      * made unread again (libtacky 1.4, its docs/corrections.md): `late`
      * (corrected long after it was sent), `changed` (rewritten) or, since
-     * libtacky 1.4.3, `mention` (a room's correction that names us where
+     * libtacky 1.5.0, `mention` (a room's correction that names us where
      * the message did not: the only one counted among the mentions, #287).
      * Local state beside the read point: the row is lit as a mention is,
      * the chat opens at it, and it is read again by `message mark_own_read`
@@ -280,7 +280,7 @@ export interface Message {
     link_metadata?: LinkMetadata[];
     /**
      * XEP-0439: the actions the message offers (a bot's
-     * inline keyboard behind tackygram), buttons under the bubble that
+     * inline keyboard behind a gateway), buttons under the bubble that
      * `message select_action` presses (an encrypted row's: its label sent
      * as a message); the button lines of the body are
      * gone already (state/quick-responses.ts).
@@ -1512,8 +1512,8 @@ export interface ChatEntry {
     bot?: boolean;
     /**
      * A room (kind `muc`) that is a broadcast channel: its disco#info carries
-     * the `https://ns.another.im/room/1` form with `kind` = `channel` (tackygram's
-     * docs/). False for every other room -- a group, a supergroup, a forum, a
+     * the `https://ns.another.im/room/1` form with `kind` = `channel`
+     * (a gateway's broadcast channel). False for every other room -- a group, a supergroup, a forum, a
      * gigagroup, a plain XMPP MUC -- and for every 1:1 chat; absent from an
      * older backend, which reads as false. Kept like `bot`.
      */
@@ -1593,7 +1593,7 @@ export interface ChatEntry {
      * How many of `unread` are messages read already that a correction made
      * unread again (Message.unread_again; libtacky 1.4). libtacky counts
      * them in `unread` already, and in `unread_mentions` those that are
-     * `mention` (since 1.4.3; every one before): nothing here adds them.
+     * `mention` (since 1.5.0; every one before): nothing here adds them.
      */
     unread_again?: number;
     /**

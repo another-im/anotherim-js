@@ -5,7 +5,7 @@
  * Chromium (Windows' WebView2, Android's WebView, Chrome), WebKitGTK and
  * Safari from 18.4 record Opus only in WebM; Firefox alone writes Ogg. Ogg
  * Opus (RFC 7845) is what a voice note is elsewhere: Conversations records
- * it, Telegram takes nothing else as a voice message (tackygram sends Ogg
+ * it, Telegram takes nothing else as a voice message (a gateway sends Ogg
  * Opus as a voice note and other audio as a song), and WebM from a
  * recorder has no duration and no cues for a player to seek by. The Opus
  * packets are the same in both; only the framing differs, so the WebM's

@@ -8,7 +8,7 @@ import { askOfflineSend } from './offline-send.js';
 import type { Store } from './store.js';
 
 /**
- * XEP-0439 Quick Responses, what tackygram turns a
+ * XEP-0439 Quick Responses, what a gateway turns a
  * Telegram bot's keyboards into. A message's `actions` (an inline
  * keyboard) are buttons under its bubble, on any message, old or new:
  * pressing one is `message select_action`, a body-less stanza to the bot,
@@ -281,7 +281,7 @@ export async function pressAction(store: Store, acc: string, chat: string, key: 
     if (await opensApp(store, acc, chat, action, !!m?.encryption)) return;
     if (!m?.encryption) {
         // A plain row keeps its buttons: a bot (a Telegram keyboard behind
-        // tackygram) reuses them, Refresh or Next, and answers by itself.
+        // a gateway) reuses them, Refresh or Next, and answers by itself.
         await selectAction(store, acc, chat, key, id);
         return;
     }

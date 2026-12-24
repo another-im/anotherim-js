@@ -321,13 +321,13 @@ describe('the request bar in the chat', () => {
 
     it('tells a gateway\'s knock apart and accepts it under the gateway\'s name', async () => {
         const { transport, v, bar, draw } = await view();
-        v.chat = chat({ jid: 'telegram.another.im', name: '' });
-        transport.event('roster', 'Subscribe', knock({ jid: 'telegram.another.im', nick: '' }));
+        v.chat = chat({ jid: 'telegram.example.org', name: '' });
+        transport.event('roster', 'Subscribe', knock({ jid: 'telegram.example.org', nick: '' }));
         await draw();
         expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
         transport.answer('search', 'services', [
             {
-                jid: 'telegram.another.im',
+                jid: 'telegram.example.org',
                 name: 'Telegram',
                 category: 'gateway',
                 type: 'telegram',
@@ -342,8 +342,8 @@ describe('the request bar in the chat', () => {
         transport.sent = [];
         bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
         expect(transport.sent).toEqual([
-            ['roster', 'item', { acc: ACC, jid: 'telegram.another.im', name: 'Telegram' }],
-            ['roster', 'approve', { acc: ACC, jid: 'telegram.another.im' }],
+            ['roster', 'item', { acc: ACC, jid: 'telegram.example.org', name: 'Telegram' }],
+            ['roster', 'approve', { acc: ACC, jid: 'telegram.example.org' }],
         ]);
         v.remove();
     });

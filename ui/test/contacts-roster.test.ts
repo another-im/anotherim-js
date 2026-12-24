@@ -17,8 +17,8 @@ import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
 const ROSTER: RosterItem[] = [
-    { jid: 'alice@tg.another.im', name: 'Alice', groups: ['Telegram'], subscription: 'both', approved: true },
-    { jid: 'bob@tg.another.im', name: 'Bob', groups: [], subscription: 'to', approved: false },
+    { jid: 'alice@tg.example.net', name: 'Alice', groups: ['Telegram'], subscription: 'both', approved: true },
+    { jid: 'bob@tg.example.net', name: 'Bob', groups: [], subscription: 'to', approved: false },
     { jid: 'carol@example.org', name: 'Carol', groups: ['Work', 'Friends'], subscription: 'none', ask: 'subscribe', approved: false },
     { jid: 'dave@example.org', name: 'Dave', groups: ['Work'], subscription: 'from', approved: true },
 ];
@@ -85,8 +85,8 @@ afterEach(() => {
 describe('the roster in the Contacts window', () => {
     it('the search filters by address or name, caseless', async () => {
         const { filter, jids } = await mounted();
-        await filter('TG.another.im');
-        expect(jids()).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
+        await filter('TG.example.net');
+        expect(jids()).toEqual(['alice@tg.example.net', 'bob@tg.example.net']);
         await filter('carol');
         expect(jids()).toEqual(['carol@example.org', 'carol@example.org']);
         await filter('  ');
@@ -97,7 +97,7 @@ describe('the roster in the Contacts window', () => {
         const { root, jids, heads } = await mounted();
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Contacts');
         expect(heads()).toEqual(['Friends:1', 'Telegram:1', 'Work:2', 'No group:1']);
-        expect(jids()).toEqual(['carol@example.org', 'alice@tg.another.im', 'carol@example.org', 'dave@example.org', 'bob@tg.another.im']);
+        expect(jids()).toEqual(['carol@example.org', 'alice@tg.example.net', 'carol@example.org', 'dave@example.org', 'bob@tg.example.net']);
         // The subscription only where it is not both ways: Alice has none.
         expect([...root.querySelectorAll<HTMLElement>('.entry.contact')].map((r) => r.querySelector('.state')?.textContent ?? '')).toEqual([
             'Not subscribed, asked',
@@ -115,7 +115,7 @@ describe('the roster in the Contacts window', () => {
         const { root, jids, click, heads } = await mounted();
         await click('.group[data-group="Work"] .group-toggle');
         expect(root.querySelector('.group[data-group="Work"] .group-toggle')!.getAttribute('aria-expanded')).toBe('false');
-        expect(jids()).toEqual(['carol@example.org', 'alice@tg.another.im', 'bob@tg.another.im']);
+        expect(jids()).toEqual(['carol@example.org', 'alice@tg.example.net', 'bob@tg.example.net']);
         expect(heads()).toContain('Work:2');
         await click('.group[data-group="Work"] .group-toggle');
         expect(jids()).toContain('dave@example.org');
@@ -135,7 +135,7 @@ describe('the roster in the Contacts window', () => {
         const { el, store, root, heads, contactMenu, pick, calls, menu, pushed } = await mounted();
         // No New group… of its own in the bar: the ways in, then Select.
         expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Add contact…', 'Select']);
-        await contactMenu('bob@tg.another.im');
+        await contactMenu('bob@tg.example.net');
         pick('Groups');
         expect(menu().title).toBe('Groups');
         expect(menu().items.map((i) => [i.label, i.checked])).toEqual([
@@ -145,7 +145,7 @@ describe('the roster in the Contacts window', () => {
             ['New group…', undefined],
         ]);
         pick('Friends');
-        expect(calls()).toEqual([['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Friends'] }]]);
+        expect(calls()).toEqual([['item', { acc: ACC, jid: 'bob@tg.example.net', groups: ['Friends'] }]]);
         // The menu stays up, drawn again with Friends ticked.
         expect(menu().items.find((i) => i.label === 'Friends')!.checked).toBe(true);
         expect(menu().items.find((i) => i.label === 'Friends')!.stay).toBe(true);
@@ -159,7 +159,7 @@ describe('the roster in the Contacts window', () => {
         // The group is in the list before the roster push shows anyone in it.
         expect(heads()).toEqual(['Family:0', 'Friends:1', 'Telegram:1', 'Work:2', 'No group:1']);
         expect(root.querySelector('.group[data-group="Family"] .group-empty')).not.toBeNull();
-        await pushed(ROSTER.map((r) => (r.jid === 'bob@tg.another.im' ? { ...r, groups: ['Friends'] } : r.jid === 'dave@example.org' ? { ...r, groups: ['Family', 'Work'] } : r)));
+        await pushed(ROSTER.map((r) => (r.jid === 'bob@tg.example.net' ? { ...r, groups: ['Friends'] } : r.jid === 'dave@example.org' ? { ...r, groups: ['Family', 'Work'] } : r)));
         expect(heads()).toEqual(['Family:1', 'Friends:2', 'Telegram:1', 'Work:2']);
     });
 
@@ -180,13 +180,13 @@ describe('the roster in the Contacts window', () => {
     it("Groups…'s New group… puts the contact in the new group at once", async () => {
         const { store, contactMenu, pick, calls } = await mounted();
         const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue('Bridged');
-        await contactMenu('alice@tg.another.im');
+        await contactMenu('alice@tg.example.net');
         pick('Groups');
         pick('New group…');
         await flush();
         // Create waits for a name (issue #252 K115).
         expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', required: true });
-        expect(calls()).toEqual([['item', { acc: ACC, jid: 'alice@tg.another.im', groups: ['Bridged', 'Telegram'] }]]);
+        expect(calls()).toEqual([['item', { acc: ACC, jid: 'alice@tg.example.net', groups: ['Bridged', 'Telegram'] }]]);
     });
 
     it("renames a group: each of its contacts' lists with the new name in the old one's place", async () => {
@@ -267,31 +267,31 @@ describe('the roster in the Contacts window', () => {
         const { store, contactMenu, pick, calls, menu } = await mounted();
         const labels = async (jid: string) => (await contactMenu(jid)).items.map((i) => i.label);
         // Both ways: stop either side.
-        expect(await labels('alice@tg.another.im')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('alice@tg.example.net')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
         // We see them, they do not see us: approve them.
-        expect(await labels('bob@tg.another.im')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('bob@tg.example.net')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // Asked, unanswered: approve, or withdraw the request.
         expect(await labels('carol@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // They see us, we do not see them: ask.
         expect(await labels('dave@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
         expect(menu().items.at(-1)!.danger).toBe(true);
         pick('Ask for presence');
-        await contactMenu('bob@tg.another.im');
+        await contactMenu('bob@tg.example.net');
         pick('Approve');
         expect(calls()).toEqual([
             ['subscribe', { acc: ACC, jid: 'dave@example.org' }],
-            ['approve', { acc: ACC, jid: 'bob@tg.another.im', reciprocate: false }],
+            ['approve', { acc: ACC, jid: 'bob@tg.example.net', reciprocate: false }],
         ]);
         vi.spyOn(store.ui, 'prompt').mockResolvedValue('Robert');
-        await contactMenu('bob@tg.another.im');
+        await contactMenu('bob@tg.example.net');
         pick('Rename…');
         await flush();
-        expect(calls().at(-1)).toEqual(['item', { acc: ACC, jid: 'bob@tg.another.im', name: 'Robert' }]);
+        expect(calls().at(-1)).toEqual(['item', { acc: ACC, jid: 'bob@tg.example.net', name: 'Robert' }]);
         vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
-        await contactMenu('bob@tg.another.im');
+        await contactMenu('bob@tg.example.net');
         pick('Remove…');
         await flush();
-        expect(calls().at(-1)).toEqual(['remove', { acc: ACC, jid: 'bob@tg.another.im' }]);
+        expect(calls().at(-1)).toEqual(['remove', { acc: ACC, jid: 'bob@tg.example.net' }]);
     });
 
     it('follows roster <Changed> for its account only', async () => {
@@ -301,9 +301,9 @@ describe('the roster in the Contacts window', () => {
         transport.event('roster', 'Changed', { acc: 'other@another.im' });
         await redraw();
         expect(rosterGet).toHaveBeenCalledTimes(1);
-        transport.event('roster', 'Changed', { acc: ACC, action: 'remove', jid: 'bob@tg.another.im' });
+        transport.event('roster', 'Changed', { acc: ACC, action: 'remove', jid: 'bob@tg.example.net' });
         await redraw();
-        expect(jids()).toEqual(['alice@tg.another.im']);
+        expect(jids()).toEqual(['alice@tg.example.net']);
     });
 
     describe('selection and batch actions', () => {
@@ -341,22 +341,22 @@ describe('the roster in the Contacts window', () => {
             expect(heads(root)).toEqual(['Friends:0 selected', 'Telegram:0 selected', 'Work:1 selected', 'No group:0 selected', 'Rooms:']);
             // A row's "…" gives way to its tick, and a tap on the row ticks it.
             expect(root.querySelector('.row-more:not(.group-more)')).toBeNull();
-            await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
-            expect(ticked(root)).toEqual(['dave@example.org', 'bob@tg.another.im']);
+            await click('.entry.contact[data-jid="bob@tg.example.net"] .picker-row');
+            expect(ticked(root)).toEqual(['dave@example.org', 'bob@tg.example.net']);
             expect(count(root)).toBe('2 selected');
             // Carol is in two groups: one tick ticks both of her rows, and she counts once.
             await click('.entry.contact[data-jid="carol@example.org"] .row-check');
             expect(root.querySelectorAll('.entry.contact[data-jid="carol@example.org"] .row-check[aria-pressed="true"]').length).toBe(2);
             expect(count(root)).toBe('3 selected');
             expect(heads(root)).toEqual(['Friends:1 selected', 'Telegram:0 selected', 'Work:2 selected', 'No group:1 selected', 'Rooms:']);
-            await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
+            await click('.entry.contact[data-jid="bob@tg.example.net"] .picker-row');
             expect(count(root)).toBe('2 selected');
             await click('.cancel');
             expect(root.querySelector('.selection-count')).toBeNull();
             expect(ticked(root)).toEqual([]);
             expect(root.querySelectorAll('.row-check').length).toBe(0);
             // Out of it a tap on a row opens its menu again.
-            expect(root.querySelector('.entry.contact[data-jid="bob@tg.another.im"] .row-more')).not.toBeNull();
+            expect(root.querySelector('.entry.contact[data-jid="bob@tg.example.net"] .row-more')).not.toBeNull();
         });
 
         it('Select starts it with nothing ticked, Actions greyed until something is', async () => {
@@ -364,7 +364,7 @@ describe('the roster in the Contacts window', () => {
             await click('.select');
             expect(count(root)).toBe('0 selected');
             expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(true);
-            await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
+            await click('.entry.contact[data-jid="bob@tg.example.net"] .picker-row');
             expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(false);
         });
 
@@ -372,12 +372,12 @@ describe('the roster in the Contacts window', () => {
             const m = await mounted();
             const { root, click, filter } = m;
             await click('.select');
-            await filter('tg.another.im');
+            await filter('tg.example.net');
             await click('.group[data-group="Telegram"] .section-check');
             await click('.group[data-section="contacts"] .section-check');
             expect(count(root)).toBe('2 selected');
             await filter('');
-            expect(ticked(root)).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
+            expect(ticked(root)).toEqual(['alice@tg.example.net', 'bob@tg.example.net']);
             await select(m, 'dave@example.org');
             expect(count(root)).toBe('3 selected');
             await filter('example.org');
@@ -389,12 +389,12 @@ describe('the roster in the Contacts window', () => {
             expect(count(root)).toBe('4 selected');
             // All of Work ticked: its check lets them go, Carol from Friends too.
             await click('.group[data-group="Work"] .section-check');
-            expect(ticked(root)).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
+            expect(ticked(root)).toEqual(['alice@tg.example.net', 'bob@tg.example.net']);
         });
 
         it("the actions: the subscription's verbs that apply to any, the groups, then the deletes", async () => {
             const m = await mounted();
-            await select(m, 'alice@tg.another.im', 'dave@example.org');
+            await select(m, 'alice@tg.example.net', 'dave@example.org');
             const menu = await actionsMenu(m);
             expect(menu.title).toBe('2 selected');
             expect(menu.items.map((i) => i.label)).toEqual([
@@ -410,28 +410,28 @@ describe('the roster in the Contacts window', () => {
             expect(menu.items.at(-1)!.danger).toBe(true);
             // Bob alone has no group: no Remove from group.
             await m.click('.cancel');
-            await select(m, 'bob@tg.another.im');
+            await select(m, 'bob@tg.example.net');
             expect((await actionsMenu(m)).items.map((i) => i.label)).not.toContain('Remove from group');
         });
 
         it('a verb goes to each selected contact it applies to, one call each, and the selection ends', async () => {
             const m = await mounted();
             const { root, pick, calls } = m;
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im', 'carol@example.org', 'dave@example.org');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'carol@example.org', 'dave@example.org');
             await actionsMenu(m);
             pick('Stop receiving presence');
             expect(calls()).toEqual([
-                ['unsubscribe', { acc: ACC, jid: 'alice@tg.another.im' }],
-                ['unsubscribe', { acc: ACC, jid: 'bob@tg.another.im' }],
+                ['unsubscribe', { acc: ACC, jid: 'alice@tg.example.net' }],
+                ['unsubscribe', { acc: ACC, jid: 'bob@tg.example.net' }],
                 ['unsubscribe', { acc: ACC, jid: 'carol@example.org' }],
             ]);
             await m.el.updateComplete;
             expect(root.querySelector('.selection-count')).toBeNull();
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im', 'carol@example.org', 'dave@example.org');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'carol@example.org', 'dave@example.org');
             await actionsMenu(m);
             pick('Approve');
             expect(calls().slice(3)).toEqual([
-                ['approve', { acc: ACC, jid: 'bob@tg.another.im', reciprocate: false }],
+                ['approve', { acc: ACC, jid: 'bob@tg.example.net', reciprocate: false }],
                 ['approve', { acc: ACC, jid: 'carol@example.org', reciprocate: false }],
             ]);
         });
@@ -439,15 +439,15 @@ describe('the roster in the Contacts window', () => {
         it('Move to group… puts each selected contact in that group alone, with the whole list', async () => {
             const m = await mounted();
             const { pick, calls, menu } = m;
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im', 'carol@example.org');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'carol@example.org');
             await actionsMenu(m);
             pick('Move to group…');
             expect(menu().title).toBe('Move to group…');
             expect(menu().items.map((i) => i.label)).toEqual(['Friends', 'Telegram', 'Work', 'New group…']);
             pick('Work');
             expect(calls()).toEqual([
-                ['item', { acc: ACC, jid: 'alice@tg.another.im', groups: ['Work'] }],
-                ['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Work'] }],
+                ['item', { acc: ACC, jid: 'alice@tg.example.net', groups: ['Work'] }],
+                ['item', { acc: ACC, jid: 'bob@tg.example.net', groups: ['Work'] }],
                 ['item', { acc: ACC, jid: 'carol@example.org', groups: ['Work'] }],
             ]);
         });
@@ -455,13 +455,13 @@ describe('the roster in the Contacts window', () => {
         it('Add to group… puts it beside their groups; a contact already in it gets no call', async () => {
             const m = await mounted();
             const { pick, calls } = m;
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im', 'carol@example.org');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'carol@example.org');
             await actionsMenu(m);
             pick('Add to group…');
             pick('Friends');
             expect(calls()).toEqual([
-                ['item', { acc: ACC, jid: 'alice@tg.another.im', groups: ['Friends', 'Telegram'] }],
-                ['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Friends'] }],
+                ['item', { acc: ACC, jid: 'alice@tg.example.net', groups: ['Friends', 'Telegram'] }],
+                ['item', { acc: ACC, jid: 'bob@tg.example.net', groups: ['Friends'] }],
             ]);
         });
 
@@ -469,7 +469,7 @@ describe('the roster in the Contacts window', () => {
             const m = await mounted();
             const { store, el, pick, calls, heads } = m;
             const prompt = vi.spyOn(store.ui, 'prompt').mockResolvedValue(' Family ');
-            await select(m, 'bob@tg.another.im', 'dave@example.org');
+            await select(m, 'bob@tg.example.net', 'dave@example.org');
             await actionsMenu(m);
             pick('Move to group…');
             pick('New group…');
@@ -477,12 +477,12 @@ describe('the roster in the Contacts window', () => {
             await el.updateComplete;
             expect(prompt.mock.calls[0]![0]).toMatchObject({ title: 'New group', text: 'The selected contacts move into it.', required: true });
             expect(calls()).toEqual([
-                ['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Family'] }],
+                ['item', { acc: ACC, jid: 'bob@tg.example.net', groups: ['Family'] }],
                 ['item', { acc: ACC, jid: 'dave@example.org', groups: ['Family'] }],
             ]);
             // The group is on the page before the roster push shows anyone in it.
             expect(heads()[0]).toBe('Family:0');
-            await m.pushed(ROSTER.map((r) => (r.jid === 'bob@tg.another.im' || r.jid === 'dave@example.org' ? { ...r, groups: ['Family'] } : r)));
+            await m.pushed(ROSTER.map((r) => (r.jid === 'bob@tg.example.net' || r.jid === 'dave@example.org' ? { ...r, groups: ['Family'] } : r)));
             expect(heads()).toEqual(['Family:2', 'Friends:1', 'Telegram:1', 'Work:1']);
         });
 
@@ -504,11 +504,11 @@ describe('the roster in the Contacts window', () => {
 
         it('Remove from group clears the groups of the selected', async () => {
             const m = await mounted();
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im', 'carol@example.org');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'carol@example.org');
             await actionsMenu(m);
             m.pick('Remove from group');
             expect(m.calls()).toEqual([
-                ['item', { acc: ACC, jid: 'alice@tg.another.im', groups: [] }],
+                ['item', { acc: ACC, jid: 'alice@tg.example.net', groups: [] }],
                 ['item', { acc: ACC, jid: 'carol@example.org', groups: [] }],
             ]);
         });
@@ -543,7 +543,7 @@ describe('the roster in the Contacts window', () => {
         it('Remove contacts asks once with the count, then removes each', async () => {
             const m = await mounted();
             const confirm = vi.spyOn(m.store.ui, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-            await select(m, 'alice@tg.another.im', 'dave@example.org');
+            await select(m, 'alice@tg.example.net', 'dave@example.org');
             await actionsMenu(m);
             m.pick('Remove contacts');
             await flush();
@@ -554,7 +554,7 @@ describe('the roster in the Contacts window', () => {
             expect(confirm).toHaveBeenCalledTimes(2);
             expect(confirm.mock.calls[1]![0]).toMatchObject({ title: 'Remove contacts', text: 'Remove 2 contacts from your contacts?', danger: true });
             expect(m.calls()).toEqual([
-                ['remove', { acc: ACC, jid: 'alice@tg.another.im' }],
+                ['remove', { acc: ACC, jid: 'alice@tg.example.net' }],
                 ['remove', { acc: ACC, jid: 'dave@example.org' }],
             ]);
         });
@@ -562,7 +562,7 @@ describe('the roster in the Contacts window', () => {
         it('Unsubscribe and delete stops both ways, then removes each, after one confirm', async () => {
             const m = await mounted();
             const confirm = vi.spyOn(m.store.ui, 'confirm').mockResolvedValue(true);
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net');
             await actionsMenu(m);
             m.pick('Unsubscribe and delete');
             await flush();
@@ -572,25 +572,25 @@ describe('the roster in the Contacts window', () => {
                 text: 'Stop sharing status both ways with 2 contacts and remove them from your contacts?',
             });
             expect(m.calls()).toEqual([
-                ['unsubscribe', { acc: ACC, jid: 'alice@tg.another.im' }],
-                ['deny', { acc: ACC, jid: 'alice@tg.another.im' }],
-                ['remove', { acc: ACC, jid: 'alice@tg.another.im' }],
-                ['unsubscribe', { acc: ACC, jid: 'bob@tg.another.im' }],
-                ['deny', { acc: ACC, jid: 'bob@tg.another.im' }],
-                ['remove', { acc: ACC, jid: 'bob@tg.another.im' }],
+                ['unsubscribe', { acc: ACC, jid: 'alice@tg.example.net' }],
+                ['deny', { acc: ACC, jid: 'alice@tg.example.net' }],
+                ['remove', { acc: ACC, jid: 'alice@tg.example.net' }],
+                ['unsubscribe', { acc: ACC, jid: 'bob@tg.example.net' }],
+                ['deny', { acc: ACC, jid: 'bob@tg.example.net' }],
+                ['remove', { acc: ACC, jid: 'bob@tg.example.net' }],
             ]);
         });
 
         it('the refusal line counts what a batch left as it was', async () => {
             const m = await mounted();
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im', 'dave@example.org');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'dave@example.org');
             await actionsMenu(m);
             m.pick('Move to group…');
             vi.useFakeTimers();
             m.pick('Friends');
             // The push shows Alice moved; Bob and Dave never.
-            m.rosterGet.mockResolvedValue(ROSTER.map((r) => (r.jid === 'alice@tg.another.im' ? { ...r, groups: ['Friends'] } : r)));
-            m.transport.event('roster', 'Changed', { acc: ACC, action: 'update', jid: 'alice@tg.another.im' });
+            m.rosterGet.mockResolvedValue(ROSTER.map((r) => (r.jid === 'alice@tg.example.net' ? { ...r, groups: ['Friends'] } : r)));
+            m.transport.event('roster', 'Changed', { acc: ACC, action: 'update', jid: 'alice@tg.example.net' });
             for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(0);
             await vi.advanceTimersByTimeAsync(ROSTER_CONFIRM_MS);
             await m.el.updateComplete;
@@ -600,7 +600,7 @@ describe('the roster in the Contacts window', () => {
         it('a delete the roster never shows is counted in the refusal line too', async () => {
             const m = await mounted();
             vi.spyOn(m.store.ui, 'confirm').mockResolvedValue(true);
-            await select(m, 'alice@tg.another.im', 'bob@tg.another.im');
+            await select(m, 'alice@tg.example.net', 'bob@tg.example.net');
             await actionsMenu(m);
             vi.useFakeTimers();
             m.pick('Remove contacts');
@@ -613,7 +613,7 @@ describe('the roster in the Contacts window', () => {
         it("Esc (a step back) leaves the selection first; on the list itself it is the sheet's", async () => {
             const m = await mounted();
             const { el, root } = m;
-            await select(m, 'bob@tg.another.im');
+            await select(m, 'bob@tg.example.net');
             expect(el.back()).toBe(true);
             await el.updateComplete;
             expect(root.querySelector('.selection-count')).toBeNull();

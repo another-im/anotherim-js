@@ -358,7 +358,7 @@ export class OmemoChats extends Observable {
      * Fetch a looked-at chat's keys ahead, once per session, when it is
      * encrypted or its peer's lists are still to come -- and only once its
      * domain is known for what it is: a gateway's user has no OMEMO lists
-     * to fetch (no PEP behind tackygram), nor has anyone on a domain no
+     * to fetch (no PEP behind a gateway), nor has anyone on a domain no
      * server answered for. Asked before, both would be fetched, fail and
      * be fetched again, for every such chat on every connect.
      */

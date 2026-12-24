@@ -498,7 +498,7 @@ the pushes:
   `notify <Sealed>` names the chat and nothing of the message, so they
   read as a push's ("Mira", "2 new messages"; a room only where it is set
   to every message). A 1:1 chat with no name kept is titled by the name
-  its message gives (libtacky 1.4.3's `name`, the message's XEP-0172
+  its message gives (libtacky 1.5.0's `name`, the message's XEP-0172
   `<nick/>`, as a gateway names its contacts), else by its address; on
   Android a push for a message the call tier told of first is not shown
   again but lends its name to a notice titled by the address, and the
@@ -667,7 +667,7 @@ own apushd; `push set_public_target` runs its register command for the
 XEP-0357 secret and declares the target with pushModule, the secret and
 the tag, and the apush fields beside (`options`: `apushCalls`, the envelope
 key, `apushRead` where the shell withdraws notices; `muteLists` as for our
-own servers), which libtacky (1.4.3 on) sends only to an account server
+own servers), which libtacky (1.5.0 on) sends only to an account server
 whose disco#info names `https://ns.another.im/push/apush/0`: a mod_apush
 there (anotherim-server's `prosody/mod_apush` for Prosody) keeps them from
 the App Server, decides each push as our own servers do and seals the
