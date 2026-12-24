@@ -503,7 +503,7 @@ describe('the invite', () => {
         for (const code of [MAIL_ERIN_CODE, 'xmpp:nadia@example.org?roster;preauth=abc']) {
             const { store, transport } = await mail();
             vi.stubGlobal('BarcodeDetector', class { detect = async () => [{ rawValue: code }]; });
-            Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
+            Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => Object.assign(new MediaStream(), { getTracks: () => [{ stop() {} }] }) } });
             vi.spyOn(HTMLVideoElement.prototype, 'readyState', 'get').mockReturnValue(4);
             const el = await mount('aim-invite-sheet', { store, acc: ANN, network: 'chatmail' });
             await until(() => el.shadowRoot!.querySelector('.scan'));
