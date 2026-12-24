@@ -388,4 +388,15 @@ class FileHandoutTest {
       }
     }
   }
+
+  @Test fun whatWasHandedOutADayAgoGoesAndTodaysStays() {
+    val now = 10 * FileHandout.HANDED_MS
+    fun file(dir: String, name: String, at: Long) = File(File(tmp.root, dir).apply { mkdirs() }, name).apply { writeText("x"); setLastModified(at) }
+    val old = file(FileHandout.SHARED_DIR, "old.pdf", now - 2 * FileHandout.HANDED_MS)
+    val today = file(FileHandout.SHARED_DIR, "today.pdf", now - 1000)
+    val log = file(LogExport.DIR, "another-im-log-1.txt", now - 2 * FileHandout.HANDED_MS)
+    val other = file("xfer", "a", now - 2 * FileHandout.HANDED_MS)
+    assertEquals(2, FileHandout.pruneOld(tmp.root, now))
+    assertEquals(listOf(false, true, false, true), listOf(old, today, log, other).map { it.exists() })
+  }
 }
