@@ -3730,5 +3730,6 @@
   "Send…": "Saada…",
   "Free some space on the phone, then try again.": "Vabasta telefonis ruumi ja proovi uuesti.",
   "A forgotten PIN cannot be recovered.": "Unustatud PIN-koodi ei saa taastada.",
-  "Couldn't set the PIN. Try again.": "PIN-koodi ei saanud määrata. Proovi uuesti."
+  "Couldn't set the PIN. Try again.": "PIN-koodi ei saanud määrata. Proovi uuesti.",
+  "Restart the app to finish setting the PIN.": "PIN-koodi määramise lõpetamiseks taaskäivita rakendus."
 }

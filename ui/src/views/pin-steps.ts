@@ -126,7 +126,8 @@ export class AimPinSteps extends LitElement {
     /**
      * "Forgot PIN?" where the fingerprint opens: a new PIN, which the
      * fingerprint releases the key for (`change` with no old PIN). From the
-     * switch's sheet too: the switch then goes off with the new PIN.
+     * switch's sheet too; the switch itself is not touched by it, and the
+     * person turns it off afterwards with the new PIN.
      */
     #forgot() {
         this.#old = '';

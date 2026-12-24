@@ -1246,6 +1246,8 @@ export class StorageControl extends Observable {
             case 'pin:bio-gone':
                 return t("Fingerprint unlock is off: the phone's fingerprints changed.");
         }
+        // A change of the store's key that a restart finishes (libtacky's swap, the shell's kept wrap): trying again does nothing.
+        if (/restart (the app )?to complete it/.test(why)) return t('Restart the app to finish setting the PIN.');
         const failure = presenceFailure(why);
         switch (failure) {
             case 'stuck':

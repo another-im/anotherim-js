@@ -3845,5 +3845,6 @@
   "Send…": "Enviar…",
   "Free some space on the phone, then try again.": "Libera espacio en el teléfono e inténtalo de nuevo.",
   "A forgotten PIN cannot be recovered.": "Un PIN olvidado no se puede recuperar.",
-  "Couldn't set the PIN. Try again.": "No se pudo establecer el PIN. Inténtalo de nuevo."
+  "Couldn't set the PIN. Try again.": "No se pudo establecer el PIN. Inténtalo de nuevo.",
+  "Restart the app to finish setting the PIN.": "Reinicia la app para terminar de establecer el PIN."
 }
