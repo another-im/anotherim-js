@@ -97,6 +97,34 @@ describe('without the Android app', () => {
 });
 
 describe('with the Android app', () => {
+    it("opens a call answered on the notification of an account that is not in front, after a fresh start", async () => {
+        // The push's job heard its <Incoming>; this page only has `calls list` to learn it from.
+        const WORK = 'ann@work.example';
+        class TwoAccounts extends BootTransport {
+            override send(frame: OutboundFrame) {
+                const [module, method, args, token] = frame as [string, string, Record<string, JsonValue>, number | undefined];
+                const answer = (value: JsonValue) => {
+                    FakeTransport.prototype.send.call(this, frame);
+                    queueMicrotask(() => this.deliver(['result', token!, value]));
+                };
+                if (`${module}.${method}` === 'account.list') return answer([ACC, WORK]);
+                if (`${module}.${method}` === 'calls.list') {
+                    return answer(args.acc === WORK ? [{ sid: 'w1', peer: PAVEL, direction: 'incoming', state: 'active' }] : []);
+                }
+                super.send(frame);
+            }
+        }
+        const { shell } = fakeShell({ takeCallOpenFull: () => JSON.stringify({ sid: 'w1', acc: WORK, answered: true }) });
+        const backend = new Backend(new TwoAccounts(), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        installNativeCalls(store, shell);
+        await vi.waitFor(() => expect(sheets(store)).toEqual(['call:w1']));
+        expect(store.state.activeAccount).toBe(ACC);
+        expect(store.state.calls.w1).toMatchObject({ acc: WORK, state: 'active' });
+    });
+
     it('tells the shell when this page answers a call itself, and not when the backend connects one', async () => {
         const { shell, calls } = fakeShell();
         const { transport, store } = await booted(shell);

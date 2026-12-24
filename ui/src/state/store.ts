@@ -3147,7 +3147,7 @@ export class Store {
 
     /**
      * Re-read everything that depends on a live session: the account's
-     * chats, and for the account in front its roster and calls too.
+     * chats and calls, and for the account in front its roster too.
      */
     async #reseed(acc: string, list = true): Promise<void> {
         const front = acc === this.#state.activeAccount;
@@ -3155,6 +3155,8 @@ export class Store {
         // and calls are too: replies and events come in the backend's order,
         // so a `chatlist <Item>` after this answer is newer and has to win
         // over it (a chat read meanwhile would otherwise get its unread back).
+        // Nothing waits for another account's calls.
+        if (!front) void this.#seedCalls(acc);
         await Promise.all([list ? this.#rereadChats(acc) : undefined, front ? this.#reseedFront(acc) : undefined]);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the
@@ -3235,10 +3237,19 @@ export class Store {
     /** The accounts whose list could not be read, and the timer of their next read (`#rereadChats`). */
     #staleLists = new Map<string, ReturnType<typeof setTimeout>>();
 
-    /** The account in front's roster, and the calls that outlived a reload of the page (`CallsModel` re-seeds). */
+    /** The account in front's roster, then the calls that outlived a reload of the page (`CallsModel` re-seeds). */
     async #reseedFront(acc: string): Promise<void> {
         await this.#readRoster(acc);
         if (acc !== this.#state.activeAccount) return;
+        await this.#seedCalls(acc);
+    }
+
+    /**
+     * `acc`'s calls in progress, in front or not: one answered on the phone's
+     * notification while the page was not up has its screen, whichever account
+     * it came to.
+     */
+    async #seedCalls(acc: string): Promise<void> {
         if (this.#mirror) return;
         this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
     }
