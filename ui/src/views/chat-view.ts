@@ -4043,7 +4043,7 @@ export class AimChatView extends LitElement {
 
     #body() {
         // A file going into a thread is drawn in its pane (thread-pane.ts).
-        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && !u.thread);
+        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && (u.acc ?? this.acc) === this.acc && !u.thread);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
             return html`<div class="blank"><p>${t('No messages here yet.')}</p></div>`;

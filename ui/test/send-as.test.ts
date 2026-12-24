@@ -236,6 +236,35 @@ describe('a recorded note', () => {
     });
 });
 
+describe('a file on its way', () => {
+    it('is the account’s it goes out from: not drawn in the same chat of another, and sent again from its own', async () => {
+        const { backend, store, view, settle } = await page();
+        const twin = store.state.chats.find((c) => c.acc === TEST)!.jid;
+        await store.openChat(twin, ANN);
+        class DeadXhr extends PutXhr {
+            override status = 500;
+        }
+        vi.stubGlobal('XMLHttpRequest', DeadXhr);
+        store.sendFile([new File(['x'], 'a.txt', { type: 'text/plain' })]);
+        await vi.waitFor(() => expect(store.state.uploads[0]?.error).toBeTruthy(), WAIT);
+        const drawn = async () => {
+            view.uploads = store.state.uploads;
+            await settle();
+            await view.updateComplete;
+            return [...view.shadowRoot!.querySelectorAll('.scroll aim-message-row')].some((r) => (r as unknown as { upload: unknown }).upload);
+        };
+        expect(await drawn()).toBe(true);
+        await store.openChat(twin, TEST);
+        expect(await drawn()).toBe(false);
+        const failed = store.state.uploads[0]!.id;
+        store.retryUpload(failed);
+        await vi.waitFor(() => expect(store.state.uploads.some((u) => u.id === failed)).toBe(false), WAIT);
+        expect(store.state.uploads[0]).toMatchObject({ acc: ANN, chat: twin });
+        vi.unstubAllGlobals();
+        await backend.stop();
+    });
+});
+
 describe('send as, with a thread open beside the chat', () => {
     it('closes the pane: it was the first account’s, and its words would go out from that one', async () => {
         const { backend, store } = await page();

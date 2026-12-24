@@ -1202,7 +1202,7 @@ export class Store {
         // The caption under the album, shown under the page's last row while
         // the files go up; none of a file's earlier send (`#pendingRow` reads `#sends`).
         for (const f of files) this.#sends.delete(f);
-        const ids = files.map((f, i) => this.#pendingRow(chat, f, i === files.length - 1 ? caption.trim() : '', opts.thread ?? ''));
+        const ids = files.map((f, i) => this.#pendingRow(acc, chat, f, i === files.length - 1 ? caption.trim() : '', opts.thread ?? ''));
         const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
@@ -1477,7 +1477,7 @@ export class Store {
     #send(acc: string, chat: string, file: File): void {
         // The page's row exists from the moment the file is chosen, whichever
         // way the bytes end up going.
-        const id = this.#pendingRow(chat, file);
+        const id = this.#pendingRow(acc, chat, file);
         this.#route(id, acc, chat, file);
     }
 
@@ -1869,7 +1869,7 @@ export class Store {
             this.retryUpload(id);
             return;
         }
-        const acc = this.#state.activeAccount;
+        const acc = u.acc ?? this.#state.activeAccount;
         this.#stagedRows.get(id)?.cancel();
         this.#stagedRows.delete(id);
         const abort = this.#uploadAborts.get(id);
@@ -1918,7 +1918,7 @@ export class Store {
         const u = this.#state.uploads.find((x) => x.id === id);
         const file = this.#uploadFiles.get(id);
         if (!u || !u.error || !file) return;
-        const acc = this.#state.activeAccount;
+        const acc = u.acc ?? this.#state.activeAccount;
         // A file whose bytes are gone (a pasted picture Android's clipboard
         // took back, a picked file removed since) would only fail the same
         // way again, the row going and coming back with the same words, and
@@ -2381,20 +2381,21 @@ export class Store {
     #sends = new WeakMap<File, { caption?: string; replyTo?: MsgKey; mentions?: Mention[] } & ThreadSend>();
 
     #startUpload(acc: string, chat: string, file: File): void {
-        const id = this.#pendingRow(chat, file);
+        const id = this.#pendingRow(acc, chat, file);
         if (this.#overLimitWay(id, acc, chat, file)) return;
         if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
         else this.#upload(id, acc, chat, file);
     }
 
     /** The page's own row for a file just chosen, before the backend has one. */
-    #pendingRow(chat: string, file: File, caption = '', thread = this.#sends.get(file)?.thread ?? ''): string {
+    #pendingRow(acc: string, chat: string, file: File, caption = '', thread = this.#sends.get(file)?.thread ?? ''): string {
         const id = `up-${++this.#uploadSeq}`;
         this.#uploadFiles.set(id, file);
         // Tapped while it goes up, it opens as it will once sent (`localUrl`).
         if (!heldOf(file)) this.#attachments.lend(localUrl('up', id), { plain: file }, !/^(image|audio|video)\//i.test(file.type));
         const pending: PendingUpload = {
             id,
+            acc,
             chat,
             name: file.name,
             size: file.size,
