@@ -143,7 +143,7 @@ class NoticeEvidenceTest {
 
   // libtacky may tell one message twice by <Sealed>: live, and again by the
   // call tier's archive walk (its archive id as server_id). Counted and
-  // rung once; swiped away, not put back; the next message counts from where it was.
+  // rung once; swiped away, not put back; the next message counts on from one.
   @Test fun aSealedMessageToldTwiceIsCountedAndRungOnce() {
     var now = 1_766_000_000_000L
     ShellNotifications.clock = { now }
@@ -161,10 +161,10 @@ class NoticeEvidenceTest {
     now += 60_000
     SealedNotices.show(app, sealedFrame("m1", "S1", now - 120_000), now)
     assertNull("a swiped sealed notice came back", Robo.chat(key))
-    // a new message: one, not three
+    // a new message: the second since the lock (SealedNotices.count), not the fourth
     now += 60_000
     SealedNotices.show(app, sealedFrame("m2", "S2", now), now)
-    assertEquals(1, Robo.chat(key)!!.number)
+    assertEquals(2, Robo.chat(key)!!.number)
   }
 
   // The walk tells a message the chat was read past already (its read
