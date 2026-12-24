@@ -8,6 +8,7 @@ import { attachment, media } from '../src/protocol/mock/fixtures.js';
 import {
     BUNDLE_CSP,
     MAX_PAYLOAD,
+    MAX_SUMMARY,
     WEBXDC_API,
     XDC_FRAME_CSP,
     bundleXdc,
