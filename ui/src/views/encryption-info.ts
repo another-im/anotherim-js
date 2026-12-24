@@ -937,7 +937,7 @@ export class AimEncryptionInfo extends LitElement {
                 class="card status room ${st.known ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}
             >
-                <span class="glyph">${icon(st.enabled || !st.known ? 'lock' : 'lockOpen', 22)}</span>
+                <span class="glyph">${icon(!st.known ? 'info' : st.enabled ? 'lock' : 'lockOpen', 22)}</span>
                 <div>
                     <h3 class="title">${roomEncryptionTitle(st)}</h3>
                     <p class="why">${roomEncryptionReason(st)}</p>

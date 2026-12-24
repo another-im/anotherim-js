@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { render } from 'lit';
+import { icon, type IconName } from '../src/views/icon.js';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { OmemoMemberKeys, OmemoRoomStatus } from '../src/protocol/generated/api.js';
@@ -507,6 +509,29 @@ describe("room details' modern-only switch", () => {
         expect(c.sw()).toBeNull();
         c.el.remove();
         await gw.done();
+    });
+
+    it('draws no padlock while the room has not said its state, in the room info and in the window', async () => {
+        const p = await page();
+        vi.spyOn(p.store.api, 'omemoRoomStatus').mockReturnValue(new Promise(() => undefined));
+        const other = 'unread@conference.another.im';
+        const d = await details(p.store, other, false);
+        const row = d.el.shadowRoot!.querySelector('.encryption-info')!;
+        expect(row.querySelector('.encryption-state')!.textContent).toBe('Checking…');
+        const drawn = (n: IconName) => {
+            const box = document.createElement('div');
+            render(icon(n, 20), box);
+            return box.querySelector('svg')!.innerHTML.replace(/<!--.*?-->/g, '');
+        };
+        const shape = (el: Element) => el.querySelector('svg')!.innerHTML.replace(/<!--.*?-->/g, '');
+        expect(shape(row)).toBe(drawn('info'));
+        const win = Object.assign(document.createElement('aim-encryption-info'), { store: p.store, acc: ACC, jid: other, room: true });
+        document.body.append(win);
+        await (win as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(shape(win.shadowRoot!.querySelector('.card.status .glyph')!)).toBe(drawn('info'));
+        win.remove();
+        d.el.remove();
+        await p.done();
     });
 
     it('says a refusal and puts the switch back', async () => {
