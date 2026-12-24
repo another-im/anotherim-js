@@ -2342,10 +2342,11 @@ export class Store {
      * Send a recorded voice note: an upload like any file's, marked `voice`
      * with its length so the other side draws a player (`message send_file`
      * `-kind voice -duration`, as `ChatModel::sendVoice` sends it). To the
-     * chat it was begun in (`to`), whichever is open by now.
+     * chat it was begun in (`to`), whichever is open by now, answering
+     * `replyTo`, and into the thread open there, as a file is.
      */
-    sendVoice(blob: Blob, durationMs: number, to?: ChatRef): void {
-        this.#sendNote(blob, { kind: 'voice', duration: durationMs }, to);
+    sendVoice(blob: Blob, durationMs: number, to?: ChatRef, replyTo: MsgKey = ''): void {
+        this.#sendNote(blob, { kind: 'voice', duration: durationMs }, to, replyTo);
     }
 
     /**
@@ -2355,11 +2356,11 @@ export class Store {
      * (libtacky's `SfsNode`), so a client that knows no circles plays a
      * short square clip.
      */
-    sendVideoNote(blob: Blob, durationMs: number, side = 0, to?: ChatRef): void {
-        this.#sendNote(blob, { kind: 'video_note', duration: durationMs, ...(side > 0 ? { width: side, height: side } : {}) }, to);
+    sendVideoNote(blob: Blob, durationMs: number, side = 0, to?: ChatRef, replyTo: MsgKey = ''): void {
+        this.#sendNote(blob, { kind: 'video_note', duration: durationMs, ...(side > 0 ? { width: side, height: side } : {}) }, to, replyTo);
     }
 
-    #sendNote(blob: Blob, note: NoteMark, to: ChatRef = { acc: this.#state.activeAccount, jid: this.#state.openChat }): void {
+    #sendNote(blob: Blob, note: NoteMark, to: ChatRef = { acc: this.#state.activeAccount, jid: this.#state.openChat }, replyTo: MsgKey = ''): void {
         const { acc, jid } = to;
         if (!acc || !jid || !blob.size) return;
         const video = note.kind === 'video_note';
@@ -2368,6 +2369,7 @@ export class Store {
             type: blob.type || (video ? 'video/webm' : 'audio/webm'),
         });
         this.#notes.set(file, note);
+        this.#sends.set(file, { ...(replyTo ? { replyTo } : {}), ...this.#roomThread(acc, jid) });
         this.#startUpload(acc, jid, file);
         this.#sentHere(acc, jid);
     }

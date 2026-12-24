@@ -54,7 +54,7 @@ import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import { touchWords } from './pointer-words.js';
-import type { Store } from '../state/store.js';
+import type { ChatRef, Store } from '../state/store.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange } from '../state/wallpaper.js';
@@ -248,6 +248,13 @@ export function closePlainCard(acc: string, jid: string): void {
     const all = plainClosed();
     if (all.includes(`${acc} ${jid}`)) return;
     localSetJson(PLAIN_CLOSED_KEY, [...all, `${acc} ${jid}`]);
+}
+
+/** The message a chat's draft answers, its bar gone: a note is the answer now, and the next words are not. */
+function takeReply(store: Store, c: ChatRef): MsgKey {
+    const key = drafts(store).get(c.acc, c.jid).reply?.key ?? '';
+    drafts(store).cancelReply(c.acc, c.jid);
+    return key;
 }
 
 /** A row brought into the feed's view, and nothing else moved (feed-follow.ts, shared with the thread pane). */
@@ -5268,9 +5275,14 @@ export class AimChatView extends LitElement {
             ?voice=${!secret && canRecord()}
             ?video=${!secret && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
-            @voice-note=${(e: CustomEvent<NoteDetail>) => store.sendVoice(e.detail.blob, e.detail.durationMs, e.detail.to ?? undefined)}
-            @video-note=${(e: CustomEvent<NoteDetail>) =>
-                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0, e.detail.to ?? undefined)}
+            @voice-note=${(e: CustomEvent<NoteDetail>) => {
+                const to = e.detail.to ?? { acc, jid: chat.jid };
+                store.sendVoice(e.detail.blob, e.detail.durationMs, to, takeReply(store, to));
+            }}
+            @video-note=${(e: CustomEvent<NoteDetail>) => {
+                const to = e.detail.to ?? { acc, jid: chat.jid };
+                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0, to, takeReply(store, to));
+            }}
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
                 if (!e.detail.text.trim() && modules.threads) threads(store).chatFieldEmpty();

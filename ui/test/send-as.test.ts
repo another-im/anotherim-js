@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { accountsState } from '../src/state/accounts.js';
+import { drafts } from '../src/state/drafts.js';
+import { keyOf } from '../src/protocol/message-key.js';
+import { WAIT } from './timing.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -26,6 +29,23 @@ const ANN = 'ann@another.im';
 const TEST = 'test@sandbox.example';
 
 afterEach(() => document.body.replaceChildren());
+
+/** A PUT that lands at once. */
+class PutXhr {
+    upload = { addEventListener() {} };
+    status = 201;
+    timeout = 0;
+    #on: Record<string, () => void> = {};
+    open() {}
+    setRequestHeader() {}
+    addEventListener(name: string, fn: () => void) {
+        this.#on[name] = fn;
+    }
+    send() {
+        setTimeout(() => this.#on.load?.(), 0);
+    }
+    abort() {}
+}
 
 async function page() {
     // `twins`: the second account has three of the first's 1:1 chats too (mock-transport.ts).
@@ -164,6 +184,52 @@ describe('send as', () => {
         const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
         await c.updateComplete;
         expect(c.shadowRoot!.querySelector('.sender-face')).toBeNull();
+        await backend.stop();
+    });
+});
+
+describe('a recorded note', () => {
+    it('answers the message its chat’s draft answers, and the bar goes: the next words answer nobody', async () => {
+        const { backend, store, view, settle } = await page();
+        const [a, b] = store.state.chats.filter((c) => c.acc === ANN && !c.groupchat);
+        await store.openChat(a!.jid, ANN);
+        await settle();
+        const m = store.state.messages.find((x) => !x.is_outgoing) ?? store.state.messages[0]!;
+        drafts(store).replyTo(ANN, a!.jid, m);
+        // Begun in A, sent with B open: A's reply goes with it.
+        await store.openChat(b!.jid, ANN);
+        await settle();
+        const sent = vi.spyOn(store, 'sendVoice').mockImplementation(() => undefined);
+        await view.updateComplete;
+        const blob = new Blob(['x'], { type: 'audio/ogg' });
+        view.shadowRoot!.querySelector('aim-composer')!.dispatchEvent(
+            new CustomEvent('voice-note', { detail: { blob, durationMs: 1200, to: { acc: ANN, jid: a!.jid } } }),
+        );
+        expect(sent).toHaveBeenCalledExactlyOnceWith(blob, 1200, { acc: ANN, jid: a!.jid }, keyOf(m));
+        expect(drafts(store).get(ANN, a!.jid).reply).toBeNull();
+        await backend.stop();
+    });
+
+    it('goes up as a reply', async () => {
+        const { backend, store } = await page();
+        const a = store.state.chats.find((c) => c.acc === ANN && !c.groupchat)!;
+        await store.openChat(a.jid, ANN);
+        const files: unknown[] = [];
+        const notify = backend.notify.bind(backend);
+        backend.notify = (m, n, args) => {
+            if (n === 'send_file') files.push(args);
+            notify(m, n, args);
+        };
+        const request = backend.request.bind(backend);
+        backend.request = ((m: string, n: string, args: Record<string, unknown> = {}) => {
+            if (n === 'send_file') files.push(args);
+            return request(m, n, args as never);
+        }) as typeof backend.request;
+        vi.stubGlobal('XMLHttpRequest', PutXhr);
+        store.sendVoice(new Blob(['x'], { type: 'audio/ogg' }), 1200, { acc: ANN, jid: a.jid }, 'the-row');
+        await vi.waitFor(() => expect(files).toHaveLength(1), WAIT);
+        expect(files[0]).toMatchObject({ kind: 'voice', reply_to_id: 'the-row' });
+        vi.unstubAllGlobals();
         await backend.stop();
     });
 });

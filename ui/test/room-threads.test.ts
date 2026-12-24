@@ -175,6 +175,15 @@ describe('a room read as threads', () => {
         await backend.stop();
     });
 
+    it('a recorded note goes into the open thread too, as a file does', async () => {
+        const { backend, store, rt, open } = await onMock();
+        await open(MOCK_FORUM_ROOM);
+        rt.pick(ACC, MOCK_FORUM_ROOM, 'th-routes');
+        store.sendVoice(new Blob([new Uint8Array(8)], { type: 'audio/ogg' }), 1200);
+        expect(store.state.uploads.at(-1)).toMatchObject({ chat: MOCK_FORUM_ROOM, thread: 'th-routes' });
+        await backend.stop();
+    });
+
     it('reads the open thread alone (mark_own_read thread or general), never the whole room', async () => {
         const visibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
         Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
