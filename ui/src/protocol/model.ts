@@ -1575,6 +1575,12 @@ export interface ChatEntry {
      */
     mux_category?: string;
     /**
+     * A MUX channel's row: how its messages go, `none` (the lobby, or a
+     * channel made without encryption), `omemo` or `megolm`, as this device
+     * holds it (libtacky 1.5). Absent for other chats.
+     */
+    mux_encryption?: string;
+    /**
      * A MUX channel's `requires`: the feature vars a client must have to
      * join it (protocol/requires.ts).
      */

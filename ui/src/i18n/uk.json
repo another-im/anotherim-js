@@ -1816,6 +1816,7 @@
   "Port": "Порт",
   "Portable document (.xml), for other XMPP software": "Переносний документ (.xml) для інших XMPP-застосунків",
   "Postcode": "Поштовий індекс",
+  "This channel was made without end-to-end encryption": "Цей канал створено без наскрізного шифрування",
   "This device may still be on {acc}'s encryption list": "Цей пристрій міг лишитися у списку шифрування {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "На цьому телефоні немає розблокування відбитком чи обличчям. Використайте блокування екрана.",
   "This phone's key no longer opens your data.": "Ключ цього телефона більше не відкриває ваші дані.",
@@ -3297,6 +3298,7 @@
   "{app} wants to put text into the message box.": "{app} хоче вставити текст у поле повідомлення.",
   "{app} wants to put {name} into the message box.": "{app} хоче вставити {name} у поле повідомлення.",
   "{a} and {b} are typing": "{a} і {b} набирають текст",
+  "{channel} changed its encryption. Messages here are encrypted.": "{channel}: шифрування змінилося. Повідомлення тут шифруються.",
   "{chat} is not end-to-end encrypted: the file can be read by the server.": {
     "one": "{chat} без наскрізного шифрування: сервер зможе прочитати файл.",
     "few": "{chat} без наскрізного шифрування: сервер зможе прочитати файли.",

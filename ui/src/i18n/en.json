@@ -2616,6 +2616,7 @@
   "This can take a few minutes. Keep the app open.": "",
   "This can't be undone. Apps without Megolm can't read what you send.": "",
   "This cannot be undone.": "",
+  "This channel was made without end-to-end encryption": "",
   "This channel's encryption was turned off": "",
   "This channel's encryption was weakened": "",
   "This channel's room": "",
@@ -3267,6 +3268,7 @@
   "{app} wants to put {name} into the message box.": "",
   "{a} and {b} are typing": "",
   "{bot} opens its own web page. It will see your IP address and your name.": "",
+  "{channel} changed its encryption. Messages here are encrypted.": "",
   "{chat} is not end-to-end encrypted: the file can be read by the server.": {
     "one": "{chat} is not end-to-end encrypted: the file can be read by the server.",
     "other": "{chat} is not end-to-end encrypted: the files can be read by the server."

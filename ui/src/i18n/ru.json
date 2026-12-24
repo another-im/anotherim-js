@@ -1816,6 +1816,7 @@
   "Port": "Порт",
   "Portable document (.xml), for other XMPP software": "Переносимый документ (.xml) для других XMPP-программ",
   "Postcode": "Почтовый индекс",
+  "This channel was made without end-to-end encryption": "Этот канал создан без сквозного шифрования",
   "This device may still be on {acc}'s encryption list": "Это устройство могло остаться в списке шифрования {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "На этом телефоне нет разблокировки отпечатком или лицом. Используйте блокировку экрана.",
   "This phone's key no longer opens your data.": "Ключ этого телефона больше не открывает ваши данные.",
@@ -3297,6 +3298,7 @@
   "{app} wants to put text into the message box.": "{app} хочет вставить текст в поле сообщения.",
   "{app} wants to put {name} into the message box.": "{app} хочет вставить {name} в поле сообщения.",
   "{a} and {b} are typing": "{a} и {b} печатают",
+  "{channel} changed its encryption. Messages here are encrypted.": "{channel}: шифрование изменилось. Сообщения здесь шифруются.",
   "{chat} is not end-to-end encrypted: the file can be read by the server.": {
     "one": "{chat} без сквозного шифрования: сервер сможет прочитать файл.",
     "few": "{chat} без сквозного шифрования: сервер сможет прочитать файлы.",

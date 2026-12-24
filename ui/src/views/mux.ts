@@ -994,8 +994,9 @@ export class AimMuxAccess extends LitElement {
         const ch = mux(this.store).channel(this.acc, this.jid, this.channel);
         const megolm = megolmMode(ch);
         const room = megolm ? null : omemoRooms(this.store).get(this.acc, this.channel);
-        if (room && !room.known) return nothing;
-        const on = megolm || !!room?.enabled;
+        const clear = ch?.encryption === 'none';
+        if (room && !room.known && !clear) return nothing;
+        const on = megolm || (!clear && !!room?.enabled);
         return html`<p class="${megolm ? 'megolm-on' : on ? 'omemo-on' : 'omemo-off'}" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">
                 ${megolm ? megolmGlyph(16) : icon(on ? 'lock' : 'lockOpen', 16)}${megolm ? t('Encrypted with Megolm') : on ? t('Encrypted with OMEMO') : t('Not end-to-end encrypted')}
             </p>

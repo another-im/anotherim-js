@@ -9,7 +9,8 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
-import { type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
+import { sameChat, type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
+import { isClearChannel } from '../protocol/mux.js';
 import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { pictureEdit } from '../state/picture-edit.js';
 import { pins } from '../state/pins.js';
@@ -788,11 +789,12 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
     const th = threads(store);
     const pane = th.pane;
     if (!pane) return nothing;
+    const clear = store.state.chats.some((c) => sameChat(c, pane.acc, pane.jid) && isClearChannel(c));
     // A field of its own for each thread: nothing the last one's held -- its
     // words, a mention picked, an Enter pending -- carries over to another.
     return keyed(`${pane.acc}\n${pane.jid}\n${pane.thread}`, html`<aim-composer
         class="thread-composer"
-        .placeholder=${t('Reply in thread')}
+        .placeholder=${clear ? t('Not end-to-end encrypted') : t('Reply in thread')}
         .value=${live(th.text)}
         .banner=${threadBanner(store, pane)}
         .tray=${th.tray}

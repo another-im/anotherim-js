@@ -7,19 +7,28 @@ import type { Store } from './store.js';
 import { MEGOLM_NS } from '../protocol/megolm.js';
 import { megolmChannels } from './megolm-channels.js';
 
+/** The mark of a MUX channel made without encryption (mux-0 §6.3). */
+export const CLEAR_NS = 'https://ns.another.im/mux/clear/0';
+
 /**
  * What a channel requires that this app lacks (the row's `requires`, else
  * the room's channel list's): every feature but megolm/0, which this app
  * has while this device has a Megolm device (megolm-0 §5.2; not read yet
- * counts as had, so nothing blinks). Empty for a channel this app can open.
+ * counts as had, so nothing blinks), and the clear mark where libtacky
+ * holds the channel as unencrypted. Empty for a channel this app can open.
  */
-export function missingFeatures(store: Store, acc: string, c: ChatEntry | { jid: string; requires?: string[]; room?: string } | undefined): string[] {
+export function missingFeatures(store: Store, acc: string, c: ChatEntry | { jid: string; requires?: string[]; room?: string; encryption?: string } | undefined): string[] {
     if (!c) return [];
     let req = requiresOf(c);
+    let mode = (c as ChatEntry).mux_encryption ?? (c as { encryption?: string }).encryption;
     // A row, or a ghost of the room's list: the listed channel.
     const room = (c as ChatEntry).mux_room ?? (c as { room?: string }).room;
-    if (!req.length && room) req = requiresOf(mux(store).channel(acc, room, channelOfRow(c)));
-    return req.filter((ns) => ns !== MEGOLM_NS || megolmChannels(store).device(acc) === false);
+    if (!req.length && room) {
+        const listed = mux(store).channel(acc, room, channelOfRow(c));
+        req = requiresOf(listed);
+        mode ??= listed?.encryption;
+    }
+    return req.filter((ns) => (ns === MEGOLM_NS ? megolmChannels(store).device(acc) === false : ns !== CLEAR_NS || mode !== 'none'));
 }
 
 /** What a channel needs that this app lacks, in one line: "Needs Megolm." for megolm/0 alone. */

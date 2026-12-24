@@ -30,6 +30,7 @@ import { workspaces } from '../src/state/workspaces.js';
 import { DEFAULT_WORKSPACE } from '../src/protocol/mock/sync.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
+import '../src/views/chat-view.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimMuxSpace } from '../src/views/mux-space.js';
 import type { AimMuxAccess, AimMuxInvite, AimMuxRoom } from '../src/views/mux.js';
@@ -540,6 +541,41 @@ describe('MUX rooms against the mock', () => {
         mux(store).openPage(ACC, null);
         expect(mux(store).page).toBeNull();
         off();
+    });
+
+    it('marks a channel made without encryption in the list, the header and the composer, and no other (libtacky 1.5)', async () => {
+        localStorage.removeItem('aim.mux.unfolded');
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const dev = () => store.state.chats.find((c) => c.jid.startsWith('another.dev@'))!;
+        const say = async (mux_encryption: string) => {
+            backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: ACC, item: { ...dev(), mux_encryption } } as never });
+            await waitUntil(() => dev().mux_encryption === mux_encryption);
+        };
+        const list = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const view = await mount<HTMLElement & { chat: ChatEntry; updateComplete: Promise<boolean> }>('aim-chat-view', { store, acc: ACC, chat: dev() });
+        const row = () => list.shadowRoot!.querySelector(`li[data-jid^="another.dev@"]`);
+        await waitUntil(() => !!list.shadowRoot!.querySelector(`li.mux-head[data-jid="${MUX_ROOM}"]`));
+        list.shadowRoot!.querySelector<HTMLButtonElement>(`li.mux-head[data-jid="${MUX_ROOM}"] button.row`)!.click();
+        const seen = async () => {
+            list.chats = store.state.chats;
+            view.chat = dev();
+            await list.updateComplete;
+            await view.updateComplete;
+            await waitUntil(() => !!row());
+            const lock = view.shadowRoot!.querySelector('.tool.lock');
+            return [
+                row()!.querySelector('.state.clear')?.getAttribute('title') ?? '',
+                lock?.classList.contains('lock--off') ?? null,
+                (view.shadowRoot!.querySelector('aim-composer') as unknown as { placeholder: string }).placeholder,
+            ];
+        };
+        await say('none');
+        expect(await seen()).toEqual(['Not end-to-end encrypted', true, 'Not end-to-end encrypted']);
+        await say('omemo');
+        expect((await seen())[0]).toBe('');
+        expect((await seen())[2]).toBe('Write a message…');
     });
 
     it("unfolds the space in the list on the row's press (the owner, 2026-12-17): its channels under it with their own badges, remembered on this device; again folds it", async () => {

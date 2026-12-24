@@ -189,6 +189,8 @@ export interface MuxChannel {
     privacy?: 'inherit' | 'hats' | 'explicit' | (string & {});
     /** The feature vars a client must have to join it (protocol/requires.ts). */
     requires?: string[];
+    /** `none` for the lobby and a channel made without encryption, `omemo` or `megolm`, as this device holds it (libtacky 1.5). */
+    encryption?: string;
     autojoin?: boolean;
     /** A channel in Megolm mode: its room key's rotation period in ms (the item's <megolm/>; libtacky says 604800000 when it says none). */
     rotation_period_ms?: number;
@@ -346,10 +348,16 @@ export function isLobby(c: Pick<ChatEntry, 'jid' | 'mux_room'>): boolean {
 /**
  * Whether a row is a MUX channel other than the lobby: an OMEMO room
  * (members-only, non-anonymous) that is always encrypted, with no switch
- * to plain text (2026-11-28). The lobby stays the room's open face.
+ * to plain text (2026-11-28). The lobby stays the room's open face, and
+ * one libtacky knows as made without encryption (`mux_encryption` none) is none.
  */
-export function isEncryptedChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat'>): boolean {
-    return !!c.groupchat && isMux(c) && !isLobby(c);
+export function isEncryptedChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'mux_encryption'>): boolean {
+    return !!c.groupchat && isMux(c) && !isLobby(c) && c.mux_encryption !== 'none';
+}
+
+/** Whether a row is a MUX channel made without encryption, as libtacky holds it: marked so in the list, the header and at the composer. */
+export function isClearChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'mux_encryption'>): boolean {
+    return !!c.groupchat && isMux(c) && !isLobby(c) && c.mux_encryption === 'none';
 }
 
 /*

@@ -8,6 +8,7 @@ import {
     channelName,
     channelOfRow,
     isCategoryHead,
+    isClearChannel,
     isGhost,
     isLiveOccupant,
     isLiveVoice,
@@ -40,6 +41,7 @@ import { presenceDotMark } from './presence-dot.js';
 import { icon, type IconName } from './icon.js';
 import { megolmGlyph } from './megolm-glyph.js';
 import { below, openMenu } from './menus.js';
+import { clearMark } from './clear-mark.js';
 import { notifyMark } from './quiet-actions.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { openDmPicker } from './mux-dms.js';
@@ -489,7 +491,7 @@ export class AimMuxSpace extends LitElement {
             >
                 <span class="ic">${this.#glyph('text', isPrivateChannel(meta), lobby, megolmMode(c))}</span>
                 <span class="tx"><span class="t1 name">${name}</span>${sub ? html`<span class="t2">${sub}</span>` : nothing}</span>
-                <span class="end">${notifyMark(c)}${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}</span>
+                <span class="end">${clearMark(isClearChannel(c))}${notifyMark(c)}${c.unread ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted }) : nothing}</span>
             </button>
         </li>`;
     }

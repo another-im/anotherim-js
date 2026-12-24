@@ -110,6 +110,8 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
  * room has its own words.
  */
 export function roomOmemoImpossible(s: OmemoRoomState): string {
+    // A MUX channel made without encryption, for good (libtacky 1.5).
+    if (s.known && s.reasons.includes('clear_channel')) return t('This channel was made without end-to-end encryption');
     if (!s.known || s.channel || s.reasons.includes('gateway')) return '';
     if (s.reasons.includes('not_members_only')) return t('Anyone can join: end-to-end encryption is impossible here');
     if (s.reasons.includes('anonymous')) return t("Members' addresses are hidden: end-to-end encryption is impossible here");

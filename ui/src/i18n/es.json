@@ -1788,6 +1788,7 @@
   "Port": "Puerto",
   "Portable document (.xml), for other XMPP software": "Documento portátil (.xml), para otras aplicaciones XMPP",
   "Postcode": "Código postal",
+  "This channel was made without end-to-end encryption": "Este canal se creó sin cifrado de extremo a extremo",
   "This device may still be on {acc}'s encryption list": "Este dispositivo puede seguir en la lista de cifrado de {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "Este teléfono no tiene desbloqueo por huella ni por cara. Usa el bloqueo de pantalla.",
   "This phone's key no longer opens your data.": "La clave de este teléfono ya no abre tus datos.",
@@ -3247,6 +3248,7 @@
   "{app} wants to put text into the message box.": "{app} quiere poner texto en el cuadro de mensaje.",
   "{app} wants to put {name} into the message box.": "{app} quiere poner {name} en el cuadro de mensaje.",
   "{a} and {b} are typing": "{a} y {b} están escribiendo",
+  "{channel} changed its encryption. Messages here are encrypted.": "{channel} cambió su cifrado. Aquí los mensajes van cifrados.",
   "{chat} is not end-to-end encrypted: the file can be read by the server.": {
     "one": "{chat} no está cifrado de extremo a extremo: el servidor puede leer el archivo.",
     "many": "{chat} no está cifrado de extremo a extremo: el servidor puede leer los archivos.",

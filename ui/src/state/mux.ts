@@ -1,6 +1,8 @@
+import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { rawReason, reasonWords } from './reason.js';
 import type { ChatEntry } from '../protocol/model.js';
+import { shownJid } from '../protocol/jid.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
     asChild,
@@ -200,6 +202,12 @@ export class Mux extends Observable {
                 void workspaces(store).roomLeft(String(a.acc ?? ''), room);
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             if (s.members.has(room)) void this.refreshMembers(String(a.acc ?? ''), room);
+        });
+        // A channel says another encryption than this device holds: it is encrypted here for good, and the user is told.
+        on('ModeConflict', (a) => {
+            const jid = String(a.channel ?? '');
+            const name = this.channel(String(a.acc ?? ''), low(String(a.room ?? '')), low(jid))?.name || shownJid(jid);
+            store.ui.toast(t('{channel} changed its encryption. Messages here are encrypted.', { channel: name }), 8000);
         });
         // Told before the join's error frame, so the join's catch finds it.
         on('JoinRefused', (a, s) => {
