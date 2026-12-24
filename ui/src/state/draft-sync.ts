@@ -57,6 +57,7 @@ export class DraftSync {
     #lastEdit = new Map<string, number>();
     #applying = false;
     #openChat = '';
+    #openAcc = '';
     #secretRead = false;
     /** The edits of the last run, read and put back up; written only after that, so none is lost unread. */
     #editsRead: Promise<boolean> | null = null;
@@ -85,17 +86,21 @@ export class DraftSync {
             for (const [key, v] of sync.entries(acc, PREFIX)) this.#heardStored(acc, key.slice(PREFIX.length), v);
         }
         store.subscribe(() => {
-            const open = store.state.openChat;
-            if (open !== this.#openChat) {
-                const prev = this.#openChat;
+            const { openChat: open, activeAccount: acc } = store.state;
+            if (open !== this.#openChat || acc !== this.#openAcc) {
+                // The chat left goes under the account it was open on: a switch may change both.
+                const [prevAcc, prev] = [this.#openAcc, this.#openChat];
                 this.#openChat = open;
-                if (prev) this.flush(store.state.activeAccount, prev);
+                this.#openAcc = acc;
+                if (prev && prevAcc) this.flush(prevAcc, prev);
             }
             void this.#readSecret();
             void this.#readEdits();
+            void this.#readBars();
         });
         void this.#readSecret();
         void this.#readEdits();
+        void this.#readBars();
         if (typeof window !== 'undefined') {
             window.addEventListener('blur', () => this.flushAll());
             document.addEventListener('visibilitychange', () => {
