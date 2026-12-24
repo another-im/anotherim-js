@@ -44,10 +44,11 @@ an app that pushes through Google it would end those pushes;
 The apk's version code is minor * 1000 + patch from 0.11 on (0.11.0 is
 11000, 0.11.3 is 11003): Tauri's own rule for a `tauri.conf.json` that
 names none, so a release has nothing to count. No patch of an older line
-can install over a newer line's app (one application id for both). A beta
-and its release have the same number, which Android installs over each
-other. Until 0.10 it was counted by hand (0.10.3 is 9100); a patch of that
-line sets `bundle.android.versionCode` itself, from 9101 on.
+can install over a newer line's app (one application id for both). A
+pre-release sets `bundle.android.versionCode` itself, below its release's:
+10900 + N for 0.11-betaN, 10950 + N for 0.11-rcN; the release takes the line
+out again. Until 0.10 it was counted by hand (0.10.3 is 9100, 0.10.5 9120); a
+patch of that line sets its own, from 9121 on.
 
 Everyday targets:
 
