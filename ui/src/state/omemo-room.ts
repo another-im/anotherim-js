@@ -25,6 +25,12 @@ import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
 export type MemberKeys = OmemoMemberKeys;
 
 export interface OmemoRoomState {
+    /**
+     * The room has not said yet what it is (the reason `unknown`: this device
+     * has not heard it), so nothing is known of its encryption (`known` false,
+     * whatever `enabled` libtacky gives with it): what is written waits.
+     */
+    waiting: boolean;
     known: boolean;
     /**
      * A MUX channel other than its lobby (libtacky's `channel`): always
@@ -72,6 +78,7 @@ export interface OmemoRoomState {
 
 const UNKNOWN: OmemoRoomState = {
     known: false,
+    waiting: false,
     channel: false,
     eligible: false,
     enabled: false,
@@ -93,10 +100,12 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     const eligible = r.eligible === undefined ? reasons.length === 0 : wireBool(r.eligible);
     const members = membersFrom(r.members);
     const channel = wireBool(r.channel);
-    // A room that has not said what it is ("unknown") is not refused yet: what is written waits.
-    const held = !eligible && !channel && wireBool(r.enabled) && reasons.some((x) => x !== 'unknown');
+    // A room that has not said what it is ("unknown") is neither encrypted nor refused yet: what is written waits.
+    const waiting = !eligible && !channel && reasons.length > 0 && reasons.every((x) => x === 'unknown');
+    const held = !eligible && !channel && wireBool(r.enabled) && !waiting;
     return {
-        known: true,
+        known: !waiting,
+        waiting,
         channel,
         eligible,
         // A MUX channel is on by libtacky's word alone, whatever the room says of itself just now.
@@ -143,6 +152,11 @@ export function roomSwitchable(s: OmemoRoomState): boolean {
 /** What a room that was encrypted and can no longer be says (`held`), in one line. */
 export function roomHeldLine(): string {
     return t('This room can no longer be encrypted, so nothing is sent');
+}
+
+/** What a room we are in, or on our way into, says while it has not answered (`waiting`), in one line. */
+export function roomWaitingLine(): string {
+    return t('Waiting for the room to answer…');
 }
 
 /** `OmemoRoomStatus.members`: OmemoMemberKeys entries, or an older libtacky's bare JID. */
@@ -207,13 +221,15 @@ export class OmemoRooms extends Observable {
     #store: Store;
     #state = new Map<string, OmemoRoomState>();
     #reading = new Map<string, number>();
+    /** What each room said before the connection was made anew: it stands while the room has not answered again. */
+    #before = new Map<string, OmemoRoomState>();
     #gen = 0;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#state, this.#reading)) this.changed();
+            if (dropAccount(acc, this.#state, this.#reading, this.#before)) this.changed();
         });
         // A gateway's name, for a room of its (`gatewayOf`).
         gatewayChats(store).subscribe(() => this.changed());
@@ -245,6 +261,8 @@ export class OmemoRooms extends Observable {
         store.onConnected((acc) => {
             for (const k of [...this.#state.keys(), ...this.#reading.keys()]) {
                 if (!k.startsWith(`${acc}\n`)) continue;
+                const s = this.#state.get(k);
+                if (s?.known) this.#before.set(k, s);
                 this.#state.delete(k);
                 this.#reading.delete(k);
             }
@@ -283,7 +301,7 @@ export class OmemoRooms extends Observable {
     #read(acc: string, room: string): OmemoRoomState {
         const k = accChatKey(acc, room);
         const s = this.#state.get(k);
-        if (s?.known) return s;
+        if (s?.known || s?.waiting) return s;
         if (!this.#reading.has(k)) {
             const gen = ++this.#gen;
             this.#reading.set(k, gen);
@@ -316,12 +334,14 @@ export class OmemoRooms extends Observable {
         const s = on ? this.get(acc, room) : this.#read(acc, room);
         if (on && !s.eligible) return;
         this.#reading.delete(accChatKey(acc, room));
-        this.#set(acc, room, { ...s, known: true, enabled: on, held: on && s.held });
+        this.#set(acc, room, { ...s, known: true, waiting: false, enabled: on, held: on && s.held });
         this.#store.api.omemoSetEnabled(acc, room, on);
     }
 
     #set(acc: string, room: string, s: OmemoRoomState): void {
-        this.#state.set(accChatKey(acc, room), s);
+        const k = accChatKey(acc, room);
+        const was = s.waiting ? this.#before.get(k) : undefined;
+        this.#state.set(k, was ?? s);
         this.changed();
     }
 
