@@ -2102,6 +2102,13 @@ export interface CallRow {
     sas_committed?: boolean;
     sas_emoji?: string[];
     sas_names?: string[];
+    /** Since libtacky 1.5.0, docs/modules/calls.md "Camera and screen at the same time": the two go together in this call. */
+    screen_with_camera?: boolean;
+    /** Our screen's own self-view while it is shared beside the camera (a frame stream). */
+    screen_preview?: string;
+    /** The peer's screen beside its camera: its line's mid, and its frame stream. */
+    peer_screen?: string;
+    peer_screen_track?: string;
     /** For one leg of a group call the call's room, '' or absent for a one-to-one call: a leg is left out of the one-to-one screens. */
     group?: string;
     /** The peer's own mute and hold (<PeerState>), as the backend last heard them. */

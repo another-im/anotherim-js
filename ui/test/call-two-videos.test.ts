@@ -375,6 +375,59 @@ describe('our screen beside the camera, on the page', () => {
         expect(r.call()).toMatchObject({ screen: false, warning: '' });
     });
 
+    it('from the pick on the button says the screen is captured, and stops it before libtacky asked for the line', async () => {
+        const r = await rig();
+        r.eng.shareScreen(SID, true);
+        await settle();
+        // The share waits behind another exchange: no <MediaAddScreen> yet.
+        expect(r.call()).toMatchObject({ screen: true, beside: true, cameraOff: false });
+        expect(screens[0]!.stopped).toBe(false);
+        r.eng.shareScreen(SID, false);
+        expect(screens[0]!.stopped).toBe(true);
+        expect(r.call()).toMatchObject({ screen: false, beside: false, screenStream: null });
+        expect(r.transport.to('set_screen_share').map((a) => a.enabled)).toEqual([1, 0]);
+        // It comes late all the same: nothing is picked anew, no line is made.
+        r.ev('MediaAddScreen');
+        await settle();
+        expect(screens).toHaveLength(1);
+        expect(r.pc.lines).toHaveLength(2);
+    });
+
+    it("stopped from the browser's own bar before its line: over at libtacky too", async () => {
+        const r = await rig();
+        r.eng.shareScreen(SID, true);
+        await settle();
+        screens[0]!.end();
+        expect(r.call().screen).toBe(false);
+        expect(r.transport.to('set_screen_share').at(-1)).toMatchObject({ enabled: 0 });
+    });
+
+    it.each<[string, (r: Awaited<ReturnType<typeof rig>>) => void]>([
+        ['<ScreenWithCamera> 0', (r) => r.ev('ScreenWithCamera', { enabled: 0 })],
+        ["the refusal's warning", (r) => r.ev('Warning', { reason: 'the screen was not shared: no answer to the content-add' })],
+        ['our <ScreenShare> 0 with no track taken', (r) => r.ev('ScreenShare', { jid: ACC, enabled: 0 })],
+        ['the call over', (r) => r.ev('Ended', { outcome: 'ended' })],
+    ])('a picked screen that is never asked for is captured no longer: %s', async (_what, over) => {
+        const r = await rig();
+        r.eng.shareScreen(SID, true);
+        await settle();
+        r.ev('ScreenShare', { jid: ACC, enabled: 1 });
+        expect(screens[0]!.stopped).toBe(false);
+        over(r);
+        expect(screens[0]!.stopped).toBe(true);
+        expect(r.call()).toMatchObject({ screen: false, beside: false });
+        expect(cameras[0]!.stopped).toBe(_what === 'the call over');
+    });
+
+    it('refused outright by the backend: the capture is let go, with a word', async () => {
+        const r = await rig();
+        r.transport.refuse.add('set_screen_share');
+        r.eng.shareScreen(SID, true);
+        await settle();
+        expect(screens[0]!.stopped).toBe(true);
+        expect(r.call()).toMatchObject({ screen: false, beside: false, warning: 'The screen could not be shared.' });
+    });
+
     it('turned away by the peer: the share ends with a word, the camera goes on, and the next share is the old way', async () => {
         const r = await rig();
         await r.share();
