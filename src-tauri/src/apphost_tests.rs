@@ -753,8 +753,10 @@ window.webxdc.setUpdateListener(function () {}, 0);
 pub(super) fn apphost_page(cx: &Ctx) {
     let app = &cx.app;
     let main = cx.main();
-    if app.asset_resolver().get("ui/index.html".to_owned()).is_none() {
-        eprintln!("apphost_page: skipped, no mock UI beside the test page (make build-mock)");
+    // Only where the chrome's page is the real one: `make coverage-shell-all`
+    // has the mock UI too, but its app windows show the test's own chrome.
+    if std::env::var_os("APPHOST_PAGE").is_none() || app.asset_resolver().get("ui/index.html".to_owned()).is_none() {
+        eprintln!("apphost_page: skipped, no real chrome with the mock UI (tools/apphost-seal.sh with APPHOST_PAGE=1)");
         return;
     }
     let xdc: Value = match std::env::var_os("APPHOST_PAGE_APP") {
@@ -762,10 +764,12 @@ pub(super) fn apphost_page(cx: &Ctx) {
         None => packed_app(),
     };
     const ROOM: &str = "tacky@conference.another.im";
-    main.navigate(main.url().unwrap().join("ui/index.html?backend=mock&quiet").unwrap()).unwrap();
+    // Its own address: page_notices leaves the same page up, which answered
+    // for the one still to come.
+    main.navigate(main.url().unwrap().join("/ui/index.html?backend=mock&quiet&step=apphost").unwrap()).unwrap();
     main.show().unwrap();
     until("the mock page up with the room", || {
-        page_value(&main, &format!("!!window.anotherim?.store?.state?.chats?.some((c) => c.jid.replace(/\\?join$/, '') === '{ROOM}')")) == json!(true)
+        page_value(&main, &format!("location.search.includes('step=apphost') && !!window.anotherim?.store?.state?.chats?.some((c) => c.jid.replace(/\\?join$/, '') === '{ROOM}')")) == json!(true)
     });
     let app_id = page_value(
         &main,
