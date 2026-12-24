@@ -168,7 +168,8 @@ describe('Saved messages on a server with no personal storage, in a browser (the
         expect(String(named.name)).toMatch(/^[0-9a-f]{16}\.png$/);
         expect(Number(named.size)).toBe(8 + 16);
         for (const s of sends()) expect(String(s.url)).toMatch(/^aesgcm:\/\/.*#[0-9a-f]+$/);
-        expect(sends().map((s) => s.kind ?? '')).toEqual(['voice', '']);
+        // Each goes out when its own bytes are up: which of two uploads ends first is not this test's to say.
+        expect(sends().map((s) => s.kind ?? '').sort()).toEqual(['', 'voice']);
         expect(store.state.uploads.filter((u) => u.error)).toEqual([]);
     });
 });

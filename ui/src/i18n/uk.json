@@ -3915,5 +3915,23 @@
   "Edit {name}": "Редагувати {name}",
   "The picture editor could not be opened": "Не вдалося відкрити редактор зображень",
   "The editor gave no picture back": "Редактор не повернув зображення",
-  "The edited picture could not be read": "Не вдалося прочитати змінене зображення"
+  "The edited picture could not be read": "Не вдалося прочитати змінене зображення",
+  "Anonymous report": "Анонімний звіт",
+  "Last hour": "Остання година",
+  "Last day": "Остання доба",
+  "All days": "Усі дні",
+  "Names are cut, but the chat sees who sent it.": "Імен немає, але чат бачить, хто надіслав.",
+  "{n} line": {
+    "one": "{n} рядок",
+    "few": "{n} рядки",
+    "many": "{n} рядків",
+    "other": "{n} рядка"
+  },
+  "Delete {n} line": {
+    "one": "Видалити {n} рядок",
+    "few": "Видалити {n} рядки",
+    "many": "Видалити {n} рядків",
+    "other": "Видалити {n} рядка"
+  },
+  "Send…": "Надіслати…"
 }

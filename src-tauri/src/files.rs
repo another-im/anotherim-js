@@ -729,6 +729,19 @@ pub fn log_prune(path: String, keep: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// The day's log files beside today's file `path`, the newest first, for
+/// the anonymous report (ui/src/views/sheets/report.ts).
+#[tauri::command(async)]
+pub fn log_files(path: String) -> Result<Vec<String>, String> {
+    crate::log_days::files_beside(&path)
+}
+
+/// One of them, `name`, as text: only a day's log, only in that folder.
+#[tauri::command(async)]
+pub fn log_file_read(path: String, name: String) -> Result<String, String> {
+    crate::log_days::read_beside(&path, &name)
+}
+
 /// The page's log choice, kept on Android beside the logs
 /// (log_days.rs CHOICE_FILE): on at `level`, or off. Each start of the
 /// backend there -- the app's, a push's with no page (headless.rs) --

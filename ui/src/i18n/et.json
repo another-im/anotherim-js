@@ -3679,5 +3679,19 @@
   "Edit {name}": "Muuda {name}",
   "The picture editor could not be opened": "Pildiredaktorit ei õnnestunud avada",
   "The editor gave no picture back": "Redaktor ei andnud pilti tagasi",
-  "The edited picture could not be read": "Muudetud pilti ei õnnestunud lugeda"
+  "The edited picture could not be read": "Muudetud pilti ei õnnestunud lugeda",
+  "Anonymous report": "Anonüümne aruanne",
+  "Last hour": "Viimane tund",
+  "Last day": "Viimane ööpäev",
+  "All days": "Kõik päevad",
+  "Names are cut, but the chat sees who sent it.": "Nimesid pole, kuid vestlus näeb saatjat.",
+  "{n} line": {
+    "one": "{n} rida",
+    "other": "{n} rida"
+  },
+  "Delete {n} line": {
+    "one": "Kustuta {n} rida",
+    "other": "Kustuta {n} rida"
+  },
+  "Send…": "Saada…"
 }

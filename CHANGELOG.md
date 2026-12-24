@@ -37,6 +37,10 @@ New:
 - Camera and Share screen work in a call through a gateway.
 - About has "Copy version info" and "Chat with the developers".
 - Each picture of an album being sent shows its own progress.
+- Settings, Advanced settings, Logs and debug: "Anonymous report" beside
+  Open and Send makes a copy of the log for the developers with names,
+  addresses and messages taken out. It is shown first, lines can be found
+  and deleted, and it goes only where and when you send it.
 
 Changed:
 
@@ -49,8 +53,10 @@ Changed:
   or another chat app, they come through Google push now, where the phone
   has it, and Settings says so; those apps are no longer offered, since
   messages got lost that way (forge #267, #268). Whoever had the build
-  without Google keeps being without: Google push is only offered, and
-  nothing of Google's runs until you turn it on.
+  without Google keeps being without: Google push is only offered, nothing
+  of Google's runs until you turn it on, and where notices came through a
+  chat app the app stays connected instead, asking first unless you had
+  said yes.
 - Android: Settings, Notifications has two switches, "Use push" (was
   "Push") with "Push through" under it (was "Push app" and "Push through
   Google"), and "Stay connected in the background". Any combination works.

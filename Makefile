@@ -297,7 +297,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm apphost-seal \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check licenses css-vars \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check log-words log-words-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing reopen-bench perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke webapp-viewport-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -458,10 +458,11 @@ build-mock: $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
 ## check: tsc --noEmit over the UI, then the language catalogues (i18n-check),
+##   the anonymous report's word list (log-words-check),
 ##   then the shell's macOS code type-checked (check-macos).
 ##   No audit: a new advisory blocks a release (release-check),
 ##   not everyday coding (the user, 2026-10-27)
-check: i18n-check $(UI_MODULES) check-macos
+check: i18n-check log-words-check $(UI_MODULES) check-macos
 	cd $(UI) && $(NPM) run check
 
 ## check-macos: `cargo check --target aarch64-apple-darwin --features desktop`
@@ -514,6 +515,14 @@ css-vars:
 ##   emoji-test.txt and CLDR's annotations, fetched into build/emoji-src against pinned sha256s (tools/emoji-data.mjs)
 emoji-data:
 	$(NODE) tools/emoji-data.mjs
+
+## log-words: the words the log calls are written with, for the anonymous report (ui/src/state/report-words.ts, tools/log-words.mjs); after the libtacky pin moves
+log-words:
+	$(NODE) tools/log-words.mjs
+
+## log-words-check: the same, read-only; fails when the list keeps a word no log call has any more (run make log-words)
+log-words-check:
+	$(NODE) tools/log-words.mjs --check
 
 ## i18n-check: the same, read-only; fails on a stale en.json or an untranslatable call (STRICT=1: on missing translations too)
 i18n-check:
