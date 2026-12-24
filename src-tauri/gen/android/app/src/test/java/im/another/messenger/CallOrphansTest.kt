@@ -79,4 +79,20 @@ class CallOrphansTest {
     CallsShell.get(app)
     assertFalse(Robo.notices().containsKey(CallNotifier.ONGOING_ID))
   }
+
+  @Test fun theRingingScreenIsProtectedWhereScreenshotsAreRefused() {
+    CallsShell.get(app).coordinator.pushRinging("ann@x", "bob@x", "s1")
+    val i = Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, key)
+    fun secured(): Boolean {
+      val c = org.robolectric.Robolectric.buildActivity(IncomingCallActivity::class.java, i).create()
+      return (c.get().window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0).also { c.destroy() }
+    }
+    assertFalse(secured())
+    AppHosts.secure = true
+    try {
+      assertTrue(secured())
+    } finally {
+      AppHosts.secure = false
+    }
+  }
 }

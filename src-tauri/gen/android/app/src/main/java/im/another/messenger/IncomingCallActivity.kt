@@ -78,6 +78,8 @@ class IncomingCallActivity : AppCompatActivity() {
     setShowWhenLocked(true)
     setTurnScreenOn(true)
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    // Screenshot protection, as the main window has it (MainActivity.setSecure).
+    if (AppHosts.secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     shell = CallsShell.get(this)
     key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: ""
     val ringing = shell.coordinator.ringing(key)

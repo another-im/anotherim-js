@@ -212,6 +212,8 @@ class MainActivity : TauriActivity() {
     // When the messages close again (DeviceLock.kt): heard for the life of
     // the process from here on; a fresh window after the task was gone
     // closes them before its page shows anything.
+    // A window made again in the same process: protected before the page has read the setting.
+    if (AppHosts.secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     DeviceLock.watch(this)
     DeviceLock.created(this, restored = savedInstanceState != null)
     // An app's chrome (AppHostActivity) talks to this page through AppHosts.
