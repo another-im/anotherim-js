@@ -3091,6 +3091,7 @@
   "Your other devices on {jid}.": "Ваши другие устройства в {jid}.",
   "Your permissions": "Ваши права",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "Ваш ответ не отправлен ({why}). Он снова в поле сообщения чата.",
+  "Your screen": "Ваш экран",
   "Your server did not accept the change for {name}.": "Ваш сервер не принял изменение для {name}.",
   "Your server did not accept the change for {n} contact.": {
     "one": "Ваш сервер не принял изменение для {n} контакта.",

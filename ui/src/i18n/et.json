@@ -3005,6 +3005,7 @@
   "Your other devices on {jid}.": "Sinu teised seadmed kontol {jid}.",
   "Your permissions": "Sinu õigused",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "Sinu vastust ei saadetud ({why}). See on tagasi vestluse sõnumiväljal.",
+  "Your screen": "Sinu ekraan",
   "Your server did not accept the change for {name}.": "Sinu server ei võtnud kontakti {name} muudatust vastu.",
   "Your server did not accept the change for {n} contact.": {
     "one": "Sinu server ei võtnud {n} kontakti muudatust vastu.",

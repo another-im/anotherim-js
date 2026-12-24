@@ -3080,6 +3080,7 @@
   "Your password may be sent as is (PLAIN) to whoever answers.": "",
   "Your permissions": "",
   "Your reply was not sent ({why}). It is back in the chat’s message field.": "",
+  "Your screen": "",
   "Your server did not accept the change for {name}.": "",
   "Your server did not accept the change for {n} contact.": {
     "one": "Your server did not accept the change for {n} contact.",

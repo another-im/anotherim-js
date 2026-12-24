@@ -6,7 +6,7 @@ import type { MediaEngine } from '../src/protocol/model.js';
 import type { TackyApi } from '../src/protocol/api.js';
 import { Store } from '../src/state/store.js';
 import { Calls } from '../src/state/calls.js';
-import { GroupCallGrid, gridKey, gridLayout, groupCallGrid, participantsOf } from '../src/state/group-call-grid.js';
+import { GroupCallGrid, gridKey, gridLayout, groupCallGrid, screenTileId, participantsOf } from '../src/state/group-call-grid.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
 import { shownNick, type AimGroupCallView } from '../src/views/group-call-view.js';
 import { AimCallTile } from '../src/views/call-tile.js';
@@ -27,6 +27,8 @@ const ROOM = 'team@conference.example.test';
 class BootTransport extends FakeTransport {
     /** What `groupcall list` answers: the calls libtacky holds. */
     calls_: JsonValue = [{ jid: ROOM, chat: ROOM, count: 3, hosted: false, mode: 'mesh', video: true }];
+    /** What `calls status` answers. */
+    status_: JsonValue = '';
     /** Requests refused, by `module.method`, with libtacky's words. */
     refuse = new Map<string, string>();
     constructor(private readonly engine: MediaEngine) {
@@ -48,6 +50,7 @@ class BootTransport extends FakeTransport {
             'audio.get_volume': 0.8,
             'chatlist.get': [{ jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1 }],
             'groupcall.list': this.calls_,
+            'calls.status': this.status_,
         };
         const key = `${module}.${method}`;
         const refuse = this.refuse.get(key);
@@ -633,6 +636,81 @@ describe('<aim-group-call-view>', () => {
         // Watched, the screen comes up on the big tile, as a voice channel's does (issue #253 K109).
         const tile = el.shadowRoot!.querySelector<AimCallTile>('aim-call-tile[data-tile="@bob:m.org"]')!;
         expect(tile.focused).toBe(true);
+    });
+
+    describe('camera and screen together in a call through a server (calls status screen_with_camera, libtacky 1.5.0-beta2)', () => {
+        const bob = (over: Record<string, JsonValue> = {}) => ({ nick: '@bob:m.org', jid: 'bob@gw', occupant_id: '@bob:m.org|DEV1', joined: true, video: true, stream: 'bob-cam', screen: 'bob-screen', watching: true, ...over });
+        async function sfu(both: boolean) {
+            const v = await view();
+            const say = async (over: Record<string, JsonValue> = {}) => {
+                v.transport.event('groupcall', 'State', state({ kind: 'matrixrtc', participants: [bob()] as never, ...over }));
+                await flush();
+                await v.el.updateComplete;
+            };
+            v.transport.status_ = { media: { backend: 'webrtc' }, backends: {}, screen: true, ...(both ? { screen_with_camera: true } : {}) } as never;
+            // The view's own call is a Muji one: over, and ours begins.
+            await say({ phase: 'ended' });
+            await say();
+            await flush();
+            await v.el.updateComplete;
+            const actions = () => [...v.el.shadowRoot!.querySelectorAll('.controls button')].map((b) => b.getAttribute('data-action'));
+            return { ...v, say, actions, main: () => tiles(v.el).find((x) => x.focused)?.dataset.tile };
+        }
+
+        it('without it nothing changes: no Share screen in a MatrixRTC call, and a watched screen is its sharer\'s one picture', async () => {
+            const { el, say, actions } = await sfu(false);
+            await say({ screen: true, screen_preview: { name: 'my-screen' } });
+            expect(actions()).not.toContain('screen');
+            expect(tiles(el).map((x) => [x.dataset.tile, x.stream])).toEqual([
+                ['@bob:m.org', 'bob-screen'],
+                ['self', 'self-frames'],
+            ]);
+        });
+
+        it('with it their camera and screen are two tiles, the screen the larger, and one again when a side ends', async () => {
+            const { el, say, main } = await sfu(true);
+            const screen = screenTileId('@bob:m.org|DEV1');
+            expect(tiles(el).map((x) => [x.dataset.tile, x.stream])).toEqual([
+                [screen, 'bob-screen'],
+                ['@bob:m.org', 'bob-cam'],
+                ['self', 'self-frames'],
+            ]);
+            expect(main()).toBe(screen);
+            await say({ participants: [bob({ video: false, stream: '' })] as never });
+            expect(tiles(el).map((x) => [x.dataset.tile, x.stream])).toEqual([
+                ['@bob:m.org', 'bob-screen'],
+                ['self', 'self-frames'],
+            ]);
+            expect(main()).toBe('@bob:m.org');
+            await say({ participants: [bob({ screen: '', watching: false })] as never });
+            expect(tiles(el).map((x) => x.stream)).toEqual(['bob-cam', 'self-frames']);
+        });
+
+        it('with it our screen has a tile of its own beside our mirrored camera, and either is turned without the other', async () => {
+            const { el, transport, store, say, actions } = await sfu(true);
+            expect(actions()).toContain('screen');
+            const press = async (what: string) => {
+                el.shadowRoot!.querySelector<HTMLButtonElement>(`.controls [data-action=${what}]`)!.click();
+                await flush();
+                await flush();
+            };
+            const call = () => groupCallGrid(store).call(gridKey(ACC, ROOM))!;
+            await press('screen');
+            expect(transport.calls('groupcall', 'set_screen_share').at(-1)![0]).toMatchObject({ acc: ACC, jid: ROOM, enabled: true });
+            expect(call()).toMatchObject({ screen: true, camera: true });
+            await say({ screen: true, screen_preview: { name: 'my-screen' } });
+            const mine = () => tiles(el).slice(-2).map((x) => [x.name, x.stream, x.video, x.mirror]);
+            expect(mine()).toEqual([
+                ['Your screen', 'my-screen', true, false],
+                ['You', 'self-frames', true, true],
+            ]);
+            await press('camera');
+            expect(transport.calls('groupcall', 'set_video').at(-1)![0]).toMatchObject({ on: false });
+            expect(call()).toMatchObject({ screen: true, camera: false });
+            expect(transport.calls('groupcall', 'set_screen_share')).toHaveLength(1);
+            await say({ screen: false, camera: false });
+            expect(tiles(el).map((x) => x.name)).not.toContain('Your screen');
+        });
     });
 
     it('a MatrixRTC member is muted for us alone from their tile\'s menu (groupcall set_listen by occupant id), the State\'s listen_off saying it', async () => {
