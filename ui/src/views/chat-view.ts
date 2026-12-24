@@ -6618,9 +6618,9 @@ export class AimChatView extends LitElement {
                     icon: 'lockOpen',
                     checked: !on && !looking,
                     run: () => {
-                        if (on || looking) void this.#disableEncryption(chat, () => set(false));
-                        // Drawn so by what was last written there: now the person's word.
-                        else if (!chat.groupchat && omemoChats(store).get(this.acc, chat.jid).reason === 'last_clear') void set(false);
+                        // Also where it is drawn so only by what was last written there: it would be the person's word then.
+                        const guess = !chat.groupchat && omemoChats(store).get(this.acc, chat.jid).reason === 'last_clear';
+                        if (on || looking || guess) void this.#disableEncryption(chat, () => set(false));
                     },
                 },
                 ...starters.map((item, i) => (i === 0 ? { ...item, separator: true } : item)),

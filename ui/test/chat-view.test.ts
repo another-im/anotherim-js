@@ -1994,7 +1994,15 @@ describe('<aim-chat-view> with the store', () => {
         tools.querySelector('.lock')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         const none = store.ui.state.menu!.items.find((i) => i.label === 'No encryption')!;
         expect(none.checked).toBe(true);
+        // For good, on every device: asked, as with nothing known; a contact's one clear line does not take the question away.
+        const asked = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
         none.run!();
+        await settle();
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
+        asked.mockResolvedValue(true);
+        none.run!();
+        await settle();
         expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 0 }]);
         await done();
     });
