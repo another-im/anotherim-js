@@ -173,7 +173,7 @@ describe('the room state line', () => {
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toBe(PUBLIC_LINE);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe(ANON_LINE);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toBe(PUBLIC_LINE);
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['unknown'] }))).toMatch(/^Whether this room can be encrypted/);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['unknown'] }))).toBe('Join the room to see whether it can be encrypted.');
         expect(roomEncryptionReason(s({ enabled: false }))).toMatch(/^Turned off by you/);
         expect(unreachableReason('no_devices')).toBe('no device with OMEMO keys');
     });

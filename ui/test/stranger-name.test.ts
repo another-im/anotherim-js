@@ -482,7 +482,7 @@ describe('notifications', () => {
     });
 
     it('word the contacts-first gate with the address', () => {
-        expect(gateText('ask', withAddress('Mom', EVIL))).toBe(`Mom (${EVIL}) is not a contact yet. Ask first; messages to strangers are not delivered here.`);
+        expect(gateText('ask', withAddress('Mom', EVIL))).toBe(`Mom (${EVIL}) is not a contact yet. Send a request first.`);
     });
 });
 

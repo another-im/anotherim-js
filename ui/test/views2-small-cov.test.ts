@@ -56,7 +56,7 @@ describe('a broker sign-in', () => {
         const signIn = vi.spyOn(store, 'signIn');
         await ssoLogin(store).start();
         await until(() => ssoLogin(store).stage === 'error');
-        expect(ssoLogin(store).error).toBe('The sign-in service returned a bearer credential, which this build cannot use yet.');
+        expect(ssoLogin(store).error).toBe('This version cannot use what the sign-in service returned (bearer).');
         expect(signIn).not.toHaveBeenCalled();
         await backend.stop();
     });

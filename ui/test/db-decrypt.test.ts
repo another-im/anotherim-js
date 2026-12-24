@@ -186,7 +186,7 @@ describe('turning database encryption off on the desktop', () => {
         };
         expect(await c.decryptStore()).toBe(false);
         expect(asked).toBeGreaterThanOrEqual(STATUS_TRIES);
-        expect(c.error).toContain('no reply in');
+        expect(c.error).toBe('No answer. Try again.');
         expect(shell.kept.k1).toBe(k1);
         expect(shell.asked).not.toContain('device_key_delete');
         // Not put back: had the store gone plaintext, the next start would encrypt it again.
