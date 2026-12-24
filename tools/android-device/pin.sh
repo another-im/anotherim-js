@@ -13,7 +13,7 @@
 #               date, the right PIN is refused during it and opens after it
 #   4. reboot   the whole wait starts again after a reboot
 #   5. dump     the app's files copied off the phone and tried offline with
-#               the right PIN (tools/android-device/pin-dump.py)
+#               the right PIN (tools/android-device/pin-dump.mjs)
 #   6. finger   a screen lock and a fingerprint enrolled (adb emu finger),
 #               the fingerprint turned on by the PIN, the messages opened
 #               by it; the prompt left by its button, then the PIN
@@ -120,9 +120,21 @@ page_up() {
 }
 start_app() { adb shell am start -W -n "$pkg/.MainActivity" > "$out/am-start.txt" 2>&1; page_up 120; sleep 3; }
 kill_app() { adb shell am force-stop "$pkg"; sleep 1; }
-# pin <action> [a] [b]: the bridge's answer ("" is done), as the page gets it.
+# pin <action> [a] [b]: the action sent over the bridge, and the answer the
+# shell logged for it ("" is done). Read from the log, not from the page's
+# callback: the page may reload under a call (it does as the messages open),
+# and the callback of a reloaded page is gone.
 pin() {
-    js "new Promise(r=>{const p=window.__anotherDeviceUnlock;window.__anotherDeviceUnlock=e=>{window.__anotherDeviceUnlock=p;r(String(e))};AndroidShell.pin('$1','${2-}','${3-}')})" | tr -d '"'
+    local before n _
+    before=$(grep -cE "anotherim-pingate: pin $1: " "$out/logcat.txt")
+    js "AndroidShell.pin('$1','${2-}','${3-}')" >/dev/null 2>&1 || { sleep 2; page_up 30; js "AndroidShell.pin('$1','${2-}','${3-}')" >/dev/null 2>&1; }
+    for _ in $(seq 1 480); do
+        n=$(grep -cE "anotherim-pingate: pin $1: " "$out/logcat.txt")
+        [ "$n" -gt "$before" ] && break
+        sleep 0.25
+    done
+    [ "$n" -gt "$before" ] || { echo "no answer"; return; }
+    grep -E "anotherim-pingate: pin $1: " "$out/logcat.txt" | sed -n "$((before + 1))p" | sed 's/.*anotherim-pingate: pin [a-z-]*: //' | tr -d '\r' | sed 's/^done$//'
 }
 state() { js "AndroidShell.pinState()" | python3 -c 'import json,sys; s=json.loads(json.loads(sys.stdin.read())); print(s.get(sys.argv[1]))' "$1"; }
 files() { adb shell run-as "$pkg" ls no_backup 2>/dev/null | tr -d '\r' | tr '\n' ' '; }
@@ -190,18 +202,19 @@ fi
 # --- 4. a reboot -----------------------------------------------------------------------
 say "4. reboot"
 kill_app; start_app
-for i in 1 2 3 4 5 6; do pin open 000000 >/dev/null; done
+for i in 1 2 3 4 5; do pin open 000000 >/dev/null; done
 w1=$(state wait)
-sleep 8
+sleep 10
+left=$(state wait)
 adb reboot; sleep 5; adb wait-for-device; booted; quiet
 adb logcat -v threadtime >> "$out/logcat.txt" 2>&1 &
 logcat_pid=$!
 start_app
 w2=$(state wait); r=$(pin open $PIN)
-if [ "$w1" -gt 50000 ] && [ "$w2" -gt 45000 ] && [ "$w2" -le 60000 ] && [ "$r" = pin:wait ]; then
-    result PASS reboot "six wrong PINs: wait ${w1} ms; 8 s later the phone rebooted, and the wait left started again (${w2} ms, pin:wait)"
+if [ "$w1" -gt 20000 ] && [ "$left" -lt "$w1" ] && [ "$w2" -gt "$left" ] && [ "$w2" -gt 25000 ] && [ "$w2" -le 30000 ] && [ "$r" = pin:wait ]; then
+    result PASS reboot "five wrong PINs: wait ${w1} ms, ${left} ms left 10 s later; the phone rebooted, and the whole wait started again (${w2} ms, pin:wait)"
 else
-    result FAIL reboot "wait before $w1, after the reboot $w2, open answered '$r'"
+    result FAIL reboot "wait before $w1, left $left, after the reboot $w2, open answered '$r'"
 fi
 
 # --- 5. the files, offline -------------------------------------------------------------
@@ -209,12 +222,14 @@ say "5. dump"
 rm -rf "$out/dump"; mkdir -p "$out/dump"
 adb exec-out run-as "$pkg" tar c . 2>/dev/null | tar x -C "$out/dump" 2>/dev/null
 n=$(find "$out/dump" -type f | wc -l)
-python3 -I "$app/tools/android-device/pin-dump.py" "$out/dump" $PIN > "$out/dump.txt" 2>&1; rc=$?
-python3 -I "$app/tools/android-device/pin-dump.py" "$out/dump" >> "$out/dump.txt" 2>&1; rc2=$?
-if [ "$rc" = 0 ] && [ "$rc2" = 0 ] && [ "$n" -gt 3 ]; then
-    result PASS dump "the app's $n files copied off: $(sed -n '3p' "$out/dump.txt"); and without the PIN: $(tail -1 "$out/dump.txt")"
+NODE="node --no-warnings"
+$NODE "$app/tools/android-device/pin-dump.mjs" --self-test > "$out/dump.txt" 2>&1; rc0=$?
+$NODE "$app/tools/android-device/pin-dump.mjs" "$out/dump" $PIN >> "$out/dump.txt" 2>&1; rc=$?
+$NODE "$app/tools/android-device/pin-dump.mjs" "$out/dump" >> "$out/dump.txt" 2>&1; rc2=$?
+if [ "$rc0" = 0 ] && [ "$rc" = 0 ] && [ "$rc2" = 0 ] && [ "$n" -gt 3 ]; then
+    result PASS dump "the app's $n files copied off; $(grep -m1 '^nothing opened' "$out/dump.txt"); and without the PIN: $(tail -1 "$out/dump.txt")"
 else
-    result FAIL dump "pin-dump.py exited $rc and $rc2 over $n files ($(tail -1 "$out/dump.txt"))"
+    result FAIL dump "pin-dump.mjs exited $rc0, $rc and $rc2 over $n files ($(tail -1 "$out/dump.txt"))"
 fi
 sleep $(( $(state wait) / 1000 + 2 ))
 r=$(pin open $PIN)

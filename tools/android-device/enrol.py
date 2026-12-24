@@ -43,17 +43,18 @@ sh("am", "start", "-a", "android.settings.FINGERPRINT_ENROLL")
 time.sleep(3)
 BUTTONS = re.compile(r"^(more|i agree|agree|next|start|continue|done|got it|add another|no thanks|skip)$", re.I)
 for n in range(60):
-    if prints() > before:
-        nodes = dump(n)
-        for nd in nodes:
-            if re.match(r"^done$", nd.get("text") or "", re.I):
-                tap(nd)
-        sh("input", "keyevent", "KEYCODE_HOME")
-        print(f"enrolled: {prints()} prints")
-        sys.exit(0)
     nodes = dump(n)
     texts = " | ".join((nd.get("text") or "") for nd in nodes if nd.get("text"))
     print(n, texts[:200])
+    # Settings' own word that it is in: "Fingerprint added", with Done under it.
+    if re.search(r"fingerprint added", texts, re.I) or prints() > before:
+        for nd in nodes:
+            if re.match(r"^done$", nd.get("text") or "", re.I):
+                tap(nd)
+        time.sleep(1)
+        sh("input", "keyevent", "KEYCODE_HOME")
+        print("enrolled")
+        sys.exit(0)
     if any(nd.get("password") == "true" or "EditText" in (nd.get("class") or "") for nd in nodes):
         sh("input", "text", lockpin)
         sh("input", "keyevent", "KEYCODE_ENTER")
