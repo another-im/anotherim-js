@@ -114,7 +114,10 @@ afterEach(() => {
 });
 
 describe('a start that waits on a tier switch that never answers', () => {
-    afterEach(() => {
+    afterEach(async () => {
+        // The start's own imports still on their way (tray.ts, windows.ts, call-window.ts listen once theirs is in): on a
+        // loaded machine they came after the test, unmocked and with no shell to listen to, four rejections nobody caught.
+        await vi.dynamicImportSettled();
         useTrayShell(null);
         useWindowShell(null);
         traceSink(null);
