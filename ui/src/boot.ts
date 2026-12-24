@@ -43,6 +43,7 @@ import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
 import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
+import { watchMuxMentions } from './state/mux-mentions.js';
 import { roomFollow } from './state/room-follow.js';
 import { destroyedRooms } from './state/destroyed-rooms.js';
 import { roomRemovals } from './state/room-removals.js';
@@ -307,7 +308,10 @@ export async function main(): Promise<void> {
     // The rooms followed by MUC/Sub (state/room-follow.ts): read in every
     // window, followed by themselves from the main one alone.
     if (beside) roomFollow(store);
-    else roomFollow(store).watch();
+    else {
+        roomFollow(store).watch();
+        watchMuxMentions(store);
+    }
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);
     useAvatars(store.avatars);
