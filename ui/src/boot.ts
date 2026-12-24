@@ -394,9 +394,9 @@ export async function main(): Promise<void> {
                       s,
                       android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(
                                 activate,
-                                (acc, jid, text, row) => notifications?.reply(acc, jid, text, row),
+                                (acc, jid, text, row, named) => notifications?.reply(acc, jid, text, row, named),
                                 (acc, jid, text, why) => notifications?.unsent(acc, jid, text, why),
-                                (acc, jid, row) => notifications?.markRead(acc, jid, row),
+                                (acc, jid, row, named) => notifications?.markRead(acc, jid, row, named),
                             ) : new WebNotifier(activate),
                       // Android's notices follow its activity; elsewhere none
                       // while the window has focus, or another of the app's.

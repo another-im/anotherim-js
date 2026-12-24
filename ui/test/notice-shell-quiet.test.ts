@@ -129,8 +129,8 @@ describe('TauriNotifier: the Reply box and the answer', () => {
     });
 
     it('offers Mark read beside the Reply box where it is handled, and hands the press to the chat', async () => {
-        const reads: Array<[string, string, string | undefined]> = [];
-        const tauri = new TauriNotifier(() => undefined, () => undefined, undefined, (acc, jid, row) => void reads.push([acc, jid, row]));
+        const reads: Array<[string, string, string | undefined, boolean | undefined]> = [];
+        const tauri = new TauriNotifier(() => undefined, () => undefined, undefined, (acc, jid, row, named) => void reads.push([acc, jid, row, named]));
         await vi.waitFor(() => expect(shell.on.has('notification://read')).toBe(true), WAIT);
         await tauri.show(keyFor(ANN, MIRA), alert({ row: 'm7' }));
         await tauri.show(keyFor(ANN, MIRA), alert({ sealed: true }));
@@ -146,8 +146,8 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         read({ payload: { key: keyFor(ANN, 'old@example.net'), acc: ANN, jid: 'old@example.net' } });
         read({ payload: { key: SUMMARY_KEY, acc: '', jid: '' } });
         expect(reads).toEqual([
-            [ANN, MIRA, 'm8'],
-            [ANN, 'old@example.net', undefined],
+            [ANN, MIRA, 'm8', undefined],
+            [ANN, 'old@example.net', undefined, true],
         ]);
     });
 
@@ -215,14 +215,14 @@ describe('TauriNotifier: the Reply box and the answer', () => {
     });
 
     it('hands a reply from a notice it did not post to the chat the shell names: one from before the page reloaded', async () => {
-        const replies: Array<[string, string, string, string | undefined]> = [];
-        new TauriNotifier(() => undefined, (acc, jid, text, row) => void replies.push([acc, jid, text, row]));
+        const replies: Array<[string, string, string, string | undefined, boolean | undefined]> = [];
+        new TauriNotifier(() => undefined, (acc, jid, text, row, named) => void replies.push([acc, jid, text, row, named]));
         await vi.waitFor(() => expect(shell.on.has('notification://reply')).toBe(true), WAIT);
         const reply = shell.on.get('notification://reply')!;
         reply({ payload: { key: keyFor(ANN, MIRA), text: 'soon', acc: ANN, jid: MIRA } });
         // The throttle's summary names no chat, and an empty box sends nothing.
         reply({ payload: { key: SUMMARY_KEY, text: 'x', acc: '', jid: '' } });
         reply({ payload: { key: keyFor(ANN, MIRA), text: '', acc: ANN, jid: MIRA } });
-        expect(replies).toEqual([[ANN, MIRA, 'soon', undefined]]);
+        expect(replies).toEqual([[ANN, MIRA, 'soon', undefined, true]]);
     });
 });

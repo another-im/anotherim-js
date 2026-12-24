@@ -261,17 +261,58 @@ describe('Notifications: as Gajim and Dino show them', () => {
 
     it("sends a reply the shell named by the notice's key alone to the list's own row, a room as a room", async () => {
         // A toast from before the page reloaded (the lock's reload): the key's spelling, lower case and a room bare.
-        const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: 'Lobby@rooms.example.net?join', name: 'Lobby', groupchat: true }), chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
+        const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: 'Lobby@rooms.example.net?join', name: 'Lobby', groupchat: true })], [WORK]: [] });
         const send = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
-        notifications.reply(ANN, 'lobby@rooms.example.net', 'here');
-        notifications.reply(ANN, MIRA, 'soon');
-        notifications.reply(ANN, 'stranger@example.org', 'who?');
-        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3), WAIT);
-        expect(send.mock.calls).toEqual([
-            [ANN, 'Lobby@rooms.example.net?join', 'here'],
-            [ANN, MIRA, 'soon'],
-            [ANN, 'stranger@example.org', 'who?'],
-        ]);
+        notifications.reply(ANN, ROOM, 'here', undefined, true);
+        expect(send.mock.calls).toEqual([[ANN, 'Lobby@rooms.example.net?join', 'here']]);
+    });
+
+    it("holds a reply named by a room's bare address until the room's row comes, and sends it to the room", async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [] });
+        const send = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
+        const unsent = vi.spyOn(notifications, 'unsent').mockImplementation(() => undefined);
+        notifications.reply(WORK, ROOM, 'here', undefined, true);
+        transport.fail('bookmarks', 'get', 'the store is not open');
+        await flush();
+        transport.fail('bookmarks', 'get', 'the store is not open');
+        await flush();
+        // Not known to be a person's chat: never a 1:1 message to what may be a room's address.
+        expect(send).not.toHaveBeenCalled();
+        transport.event('chatlist', 'Item', { acc: WORK, item: chatRow({ jid: `${ROOM}?join`, groupchat: true }) as unknown as JsonValue });
+        await vi.waitFor(() => expect(send.mock.calls).toEqual([[WORK, `${ROOM}?join`, 'here']]), WAIT);
+        expect(unsent).not.toHaveBeenCalled();
+    });
+
+    it('gives a reply named by a bare address back when neither a row nor the bookmarks say what it is in time', async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [] });
+        const send = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
+        const unsent = vi.spyOn(notifications, 'unsent').mockImplementation(() => undefined);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        try {
+            notifications.reply(WORK, ROOM, 'here', undefined, true);
+            transport.fail('bookmarks', 'get', 'the store is not open');
+            await vi.advanceTimersByTimeAsync(0);
+            transport.fail('bookmarks', 'get', 'the store is not open');
+            await vi.advanceTimersByTimeAsync(TAP_ROOM_WAIT_MS - 1000);
+            expect(unsent).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(unsent.mock.calls).toEqual([[WORK, ROOM, 'here', 'Not found']]);
+            expect(send).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('sends a reply named by the address of a contact with no row once the bookmarks name no such room', async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [] });
+        const send = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
+        notifications.reply(WORK, 'stranger@example.org', 'who?', undefined, true);
+        expect(send).not.toHaveBeenCalled();
+        transport.answer('bookmarks', 'get', [{ jid: ROOM, name: 'Room', autojoin: true }]);
+        await vi.waitFor(() => expect(send.mock.calls).toEqual([[WORK, 'stranger@example.org', 'who?']]), WAIT);
+        // And a room the bookmarks name, with no row yet, as the room.
+        notifications.reply(WORK, ROOM, 'here', undefined, true);
+        expect(send.mock.calls.at(-1)).toEqual([WORK, `${ROOM}?join`, 'here']);
     });
 
     it("reads a chat whose notice's Mark read was pressed: up to the notice's message, else the list's newest", async () => {
@@ -280,7 +321,7 @@ describe('Notifications: as Gajim and Dino show them', () => {
         const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => undefined);
         notifications.markRead(ANN, MIRA, 'm1761900000123456');
         // Named by the key alone (the page reloaded since): the room's own row and its newest message.
-        notifications.markRead(ANN, 'lobby@rooms.example.net');
+        notifications.markRead(ANN, 'lobby@rooms.example.net', undefined, true);
         // Nothing to read up to: nothing asked.
         notifications.markRead(ANN, MIRA);
         expect(read.mock.calls).toEqual([

@@ -873,31 +873,86 @@ export class Notifications {
      * XEP-0490 read point (the send alone moves only this device's read
      * point, with no marker and no MDS item).
      */
-    reply(acc: string, jid: string, text: string, row?: string): void {
+    reply(acc: string, jid: string, text: string, row?: string, named = false): void {
         if (!acc || !jid || !text.trim()) return;
-        // A notice the shell named by its key spells the account and the chat as the key does
-        // (lower case, a room bare): the account as typed here and the list's own row, as a tap's.
-        const on = this.#ours(acc) ?? acc;
-        const to = this.#tappedRow(on, jid)?.jid ?? jid;
-        this.#store.api.messageSend(on, to, text).then(
-            () => {
-                if (row) this.#store.api.chatMarkRead(on, to, row);
-            },
-            (err: unknown) => this.unsent(on, to, text, errorText(err)),
-        );
+        const send = (on: string, to: string) =>
+            this.#store.api.messageSend(on, to, text).then(
+                () => {
+                    if (row) this.#store.api.chatMarkRead(on, to, row);
+                },
+                (err: unknown) => this.unsent(on, to, text, errorText(err)),
+            );
+        if (!named) {
+            void send(acc, jid);
+            return;
+        }
+        // `named`: a notice this page did not post, which the shell names by its key (lower case,
+        // a room bare). Sent once the chat is placed, and given back when it cannot be.
+        this.#placed(acc, jid, (on, to) => (to ? void send(on, to) : this.unsent(on, jid, text, t('Not found'))));
+    }
+
+    /**
+     * The chat a notice's key names (`named` above), for something sent to it: `done` with the
+     * account as typed here and the list's own row, by `#openTapped`'s rule for a bare address --
+     * a room once its row or its bookmark says so, a person's chat only once the account's chat
+     * list and bookmarks are read and neither names a room, and nothing (`to` undefined) when
+     * that is still unknown after TAP_ROOM_WAIT_MS: never a 1:1 message to a room's address.
+     */
+    #placed(acc: string, jid: string, done: (on: string, to?: string) => void): void {
+        const marks = bookmarks(this.#store);
+        const deadline = Date.now() + TAP_ROOM_WAIT_MS;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let over = false;
+        let asks = 0;
+        const offs: Array<() => void> = [];
+        /** The account and the chat, the account alone when it cannot be placed, nothing while it may yet be. */
+        const place = (): [string, string?] | undefined => {
+            const late = Date.now() >= deadline;
+            const on = this.#store.state.accountsKnown ? this.#ours(acc) : undefined;
+            if (!on) return late || this.#store.state.accountsKnown ? [acc] : undefined;
+            const row = this.#tappedRow(on, jid);
+            if (row?.groupchat || row?.kind === 'mtproto' || /[/?]/.test(jid)) return [on, row?.jid ?? jid];
+            const want = noticeJid(jid);
+            const bm = marks.peek(on)?.find((b) => noticeJid(b.jid) === want);
+            if (bm) return [on, this.#tappedRow(on, `${bm.jid}?join`)?.jid ?? `${bm.jid}?join`];
+            if (marks.answered(on) && this.#settled(on)) return [on, row?.jid ?? jid];
+            if (late) return [on];
+            // Asked, and once again: a read that failed is not asked again by itself before the connect.
+            if (asks++ < 2) void marks.refresh(on).then(settle, settle);
+            return undefined;
+        };
+        const settle = () => {
+            if (over) return;
+            const at = place();
+            if (!at) return;
+            over = true;
+            if (timer !== undefined) clearTimeout(timer);
+            for (const off of offs.splice(0)) off();
+            done(at[0], at[1]);
+        };
+        timer = setTimeout(settle, TAP_ROOM_WAIT_MS);
+        offs.push(marks.subscribe(settle), this.#store.subscribe(settle));
+        settle();
     }
 
     /**
      * Mark read pressed on a chat's notice (Windows' toast): the chat read up to the notice's
-     * message, or the list's newest for a notice from before the page loaded; the read then
-     * withdraws the notice everywhere (`onRead`).
+     * message, or the list's newest for a notice from before the page loaded (`named`); the
+     * read then withdraws the notice everywhere (`onRead`).
      */
-    markRead(acc: string, jid: string, row?: string): void {
+    markRead(acc: string, jid: string, row?: string, named = false): void {
         if (!acc || !jid) return;
-        const on = this.#ours(acc) ?? acc;
-        const listed = this.#tappedRow(on, jid);
-        const upTo = row || keyOf(listed?.last_message);
-        if (upTo) this.#store.api.chatMarkRead(on, listed?.jid ?? jid, upTo);
+        const newest = (on: string, to: string) => keyOf(this.#store.state.chats.find((c) => (!c.acc || c.acc === on) && c.jid === to)?.last_message);
+        if (!named) {
+            const upTo = row || newest(acc, jid);
+            if (upTo) this.#store.api.chatMarkRead(acc, jid, upTo);
+            return;
+        }
+        // Named by the shell's key alone: the chat placed as a reply's is, read up to its newest.
+        this.#placed(acc, jid, (on, to) => {
+            const upTo = to ? newest(on, to) : '';
+            if (to && upTo) this.#store.api.chatMarkRead(on, to, upTo);
+        });
     }
 
     /**
@@ -1257,9 +1312,9 @@ export class TauriNotifier implements Notifier {
     /** `onRead`: Mark read pressed on a chat's notice, where the shell offers it beside the Reply box (Windows). */
     constructor(
         onClick: (acc: string, jid: string) => void,
-        onReply?: (acc: string, jid: string, text: string, row?: string) => void,
+        onReply?: (acc: string, jid: string, text: string, row?: string, named?: boolean) => void,
         onUnsent?: (acc: string, jid: string, text: string, why: string) => void,
-        onRead?: (acc: string, jid: string, row?: string) => void,
+        onRead?: (acc: string, jid: string, row?: string, named?: boolean) => void,
     ) {
         this.#replies = !!onReply;
         this.#reads = !!onRead;
@@ -1283,14 +1338,14 @@ export class TauriNotifier implements Notifier {
                     // messages): the chat as the shell names it, so the words are not dropped.
                     const { text, acc, jid } = e.payload;
                     if (a && text) onReply(a.acc, a.jid, text, a.row);
-                    else if (acc && jid && text) onReply(acc, jid, text);
+                    else if (acc && jid && text) onReply(acc, jid, text, undefined, true);
                 });
             if (onRead)
                 void listen<{ key: string; acc?: string; jid?: string }>('notification://read', (e) => {
                     const a = this.#alerts.get(e.payload.key);
                     const { acc, jid } = e.payload;
                     if (a) onRead(a.acc, a.jid, a.row);
-                    else if (acc && jid) onRead(acc, jid);
+                    else if (acc && jid) onRead(acc, jid, undefined, true);
                 });
             // A reply the Mac shell sent from a notice and the backend
             // refused (notify.rs `picked`): named by its chat, as the shell
