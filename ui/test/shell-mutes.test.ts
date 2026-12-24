@@ -184,11 +184,14 @@ describe('the mute list for the shell', () => {
         expect(sent).toEqual([]);
     });
 
-    it("keeps another account's list from chatlist get on connect and its rows after", async () => {
+    it("keeps another account's list from chatlist get after a connect and its rows after", async () => {
         const { transport, store } = await seeded([chat({ jid: REED })], [ACC, OTHER]);
         const { shell, sent, withdrawn } = fakeShell();
         shellMuteSync(store, shell);
         transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
+        await flush();
+        // libtacky's word that the list moved while it was away: read again.
+        transport.event('chatlist', 'Changed', { acc: OTHER });
         await flush();
         // its senderless push notice gives way to the live session
         expect(withdrawn).toContain(`${OTHER}\u001f`);
@@ -207,6 +210,9 @@ describe('the mute list for the shell', () => {
         const { shell, sent } = fakeShell();
         shellMuteSync(store, shell);
         transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
+        await flush();
+        // libtacky's word that the list moved while it was away: read again.
+        transport.event('chatlist', 'Changed', { acc: OTHER });
         await flush();
         const ask = transport.calls('chatlist', 'get').filter(([a]) => a.acc === OTHER).at(-1)!;
         transport.deliver(['result', ask[1]!, [chat({ jid: TEAM, groupchat: true, muted: 1, muted_until: 'never', notify: 'none' })] as never]);

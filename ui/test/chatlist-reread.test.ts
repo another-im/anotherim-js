@@ -112,6 +112,18 @@ describe('a chat list that could not be read', () => {
         expect(jids(store)).toEqual(full().map((c) => c.jid).sort());
     });
 
+    it('is read when the session comes up where the first read failed: no list is no fresh one', async () => {
+        vi.useFakeTimers();
+        const { transport } = await reloadedUnderLock();
+        await unlock(transport);
+        transport.fail('chatlist', 'get', 'no reply in 30000ms -- the backend must answer every token');
+        await vi.advanceTimersByTimeAsync(0);
+        transport.sent = [];
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(transport.calls('chatlist', 'get')).toHaveLength(1);
+    });
+
     it('after a chatlist <Changed> keeps its rows and is read again', async () => {
         vi.useFakeTimers();
         const { transport, store } = await reloadedUnderLock();

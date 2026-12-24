@@ -174,6 +174,9 @@ describe('a row follows presence <Changed> itself (the report of 2026-11-21: ros
             [ANN]: [chatRow({ jid: MIRA, presence: 'available', last_activity: 2 }), chatRow({ jid: BOB, presence: 'away', last_activity: 1 })],
         });
         vi.useFakeTimers();
+        // A session that was up comes back: the list is read again.
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        transport.event('conn', 'State', { acc: ANN, state: 'disconnected' });
         transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
         transport.event('conn', 'State', { acc: ANN, state: 'connected' });
         answerLists(transport, { [ANN]: [chatRow({ jid: MIRA, presence: '', last_activity: 2 }), chatRow({ jid: BOB, presence: '', last_activity: 1 })] });

@@ -133,8 +133,12 @@ describe('the list of every account', () => {
         expect(keys(store)).toEqual([`${WORK} ceo@x`, `${ANN} mira@x`]);
     });
 
-    it("re-reads the account that connects, and leaves the other's rows", async () => {
+    it("re-reads the account that comes back up, and leaves the other's rows", async () => {
         const { transport, store } = await seeded({ [ANN]: [chat({ jid: 'mira@x', last_activity: 10 })], [WORK]: [] });
+        // The first connect after the start's read reads nothing again.
+        transport.event('conn', 'State', { acc: WORK, state: 'connected' });
+        expect(transport.calls('chatlist', 'get')).toEqual([]);
+        transport.event('conn', 'State', { acc: WORK, state: 'disconnected' });
         transport.event('conn', 'State', { acc: WORK, state: 'connected' });
         expect(transport.calls('chatlist', 'get').map(([a]) => a.acc)).toEqual([WORK]);
         // Not the account in front: its roster is not this list's to read.
