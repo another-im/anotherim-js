@@ -131,13 +131,20 @@ object ChatNotices {
    */
   fun key(rawKey: String): String = PushNotices.normKey(rawKey.removeSuffix("?join"))
 
+  /**
+   * The most of a message a line keeps, in characters: more than a notice
+   * shows. Android takes a megabyte in one call, and past it posts nothing;
+   * the lines go twice into a notice (drawn, and in its state).
+   */
+  const val MAX_TEXT = 2_000
+
   /** A message read out of the store, for the chat whose notice is `prev` (null: none showing). */
   fun readable(
     prev: Notice?, key: String, acc: String, jid: String, title: String, sender: String, text: String,
     unread: Int, now: Long, row: String = "",
   ): Post {
     val kept = if (prev != null && prev.readable) prev.lines else emptyList()
-    val lines = (kept + Line(sender, text, now)).takeLast(MAX_LINES)
+    val lines = (kept + Line(sender, if (text.length > MAX_TEXT) text.take(MAX_TEXT) + "…" else text, now)).takeLast(MAX_LINES)
     val read = if (unread > 0) maxOf(unread, lines.size) else (if (prev != null && prev.readable) prev.read + 1 else 1)
     // Messages a push just rang for (or this notice did), read now: no second ring.
     val echo = prev != null && now >= prev.rungAt && now - prev.rungAt < COVER_MS && read <= prev.rung
@@ -176,6 +183,21 @@ object ChatNotices {
     val lines = prev.lines.toMutableList()
     lines[i] = lines[i].copy(text = text, pending = "")
     return prev.copy(lines = lines, at = now)
+  }
+
+  /**
+   * A reply that waited and could not be sent (`text` says so with its
+   * words), for a chat with no readable notice to say it under (`prev`:
+   * swiped away, tapped, or sealed since): a notice of its own, so the
+   * reply is never lost without a word (not drawn as the person's own
+   * line: with no other, Android would title the notice "You"). `closed` (the messages locked with
+   * the phone): `sealedText` instead, without the words.
+   */
+  fun unsent(prev: Notice?, key: String, acc: String, jid: String, title: String, text: String, sealedText: String, closed: Boolean, now: Long): Notice {
+    if (!closed) replied(prev, text, now)?.let { return it }
+    val n = prev ?: Notice(key, acc, jid, title.ifEmpty { addressTitle(jid) }, emptyList(), 0, 0, "", now)
+    return if (closed) n.copy(lines = emptyList(), body = sealedText, at = now)
+    else n.copy(lines = listOf(Line("", text, now)), at = now)
   }
 
   /**

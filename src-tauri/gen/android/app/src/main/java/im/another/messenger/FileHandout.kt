@@ -236,6 +236,17 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
      */
     const val MAX_BYTES = 512L * 1024 * 1024
 
+    /**
+     * What an earlier share, open or log export left, a day on: decrypted
+     * copies, which only the next hand-out removed. How many went.
+     */
+    fun pruneOld(cacheDir: File, now: Long = System.currentTimeMillis()): Int =
+      listOf(SHARED_DIR, LogExport.DIR).flatMap { File(cacheDir, it).listFiles().orEmpty().toList() }
+        .count { now - it.lastModified() > HANDED_MS && it.deleteRecursively() }
+
+    /** How long a file opened or shared, or a log export, is left for the app it went to. */
+    const val HANDED_MS = 24 * 60 * 60 * 1000L
+
     /** Everything in `dir`; how many entries went. */
     fun prune(dir: File): Int {
       val old = dir.listFiles() ?: return 0

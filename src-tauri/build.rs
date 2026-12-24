@@ -86,6 +86,7 @@ const COMMANDS: &[&str] = &[
     "call_window_pin",
     "call_window_fullscreen",
     "call_window_snap",
+    "call_group",
     "tray_status",
     "tray_set",
     "tray_unread",

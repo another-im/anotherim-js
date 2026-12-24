@@ -71,6 +71,13 @@ object PushStamps {
     prefs(context).edit().putString("stamps", format(stamps)).apply()
   }
 
+  /** `acc` was removed here: nothing kept names its chats. */
+  @Synchronized
+  fun forgetAccount(context: Context, acc: String) {
+    val of = PushNotices.noticeJid(acc) + "\u001f"
+    save(context, load(context).filterKeys { !it.startsWith(of) })
+  }
+
   /** A message push for the notice keyed `key` (PushNotices.Push.key) stamped `t` (0 for none). */
   @Synchronized
   fun note(context: Context, key: String, t: Long) {

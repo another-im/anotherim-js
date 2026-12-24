@@ -49,6 +49,7 @@
     <string name="notice_reply">Vasta</string>
     <string name="notice_mark_read">Märgi loetuks</string>
     <string name="notice_not_sent">Saatmata: %1$s</string>
+    <string name="notice_reply_not_sent">Vastust ei saadetud</string>
     <string name="notice_sending">Saatmisel: %1$s</string>
     <plurals name="notice_new_messages">
         <item quantity="one">%d uus sõnum</item>

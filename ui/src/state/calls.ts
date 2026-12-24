@@ -751,7 +751,7 @@ export class Calls {
             }
             const sender = videoSender(peer.pc);
             if (sender) {
-                await sender.replaceTrack(track);
+                if (!(await putOn(peer, sender, track))) return;
                 local.addTrack(track);
                 this.#update(key, (x) => ({ ...x, video: true, cameraOff: false, localStream: local }));
                 this.#applyTracks(key);
@@ -819,7 +819,7 @@ export class Calls {
                 await this.#offerVideo(key, peer, track, 'screen');
                 return;
             }
-            await sender.replaceTrack(track);
+            if (!(await putOn(peer, sender, track))) return;
             peer.screen = track;
             this.#update(key, (x) => ({ ...x, screen: true, localStream: new MediaStream([track]) }));
             // A camera that was off said so to the peer; its picture is the screen now.
@@ -1226,7 +1226,7 @@ export class Calls {
                     for (const t of fresh.getTracks()) t.stop();
                     return;
                 }
-                if (sender) await sender.replaceTrack(track);
+                if (sender && !(await putOn(peer, sender, track))) return;
                 peer.local.removeTrack(old);
                 old.stop();
                 peer.local.addTrack(track);
@@ -1323,6 +1323,10 @@ export class Calls {
             this.#set({
                 ...blank(key, row.sid, acc),
                 peer: row.peer ?? '',
+                startedAt: sinceMs(row.since),
+                remoteVideoName: wireStr(row.video_track),
+                selfVideoName: wireStr(row.video_preview),
+                ...this.#early.get(key),
                 direction: incoming ? 'incoming' : 'outgoing',
                 state: seededState(row.state ?? '', incoming, row.peer_ringing),
                 video: Boolean(row.video_local || row.video_remote),
@@ -1336,7 +1340,21 @@ export class Calls {
                 sasGateway: sasFromGateway(row.sas, row.sas_emoji, row.sas_names),
                 sasWeak: sasWeak(row.sas, row.sas_committed),
             });
+            this.#early.delete(key);
         }
+    }
+
+    /**
+     * What came for a call with no card yet, by its key: a page just started
+     * hears a call answered on the phone's notification before `calls list`
+     * brings its card (`seed`).
+     */
+    #early = new Map<string, Partial<Call>>();
+
+    /** `part` onto `key`'s card, or kept for the card to come. */
+    #learn(key: string, part: Partial<Call>): void {
+        if (this.#calls[key]) this.#update(key, (c) => ({ ...c, ...part }));
+        else this.#early.set(key, { ...this.#early.get(key), ...part });
     }
 
     /** Close every peer connection; the cards stay until dismissed. */
@@ -1386,13 +1404,16 @@ export class Calls {
                 return;
             case 'Active': {
                 const first = this.#calls[key]?.state !== 'active';
-                this.#update(key, (c) => ({ ...c, state: 'active', reconnecting: false, startedAt: c.startedAt || Date.now() }));
+                const since = sinceMs(args.since);
+                if (!this.#calls[key] && since) this.#learn(key, { startedAt: since });
+                this.#update(key, (c) => ({ ...c, state: 'active', reconnecting: false, startedAt: c.startedAt || since || Date.now() }));
                 // Muted before the session existed: the peer hears of it now.
                 if (first && this.#calls[key]?.muted) this.tellMuted(key, 'audio', true);
                 return;
             }
             case 'Ended':
                 this.#nativePending.delete(key);
+                this.#early.delete(key);
                 this.#close(key);
                 // Dropped for the other of two calls that crossed (issue #279): that one's card stays,
                 // and this one has no end to tell of.
@@ -1405,6 +1426,7 @@ export class Calls {
                 return;
             case 'Failed':
                 this.#nativePending.delete(key);
+                this.#early.delete(key);
                 this.#close(key);
                 // A card ended already (hung up here) keeps its word: the fault came before the hang-up.
                 this.#update(key, (c) => (callOver(c) ? c : { ...c, ...over(c), state: 'failed', endedReason: wireStr(args.reason) }));
@@ -1469,13 +1491,14 @@ export class Calls {
             case 'VideoTrack':
                 // The native engine's peer video, on a frame stream.
                 if (!wireStr(args.name)) return;
-                this.#update(key, (c) => ({ ...c, video: true, remoteVideoName: wireStr(args.name) }));
+                this.#learn(key, { video: true, remoteVideoName: wireStr(args.name) });
                 return;
             case 'VideoPreview':
                 if (!wireStr(args.name)) return;
-                this.#update(key, (c) => ({ ...c, video: true, selfVideoName: wireStr(args.name) }));
+                this.#learn(key, { video: true, selfVideoName: wireStr(args.name) });
                 return;
             case 'VideoEnded':
+                this.#early.delete(key);
                 this.#update(key, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
                 return;
             case 'ScreenShare': {
@@ -2468,6 +2491,28 @@ function seededState(state: string, incoming: boolean, peerRinging: boolean): Ca
             // proceeded, new, connecting: media is being set up somewhere.
             return incoming || state ? 'connecting' : 'calling';
     }
+}
+
+/**
+ * `track` onto `sender`; false when the call was closed meanwhile, the
+ * track then stopped here: the close stopped only those the call had.
+ */
+async function putOn(peer: Peer, sender: RTCRtpSender, track: MediaStreamTrack): Promise<boolean> {
+    try {
+        await sender.replaceTrack(track);
+    } catch (err) {
+        if (!peer.closed) throw err;
+    }
+    if (!peer.closed) return true;
+    track.onended = null;
+    track.stop();
+    return false;
+}
+
+/** libtacky's stamp (microseconds) as the page's clock has it; 0 for none. */
+function sinceMs(v: unknown): number {
+    const us = Number(v ?? 0);
+    return us > 0 ? Math.floor(us / 1000) : 0;
 }
 
 /** What a call that has just ended drops: its frame streams and the peer's state; and when it ended. */

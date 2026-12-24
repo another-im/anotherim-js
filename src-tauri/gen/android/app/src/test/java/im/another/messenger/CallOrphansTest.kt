@@ -71,4 +71,28 @@ class CallOrphansTest {
     assertFalse(ringing().containsKey(CallNotifier.id(key)))
     assertNotNull(ringing()[CallNotifier.id(other)])
   }
+
+  @Test fun aNewProcessTakesDownTheOngoingNoticeOfACallThatDiedWithTheLast() {
+    val n = CallNotifier(app).ongoingNotification(CallCoordinator.Ongoing("s1", "ann@x", "bob@x", false, incoming = true, connected = true, startedAt = 1L))
+    androidx.core.app.NotificationManagerCompat.from(app).notify(CallNotifier.ONGOING_ID, n)
+    Robo.setStatic(CallsShell::class.java, "instance", null)
+    CallsShell.get(app)
+    assertFalse(Robo.notices().containsKey(CallNotifier.ONGOING_ID))
+  }
+
+  @Test fun theRingingScreenIsProtectedWhereScreenshotsAreRefused() {
+    CallsShell.get(app).coordinator.pushRinging("ann@x", "bob@x", "s1")
+    val i = Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, key)
+    fun secured(): Boolean {
+      val c = org.robolectric.Robolectric.buildActivity(IncomingCallActivity::class.java, i).create()
+      return (c.get().window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0).also { c.destroy() }
+    }
+    assertFalse(secured())
+    AppHosts.secure = true
+    try {
+      assertTrue(secured())
+    } finally {
+      AppHosts.secure = false
+    }
+  }
 }

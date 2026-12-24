@@ -1362,6 +1362,25 @@ describe('after a reload', () => {
         ]);
     });
 
+    it('a call in progress has its clock and its pictures: from the list, and from what came before the list did', async () => {
+        const { eng, calls } = await engine();
+        const row = { peer: 'p@x', direction: 'incoming', state: 'active', peer_ringing: false, video_local: true, video_remote: true };
+        eng.seed(ACC, [{ sid: 'a', ...row, since: 1_700_000_000_000_000, video_track: 'peer-1', video_preview: 'self-1' }]);
+        expect(calls().a).toMatchObject({ startedAt: 1_700_000_000_000, remoteVideoName: 'peer-1', selfVideoName: 'self-1' });
+        // Told while no card was up yet: the page of a fresh start, the list still on its way.
+        eng.handle('VideoTrack', { acc: ACC, sid: 'b', name: 'peer-2' });
+        eng.handle('VideoPreview', { acc: ACC, sid: 'b', name: 'self-2' });
+        eng.handle('Active', { acc: ACC, sid: 'b', since: 1_700_000_005_000_000 });
+        expect(calls().b).toBeUndefined();
+        eng.seed(ACC, [{ sid: 'b', ...row }]);
+        expect(calls().b).toMatchObject({ startedAt: 1_700_000_005_000, remoteVideoName: 'peer-2', selfVideoName: 'self-2' });
+        // An older backend says neither: no clock until its next <Active>, which counts from the answer.
+        eng.seed(ACC, [{ sid: 'c', ...row }]);
+        expect(calls().c).toMatchObject({ startedAt: 0, remoteVideoName: '' });
+        eng.handle('Active', { acc: ACC, sid: 'c', since: 1_700_000_007_000_000 });
+        expect(calls().c!.startedAt).toBe(1_700_000_007_000);
+    });
+
     it('leaves a group call\'s legs out: they are the room\'s call, not a one-to-one card', async () => {
         const { eng, calls } = await engine();
         eng.seed(ACC, [

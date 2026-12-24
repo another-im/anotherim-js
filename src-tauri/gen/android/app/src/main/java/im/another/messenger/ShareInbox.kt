@@ -134,9 +134,10 @@ class ShareInbox(
    * of it (no words, no file that could be read). What earlier processes
    * left under cache/incoming goes first. `acc` and `jid`: the chat it was
    * sent to (Share), "" for none. `describe` makes a copied file's pictures
-   * (ShareThumbs, Android's decoders); null, or a throw, for none.
+   * (ShareThumbs, Android's decoders); null, or a throw, for none. The
+   * copying is not under the lock, which the page's asks wait for
+   * ([waiting], on its one thread): a cloud file may take minutes.
    */
-  @Synchronized
   fun take(
     request: Request,
     sources: List<Source>,
@@ -144,12 +145,13 @@ class ShareInbox(
     jid: String = "",
     describe: ((File, String) -> Extras?)? = null,
   ): Share? {
-    val dir = root
-    if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
-    dir.listFiles()?.forEach { if (it.name !in live && it.name !in kept) it.deleteRecursively() }
-    val id = UUID.randomUUID().toString()
-    val here = File(dir, id)
-    if (!here.mkdirs()) throw IOException("cannot create $here")
+    val (id, here) = synchronized(this) {
+      val dir = root
+      if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
+      dir.listFiles()?.forEach { if (it.name !in live && it.name !in kept) it.deleteRecursively() }
+      // Kept while it fills, so nothing taken meanwhile clears it away.
+      folder()
+    }
     val files = ArrayList<Item>()
     var skipped = request.refused
     var total = 0L
@@ -177,11 +179,14 @@ class ShareInbox(
       files.add(Item(file.path, FileHandout.cleanName(s.name), mime, size, extras))
     }
     if (files.isEmpty() && request.text.isEmpty() && request.subject.isEmpty()) {
-      here.deleteRecursively()
+      discard(id)
       return null
     }
     val share = Share(id, request.text, request.subject, files, skipped, acc, jid)
-    live[id] = share
+    synchronized(this) {
+      live[id] = share
+      kept.remove(id)
+    }
     return share
   }
 

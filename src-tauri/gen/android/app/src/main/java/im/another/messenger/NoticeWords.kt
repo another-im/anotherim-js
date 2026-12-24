@@ -44,6 +44,8 @@ interface NoticeWords {
   fun markRead(): String
   /** The line a reply from the notice leaves when it could not be sent: "Not sent: hi". */
   fun notSent(text: String): String
+  /** The same where the words must not show (the phone locked): "Reply not sent". */
+  fun replyNotSent(): String
   /** The line a reply from the notice shows while it waits for a backend: "Sending: hi". */
   fun sending(text: String): String
 
@@ -64,6 +66,7 @@ interface NoticeWords {
     override fun reply() = "Reply"
     override fun markRead() = "Mark as read"
     override fun notSent(text: String) = "Not sent: $text"
+    override fun replyNotSent() = "Reply not sent"
     override fun sending(text: String) = "Sending: $text"
   }
 
@@ -88,6 +91,7 @@ interface NoticeWords {
     override fun reply() = res.getString(R.string.notice_reply)
     override fun markRead() = res.getString(R.string.notice_mark_read)
     override fun notSent(text: String) = res.getString(R.string.notice_not_sent, text)
+    override fun replyNotSent() = res.getString(R.string.notice_reply_not_sent)
     override fun sending(text: String) = res.getString(R.string.notice_sending, text)
   }
 

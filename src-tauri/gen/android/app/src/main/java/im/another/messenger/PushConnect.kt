@@ -291,9 +291,14 @@ object PushConnect {
   /**
    * A chat as `chatlist get` lists it: its name, whether it is a room, its
    * `kind` (`secret` an OTR secret chat, `mtproto` a Telegram one, "" not
-   * said) and a secret chat's `peer`, the contact's bare JID.
+   * said) and a secret chat's `peer`, the contact's bare JID. `stranger`: the
+   * name is the person's own word (carried or published) and they are not in
+   * the roster, so it never stands alone (the page's stranger-name.ts).
    */
-  data class Chat(val name: String, val groupchat: Boolean, val kind: String = "", val peer: String = "")
+  data class Chat(val name: String, val groupchat: Boolean, val kind: String = "", val peer: String = "", val stranger: Boolean = false)
+
+  /** The `name_source`s of a name its person chose. */
+  private val OWN_WORD = setOf("carried", "pep")
 
   /** `chatlist get`'s answer, by chat JID. */
   fun chats(data: Any?): Map<String, Chat> {
@@ -302,7 +307,7 @@ object PushConnect {
     for (i in 0 until a.length()) {
       val o = a.optJSONObject(i) ?: continue
       val jid = o.optString("jid")
-      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"))
+      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false), o.optString("kind"), o.optString("peer"), o.optString("name_source") in OWN_WORD && o.optString("source") != "roster")
     }
     return out
   }
@@ -323,7 +328,7 @@ object PushConnect {
    * (state/notifications.ts, Notifications): tacky has decided it alerts;
    * our mute list as the page applies it (PushMutes.silences) may still
    * keep it quiet; the title is the chat's name, else the sender's for a
-   * 1:1, else the JID; in a room the sender's nick leads the words. Null
+   * 1:1 (with the address where nobody vouched for the name), else the JID; in a room the sender's nick leads the words. Null
    * when nothing is to be shown. Android's notices follow the activity's
    * rules, so there is no focus test here either.
    *
@@ -356,14 +361,20 @@ object PushConnect {
       return Notice(PushNotices.keyOf(acc, jid), name, said, acc, jid, "", said, unread, silent, message)
     }
     val room = row?.groupchat ?: jid.endsWith("?join")
-    val title = row?.name?.ifEmpty { null } ?: (if (room) "" else nick).ifEmpty { null } ?: jid
+    // A name nobody vouched for stands with the address, as the page's title and SealedNotices' have it.
+    val named = row?.name.orEmpty()
+    val title = when {
+      named.isNotEmpty() -> if (row!!.stranger && !room) SealedNotices.withAddress(named, jid) else named
+      !room && nick.isNotEmpty() -> SealedNotices.withAddress(nick, jid)
+      else -> jid
+    }
     // The body is the message's words or a file's caption: a file sent
     // without one says what it is (`words`, [mediaWord] of the row), as the
-    // page's notices do, and nothing known says "Message", never a blank line.
+    // page's notices do, and nothing known says "New message", never a blank line.
     // One this device cannot read (`unreadable`) is told as that, never by
     // libtacky's "[OMEMO] ..." placeholder.
     val body = if (args.optString("unreadable").isNotEmpty()) NoticeWords.current.unreadable()
-    else args.optString("body").ifBlank { words ?: "Message" }
+    else args.optString("body").ifBlank { words ?: NoticeWords.current.newMessage() }
     val sender = if (room) nick else ""
     return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent, message)
   }

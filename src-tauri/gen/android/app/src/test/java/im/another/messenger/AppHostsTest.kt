@@ -116,4 +116,12 @@ class AppHostsTest {
     assertFalse(AppHosts.isWebAppProfile("Default"))
     assertFalse(AppHosts.isWebAppProfile("webapp-x"))
   }
+
+  @Test
+  fun anAppStaysOpenThroughAChangeOfTheFontOrDisplaySize() {
+    val app = Robo.app
+    val changes = app.packageManager.getActivityInfo(android.content.ComponentName(app, AppHostActivity::class.java), 0).configChanges
+    val sizes = android.content.pm.ActivityInfo.CONFIG_FONT_SCALE or android.content.pm.ActivityInfo.CONFIG_DENSITY
+    assertEquals(sizes, changes and sizes)
+  }
 }

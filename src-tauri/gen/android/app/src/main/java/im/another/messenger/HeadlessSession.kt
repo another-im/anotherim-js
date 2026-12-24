@@ -42,7 +42,12 @@ class HeadlessSession(
   private val chatTokens = HashMap<String, String>()
   private val parked = HashMap<String, MutableList<JSONObject>>()
   private val ringing = AtomicBoolean(false)
-  private val callsChanged: () -> Unit = { ringing.set(calls.coordinator.hasCalls()) }
+  /** A call answered or placed here is on this backend: the session is the call's until it ends. */
+  private val inCall = AtomicBoolean(false)
+  private val callsChanged: () -> Unit = {
+    ringing.set(calls.coordinator.hasCalls())
+    inCall.set(calls.coordinator.inCall())
+  }
   /** What the newest incoming files are ([PushConnect.mediaWord]), by `acc`, bare chat and stamp, for their notices' words. */
   private val seen = object : LinkedHashMap<String, String>() {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > SEEN_MAX
@@ -76,7 +81,10 @@ class HeadlessSession(
     send(PushConnect.request("conn", "set_active", JSONObject().put("active", 0)))
     var why: String? = null
     while (why == null) {
-      why = halted()
+      // A call that is up outlasts the job's time and its service: the end
+      // of the run would hang it up. Answered from a headset, the app may
+      // never come up to take the backend over.
+      why = if (inCall.get()) null else halted()
       if (why != null) break
       if (HeadlessBackend.adopted()) break
       // In the call tier the summaries are the notices: a push that came
@@ -84,11 +92,12 @@ class HeadlessSession(
       if (run.callOnly) showSummaries()
       val text = HeadlessBackend.poll(pollMs)
       if (text != null) PushConnect.parse(text)?.let { take(it) }
-      why = over(run, now(), ringing.get())
+      why = if (inCall.get()) run.broken else over(run, now(), ringing.get())
     }
     val decidedAt = now()
-    if (why == null) {
+    if (why == null || HeadlessBackend.adopted()) {
       // The activity took the backend over: its page has the session now.
+      // Between two frames too: the next one is then refused, which is no broken run.
       PushLog.say(tag = PushConnect.TAG, text = "connect-on-push: handed over to the app")
       settleErrands()
       PushConnect.take(ctx, decidedAt)
@@ -336,7 +345,11 @@ class HeadlessSession(
           // push notice goes, the session alerts for what deserves it. Not
           // in the call tier, which reads nothing: there the notice is all
           // that says something came, until a sealed one for a chat replaces it.
-          if (state == "connected" && acc.isNotEmpty() && !run.callOnly) ShellNotifications.withdraw(ctx, "$acc\u001f")
+          if (state == "connected" && acc.isNotEmpty() && !run.callOnly) {
+            ShellNotifications.withdraw(ctx, "$acc\u001f")
+            // That of a push that did not decrypt, which named no account either (PushServiceImpl.undecryptable).
+            ShellNotifications.withdraw(ctx, "\u001f")
+          }
           // Its session is up: a public registration that waited for it goes now.
           if (state == "connected" && acc.isNotEmpty()) {
             val k = PushNotices.noticeJid(acc)

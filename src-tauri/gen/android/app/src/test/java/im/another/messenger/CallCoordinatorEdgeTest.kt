@@ -325,4 +325,20 @@ class CallCoordinatorEdgeTest {
     c.inFront = true
     assertEquals(0, heard)
   }
+
+  @Test fun aDeclinedPushsCallIsDeclinedThoughItsProposeComesLate() {
+    c.pushRinging(ACC, PAVEL, "p1")
+    c.decline(PAVEL_KEY)
+    clock.advance(CallCoordinator.PUSH_RING_MS)
+    backend.take()
+    c.backendEvent("Incoming", ACC, "p1", PAVEL, video = false)
+    assertEquals(listOf("reject p1"), backend.take())
+    assertFalse(c.hasCalls())
+    // One that only rang out is not turned down for the person.
+    c.pushRinging(ACC, MIRA, "m1")
+    clock.advance(CallCoordinator.PUSH_RING_MS)
+    backend.take()
+    c.backendEvent("Incoming", ACC, "m1", MIRA, video = false)
+    assertEquals(emptyList<String>(), backend.take())
+  }
 }

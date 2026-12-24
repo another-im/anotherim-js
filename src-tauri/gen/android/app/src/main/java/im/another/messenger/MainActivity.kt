@@ -212,6 +212,8 @@ class MainActivity : TauriActivity() {
     // When the messages close again (DeviceLock.kt): heard for the life of
     // the process from here on; a fresh window after the task was gone
     // closes them before its page shows anything.
+    // A window made again in the same process: protected before the page has read the setting.
+    if (AppHosts.secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     DeviceLock.watch(this)
     DeviceLock.created(this, restored = savedInstanceState != null)
     // An app's chrome (AppHostActivity) talks to this page through AppHosts.
@@ -228,6 +230,7 @@ class MainActivity : TauriActivity() {
     // a fresh one has no editor to wait for. Before any share is copied in,
     // which removes what it does not know.
     shareWork.execute { if (savedInstanceState != null) edits.restore() else edits.clear() }
+    shareWork.execute { FileHandout.pruneOld(cacheDir) }
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
@@ -1165,6 +1168,13 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun accountName(acc: String, name: String) = AccountNames.save(this@MainActivity, acc, name)
+
+    /** `acc` was removed on this phone: what the notices keep of its chats goes too. */
+    @JavascriptInterface
+    fun accountGone(acc: String) {
+      NoticeMarks.forgetAccount(this@MainActivity, acc)
+      PushStamps.forgetAccount(this@MainActivity, acc)
+    }
 
     @JavascriptInterface
     fun pushUnregister() {
