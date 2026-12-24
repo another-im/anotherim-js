@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 import { noSuchMessage } from '../protocol/api.js';
-import { conditionWords, reasonWords } from './reason.js';
+import { reasonWords } from './reason.js';
 
 /** How long an advisory notice stands, as `BackendNotice.qml`'s timer. */
 export const NOTICE_MS = 6000;
@@ -30,9 +30,13 @@ export class BackendNotices extends Observable {
                 return;
             }
             if (!message) return;
-            // The backend's own English is the log's; the reader is told in their words (issue #250).
-            console.warn('anotherim: the backend reported:', message);
-            this.report(conditionWords(/^[a-z-]+/.exec(message)?.[0] ?? '') ? reasonWords(message) : t('Something went wrong'));
+            // The reader is told in their words (issue #250). The backend's own go to the console alone: they may
+            // name a call's arguments, and the log is made to be shared (AUD-J B-2). It has a background error's
+            // from the backend, redacted, and a method's name from the store.
+            console.debug('anotherim: the backend reported:', message);
+            // SQLite's or the system's word for a full disk is one the reader can act on.
+            const words = /no space left|disk is full/i.test(message) ? t('Not enough free space on the device.') : reasonWords(message);
+            this.report(words === message ? t('Something went wrong') : words);
         });
         // A backend that went away stays said until tapped away: nothing
         // will answer again until the page is reloaded.
