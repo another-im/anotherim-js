@@ -113,7 +113,7 @@ impl Notices {
 /// one or the summary); ignored elsewhere.
 ///
 /// Answers whether the page plays its notice sound: on Windows not while
-/// the user is busy, in Do Not Disturb or Focus assist, or has the app's
+/// the user is in a game or a presentation, in Do Not Disturb or Focus assist, or has the app's
 /// notifications off (notify_windows.rs `quiet_now`), when the
 /// toast goes up without a banner too; on a Mac not when the notice carried
 /// its own sound (below); elsewhere always.

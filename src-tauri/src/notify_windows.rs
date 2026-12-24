@@ -29,8 +29,8 @@
 //! ([`clear`]).
 //!
 //! Whether Windows wants quiet now ([`quiet_now`]): the user's
-//! notification state (`SHQueryUserNotificationState`: a full-screen app, a
-//! game, a presentation, quiet hours), Do Not Disturb or Focus assist
+//! notification state (`SHQueryUserNotificationState`: a game, a
+//! presentation), Do Not Disturb or Focus assist
 //! (`NotificationMode`), and the app's own switch in Settings. The rules are
 //! toast.rs's `quiet`; `notify_show` holds back the banner and tells the
 //! page not to play its sound.

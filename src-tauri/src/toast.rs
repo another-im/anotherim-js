@@ -235,22 +235,27 @@ pub struct State {
     pub enabled: Option<bool>,
 }
 
-/// The rule: no sound while the user is busy (a full-screen app, a game, a
-/// presentation, quiet hours, a store app in front), while Do Not Disturb or
-/// Focus assist holds notices back, or while the app's notifications are
-/// turned off. The banner is held back only for an exclusive full-screen
-/// Direct3D app and for presentation mode, the two the person cannot miss
+/// The rule: no sound in an exclusive full-screen Direct3D app (a game),
+/// in presentation mode, in Windows' first hour after a set-up
+/// (`QUIET_TIME`), while Do Not Disturb or Focus assist holds notices back,
+/// or while the app's notifications are turned off. The banner is held back
+/// only for the game and the presentation, the two the person cannot miss
 /// being in; for the rest it is left to Windows, whose Focus assist has
 /// its own rules for full screen, games and quiet hours and lets an app on
-/// the priority list through. `BUSY` and `APP` are guesses Windows makes
-/// from the window in front: a maximised window under an auto-hidden
-/// taskbar covers the screen and reads as busy, our own window included,
-/// and a banner held back on them went to the Action Center unseen while
-/// the window was open (a Windows 10 tester, 2026-12-16: no notice for
-/// another chat or another account until the window was minimised). The
-/// screen locked or the user away (`NOT_PRESENT`) holds nothing back.
+/// the priority list through. `BUSY` and `APP` hold nothing back, neither
+/// the banner nor the sound nor the taskbar's flash: they are guesses
+/// Windows makes from the window in front. A maximised window under an
+/// auto-hidden taskbar covers the screen and reads as busy, our own window
+/// included, and a banner held back on them went to the Action Center
+/// unseen while the window was open (a Windows 10 tester, 2026-12-16: no
+/// notice for another chat or another account until the window was
+/// minimised); `APP` is any Store app in front (Settings, Photos, the
+/// Calculator). The banner popped there without its sound, where a toast
+/// with a sound of its own would have played it; a full screen that is to
+/// be left alone is Focus assist's own rule, read as `mode`. The screen
+/// locked or the user away (`NOT_PRESENT`) holds nothing back.
 pub fn quiet(state: State) -> Quiet {
-    let busy = matches!(state.quns, Some(quns::BUSY | quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE | quns::QUIET_TIME | quns::APP));
+    let busy = matches!(state.quns, Some(quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE | quns::QUIET_TIME));
     let away_from_banners = matches!(state.quns, Some(quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE));
     let held = state.mode.is_some_and(|m| m != MODE_UNRESTRICTED);
     let off = state.enabled == Some(false);
@@ -385,15 +390,19 @@ mod tests {
     }
 
     #[test]
-    fn busy_by_windows_guess_is_silent_and_the_banner_left_to_windows() {
+    fn busy_by_windows_guess_holds_nothing_back() {
         // BUSY: a maximised window under an auto-hidden taskbar, ours
-        // included; APP: a store app in front; QUIET_TIME: Windows' own.
-        // The banner of a message in another chat or another account
-        // must still pop while the window is open (2026-12-16).
-        for q in [quns::BUSY, quns::QUIET_TIME, quns::APP] {
-            assert_eq!(quiet(State { quns: Some(q), ..State::default() }), Quiet { sound: false, popup: true }, "quns {q}");
+        // included; APP: a store app in front. The banner of a message in
+        // another chat or another account must still pop while the window
+        // is open (2026-12-16), and with its sound, as a toast that
+        // sounded by itself would.
+        for q in [quns::BUSY, quns::APP] {
+            assert_eq!(quiet(State { quns: Some(q), ..State::default() }), Quiet { sound: true, popup: true }, "quns {q}");
         }
-        // Focus assist on top of it: still Windows' to hold the banner.
+        // Windows' first hour after a set-up: silent, the banner Windows'.
+        assert_eq!(quiet(State { quns: Some(quns::QUIET_TIME), ..State::default() }), Quiet { sound: false, popup: true });
+        // Focus assist's own rule for a full screen: silent, and still
+        // Windows' to hold the banner.
         assert_eq!(quiet(State { quns: Some(quns::BUSY), mode: Some(1), enabled: Some(true) }), Quiet { sound: false, popup: true });
     }
 
