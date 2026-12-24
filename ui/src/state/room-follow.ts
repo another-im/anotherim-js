@@ -4,10 +4,12 @@ import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { isMaking } from './create-room.js';
 import { mux } from './mux.js';
-import type { MuxSubscription } from '../protocol/mux.js';
+import { isLobby, type MuxSubscription } from '../protocol/mux.js';
 import { FOLLOW_ROOMS } from './preferences.js';
+import { roomWord } from './room-word.js';
 import { wireBool } from '../protocol/coerce.js';
 import { isGuestAccount } from './guest-link.js';
+import { dropAccount } from './per-account.js';
 
 /**
  * Following a room without joining it: ejabberd's MUC/Sub
@@ -96,7 +98,7 @@ export class RoomFollow extends Observable {
     #refused = new Set<string>();
     /** `acc room` keys of rooms joined by hand after they were left: a level `none` there is the leave's (`joining`). */
     #again = new Set<string>();
-    /** `acc room` -> our levels in that MUX room, while a connect's or a join's pass goes over its channels. */
+    /** `acc room` -> our levels in that MUX room, asked once a connect for all its channels. */
     #levels = new Map<string, Promise<MuxSubscription[]>>();
     /** The automatic follow is the main window's (`watch`); a window beside it only reads. */
     #watching = false;
@@ -233,6 +235,7 @@ export class RoomFollow extends Observable {
     async reconcile(acc: string): Promise<void> {
         if (!acc) return;
         this.#read.delete(acc);
+        dropAccount(acc, this.#levels);
         let list: JsonValue;
         try {
             list = await this.#store.backend.request<JsonValue>('mucsub', 'subscriptions', { acc });
@@ -255,7 +258,6 @@ export class RoomFollow extends Observable {
         await Promise.all([...new Set(rows.map((c) => serviceOf(c.jid)))].filter(Boolean).map((sv) => this.supports(acc, sv)));
         await this.#store.settings.load([FOLLOW_ROOMS, UNFOLLOWED]).catch(() => undefined);
         if (!this.#watching || !this.auto) return;
-        this.#levels.clear();
         for (const c of rows.filter(inRoom)) await this.#auto(acc, bare(c.jid), c.nick ?? '');
     }
 
@@ -267,7 +269,6 @@ export class RoomFollow extends Observable {
         if (!this.#watching || !on) return;
         await this.#store.settings.load([FOLLOW_ROOMS, UNFOLLOWED]).catch(() => undefined);
         if (!this.auto) return;
-        this.#levels.clear();
         await this.#auto(acc, bare(jid), nick);
     }
 
@@ -303,21 +304,46 @@ export class RoomFollow extends Observable {
         const parent = bare(row?.mux_room ?? room);
         this.#out.add(k);
         try {
-            const rows = await this.#muxRows(acc, parent);
-            const has = Array.isArray(rows) ? rows.find((s) => bare(s.channel) === room) : undefined;
-            // The service's own default, `none` or (mux 0.4) `mentions`, is nobody's choice; a rule's (`hat`) is the room's.
-            const byDefault = !!has && !has.hat && ((has.level === 'none' && has.origin !== 'explicit') || (has.level === 'mentions' && has.origin === 'default'));
-            const unchosen = !has || byDefault || (has.level === 'none' && this.#again.has(k));
-            if (unchosen && this.auto) await this.#setMuxLevel(acc, parent, room);
+            const again = this.#again.has(k);
+            const blind = !(await this.#seesMentions(acc, row));
+            const unchosen = (rows: MuxSubscription[]) => {
+                const has = Array.isArray(rows) ? rows.find((s) => bare(s.channel) === room) : undefined;
+                // The service's own default, `none` or (mux 0.4) `mentions`, is nobody's choice; a rule's (`hat`) is the room's.
+                const byDefault = !!has && !has.hat && ((has.level === 'none' && has.origin !== 'explicit') || (has.level === 'mentions' && has.origin === 'default' && blind));
+                return !has || byDefault || (has.level === 'none' && again);
+            };
+            // One is set only by what was read right before: a choice made meanwhile stands.
+            const had = this.#levels.get(key(acc, parent));
+            let set = again || !had || unchosen(await had);
+            if (set) {
+                if (had) this.#levels.delete(key(acc, parent));
+                set = unchosen(await this.#muxRows(acc, parent)) && this.auto;
+            }
+            if (set) {
+                this.#levels.delete(key(acc, parent));
+                await this.#setMuxLevel(acc, parent, room);
+            }
             this.#again.delete(k);
         } catch {
             // Not a member, or no answer: asked again at the next connect or join.
+            this.#levels.delete(key(acc, parent));
         } finally {
             this.#out.delete(k);
         }
     }
 
-    /** Our levels in a MUX room, asked once for all its channels of one pass (`#levels`). */
+    /**
+     * Whether the service can tell who is mentioned in a channel, so that
+     * its default `mentions` reaches us and stands: one known to be in the
+     * clear. A lobby in the clear may be encrypted by its members all the
+     * same (mux-0 §6.4 rule 4).
+     */
+    async #seesMentions(acc: string, row: ChatEntry | undefined): Promise<boolean> {
+        if (row?.mux_encryption !== 'none') return false;
+        return !isLobby(row) || (await roomWord(this.#store.api, acc, row.jid).catch(() => 'unknown')) === 'clear';
+    }
+
+    /** Our levels in a MUX room, asked once for all its channels (`#levels`). */
     #muxRows(acc: string, parent: string): Promise<MuxSubscription[]> {
         const k = key(acc, parent);
         let rows = this.#levels.get(k);
