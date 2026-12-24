@@ -69,7 +69,9 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
   which way it went, a notice posted, withdrawn or read elsewhere) is in
   logcat under `anotherim-push` and in the app's own log, the one
   Settings' "Send log" sends, stamped with the shell's own time
-  (`ShellLog.line`). The words are English on
+  (`ShellLog.line`); a line said before any backend is up (a push that
+  started the process) waits and is written with the first one a backend
+  takes. The words are English on
   every shell: the worker and the native code have no session and the page
   mirrors them no language.
 - **tacky keeps the registration.** `push set_target` persists the target and
@@ -494,8 +496,9 @@ the pushes:
   of the same message never comes back once it was swiped away. A message
   libtacky names twice by `<Sealed>` (live, and again from the call tier's
   archive walk, by its archive id) is told and counted once
-  (`SealedNotices.again`, the page's `#sealedAgain`), and one stamped at or
-  before the chat's read point is not told (`ShellNotifications.sealedRead`).
+  (`SealedNotices.again`, the page's `#sealedAgain`), and one stamped more
+  than 10 s before the chat's read point is not told
+  (`ShellNotifications.sealedRead`).
   The gate asks for K2 again when the app is next in
   front with the phone unlocked, unless the shell's reopen is coming or
   just opened the tier (after "Lock now" it waits for Unlock);
