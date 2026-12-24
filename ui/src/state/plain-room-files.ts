@@ -36,7 +36,7 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
     const row = store.state.chats.find((c) => sameChat(c, acc, jid));
     if (!jid || (row && rowIsMegolm(row)) || isSecretChatJid(store.state.chats, acc, jid)) return true;
     const room = !!row?.groupchat;
-    if (!room && gatewayChats(store).gatewayFor(acc, jid)) return true;
+    if (!room && gatewayChats(store).encryptionGateway(acc, jid)) return true;
     const plain = await plainTargets(store, acc, [{ jid, name: row?.name ?? '', groupchat: room }]);
     if (!plain.length) return true;
     return store.ui.confirm({
