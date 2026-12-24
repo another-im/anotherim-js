@@ -18,6 +18,7 @@ import { errorText } from './observable.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
 import { bookmarks } from './bookmarks.js';
 import { wireStr } from '../protocol/coerce.js';
+import { keyOf } from '../protocol/message-key.js';
 import { inform } from '../trace.js';
 import { fromHidden } from './hidden-senders.js';
 
@@ -874,14 +875,86 @@ export class Notifications {
      * XEP-0490 read point (the send alone moves only this device's read
      * point, with no marker and no MDS item).
      */
-    reply(acc: string, jid: string, text: string, row?: string): void {
+    reply(acc: string, jid: string, text: string, row?: string, named = false): void {
         if (!acc || !jid || !text.trim()) return;
-        this.#store.api.messageSend(acc, jid, text).then(
-            () => {
-                if (row) this.#store.api.chatMarkRead(acc, jid, row);
-            },
-            (err: unknown) => this.unsent(acc, jid, text, errorText(err)),
-        );
+        const send = (on: string, to: string) =>
+            this.#store.api.messageSend(on, to, text).then(
+                () => {
+                    if (row) this.#store.api.chatMarkRead(on, to, row);
+                },
+                (err: unknown) => this.unsent(on, to, text, errorText(err)),
+            );
+        if (!named) {
+            void send(acc, jid);
+            return;
+        }
+        // `named`: a notice this page did not post, which the shell names by its key (lower case,
+        // a room bare). Sent once the chat is placed, and given back when it cannot be.
+        this.#placed(acc, jid, (on, to) => (to ? void send(on, to) : this.unsent(on, jid, text, t('Not found'))));
+    }
+
+    /**
+     * The chat a notice's key names (`named` above), for something sent to it: `done` with the
+     * account as typed here and the list's own row, by `#openTapped`'s rule for a bare address --
+     * a room once its row or its bookmark says so, a person's chat only once the account's chat
+     * list and bookmarks are read and neither names a room, and nothing (`to` undefined) when
+     * that is still unknown after TAP_ROOM_WAIT_MS: never a 1:1 message to a room's address.
+     */
+    #placed(acc: string, jid: string, done: (on: string, to?: string) => void): void {
+        const marks = bookmarks(this.#store);
+        const deadline = Date.now() + TAP_ROOM_WAIT_MS;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let over = false;
+        let asks = 0;
+        const offs: Array<() => void> = [];
+        /** The account and the chat, the account alone when it cannot be placed, nothing while it may yet be. */
+        const place = (): [string, string?] | undefined => {
+            const late = Date.now() >= deadline;
+            const on = this.#store.state.accountsKnown ? this.#ours(acc) : undefined;
+            if (!on) return late || this.#store.state.accountsKnown ? [acc] : undefined;
+            const row = this.#tappedRow(on, jid);
+            if (row?.groupchat || row?.kind === 'mtproto' || /[/?]/.test(jid)) return [on, row?.jid ?? jid];
+            const want = noticeJid(jid);
+            const bm = marks.peek(on)?.find((b) => noticeJid(b.jid) === want);
+            if (bm) return [on, this.#tappedRow(on, `${bm.jid}?join`)?.jid ?? `${bm.jid}?join`];
+            if (marks.answered(on) && this.#settled(on)) return [on, row?.jid ?? jid];
+            if (late) return [on];
+            // Asked, and once again: a read that failed is not asked again by itself before the connect.
+            if (asks++ < 2) void marks.refresh(on).then(settle, settle);
+            return undefined;
+        };
+        const settle = () => {
+            if (over) return;
+            const at = place();
+            if (!at) return;
+            over = true;
+            if (timer !== undefined) clearTimeout(timer);
+            for (const off of offs.splice(0)) off();
+            done(at[0], at[1]);
+        };
+        timer = setTimeout(settle, TAP_ROOM_WAIT_MS);
+        offs.push(marks.subscribe(settle), this.#store.subscribe(settle));
+        settle();
+    }
+
+    /**
+     * Mark read pressed on a chat's notice (Windows' toast): the chat read up to the notice's
+     * message, or the list's newest for a notice from before the page loaded (`named`); the
+     * read then withdraws the notice everywhere (`onRead`).
+     */
+    markRead(acc: string, jid: string, row?: string, named = false): void {
+        if (!acc || !jid) return;
+        const newest = (on: string, to: string) => keyOf(this.#store.state.chats.find((c) => (!c.acc || c.acc === on) && c.jid === to)?.last_message);
+        if (!named) {
+            const upTo = row || newest(acc, jid);
+            if (upTo) this.#store.api.chatMarkRead(acc, jid, upTo);
+            return;
+        }
+        // Named by the shell's key alone: the chat placed as a reply's is, read up to its newest.
+        this.#placed(acc, jid, (on, to) => {
+            const upTo = to ? newest(on, to) : '';
+            if (to && upTo) this.#store.api.chatMarkRead(on, to, upTo);
+        });
     }
 
     /**
@@ -1236,13 +1309,17 @@ export class WebNotifier implements Notifier {
 export class TauriNotifier implements Notifier {
     #alerts = new Map<string, Alert>();
     #replies: boolean;
+    #reads: boolean;
 
+    /** `onRead`: Mark read pressed on a chat's notice, where the shell offers it beside the Reply box (Windows). */
     constructor(
         onClick: (acc: string, jid: string) => void,
-        onReply?: (acc: string, jid: string, text: string, row?: string) => void,
+        onReply?: (acc: string, jid: string, text: string, row?: string, named?: boolean) => void,
         onUnsent?: (acc: string, jid: string, text: string, why: string) => void,
+        onRead?: (acc: string, jid: string, row?: string, named?: boolean) => void,
     ) {
         this.#replies = !!onReply;
+        this.#reads = !!onRead;
         void import('@tauri-apps/api/event').then(({ listen }) => {
             void listen<{ key: string; acc?: string; jid?: string }>('notification://activated', (e) => {
                 const a = this.#alerts.get(e.payload.key);
@@ -1257,9 +1334,20 @@ export class TauriNotifier implements Notifier {
                 if (acc && jid) onClick(acc, jid);
             });
             if (onReply)
-                void listen<{ key: string; text: string }>('notification://reply', (e) => {
+                void listen<{ key: string; text: string; acc?: string; jid?: string }>('notification://reply', (e) => {
                     const a = this.#alerts.get(e.payload.key);
-                    if (a && e.payload.text) onReply(a.acc, a.jid, e.payload.text, a.row);
+                    // A notice from before this page loaded (it reloads at each lock of the
+                    // messages): the chat as the shell names it, so the words are not dropped.
+                    const { text, acc, jid } = e.payload;
+                    if (a && text) onReply(a.acc, a.jid, text, a.row);
+                    else if (acc && jid && text) onReply(acc, jid, text, undefined, true);
+                });
+            if (onRead)
+                void listen<{ key: string; acc?: string; jid?: string }>('notification://read', (e) => {
+                    const a = this.#alerts.get(e.payload.key);
+                    const { acc, jid } = e.payload;
+                    if (a) onRead(a.acc, a.jid, a.row);
+                    else if (acc && jid) onRead(acc, jid, undefined, true);
                 });
             // A reply the Mac shell sent from a notice and the backend
             // refused (notify.rs `picked`): named by its chat, as the shell
@@ -1286,7 +1374,10 @@ export class TauriNotifier implements Notifier {
     show(key: string, a: Alert, quiet = false): Promise<boolean> {
         this.#alerts.set(key, a);
         const silent = quiet || !!a.silent;
-        const reply = this.#replies && !a.sealed && key !== SUMMARY_KEY ? { replyLabel: t('Reply'), replyHint: t('Write a message…') } : {};
+        const reply =
+            this.#replies && !a.sealed && key !== SUMMARY_KEY
+                ? { replyLabel: t('Reply'), replyHint: t('Write a message…'), ...(this.#reads ? { readLabel: t('Mark read') } : {}) }
+                : {};
         // Diagnostic for interop#67 / interop#88 bug 2: whether the page asks
         // the shell at all, and whether and when the shell answers. The
         // chat's key and the time only, never the words; at info, which the
