@@ -1957,7 +1957,7 @@ describe('<aim-chat-view> with the store', () => {
         const key = () => view.shadowRoot!.querySelector<HTMLElement>('header .tools .looking');
         await state({});
         expect(lock()).toBeNull();
-        expect(key()!.getAttribute('title')).toBe('Checking encryption…');
+        expect(key()!.getAttribute('title')).toBe('Encryption not known yet');
         expect(await row()).toEqual([false, false]);
         // Either way can still be chosen, neither being in force.
         key()!.click();
@@ -1980,6 +1980,25 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    it('draws a chat last written in the clear as "Not encrypted" while the contact\'s devices are looked for, and lets that be chosen', async () => {
+        const { store, view, frames, event, done } = await page();
+        const clear = store.state.messages.filter((m) => m.content?.type === 'text').slice(-2).map((m) => ({ ...m, encryption: '', server_status: m.is_outgoing ? 'sent' : m.server_status }) as Message);
+        Object.assign(store.state, { messages: clear });
+        event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state: { jid: PAVEL, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default', profiles: [], legacy_jids: [] } });
+        view.messages = clear;
+        view.requestUpdate();
+        await view.updateComplete;
+        const tools = view.shadowRoot!.querySelector('header .tools')!;
+        expect(tools.querySelector('.looking')).toBeNull();
+        expect(tools.querySelector('.lock')!.classList.contains('lock--off')).toBe(true);
+        tools.querySelector('.lock')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const none = store.ui.state.menu!.items.find((i) => i.label === 'No encryption')!;
+        expect(none.checked).toBe(true);
+        none.run!();
+        expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 0 }]);
+        await done();
+    });
+
     it('blinks nothing in the padlock\'s place in a chat whose keys are known: the closed padlock is the first thing drawn there', async () => {
         const seen: string[] = [];
         const proto = customElements.get('aim-chat-view')!.prototype as { updated(...x: unknown[]): void };
@@ -1987,6 +2006,8 @@ describe('<aim-chat-view> with the store', () => {
         proto.updated = function (this: AimChatView, ...a: unknown[]) {
             drawn.apply(this, a);
             if (this.chat?.jid !== PAVEL) return;
+            // Only a header with its tools drawn tells.
+            if (!this.shadowRoot!.querySelector('header .tools')) return;
             const b = this.shadowRoot!.querySelector('header .tools .lock, header .tools .looking');
             seen.push(!b ? '' : b.classList.contains('looking') ? 'key' : b.classList.contains('lock--off') ? 'open' : 'closed');
         } as typeof proto.updated;
@@ -1998,12 +2019,25 @@ describe('<aim-chat-view> with the store', () => {
         await settle();
         await store.openChat(PAVEL);
         await settle();
+        // A start's order: drawn from the store, then the account comes up and everything is asked anew, slowly.
+        const from = seen.length;
+        const ask = store.api.omemoChatState.bind(store.api);
+        let open_: () => void = () => undefined;
+        vi.spyOn(store.api, 'omemoChatState').mockImplementation(async (a, j) => (await new Promise<void>((r) => (open_ = r)), ask(a, j)));
         event('conn', 'State', { acc: ACC, state: 'disconnected' });
         event('conn', 'State', { acc: ACC, state: 'connected' });
         await settle();
+        await view.updateComplete;
+        event('search', 'Services', { acc: ACC, services: [] });
         await settle();
+        open_();
+        await settle();
+        await view.updateComplete;
         proto.updated = drawn;
         expect([...new Set(seen.filter(Boolean))]).toEqual(['closed']);
+        // Once drawn, nothing never comes back.
+        expect(seen.length).toBeGreaterThan(from);
+        expect(seen.slice(from)).not.toContain('');
         await done();
     });
 

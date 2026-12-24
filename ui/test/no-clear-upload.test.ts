@@ -5,6 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { InboundFrame } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import type { NoteMark } from '../src/state/uploads.js';
+import { AccountsState } from '../src/state/accounts.js';
+import { omemoChats } from '../src/state/omemo-chat.js';
 import { drafts } from '../src/state/drafts.js';
 import { askPlainRoomFiles } from '../src/state/plain-room-files.js';
 import { roomWaitForTest, wordOf } from '../src/state/room-word.js';
@@ -575,6 +577,47 @@ describe('a file for a contact whose devices are not known yet', () => {
         expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
     });
 
+    it('the late question passed over, the word gone for the moment: still owed, nothing goes in the clear unasked', async () => {
+        const { w, say, asked } = await contact('plain');
+        const state = vi.mocked(w.store.api.omemoChatState);
+        w.store.sendFile([text('a.txt')]);
+        await settle();
+        // The word comes, and is unknown again as the question reads it.
+        let n = 0;
+        state.mockImplementation(async (_a, jid) => ({ jid, ...(n++ === 1 ? LOOKING : none) }) as never);
+        w.wire.hear(['event', 'omemo', 'ChatState', { acc: w.acc, jid: PEER, state: { jid: PEER, ...none } }] as never);
+        await waitUntil(() => w.sent.length === 1);
+        expect(n).toBeGreaterThan(2);
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(puts).toEqual([WORDS]);
+        say(none);
+    });
+
+    it('in a chat last written in the clear: asked about at Send, once, whatever is heard then; sealed where they have a device by now', async () => {
+        for (const [answer, kind] of [[none, 'plain'], [some, 'OMEMO']] as const) {
+            puts.length = 0;
+            const { w, say, asked } = await contact(kind);
+            const said = w.store.state.messages.filter((m) => m.content?.type === 'text').slice(-2);
+            Object.assign(w.store.state, { messages: said.map((m) => ({ ...m, encryption: '', server_status: m.is_outgoing ? 'sent' : m.server_status })) });
+            // As the open chat's header has it.
+            omemoChats(w.store).get(w.acc, PEER);
+            say(LOOKING);
+            asked.mockResolvedValueOnce(false);
+            expect(await askPlainRoomFiles(w.store, w.acc, PEER, 1)).toBe(false);
+            asked.mockClear();
+            expect(await askPlainRoomFiles(w.store, w.acc, PEER, 1)).toBe(true);
+            expect(asked).toHaveBeenCalledTimes(1);
+            w.store.sendFile([text('a.txt')]);
+            await settle();
+            expect(puts).toEqual([]);
+            say(answer);
+            await waitUntil(() => w.sent.length === 1);
+            expect(asked).toHaveBeenCalledTimes(1);
+            expect(puts.map((p) => p.includes(WORDS))).toEqual([kind === 'plain']);
+            await w.backend.stop();
+        }
+    });
+
     it('waits for nothing once the person chose encryption, or the contact has shown a device', async () => {
         for (const state of [{ ...LOOKING, explicit: true, reason: 'explicit' }, some]) {
             puts.length = 0;
@@ -689,5 +732,35 @@ describe('a file sent while the account is not connected, where the page uploads
         w.store.sendFile([text('c.txt')]);
         await waitUntil(() => w.store.state.uploads.some((u) => u.name === 'c.txt' && !!u.error));
         expect(w.store.state.uploads.find((u) => u.name === 'c.txt')!.error).toBe('no upload service advertised by server');
+    });
+
+    it.each(['logged out here', 'removed elsewhere'])('goes with its account, %s: signed in again, nothing of it is sent', async (how) => {
+        const { w, conn } = await offline('OMEMO');
+        w.store.sendFile([text('a.txt')]);
+        await waitUntil(() => w.store.state.uploads.at(-1)?.offline === true);
+        if (how === 'logged out here') new AccountsState(w.store).logOut(w.acc);
+        else w.wire.hear(['event', 'account', 'Removed', { acc: w.acc }] as never);
+        expect(w.store.state.uploads).toEqual([]);
+        conn('connected');
+        await settle();
+        expect([puts, w.sent]).toEqual([[], []]);
+    });
+
+    it('the connection lost again while the contact, or the room, has not answered: said to be that, not the server\'s silence', async () => {
+        roomWaitForTest(200);
+        for (const back of [false, true]) {
+            const { w, conn } = await offline('OMEMO');
+            vi.spyOn(w.store.api, 'omemoChatState').mockResolvedValue({ enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' } as never);
+            w.store.sendFile([text('a.txt')]);
+            await waitUntil(() => w.store.state.uploads.at(-1)?.offline === true);
+            conn('connected');
+            await waitUntil(() => w.store.state.uploads.at(-1)?.offline === false);
+            if (!back) conn('waiting');
+            await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
+            expect(w.store.state.uploads.at(-1)!.error).toBe(back ? 'The server did not answer' : 'Not connected.');
+            await w.backend.stop();
+        }
+        roomWaitForTest();
+        expect(puts).toEqual([]);
     });
 });

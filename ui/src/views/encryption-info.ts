@@ -74,6 +74,7 @@ export function matrixKeyGroups(b64: string): string {
 
 /** The state line's heading: what the next message will be. */
 export function encryptionTitle(s: OmemoChatState): string {
+    if (s.reason === 'looking') return t('Encryption not known yet');
     if (!s.known) return t('Checking encryption…');
     if (s.enabled) return t('Encrypted with OMEMO');
     return t('Not encrypted');
@@ -83,6 +84,7 @@ export function encryptionTitle(s: OmemoChatState): string {
 export function encryptionReason(s: OmemoChatState, name: string): string {
     if (s.reason === 'looking') return t("Looking for {name}'s keys. Whether messages will be encrypted is not known yet.", { name });
     if (!s.known) return '';
+    if (s.reason === 'last_clear') return t('Messages in this chat are not end-to-end encrypted');
     switch (s.reason) {
         case 'explicit':
             return t('Turned on by you. Messages to {name} are end-to-end encrypted.', { name });

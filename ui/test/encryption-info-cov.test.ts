@@ -57,7 +57,7 @@ describe('the state line’s reason', () => {
         const said = () => [root.querySelector('.status .title')?.textContent, root.querySelector('.status .why')?.textContent, root.querySelector<SVGElement>('.status .glyph svg')?.dataset.icon];
         transport.answer('omemo', 'chat_state', { jid: PEER, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
         await redraw();
-        expect(said()).toEqual(['Checking encryption…', expect.stringMatching(/^Looking for \S+'s keys\. Whether messages will be encrypted is not known yet\.$/), 'key']);
+        expect(said()).toEqual(['Encryption not known yet', expect.stringMatching(/^Looking for \S+'s keys\. Whether messages will be encrypted is not known yet\.$/), 'key']);
         const tell = async (state: Record<string, JsonValue>) => {
             transport.event('omemo', 'ChatState', { acc: ACC, jid: PEER, state: { jid: PEER, explicit: false, ...state } });
             await redraw();

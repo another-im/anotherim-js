@@ -1,6 +1,6 @@
 import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
-import { roomOf, type ChatEntry } from '../protocol/model.js';
+import { roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
 import { mailChats } from './chatmail.js';
 import { gatewayChats } from './gateway-chat.js';
@@ -32,6 +32,11 @@ import { accChatKey, dropAccount, onAccountRemoved } from './per-account.js';
  * message is parked until the peer's device lists are in, and goes in the
  * clear by itself should they name none (libtacky's DefaultPlaintext). So
  * nothing is claimed of such a chat (`LOOKING`) till the lists have said.
+ * Lists that named no device are not kept over a restart, though: a chat
+ * whose newest messages went in the clear is drawn so meanwhile (`LAST_CLEAR`).
+ *
+ * What was known once in this session stays drawn while it is asked for
+ * anew (a connect): `#before`.
  *
  * Nor is it one to write under before it is known which gateways there are
  * (our server's list, the ones the account is linked to): at a gateway the
@@ -49,7 +54,8 @@ export interface OmemoChatState {
     /**
      * Why, as libtacky says it: `explicit`, `default`, `off_by_user`,
      * `peer_unsupported`, `room_not_eligible` or `unavailable`; "" until
-     * known; the page's own `gateway`, `openpgp`, `chatmail` and `looking`.
+     * known; the page's own `gateway`, `openpgp`, `chatmail`,
+     * `looking` and `last_clear`.
      */
     reason: string;
     /**
@@ -73,6 +79,32 @@ const UNKNOWN: OmemoChatState = {
 
 /** On by default alone, the peer's devices still being looked for: `looking`, a reason of the page's. */
 const LOOKING: OmemoChatState = { ...UNKNOWN, reason: 'looking' };
+
+/** The same, but the chat's newest messages went in the clear (`lastClear`): drawn as that, which promises nothing the answer could take back. */
+const LAST_CLEAR: OmemoChatState = { ...UNKNOWN, known: true, reason: 'last_clear' };
+
+/** How many of an open chat's newest messages tell how it goes. */
+const TELLING = 20;
+
+/**
+ * Whether what was last written in the chat went in the clear: the newest
+ * messages the page holds (an open chat's), else the chat list's newest one.
+ * One under any encryption among them, or none that tells, and it is not
+ * known. No message of ours that has not gone tells (it is stamped by the
+ * default, not by what the contact has), nor a notice or a call.
+ */
+function lastClear(store: Store, acc: string, jid: string): boolean {
+    const { activeAccount, openChat, messages, chats } = store.state;
+    const here = acc === activeAccount && jid === openChat ? messages.filter(tells) : [];
+    const last = chats.find((c) => sameChat(c, acc, jid))?.last_message;
+    const rows = here.length ? here.slice(-TELLING) : last && tells(last) ? [last] : [];
+    return rows.length > 0 && rows.every((m) => m.encryption === '');
+}
+
+function tells(m: Message): boolean {
+    if (typeof m.encryption !== 'string' || m.unreadable || !['text', 'media'].includes(m.content?.type ?? '')) return false;
+    return !m.is_outgoing || !m.server_status || m.server_status === 'sent';
+}
 
 /** Whether libtacky's state says so: neither the person's choice nor the peer's devices, seen now or before, stand behind it. */
 function unproven(s: OmemoChatState): boolean {
@@ -141,6 +173,8 @@ function strings(v: unknown): string[] {
 export class OmemoChats extends Observable {
     #store: Store;
     #state = new Map<string, OmemoChatState>();
+    /** What each chat was before the connection was made anew: drawn, and only drawn, until libtacky has answered again. */
+    #before = new Map<string, OmemoChatState>();
     /** Reads out, by chat, and the generation each belongs to. */
     #reading = new Map<string, number>();
     #gen = 0;
@@ -180,7 +214,7 @@ export class OmemoChats extends Observable {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#state, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff, this.#overdue, this.#held)) this.changed();
+            if (dropAccount(acc, this.#state, this.#before, this.#reading, this.#prepared, this.#wanted, this.#modes, this.#modeReading, this.#chosen, this.#rooms, this.#gatewayOff, this.#overdue, this.#held)) this.changed();
         });
         // Chosen for OpenPGP, or found to be Delta Chat's (which tells of OpenPGP's changes too).
         mailChats(store).subscribe(() => this.changed());
@@ -231,6 +265,8 @@ export class OmemoChats extends Observable {
             this.#decide();
             for (const k of [...this.#state.keys(), ...this.#reading.keys()]) {
                 if (!k.startsWith(`${acc}\n`)) continue;
+                const s = this.#state.get(k);
+                if (s) this.#before.set(k, s);
                 this.#state.delete(k);
                 this.#reading.delete(k);
                 this.#prepared.delete(k);
@@ -272,14 +308,21 @@ export class OmemoChats extends Observable {
             this.#read(acc, jid);
             return THROUGH_GATEWAY;
         }
-        const s = this.#read(acc, jid);
-        return unproven(s) && !this.#rooms.has(k) ? LOOKING : s;
+        const read = this.#read(acc, jid);
+        const s = read.known ? read : (this.#before.get(k) ?? read);
+        if (!unproven(s) || this.#rooms.has(k)) return s;
+        if (lastClear(this.#store, acc, jid)) return LAST_CLEAR;
+        // Its messages are still being read: they may tell in a moment.
+        const st = this.#store.state;
+        const coming = acc === st.activeAccount && jid === st.openChat && !st.messages.length && !!st.chats.find((c) => sameChat(c, acc, jid))?.last_message;
+        return coming ? UNKNOWN : LOOKING;
     }
 
-    /** Whether nothing can be said yet of how the chat's messages go (`LOOKING`), as far as was read. */
+    /** Whether libtacky does not know yet how a message written now goes, whatever the chat is drawn as meanwhile. */
     looking(acc: string, jid: string): boolean {
-        const s = this.#state.get(accChatKey(acc, jid));
-        return !!s && unproven(s) && this.get(acc, jid).reason === 'looking';
+        const k = accChatKey(acc, jid);
+        const s = this.#state.get(k) ?? this.#before.get(k);
+        return !!s && unproven(s) && ['looking', 'last_clear'].includes(this.get(acc, jid).reason);
     }
 
     /** Whether libtacky has said how the chat's messages go. */
@@ -521,6 +564,7 @@ export class OmemoChats extends Observable {
     #set(acc: string, jid: string, s: OmemoChatState): void {
         const k = accChatKey(acc, jid);
         this.#state.set(k, s);
+        this.#before.delete(k);
         if (s.known && !this.#rooms.has(k)) gatewayChats(this.#store).holdsOmemo(acc, jid, s.peerSupports === 'yes' || (s.explicit && s.enabled));
         if (s.enabled) this.#settleGateway(acc, jid);
         if (this.#wanted.has(k)) this.#prepare(acc, jid, s);

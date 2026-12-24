@@ -6342,7 +6342,7 @@ export class AimChatView extends LitElement {
     /** In the padlock's place then: a key, neither open nor closed, whose menu is the padlock's selector, so either way can still be chosen. */
     #lookingButton() {
         if (!this.#looking()) return nothing;
-        const what = t('Checking encryption…');
+        const what = t('Encryption not known yet');
         const choose = (e: Event) => (e.preventDefault(), this.#lockSelector(below(e.currentTarget as Element)));
         return html`<button class="tool looking" title=${what} aria-haspopup="menu" @click=${choose} @contextmenu=${choose}>${icon('key', 18)}<span class="sr-only">${what}</span></button>`;
     }
@@ -6619,6 +6619,8 @@ export class AimChatView extends LitElement {
                     checked: !on && !looking,
                     run: () => {
                         if (on || looking) void this.#disableEncryption(chat, () => set(false));
+                        // Drawn so by what was last written there: now the person's word.
+                        else if (!chat.groupchat && omemoChats(store).get(this.acc, chat.jid).reason === 'last_clear') void set(false);
                     },
                 },
                 ...starters.map((item, i) => (i === 0 ? { ...item, separator: true } : item)),

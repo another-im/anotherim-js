@@ -299,6 +299,7 @@ export class AccountsState extends Observable {
         if (bots.length) void import('./webapps.js').then(({ webapps }) => webapps(this.#store).forgetAccount(acc, bots));
         forgetLocal(acc);
         const push = this.#store.peekFeature<Push>('push');
+        this.#store.dropUploadsOf(acc);
         const retired = this.#retire(acc);
         const files = accountFiles(this.#store);
         const noted = files.before(acc);
