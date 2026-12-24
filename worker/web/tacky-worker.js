@@ -368,7 +368,9 @@ async function main() {
      * with it.
      */
     const frameE2ee = FRAME_E2EE ? ' -media-frame-e2ee transform' : '';
-    const args = `${dirs} -media remote${frameE2ee} -transfer memory -transfer-sealed 1 -client-name {another.im (Js)} -client-form web -error-detail 1`;
+    // The page shows a peer's shared screen beside its camera, and shares its own so (`tv` in this script's URL).
+    const twoVideos = /[?&]tv(=|&|$)/.test(String(self.location?.search ?? '')) ? ' -media-sfu-caps twoVideos' : '';
+    const args = `${dirs} -media remote${frameE2ee}${twoVideos} -transfer memory -transfer-sealed 1 -client-name {another.im (Js)} -client-form web -error-detail 1`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

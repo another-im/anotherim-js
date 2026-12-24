@@ -166,7 +166,7 @@ export class AimOpenpgpOwn extends LitElement {
     }
 
     #code() {
-        return html`<p class="what">${t('Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.')}</p>
+        return html`<p class="what">${t('Keep it safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.')}</p>
             <p class="code" aria-label=${t('Backup code')}>${this.code.split('-').map((g) => html`<span>${g}</span> `)}</p>
             <div class="buttons">
                 <button type="button" class="btn btn--quiet copy" @click=${() => void this.store.ui.copySecret(this.code)}>${t('Copy')}</button>

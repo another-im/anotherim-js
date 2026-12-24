@@ -3,7 +3,7 @@ import type { ChatmailContact, ChatmailInvite } from '../protocol/generated/api.
 import { roomOf, sameChat, type Message } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { wireBool, wireStr } from '../protocol/coerce.js';
-import { domainOf, unescapeNode } from '../protocol/jid.js';
+import { domainOf, escapeNode, unescapeNode } from '../protocol/jid.js';
 import { drafts } from './drafts.js';
 import { localJson, localSetJson } from './local.js';
 import { Observable } from './observable.js';
@@ -30,6 +30,8 @@ const GATEWAYS = 'aim.chatmail.gateway';
 
 /** How often, and how far apart, a send waits for the gateway to be known after sign-in. */
 const SETTLE_TRIES = 6;
+/** What a mail gateway says of itself in its disco#info (libtacky's chatmail.tcl NS). */
+const MAIL_FEATURE = 'https://ns.another.im/mail/0';
 export const SETTLE_MS = 2000;
 let settleMs = SETTLE_MS;
 /** The tests' shorter wait; none puts it back. */
@@ -117,7 +119,7 @@ export class MailChats extends Observable {
         }
         openPgp(store).subscribe(() => this.changed());
         onAccountRemoved(store.backend, (acc) => {
-            if (!dropAccount(acc, this.#gateway, this.#gateways, this.#empty, this.#none, this.#asked, this.#contacts, this.#askedContacts, this.#offers, this.#joins, this.#invites)) return;
+            if (!dropAccount(acc, this.#gateway, this.#gateways, this.#empty, this.#none, this.#silent, this.#asked, this.#contacts, this.#askedContacts, this.#offers, this.#joins, this.#invites)) return;
             this.#keepGateways();
             this.changed();
         });
@@ -165,7 +167,7 @@ export class MailChats extends Observable {
         });
         store.onConnected((acc) => {
             this.#empty.delete(acc);
-            for (const s of [this.#asked, this.#askedContacts, this.#none]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
+            for (const s of [this.#asked, this.#askedContacts]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
             this.changed();
         });
     }
@@ -247,8 +249,10 @@ export class MailChats extends Observable {
         this.changed();
     }
 
-    /** Domains asked about for long enough that are no gateway's, this session. */
+    /** Domains that said themselves they are no mail gateway: true over a reconnect too. */
     #none = new Set<string>();
+    /** When a domain was last given up on unanswered: what is sent again at once hears it at once. */
+    #silent = new Map<string, number>();
     #probes = new Map<string, Promise<'mail' | 'none' | 'unknown'>>();
 
     /**
@@ -266,10 +270,11 @@ export class MailChats extends Observable {
         return !this.carries(acc, jid) && !this.#none.has(accChatKey(acc, domainOf(bare).toLowerCase()));
     }
 
-    /** What the chat is, waited for: `unknown` when nothing answered in SETTLE_TRIES. */
+    /** What the chat is, waited for: `unknown` when neither libtacky nor the domain said (`#probe`). */
     decided(acc: string, jid: string): Promise<'mail' | 'none' | 'unknown'> {
         if (!this.undecided(acc, jid)) return Promise.resolve(this.carries(acc, jid) ? 'mail' : 'none');
         const k = accChatKey(acc, domainOf(jid.split('/')[0] ?? '').toLowerCase());
+        if (Date.now() - (this.#silent.get(k) ?? 0) < settleMs) return Promise.resolve('unknown');
         let p = this.#probes.get(k);
         if (!p) {
             p = this.#probe(acc, jid, k).finally(() => this.#probes.delete(k));
@@ -278,19 +283,41 @@ export class MailChats extends Observable {
         return p;
     }
 
+    /**
+     * `none` is the domain's own word: its disco#info answered without the
+     * mail feature, as libtacky judges it. How long nobody answered says
+     * nothing of it: silence ends in `unknown`, and what waits on it fails.
+     * Tried SETTLE_TRIES times while connected; one that never connects ends too.
+     */
     async #probe(acc: string, jid: string, k: string): Promise<'mail' | 'none' | 'unknown'> {
-        for (let tries = 1; ; tries++) {
+        const domain = domainOf(jid.split('/')[0] ?? '').toLowerCase();
+        let said: boolean | null = null;
+        let asking: Promise<void> | null = null;
+        for (let tries = 1, asked = 0; ; tries++) {
+            if (this.#online(acc)) {
+                asked++;
+                if (said === null)
+                    asking ??= this.#store.api.wire.disco.info({ acc, jid: domain }).then(
+                        (i) => void (said = (i?.features ?? []).includes(MAIL_FEATURE)),
+                        // No answer is no word: asked again with the next try.
+                        () => void (asking = null),
+                    );
+            }
             // Naming the contact is what has libtacky ask the domain.
             await this.#store.api.wire.chatmail.contact({ acc, jid }).catch(() => undefined);
-            const answered = await this.#ask(acc);
+            await this.#ask(acc);
             if (!this.undecided(acc, jid)) return this.carries(acc, jid) ? 'mail' : 'none';
-            if (tries >= SETTLE_TRIES) {
-                if (!answered || !this.#online(acc)) return 'unknown';
+            if ((said as boolean | null) === false) {
                 this.#none.add(k);
                 this.changed();
                 return 'none';
             }
-            await new Promise((r) => setTimeout(r, settleMs));
+            if (asked >= SETTLE_TRIES || tries >= 3 * SETTLE_TRIES) {
+                this.#silent.set(k, Date.now());
+                return 'unknown';
+            }
+            const wait = new Promise<void>((r) => setTimeout(r, settleMs));
+            await (asking && said === null ? Promise.race([wait, asking]) : wait);
         }
     }
 
@@ -313,6 +340,26 @@ export class MailChats extends Observable {
     /** The chat is carried, and can be written to: the module is on. */
     ready(acc: string, jid: string): boolean {
         return this.on(acc) && this.carries(acc, jid);
+    }
+
+    /**
+     * The key known so far of whoever has the mail address: asked under the
+     * address their chat or roster item really has, else under each of the
+     * server's gateways. '' where libtacky names none.
+     */
+    async knownKey(acc: string, addr: string): Promise<string> {
+        const { chats, roster } = this.#store.state;
+        const theirs = (jid: string) => jid.includes('@') && mailAddress(jid).toLowerCase() === addr.toLowerCase() && this.carries(acc, jid);
+        const jids = [
+            ...chats.filter((c) => !c.groupchat && (c.acc ?? acc) === acc).map((c) => c.jid),
+            ...roster.map((r) => r.jid),
+        ].filter(theirs);
+        for (const g of this.#gateways.get(acc) ?? []) jids.push(`${escapeNode(addr.toLowerCase())}@${g}`);
+        for (const jid of new Set(jids)) {
+            const fpr = await this.#store.api.wire.chatmail.contact({ acc, jid }).then((c) => c.fpr, () => '');
+            if (fpr) return fpr.toUpperCase();
+        }
+        return '';
     }
 
     /** What is known of a contact's key; null until read. */

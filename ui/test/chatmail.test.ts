@@ -7,6 +7,7 @@ import { previewParts } from '../src/views/chat-list.js';
 import { isGatewayUnknown, isNoContactKey, joinWords, mailChats, mailRefusal, parseMailInvite, settleForTest } from '../src/state/chatmail.js';
 import { classify } from '../src/state/deep-link.js';
 import { authorOf } from '../src/state/authors.js';
+import { escapeNode, unescapeNode } from '../src/protocol/jid.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { drafts } from '../src/state/drafts.js';
 import { decide } from '../src/state/links.js';
@@ -103,6 +104,71 @@ describe('a contact nothing has said to be Delta Chat’s yet', () => {
         return { ...w, m: mailChats(w.store) };
     }
 
+    /** What a domain answers to disco#info; nothing at all with `features` null. */
+    const says = (store: Store, domain: string, features: string[] | null) => {
+        const real = store.api.wire.disco.info.bind(store.api.wire.disco);
+        vi.spyOn(store.api.wire.disco, 'info').mockImplementation((async (a: { jid: string }) => {
+            if (a.jid !== domain) return real(a as never);
+            if (!features) throw new Error('disco info: timeout');
+            return { features, identities: [], forms: [] };
+        }) as never);
+    };
+    const clearSends = (t: { calls(m: string, n: string): Record<string, unknown>[] }) => t.calls('message', 'send_file').filter((a) => !a.path);
+
+    it('put in off the network, its file waits for the connection however long, then for the domain’s word', async () => {
+        const { store, transport, backend } = await early();
+        transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
+        store.sendFile([note()]);
+        // Longer than every try there is.
+        await settle(1500);
+        expect(store.state.uploads.at(-1)).toMatchObject({ name: 'kim.txt', error: '', waiting: true });
+        expect([transport.calls('message', 'upload_slot'), clearSends(transport)]).toEqual([[], []]);
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        await settle(150);
+        expect([transport.calls('message', 'upload_slot'), clearSends(transport)]).toEqual([[], []]);
+        backend.notify('mock', 'mailSettling', { on: false });
+        await until(() => transport.calls('message', 'send_file').length);
+        expect(transport.calls('message', 'send_file')[0]!.path).toBeTruthy();
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+    });
+
+    it('asked while the account is still connecting: tries made offline are no answer, nor is the first one online', async () => {
+        const { transport, backend, m } = await early();
+        transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
+        const what = m.decided(ANN, KIM);
+        await until(() => transport.calls('chatmail', 'contact').length >= 5);
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        // libtacky knows no gateway yet, though it is connected.
+        await settle(150);
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        backend.notify('mock', 'mailSettling', { on: false });
+        expect(await what).toBe('mail');
+    });
+
+    it('at a domain that never answers the file fails in words, however long it was asked; nothing was put up, and it can go again', async () => {
+        const { store, transport, backend, m } = await early();
+        store.sendFile([note()]);
+        await until(() => store.state.uploads.some((u) => u.error));
+        expect(store.state.uploads.at(-1)).toMatchObject({ name: 'kim.txt', error: 'Could not encrypt', waiting: false });
+        expect(await m.decided(ANN, KIM)).toBe('unknown');
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        expect([transport.calls('message', 'upload_slot'), transport.calls('message', 'send_file')]).toEqual([[], []]);
+        backend.notify('mock', 'mailSettling', { on: false });
+        await settle(80);
+        store.retryUpload(store.state.uploads.at(-1)!.id);
+        await until(() => transport.calls('message', 'send_file').length);
+        expect(transport.calls('message', 'send_file')[0]!.path).toBeTruthy();
+    });
+
+    it('a gateway slower than every try is still a gateway: its domain said so', async () => {
+        const { store, transport, m } = await early();
+        says(store, MAIL_GATEWAY_2, ['https://ns.another.im/mail/0']);
+        store.sendFile([note()]);
+        await until(() => store.state.uploads.some((u) => u.error));
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+    });
+
     it('its file waits, nothing goes up in the clear, and it leaves by libtacky once the gateway is known', async () => {
         const { store, transport, backend, m } = await early();
         expect(m.undecided(ANN, KIM)).toBe(true);
@@ -120,6 +186,7 @@ describe('a contact nothing has said to be Delta Chat’s yet', () => {
         const { store, transport, backend, m } = await early();
         backend.notify('mock', 'mailSettling', { on: false });
         const other = 'lee\\40example.org@sms.another.im';
+        says(store, 'sms.another.im', ['jabber:iq:gateway']);
         expect(m.undecided(ANN, 'pavel@another.im')).toBe(false);
         expect(await m.decided(ANN, other)).toBe('none');
         expect(m.undecided(ANN, other)).toBe(false);
@@ -398,6 +465,13 @@ describe('a big file, announced before it is here', () => {
     });
 });
 
+it('escapes a local part as XEP-0106 does, there and back', () => {
+    for (const [plain, node] of [['bob@example.org', 'bob\\40example.org'], ["o'neil@x", 'o\\27neil\\40x'], ['a\\b', 'a\\b'], ['a\\40b', 'a\\5c40b']] as const) {
+        expect(escapeNode(plain)).toBe(node);
+        expect(unescapeNode(node)).toBe(plain);
+    }
+});
+
 describe('the invite', () => {
     it('reads a code in either form, and nothing else', () => {
         expect(parseMailInvite(MAIL_ERIN_CODE)).toMatchObject({ fpr: MAIL_ERIN_FPR, addr: 'erin@example.org', name: 'Erin', group: '' });
@@ -571,6 +645,27 @@ describe('the invite', () => {
         const spaced = (f: string) => f.match(/.{1,8}/g)!.join(' ');
         expect(ask.mock.calls[0]![0]).toMatchObject({ danger: true, safeFocus: true, list: [`In the invite: ${spaced(MAIL_ERIN_FPR)}`, `Known so far: ${spaced('AB'.repeat(20))}`] });
         expect(transport.calls('chatmail', 'join')).toEqual([]);
+    });
+
+    it('the key known so far is asked under the address the contact really has, else under every gateway; with none it says so', async () => {
+        const { store, m } = await mail();
+        await until(() => m.carries(ANN, `kim\\40example.org@${MAIL_GATEWAY_2}`));
+        const keys: Record<string, string> = { [`kim\\40example.org@${MAIL_GATEWAY_2}`]: 'CD'.repeat(20), [`o\\27neil\\40example.org@${MAIL_GATEWAY}`]: 'EF'.repeat(20) };
+        const asked: string[] = [];
+        vi.spyOn(store.api.wire.chatmail, 'contact').mockImplementation((async (a: { jid: string }) => (asked.push(a.jid), { fpr: keys[a.jid] ?? '' })) as never);
+        expect(await m.knownKey(ANN, 'kim@example.org')).toBe('CD'.repeat(20));
+        expect(await m.knownKey(ANN, "O'Neil@example.org")).toBe('EF'.repeat(20));
+        // A contact whose chat is there: that address first.
+        asked.length = 0;
+        await m.knownKey(ANN, 'bob@example.org');
+        expect(asked[0]).toBe(MAIL_BOB);
+        vi.spyOn(store.api.wire.chatmail, 'join').mockRejectedValueOnce(new BackendError('chatmail', 'join', 'x', `CHATMAIL KEY_DIFFERS ${MAIL_ERIN_FPR}`));
+        const ask = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        const el = await mount('aim-invite-sheet', { store, acc: ANN, uri: MAIL_ERIN_CODE, network: 'chatmail' });
+        await until(() => el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')?.disabled === false);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
+        await until(() => ask.mock.calls.length);
+        expect((ask.mock.calls[0]![0] as { list: string[] }).list.at(-1)).toBe('The key known so far could not be read.');
     });
 
     it('words every refusal, by its code or by its text', () => {

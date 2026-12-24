@@ -4035,7 +4035,7 @@
   "There is no backup of the key on the server.": "На сервере нет резервной копии ключа.",
   "This backup is another app's and can't be used here.": "Эта копия из другого приложения, здесь она не подходит.",
   "This chat uses OpenPGP, which is off.": "Этот чат использует OpenPGP, а он выключен.",
-  "Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Берегите этот код: он переносит ваш ключ OpenPGP на новое устройство. Старые сообщения там могут остаться закрытыми.",
+  "Keep it safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Берегите этот код: он переносит ваш ключ OpenPGP на новое устройство. Старые сообщения там могут остаться закрытыми.",
   "This invite has another key than the one known so far.": "Ключ в приглашении не тот, что известен до сих пор.",
   "This invite is too new for this app.": "Это приглашение слишком новое для этой версии.",
   "This is not an invite.": "Это не приглашение.",
@@ -4079,5 +4079,6 @@
   "Known so far: {key}": "Известен до сих пор: {key}",
   "Leave {room}? Only a new invite brings you back.": "Покинуть {room}? Вернуться можно только по новому приглашению.",
   "Remove {name} from the group? Everyone in it is told.": "Удалить {name} из группы? Об этом узнают все участники.",
-  "Your new backup code was not shown. Make another in My keys.": "Новый резервный код не был показан. Создайте другой в «Моих ключах»."
+  "Your new backup code was not shown. Make another in My keys.": "Новый резервный код не был показан. Создайте другой в «Моих ключах».",
+  "The key known so far could not be read.": "Прежний известный ключ прочитать не удалось."
 }

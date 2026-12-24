@@ -40,10 +40,22 @@ import type { Call } from './calls.js';
 
 /**
  * Whether the backend is asked to take two videos of a peer's at once, its
- * camera and its screen (libtacky 1.5.0). Off, a peer is never told so and
- * every call is as before.
+ * camera and its screen (libtacky 1.5.0, `-media-sfu-caps twoVideos`): the
+ * browser's worker is told by its URL (protocol/backend-choice.ts). The apps
+ * (`shell`), whose backend holds the calls, do not ask yet: it would be told
+ * by the shell (src-tauri/src/app.rs `splice_media`). Not asked, a peer is never told so
+ * and every call is as before.
+ *
+ * Of the browsers those by name where offers that cross were seen to leave
+ * every picture moving, Chromium's and Firefox. WebKit's (Safari, every browser on
+ * an iPhone) takes the same steps without an error, but no picture was seen
+ * there yet: not asked.
  */
-export const TWO_VIDEOS: boolean = false;
+export function takesTwoVideos(userAgent: string, shell: boolean): boolean {
+    return !shell && /(Chrome|Chromium|Firefox)\//.test(userAgent);
+}
+
+export const TWO_VIDEOS: boolean = takesTwoVideos(typeof navigator === 'undefined' ? '' : (navigator.userAgent ?? ''), '__TAURI_INTERNALS__' in globalThis);
 
 /**
  * The sender the call's video goes out on: a live transceiver that may send
