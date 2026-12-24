@@ -4,50 +4,24 @@ import org.json.JSONObject
 
 /**
  * Which way the server's pushes reach this phone, apart from Android so the
- * JVM tests can read it (PushRouteTest). In order:
+ * JVM tests can read it (PushRouteTest). PushRegistration.pick settles it:
  *
- * 1. **UnifiedPush**, through the distributor PushRegistration.pick
- *    settles on, or the one the reader is asked to pick: the user's own
- *    choice of carrier, in either build (PushServiceImpl);
- * 2. **FCM**, in the gms build where Google Play services are there and
- *    the reader picked Google's push (`google`, the delivery step's "Use
- *    Google push"; never picked for them) (Fcm.kt, FcmService.kt): the module apushd's disco names under
- *    `https://ns.another.im/push/fcm/0`, which the page finds (state/push.ts FCM_NS);
- *    a server whose apushd names none is no service, and the page offers
- *    the "connected" service as for 3;
- * 3. **none**: nothing wakes the app, and the page offers the "connected"
- *    service instead (ConnectedService, docs/delivery.md).
- *
- * The free build has no Google code at all, so for it 2 never holds.
+ * - **UnifiedPush**, through a distributor such as ntfy (PushServiceImpl);
+ * - **Google push** (FCM), where Play services are there (Fcm.kt,
+ *   FcmService.kt): the module apushd's disco names under
+ *   `https://ns.another.im/push/fcm/0`, which the page finds (state/push.ts
+ *   FCM_NS); a server whose apushd names none is no service;
+ * - **none**: nothing wakes the app, and the page asks whether to stay
+ *   connected instead (ConnectedService, docs/delivery.md).
  */
 object PushRoute {
   enum class Way(val word: String) { UNIFIEDPUSH("unifiedpush"), FCM("fcm"), NONE("") }
 
   fun choose(pick: PushRegistration.Pick): Way = when (pick) {
-    is PushRegistration.Pick.Use, is PushRegistration.Pick.Ask -> Way.UNIFIEDPUSH
+    is PushRegistration.Pick.Use, PushRegistration.Pick.Ask -> Way.UNIFIEDPUSH
     PushRegistration.Pick.Google -> Way.FCM
     PushRegistration.Pick.None -> Way.NONE
   }
-
-  /**
-   * Whether Google's push is there to pick: Play services, and no
-   * distributor settled on, which would win (one to be picked among
-   * several, or only chat apps' ones, leaves Google's offered beside them).
-   */
-  fun googleOffered(pick: PushRegistration.Pick, playServices: Boolean): Boolean = playServices && pick !is PushRegistration.Pick.Use
-
-  /**
-   * Whether pushes go through Google by themselves once the distributor in
-   * use is gone (uninstalled; forge #267): the build has Google's push and
-   * Play services are there ([play]), nothing else is left to take over
-   * ([left] is [PushRegistration.Pick.None]: no other push app, so this is
-   * not a choice between Google and a distributor), the gone one was not
-   * the reader's own pick ([picked]), they never turned Google's push off
-   * ([declined]), and push is on (not [off]). Otherwise they are asked, as
-   * before.
-   */
-  fun fallBackToGoogle(left: PushRegistration.Pick, play: Boolean, picked: Boolean, declined: Boolean, off: Boolean): Boolean =
-    left == PushRegistration.Pick.None && play && !picked && !declined && !off
 
   /**
    * An FCM data message (apushd's push/fcm: `apushEncrypted`, and

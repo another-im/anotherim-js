@@ -42,7 +42,7 @@ class PushRegistrationTest {
   private val conversations = "eu.siacs.conversations"
   private val sunup = "org.unifiedpush.distributor.sunup"
   private val ntfyPkg = "io.heckel.ntfy"
-  private fun pick(d: Distributors, play: Boolean = false, google: Boolean = false) = PushRegistration.pick(d, play, google)
+  private fun pick(d: Distributors, play: Boolean = false, google: Boolean? = null) = PushRegistration.pick(d, play, google)
 
   @Test fun chatAppsCarryingADistributorAreKnownAsSuch() {
     for (p in listOf(conversations, "eu.siacs.conversations.legacy", monocles, "de.monocles.mod", "com.cheogram.android", "de.pixart.messenger", "im.quicksy.client")) {
@@ -53,68 +53,59 @@ class PushRegistrationTest {
     }
   }
 
-  @Test fun notByInstallOrderTheDedicatedOneBesideAChatApp() {
-    // Monocles listed first, as the package manager had it: ntfy all the same.
-    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(monocles, ntfyPkg), null)))
-    // Saved by an older build's install-order pick: Monocles is not kept.
-    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(monocles, ntfyPkg), monocles)))
-    // ... nor taken as the system's default.
-    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(monocles, ntfyPkg), monocles, systemDefault = monocles)))
+  private val google = PushRegistration.Pick.Google
+  private val ask = PushRegistration.Pick.Ask
+  private val none = PushRegistration.Pick.None
+  private fun use(pkg: String) = PushRegistration.Pick.Use(pkg)
+
+  @Test fun aChatAppsDistributorIsNeitherPickedNorAskedAbout() {
+    // Monocles listed first, as the package manager had it, or saved by an older build: ntfy all the same.
+    assertEquals(use(ntfyPkg), pick(Distributors(listOf(monocles, ntfyPkg), null)))
+    assertEquals(use(ntfyPkg), pick(Distributors(listOf(monocles, ntfyPkg), monocles)))
+    // Alone it is no way at all, picked by the reader once or not.
+    assertEquals(none, pick(Distributors(listOf(monocles, conversations), monocles)))
+    assertEquals(none, pick(Distributors(listOf(monocles), monocles, chosen = monocles)))
+    assertEquals(google, pick(Distributors(listOf(monocles), monocles, chosen = monocles), play = true))
   }
 
-  @Test fun aChatAppsDistributorIsNeverPickedForTheReaderOnlyOffered() {
-    assertEquals(PushRegistration.Pick.Ask(null), pick(Distributors(listOf(monocles), null)))
-    assertEquals(PushRegistration.Pick.Ask(null), pick(Distributors(listOf(monocles, conversations), monocles, systemDefault = monocles)))
-    // Picked by the reader: used.
-    assertEquals(PushRegistration.Pick.Use(monocles), pick(Distributors(listOf(monocles, ntfyPkg), ntfyPkg, chosen = monocles)))
+  @Test fun googlePushByItselfWherePlayServicesAreThereAndNothingWasInUse() {
+    assertEquals(google, pick(Distributors(emptyList(), null), play = true))
+    assertEquals(google, pick(Distributors(listOf(ntfyPkg), null), play = true))
+    assertEquals(google, pick(Distributors(listOf(ntfyPkg, sunup), null), play = true))
+    assertEquals(none, pick(Distributors(emptyList(), null), play = false, google = true))
   }
 
-  @Test fun severalDedicatedOnesTheSystemsDefaultElseTheReaderIsAsked() {
-    val both = listOf(sunup, ntfyPkg, monocles)
-    val labels = mapOf(sunup to "Sunup", ntfyPkg to "ntfy", monocles to "monocles chat")
-    assertEquals(PushRegistration.Pick.Use(sunup), pick(Distributors(both, null, systemDefault = sunup, labels = labels)))
-    // No default: asked, the first dedicated one by name suggested, never the chat app.
-    assertEquals(PushRegistration.Pick.Ask(ntfyPkg), pick(Distributors(both, null, labels = labels)))
-    // The saved one, dedicated and still there, goes on as it was.
-    assertEquals(PushRegistration.Pick.Use(sunup), pick(Distributors(both, sunup, labels = labels)))
+  @Test fun googlePushTurnedDownIsNeverTakenByItself() {
+    assertEquals(none, pick(Distributors(emptyList(), null), play = true, google = false))
+    assertEquals(use(ntfyPkg), pick(Distributors(listOf(ntfyPkg), null), play = true, google = false))
+    assertEquals(ask, pick(Distributors(listOf(ntfyPkg, sunup), null), play = true, google = false))
   }
 
   @Test fun theReadersPickWinsWhileInstalledAndIsForgottenOnceGone() {
-    val d = Distributors(listOf(ntfyPkg, sunup), ntfyPkg, chosen = sunup, systemDefault = ntfyPkg)
-    assertEquals(PushRegistration.Pick.Use(sunup), pick(d))
-    // Sunup uninstalled: the pick is gone, the saved ntfy goes on.
+    for (play in listOf(false, true)) {
+      assertEquals(use(sunup), pick(Distributors(listOf(ntfyPkg, sunup), ntfyPkg, chosen = sunup), play))
+    }
     assertEquals(null, PushRegistration.chosenStill(sunup, listOf(ntfyPkg)))
     assertEquals(sunup, PushRegistration.chosenStill(sunup, listOf(ntfyPkg, sunup)))
-    // The saved Sunup gone with it: asked, ntfy suggested, never moved to it unasked.
-    assertEquals(PushRegistration.Pick.Ask(ntfyPkg), pick(Distributors(listOf(ntfyPkg, monocles), sunup, chosen = null)))
-    // The only one left a chat app's: asked again, not taken.
-    assertEquals(PushRegistration.Pick.Ask(null), pick(Distributors(listOf(monocles), sunup, chosen = null)))
+    // Google push picked beats one saved before.
+    assertEquals(google, pick(Distributors(listOf(ntfyPkg), ntfyPkg), play = true, google = true))
+    // The one in use before goes on, never moved to Google unasked.
+    assertEquals(use(ntfyPkg), pick(Distributors(listOf(ntfyPkg, sunup), ntfyPkg), play = true))
   }
 
-  @Test fun googlesPushPickedBeatsAskingButNotADistributorSettledOn() {
-    val two = listOf(ntfyPkg, sunup)
-    assertEquals(PushRegistration.Pick.Google, pick(Distributors(two, null), play = true, google = true))
-    assertEquals(PushRegistration.Pick.Google, pick(Distributors(listOf(monocles), null), play = true, google = true))
-    // A distributor installed after Google's push was picked does not take over (B5-L1).
-    assertEquals(PushRegistration.Pick.Google, pick(Distributors(listOf(ntfyPkg), null), play = true, google = true))
-    assertEquals(PushRegistration.Pick.Google, pick(Distributors(listOf(ntfyPkg), null, systemDefault = ntfyPkg), play = true, google = true))
-    // Saved, it was the reader's way before Google's: it goes on.
-    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(ntfyPkg), ntfyPkg), play = true, google = true))
-    assertEquals(PushRegistration.Pick.Use(sunup), pick(Distributors(two, null, chosen = sunup), play = true, google = true))
-    assertEquals(PushRegistration.Pick.None, pick(Distributors(emptyList(), null), play = true, google = false))
-    // Without Play services (the free build) Google's pick counts for nothing.
-    assertEquals(PushRegistration.Pick.Ask(ntfyPkg), pick(Distributors(two, null), play = false, google = true))
+  @Test fun severalAndNoneInUseTheReaderIsAsked() {
+    assertEquals(ask, pick(Distributors(listOf(sunup, ntfyPkg, monocles), null)))
+    assertEquals(use(ntfyPkg), pick(Distributors(listOf(ntfyPkg), null)))
+    assertEquals(none, pick(Distributors(emptyList(), null)))
   }
 
   @Test fun aNewDistributorDoesNotTakeOverFromOneThatWasInUse() {
     val evil = "com.example.newpush"
-    // ntfy in use and still there: a newcomer, even the system's default now, changes nothing.
-    assertEquals(PushRegistration.Pick.Use(ntfyPkg), pick(Distributors(listOf(ntfyPkg, evil), ntfyPkg, systemDefault = evil)))
-    // ntfy uninstalled, the newcomer the only one left: asked, not taken.
-    assertEquals(PushRegistration.Pick.Ask(evil), pick(Distributors(listOf(evil), ntfyPkg)))
-    assertEquals(PushRegistration.Pick.Ask(evil), pick(Distributors(listOf(evil), ntfyPkg, systemDefault = evil)))
-    // Nothing was in use (a first start): the only one is taken, as before.
-    assertEquals(PushRegistration.Pick.Use(evil), pick(Distributors(listOf(evil), null)))
+    assertEquals(use(ntfyPkg), pick(Distributors(listOf(ntfyPkg, evil), ntfyPkg)))
+    // ntfy uninstalled, the newcomer the only one left: asked, not taken; Google push instead where it is there.
+    assertEquals(ask, pick(Distributors(listOf(evil), ntfyPkg)))
+    assertEquals(google, pick(Distributors(listOf(evil), ntfyPkg), play = true))
+    assertEquals(use(evil), pick(Distributors(listOf(evil), null)))
   }
 
   @Test fun anotherDistributorToUseRegistersAgain() {

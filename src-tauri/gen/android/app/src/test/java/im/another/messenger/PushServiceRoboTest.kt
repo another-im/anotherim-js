@@ -1,14 +1,8 @@
 package im.another.messenger
 
 import android.app.Notification
-import android.content.ComponentName
 import android.content.Context
-import android.content.IntentFilter
 import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.content.pm.ApplicationInfo
-import android.content.pm.ResolveInfo
-import android.content.pm.PackageInfo
 import android.os.Looper
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -545,30 +539,9 @@ class PushServiceRoboTest {
 
   // -- the registration ------------------------------------------------------------------
 
-  private fun installDistributor(pkg: String, label: String? = null) {
-    val pm = shadowOf(app.packageManager)
-    pm.installPackage(PackageInfo().apply {
-      packageName = pkg
-      applicationInfo = ApplicationInfo().apply {
-        packageName = pkg
-        if (label != null) nonLocalizedLabel = label
-      }
-    })
-    val c = ComponentName(pkg, "$pkg.Distributor")
-    pm.addReceiverIfNotPresent(c)
-    pm.addIntentFilterForReceiver(c, IntentFilter("org.unifiedpush.android.distributor.REGISTER"))
-    pm.addResolveInfoForIntent(
-      Intent("org.unifiedpush.android.distributor.REGISTER"),
-      ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = pkg; name = c.className; exported = true } },
-    )
-  }
+  private fun installDistributor(pkg: String, label: String? = null) = Robo.installDistributor(pkg, label)
 
-  private fun uninstallDistributor(pkg: String) {
-    val pm = shadowOf(app.packageManager)
-    pm.removeResolveInfosForIntent(Intent("org.unifiedpush.android.distributor.REGISTER"), pkg)
-    pm.removeReceiver(ComponentName(pkg, "$pkg.Distributor"))
-    pm.removePackage(pkg)
-  }
+  private fun uninstallDistributor(pkg: String) = Robo.uninstallDistributor(pkg)
 
   @Test fun withNoDistributorNothingIsRegistered() {
     assertEquals("no UnifiedPush distributor is installed", PushServiceImpl.register(app, "VAPID"))
@@ -579,27 +552,28 @@ class PushServiceRoboTest {
     assertEquals("", status.getString("token"))
   }
 
-  @Test fun googlesPushIsPickedNeverTakenAndAnEarlierTokenCountsAsPicked() {
-    // A fresh install: not picked, and the status says so.
-    assertFalse(PushServiceImpl.googleChosen(app))
-    assertFalse(PushServiceImpl.status(app).getBoolean("google"))
-    assertTrue(PushServiceImpl.status(app).has("google_offered"))
-    // Picked and dropped through the bridge's pushUseGoogle.
-    PushServiceImpl.chooseGoogle(app, true)
-    assertTrue(PushServiceImpl.googleChosen(app))
-    assertTrue(PushServiceImpl.status(app).getBoolean("google"))
-    PushServiceImpl.chooseGoogle(app, false)
-    assertFalse(PushServiceImpl.googleChosen(app))
-    // An install from before the pick that had an FCM token already: picked, once, and kept.
-    PushServiceImpl.choicePrefs(app).edit().clear().commit()
-    PushServiceImpl.fcmPrefs(app).edit().putString("token", "old").commit()
-    assertTrue(PushServiceImpl.googleChosen(app))
-    PushServiceImpl.fcmPrefs(app).edit().clear().commit()
-    assertTrue(PushServiceImpl.googleChosen(app))
-    // A token with the reader's "no" on file stays no.
-    PushServiceImpl.chooseGoogle(app, false)
-    PushServiceImpl.fcmPrefs(app).edit().putString("token", "old").commit()
-    assertFalse(PushServiceImpl.googleChosen(app))
+  @Test fun googlePushIsTheWayOfANewInstallAndTurnedDownItIsOnlyOffered() {
+    val was = PushServiceImpl.playServices
+    try {
+      noSavedDistributor()
+      // No Play services: no way, nothing offered.
+      PushServiceImpl.playServices = { false }
+      assertFalse(PushServiceImpl.status(app).getBoolean("available"))
+      assertFalse(PushServiceImpl.status(app).getBoolean("google_offered"))
+      PushServiceImpl.playServices = { true }
+      assertNull(PushServiceImpl.google(app))
+      val status = PushServiceImpl.status(app)
+      assertEquals("fcm", status.getString("via"))
+      assertTrue(status.getBoolean("available"))
+      assertEquals("", status.getString("fallback"))
+      PushServiceImpl.chooseGoogle(app, false)
+      assertFalse(PushServiceImpl.status(app).getBoolean("google"))
+      assertTrue(PushServiceImpl.status(app).getBoolean("google_offered"))
+      PushServiceImpl.chooseGoogle(app, true)
+      assertTrue(PushServiceImpl.status(app).getBoolean("google"))
+    } finally {
+      PushServiceImpl.playServices = was
+    }
   }
 
   @Test fun theManifestTurnsOffTheWebViewsSafeBrowsingAndMetrics() {
@@ -668,13 +642,10 @@ class PushServiceRoboTest {
     assertEquals("io.heckel.ntfy", status.getString("distributor"))
     assertEquals("ntfy", status.getString("distributor_label"))
     assertFalse(status.getBoolean("choose"))
-    // Both offered to the reader, the chat app's marked.
+    // ntfy alone is listed: a chat app's own is not offered.
     val list = status.getJSONArray("distributors")
-    assertEquals(2, list.length())
-    val byId = (0 until list.length()).map { list.getJSONObject(it) }.associateBy { it.getString("id") }
-    assertTrue(byId.getValue("de.monocles.chat").getBoolean("embedded"))
-    assertFalse(byId.getValue("io.heckel.ntfy").getBoolean("embedded"))
-    assertEquals("monocles chat", byId.getValue("de.monocles.chat").getString("label"))
+    assertEquals(1, list.length())
+    assertEquals("io.heckel.ntfy", list.getJSONObject(0).getString("id"))
     assertNull(PushServiceImpl.register(app, vapid))
     PushServiceImpl.forgetDistributors()
     assertEquals("io.heckel.ntfy", org.unifiedpush.android.connector.UnifiedPush.getSavedDistributor(app))
@@ -682,34 +653,19 @@ class PushServiceRoboTest {
     FakeAndroidKeyStore.uninstall()
   }
 
-  @Test fun aChatAppsDistributorAloneIsOfferedNotRegisteredWithUntilPicked() {
+  @Test fun aChatAppsDistributorAloneIsNoWayAndCannotBePicked() {
     noSavedDistributor()
-    FakeAndroidKeyStore.install()
     installDistributor("de.monocles.chat", "monocles chat")
     PushServiceImpl.forgetDistributors()
-    var status = PushServiceImpl.status(app)
-    assertTrue(status.getBoolean("available"))
-    assertEquals("unifiedpush", status.getString("via"))
-    assertTrue(status.getBoolean("choose"))
-    assertEquals("", status.getString("distributor"))
-    assertEquals("", status.getString("suggested"))
-    // Asked, nothing registered: the page shows the pick (push-errors.ts `choose`).
-    assertEquals(PushServiceImpl.CHOOSE, PushServiceImpl.register(app, vapid))
-    assertNull(Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))
-    assertNull(org.unifiedpush.android.connector.UnifiedPush.getSavedDistributor(app))
-    // The reader picks it: kept, and registered with.
     PushServiceImpl.chooseDistributor(app, "de.monocles.chat")
-    status = PushServiceImpl.status(app)
+    assertNull(PushServiceImpl.choicePrefs(app).getString("distributor", null))
+    val status = PushServiceImpl.status(app)
+    assertFalse(status.getBoolean("available"))
+    assertEquals("", status.getString("via"))
     assertFalse(status.getBoolean("choose"))
-    assertEquals("de.monocles.chat", status.getString("chosen"))
-    assertEquals("de.monocles.chat", status.getString("distributor"))
-    assertNull(PushServiceImpl.register(app, vapid))
-    assertEquals(vapid, Robo.getStatic(PushServiceImpl::class.java, "registeredHere"))
-    // A package that is not a distributor here is not kept.
-    PushServiceImpl.chooseDistributor(app, "org.example.gone")
-    assertEquals("de.monocles.chat", PushServiceImpl.choicePrefs(app).getString("distributor", null))
-    PushServiceImpl.unregister(app)
-    FakeAndroidKeyStore.uninstall()
+    assertEquals(0, status.getJSONArray("distributors").length())
+    assertEquals("no UnifiedPush distributor is installed", PushServiceImpl.register(app, vapid))
+    assertNull(org.unifiedpush.android.connector.UnifiedPush.getSavedDistributor(app))
   }
 
   @Test fun severalDedicatedOnesAskTheReaderAndThePickIsKept() {
@@ -720,8 +676,6 @@ class PushServiceRoboTest {
     PushServiceImpl.forgetDistributors()
     val status = PushServiceImpl.status(app)
     assertTrue(status.toString(), status.getBoolean("choose"))
-    // The first by name suggested, not by install order.
-    assertEquals("io.heckel.ntfy", status.getString("suggested"))
     assertEquals(PushServiceImpl.CHOOSE, PushServiceImpl.register(app, vapid))
     PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
     assertNull(PushServiceImpl.register(app, vapid))
@@ -762,11 +716,10 @@ class PushServiceRoboTest {
     assertFalse(status.getBoolean("choose"))
     // The page registers again, with ntfy.
     assertNull(PushServiceImpl.register(app, vapid))
-    // ntfy goes too: Monocles alone, the reader asked.
+    // ntfy goes too: Monocles alone is no way.
     uninstallDistributor("io.heckel.ntfy")
     PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
-    assertTrue(PushServiceImpl.status(app).getBoolean("choose"))
-    assertEquals(PushServiceImpl.CHOOSE, PushServiceImpl.register(app, vapid))
+    assertFalse(PushServiceImpl.status(app).getBoolean("available"))
     // Another action is not heard.
     DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_ADDED, android.net.Uri.parse("package:io.heckel.ntfy")))
     assertEquals(2, s.page.calls("__anotherPushChanged").size)
@@ -775,69 +728,47 @@ class PushServiceRoboTest {
     FakeAndroidKeyStore.uninstall()
   }
 
-  // Forge #267: a gms build whose push app was uninstalled kept no background delivery until the reader acted.
-  @Test fun theGmsBuildTakesGooglesPushByItselfWhenThePushAppInUseGoesAndNoneIsLeft() {
+  // Forge #267: the push app uninstalled left no background delivery until the reader acted.
+  @Test fun googlePushIsTakenByItselfWhenThePushAppInUseGoesUnlessTurnedDown() {
     val was = PushServiceImpl.playServices
     try {
-      PushServiceImpl.playServices = { true }
       noSavedDistributor()
       FakeAndroidKeyStore.install()
+      PushServiceImpl.playServices = { true }
       installDistributor("io.heckel.ntfy", "ntfy")
       PushServiceImpl.forgetDistributors()
-      // The only push app, settled on without the reader's pick.
+      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
       assertNull(PushServiceImpl.register(app, vapid))
       assertEquals("unifiedpush", PushServiceImpl.status(app).getString("via"))
+      assertTrue(PushServiceImpl.status(app).getBoolean("google_offered"))
       val s = Shell()
       uninstallDistributor("io.heckel.ntfy")
       DistributorGone().onReceive(app, Intent(Intent.ACTION_PACKAGE_FULLY_REMOVED, android.net.Uri.parse("package:io.heckel.ntfy")))
-      val status = PushServiceImpl.status(app)
+      var status = PushServiceImpl.status(app)
       assertEquals("fcm", status.getString("via"))
       assertTrue(status.getBoolean("google"))
       assertEquals("gone", status.getString("fallback"))
       // The page registers again, through Google now.
       assertEquals(1, s.page.calls("__anotherPushChanged").size)
-      // The reader turns to a push app again: the row's line goes.
-      PushServiceImpl.chooseGoogle(app, false)
-      assertEquals("", PushServiceImpl.status(app).getString("fallback"))
       s.controller.pause().stop().destroy()
-    } finally {
-      PushServiceImpl.playServices = was
-      PushServiceImpl.unregister(app)
-      FakeAndroidKeyStore.uninstall()
-    }
-  }
-
-  @Test fun theReadersOwnPickGoneOrAnotherPushAppLeftOrNoGoogleTakesNoGooglePushByItself() {
-    val was = PushServiceImpl.playServices
-    try {
-      noSavedDistributor()
-      FakeAndroidKeyStore.install()
-      // The reader's own pick, gone: asked, as before.
-      PushServiceImpl.playServices = { true }
-      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
-      PushServiceImpl.forgetDistributors()
-      PushServiceImpl.chooseDistributor(app, "org.unifiedpush.distributor.sunup")
-      assertNull(PushServiceImpl.register(app, vapid))
-      uninstallDistributor("org.unifiedpush.distributor.sunup")
-      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
-      assertEquals("", PushServiceImpl.status(app).getString("via"))
-      assertFalse(PushServiceImpl.choicePrefs(app).contains("google"))
-      // Another push app left: it is not Google's to take over (forge #268).
+      // The reader picks a push app again: the line goes.
       installDistributor("io.heckel.ntfy", "ntfy")
-      installDistributor("org.unifiedpush.distributor.sunup", "Sunup")
-      PushServiceImpl.forgetDistributors()
-      PushServiceImpl.choicePrefs(app).edit().putString("using", "org.unifiedpush.distributor.sunup").commit()
-      uninstallDistributor("org.unifiedpush.distributor.sunup")
-      PushServiceImpl.distributorGone(app, "org.unifiedpush.distributor.sunup")
-      assertEquals("unifiedpush", PushServiceImpl.status(app).getString("via"))
-      assertFalse(PushServiceImpl.choicePrefs(app).contains("google"))
-      // No Play services (the free build): nothing to fall back to.
-      PushServiceImpl.playServices = { false }
-      PushServiceImpl.choicePrefs(app).edit().putString("using", "io.heckel.ntfy").commit()
+      PushServiceImpl.chooseDistributor(app, "io.heckel.ntfy")
+      status = PushServiceImpl.status(app)
+      assertEquals("unifiedpush", status.getString("via"))
+      assertEquals("", status.getString("fallback"))
+      // Google push turned down: the push app gone leaves none, Google's offered.
+      PushServiceImpl.choicePrefs(app).edit().putBoolean("google", false).commit()
       uninstallDistributor("io.heckel.ntfy")
       PushServiceImpl.distributorGone(app, "io.heckel.ntfy")
-      assertEquals("", PushServiceImpl.status(app).getString("via"))
-      assertFalse(PushServiceImpl.choicePrefs(app).contains("google"))
+      status = PushServiceImpl.status(app)
+      assertEquals("", status.getString("via"))
+      assertFalse(status.getBoolean("available"))
+      assertTrue(status.getBoolean("google_offered"))
+      assertEquals("", status.getString("fallback"))
+      // Picked: the way at once.
+      PushServiceImpl.chooseGoogle(app, true)
+      assertEquals("fcm", PushServiceImpl.status(app).getString("via"))
     } finally {
       PushServiceImpl.playServices = was
       PushServiceImpl.unregister(app)
@@ -996,7 +927,6 @@ class PushServiceRoboTest {
     PushServiceImpl.choicePrefs(app).edit().putString("distributor", "org.unifiedpush.distributor.sunup").commit()
     PushServiceImpl.forgetDistributors()
     val status = PushServiceImpl.status(app)
-    assertEquals("", status.getString("chosen"))
     assertEquals("io.heckel.ntfy", status.getString("distributor"))
     assertNull(PushServiceImpl.choicePrefs(app).getString("distributor", null))
   }
