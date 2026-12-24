@@ -1786,6 +1786,7 @@
   "Port": "Puerto",
   "Portable document (.xml), for other XMPP software": "Documento portátil (.xml), para otras aplicaciones XMPP",
   "Postcode": "Código postal",
+  "This device may still be on {acc}'s encryption list": "Este dispositivo puede seguir en la lista de cifrado de {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "Este teléfono no tiene desbloqueo por huella ni por cara. Usa el bloqueo de pantalla.",
   "This phone's key no longer opens your data.": "La clave de este teléfono ya no abre tus datos.",
   "Too many tries. Wait, or use your screen lock.": "Demasiados intentos. Espera o usa el bloqueo de pantalla.",

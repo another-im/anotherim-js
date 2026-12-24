@@ -2628,6 +2628,7 @@
   "This device is already signed in; sign-in codes are for a fresh install.": "",
   "This device is linked again; connecting…": "",
   "This device keeps its own; off, it takes the account's": "",
+  "This device may still be on {acc}'s encryption list": "",
   "This device needs to be linked again": "",
   "This device no longer has the key that opens your messages.": "",
   "This device no longer has the key that opens your messages. Enter your passphrase.": "",

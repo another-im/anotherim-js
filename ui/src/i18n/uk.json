@@ -1814,6 +1814,7 @@
   "Port": "Порт",
   "Portable document (.xml), for other XMPP software": "Переносний документ (.xml) для інших XMPP-застосунків",
   "Postcode": "Поштовий індекс",
+  "This device may still be on {acc}'s encryption list": "Цей пристрій міг лишитися у списку шифрування {acc}",
   "This phone has no fingerprint or face unlock. Use your screen lock.": "На цьому телефоні немає розблокування відбитком чи обличчям. Використайте блокування екрана.",
   "This phone's key no longer opens your data.": "Ключ цього телефона більше не відкриває ваші дані.",
   "Too many tries. Wait, or use your screen lock.": "Забагато спроб. Зачекайте або використайте блокування екрана.",

@@ -1687,7 +1687,7 @@ export class MockTransport implements Transport {
                 const path = atts[0]!.path ?? '';
                 if (!path || !this.#xfer.has(path)) throw new Error('send_direct: the file is not on this device');
                 const target = this.#directTarget(jid, this.#xfer.get(path)!.length);
-                if (!target) throw new Error(`send_direct: no device of ${bare(jid)} can take the file directly now`);
+                if (!target) throw new Error(`send_direct: offline, no device of ${bare(jid)} is online`);
                 this.#sendDirect(jid, row, target);
                 return row.timestamp;
             }
