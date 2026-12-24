@@ -1389,7 +1389,9 @@ fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
     // Before any view is made (L-9, `DAMAGE_HOOKED`).
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     whole_frames_before_load();
-    window_frame::setup(app, chat);
+    if let Err(e) = window_frame::setup(app, chat) {
+        no_window(app, &e);
+    }
     // The system's sleep closes the messages' tier on macOS and Windows,
     // the screen's lock holds the prompt (device_lock.rs); nothing on
     // Linux and Android.
@@ -1408,6 +1410,17 @@ fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
             let _ = w.set_title(&crate::profile::title(&t));
         }
     }
+}
+
+/// The main window could not be made (WebView2 refused, a broken data
+/// folder): said and the app ended. Left running it had no window, and took
+/// every later launch for its own.
+fn no_window(app: &AppHandle, error: &str) -> ! {
+    eprintln!("anotherim: the main window could not be made: {error}");
+    stop_backend(app, SIGNAL_WAIT_MS);
+    #[cfg(target_os = "windows")]
+    crate::log_windows::say_start_failed(error);
+    std::process::exit(1);
 }
 
 /// The tray, the menus, the frames' thread and the backend: the app's

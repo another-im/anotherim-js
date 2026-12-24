@@ -227,8 +227,9 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
 /// the window manager's frame when the app draws its own (Linux). Called
 /// from `app.rs`'s setup, before anything else looks for the window, or
 /// once a push start is clicked (`rise`), when `chat` names the account and
-/// the chat its page opens at start.
-pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
+/// the chat its page opens at start. An error is a window that could not be
+/// made.
+pub fn setup(app: &AppHandle, chat: Option<(String, String)>) -> Result<(), String> {
     let mut frame = WindowFrame::load(app);
     // `ANOTHERIM_OPAQUE=1` (Linux): the main window without an alpha channel
     // whatever the title bar, so the idle cost of the ARGB surface and the
@@ -244,13 +245,7 @@ pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
     // draws the page's title bar square, without a shadow, until the next start.
     frame.alpha = frame_logic::use_transparent(LINUX, frame.csd(), opaque);
     if MACOS || LINUX || WINDOWS {
-        match build_main(app, frame.overlay, frame.alpha, frame.csd(), chat) {
-            Ok(inset) => frame.traffic_lights = inset,
-            Err(e) => {
-                eprintln!("anotherim: the main window could not be made: {e}");
-                frame.alpha = false;
-            }
-        }
+        frame.traffic_lights = build_main(app, frame.overlay, frame.alpha, frame.csd(), chat).map_err(|e| e.to_string())?;
     }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
@@ -263,6 +258,7 @@ pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
         linux::touch_resize(app, &w);
     }
     app.manage(frame);
+    Ok(())
 }
 
 /// The main window from its config, with macOS's overlay title bar when
