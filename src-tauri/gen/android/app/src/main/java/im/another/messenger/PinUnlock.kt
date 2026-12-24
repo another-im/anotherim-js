@@ -181,9 +181,11 @@ object PinUnlock {
       val p = f.readText().trim().split(' ')
       Tries(p[0].toInt().coerceAtLeast(0), p[1].toLong().coerceAtLeast(0), p[2].toLong(), p[3].toInt())
     } catch (e: Exception) {
-      // A file that cannot be read is not a way round the wait: the longest one, from now.
+      // A file that cannot be read is not a way round the wait: the
+      // longest one, from now, written once so that it runs out like any
+      // other (given anew at every read it would never end).
       Log.w(TAG, "the PIN's count could not be read: $e")
-      Tries(9, delayAfter(9), now.elapsed(), now.boot(context))
+      Tries(9, delayAfter(9), now.elapsed(), now.boot(context)).also { runCatching { writeTries(context, it) } }
     }
   }
 
@@ -354,6 +356,10 @@ object PinUnlock {
    * caller puts it in place ([promote]) or drops it ([dropPending]).
    */
   private fun stage(context: Context, pin: String, k2: ByteArray) {
+    // A kept wrap that cannot be read just now names no entry: nothing is
+    // made beside it, or the entry made (and dropped on a failure) could be its own.
+    val kept = file(context)
+    if (kept.isFile && !kept.canRead()) throw java.io.IOException("the kept PIN wrap cannot be read")
     val alias = if (keptAlias(context) == ALIAS) ALIAS_B else ALIAS
     val next = pending(context)
     next.delete()
@@ -378,6 +384,8 @@ object PinUnlock {
       k.fill(0)
     }
     Durable.write(next, blob)
+    // The file's name too, before anything is given the key (Durable's rule for a key file).
+    Durable.syncDir(next.parentFile)
     // Proof, from the disk: what was written opens with this PIN to this key.
     val read = next.readBytes()
     val back = unwrap(read, header(read) ?: throw IllegalStateException("the PIN's new wrap does not read"), pin)
@@ -395,18 +403,19 @@ object PinUnlock {
     if (alias != null && alias != keptAlias(context)) runCatching { hardware.forget(alias) }
   }
 
-  /** The staged wrap becomes the kept one; the old one's Keystore entry goes last. */
-  private fun promote(context: Context) {
+  /** The staged wrap becomes the kept one, the old one's Keystore entry going last; false when it stays under its new name. */
+  private fun promote(context: Context): Boolean {
     val f = file(context)
     val old = keptAlias(context)
     val next = pending(context)
     val new = header(next.readBytes())?.alias
     if (!next.renameTo(f)) {
       Log.w(TAG, "the PIN's wrap stays under its new name")
-      return
+      return false
     }
     Durable.syncDir(f.parentFile)
     if (old != null && old != new) runCatching { hardware.forget(old) }
+    return true
   }
 
   /**
@@ -420,7 +429,8 @@ object PinUnlock {
     try {
       settle(context)
       stage(context, pin, k2)
-      promote(context)
+      // Not in place is not done: the old PIN, if there was one, is still the PIN.
+      if (!promote(context)) throw java.io.IOException("the PIN's new wrap could not be put in place")
       runCatching { proved(context) }
       ""
     } catch (e: Exception) {

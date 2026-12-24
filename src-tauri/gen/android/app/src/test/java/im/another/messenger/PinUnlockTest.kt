@@ -325,6 +325,56 @@ class PinUnlockTest {
     assertEquals("", PinUnlock.set(ctx, "123456", k2))
     File(ctx.dir, PinUnlock.TRIES).writeText("rubbish")
     assertEquals(3_600_000, PinUnlock.waitLeft(ctx))
+    // ... once: the hour runs out like any other, it is not given anew at every look
+    now.elapsed += 1_800_000
+    assertEquals(1_800_000, PinUnlock.waitLeft(ctx))
+    assertEquals(PinUnlock.WAIT, open("123456").first)
+    now.elapsed += 1_800_000
+    assertEquals(0, PinUnlock.waitLeft(ctx))
+    assertArrayEquals(k2, open("123456").second)
+  }
+
+  @Test fun theNewWrapsDirectoryIsSyncedBeforeTheStoreIsGivenTheKey() {
+    val seen = ArrayList<String>()
+    Durable.seen = { seen.add(it) }
+    try {
+      var before: List<String> = emptyList()
+      assertEquals("", PinUnlock.makeWith(ctx, "123456") { before = seen.toList(); "" })
+      val file = before.indexOf("file:" + PinUnlock.FILE + ".new")
+      assertTrue("the wrap is written first: $before", file >= 0)
+      assertTrue("and its directory after it, before the store has the key: $before", before.drop(file + 1).any { it.startsWith("dir:") })
+    } finally {
+      Durable.seen = null
+    }
+  }
+
+  @Test fun aWrapThatCannotBePutInPlaceIsNotSaidAsDone() {
+    // the kept name is taken by something a rename cannot replace
+    val kept = File(ctx.dir, PinUnlock.FILE)
+    kept.mkdir()
+    File(kept, "x").writeText("x")
+    try {
+      assertTrue("answered an error", PinUnlock.set(ctx, "123456", k2).isNotEmpty())
+      assertFalse(File(ctx.dir, PinUnlock.FILE + ".new").exists())
+      assertTrue("no Keystore entry left for a wrap that is not kept", hw.keys.isEmpty())
+    } finally {
+      File(kept, "x").delete()
+      kept.delete()
+    }
+  }
+
+  @Test fun aKeptWrapThatCannotBeReadJustNowStopsTheChangeAndKeepsItsKey() {
+    assertEquals("", PinUnlock.set(ctx, "123456", k2))
+    val kept = File(ctx.dir, PinUnlock.FILE)
+    val key = hw.keys[PinUnlock.ALIAS]!!.copyOf()
+    org.junit.Assume.assumeTrue(kept.setReadable(false) && !kept.canRead())
+    try {
+      assertTrue("answered an error", PinUnlock.set(ctx, "654321", k2).isNotEmpty())
+    } finally {
+      kept.setReadable(true)
+    }
+    assertArrayEquals("the kept wrap's Keystore key is untouched", key, hw.keys[PinUnlock.ALIAS])
+    assertArrayEquals(k2, open("123456").second)
   }
 
   @Test fun changingThePinLeavesOneWrapAndOneHardwareKey() {
