@@ -43,6 +43,16 @@ if [ -n "${APPHOST_PAGE-}" ]; then
     cp -a "$here/build/ui-mock" "$page/ui"
     cp "$here/src-tauri/tests/page/index.html" "$page/index.html"
 fi
+# APPHOST_SEAL_ALL=1: the test page and its own chrome, which the seal needs,
+# with the mock UI under ui/ for page_notices, as coverage-shell-all.sh has it.
+# Not with APPHOST_PAGE, which puts the UI's chrome in the test's place.
+if [ -n "${APPHOST_SEAL_ALL-}" ]; then
+    [ -z "${APPHOST_PAGE-}${APPHOST_REAL-}" ] || { echo "apphost-seal: APPHOST_SEAL_ALL goes with neither APPHOST_PAGE nor APPHOST_REAL: run them apart" >&2; exit 1; }
+    [ -f "$here/build/ui-mock/index.html" ] || { echo "apphost-seal: APPHOST_SEAL_ALL needs make build-mock" >&2; exit 1; }
+    page=$out/page
+    rm -rf "$page" && cp -a "$here/src-tauri/tests/page" "$page"
+    cp -a "$here/build/ui-mock" "$page/ui"
+fi
 export TAURI_CONFIG="{\"build\":{\"frontendDist\":\"$page\"}}"
 cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run
 bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky${APPHOST_FEATURES:+,$APPHOST_FEATURES} --no-run --message-format=json 2>/dev/null \
