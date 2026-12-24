@@ -25,36 +25,102 @@
  * `calls status` says the backend captures one: desktop Linux, through the
  * portal), by what the call runs on -- a peer connection of the page's or
  * the backend's frame streams -- and not by platform.
+ *
+ * Camera and screen at the same time (libtacky 1.5.0, docs/modules/calls.md
+ * there; `Call.both`): where this device and the peer both take two videos
+ * the screen is a video content of its own beside the camera's. libtacky
+ * runs it: `set_screen_share` starts and ends the screen alone, and the
+ * page is asked for the line by `<MediaAddScreen>` and `<MediaRemoveScreen>`
+ * as an SFU call's publisher is. The peer's screen is the line
+ * `<ScreenShare>` names by its mid, never the second one that came. Where
+ * `both` is false everything above holds as it is.
  */
+
+import type { Call } from './calls.js';
+
+/**
+ * Whether the backend is asked to take two videos of a peer's at once, its
+ * camera and its screen (libtacky 1.5.0). Off, a peer is never told so and
+ * every call is as before.
+ */
+export const TWO_VIDEOS: boolean = false;
 
 /**
  * The sender the call's video goes out on: a live transceiver that may send
  * video, whether or not it carries a track right now (the peer's video
  * accepted with ours still off has one with no track). Null when the call
- * has no video content to send on: adding one is a renegotiation.
+ * has no video content to send on: adding one is a renegotiation. `screen`
+ * is the sender of our screen beside the camera, never the camera's.
  */
-export function videoSender(pc: RTCPeerConnection): RTCRtpSender | null {
+export function videoSender(pc: RTCPeerConnection, screen: RTCRtpSender | null = null): RTCRtpSender | null {
     if (typeof pc.getTransceivers === 'function') {
         for (const tr of pc.getTransceivers()) {
+            if (screen && tr.sender === screen) continue;
             if (tr.currentDirection === 'stopped' || tr.direction === 'stopped' || tr.direction === 'inactive' || tr.direction === 'recvonly') continue;
             if (tr.sender.track?.kind === 'video' || tr.receiver.track?.kind === 'video') return tr.sender;
         }
         return null;
     }
-    return pc.getSenders?.().find((s) => s.track?.kind === 'video') ?? null;
+    return pc.getSenders?.().find((s) => s.track?.kind === 'video' && s !== screen) ?? null;
 }
 
 /**
  * The video transceivers the peer's renegotiating offer just made: never
  * negotiated yet, ready only to receive. The page accepts them as
  * `sendrecv` with no track, so the camera can go on later by a
- * `replaceTrack` and no second round.
+ * `replaceTrack` and no second round. `screens`, the mids of the peer's
+ * screens beside its camera, stay receive only: nothing of ours goes there.
  */
-export function newVideoTransceivers(pc: RTCPeerConnection): RTCRtpTransceiver[] {
+export function newVideoTransceivers(pc: RTCPeerConnection, screens: ReadonlySet<string> = new Set()): RTCRtpTransceiver[] {
     if (typeof pc.getTransceivers !== 'function') return [];
     return pc
         .getTransceivers()
-        .filter((tr) => tr.currentDirection == null && tr.direction === 'recvonly' && tr.receiver.track?.kind === 'video');
+        .filter((tr) => tr.currentDirection == null && tr.direction === 'recvonly' && tr.receiver.track?.kind === 'video' && !(tr.mid && screens.has(tr.mid)));
+}
+
+/**
+ * The lines an offer of the peer's marks as a screen of its own beside its
+ * camera: `a=content:slides`, and only the peer sends on them. Their
+ * pictures wait for `<ScreenShare>` to name them, so a screen is never
+ * taken for the camera meanwhile.
+ */
+export function markedScreens(sdp: string): string[] {
+    const out: string[] = [];
+    for (const section of sdp.split(/\r?\n(?=m=)/).slice(1)) {
+        const lines = section.split(/\r?\n/);
+        const mid = lines.find((l) => l.startsWith('a=mid:'))?.slice(6).trim();
+        if (!mid || !lines[0]!.startsWith('m=video ') || !lines.includes('a=sendonly')) continue;
+        const content = lines.find((l) => l.startsWith('a=content:'))?.slice(10).trim().split(',') ?? [];
+        if (content.includes('slides')) out.push(mid);
+    }
+    return out;
+}
+
+/** A call's own pictures, as the self-view and the feeds read them. */
+type OwnVideo = Partial<Pick<Call, 'screen' | 'beside' | 'video' | 'cameraOff' | 'localStream' | 'selfVideoName' | 'screenStream' | 'selfScreenName'>>;
+
+/**
+ * What our self-view shows: the camera, or the screen that has its place
+ * (`localStream` is the screen then); of a screen shared beside the camera
+ * the camera while it is on, else the screen.
+ */
+export function ownPicture(c: OwnVideo): { stream: MediaStream | null; name: string; screen: boolean } {
+    const camera = { stream: c.localStream ?? null, name: c.selfVideoName ?? '' };
+    const screen = !!c.screen;
+    if (!screen || !c.beside) return { ...camera, screen };
+    if (c.video && !c.cameraOff && (camera.stream || camera.name)) return { ...camera, screen: false };
+    return { stream: c.screenStream ?? null, name: c.selfScreenName ?? '', screen: true };
+}
+
+/** The frame stream the self-view's canvas plays (call-media.ts feedNative), '' for none. */
+export function ownFrames(c: OwnVideo): string {
+    const own = ownPicture(c);
+    return c.cameraOff && !(own.screen && c.beside) ? '' : own.name;
+}
+
+/** Whether the peer's screen beside its camera has a picture to show. */
+export function peerScreenVideo(c: Partial<Pick<Call, 'peerScreenMid' | 'peerScreenName' | 'peerScreenStream'>>): boolean {
+    return !!c.peerScreenMid && (!!c.peerScreenName || !!c.peerScreenStream);
 }
 
 /**
