@@ -69,7 +69,7 @@ export class AimPinSteps extends LitElement {
             }
 
             /* The consent itself: as readable as the warning over it. */
-            .check {
+            label.check.consent {
                 display: flex;
                 align-items: flex-start;
                 gap: 8px;
@@ -78,7 +78,7 @@ export class AimPinSteps extends LitElement {
                 cursor: pointer;
             }
 
-            .check input {
+            label.check.consent input {
                 flex: none;
                 width: 18px;
                 height: 18px;
@@ -265,7 +265,7 @@ export class AimPinSteps extends LitElement {
 
     #plain() {
         return html`<p class="warning">${t("Your messages can be read by anyone who gets access to the phone's file system.")}</p>
-            <label class="check">
+            <label class="check consent">
                 <input type="checkbox" .checked=${this.ticked} @change=${(e: Event) => (this.ticked = (e.target as HTMLInputElement).checked)} />
                 ${t('Yes, I want it no matter what')}
             </label>
