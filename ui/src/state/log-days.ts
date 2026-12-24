@@ -69,6 +69,28 @@ export async function logChoice(on: boolean, level: string): Promise<void> {
     }
 }
 
+/**
+ * The days' log files as text, the newest first (`log_files`,
+ * `log_file_read`). The newest is listed again once read: a file moved
+ * aside meanwhile is read under its new name, never missed.
+ */
+export async function* logFiles(path: string): AsyncGenerator<string> {
+    if (!TauriTransport.available() || !isDailyLog(path)) throw new Error('no log files');
+    const { invoke } = await import('@tauri-apps/api/core');
+    const list = () => invoke<string[]>('log_files', { path });
+    let names = await list();
+    let first = '';
+    for (let i = 0; i < 3 && names.length; i++) {
+        first = await invoke<string>('log_file_read', { path, name: names[0] });
+        const now = await list();
+        const same = now.join() === names.join();
+        names = now;
+        if (same) break;
+    }
+    if (names.length) yield first;
+    for (const name of names.slice(1)) yield await invoke<string>('log_file_read', { path, name }).catch(() => '');
+}
+
 /** The day's file opened with the desktop's own handler. */
 export function openLog(path: string): Promise<void> {
     return shell('log_open', path);

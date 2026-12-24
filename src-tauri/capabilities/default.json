@@ -32,6 +32,8 @@
         "allow-log-prune",
         "allow-log-choice",
         "allow-log-open",
+        "allow-log-files",
+        "allow-log-file-read",
         "allow-file-dropped",
         "allow-file-dropped-hold",
         "allow-file-dropped-release",
