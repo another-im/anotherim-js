@@ -462,12 +462,18 @@ object ShellNotifications {
 
   /**
    * Whether a sealed message of `key`'s chat was read elsewhere already:
-   * by its `ids`, or stamped (`ts`, ms; 0 not known) at or before the
-   * chat's read point (NoticeMarks). The call tier's archive walk tells
-   * messages the chat was read past; they are never posted.
+   * by its `ids`, or stamped (`ts`, ms; 0 not known) before the chat's
+   * read point (NoticeMarks) by more than NoticeMarks.SKEW_MS. The call
+   * tier's archive walk tells messages the chat was read past; they are
+   * never posted. The allowance is for a live message: its stamp is its
+   * arrival by this phone's clock, a read push's the server's, and a reply
+   * that came just after the read must not fall behind it.
    */
-  fun sealedRead(context: Context, key: String, ids: List<String>, ts: Long): Boolean =
-    PushNotices.wasRead(key, ids) || NoticeMarks.seen(NoticeMarks.load(context)[ChatNotices.key(key)], ts) == NoticeMarks.Seen.READ
+  fun sealedRead(context: Context, key: String, ids: List<String>, ts: Long): Boolean {
+    if (PushNotices.wasRead(key, ids)) return true
+    val readTs = NoticeMarks.load(context)[ChatNotices.key(key)]?.readTs ?: 0L
+    return ts > 0 && readTs > 0 && ts + NoticeMarks.SKEW_MS <= readTs
+  }
 
   private fun post(
     context: Context, notice: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>,

@@ -2,12 +2,12 @@ package im.another.messenger
 
 import android.app.Notification
 import android.content.Context
-import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
@@ -149,12 +149,13 @@ class NoticeEvidenceTest {
     ShellNotifications.clock = { now }
     ShellNotifications.sealAll(app, forLock = true)
     SealedNotices.show(app, sealedFrame("m1", "S1", now), now)
+    val first = Robo.chat(key)!!
     now += 60_000
     // the walk's copy: past PushNotices' repeat window, so nothing but the ids says it is the same
     SealedNotices.show(app, sealedFrame("", "S1", now - 60_000), now)
     val n = Robo.chat(key)!!
     assertEquals("one message, told twice, counted twice", 1, n.number)
-    assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(n))
+    assertSame("one message, told twice, posted twice", first, n)
     // swiped away: the same message told a third time is not put back
     Robo.nm.cancelAll()
     now += 60_000
@@ -176,8 +177,11 @@ class NoticeEvidenceTest {
     now += 60_000
     SealedNotices.show(app, sealedFrame("m0", "S0", now - 90_000), now)
     assertNull("a message read elsewhere was told by the walk", Robo.chat(key))
-    // one after the read point is told, and counts from one
-    SealedNotices.show(app, sealedFrame("m1", "S1", now), now)
+    // one that came as the chat was read (two clocks: its arrival is this
+    // phone's, the read's time may be the server's) is told, and counts from one
+    SealedNotices.show(app, sealedFrame("m1", "S1", now - 62_000), now)
     assertEquals(1, Robo.chat(key)!!.number)
+    SealedNotices.show(app, sealedFrame("m2", "S2", now), now)
+    assertEquals(2, Robo.chat(key)!!.number)
   }
 }
