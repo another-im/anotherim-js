@@ -794,7 +794,8 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
     // words, a mention picked, an Enter pending -- carries over to another.
     return keyed(`${pane.acc}\n${pane.jid}\n${pane.thread}`, html`<aim-composer
         class="thread-composer"
-        .placeholder=${clear ? t('Not end-to-end encrypted') : t('Reply in thread')}
+        .placeholder=${t('Reply in thread')}
+        .note=${clear ? t('Not end-to-end encrypted') : ''}
         .value=${live(th.text)}
         .banner=${threadBanner(store, pane)}
         .tray=${th.tray}

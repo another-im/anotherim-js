@@ -5235,7 +5235,8 @@ export class AimChatView extends LitElement {
         return html`${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
-            .placeholder=${isClearChannel(chat) ? t('Not end-to-end encrypted') : t('Write a message…')}
+            .placeholder=${t('Write a message…')}
+            .note=${isClearChannel(chat) && !out ? t('Not end-to-end encrypted') : ''}
             .label=${t('Message {name}', { name })}
             .sender=${this.#sender(store)}
             @sender-pick=${this.#onSenderPick}

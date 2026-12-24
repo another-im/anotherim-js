@@ -4818,6 +4818,19 @@ SCREENS = [
         ('in Voice: the live channel with who is in it, the call\'s bar at the foot of the page, none in the dock', f"(() => {{ const S = {SPACE}; const bar = S.querySelector('aim-group-call-bar'); const card = S.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return !!S.querySelector('li.live[data-jid=\"another.voice@mux.another.im\"]') && S.querySelectorAll('ul.channels > li.people').length >= 2 && !!bar && bar.getBoundingClientRect().top >= card.bottom - 0.5 && bar.getBoundingClientRect().bottom <= innerHeight + 0.5 && bar.getBoundingClientRect().bottom >= innerHeight - 2 && !{SHELL}.querySelector('aim-call-dock')?.shadowRoot?.querySelector('aim-group-call-bar'); }})()"),
         ('the Stage\'s people under it, set in past its glyph, inside the page', f"(() => {{ const S = {SPACE}; const s = S.querySelector('li.ghost[data-jid=\"another.stage@mux.another.im\"]'); const p = [...(s?.querySelectorAll('ul.voice-people aim-live-voice-occupant') ?? [])]; if (!p.length) return false; const g = s.querySelector('.ic').getBoundingClientRect(); return p.every((o) => {{ const a = o.shadowRoot.querySelector('aim-avatar').getBoundingClientRect(); return a.left >= g.left && a.width <= 26 && o.getBoundingClientRect().right <= S.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().right + 0.5; }}); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # A channel made without encryption: the open padlock in its header, and
+    # one line right over its field, there while writing.
+    *[(f'mux clear channel{size}{suffix}', w, h, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "{ const c = anotherim.store.state.chats.find((c) => c.jid.startsWith('another.dev@')); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, mux_encryption: 'none' } } }); }",
+        "",
+        "void anotherim.store.openChat(anotherim.store.state.chats.find((c) => c.jid.startsWith('another.dev@')).jid, 'ann@another.im')",
+        "",
+        "anotherim.store.feature('drafts').setText('ann@another.im', anotherim.store.state.openChat, 'Who can read this?')",
+        "",
+        ('the open padlock in the header; one line right over the field, with words in it', f"(() => {{ const b = {CHAT}.querySelector('aim-composer')?.shadowRoot; const n = b?.querySelector('.field-note'); if (!n || !{CHAT}.querySelector('.tool.lock.lock--off')) return false; const r = n.getBoundingClientRect(); const f = b.querySelector('form').getBoundingClientRect(); return n.textContent.trim() === 'Not end-to-end encrypted' && r.height > 8 && r.height < 26 && r.bottom <= f.top + 0.5 && f.top - r.bottom < 16 && b.querySelectorAll('.record-hint').length === 1; }})()"),
+    ], '', None, theme) for size, w, h in (('', 1100, 720), (' phone', 390, 760)) for theme, suffix in (('night', ''), ('day', ' day'))],
     # A room no channel of which is shown: its lobby alone stands for it.
     *[(f'mux chat list plain{suffix}', 1100, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",

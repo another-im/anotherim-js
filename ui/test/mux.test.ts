@@ -478,6 +478,11 @@ describe('the mux state', () => {
 });
 
 /** The mock's world, with its MUX service. */
+/** The steady line over a chat's field, '' for none. */
+function composerSays(view: HTMLElement): string {
+    return view.shadowRoot!.querySelector('aim-composer')?.shadowRoot!.querySelector('.field-note')?.textContent?.trim() ?? '';
+}
+
 async function world() {
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 4000 });
@@ -569,14 +574,21 @@ describe('MUX rooms against the mock', () => {
             return [
                 row()!.querySelector('.state.clear')?.getAttribute('title') ?? '',
                 lock?.classList.contains('lock--off') ?? null,
-                (view.shadowRoot!.querySelector('aim-composer') as unknown as { placeholder: string }).placeholder,
+                composerSays(view),
             ];
         };
         await say('none');
         expect(await seen()).toEqual(['Not end-to-end encrypted', true, 'Not end-to-end encrypted']);
+        // Still there while writing.
+        const box = view.shadowRoot!.querySelector('aim-composer')!;
+        const field = box.shadowRoot!.querySelector('textarea, [contenteditable]') as HTMLTextAreaElement;
+        field.value = 'hello';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await box.updateComplete;
+        expect(composerSays(view)).toBe('Not end-to-end encrypted');
         await say('omemo');
         expect((await seen())[0]).toBe('');
-        expect((await seen())[2]).toBe('Write a message…');
+        expect((await seen())[2]).toBe('');
     });
 
     it('offers one made without encryption that is not joined yet, marked, in the list, the space and the room page (libtacky 1.5)', async () => {
