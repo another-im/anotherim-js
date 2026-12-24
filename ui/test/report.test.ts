@@ -135,3 +135,59 @@ describe('the anonymous report', () => {
         expect(logStamp(new Date(2026, 0, 2, 3, 4, 5))).toBe('2026-01-02 03:04:05');
     });
 });
+
+describe('the anonymous report, the log as libtacky writes it', () => {
+    const known: Known = { accounts: ['rosalind@quill.example'], rooms: [], jids: [], names: [] };
+
+    it("the writer of a line is its account under the account's own label, the module beside it", () => {
+        const a = new Anonymiser(known);
+        expect(a.record('[2026-12-24 04:35:00.123 debug] ::tacky::backend.client(rosalind@quill.example).conn: stanza out')).toBe('[2026-12-24 04:35:00.123 debug] ::tacky::backend.client(user1@server1).conn: stanza out');
+        expect(a.record('[2026-12-24 04:35:00.123 info] ::oo::Obj204::backend.client(rosalind@quill.example).omemo: OMEMO: x')).toContain('] ::oo::Obj204::backend.client(user1@server1).omemo: ');
+        expect(a.record('[2026-12-24 04:35:00.123 info] ::oo::Obj204::backend.client(Ottoline Vantongeren).omemo: x')).not.toMatch(/ottoline|vantongeren/i);
+        expect(a.record('[2026-12-24 04:35:00.123 info] ::oo::Obj204::backend.client(ottoline).omemo: x')).not.toMatch(/ottoline/i);
+        expect(a.record('[2026-12-24 04:35:00.123 info] ::oo::Obj31::media: media backend')).toContain('] ::oo::Obj31::media: ');
+    });
+});
+
+describe('the anonymous report, attacked', () => {
+    const T2 = '[2026-12-24 04:35:00.123 info] ::tacky::backend.client(rosalind@quill.example).muc: ';
+    const known: Known = { accounts: ['rosalind@quill.example'], rooms: [], jids: [], names: [] };
+    const made = (line: string, k: Known = known) => new Anonymiser(k).record(T2 + line).replace(/^\[[^\]]*\] \S+ /, '');
+
+    it('a stranger named as an English word is not the word of the log: Will, May, Mark, Max, Mac', () => {
+        for (const nick of ['Will', 'May', 'Mark', 'Max', 'Mac', 'Hope', 'Matrix', 'Main', 'Bob']) {
+            expect(made(`tea@muc.thistle.example: a self-presence under ${nick} (id abc123def) while joining as ${nick}`), nick).toMatch(/a self-presence under … \(id id\d+\) while joining as …$/);
+            expect(made(`stickers: pack 0a1b2c (${nick}) is hashed with "sha-999", which tacky does not compute`), nick).toMatch(/pack id\d+ \(…\) is hashed/);
+            expect(made(`muc: tea@muc.thistle.example: ${nick}`), nick).toMatch(/muc: room\d+@server\d+: …$/);
+        }
+        // The code's own words in the code's own letters stay.
+        expect(made('the proof of work failed')).toBe('the proof of work failed');
+    });
+
+    it('one resource has one label wherever it stands, a resource of digits too', () => {
+        const a = new Anonymiser(known);
+        const res = (line: string) => /user\d+@server\d+\/(res\d+)/.exec(a.record(T2 + line))?.[1];
+        const first = res('OMEMO legacy from ottoline@quill.example/1206018415: ok');
+        expect(res('OMEMO keytransport from ottoline@quill.example/1206018415')).toBe(first);
+        expect(res('x y z OMEMO bundle fetch ottoline@quill.example/1206018415 (v2): ok')).toBe(first);
+        expect(res('OMEMO keytransport from ottoline@quill.example/989476894')).not.toBe(first);
+    });
+
+    it('a name spelt in XML character references is that name', () => {
+        expect(made('the server does not accept the nick &#74;&#111;&#104;&#110; in this room')).not.toMatch(/74|111|104|110|john/i);
+        expect(made('got nettle&#64;thistle.example and nettle&amp;#x40;thistle.example')).not.toMatch(/nettle|thistle|64|x40/);
+        expect(made('<message type="chat"><body>&#60;b&#62;</body></message>')).toBe("<message type='chat'><body>…</body></message>");
+    });
+
+    it('a value in quotes that is cut keeps none of its numbers; a pin said in words goes', () => {
+        expect(made('subject is now "transfer 1500 to 4821 at nine"')).not.toMatch(/1500|4821/);
+        expect(made('the pin is 4821 and the code: 77123')).not.toMatch(/4821|77123/);
+        expect(made('reconnect attempt 3 in 247ms')).toBe('reconnect attempt 3 in 247ms');
+    });
+
+    it('a record that closes an element it never opened has no prose in it', () => {
+        const a = new Anonymiser(known);
+        const out = a.record('[2026-12-24 04:35:00.123 info] x\nthe password is on the phone<br/>the call was ended</p></body></message>');
+        expect(out).not.toMatch(/password|phone|call|ended/);
+    });
+});

@@ -109,29 +109,32 @@ class Words {
     readonly namespaces = new Set(NAMESPACES.split(' '));
 
     constructor() {
-        for (const line of `${PHRASES}\n${OUTSIDE}`.split('\n')) {
-            const w = lower(line).match(/[a-z0-9_]+/g) ?? [];
+        // The system's errors come with a capital too: `Connection refused (os error 111)`.
+        const outside = OUTSIDE.split('\n').flatMap((l) => [l, l[0]!.toUpperCase() + l.slice(1)]);
+        for (const line of [...PHRASES.split('\n'), ...outside]) {
+            const w = line.match(/[A-Za-z0-9_]+/g) ?? [];
             if (w.length === 1) this.#lone.add(w[0]!);
             for (let i = 0; i < w.length; i++) {
-                this.#all.add(w[i]!);
+                this.#all.add(lower(w[i]!));
                 if (i) this.#pairs.add(`${w[i - 1]} ${w[i]}`);
             }
         }
-        for (const p of 'shell frontend android boot perf console webapp start trace tacky anotherim push jlog'.split(' ')) this.idents.add(p);
+        for (const p of 'shell frontend android boot perf console webapp start trace tacky anotherim push jlog backend client bgerror'.split(' ')) this.idents.add(p);
     }
 
-    /** `a b` stand side by side in a log call. */
+    /** `a b` stand side by side in a log call, in these very letters: `Will` and `May` are not the code's `will` and `may`. */
     pair(a: string, b: string): boolean {
         return this.#pairs.has(`${a} ${b}`);
     }
 
-    /** `w` stands between two values somewhere. */
+    /** `w` stands between two values somewhere, in these very letters. */
     lone(w: string): boolean {
         return this.#lone.has(w);
     }
 
+    /** `w` is a word of the log calls, in whatever case. */
     has(w: string): boolean {
-        return this.#all.has(w);
+        return this.#all.has(lower(w));
     }
 
     /** A name of the code, by its look too: `MarkPending`, `chat_list`, `-jid`, `$self`; a plain lower-case word is judged as a word. */
@@ -204,6 +207,12 @@ export class Anonymiser {
             .replace(/[。｡．]/g, '.')
             .replace(/\\u([0-9a-f]{4})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)).replace(/[\p{Cf}\p{Co}\p{Cs}\p{Cc}]/gu, ' '))
             .replace(/\\\//g, '/')
+            // `&#74;ohn` is John; one that would make a tag or a quote stays as it is written.
+            .replace(/&(?:amp;)*#(?:(\d{1,7})|x([0-9a-f]{1,6}));/gi, (all, d: string | undefined, h: string | undefined) => {
+                const n = d ? Number(d) : parseInt(h!, 16);
+                const c = n > 0x1f && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : ' ';
+                return /[<>"'&\p{Cf}\p{Co}\p{Cc}]/u.test(c) ? ' ' : c;
+            })
             .normalize('NFKC');
         const head = /^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) (verbose|debug|info|warning|error|fatal)\] /.exec(clean);
         let out = '';
@@ -290,13 +299,17 @@ export class Anonymiser {
         return key.startsWith('jid:') ? this.#person(key.slice(4)) : this.#label('name', key);
     }
 
-    /** The writer of a line: `account ::tacky::object`. */
+    /** The writer of a line: `::tacky::backend.client(account).conn`, `::oo::Obj12::media`, `frontend.trace`. */
     #who(who: string): string {
+        const names = (s: string) => s.replace(/[^:.]+/g, (seg) => (/^(?:\d{1,4}|oo|Obj\d+)$/.test(seg) || this.#w.idents.has(seg.replace(/\d{1,4}$/, '')) ? this.#keep(seg) : CUT));
         return who
             .split(' ')
             .map((t) => {
+                // An account's own object: the account is its label, the object's names stay.
+                const of = /^([^()@\s]*)\(([^()]*)\)([^()@\s]*)$/.exec(t);
+                if (of) return `${names(of[1]!)}(${this.#keep(this.#address(of[2]!))})${names(of[3]!)}`;
                 if (/@|%40|\\40/.test(t) || this.#hosts.has(hostKey(t))) return this.#keep(this.#address(t));
-                return t.replace(/[^:.]+/g, (seg) => (/^\d{1,4}$/.test(seg) || this.#w.idents.has(seg.replace(/\d{1,4}$/, '')) ? this.#keep(seg) : CUT));
+                return names(t);
             })
             .join(' ');
     }
@@ -311,7 +324,13 @@ export class Anonymiser {
         let out = '';
         let end = 0;
         let depth = 0;
+        // A record that closes an element it never opened began inside a stanza: none of its text is the log's.
         let any = false;
+        for (const m of t.matchAll(tag)) {
+            if (m[1]) any ||= --depth < 0;
+            else if (!m[4]) depth++;
+        }
+        depth = 0;
         for (const m of t.matchAll(tag)) {
             const before = t.slice(end, m.index);
             // Text between two tags is somebody's; so is what a stray closing tag closes.
@@ -354,7 +373,7 @@ export class Anonymiser {
         t = t.replace(PRIVATE_PAIR, (all, q: string, dash: string, key: string, sep: string | undefined, _value: string, at: number) =>
             // `file: ` at the start is the module that speaks.
             !q && !dash && sep?.trim() === ':' && !t.slice(0, at).trim() ? all : `${q}${this.#keep(this.#w.idents.has(key) || this.#w.has(lower(key)) || !/\p{Lu}|_/u.test(key) ? dash + key : CUT)}${q}${sep ?? ' '}${this.#keep(CUT)}`);
-        t = t.replace(/\b(pin|code|otp)\b(\W{0,3})\d{4,}/gi, (_all, w: string, gap: string) => `${w}${gap}${this.#keep(CUT)}`);
+        t = t.replace(/\b(pin|code|otp|passcode|password)\b(\W{0,3}(?:(?:is|was)\W{1,3})?)\d{4,}/gi, (_all, w: string, gap: string) => `${w}${gap}${this.#keep(CUT)}`);
         t = t.replace(/\b(bytes|size|ms|\w+Ms|\w+Bytes|total)=(\d{5,10})\b/g, (_all, w: string, n: string) => `${w}=${this.#keep(n)}`);
         t = this.#shapes(t);
         // A quoted value is kept whole or, one word of it unknown, not at all but for its labels.
@@ -364,7 +383,8 @@ export class Anonymiser {
             const done = this.#gate(inner, true);
             const key = d !== undefined && !done.includes(IN) && /^\s*:/.test(t.slice(at + all.length)) && (this.#w.idents.has(inner) || this.#w.has(inner));
             const trace = /^(?:\$self|::)/.test(inner);
-            const shown = key ? inner : trace || !done.includes(CUT) ? done : [CUT, ...(done.match(/\uE000\d+\uE001/g) ?? [])].join(' ');
+            const labels = (done.match(/\uE000\d+\uE001/g) ?? []).filter((m) => !/^[\d.:,]+$/.test(this.#kept[Number(m.slice(1, -1))] ?? ''));
+            const shown = key ? inner : trace || !done.includes(CUT) ? done : [CUT, ...labels].join(' ');
             return this.#keep(`${mark}${shown}${close === '' ? '' : mark}`);
         });
         return this.#gate(t, false);
@@ -375,7 +395,7 @@ export class Anonymiser {
         let t = text.replace(URL_LIKE, (all) => this.#keep(this.#url(all)));
         t = t.replace(/(?<![\p{L}\p{N}\uE001.])(?:~|\.{1,2}|[A-Za-z]:)?(?:[\\/][^\s"'<>:;,(){}\\/\uE000]+){2,}[\\/]?/gu, () => this.#keep('<path>'));
         // Six words of digits, or one long run: a phone number, in whatever dress.
-        t = t.replace(/(?<![\p{L}\p{N}.:_\uE000-])\+?\(?\d[\d ().-]{5,}\d(?![\p{L}\p{N}_:]|\.\d)/gu, (all) => {
+        t = t.replace(/(?<![\p{L}\p{N}.:_\uE000\/@-])\+?\(?\d[\d ().-]{5,}\d(?![\p{L}\p{N}_:@]|\.\d)/gu, (all) => {
             if (all.replace(/\D/g, '').length < 7 || IPV4.test(all)) return all;
             return this.#keep(/^\d+$/.test(all) ? this.#number(all, '') : CUT);
         });
@@ -464,7 +484,7 @@ export class Anonymiser {
         const isWord = (i: number) => !!found[i] && !found[i]!.text.startsWith(IN);
         /** Side by side: nothing but a space or two marks between them. */
         const near = (i: number, j: number) => isWord(i) && isWord(j) && /^[\s:;,./'’()<>-]{1,3}$/.test(text.slice(found[i]!.end, found[j]!.at));
-        const phrased = (i: number) => (near(i - 1, i) && this.#w.pair(found[i - 1]!.low, found[i]!.low)) || (near(i, i + 1) && this.#w.pair(found[i]!.low, found[i + 1]!.low));
+        const phrased = (i: number) => (near(i - 1, i) && this.#w.pair(found[i - 1]!.text, found[i]!.text)) || (near(i, i + 1) && this.#w.pair(found[i]!.text, found[i + 1]!.text));
         let out = '';
         let end = 0;
         const sep = (to: number) => {
@@ -500,7 +520,7 @@ export class Anonymiser {
             const alone = !near(i - 1, i) && !near(i, i + 1);
             // A mark between two words parts them: `privacy: `, `(accepted, `.
             const beside = (j: number) => !near(Math.min(i, j), Math.max(i, j)) || /^\d+$/.test(found[j]!.text) || /[:;,()]/.test(text.slice(found[Math.min(i, j)]!.end, found[Math.max(i, j)]!.at));
-            const ok = /^[\w]+$/.test(f.text) && (phrased(i) || (this.#w.lone(f.low) && (whole ? alone : beside(i - 1) && beside(i + 1))));
+            const ok = /^[\w]+$/.test(f.text) && (phrased(i) || (this.#w.lone(f.text) && (whole ? alone : beside(i - 1) && beside(i + 1))));
             out += ok ? f.text : CUT;
         }
         sep(text.length);
