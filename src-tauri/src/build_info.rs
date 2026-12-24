@@ -2,7 +2,8 @@
 //! binary runs on. Plain std, so `make test-shell` tests it without
 //! libtacky.
 
-use std::path::Path;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 /// The package a packager names at build time (`ANOTHERIM_PACKAGE=rpm`,
 /// `nix`, `aur`, `deb`, ...), ahead of anything the running system says.
@@ -28,10 +29,27 @@ pub fn package_kind() -> String {
     if std::env::var_os("FLATPAK_ID").is_some() {
         return "flatpak".to_owned();
     }
-    if std::env::var_os("APPIMAGE").is_some() {
+    if own_appimage().is_some() {
         return "appimage".to_owned();
     }
     linux_package(&exe, Path::new("/")).to_owned()
+}
+
+/// The AppImage this process runs from, if any ([`appimage_of`]).
+pub fn own_appimage() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    appimage_of(std::env::var_os("APPIMAGE").as_deref(), std::env::var_os("APPDIR").as_deref(), &exe)
+}
+
+/// `$APPIMAGE` when it is ours: `exe` lies in its mount (`$APPDIR`). An
+/// AppImage leaves both to every program it starts, so a .deb opened from a
+/// browser's AppImage has the browser's.
+pub fn appimage_of(appimage: Option<&OsStr>, appdir: Option<&OsStr>, exe: &Path) -> Option<PathBuf> {
+    let image = appimage.map(Path::new).filter(|p| p.is_absolute())?;
+    let dir = appdir.map(Path::new).filter(|p| p.is_absolute())?;
+    // The exe's path is the kernel's, links resolved ($TMPDIR may be one).
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    exe.starts_with(&dir).then(|| image.to_path_buf())
 }
 
 /// The Windows installer leaves `uninstall.exe` beside the program (Tauri's
@@ -86,13 +104,31 @@ pub fn target() -> [&'static str; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn root(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("build-info-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn an_appimage_is_ours_only_when_we_run_from_it() {
+        let of = |image: &str, dir: Option<&str>, exe: &str| appimage_of(Some(OsStr::new(image)), dir.map(OsStr::new), Path::new(exe));
+        let mount = "/tmp/.mount_anothe";
+        assert_eq!(of("/home/ann/another.im.AppImage", Some(mount), "/tmp/.mount_anothe/usr/bin/anotherim"), Some("/home/ann/another.im.AppImage".into()));
+        // A .deb started from a browser's AppImage.
+        assert_eq!(of("/home/ann/Browser.AppImage", Some("/tmp/.mount_browse"), "/usr/bin/anotherim"), None);
+        assert_eq!(of("/home/ann/Browser.AppImage", None, "/usr/bin/anotherim"), None);
+        assert_eq!(of("another.im.AppImage", Some(mount), "/tmp/.mount_anothe/usr/bin/anotherim"), None);
+        // A mount named through a link.
+        let r = root("appdir").canonicalize().unwrap();
+        std::fs::create_dir_all(r.join("real/usr/bin")).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(r.join("real"), r.join("link")).unwrap();
+            assert!(of("/a.AppImage", r.join("link").to_str(), r.join("real/usr/bin/anotherim").to_str().unwrap()).is_some());
+        }
     }
 
     #[test]

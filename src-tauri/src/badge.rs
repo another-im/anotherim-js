@@ -213,7 +213,7 @@ mod linux {
             let conn = crate::bus::session().ok()?;
             let var = |k: &str| std::env::var(k).ok();
             let dirs = launcher::data_dirs(var("XDG_DATA_HOME").as_deref(), var("HOME").as_deref(), var("XDG_DATA_DIRS").as_deref());
-            let appimage = var("APPIMAGE").map(PathBuf::from);
+            let appimage = crate::build_info::own_appimage();
             let ids = launcher::desktop_ids(var("FLATPAK_ID").as_deref(), appimage.as_deref(), &dirs);
             Some((conn, ids))
         })

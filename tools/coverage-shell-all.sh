@@ -80,7 +80,7 @@ start_broadway() {
 trap '[ -z "$broadway" ] || kill $broadway 2>/dev/null || true' EXIT
 start_broadway
 export GDK_BACKEND=broadway ANOTHERIM_TRACE=1
-unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
+unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE APPDIR UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
 
 # The platform's opener (xdg-open) is a stub that notes what it was asked
 # to open, in $HOME/opened.txt, where the tests read it back.
@@ -134,7 +134,7 @@ if [ $# -eq 0 ]; then
     fresh_home
     app_run push-leave --unifiedpush
     fresh_home
-    XDG_CONFIG_HOME= APPIMAGE="$home/another.im.AppImage" app_run background --background
+    XDG_CONFIG_HOME= APPIMAGE="$home/another.im.AppImage" APPDIR=$(dirname "$bin") app_run background --background
 fi
 
 # The app's own binary, for `run` itself and main.rs: a profile name that
