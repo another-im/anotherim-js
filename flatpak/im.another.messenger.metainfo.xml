@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.10.5" date="2026-12-24" type="stable">
+      <description>
+        <p>
+          A security update, please update: another.im 0.10.5, on
+          libtacky 1.4.5. A server can no longer switch a chat's
+          encryption off, what is written in a private room that has
+          not answered yet waits and goes encrypted, files of an
+          encrypted chat go up encrypted or
+          not at all, and one message can no longer freeze the app. A
+          mute ends with its call; on Android, Save works again and
+          backups go to Downloads.
+        </p>
+      </description>
+    </release>
     <release version="0.10.3" date="2026-12-18" type="stable">
       <description>
         <p>
