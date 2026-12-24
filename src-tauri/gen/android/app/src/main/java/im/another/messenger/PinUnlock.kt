@@ -135,6 +135,9 @@ object PinUnlock {
 
   private val lock = Any()
 
+  /** Reads a kept wrap (src/test's own, for a read that fails in passing). */
+  @Volatile internal var read: (File) -> ByteArray = { it.readBytes() }
+
   /**
    * This process kept a new wrap after an answer that may have come after
    * the store took its key ([makeWith]): nothing forgets it before a
@@ -328,7 +331,7 @@ object PinUnlock {
 
   /** The Keystore entry of the kept wrap, or null when there is none that reads. */
   private fun keptAlias(context: Context): String? =
-    runCatching { file(context).takeIf { it.isFile }?.readBytes()?.let { header(it) }?.alias }.getOrNull()
+    runCatching { file(context).takeIf { it.isFile }?.let { read(it) }?.let { header(it) }?.alias }.getOrNull()
 
   /**
    * A wrap left under its new name by a process that died: the only one
@@ -359,7 +362,13 @@ object PinUnlock {
     // A kept wrap that cannot be read just now names no entry: nothing is
     // made beside it, or the entry made (and dropped on a failure) could be its own.
     val kept = file(context)
-    if (kept.isFile && !kept.canRead()) throw java.io.IOException("the kept PIN wrap cannot be read")
+    if (kept.isFile) {
+      try {
+        read(kept)
+      } catch (e: Exception) {
+        throw java.io.IOException("the kept PIN wrap cannot be read: $e")
+      }
+    }
     val alias = if (keptAlias(context) == ALIAS) ALIAS_B else ALIAS
     val next = pending(context)
     next.delete()

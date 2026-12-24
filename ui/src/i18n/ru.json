@@ -3984,5 +3984,6 @@
   "Free some space on the phone, then try again.": "Освободите место на телефоне и повторите.",
   "A forgotten PIN cannot be recovered.": "Забытый ПИН-код восстановить нельзя.",
   "Couldn't set the PIN. Try again.": "Не удалось установить ПИН-код. Повторите.",
-  "Couldn't open your messages. Try again.": "Не удалось открыть сообщения. Попробуйте снова."
+  "Couldn't open your messages. Try again.": "Не удалось открыть сообщения. Попробуйте снова.",
+  "Restart the app to finish setting the PIN.": "Перезапустите приложение, чтобы завершить установку ПИН-кода."
 }

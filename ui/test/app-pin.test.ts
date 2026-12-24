@@ -611,6 +611,14 @@ describe('Settings', () => {
         expect(control.pinError).toBe("Couldn't set the PIN. Try again.");
     });
 
+    it('a creation only a restart finishes says to restart, not to try again', async () => {
+        for (const said of ['an earlier change of the store\'s key has not finished; restart the app to complete it', 'storage migration could not finish (rename failed); restart to complete it']) {
+            const { control } = await phone({ pin: 'none', answers: (a) => (a === 'create' ? said : undefined) });
+            await control.createPin(PIN, false);
+            expect(control.pinError).toBe('Restart the app to finish setting the PIN.');
+        }
+    });
+
     it('the switch’s sheet asks the PIN; a wrong one is said', async () => {
         const { store, asked, control } = await opened({ pin: 'set' });
         const done = vi.fn();
