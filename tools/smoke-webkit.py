@@ -7924,7 +7924,7 @@ for _theme in ('night', 'day'):
             "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
             "",
             f"{ACCT_PUSH}.querySelector('.card.closed').scrollIntoView({{ block: 'center' }})",
-            ('one line, Push through another.im, no Retry', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelectorAll('.detail'); return d.length === 1 && d[0].textContent.trim() === {json.dumps(_THROUGH)} && !r.querySelector('.retry'); }})()"),
+            ('one line, Push through another.im, no Retry', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelectorAll('.detail:not(.health)'); return d.length === 1 && d[0].textContent.trim() === {json.dumps(_THROUGH)} && !r.querySelector('.retry'); }})()"),
             ('the line sits under Push, inside the card, nothing drawn over it', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelector('.detail'); const b = d.getBoundingClientRect(); const a = r.querySelector('.acc').getBoundingClientRect(); const c = r.getBoundingClientRect(); return b.top >= a.bottom - 1 && b.left >= c.left && b.right <= c.right + 1 && d.scrollWidth <= d.clientWidth + 1; }})()"),
         ], '&tray', None, _theme))
 
@@ -18239,7 +18239,7 @@ def long_nick_screens(theme):
             "",
             ("the occupant's menu stays 320px at most, nothing past its edge", MENU_CAPPED),
             ('its title one line cut with an ellipsis, the whole nick in its tooltip', MENU_TITLE_CUT),
-            ('its address one line cut with an ellipsis', f"(() => {{ const s = {OVERLAYS}.querySelector('.menu .menu-title span'); return !!s && s.scrollWidth > s.clientWidth && s.getBoundingClientRect().height <= 20; }})()"),
+            ('its address read whole, inside the menu (issue #249)', f"(() => {{ const s = {OVERLAYS}.querySelector('.menu .menu-title span'); return !!s && s.scrollWidth <= s.clientWidth + 1 && s.textContent.trim() === '{LONG_NICK.lower()}@example.org'; }})()"),
             "anotherim.store.ui.closeMenu()",
             "anotherim.store.ui.closeAll()",
             OPEN_ROOM,
