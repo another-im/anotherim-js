@@ -1206,7 +1206,15 @@ export class Store {
         const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
-                const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
+                // A row cancelled after its own file was ready, the others still going up: nothing of it is sent.
+                const got = (await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)))).map((share, i) => {
+                    if (!share || this.#state.uploads.some((u) => u.id === ids[i])) return share;
+                    if (share.path) {
+                        if (this.backend.files?.keep) this.#releaseKept(share.path);
+                        void this.backend.files?.drop?.(share.path)?.catch(() => undefined);
+                    }
+                    return null;
+                });
                 const shares = got.filter((s): s is AlbumShare => !!s);
                 if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
                 else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });

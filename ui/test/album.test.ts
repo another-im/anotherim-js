@@ -111,6 +111,57 @@ describe('sending two files or more from the composer', () => {
         await backend.stop();
     });
 
+    it('sends nothing of a file whose row was cancelled once it was ready, the others still going up', async () => {
+        const { Backend } = await import('../src/protocol/backend.js');
+        const { MockTransport } = await import('../src/protocol/mock/mock-transport.js');
+        const { Store } = await import('../src/state/store.js');
+        const PAVEL = 'pavel@another.im';
+        const backend = new Backend(new MockTransport({ autoScript: false, hostUploads: true }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(PAVEL);
+        const sent: Array<Record<string, unknown>> = [];
+        const notify = backend.notify.bind(backend);
+        backend.notify = (m, n, a) => {
+            if (m === 'message' && n === 'send_album') sent.push({ n, ...(a as object) });
+            notify(m, n, a);
+        };
+        const request = backend.request.bind(backend);
+        backend.request = ((m: string, n: string, a: Record<string, unknown> = {}) => {
+            if (m === 'message' && (n === 'send_file' || n === 'send')) sent.push({ n, ...(a as object) });
+            return request(m, n, a as never);
+        }) as typeof backend.request;
+        const pic = (n: string) => new File([n], `${n}.png`, { type: 'image/png' });
+        /** An album of three whose third is not ready before `go`; its rows once the first two are. */
+        const album = async () => {
+            let go = () => {};
+            const gate = new Promise<void>((r) => (go = r));
+            const files = backend.files!;
+            files.write = async (_place, name, blob) => {
+                if (name === 'c.png') await gate;
+                return files.put(name, new Uint8Array(await new Response(blob).arrayBuffer()));
+            };
+            const before = new Set(store.state.uploads.map((u) => u.id));
+            store.sendAlbum([pic('a'), pic('b'), pic('c')], 'our trip');
+            const rows = () => store.state.uploads.filter((u) => !before.has(u.id));
+            await waitUntil(() => rows().filter((u) => u.path).length === 2);
+            return { rows: rows(), go };
+        };
+        const all = await album();
+        for (const u of all.rows) store.cancelUpload(u.id);
+        all.go();
+        await new Promise((r) => setTimeout(r, 200));
+        expect(sent).toEqual([]);
+        // One of the three taken off: the other two go.
+        const one = await album();
+        store.cancelUpload(one.rows.find((u) => u.name === 'a.png')!.id);
+        one.go();
+        await waitUntil(() => sent.length > 0);
+        expect((sent[0]!.files as Array<{ name: string }>).map((f) => f.name)).toEqual(['b.png', 'c.png']);
+        await backend.stop();
+    });
+
     it('sends a file object sent before without its old caption (fix/captions)', async () => {
         const { Backend } = await import('../src/protocol/backend.js');
         const { MockTransport } = await import('../src/protocol/mock/mock-transport.js');
