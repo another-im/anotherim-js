@@ -3592,6 +3592,10 @@
     "one": "{n} key in {name} to review",
     "other": "{n} keys in {name} to review"
   },
+  "{n} key of yours to review": {
+    "one": "{n} key of yours to review",
+    "other": "{n} keys of yours to review"
+  },
   "{n} key of {name} to review": {
     "one": "{n} key of {name} to review",
     "other": "{n} keys of {name} to review"

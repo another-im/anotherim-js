@@ -247,6 +247,7 @@ export class OpenPgp extends Observable {
             this.#store.api.wire.ox.status({ acc }).then(
                 (s) => {
                     this.#status.set(acc, statusFrom(s));
+                    this.#judgeOwn(acc);
                     this.changed();
                 },
                 () => undefined,
@@ -383,15 +384,33 @@ export class OpenPgp extends Observable {
         return s ? this.keys(acc, acc).filter((k) => k.active && (s.state === 'elsewhere' || s.fpr !== k.fingerprint)) : [];
     }
 
+    /**
+     * Those of them nobody has said a word about: the review card's, on every
+     * chat OpenPGP seals, until each is accepted or blocked. libtacky seals
+     * our own messages for the accepted ones alone (ox.tcl Seal), so one
+     * that waits reads nothing. On a device without the key there is
+     * nothing to decide yet: its code is asked for.
+     */
+    toReview(acc: string): OxTrust[] {
+        const s = this.status(acc);
+        return s?.state === 'ready' || s?.state === 'unpublished' ? this.others(acc).filter((k) => k.trust === 'undecided' && !keyFault(k)) : [];
+    }
+
     #setKeys(acc: string, jid: string, raw: unknown): void {
         const list = Array.isArray(raw) ? raw.map(keyFrom).filter((k) => k.fingerprint) : [];
         this.#keys.set(accChatKey(acc, jid), list);
-        if (jid !== acc) return;
+        // Which of our own is this device's may not be known yet: judged once it is.
+        if (jid === acc && this.status(acc)) this.#judgeOwn(acc);
+    }
+
+    /** Our own list as it stands: a key that was not there before is told, once. */
+    #judgeOwn(acc: string): void {
+        const list = this.#keys.get(accChatKey(acc, acc));
+        if (!list) return;
         const now = list.filter((k) => k.active).map((k) => k.fingerprint);
         const held = (localJson(SEEN_KEYS) ?? {}) as Record<string, unknown>;
         const seen = Array.isArray(held[acc]) ? (held[acc] as unknown[]).map(String) : null;
         const own = this.#status.get(acc)?.fpr ?? '';
-        // Which of them is ours is not known yet: judged with the next list.
         if (!own) return;
         const added = now.filter((f) => f !== own && !seen?.includes(f));
         // The first list seen is no news: it is how things stood when OpenPGP was turned on.

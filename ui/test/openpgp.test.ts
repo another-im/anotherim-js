@@ -243,6 +243,32 @@ describe('the switch and the key, in our own keys window', () => {
         expect(toast).toHaveBeenCalledTimes(1);
     });
 
+    it('another key on our own list waits in the review card of a chat under OpenPGP until it is decided, however it was told', async () => {
+        for (const said of [true, false]) {
+            localStorage.clear();
+            const { store, backend, transport } = await world({ openpgp: true });
+            // Told by a list alone, before any view asked for our own key: it was judged by nobody.
+            backend.notify('mock', 'pgpOwnKey', {});
+            const pgp = openPgp(store);
+            await pgp.setChat(ANN, PGP_PEER, true);
+            const p = await page(store, PGP_PEER);
+            const bar = () => p.root.querySelector('aim-key-review-bar')!;
+            const words = () => bar().shadowRoot?.querySelector('.text')?.textContent?.trim() ?? '';
+            await until(() => /1 key of yours to review/.test(words()));
+            // Nothing else to look at there: it leads to My keys.
+            for (const k of pgp.keys(ANN, PGP_PEER)) if (k.trust === 'undecided') await pgp.trust(ANN, PGP_PEER, k.fingerprint, 'trusted');
+            await until(() => words() === '1 key of yours to review');
+            await settle(100);
+            bar().shadowRoot!.querySelector<HTMLButtonElement>('.bar')!.click();
+            expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ANN, jid: ANN } });
+            const key = pgp.toReview(ANN)[0]!;
+            await pgp.trust(ANN, ANN, key.fingerprint, said ? 'trusted' : 'untrusted');
+            await until(() => !words());
+            expect(transport.calls('ox', 'trust').at(-1)).toMatchObject({ jid: ANN, fingerprint: key.fingerprint });
+            document.body.innerHTML = '';
+        }
+    });
+
     it('words a refused restore by its code, else by its text', () => {
         const err = (code: string, text: string) => new BackendError('ox', 'restore', text, code);
         // libtacky's own codes and texts (ox.tcl OnBackupRead).
