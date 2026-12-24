@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.11.0~rc1" date="2026-12-24" type="development">
+      <description>
+        <p>
+          The first release candidate of 0.11, on libtacky 1.5.0-rc1,
+          for testing. New private groups are encrypted from their
+          first message where the server can do that, OpenPGP and
+          (experimental) Delta Chat can be turned on in My keys, code is
+          shown in colours, a double click beside a message answers it,
+          and the log can be sent as an anonymous report. What is written
+          while a room's server is away waits and goes by itself. A
+          device still on 0.9 no longer shares mutes, pins and trust.
+        </p>
+      </description>
+    </release>
     <release version="0.10.5" date="2026-12-24" type="stable">
       <description>
         <p>

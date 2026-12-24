@@ -36,7 +36,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - GIFs stand still until tapped; "Play GIFs automatically" in Appearance
 - Apps (XEP-0491 webxdc, the .xdc apps of Delta Chat, Cheogram and Monocles): a card in the chat (icon, name, its line), Download first, Open runs it sealed in a window of its own on the desktop and Android or a dialog in a browser tab (docs/webxdc.md); App… in the paperclip's menu sends one; Save app keeps one for the Media sheet's Apps tab, Add from file… there too
 - Web apps of a bot behind a gateway (the Telegram gateway's mini apps, docs/webapps.md): a button or reply its message marks opens the bot's page, as does Open app (and its menu button) in the bot's chat menu; asked once per bot, the page sealed in the app host with the main, secondary and back buttons, popups and its data drawn by us; mostly done (no payments, phone, cloud storage, fullscreen)
-- Message styling (bold, italic, code, quotes)
+- Message styling (bold, italic, code, quotes); a code block that names its language is shown in colours
+- A double click beside a message answers it (desktop)
 
 ## Group chats
 
@@ -67,11 +68,13 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Encryption
 
-- OMEMO in chats and private group chats
-- OMEMO keys window: one row per key with its versions, last seen and a
+- OMEMO in chats and private group chats; a new private MUX group or team is encrypted from its first message where the service can (MUX 0.4), and a text channel can be made without encryption for good
+- OpenPGP (XEP-0373, XEP-0374) for one-to-one chats, off by default: a switch in My keys, a backup code for the next device; older messages may stay closed there (tried in the browser client only)
+- Delta Chat contacts through a mail gateway, experimental, off by default (tried on examples only, not with a real account)
+- My keys, and a contact's keys window: one row per key with its versions, last seen and a
   colour-coded fingerprint; Verified, Accepted or Not trusted from the
   trust word's menu; inactive keys under a fold
-- The header's padlock: a tap opens the OMEMO keys window; a right click,
+- The header's padlock: a tap opens the keys window; a right click,
   a long press or the context-menu key chooses OMEMO or No encryption
   (turning it off asks first)
 - Key verification by QR code
@@ -93,6 +96,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
   device in Settings' Per-account settings
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)
+- A PIN of the app's own on Android, 6 to 12 digits, the fingerprint beside it, growing waits after wrong ones ([android-pin.md](android-pin.md)); its speed is not measured on a phone
 - Screenshot protection (Android, macOS)
 
 ## Files and media
@@ -102,6 +106,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Voice messages in Ogg Opus, round video messages; one plays at a time,
   then the next unplayed one below it
 - Picture and video viewer, media browser per chat
+- Android: a picture waiting to be sent edited in the phone's own editor
 
 ## Calls
 
@@ -159,6 +164,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Tray icon, own title bar on Linux and macOS
 - Backup and restore (XEP-0227)
 - Connection info and an XML console
+- An anonymous report from the app's log: names, addresses and messages taken out, shown before it is sent, sent only by your press
 - `--profile NAME` for several desktop instances
 
 Not yet tried on a real device: round video messages, calls and FCM push

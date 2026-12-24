@@ -23,9 +23,9 @@ backend.
 - Delivery ticks and read markers; retracted messages kept, with edit history
 - Albums with captions, silent messages, polls, places, stickers
 - @-mentions, rooms on "mentions only", roles and moderation
-- OMEMO in chats and private rooms, keys verified by QR code
+- OMEMO in chats and private rooms, keys verified by QR code; OpenPGP for one-to-one chats and Delta Chat contacts (experimental), both off until you turn them on
 - Telegram and other networks through gateways, Telegram secret chats in the apps
-- Local store encrypted by default with the system keyring
+- Local store encrypted by default with the system keyring; on Android a PIN of the app's own beside the fingerprint
 - HTTP upload and direct device-to-device transfer, voice and round video messages
 - 1:1 audio and video calls, group calls in rooms, voice channels and stages in MUX rooms
 - Named windows with their own filters, docked together or apart on the desktop; every dialog resizes
@@ -195,7 +195,7 @@ Measured on 2026-12-18 for v0.10.3 (libtacky b680b67f, v1.4.2); Android's covera
 - [building and running](docs/building.md): builds, targets, knobs, data, serving
 - [push](docs/push.md), [delivery](docs/delivery.md): how messages reach a closed app
 - [discovery and gateways](docs/discovery.md), [Telegram secret chats](docs/telegram-secret-chats.md)
-- [Android calls](docs/android-calls.md), [macOS](docs/macos.md)
+- [Android calls](docs/android-calls.md), [the app PIN on Android](docs/android-pin.md), [macOS](docs/macos.md)
 - [i18n](docs/i18n.md): the language catalogues
 - [customization](docs/customization.md): your own CSS (Settings › Advanced settings › Custom CSS), where it applies, its `::part` hooks and custom properties, examples, and safe mode
 - [one client](docs/one-client.md), [how features are added](docs/porting-from-qt.md)
