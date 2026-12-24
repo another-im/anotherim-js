@@ -3,6 +3,7 @@ import { mailChats } from './chatmail.js';
 import { Observable } from './observable.js';
 import { omemoDevices, settable, trustLevel, type OmemoDevice, type TrustChoice, type TrustLevel } from './omemo.js';
 import { keyChanged, keyFault, openPgp } from './openpgp.js';
+import { reason } from './reason.js';
 import type { OxKeyTrust, OxTrust } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
 
@@ -164,7 +165,8 @@ export class SealedKeys extends Observable implements KeyList {
         if (!row || !settable(row)) return;
         openPgp(this.#store)
             .trust(this.acc, this.jid, row.fingerprint, state)
-            .catch((err: unknown) => console.warn('anotherim: ox trust refused:', err instanceof Error ? err.message : String(err)));
+            // Said, not only logged: a key of ours in the review card would wait there for ever.
+            .catch((err: unknown) => this.#store.ui.toast(t('Could not change the verification: {reason}', { reason: reason(err) }), 5000));
     }
 
     setLevel(device: number, level: TrustLevel): void {

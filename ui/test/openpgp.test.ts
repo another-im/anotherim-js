@@ -353,6 +353,19 @@ describe('the switch and the key, in our own keys window', () => {
         }
     });
 
+    it('a word on a key that libtacky refuses is said, on our own address too', async () => {
+        const { store, backend } = await world({ openpgp: true });
+        backend.notify('mock', 'pgpOwnKey', {});
+        const list = sealedKeys(store, ANN, ANN);
+        await until(() => list.rows.length === 1);
+        const toast = vi.spyOn(store.ui, 'toast');
+        vi.spyOn(store.api.wire.ox, 'trust').mockRejectedValue(new BackendError('ox', 'trust', 'no such key here', 'OX NO_KEY'));
+        list.setLevel(list.rows[0]!.device, 'verified');
+        await until(() => toast.mock.calls.length);
+        expect(toast.mock.calls[0]![0]).toBe('Could not change the verification: no such key here');
+        expect(list.rows[0]!.trust).toBe('undecided');
+    });
+
     it('words a refused restore by its code, else by its text', () => {
         const err = (code: string, text: string) => new BackendError('ox', 'restore', text, code);
         // libtacky's own codes and texts (ox.tcl OnBackupRead).
