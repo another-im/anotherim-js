@@ -128,6 +128,29 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         ]);
     });
 
+    it('offers Mark read beside the Reply box where it is handled, and hands the press to the chat', async () => {
+        const reads: Array<[string, string, string | undefined, boolean | undefined]> = [];
+        const tauri = new TauriNotifier(() => undefined, () => undefined, undefined, (acc, jid, row, named) => void reads.push([acc, jid, row, named]));
+        await vi.waitFor(() => expect(shell.on.has('notification://read')).toBe(true), WAIT);
+        await tauri.show(keyFor(ANN, MIRA), alert({ row: 'm7' }));
+        await tauri.show(keyFor(ANN, MIRA), alert({ sealed: true }));
+        expect(asked()).toEqual([
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, replyLabel: 'Reply', replyHint: 'Write a message…', readLabel: 'Mark read', row: 'm7', actions: true },
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null },
+        ]);
+        const read = shell.on.get('notification://read')!;
+        // The sealed notice replaced the alert kept for the key: it names no message.
+        await tauri.show(keyFor(ANN, MIRA), alert({ row: 'm8' }));
+        read({ payload: { key: keyFor(ANN, MIRA), acc: ANN, jid: MIRA } });
+        // One from before the page loaded: the chat as the shell names it; the summary names none.
+        read({ payload: { key: keyFor(ANN, 'old@example.net'), acc: ANN, jid: 'old@example.net' } });
+        read({ payload: { key: SUMMARY_KEY, acc: '', jid: '' } });
+        expect(reads).toEqual([
+            [ANN, MIRA, 'm8', undefined],
+            [ANN, 'old@example.net', undefined, true],
+        ]);
+    });
+
     it('offers none without a reply handler', async () => {
         const tauri = new TauriNotifier(() => undefined);
         await tauri.show(keyFor(ANN, MIRA), alert());
@@ -189,5 +212,17 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         reply({ payload: { key: keyFor(ANN, MIRA), text: '' } });
         expect(replies).toEqual([[ANN, MIRA, 'soon', 'm1761900000123456']]);
         await vi.waitFor(() => expect(invoke.mock.calls.some(([c]) => c === 'notify_withdraw')).toBe(true), WAIT);
+    });
+
+    it('hands a reply from a notice it did not post to the chat the shell names: one from before the page reloaded', async () => {
+        const replies: Array<[string, string, string, string | undefined, boolean | undefined]> = [];
+        new TauriNotifier(() => undefined, (acc, jid, text, row, named) => void replies.push([acc, jid, text, row, named]));
+        await vi.waitFor(() => expect(shell.on.has('notification://reply')).toBe(true), WAIT);
+        const reply = shell.on.get('notification://reply')!;
+        reply({ payload: { key: keyFor(ANN, MIRA), text: 'soon', acc: ANN, jid: MIRA } });
+        // The throttle's summary names no chat, and an empty box sends nothing.
+        reply({ payload: { key: SUMMARY_KEY, text: 'x', acc: '', jid: '' } });
+        reply({ payload: { key: keyFor(ANN, MIRA), text: '', acc: ANN, jid: MIRA } });
+        expect(replies).toEqual([[ANN, MIRA, 'soon', undefined, true]]);
     });
 });

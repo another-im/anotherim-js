@@ -27,6 +27,9 @@ pub const LAUNCH_OPEN: &str = "open";
 /// The Reply button's `arguments`, and the id of the text box it sends.
 pub const REPLY: &str = "reply";
 
+/// The Mark read button's `arguments`.
+pub const READ: &str = "read";
+
 /// FNV-1a, 64 bits.
 fn fnv64(s: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -146,10 +149,14 @@ pub struct Reply<'a> {
     pub label: &'a str,
     /// The empty box: "Write a message…".
     pub hint: &'a str,
+    /// The button beside it that reads the chat, "Mark read", where the
+    /// page offers one.
+    pub read: Option<&'a str>,
 }
 
 /// A chat's toast as XML: title, body, the picture (a file path) round in
-/// the logo's place, the Reply box when offered, and no sound.
+/// the logo's place, the Reply box when offered, Mark read after it, and
+/// no sound.
 pub fn xml(title: &str, body: &str, image: Option<&str>, reply: Option<Reply<'_>>) -> String {
     let mut x = format!(r#"<toast launch="{LAUNCH_OPEN}"><visual><binding template="ToastGeneric">"#);
     x.push_str(&format!("<text>{}</text>", xml_text(title)));
@@ -162,10 +169,14 @@ pub fn xml(title: &str, body: &str, image: Option<&str>, reply: Option<Reply<'_>
     x.push_str("</binding></visual>");
     if let Some(r) = reply {
         x.push_str(&format!(
-            r#"<actions><input id="{REPLY}" type="text" placeHolderContent="{}"/><action content="{}" arguments="{REPLY}" hint-inputId="{REPLY}" activationType="foreground"/></actions>"#,
+            r#"<actions><input id="{REPLY}" type="text" placeHolderContent="{}"/><action content="{}" arguments="{REPLY}" hint-inputId="{REPLY}" activationType="foreground"/>"#,
             xml_text(r.hint),
             xml_text(r.label),
         ));
+        if let Some(read) = r.read.filter(|w| !w.is_empty()) {
+            x.push_str(&format!(r#"<action content="{}" arguments="{READ}" activationType="foreground"/>"#, xml_text(read)));
+        }
+        x.push_str("</actions>");
     }
     x.push_str(r#"<audio silent="true"/></toast>"#);
     x
@@ -178,14 +189,35 @@ pub enum Click {
     Open,
     /// The Reply button with this text.
     Reply(String),
+    /// The Mark read button.
+    Read,
 }
 
 /// The click from the activation's `Arguments` and the Reply box's text.
-/// A Reply with an empty box opens the chat, as a body click does.
+/// A Reply with an empty box opens the chat, as a body click does; Mark
+/// read reads the chat whatever the box holds.
 pub fn click(arguments: &str, reply_text: Option<&str>) -> Click {
+    if arguments == READ {
+        return Click::Read;
+    }
     match reply_text.map(str::trim) {
         Some(text) if arguments == REPLY && !text.is_empty() => Click::Reply(text.to_owned()),
         _ => Click::Open,
+    }
+}
+
+/// The account of the key the page gives a notice that is no chat's: the
+/// throttle's summary (state/notifications.ts SUMMARY_KEY).
+const NO_CHAT_ACCOUNT: &str = "another.im";
+
+/// The account and the chat a toast's key names, for the page to open or
+/// to send a reply to when it no longer knows the notice (it reloaded
+/// since); both empty for a key that names no chat (the throttle's
+/// summary, an account alone).
+pub fn chat_named(key: &str) -> (&str, &str) {
+    match key.split_once('\u{1f}') {
+        Some((acc, jid)) if !acc.is_empty() && !jid.is_empty() && acc != NO_CHAT_ACCOUNT => (acc, jid),
+        _ => ("", ""),
     }
 }
 
@@ -235,22 +267,27 @@ pub struct State {
     pub enabled: Option<bool>,
 }
 
-/// The rule: no sound while the user is busy (a full-screen app, a game, a
-/// presentation, quiet hours, a store app in front), while Do Not Disturb or
-/// Focus assist holds notices back, or while the app's notifications are
-/// turned off. The banner is held back only for an exclusive full-screen
-/// Direct3D app and for presentation mode, the two the person cannot miss
+/// The rule: no sound in an exclusive full-screen Direct3D app (a game),
+/// in presentation mode, in Windows' first hour after a set-up
+/// (`QUIET_TIME`), while Do Not Disturb or Focus assist holds notices back,
+/// or while the app's notifications are turned off. The banner is held back
+/// only for the game and the presentation, the two the person cannot miss
 /// being in; for the rest it is left to Windows, whose Focus assist has
 /// its own rules for full screen, games and quiet hours and lets an app on
-/// the priority list through. `BUSY` and `APP` are guesses Windows makes
-/// from the window in front: a maximised window under an auto-hidden
-/// taskbar covers the screen and reads as busy, our own window included,
-/// and a banner held back on them went to the Action Center unseen while
-/// the window was open (a Windows 10 tester, 2026-12-16: no notice for
-/// another chat or another account until the window was minimised). The
-/// screen locked or the user away (`NOT_PRESENT`) holds nothing back.
+/// the priority list through. `BUSY` and `APP` hold nothing back, neither
+/// the banner nor the sound nor the taskbar's flash: they are guesses
+/// Windows makes from the window in front. A maximised window under an
+/// auto-hidden taskbar covers the screen and reads as busy, our own window
+/// included, and a banner held back on them went to the Action Center
+/// unseen while the window was open (a Windows 10 tester, 2026-12-16: no
+/// notice for another chat or another account until the window was
+/// minimised); `APP` is any Store app in front (Settings, Photos, the
+/// Calculator). The banner popped there without its sound, where a toast
+/// with a sound of its own would have played it; a full screen that is to
+/// be left alone is Focus assist's own rule, read as `mode`. The screen
+/// locked or the user away (`NOT_PRESENT`) holds nothing back.
 pub fn quiet(state: State) -> Quiet {
-    let busy = matches!(state.quns, Some(quns::BUSY | quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE | quns::QUIET_TIME | quns::APP));
+    let busy = matches!(state.quns, Some(quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE | quns::QUIET_TIME));
     let away_from_banners = matches!(state.quns, Some(quns::RUNNING_D3D_FULL_SCREEN | quns::PRESENTATION_MODE));
     let held = state.mode.is_some_and(|m| m != MODE_UNRESTRICTED);
     let off = state.enabled == Some(false);
@@ -344,12 +381,26 @@ mod tests {
 
     #[test]
     fn the_picture_is_the_round_logo_and_reply_a_box() {
-        let x = xml("Ann", "hi", Some(r"C:\c\a b.png"), Some(Reply { label: "Ответить", hint: "Напишите \"сообщение\"…" }));
+        let x = xml("Ann", "hi", Some(r"C:\c\a b.png"), Some(Reply { label: "Ответить", hint: "Напишите \"сообщение\"…", read: None }));
         assert!(x.contains(r#"<image placement="appLogoOverride" hint-crop="circle" src="file:///C:/c/a%20b.png"/>"#), "{x}");
         assert!(!x.contains("<image id="));
         assert!(x.contains(r#"<input id="reply" type="text" placeHolderContent="Напишите &quot;сообщение&quot;…"/>"#), "{x}");
         assert!(x.contains(r#"<action content="Ответить" arguments="reply" hint-inputId="reply" activationType="foreground"/>"#), "{x}");
         assert!(x.ends_with(r#"</actions><audio silent="true"/></toast>"#), "{x}");
+    }
+
+    #[test]
+    fn mark_read_is_a_button_after_the_reply_box() {
+        let x = xml("Ann", "hi", None, Some(Reply { label: "Reply", hint: "Write a message…", read: Some("Mark <read>") }));
+        assert!(
+            x.ends_with(r#"<action content="Reply" arguments="reply" hint-inputId="reply" activationType="foreground"/><action content="Mark &lt;read&gt;" arguments="read" activationType="foreground"/></actions><audio silent="true"/></toast>"#),
+            "{x}"
+        );
+        // No word for it, no button.
+        let none = xml("Ann", "hi", None, Some(Reply { label: "Reply", hint: "Write a message…", read: Some("") }));
+        assert!(!none.contains(r#"arguments="read""#), "{none}");
+        assert_eq!(click(READ, None), Click::Read);
+        assert_eq!(click(READ, Some("half a reply")), Click::Read, "the box's words are not sent by Mark read");
     }
 
     #[test]
@@ -360,6 +411,16 @@ mod tests {
         assert_eq!(click(REPLY, Some("   ")), Click::Open);
         assert_eq!(click(REPLY, None), Click::Open);
         assert_eq!(click(LAUNCH_OPEN, Some("text")), Click::Open);
+    }
+
+    #[test]
+    fn a_key_names_its_chat_and_the_summary_none() {
+        assert_eq!(chat_named("me@example.org\u{1f}friend@example.org"), ("me@example.org", "friend@example.org"));
+        assert_eq!(chat_named("me@example.org\u{1f}room@conference.example.org/Nick"), ("me@example.org", "room@conference.example.org/Nick"));
+        assert_eq!(chat_named("another.im\u{1f}summary"), ("", ""), "the throttle's summary");
+        assert_eq!(chat_named("me@example.org\u{1f}"), ("", ""), "an account alone");
+        assert_eq!(chat_named("\u{1f}friend@example.org"), ("", ""));
+        assert_eq!(chat_named("me@example.org"), ("", ""));
     }
 
     #[test]
@@ -385,15 +446,19 @@ mod tests {
     }
 
     #[test]
-    fn busy_by_windows_guess_is_silent_and_the_banner_left_to_windows() {
+    fn busy_by_windows_guess_holds_nothing_back() {
         // BUSY: a maximised window under an auto-hidden taskbar, ours
-        // included; APP: a store app in front; QUIET_TIME: Windows' own.
-        // The banner of a message in another chat or another account
-        // must still pop while the window is open (2026-12-16).
-        for q in [quns::BUSY, quns::QUIET_TIME, quns::APP] {
-            assert_eq!(quiet(State { quns: Some(q), ..State::default() }), Quiet { sound: false, popup: true }, "quns {q}");
+        // included; APP: a store app in front. The banner of a message in
+        // another chat or another account must still pop while the window
+        // is open (2026-12-16), and with its sound, as a toast that
+        // sounded by itself would.
+        for q in [quns::BUSY, quns::APP] {
+            assert_eq!(quiet(State { quns: Some(q), ..State::default() }), Quiet { sound: true, popup: true }, "quns {q}");
         }
-        // Focus assist on top of it: still Windows' to hold the banner.
+        // Windows' first hour after a set-up: silent, the banner Windows'.
+        assert_eq!(quiet(State { quns: Some(quns::QUIET_TIME), ..State::default() }), Quiet { sound: false, popup: true });
+        // Focus assist's own rule for a full screen: silent, and still
+        // Windows' to hold the banner.
         assert_eq!(quiet(State { quns: Some(quns::BUSY), mode: Some(1), enabled: Some(true) }), Quiet { sound: false, popup: true });
     }
 
