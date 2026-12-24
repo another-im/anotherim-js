@@ -69,14 +69,6 @@ const NO_PIN: PinState = { set: false, biometrics: false, canBiometrics: false, 
 /** Set once "Create a PIN?" was answered on an install from before the PIN (views/pin-steps.ts `offerPin`). */
 export const PIN_OFFERED = 'pin_offered';
 
-/**
- * Whether an answer can only be the fingerprint prompt's, not a PIN's: it
- * went out before the PIN was typed under it, and comes first.
- */
-function promptAnswer(why: string): boolean {
-    return cancelled(why) || why === 'pin:bio-gone' || (why.startsWith('unlock:') && why !== 'unlock:keystore' && why !== 'unlock:damaged');
-}
-
 /** Where an account's walk over its stored encrypted files stands (`file <Sweep>`). */
 export interface SweepProgress {
     done: number;
@@ -267,6 +259,8 @@ export class StorageControl extends Observable {
     #pinAsked: ((made: boolean) => void) | null = null;
     /** The last PIN action's refusal, as the shell's word; '' for none. */
     #pinWhy = '';
+    /** The action it refused. */
+    #pinAction: PinAction | '' = '';
     /** A PIN is being checked at the gate; the fingerprint's prompt is out over the keypad. */
     #pinTrying = false;
     #bioTrying = false;
@@ -1241,7 +1235,10 @@ export class StorageControl extends Observable {
             case 'pin:wait':
                 return '';
             case 'pin:gone':
-                return t("The phone lost this PIN's key.");
+                // With the fingerprint on there is a next step: said instead.
+                return this.pinState.biometrics ? t('Unlock with your fingerprint, then set a new PIN in Settings.') : t("The phone lost this PIN's key.");
+            case 'pin:count':
+                return t('Free some space on the phone, then try again.');
             case 'pin:none':
                 return t('No PIN is set.');
             case 'pin:length':
@@ -1263,7 +1260,8 @@ export class StorageControl extends Observable {
             case 'gone':
             case 'damaged':
             case 'failed':
-                return t("Couldn't open your messages. Try again.");
+                // At a creation nothing was being opened.
+                return this.#pinAction === 'create' ? t("Couldn't set the PIN. Try again.") : t("Couldn't open your messages. Try again.");
         }
         return this.mainFailureText(failure);
     }
@@ -1273,18 +1271,24 @@ export class StorageControl extends Observable {
         const d = this.#device!;
         d.deviceUnlockPrompt?.(title, '');
         d.pinWords?.(t('Use PIN'));
+        this.#pinAction = action;
         return new Promise((resolve) => {
             const cbs = androidCallbacks();
-            // The fingerprint's prompt still out under this PIN: what only it can answer is passed on to it.
+            // The fingerprint's prompt still out under this PIN: the shell
+            // answers its actions in the order they were asked (one work
+            // queue, and the PIN takes the prompt down first), so the first
+            // answer is the prompt's and the second the PIN's, whatever
+            // their words.
             let prompt = action === 'open' && this.#bioTrying ? cbs.__anotherDeviceUnlock : undefined;
             const answered = (error: string) => {
-                if (prompt && promptAnswer(error)) {
-                    prompt(error);
+                if (prompt) {
+                    const p = prompt;
                     prompt = undefined;
+                    // Its own handler takes the callback down; this one goes back up for the PIN's answer.
+                    p(error);
                     cbs.__anotherDeviceUnlock = answered;
                     return;
                 }
-                prompt?.('cancelled');
                 delete cbs.__anotherDeviceUnlock;
                 resolve(error);
             };
@@ -1359,9 +1363,13 @@ export class StorageControl extends Observable {
         return this.#setPin('change', old, pin, t('Change PIN'));
     }
 
-    /** The fingerprint beside the PIN: on takes the PIN, off nothing. */
-    setPinBiometrics(on: boolean, pin = ''): Promise<boolean> {
-        return this.#setPin(on ? 'bio-on' : 'bio-off', on ? pin : '', '', t('Unlock with fingerprint or face'));
+    /**
+     * The fingerprint beside the PIN, on or off: either takes the PIN. Off
+     * too, or one who no longer knows the PIN would switch away the only
+     * way in that still works.
+     */
+    setPinBiometrics(on: boolean, pin: string): Promise<boolean> {
+        return this.#setPin(on ? 'bio-on' : 'bio-off', pin, '', t('Unlock with fingerprint or face'));
     }
 
     /**

@@ -19,9 +19,9 @@ import './sheet.js';
  * `create`, a PIN for an open store from before the PIN: its old wrap, which
  * the screen lock opens too, goes, so the fingerprint is asked about anew;
  * `change`, the old PIN (or the fingerprint), then the new one twice;
- * `bio-on`, the PIN, to turn the fingerprint on.
+ * `bio-on` and `bio-off`, the PIN, to turn the fingerprint on or off.
  */
-export type PinMode = 'first' | 'encrypt' | 'create' | 'change' | 'bio-on';
+export type PinMode = 'first' | 'encrypt' | 'create' | 'change' | 'bio-on' | 'bio-off';
 
 type Step = 'old' | 'new' | 'again' | 'bio' | 'sure' | 'plain';
 
@@ -113,7 +113,7 @@ export class AimPinSteps extends LitElement {
     #start() {
         this.#forget();
         this.mismatch = false;
-        this.step = this.mode === 'change' || this.mode === 'bio-on' ? 'old' : 'new';
+        this.step = this.mode === 'change' || this.mode === 'bio-on' || this.mode === 'bio-off' ? 'old' : 'new';
     }
 
     #go(step: Step) {
@@ -126,7 +126,7 @@ export class AimPinSteps extends LitElement {
     #entered(pin: string) {
         switch (this.step) {
             case 'old':
-                if (this.mode === 'bio-on') return void this.#run(this.#control.setPinBiometrics(true, pin));
+                if (this.mode === 'bio-on' || this.mode === 'bio-off') return void this.#run(this.#control.setPinBiometrics(this.mode === 'bio-on', pin));
                 this.#old = pin;
                 return this.#go('new');
             case 'new':
@@ -152,8 +152,9 @@ export class AimPinSteps extends LitElement {
             this.done();
             return;
         }
-        // The fingerprint did not come (or was cancelled): asked again, the PIN kept; Not now goes on without it.
-        if (this.step === 'bio' && this.isConnected && !this.#control.pinWhy.startsWith('pin:')) return;
+        // A creation refused: the PIN is not made, with the fingerprint or
+        // without. Back at the first keypad with the reason over it, where
+        // "Don't encrypt the database" is, not left between Yes and Not now.
         this.#start();
     }
 
@@ -191,6 +192,8 @@ export class AimPinSteps extends LitElement {
                 }}
                 @pin-entered=${(e: CustomEvent<{ pin: string }>) => this.#entered(e.detail.pin)}
             ></aim-pin-pad>
+            ${this.step === 'new' ? html`<p class="blurb unrecoverable">${t('A forgotten PIN cannot be recovered.')}</p>` : nothing}
+            ${this.step === 'again' ? html`<div class="more"><button type="button" class="back" @click=${() => this.#go('new')}>${t('Back')}</button></div>` : nothing}
             ${this.mode === 'first' && this.step === 'new'
                 ? html`<div class="more"><button type="button" class="no-encrypt" @click=${() => this.#go('sure')}>${t("Don't encrypt the database")}</button></div>`
                 : nothing}

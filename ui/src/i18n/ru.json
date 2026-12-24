@@ -3969,5 +3969,8 @@
     "many": "Удалить {n} строк",
     "other": "Удалить {n} строки"
   },
-  "Send…": "Отправить…"
+  "Send…": "Отправить…",
+  "Free some space on the phone, then try again.": "Освободите место на телефоне и повторите.",
+  "A forgotten PIN cannot be recovered.": "Забытый ПИН-код восстановить нельзя.",
+  "Couldn't set the PIN. Try again.": "Не удалось установить ПИН-код. Повторите."
 }

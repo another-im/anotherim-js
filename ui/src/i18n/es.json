@@ -3842,5 +3842,8 @@
     "many": "Eliminar {n} líneas",
     "other": "Eliminar {n} líneas"
   },
-  "Send…": "Enviar…"
+  "Send…": "Enviar…",
+  "Free some space on the phone, then try again.": "Libera espacio en el teléfono e inténtalo de nuevo.",
+  "A forgotten PIN cannot be recovered.": "Un PIN olvidado no se puede recuperar.",
+  "Couldn't set the PIN. Try again.": "No se pudo establecer el PIN. Inténtalo de nuevo."
 }
