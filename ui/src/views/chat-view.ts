@@ -45,7 +45,7 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
-import { omemoRooms, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
+import { omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
 import { channelName, channelOfRow, isLobby, isVoiceChat } from '../protocol/mux.js';
@@ -5649,7 +5649,8 @@ export class AimChatView extends LitElement {
      * names the members it could not be encrypted to instead, so the
      * failure is not left to the row alone; a send that went to the others
      * without them (`unreachableSent`) has none, its row's "Not delivered
-     * to ..." line saying it.
+     * to ..." line saying it. A room that was encrypted and can no longer
+     * be (`held`) says so, with the way to turn encryption off.
      */
     #plainNotice() {
         const store = this.store;
@@ -5670,6 +5671,19 @@ export class AimChatView extends LitElement {
                     ${icon('lock', 16)}
                     <span>${t('Not sent: it could not be encrypted for {members}', { members: who })}</span>
                     ${link}
+                </div>`;
+            }
+            if (r.held) {
+                return html`<div class="plain-notice unreachable held" role="alert">
+                    ${icon('lock', 16)}
+                    <span>${roomHeldLine()}</span>
+                    <button
+                        type="button"
+                        class="link"
+                        @click=${() => void this.#disableEncryption(chat, () => omemoRooms(store).setEnabled(this.acc, chat.jid, false))}
+                    >
+                        ${t('Disable encryption')}
+                    </button>
                 </div>`;
             }
             // A room in the clear says nothing: most rooms are, and the

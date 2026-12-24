@@ -2609,6 +2609,7 @@
   "This poll cannot be voted in yet": "Aún no se puede votar en esta encuesta",
   "This room asks for a proof of work that could not be completed.": "Esta sala pide una prueba de trabajo que no se pudo completar.",
   "This room asks you to verify before it lets you in.": "Esta sala te pide verificarte antes de dejarte entrar.",
+  "This room can no longer be encrypted, so nothing is sent": "Esta sala ya no se puede cifrar, así que no se envía nada",
   "This room does not admit guests": "Esta sala no admite invitados",
   "This room does not exist.": "Esta sala no existe.",
   "This room does not let you invite people": "Esta sala no te deja invitar a personas",

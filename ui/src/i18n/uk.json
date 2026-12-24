@@ -2650,6 +2650,7 @@
   "This poll cannot be voted in yet": "У цьому опитуванні ще не можна голосувати",
   "This room asks for a proof of work that could not be completed.": "Ця кімната просить доказ виконаної роботи, який не вдалося завершити.",
   "This room asks you to verify before it lets you in.": "Ця кімната просить пройти перевірку, перш ніж впустити вас.",
+  "This room can no longer be encrypted, so nothing is sent": "Цю кімнату більше не можна шифрувати, тому нічого не надсилається",
   "This room does not admit guests": "До цієї кімнати не пускають гостей",
   "This room does not exist.": "Такої кімнати не існує.",
   "This room does not let you invite people": "Ця кімната не дозволяє вам запрошувати людей",

@@ -94,7 +94,7 @@ export class MockTransport implements Transport {
      * non-anonymous, and a room joined from the sheet open to anyone.
      */
     #omemoOn(jid: string): boolean {
-        if (this.#isRoom(jid)) return this.#roomEligible(jid) && this.#omemo.get(bare(jid)) !== false;
+        if (this.#isRoom(jid)) return (this.#roomEligible(jid) || this.#roomHeld(jid)) && this.#omemo.get(bare(jid)) !== false;
         const set = this.#omemo.get(jid);
         if (set !== undefined) return set;
         return mockPeerHasOmemo(jid);
@@ -115,11 +115,17 @@ export class MockTransport implements Transport {
      * room), an OMEMO room since 2026-11-28; the lobby stays open.
      */
     #roomMembers(room: string): string[] | null {
+        if (this.#roomHeld(room)) return null;
         const fixed = mockRoomMembers(room);
         if (fixed) return fixed;
         const row = this.#chats.find((c) => c.groupchat && bare(c.jid) === room);
         if (!row?.mux_room || bare(row.mux_room) === room) return null;
         return mockAddedRoomMembers(this.#context('omemo', { jid: room }), room);
+    }
+
+    /** A room encrypted before that can no longer be (mock.roomWasEncrypted). */
+    #roomHeld(jid: string): boolean {
+        return this.#featureState.get(`omemo-held:${bare(jid)}`) === true;
     }
 
     /** `omemo chat_state`, as tacky answers it. */
@@ -129,7 +135,7 @@ export class MockTransport implements Transport {
         const enabled = this.#omemoOn(jid);
         if (room) {
             const eligible = this.#roomEligible(jid);
-            const reason = !eligible ? 'room_not_eligible' : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
+            const reason = !eligible ? (enabled ? 'room_was_encrypted' : 'room_not_eligible') : enabled ? (explicit ? 'explicit' : 'default') : 'off_by_user';
             // A mixed room, to show OMEMO 2 + 0.3: its last member is on 0.3 alone.
             const members = this.#roomMembers(bare(jid)) ?? [];
             const legacy = members.slice(-1);

@@ -2570,6 +2570,7 @@
   "This poll cannot be voted in yet": "Selles küsitluses ei saa veel hääletada",
   "This room asks for a proof of work that could not be completed.": "See jututuba nõuab töötõendit, mida ei õnnestunud lõpule viia.",
   "This room asks you to verify before it lets you in.": "See ruum palub enne sisselaskmist kontrolli läbida.",
+  "This room can no longer be encrypted, so nothing is sent": "Seda ruumi ei saa enam krüpteerida, seega midagi ei saadeta",
   "This room does not admit guests": "See ruum ei luba külalisi",
   "This room does not exist.": "Seda ruumi pole olemas.",
   "This room does not let you invite people": "See ruum ei luba sul inimesi kutsuda",

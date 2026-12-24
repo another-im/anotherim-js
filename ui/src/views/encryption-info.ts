@@ -6,7 +6,7 @@ import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
-import { omemoRooms, roomOmemoImpossible, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
+import { omemoRooms, roomHeldLine, roomOmemoImpossible, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
 import { channelOfRow, isEncryptedChannel } from '../protocol/mux.js';
@@ -127,6 +127,7 @@ export function roomEncryptionReason(s: OmemoRoomState): string {
             ? t("Messages in this room are end-to-end encrypted to every member's devices.")
             : t('Turned off by you. Messages in this room are sent without end-to-end encryption.');
     }
+    if (s.held) return roomHeldLine();
     const never = roomOmemoImpossible(s);
     if (never) return never;
     return t('Whether this room can be encrypted is known once you join it.');
