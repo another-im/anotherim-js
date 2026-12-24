@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
+import { gatewayChats } from '../src/state/gateway-chat.js';
 import { gateways } from '../src/state/gateways.js';
 import { addressHint, addressText, chatTitle, hinted, matrixUserId, plainName, strangerAddress, strangerHint, unvouchedName, withAddress } from '../src/state/stranger-name.js';
 import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -104,6 +105,24 @@ describe('whose names need the address', () => {
         expect(strangerHint(store, ACC, tg)).toEqual({ address: '', network: 'telegram', label: 'Telegram' });
         expect(strangerAddress(store, ACC, tg)).toBe('Telegram');
         expect(plainName(store, ACC, tg)).toBe('Mari Kask (Telegram)');
+    });
+
+    it("keeps the address of someone at a domain that only calls itself a gateway; registered there, the network's mark", async () => {
+        const { store, transport } = await seededStore({ [ACC]: [] });
+        const eve = chatRow({ jid: EVIL, name: 'Mari Kask', name_source: 'carried', source: 'free' });
+        expect(strangerAddress(store, ACC, eve)).toBe(EVIL);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }] });
+        await flush();
+        expect(gatewayChats(store).gatewayFor(ACC, EVIL)).toMatchObject({ kind: 'telegram', claimed: true });
+        expect(strangerHint(store, ACC, eve)).toEqual({ address: EVIL, network: null, label: '' });
+        expect(plainName(store, ACC, eve)).toBe(`Mari Kask (${EVIL})`);
+        const domain = EVIL.slice(EVIL.indexOf('@') + 1);
+        const reads = transport.calls('roster', 'get').length;
+        transport.event('roster', 'Changed', { acc: ACC });
+        await vi.waitFor(() => expect(transport.calls('roster', 'get').length).toBeGreaterThan(reads), WAIT);
+        transport.answer('roster', 'get', [{ jid: domain, subscription: 'both', approved: true, groups: [] }] as never);
+        await flush();
+        expect(strangerAddress(store, ACC, eve)).toBe('Telegram');
     });
 
     it('takes a gateway contact with a roster item as vouched, whatever its name says (the transport owns the identity)', async () => {

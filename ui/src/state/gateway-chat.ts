@@ -46,6 +46,8 @@ export interface GatewayChat {
     kind: string;
     /** The identity's name, '' when it gives none. */
     name: string;
+    /** Only the domain's own word says it is one: our server does not list it and the account is not registered there. */
+    claimed?: boolean;
 }
 
 /** The peer's domain, for a person's bare JID; '' for anything else (a server, a room's occupant, ourselves). */
@@ -169,7 +171,8 @@ export class GatewayChats extends Observable {
     #lookup(acc: string, domain: string): GatewayChat | null {
         const listed = gateways(this.#store).find(acc, domain);
         if (listed) return { jid: listed.jid.toLowerCase(), kind: listed.kind, name: listed.name };
-        return this.#known.get(`${acc}|${domain}`) ?? null;
+        const known = this.#known.get(`${acc}|${domain}`);
+        return known ? { ...known, ...(this.#remembered(acc, domain) ? {} : { claimed: true }) } : null;
     }
 
     /** The gateway the chat goes through, its domain asked (`disco info`) once when the server does not list it. */

@@ -98,7 +98,7 @@ describe('gatewayFor', () => {
         expect(told).toBe(1);
         expect(gatewayName(gatewayFor(store, ACC, peer)!)).toBe('Telegram');
         // Another of its users: no second question.
-        expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram' });
+        expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram', claimed: true });
         expect(transport.calls('disco', 'info')).toHaveLength(1);
 
         // A plain server: asked once too, and nobody.
