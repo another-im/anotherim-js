@@ -23,6 +23,16 @@ use tauri::WebviewWindow;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 const IDENTIFIER: &str = "im.another.messenger";
 
+/// The single-instance plug-in's `dbus_id` for this process: the app's own,
+/// or its store's for a profile or directories given by hand.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub fn instance_bus() -> String {
+    match crate::app::own_instance() {
+        Some(name) => format!("{IDENTIFIER}.{name}"),
+        None => IDENTIFIER.to_owned(),
+    }
+}
+
 /// Bring `window` to the front with `token` where the platform takes one
 /// (Linux); otherwise as `set_focus` does. The caller has shown it.
 pub fn present(window: &WebviewWindow, token: Option<String>) {
@@ -169,7 +179,7 @@ mod linux {
         let xdg = std::env::var("XDG_ACTIVATION_TOKEN").ok();
         let x11 = std::env::var("DESKTOP_STARTUP_ID").ok();
         let Some(token) = activation_logic::startup_token(xdg.as_deref(), x11.as_deref()) else { return };
-        let (name, path) = activation_logic::single_instance_bus(super::IDENTIFIER);
+        let (name, path) = activation_logic::single_instance_bus(&super::instance_bus());
         let Ok(conn) = zbus::blocking::Connection::session() else { return };
         let owned = conn
             .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "NameHasOwner", &(name.as_str(),))
@@ -179,7 +189,7 @@ mod linux {
         if !owned {
             return;
         }
-        let mut argv: Vec<String> = std::env::args().collect();
+        let mut argv: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
         argv.push(format!("{}{token}", activation_logic::TOKEN_ARG));
         let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
         if conn

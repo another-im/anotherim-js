@@ -93,7 +93,10 @@ describe('the desktop shell’s window, through the frame', () => {
         await frame.close();
         await frame.startDragging();
         await frame.startResizeDragging('NorthEast');
-        expect(tauri.calls).toEqual(['minimize', 'toggle_maximize', 'close', 'start_dragging', 'start_resize_dragging:NorthEast']);
+        expect(tauri.calls).toEqual(['minimize', 'toggle_maximize', 'start_dragging', 'start_resize_dragging:NorthEast']);
+        // The shell's own close, for the window whatever is open over the page.
+        expect(tauri.invoked).toEqual([['window_close', { word: 'window' }]]);
+        tauri.invoked.length = 0;
         await frame.startTouchDragging();
         expect(tauri.invoked.at(-1)).toEqual(['window_touch_move', {}]);
 

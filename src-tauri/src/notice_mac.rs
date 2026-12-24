@@ -217,6 +217,9 @@ pub struct Chat {
     pub name: String,
     pub room: bool,
     pub quiet: u8,
+    /// Left to the page: a secret chat, whose notice names nobody, and a
+    /// room where somebody is hidden, whose messages tell nothing.
+    pub page: bool,
 }
 
 /// A `notify <Notify>` as the shell reads it.
@@ -228,6 +231,9 @@ pub struct Arrival {
     pub nick: String,
     pub mention: bool,
     pub silent: bool,
+    /// A message read before and since corrected (`edited`), which the page
+    /// says so of, quietly.
+    pub edited: bool,
     pub ids: Vec<String>,
 }
 
@@ -238,12 +244,17 @@ pub struct Arrival {
 /// it), never while the page's throttle runs (it holds notices back on
 /// purpose), never for a chat muted (`muted`, the shell's mute list) or
 /// quiet past what the message is, and never for a message the page has
-/// already told.
+/// already told. Nor for what only the page has the words or the rules
+/// of: `Chat::page`, a correction, a file with no caption (an empty body).
 pub fn shell_posts(hidden: bool, context: bool, throttled: bool, chat: Option<&Chat>, muted: bool, a: &Arrival, page_told: bool) -> bool {
     if !hidden || !context || throttled || muted || page_told || a.acc.is_empty() || a.jid.is_empty() {
         return false;
     }
+    if a.edited || a.body.trim().is_empty() {
+        return false;
+    }
     match chat {
+        Some(c) if c.page => false,
         Some(c) if c.quiet >= 2 => false,
         Some(c) if c.quiet == 1 => a.mention,
         // A room the page did not list: its default is mentions only.
@@ -389,9 +400,20 @@ mod tests {
     }
 
     #[test]
+    fn what_only_the_page_can_word_is_left_to_it() {
+        let chat = Chat { name: "Pavel".into(), ..Chat::default() };
+        let a = Arrival { acc: "ann@example.org".into(), jid: "pavel@example.org".into(), body: "hi".into(), ..Arrival::default() };
+        let posts = |c: &Chat, a: &Arrival| shell_posts(true, true, false, Some(c), false, a, false);
+        assert!(posts(&chat, &a));
+        assert!(!posts(&Chat { page: true, ..chat.clone() }, &a), "a secret chat, a room with somebody hidden");
+        assert!(!posts(&chat, &Arrival { edited: true, ..a.clone() }));
+        assert!(!posts(&chat, &Arrival { body: String::new(), ..a.clone() }), "a photo");
+    }
+
+    #[test]
     fn the_shell_posts_only_for_a_hidden_page_and_by_its_rules() {
         let a = arrival();
-        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0 };
+        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0, page: false };
         assert!(shell_posts(true, true, false, Some(&chat), false, &a, false));
         // The page in sight posts its own.
         assert!(!shell_posts(false, true, false, Some(&chat), false, &a, false));
@@ -417,9 +439,9 @@ mod tests {
     #[test]
     fn the_shell_words_a_notice_as_the_page_does() {
         let a = arrival();
-        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0 };
+        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0, page: false };
         assert_eq!(words_for(Some(&chat), &a), ("Pavel".into(), "hi".into()));
-        let room = Chat { name: "Tea room".into(), room: true, quiet: 0 };
+        let room = Chat { name: "Tea room".into(), room: true, quiet: 0, page: false };
         let said = Arrival { jid: "tea@conf.example.org".into(), nick: "bob".into(), ..a.clone() };
         assert_eq!(words_for(Some(&room), &said), ("Tea room".into(), "bob: hi".into()));
         // No name: a stranger's nick comes with the address, else the local part.

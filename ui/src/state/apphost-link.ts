@@ -1,6 +1,6 @@
 import { androidShell, androidCallbacks } from './android-shell.js';
 import { XDC_FRAME_PAGE, bundleXdc, isInstance } from '../protocol/webxdc.js';
-import { base64ToBytes } from '../apphost/protocol.js';
+import { Joiner, MAX_JOINED, base64ToBytes, pieces } from '../apphost/protocol.js';
 import { WEB_FRAME_PAGE, webFrameOk } from '../protocol/webapp.js';
 import { writeWebappLine } from './webapp-log.js';
 
@@ -81,6 +81,8 @@ export const ATTACHED_UNSUPPORTED = 'attached unsupported';
 class Listeners {
     #messages = new Map<string, Set<(m: string) => void>>();
     #closed = new Map<string, Set<() => void>>();
+    /** A long message comes in pieces (`pieces`), per chrome. */
+    #joiners = new Map<string, Joiner>();
 
     onMessage(label: string, cb: (m: string) => void): () => void {
         const set = this.#messages.get(label) ?? new Set();
@@ -97,13 +99,20 @@ class Listeners {
     }
 
     message(label: string, m: string): void {
-        for (const cb of [...(this.#messages.get(label) ?? [])]) cb(m);
+        const set = this.#messages.get(label);
+        // Another window's app: every window's page hears them all.
+        if (!set?.size) return;
+        let joiner = this.#joiners.get(label);
+        if (!joiner) this.#joiners.set(label, (joiner = new Joiner(MAX_JOINED)));
+        const whole = joiner.take(m);
+        if (whole !== null) for (const cb of [...set]) cb(whole);
     }
 
     closed(label: string): void {
         const set = this.#closed.get(label);
         this.#messages.delete(label);
         this.#closed.delete(label);
+        this.#joiners.delete(label);
         for (const cb of [...(set ?? [])]) cb();
     }
 }
@@ -163,6 +172,8 @@ export function tauriLink(
         return a;
     });
     const report = (what: string) => (err: unknown) => console.error(`anotherim: apphost ${what} failed`, err);
+    // One call at a time: the shell runs each on a thread of its own, and two at once could overtake.
+    let sending: Promise<unknown> = Promise.resolve();
     return {
         kind: 'tauri',
         async open(spec) {
@@ -192,7 +203,7 @@ export function tauriLink(
             return appLabel(await invoke('apphost_reattach', { label, attach }));
         },
         send(label, message) {
-            void api.then(({ invoke }) => invoke('apphost_send', { label, message })).catch(report('send'));
+            for (const piece of pieces(message)) sending = sending.then(() => api).then(({ invoke }) => invoke('apphost_send', { label, message: piece })).catch(report('send'));
         },
         close(label) {
             void api.then(({ invoke }) => invoke('apphost_close', { label })).catch(report('close'));
@@ -262,7 +273,9 @@ export function androidLink(shell: AndroidAppHost, callbacks: Record<string, unk
             if (typeof parsed.label !== 'string' || !parsed.label) throw new Error(String(parsed.error ?? 'the shell opened no app'));
             return parsed.label;
         },
-        send: (label, message) => shell.appHostSend(label, message),
+        send(label, message) {
+            for (const piece of pieces(message)) shell.appHostSend(label, piece);
+        },
         close: (label) => shell.appHostClose(label),
         async forget(instance) {
             const why = shell.appHostForget?.(instance) ?? '';

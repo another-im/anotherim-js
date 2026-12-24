@@ -164,18 +164,18 @@ impl PushMutes {
         }
         let rules: HashMap<String, Rule> =
             rows.into_iter().filter(|(jid, _)| !jid.trim().is_empty()).map(|(jid, r)| (jid.trim().to_lowercase(), r)).collect();
-        let text = {
-            let mut lists = self.lists.lock().map_err(|_| "push mutes lock poisoned")?;
-            // By the account lower-cased: a push names it as the server
-            // keeps it (mod_apush, nodeprep), the page as it was typed.
-            let acc = acc.to_lowercase();
-            if rules.is_empty() {
-                lists.remove(&acc);
-            } else {
-                lists.insert(acc, rules);
-            }
-            to_text(&lists)
-        };
+        // Held over the write: two accounts' lists come at once at a start,
+        // and the older text must not be the one left in the file.
+        let mut lists = self.lists.lock().map_err(|_| "push mutes lock poisoned")?;
+        // By the account lower-cased: a push names it as the server
+        // keeps it (mod_apush, nodeprep), the page as it was typed.
+        let acc = acc.to_lowercase();
+        if rules.is_empty() {
+            lists.remove(&acc);
+        } else {
+            lists.insert(acc, rules);
+        }
+        let text = to_text(&lists);
         write(&self.path, text.as_bytes()).map_err(|e| format!("{}: {e}", self.path.display()))
     }
 
@@ -298,6 +298,26 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_accounts_lists_set_at_once_are_both_kept() {
+        let dir = std::env::temp_dir().join(format!("push-mutes-two-{}", std::process::id()));
+        let m = std::sync::Arc::new(PushMutes::load(dir.join("push-mutes.tsv")));
+        for round in 0..100 {
+            let set = |acc: &'static str| {
+                let m = m.clone();
+                std::thread::spawn(move || m.set(acc, [(format!("c{round}@x"), Rule { until: String::new(), mentions: false, quiet: false })]))
+            };
+            let (a, b) = (set("ann@x"), set("bob@x"));
+            a.join().unwrap().unwrap();
+            b.join().unwrap().unwrap();
+            let kept = from_text(&std::fs::read_to_string(dir.join("push-mutes.tsv")).unwrap());
+            for acc in ["ann@x", "bob@x"] {
+                assert!(kept[acc].contains_key(&format!("c{round}@x")), "{acc} in round {round}");
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_row_with_a_control_character_is_not_written_and_an_empty_account_is_ignored() {

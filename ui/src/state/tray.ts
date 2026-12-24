@@ -3,9 +3,11 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import { isMuted } from './mute.js';
 import { accountsState } from './accounts.js';
+import { attachDraftSync } from './draft-sync.js';
+import { drafts } from './drafts.js';
 import { ownPresence } from './own-presence.js';
 import { t, tc } from '../i18n/index.js';
-import { canOpenWindows } from './windows.js';
+import { canOpenWindows, isMainWindow } from './windows.js';
 import { newWindow } from './undocked.js';
 
 /**
@@ -63,6 +65,8 @@ export interface TrayShell {
     onHost(fn: (supported: boolean) => void): void;
     /** A status picked in the tray's submenu. */
     onStatus(fn: (show: string) => void): void;
+    /** The app quits: what is typed is to be written now (`app://quit`). */
+    onQuit?(fn: () => void): void;
     /** Settings… or New Window picked in macOS's menu bar or Dock menu (`app-menu://pick`). */
     onMenu?(fn: (what: string) => void): void;
 }
@@ -178,10 +182,16 @@ export class Tray extends Observable {
             // The desktop's background list may have answered with it.
             void this.refresh();
         });
+        // Any window's page hears both, whichever one they were sent to:
+        // the main one alone does them.
         shell.onStatus((show) => {
+            if (!isMainWindow()) return;
             if ((STATUSES as readonly string[]).includes(show)) void this.setStatus(show as TrayStatus);
         });
-        shell.onMenu?.((what) => this.#menuPick(what));
+        shell.onQuit?.(() => attachDraftSync(store, drafts(store)).flushAll());
+        shell.onMenu?.((what) => {
+            if (isMainWindow()) this.#menuPick(what);
+        });
         void shell.labels(trayLabels()).catch(() => undefined);
         void this.refresh();
 
@@ -421,6 +431,7 @@ export function tauriTrayShell(): TrayShell {
         quit: () => invoke('app_quit'),
         onHost: (fn) => listen<{ supported: boolean }>('tray://host', (p) => fn(!!p.supported)),
         onStatus: (fn) => listen<{ show: string }>('tray://status', (p) => fn(String(p.show ?? ''))),
+        onQuit: (fn) => listen('app://quit', () => fn()),
         onMenu: (fn) => listen<{ what: string }>('app-menu://pick', (p) => fn(String(p.what ?? ''))),
     };
 }

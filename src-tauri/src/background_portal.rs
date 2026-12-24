@@ -125,7 +125,9 @@ async fn ask(app: &AppHandle, autostart: bool) -> Background {
     };
     let b = if allowed { Background::Granted } else { Background::None };
     app.state::<Tray>().set_background(b);
-    if let Some(bg) = app.try_state::<crate::background::Background>() {
+    // Only the portal's own word is kept: with no answer the entry on the host
+    // is as it was, and stored as off it was removed at the next start.
+    if let (Ok((portal_logic::Answer::Granted | portal_logic::Answer::Cancelled, _)), Some(bg)) = (&answer, app.try_state::<crate::background::Background>()) {
         bg.set_autostart_stored(started);
     }
     b

@@ -48,6 +48,10 @@ pub struct Notices {
     /// takes down, and not a message's notice that replaced it since.
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
     calls: Mutex<crate::push_notice::CallNotices>,
+    /// The messages the page told and the chats read (`Live`), for a push
+    /// that comes late.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    pub live: Mutex<crate::push_notice::Live>,
     /// The shows out at the platform now, and whether a withdraw came for
     /// each meanwhile (notice_ids.rs): `ids` is not held across a show.
     flight: crate::notice_ids::InFlight,
@@ -159,7 +163,7 @@ pub async fn notify_show(
 ) -> Result<bool, String> {
     let silent = silent.unwrap_or(false);
     #[cfg(not(target_os = "macos"))]
-    let _ = (&sound, &row, actions, &ids);
+    let _ = (&sound, &row, &acc, &jid, actions, &ids);
     // Diagnostic for interop#67 / interop#88 bug 2 ($ANOTHERIM_TRACE): the
     // page's ask reached the shell; the chat's key only, never the words.
     let trace = crate::app::tracing().then(|| key.clone());
@@ -179,6 +183,11 @@ pub async fn notify_show(
             (Some(label), Some(hint)) if !label.is_empty() => Some(crate::toast::Reply { label, hint, read: read_label.as_deref() }),
             _ => None,
         };
+        // Before it is shown: a push waiting for the same message is late already.
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        if let (Some(ids), Ok(mut live)) = (&ids, app.state::<Notices>().live.lock()) {
+            live.told(&crate::push_notice::norm_key(&key), ids);
+        }
         let image = icon.as_deref().and_then(|url| icon_file(&app, url));
         // A Mac notice that carried its own sound: none of the page's.
         #[cfg(target_os = "macos")]
@@ -498,15 +507,10 @@ fn clicked(app: &AppHandle, key: &str, token: Option<String>) {
         // page opening the notice's chat (`key`: acc\x1fjid).
         crate::app::rise(app, token, crate::push_notice::chat_of(key));
     }
-    // Windows names the chat too (`listen`).
-    #[cfg(target_os = "windows")]
-    let payload = {
-        let (acc, jid) = crate::toast::chat_named(key);
-        serde_json::json!({ "key": key, "acc": acc, "jid": jid })
-    };
-    #[cfg(not(target_os = "windows"))]
-    let payload = serde_json::json!({ "key": key });
-    let _ = app.emit(ACTIVATED_EVENT, payload);
+    // The chat named too: a push's notice the page did not post, nor one
+    // from before it reloaded.
+    let (acc, jid) = crate::toast::chat_named(key);
+    let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key, "acc": acc, "jid": jid }));
 }
 
 /// Freedesktop body text is markup on most servers.
@@ -722,6 +726,13 @@ mod mac {
         throttled: bool,
         sound: Option<String>,
         words: Words,
+        /// What a message this device cannot read is told as.
+        unreadable: Option<String>,
+    }
+
+    fn unreadable_words() -> String {
+        let said = CONTEXT.lock().ok().and_then(|c| c.as_ref().and_then(|c| c.unreadable.clone()));
+        said.unwrap_or_else(|| "Encrypted message you can't read on this device".to_owned())
     }
 
     static CONTEXT: Mutex<Option<Context>> = Mutex::new(None);
@@ -810,6 +821,7 @@ mod mac {
                         name: c.get("name").and_then(|n| n.as_str()).unwrap_or("").to_owned(),
                         room: c.get("room").and_then(|r| r.as_bool()).unwrap_or(false),
                         quiet: c.get("quiet").and_then(|q| q.as_u64()).unwrap_or(0).min(2) as u8,
+                        page: c.get("page").and_then(|p| p.as_bool()).unwrap_or(false),
                     },
                 );
             }
@@ -826,6 +838,7 @@ mod mac {
             throttled: v.get("throttle").and_then(|t| t.as_bool()).unwrap_or(false),
             sound: v.get("sound").and_then(|s| s.as_str()).filter(|s| !s.is_empty()).map(str::to_owned),
             words: words.clone(),
+            unreadable: word("unreadable").filter(|w| !w.is_empty()).map(str::to_owned),
         });
         drop(guard);
         if relabel {
@@ -910,15 +923,22 @@ mod mac {
     }
 
     /// A backend frame, on the backend's thread: only a glance here, the
-    /// work on a thread of its own.
+    /// work on a thread of its own, one for all, so a message's read is
+    /// never heard before the message.
     pub fn on_frame(frame: &str) {
         let notify = frame.starts_with(r#"["event","notify",""#);
         let message = frame.starts_with(r#"["event","message",""#) && frame.contains("OwnRead");
         if !(notify || message) || !notify_mac::active() {
             return;
         }
-        let frame = frame.to_owned();
-        std::thread::spawn(move || heard(&frame));
+        static FRAMES: std::sync::LazyLock<Mutex<std::sync::mpsc::Sender<String>>> = std::sync::LazyLock::new(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<String>();
+            let _ = std::thread::Builder::new().name("notice-frames".into()).spawn(move || rx.iter().for_each(|f| heard(&f)));
+            Mutex::new(tx)
+        });
+        if let Ok(tx) = FRAMES.lock() {
+            let _ = tx.send(frame.to_owned());
+        }
     }
 
     fn heard(frame: &str) {
@@ -955,8 +975,8 @@ mod mac {
                 let ids: Vec<String> = [s("id"), s("server_id")].into_iter().filter(|x| !x.is_empty()).collect();
                 let flag = |k: &str| args.get(k).is_some_and(|x| x.as_bool().unwrap_or(false) || x.as_i64().is_some_and(|n| n != 0) || x.as_str() == Some("1"));
                 // One this device cannot read: the page's words, not libtacky's "[OMEMO] ..." placeholder.
-                let body = if s("unreadable").is_empty() { s("body") } else { "Encrypted message you can't read on this device".to_owned() };
-                let arrival = Arrival { acc: s("acc"), jid: s("jid"), body, nick: s("nick"), mention: flag("mention"), silent: flag("silent"), ids };
+                let body = if s("unreadable").is_empty() { s("body") } else { unreadable_words() };
+                let arrival = Arrival { acc: s("acc"), jid: s("jid"), body, nick: s("nick"), mention: flag("mention"), silent: flag("silent") || flag("quiet"), edited: flag("edited"), ids };
                 shell_notice(arrival, s("message_id"));
             }
             _ => {}

@@ -109,7 +109,11 @@ addToLibrary({
                     pool.nextId = Math.max(pool.nextId, id + 1);
                     pool.gen = Math.max(pool.gen, slot.gen);
                     if (slot.kind === OPFSFS.KIND_FREE) pool.free.push(slot);
-                    else if (slot.kind < 0) pool.bad.push(slot);
+                    else if (slot.kind < 0) {
+                        pool.bad.push(slot);
+                        // Left as it is; without a word a damaged store looks like a new install.
+                        console.error('[tacky] store: ' + name + ' does not read and is left out');
+                    }
                 }
                 // Lowest first: a store that shrank reuses its first slots.
                 pool.free.sort((a, b) => a.id - b.id);

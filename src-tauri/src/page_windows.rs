@@ -145,6 +145,95 @@ pub fn reopen_targets(has_visible_windows: bool, page: &str, calls: &[String]) -
     std::iter::once(page.to_owned()).chain(calls.iter().cloned()).collect()
 }
 
+/// What the system's close of a page window (Alt+F4, Cmd+W, the title bar's
+/// button) goes to.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CloseTo {
+    /// The window, as [`on_close`] has it.
+    Window,
+    /// What is open over the page: the page is asked to put away the top
+    /// one, as Esc does; the number names this asking.
+    Page(u64),
+}
+
+#[derive(Debug, Default)]
+struct Layered {
+    /// Something is open over the page, by the page's own word.
+    open: bool,
+    /// The asking the page has not answered.
+    asked: Option<u64>,
+    /// The next close is the window's, whatever is open.
+    window: bool,
+}
+
+/// Settings, a sheet, a dialog, a menu open over a page window's page: the
+/// system's close puts away the top one, not the window. The page says as
+/// they come and go, so with nothing open a close asks nobody; a page that
+/// does not answer, or a second close before it did, closes the window.
+#[derive(Default)]
+pub struct Layers(Mutex<(u64, std::collections::BTreeMap<String, Layered>)>);
+
+impl Layers {
+    pub const fn new() -> Self {
+        Self(Mutex::new((0, std::collections::BTreeMap::new())))
+    }
+
+    fn of<T>(&self, label: &str, f: impl FnOnce(&mut u64, &mut Layered) -> T) -> T {
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let (n, windows) = &mut *g;
+        f(n, windows.entry(label.to_owned()).or_default())
+    }
+
+    /// The page's word on whether anything is open over it.
+    pub fn open(&self, label: &str, open: bool) {
+        self.of(label, |_, l| l.open = open);
+    }
+
+    /// The window's close asked for.
+    pub fn close(&self, label: &str) -> CloseTo {
+        self.of(label, |n, l| {
+            let unanswered = l.asked.take().is_some();
+            if std::mem::take(&mut l.window) || !l.open || unanswered {
+                return CloseTo::Window;
+            }
+            *n += 1;
+            l.asked = Some(*n);
+            CloseTo::Page(*n)
+        })
+    }
+
+    /// The page's answer: it put something away, or had nothing to. Whether
+    /// the window is to be closed now.
+    pub fn answered(&self, label: &str, put_away: bool) -> bool {
+        self.of(label, |_, l| {
+            l.window = l.asked.take().is_some() && !put_away;
+            l.window
+        })
+    }
+
+    /// The time for asking `n` is over: whether it went unanswered and the
+    /// window is to be closed now.
+    pub fn overdue(&self, label: &str, n: u64) -> bool {
+        self.of(label, |_, l| {
+            if l.asked != Some(n) {
+                return false;
+            }
+            l.asked = None;
+            l.window = true;
+            true
+        })
+    }
+
+    /// The next close is the window's: its own button in a frame we draw.
+    pub fn window(&self, label: &str) {
+        self.of(label, |_, l| l.window = true);
+    }
+
+    pub fn forget(&self, label: &str) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).1.remove(label);
+    }
+}
+
 /// The numbers handed to new windows, from 2, never twice.
 pub struct Numbers(AtomicU64);
 
@@ -232,6 +321,48 @@ mod tests {
             panic!("poisoned on purpose");
         }));
         assert!(m.is_poisoned());
+    }
+
+    #[test]
+    fn the_systems_close_puts_away_what_is_open_first() {
+        let l = Layers::new();
+        assert_eq!(l.close(MAIN), CloseTo::Window, "nothing open, or a page not up yet: at once");
+        l.open(MAIN, true);
+        let CloseTo::Page(n) = l.close(MAIN) else { panic!("Settings first") };
+        assert!(!l.answered(MAIN, true), "put away, the window stays");
+        assert!(!l.overdue(MAIN, n), "answered in time");
+        // Another one under it, then nothing.
+        assert!(matches!(l.close(MAIN), CloseTo::Page(m) if m != n));
+        assert!(!l.answered(MAIN, true));
+        l.open(MAIN, false);
+        assert_eq!(l.close(MAIN), CloseTo::Window);
+        // Another window's page is its own.
+        l.open("main-2", true);
+        assert_eq!(l.close(MAIN), CloseTo::Window);
+        l.forget("main-2");
+        assert_eq!(l.close("main-2"), CloseTo::Window);
+    }
+
+    #[test]
+    fn a_page_that_does_not_answer_keeps_no_window_open() {
+        let l = Layers::new();
+        l.open(MAIN, true);
+        // A second close before the answer.
+        let CloseTo::Page(n) = l.close(MAIN) else { panic!() };
+        assert_eq!(l.close(MAIN), CloseTo::Window);
+        assert!(!l.overdue(MAIN, n) && !l.answered(MAIN, false), "a late answer closes nothing more");
+        // No answer in time: closed, once.
+        let CloseTo::Page(n) = l.close(MAIN) else { panic!() };
+        assert!(l.overdue(MAIN, n));
+        assert_eq!(l.close(MAIN), CloseTo::Window);
+        assert!(matches!(l.close(MAIN), CloseTo::Page(_)));
+        // The page had nothing it could put away.
+        assert!(l.answered(MAIN, false));
+        assert_eq!(l.close(MAIN), CloseTo::Window);
+        // The window's own button.
+        l.window(MAIN);
+        assert_eq!(l.close(MAIN), CloseTo::Window);
+        assert!(matches!(l.close(MAIN), CloseTo::Page(_)));
     }
 
     #[test]

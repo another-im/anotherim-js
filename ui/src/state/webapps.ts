@@ -8,6 +8,7 @@ import { dropPaneModel, paneUp, paneVisible, setPaneModel, type PaneRect } from 
 import { grantConsent, hasConsent } from './webapp-consent.js';
 import { WebAppLogSession, webappLogging } from './webapp-log.js';
 import { askToOpen, platformOpener } from './links.js';
+import { PROMPT_COOLDOWN_MS } from './webxdc.js';
 import { errorText } from './observable.js';
 import { accChatKey } from './per-account.js';
 import type { Store } from './store.js';
@@ -422,11 +423,14 @@ export class WebAppsHost {
 
     /** A link out of a page: the whole address asked about, then the system's opener; one at a time. */
     #asking = false;
+    /** None before this time: after a No an app that asks on cannot bury the window in questions. */
+    #quietUntil = 0;
     async #openLink(url: string): Promise<void> {
-        if (this.#asking) return;
+        if (this.#asking || Date.now() < this.#quietUntil) return;
         this.#asking = true;
         try {
             if (await askToOpen(this.#store, url)) await platformOpener()(url);
+            else this.#quietUntil = Date.now() + PROMPT_COOLDOWN_MS;
         } finally {
             this.#asking = false;
         }

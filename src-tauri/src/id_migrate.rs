@@ -128,8 +128,15 @@ pub fn apply(m: &Move) -> Result<bool, String> {
     }
     // Another file system (the old sandbox mounted from elsewhere, a home
     // split across disks): a copy, and the old one only once it is whole.
-    if let Err(e) = copy(&m.from, &m.to) {
-        let _ = if m.to.is_dir() { std::fs::remove_dir_all(&m.to) } else { std::fs::remove_file(&m.to) };
+    // Made beside its place and renamed there: a copy cut by a kill is never
+    // taken for the new ID's own.
+    let mut part = m.to.clone().into_os_string();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let clear = || if part.is_dir() { std::fs::remove_dir_all(&part) } else { std::fs::remove_file(&part) };
+    let _ = clear();
+    if let Err(e) = copy(&m.from, &part).and_then(|()| std::fs::rename(&part, &m.to)) {
+        let _ = clear();
         return Err(format!("{} -> {}: {e}", m.from.display(), m.to.display()));
     }
     let _ = if from_meta.is_dir() { std::fs::remove_dir_all(&m.from) } else { std::fs::remove_file(&m.from) };
@@ -185,6 +192,27 @@ pub fn at_start() -> Vec<String> {
 mod tests {
     use super::*;
     use std::collections::HashMap;
+
+    /// Onto another file system, over what a copy cut by a kill left.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_to_another_disk_is_whole_or_not_there() {
+        use std::os::unix::fs::MetadataExt;
+        let shm = Path::new("/dev/shm");
+        let from = std::env::temp_dir().join(format!("id-migrate-{}", std::process::id()));
+        let to = shm.join(format!("id-migrate-to-{}", std::process::id()));
+        let part = shm.join(format!("id-migrate-to-{}.part", std::process::id()));
+        std::fs::create_dir_all(from.join("data")).unwrap();
+        std::fs::write(from.join("data/store.db"), b"whole").unwrap();
+        if std::fs::metadata(shm).map(|m| m.dev()).ok() != std::fs::metadata(&from).map(|m| m.dev()).ok() && std::fs::create_dir(&part).is_ok() {
+            std::fs::write(part.join("half"), b"ha").unwrap();
+            assert_eq!(apply(&Move { from: from.clone(), to: to.clone(), rewrite: false }), Ok(true));
+            assert_eq!(std::fs::read(to.join("data/store.db")).unwrap(), b"whole");
+            assert!(!part.exists() && !from.exists() && !to.join("half").exists());
+            std::fs::remove_dir_all(&to).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&from);
+    }
 
     #[test]
     fn a_rewrite_of_a_folder_or_a_target_that_cannot_give_way_fails_and_leaves_the_old_one() {

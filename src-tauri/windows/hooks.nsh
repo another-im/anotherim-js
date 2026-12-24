@@ -143,8 +143,13 @@ Var AnotherimAutostartState
   Function AnotherimFinishLeave
     SendMessage $AnotherimAutostart ${BM_GETCHECK} 0 0 $AnotherimAutostartState
     ${If} $AnotherimAutostartState = ${BST_CHECKED}
+      ; Already so before this run and only left ticked: what Task Manager
+      ; says of it (turned off there) stays.
+      ReadRegStr $R7 HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}"
+      ${If} $R7 != "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --background"
+        DeleteRegValue HKCU "${ANOTHERIM_APPROVED}" "${BUNDLEID}"
+      ${EndIf}
       WriteRegStr HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --background"
-      DeleteRegValue HKCU "${ANOTHERIM_APPROVED}" "${BUNDLEID}"
       DeleteRegValue HKCU "${ANOTHERIM_KEY}" "AutostartOff"
     ${Else}
       ; Left off here: the app takes the mark as the setting turned off.

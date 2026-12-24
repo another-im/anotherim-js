@@ -273,6 +273,19 @@ export function topLayerElement(): HTMLElement | null {
     return topLayer()?.el ?? null;
 }
 
+let layerWatch: ((up: boolean) => void) | null = null;
+let layersUp = false;
+
+/** Tell `fn` now and at each change whether a layer is up (state/window-close.ts). Returns the stop. */
+export function watchLayers(fn: (up: boolean) => void): () => void {
+    layerWatch = fn;
+    layersUp = !!topLayer();
+    fn(layersUp);
+    return () => {
+        if (layerWatch === fn) layerWatch = null;
+    };
+}
+
 /** Whether a layer is up (for tests and the shell). */
 export function layerCount(): number {
     return layers.length;
@@ -298,6 +311,10 @@ function refresh() {
     const { order, targetOf } = stacked();
     const want = new Set<HTMLElement>();
     const top = order.at(-1);
+    if (layerWatch && !!top !== layersUp) {
+        layersUp = !!top;
+        layerWatch(layersUp);
+    }
     if (top !== lastTop) {
         lastTop = top;
         if (top?.unasked) top.guardUntil = Date.now() + GUARD_MS;

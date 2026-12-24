@@ -40,6 +40,14 @@ describe("the page's geolocation", () => {
         expect(canLocate(geoAnswering(() => {}), {})).toBe(false);
     });
 
+    it('is not offered in the Linux app, whose shell grants no page a location', () => {
+        const nav = (userAgent: string) => ({ ...geoAnswering(() => {}), userAgent });
+        const gtk = nav('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15');
+        expect(canLocate(gtk, null, true)).toBe(false);
+        expect(canLocate(gtk, null, false)).toBe(true);
+        expect(canLocate(nav('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/140.0'), null, true)).toBe(true);
+    });
+
     it('a fix is rounded to whole metres; each refusal is said in words', async () => {
         await expect(locate(geoAnswering((ok) => ok(position(59.4, 24.7, 12.6))))).resolves.toEqual({ lat: 59.4, lon: 24.7, accuracy: 13 });
         await expect(locate(geoAnswering((ok) => ok(position(1, 2, 0))))).resolves.toEqual({ lat: 1, lon: 2, accuracy: 0 });

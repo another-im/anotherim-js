@@ -73,12 +73,9 @@ use crate::open::{Saved, clean, split_ext};
 /// number scratch paths in one folder nor take each other's files. The
 /// user's alone (private_files.rs, N3-3).
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    static RUN: std::sync::OnceLock<Result<crate::xfer_runs::Run, String>> = std::sync::OnceLock::new();
+    static RUN: crate::xfer_runs::Current = crate::xfer_runs::Current::new();
     let root = xfer_root(app)?;
-    RUN.get_or_init(|| crate::xfer_runs::start(&root, crate::private_files::dir, crate::private_files::new_dir).map_err(|e| format!("{}: {e}", root.display())))
-        .as_ref()
-        .map(|run| run.dir.clone())
-        .map_err(Clone::clone)
+    RUN.dir(|| crate::xfer_runs::start(&root, crate::private_files::dir, crate::private_files::new_dir)).map_err(|e| format!("{}: {e}", root.display()))
 }
 
 /// This store's transfer folders' folder, the run folders under it.
@@ -136,7 +133,12 @@ fn write_fresh_with(dir: &Path, name: &str, bytes: &[u8], create: impl Fn(&Path)
         let path = fresh(dir, name);
         match create(&path) {
             Ok(mut f) => {
-                f.write_all(bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+                if let Err(e) = f.write_all(bytes) {
+                    // A full disk: no cut file left under the name.
+                    drop(f);
+                    let _ = std::fs::remove_file(&path);
+                    return Err(format!("{}: {e}", path.display()));
+                }
                 return Ok(path);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -281,7 +283,7 @@ pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String>
 /// written it; the path. The page holds such a file by its path alone and
 /// never its bytes: a shared video would cross the WebView twice, as base64 and then as Android's JSON
 /// array of numbers, and the renderer was killed for it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_adopt(app: AppHandle, path: String, name: String) -> Result<String, String> {
     let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
     let src = crate::outbox::adoptable(&incoming, Path::new(&path))?;
@@ -338,6 +340,13 @@ pub fn sweep_private(app: &AppHandle) {
     }
 }
 
+/// Whether held-drop folder `name` (`drop-PID-N`) is another running
+/// instance's: a profile's beside this one keeps its files until they are sent.
+fn held_elsewhere(name: &str) -> bool {
+    let pid = name.strip_prefix(DROP_PREFIX).and_then(|r| r.split('-').next()).and_then(|p| p.parse::<u32>().ok());
+    pid.is_some_and(|p| p != std::process::id() && Path::new("/proc").join(p.to_string()).exists())
+}
+
 /// At start: every dropped file a run before held and never sent goes. The
 /// page's hold of one does not outlive its run.
 pub fn sweep_dropped(app: &AppHandle) {
@@ -345,7 +354,7 @@ pub fn sweep_dropped(app: &AppHandle) {
     let Ok(entries) = std::fs::read_dir(cache.join(INCOMING)) else { return };
     for e in entries.flatten() {
         let p = e.path();
-        if is_drop_dir(&p) && e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+        if is_drop_dir(&p) && !held_elsewhere(&e.file_name().to_string_lossy()) && e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             let _ = std::fs::remove_dir_all(&p);
         }
     }
@@ -390,7 +399,8 @@ pub fn file_scratch(app: AppHandle, name: String) -> Result<String, String> {
 
 /// The bytes the backend left at `path`, which is removed. Only the transfer
 /// folder is readable this way: the webview is not to be handed the disk.
-#[tauri::command]
+/// Off the main thread, as `file_adopt`: a big file read there froze every window.
+#[tauri::command(async)]
 pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
     let path = xfer_path(&app, path)?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -918,6 +928,29 @@ fn hold_copy(src: &Path, incoming: &Path) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_disk_leaves_no_cut_file() {
+        let dir = std::env::temp_dir().join(format!("full-disk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The file is made, and takes no byte: /dev/full.
+        let made = |p: &Path| {
+            std::fs::File::create_new(p)?;
+            std::fs::OpenOptions::new().write(true).open("/dev/full")
+        };
+        assert!(write_fresh_with(&dir, "a.txt", b"bytes", made).is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn another_running_instances_drops_stay() {
+        assert!(held_elsewhere("drop-1-3"), "a process there is");
+        assert!(!held_elsewhere(&format!("drop-{}-1", std::process::id())), "this pid's are an earlier run's");
+        assert!(!held_elsewhere("drop-4194999-1") && !held_elsewhere("drop-x"));
+    }
 
     /// A copy that fails (the chosen folder is not there, a full disk)
     /// keeps the staged file for the next Save.

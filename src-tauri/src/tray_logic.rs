@@ -549,6 +549,8 @@ pub fn menu_word(given: &std::collections::BTreeMap<String, String>, key: &str) 
 /// The menu bar's and the Dock menu's own items, which the page carries out.
 pub const ID_APP_SETTINGS: &str = "app-settings";
 pub const ID_APP_NEW_WINDOW: &str = "app-new-window";
+/// The menu bar's Quit, the shell's own to do.
+pub const ID_APP_QUIT: &str = "app-quit";
 
 /// What a picked item of the app's own menus asks of the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -617,6 +619,7 @@ mod tests {
         assert_eq!(app_menu_pick(ID_APP_SETTINGS), Some(AppMenuPick::Settings));
         assert_eq!(app_menu_pick(ID_APP_NEW_WINDOW), Some(AppMenuPick::NewWindow));
         assert_eq!(app_menu_pick(ID_QUIT), None);
+        assert_eq!(app_menu_pick(ID_APP_QUIT), None);
         assert_eq!(AppMenuPick::Settings.as_str(), "settings");
         assert_eq!(AppMenuPick::NewWindow.as_str(), "new-window");
     }
