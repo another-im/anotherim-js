@@ -7674,10 +7674,14 @@ for _theme in ('night', 'day'):
         SCREENS.append((f'settings licenses{_phone} {_theme}', _w, _h, [
             *_open,
             ('the page is About: Version, then Licenses -- the app under the MPL 2.0, libtacky under the GPL 3.0 or later, the open source components counted', f"{LIC_TITLE} === 'About' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version,Licenses' && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'Free software under the MPL 2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'Free software under the GPL 3.0 or later' && /^\\d+ open source components? (is|are) used in this project$/.test({PREFS}.querySelector('.license-components .sub')?.textContent.trim() ?? '') && !{PREFS}.querySelector('.licenses-own .desc')"),
-            ('the two version rows, each with its copy button', f"{PREFS}.querySelectorAll('.about-build .version-row').length === 2 && {PREFS}.querySelectorAll('.about-build .version-copy').length === 2"),
             f"{PREFS}.querySelector('.license-components').click()", '',
             _loaded,
             ('All notices last, a way back to About', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices') && !!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back'))"),
+            ('nothing wider than the window', LIC_FITS),
+        ], '&tray', None, _theme))
+        SCREENS.append((f'about version{_phone} {_theme}', _w, _h, [
+            *_open,
+            ('the two version rows, under them one copy button and the developers\' room, each the width of the rows, their words whole', f"(() => {{ const box = {PREFS}.querySelector('.about-build .about-buttons'); const all = [...{PREFS}.querySelectorAll('.about-build .btn')]; const w = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) - parseFloat(getComputedStyle(box).paddingRight); return {PREFS}.querySelectorAll('.about-build .version-row').length === 2 && all.map((b) => b.classList[2]).join() === 'copy-build,developers-chat' && all.every((b) => Math.abs(b.getBoundingClientRect().width - w) < 2 && b.scrollWidth <= b.clientWidth + 1 && !b.disabled); }})()"),
             ('nothing wider than the window', LIC_FITS),
         ], '&tray', None, _theme))
         SCREENS.append((f'settings licenses group{_phone} {_theme}', _w, _h, [
@@ -7697,6 +7701,17 @@ for _theme in ('night', 'day'):
             f"{PREFS}.querySelector('.license-libtacky').click()",
             ('and libtacky\'s', f"({PREFS}.querySelector('.license-text')?.textContent ?? '').includes('GNU GENERAL PUBLIC LICENSE')"),
         ], '&tray', None, _theme))
+
+# About's Chat with the developers, in the room already: Settings gives way to its chat.
+SCREENS += [(f'about developers chat{_s}', _w, _h, [
+    "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'discuss@conference.another.im', autojoin: 1 })",
+    ('the room is in the list', "anotherim.store.state.chats.some((c) => c.jid === 'discuss@conference.another.im?join')"),
+    "anotherim.store.ui.open('preferences', { section: 'licenses' })",
+    ('the button is there', f"!!{PREFS}.querySelector('.developers-chat')"),
+    f"{PREFS}.querySelector('.developers-chat').click()",
+    '',
+    ('the room is in sight, nothing over it', f"anotherim.store.state.openChat === 'discuss@conference.another.im?join' && !anotherim.store.ui.state.sheets.length && !!{CHAT}.querySelector('aim-composer')?.getClientRects().length"),
+]) for _s, _w, _h in (('', 1100, 760), (' phone', 380, 760))]
 
 # Settings, Notifications, over the mock's desktop stand-in (`?tray`), which
 # plays the app's sound as the desktop app does. The rows are drawn into the
