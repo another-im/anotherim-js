@@ -387,6 +387,7 @@ class WatchesTest {
   // -- the connected service -----------------------------------------------------------
 
   @Test fun theServiceHoldsItsQuietNoticeInTheForeground() {
+    ConnectedService.prefs(app).edit().putBoolean(Background.KEY_SERVICE, true).commit()
     val c = Robolectric.buildService(ConnectedService::class.java, Intent(app, ConnectedService::class.java)).create()
     assertEquals(Service.START_STICKY, c.get().onStartCommand(Intent(app, ConnectedService::class.java), 0, 1))
     assertTrue(ConnectedService.running)
@@ -416,6 +417,7 @@ class WatchesTest {
 
   @Config(sdk = [33])
   @Test fun beforeAndroid14TheServiceHasNoTypeToGive() {
+    ConnectedService.prefs(app).edit().putBoolean(Background.KEY_SERVICE, true).commit()
     val c = Robolectric.buildService(ConnectedService::class.java).create()
     assertEquals(Service.START_STICKY, c.get().onStartCommand(Intent(), 0, 1))
     assertNotNull(shadowOf(c.get()).lastForegroundNotification)

@@ -9,8 +9,8 @@ import { t } from '../i18n/index.js';
 /**
  * "Sign in with a QR code": the sign-in card's screen for a code a device
  * that is signed in shows (its account page, "Link a device"), or an
- * invitation. The camera reads it where the engine can (BarcodeDetector,
- * the Android app's WebView among them); the link it stands for can always
+ * invitation. The camera reads it where it can (qr-scanner.ts, the
+ * Android app among them); the link it stands for can always
  * be pasted or typed, which is the desktop's way.
  *
  * Events, bubbling and composed (the shell handles them, `app-shell.ts`):

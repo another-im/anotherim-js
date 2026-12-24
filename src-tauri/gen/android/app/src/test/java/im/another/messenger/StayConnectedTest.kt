@@ -101,6 +101,19 @@ class StayConnectedTest {
     assertTrue(replaced.any { it.activityInfo.name == BootReceiver::class.java.name })
   }
 
+  /** Issue #278: into the foreground first, as the system wants of every start, then gone. */
+  @Test fun switchedOffBeforeItCameUpTheServiceStopsItself() {
+    var sessions = 0
+    ConnectedService.runner = { sessions++ }
+    want(false)
+    val c = Robolectric.buildService(ConnectedService::class.java).create()
+    assertEquals(Service.START_NOT_STICKY, c.get().onStartCommand(Intent(app, ConnectedService::class.java), 0, 1))
+    assertNotNull(shadowOf(c.get()).lastForegroundNotification)
+    assertTrue(shadowOf(c.get()).isStoppedBySelf)
+    assertFalse(ConnectedService.running)
+    assertEquals(0, sessions)
+  }
+
   // -- the system's restart --------------------------------------------------------------
 
   @Test fun theSystemsRestartGoesOnWhileWantedAndConnectsHeadless() {
@@ -215,6 +228,7 @@ class StayConnectedTest {
   // -- the keepalive alarm ---------------------------------------------------------------
 
   @Test fun theServiceSetsTheKeepaliveAndItsStopCancelsIt() {
+    want(true)
     val c = Robolectric.buildService(ConnectedService::class.java).create()
     c.get().onStartCommand(Intent(app, ConnectedService::class.java), 0, 1)
     val alarm = shadowOf(am).peekNextScheduledAlarm()!!
