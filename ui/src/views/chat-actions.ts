@@ -38,6 +38,7 @@ import { deletableLocally, deleteLocally } from './local-delete.js';
 import { isEncryptedChannel } from '../protocol/mux.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { isPm } from '../state/muc-pm.js';
+import { mailChats } from '../state/chatmail.js';
 import { selectedText } from './text-selection.js';
 import { touchWords } from './pointer-words.js';
 import { isXdcFile } from '../protocol/webxdc.js';
@@ -360,7 +361,9 @@ function editItem(store: Store, acc: string, chat: ChatEntry, m: Message, thread
     return (
         canEdit(m) &&
         (!thread || threadBeside()) &&
-        !isMtproto(chat) && {
+        !isMtproto(chat) &&
+        // A caption goes with its file's mail and is not changed after (libtacky refuses it).
+        !(isCaptioned(m) && mailChats(store).carries(acc, chat.jid)) && {
             label: isCaptioned(m) && !messageBody(m) ? t('Add caption') : t('Edit'),
             icon: 'edit',
             run: () => drafts(store).edit(acc, chat.jid, m),

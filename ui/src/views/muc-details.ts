@@ -15,6 +15,7 @@ import { omemoRooms, roomOmemoImpossible } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { accountsState } from '../state/accounts.js';
 import { matrixChats } from '../state/matrix.js';
+import { mailChats, mailRefusal } from '../state/chatmail.js';
 import { gatewayLine, matrixRoomLine } from '../state/gateway-chat.js';
 import {
     MucRoom,
@@ -679,7 +680,69 @@ export class AimMucDetails extends LitElement {
      * under it.
      */
     #openInvite() {
-        this.store.ui.open('muc-invite', { acc: this.acc, jid: this.#muc!.room, name: this.#title(this.#muc!) });
+        const room = this.#muc!.room;
+        // Into a Delta Chat group goes a mail to its members, not a room's invitation.
+        const add = this.#mailGroup()
+            ? {
+                  onPicked: (jids: string[]) =>
+                      void mailChats(this.store)
+                          .addMembers(this.acc, room, jids)
+                          .catch((err: unknown) => this.store.ui.toast(mailRefusal(err), 5000)),
+              }
+            : {};
+        this.store.ui.open('muc-invite', { acc: this.acc, jid: room, name: this.#title(this.#muc!), ...add });
+    }
+
+    /** A Delta Chat group (state/chatmail.ts): what the room itself could be told does nothing there. */
+    #mailGroup(): boolean {
+        return mailChats(this.store).carries(this.acc, this.jid);
+    }
+
+    /** The room menu's items that hold for a Delta Chat group: Invite…, the wallpaper, Leave room. */
+    #mailGroupMenu(): MenuItem[] {
+        const mail = mailChats(this.store);
+        const wallpaper = wallpaperEntry(this.store, this.acc, this.#row());
+        const own = wallpaper ? [wallpaper] : [];
+        // Off: it can be read, and nothing done to it.
+        if (!mail.on(this.acc)) return own;
+        return [
+            { label: t('Invite…'), icon: 'personAdd', run: () => this.#openInvite() },
+            ...own,
+            {
+                label: t('Leave room'),
+                icon: 'logout',
+                separator: true,
+                run: () => void mail.removeMember(this.acc, this.#muc!.room, this.acc).catch((err: unknown) => this.store.ui.toast(mailRefusal(err), 5000)),
+            },
+        ];
+    }
+
+    /** What may be done to a member of a Delta Chat group: their chat, or out of the group. */
+    #mailMemberMenu(o: Occupant, at: { x: number; y: number }, self: boolean): void {
+        const real = o.jid ? bareJid(o.jid) : '';
+        const mail = mailChats(this.store);
+        if (!real || self || !mail.on(this.acc)) return;
+        this.store.ui.menu({
+            x: at.x,
+            y: at.y,
+            items: [
+                {
+                    label: t('Open chat'),
+                    icon: 'chatBubble',
+                    run: () => {
+                        this.#closeSheets();
+                        void this.store.openChat(real, this.acc);
+                    },
+                },
+                {
+                    label: t('Remove membership'),
+                    icon: 'personRemove',
+                    danger: true,
+                    separator: true,
+                    run: () => void mail.removeMember(this.acc, this.#muc!.room, real).catch((err: unknown) => this.store.ui.toast(mailRefusal(err), 5000)),
+                },
+            ],
+        });
     }
 
     #title(muc: MucRoom): string {
@@ -1057,6 +1120,7 @@ export class AimMucDetails extends LitElement {
      * Copy address last. Never a role verb: they are not here to have one.
      */
     #absentMenu(muc: MucRoom, o: Occupant, at: { x: number; y: number }) {
+        if (this.#mailGroup()) return this.#mailMemberMenu(o, at, !!o.jid && bareJid(o.jid) === this.acc);
         const real = o.jid ? bareJid(o.jid) : '';
         const name = this.#absentName(o);
         const can = (k: keyof Occupant['caps']) => !!real && o.caps?.[k] === true;
@@ -1174,7 +1238,9 @@ export class AimMucDetails extends LitElement {
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const mode = roomModeLine(this.#row());
         // A gateway's room (omemo-room.ts reads it as off) says so in the padlock's words.
-        const word = st.reasons.includes('gateway')
+        const word = st.reasons.includes('chatmail')
+            ? t('Encrypted with OpenPGP')
+            : st.reasons.includes('gateway')
             ? gatewayLine()
             : !st.known
               ? t('Checking…')
@@ -1210,7 +1276,7 @@ export class AimMucDetails extends LitElement {
     #modernOnly() {
         if (matrixChats(this.store).entry(this.acc, this.jid)) return nothing;
         const st = omemoRooms(this.store).get(this.acc, this.jid);
-        if (!st.known || !st.enabled || st.reasons.includes('gateway')) return nothing;
+        if (!st.known || !st.enabled || st.reasons.includes('gateway') || st.reasons.includes('chatmail')) return nothing;
         return modernOnlyRow(this.store, this.acc, this.#muc?.room ?? this.jid, true);
     }
 
@@ -1256,6 +1322,10 @@ export class AimMucDetails extends LitElement {
     #roomMenu = (e: MouseEvent) => {
         const muc = this.#muc!;
         const me = muc.me;
+        if (this.#mailGroup()) {
+            this.store.ui.menu({ ...below(e.currentTarget as Element), items: this.#mailGroupMenu() });
+            return;
+        }
         this.store.ui.menu({
             ...below(e.currentTarget as Element),
             items: [
@@ -1363,6 +1433,7 @@ export class AimMucDetails extends LitElement {
      * goes beside Private message, before the moderation.
      */
     #occupantMenu(o: Occupant, at: { x: number; y: number }, self: boolean) {
+        if (this.#mailGroup()) return this.#mailMemberMenu(o, at, self);
         const muc = this.#muc!;
         const can = (k: keyof Occupant['caps']) => o.caps?.[k] === true;
         const real = o.jid ?? '';

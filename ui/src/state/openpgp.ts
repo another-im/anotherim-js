@@ -33,7 +33,7 @@ export type KeyedModule = 'openpgp' | 'chatmail';
  * Whether this app offers Delta Chat. False leaves it out of a release whole:
  * no switch, and every way in reads `on()`; a chat it carried stays readable.
  */
-const DELTA_CHAT = false;
+const DELTA_CHAT = true;
 
 const SWITCH: Record<KeyedModule, string> = { openpgp: OPENPGP_ENABLED, chatmail: CHATMAIL_ENABLED };
 

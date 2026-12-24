@@ -61,6 +61,8 @@ export interface MailInvite {
     group: string;
 }
 
+/** `ChatmailContact.joining`, the step our own exchange stands at, as `<SecureJoin>` names it. */
+const JOINING: Record<string, string> = { requested: 'request', 'auth-sent': 'request-with-auth', failed: 'failed' };
 const STEPS: readonly string[] = ['request', 'auth-required', 'request-with-auth', 'done', 'failed'];
 
 function decode(s: string): string {
@@ -143,6 +145,12 @@ export class MailChats extends Observable {
             this.#askedContacts.delete(k);
             this.changed();
         });
+        // Taken, then not sent: the others still have the message as it was.
+        on('ChangeFailed', (_acc, _jid, args) => {
+            const why = { reason: mailRefusal(new Error(wireStr(args.reason))) };
+            const kind = wireStr(args.kind);
+            store.ui.toast(kind === 'retraction' ? t('Message not deleted: {reason}', why) : kind === 'reaction' ? t('Reaction not sent: {reason}', why) : t('Edit not sent: {reason}', why));
+        });
         store.onConnected((acc) => {
             for (const s of [this.#asked, this.#askedContacts]) for (const k of [...s]) if (k === acc || k.startsWith(`${acc}\n`)) s.delete(k);
             this.changed();
@@ -221,7 +229,7 @@ export class MailChats extends Observable {
                     const fpr = wireStr(waits.offered) || wireStr(waits.changed);
                     if (fpr) this.#offers.set(k, { fpr: fpr.toUpperCase(), verified: !!wireStr(waits.offered) });
                     else if (waits.offered !== undefined) this.#offers.delete(k);
-                    if (waits.joining && !this.#joins.has(k)) this.#joins.set(k, { acc, jid, group: '', role: 'joiner', step: waits.joining, reason: '' });
+                    if (waits.joining && !this.#joins.has(k)) this.#joins.set(k, { acc, jid, group: '', role: 'joiner', step: JOINING[waits.joining] ?? 'request', reason: '' });
                     this.changed();
                 },
                 () => undefined,
@@ -312,6 +320,10 @@ export function mailAddress(jid: string): string {
     return unescapeNode(jid.slice(0, Math.max(0, jid.lastIndexOf('@'))));
 }
 
+/** libtacky's words for two refusals the page acts on, for a library that sends no code. */
+const NO_KEY_WORDS = /no (Delta Chat )?key (is )?(known|here) for/i;
+const GATEWAY_WORDS = /is a mail gateway is not known yet|gateway.*not answered/i;
+
 /** Another key than the one verified before: the one refusal that is a question. */
 export function isKeyDiffers(err: unknown): boolean {
     return errorCode(err).startsWith('CHATMAIL KEY_DIFFERS') || /names another key/i.test(rawReason(err));
@@ -319,12 +331,13 @@ export function isKeyDiffers(err: unknown): boolean {
 
 /** For a moment after sign-in the gateway has not answered yet: nothing to tell the person. */
 export function isGatewayUnknown(err: unknown): boolean {
-    return errorCode(err).startsWith('CHATMAIL GATEWAY_UNKNOWN');
+    return errorCode(err).startsWith('CHATMAIL GATEWAY_UNKNOWN') || GATEWAY_WORDS.test(rawReason(err));
 }
 
 /** The contact's key is not known: an invite is the way on, not another try. */
 export function isNoContactKey(err: unknown): boolean {
-    return err instanceof Error && errorCode(err) === 'CHATMAIL NO_KEY' && !/ox ensure/.test(err.message);
+    const code = errorCode(err);
+    return (code.startsWith('CHATMAIL NO_KEY') && !/ox ensure/.test(rawReason(err))) || (!code && NO_KEY_WORDS.test(rawReason(err)));
 }
 
 /** Why Delta Chat refused, in the reader's words. */
@@ -337,12 +350,12 @@ export function mailRefusal(err: unknown): string {
     if (/our own invite/i.test(text)) return t('This is your own invite.');
     if (isKeyDiffers(err)) return t('This invite has another key than the one known so far.');
     if (is('NO_GATEWAY', /no Delta Chat gateway/i)) return t("Your server can't reach Delta Chat.");
-    if (is('GATEWAY_UNKNOWN', /gateway.*not answered/i)) return t('Try again in a moment.');
+    if (is('GATEWAY_UNKNOWN', GATEWAY_WORDS)) return t('Try again in a moment.');
     if (is('NO_MEMBER_KEY', /no key yet for/i)) return t('Exchange invites with them first.');
     if (is('NOT_MEMBER', /not in this group/i)) return t('You are not in this group.');
     if (is('GROUP_UNKNOWN', /who is in this group/i)) return t('Nobody you know has written in this group yet.');
     if (/ox ensure/i.test(text)) return t('Set up your OpenPGP key first.');
-    if (is('NO_KEY', /no key (is )?known/i)) return t('Exchange invites with them first.');
+    if (is('NO_KEY', NO_KEY_WORDS)) return t('Exchange invites with them first.');
     return reasonWords(text);
 }
 
@@ -357,6 +370,7 @@ export function joinWords(j: MailJoin, name: string): string {
         case 'done':
             return t('You and {name} have verified each other.', { name });
         default:
+            if (j.reason === 'expired') return t('The invite has expired. Ask {name} for a new one.', { name });
             return t('The keys did not match. Ask {name} for a new invite.', { name });
     }
 }

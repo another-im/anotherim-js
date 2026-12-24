@@ -4013,5 +4013,13 @@
   "{name} has no OpenPGP key": "У {name} нет ключа OpenPGP",
   "{name}'s OpenPGP key is revoked or has expired": "Ключ OpenPGP {name} отозван или его срок истёк",
   "{what}; click for the keys, right-click to choose the encryption": "{what}; щёлкните, чтобы открыть ключи, щёлкните правой кнопкой, чтобы выбрать шифрование",
-  "{what}; tap for the keys, hold to choose the encryption": "{what}; нажмите, чтобы открыть ключи, удерживайте, чтобы выбрать шифрование"
+  "{what}; tap for the keys, hold to choose the encryption": "{what}; нажмите, чтобы открыть ключи, удерживайте, чтобы выбрать шифрование",
+  "From {name}, {address}": "От {name}, {address}",
+  "Let them scan this, or send them the link. It works for 7 days.": "Дайте отсканировать код или отправьте ссылку. Действует 7 дней.",
+  "Scan a code": "Сканировать код",
+  "The group {group}, from {address}": "Группа «{group}», от {address}",
+  "Their app": "Приложение собеседника",
+  "This invite has another key than the one known so far. Compare it with them first.": "Ключ в приглашении не тот, что известен до сих пор. Сначала сверьте его с собеседником.",
+  "Turn on Delta Chat in My keys first.": "Сначала включите Delta Chat в «Моих ключах».",
+  "The invite has expired. Ask {name} for a new one.": "Приглашение истекло. Попросите у {name} новое."
 }

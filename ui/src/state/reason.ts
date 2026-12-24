@@ -84,6 +84,8 @@ export function reasonWords(text: string): string {
     if (/\bno reply in \d+ms\b/.test(s)) return t('No answer. Try again.');
     if (s.includes('the main tier is closed')) return t('Your messages are locked');
     if (/(^|: )(the )?backend stopped\b/.test(s)) return t('another.im has stopped working. Restart it.');
+    // An edit, a retraction or a reaction to a Delta Chat contact whose key is not here.
+    if (/\bno (Delta Chat )?key (is )?(known|here) for\b/i.test(s)) return t('Exchange invites with them first.');
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {

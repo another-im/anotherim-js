@@ -6068,12 +6068,12 @@ SCREENS = [
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Our own keys, from the Encryption tile of contact info about
-    # ourselves (where "My OMEMO keys" was): this device apart, the other
+    # ourselves (where "My keys" was): this device apart, the other
     # active one in the same row as a contact's with a bin, our inactive one
     # under the fold, and "Remove unused keys…" for it.
     ('own keys', 1100, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
-        ('the window is OMEMO keys', f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys'"),
+        ('the window is My keys', f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').getAttribute('heading') === 'My keys'"),
         ('this device apart, with its name', f"!!{TRUST}.querySelector('.own .own-label')"),
         ('this device apart, the other two active ones listed, the inactive one folded', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 2 && {TRUST}.querySelector('.fold').getAttribute('aria-expanded') === 'false'"),
         ('every key starts closed', f"{KEYS_CLOSED}({TRUST})"),
@@ -6993,7 +6993,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         ('the address is shown', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'ann@another.im'"),
         ('the picture chip hangs over the avatar', f"(() => {{ const a = {CI}.querySelector('.tap').getBoundingClientRect(); const c = {CI}.querySelector('.chip-bar').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
-        ('Saved messages, My OMEMO keys and Link new device; no Call, no More (the owner, 2026-12-14)', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,link-device'"),
+        ('Saved messages, My keys and Link new device; no Call, no More (the owner, 2026-12-14)', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,link-device'"),
         ('our name in the head is not a rename button', f"!{CI}.querySelector('.head .rename')"),
         ('our name with its pencil', f"!!{CI}.querySelector('.fact.own-name .pencil')"),
         ('no people directory: no Phone number, no Personal code, no listing switch', f"!{CI}.querySelector('.listing-phone, .listing-code, button.switch.listed')"),
@@ -8531,7 +8531,7 @@ def account_screens(theme):
             ('the foot: another.im and libtacky with their versions, a press opening Settings', f"(() => {{ const f = {DRAWER}.querySelector('footer'); const b = f.querySelector('button.about'); return !!b && b.getAttribute('title') === 'About' && b.textContent.includes('another.im') && b.textContent.includes('libtacky'); }})()"),
             # 0.8's account menus in one list again.
             # Account ›: Disconnect, Log out and Add an account under it; Settings stays last.
-            ('Set status… first, My profile to Service discovery, a line, XML console, Settings and Night mode last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
+            ('Set status… first, My profile to Service discovery, a line, XML console, Settings and Night mode last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
             # No key hints anywhere in the UI (the owner, 2026-12-12): no Ctrl+L beside Lock the app.
             ('no entry shows a key hint', f"![...{DRAWER}.querySelectorAll('.items li')].some((l) => /Ctrl\\+|⌘/.test(l.textContent))"),
@@ -8597,7 +8597,7 @@ def account_screens(theme):
             ('one account: no ☰, its picture with the dot, its name over its status', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0 && t.querySelector('.me').getAttribute('aria-haspopup') === 'dialog'; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('a click on the title: the drawer, no menu; its head ann, Set status… to Night mode', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My OMEMO keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
+            ('a click on the title: the drawer, no menu; its head ann, Set status… to Night mode', f"(() => {{ if ({MENU} || !{OVERLAYS}.querySelector('aim-drawer')) return false; const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return {DRAWER}.querySelector('.head').dataset.acc === 'ann@another.im' && k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Invite new contact|My keys|Service discovery|Connection info|-|XML console|Settings|Night mode'; }})()"),
             ('the drawer from the window\'s left edge, inside it', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); return n.left === 0 && n.right <= innerWidth; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header two accounts {_w} {theme}', _w, 720, [
@@ -9120,7 +9120,7 @@ SESS = f"{CI}.querySelector('aim-own-sessions').shadowRoot"
 def self_contact_screens(theme):
     no_saved = ('"Saved messages" in the list and the chat, the old switch\'s off ignored', f"{LIST}.textContent.includes('Saved messages') && {CHAT}.textContent.includes('Saved messages')")
     profile_checks = [
-        ('My profile: Saved messages, My OMEMO keys, Link new device', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1] + ':' + x.textContent.trim()).join() === 'message:Saved messages,encryption:My OMEMO keys,link-device:Link new device'"),
+        ('My profile: Saved messages, My keys, Link new device', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1] + ':' + x.textContent.trim()).join() === 'message:Saved messages,encryption:My keys,link-device:Link new device'"),
         ('Sessions lists our devices, this one first and marked "This device", the only one so marked', f"(() => {{ const d = [...{SESS}.querySelectorAll('li.session')]; return d.length >= 2 && d[0].classList.contains('here') && d[0].querySelector('.here-chip')?.textContent.trim() === 'This device' && d.filter((x) => x.querySelector('.here-chip')).length === 1; }})()"),
         ('every session line fits', f"[...{SESS}.querySelectorAll('li.session')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
         ('the tiles fit the width', f"{CI}.querySelector('.tiles').getBoundingClientRect().right <= innerWidth + 0.5"),
@@ -11259,6 +11259,152 @@ def network_marks_screen(theme):
 
 SCREENS += [network_marks_screen('night'), network_marks_screen('day')]
 SCREENS += network_badge_screens('night') + network_badge_screens('day') + network_badge_screens('night', 380) + network_badge_screens('day', 380)
+
+# OpenPGP and Delta Chat (libtacky 1.5's `ox` and `chatmail`; mock/openpgp.ts)
+# in the app's own places: our own keys window with the two switches, off, and
+# on with the key, its backup code and another key of the account; an OpenPGP
+# chat's padlock, shields, selector and keys window; a changed key, OpenPGP's,
+# Delta Chat's and OMEMO's; the lines in the composer's place; the invite
+# sheet's choice, an invite in its field and its steps; a Delta Chat group's
+# page. The checks read classes, not words, so the screens run in another
+# language too; the geometry is the harness's own.
+OPG_ON = lambda *keys: [f"anotherim.backend.notify('setting', 'set', {{ acc: 'ann@another.im', key: '{k}', value: '1' }})" for k in keys]
+OPG_KEY = "anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' })"
+OPG_MAIL = "anotherim.backend.notify('mock', 'mail', {})"
+OPG_BOB = "bob\\\\40example.org@mail.another.im"
+OPG_ERIN = "erin\\\\40example.org@mail.another.im"
+OPG_GROUP = 'weekend7hq@mail.another.im?join'
+OPG_ERIN_CODE = 'OPENPGP4FPR:91D0C5B2E47F6A3318AC20DE7F5B9641C8E3720D#a=erin%40example.org&n=Erin&i=aB3dE5fG7hJ9kL1mN3pQ5r&s=sT7uV9wX1yZ3aB5cD7eF9g'
+OPG_GATE = f"{CHAT}.querySelector('aim-sealed-gate')"
+OPG_EI = f"{sheet('aim-encryption-info')}"
+OPG_OWN = f"{OPG_EI}.querySelector('aim-openpgp-own')?.shadowRoot"
+OPG_LIST = f"{OPG_EI}.querySelector('aim-trust-list.theirs').shadowRoot"
+OPG_INV = f"{sheet('aim-invite-sheet')}"
+OPG_KEYS = lambda jid: f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{jid}' }})"
+OPG_FITS = lambda root: f"(() => {{ const b = {root}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"
+OPG_DOWN = lambda root: f"{root}.querySelector('aim-sheet').shadowRoot.querySelector('.body').scrollTop = 99999"
+
+
+def openpgp_screens(theme, width, suffix):
+    chat = lambda jid: f"anotherim.store.openChat('{jid}')"
+    chosen = lambda jid: f"anotherim.store.api.wire.ox.set_enabled({{ acc: 'ann@another.im', jid: '{jid}', value: true }})"
+    fits = ('nothing runs out sideways', OPG_FITS(OPG_EI))
+    rows = [
+        ('own keys off', [
+            OPG_KEYS('ann@another.im'),
+            ('OMEMO\'s list, then two switches, both off, and nothing else', f"!!{OPG_EI}.querySelector('aim-trust-list.ours') && [...{OPG_OWN}.querySelectorAll('.switch')].map((s) => s.getAttribute('aria-checked')).join() === 'false,false' && !{OPG_OWN}.querySelector('aim-trust-list, .btn')"),
+            OPG_DOWN(OPG_EI), fits,
+        ]),
+        ('own keys code', [
+            OPG_KEYS('ann@another.im'),
+            f"{OPG_OWN}.querySelector('.openpgp-enabled').click()",
+            ('the code in six groups of four, Copy, Save and "saved"', f"{OPG_OWN}.querySelectorAll('.code span').length === 6 && !!{OPG_OWN}.querySelector('.copy') && !!{OPG_OWN}.querySelector('.save') && !!{OPG_OWN}.querySelector('.saved')"),
+            OPG_DOWN(OPG_EI), fits,
+        ]),
+        ('own keys on', [
+            *OPG_ON('openpgp_enabled', 'chatmail_enabled'), OPG_KEY,
+            "anotherim.backend.notify('mock', 'pgpOwnKey', {})",
+            OPG_KEYS('ann@another.im'),
+            ('our key as this device\'s, the other one under it, the backup code\'s button', f"!!{OPG_OWN}.querySelector('aim-trust-list.pgp').shadowRoot.querySelector('aim-fingerprint.this-device') && {OPG_OWN}.querySelector('aim-trust-list.pgp').shadowRoot.querySelectorAll('.device').length === 1 && !!{OPG_OWN}.querySelector('.backup')"),
+            OPG_DOWN(OPG_EI), fits,
+        ]),
+        ('own keys elsewhere', [
+            "anotherim.backend.notify('mock', 'pgpElsewhere', {})",
+            *OPG_ON('openpgp_enabled'),
+            OPG_KEYS('ann@another.im'),
+            ('the way to take the key over', f"!!{OPG_OWN}.querySelector('.enter-code') && !!{OPG_OWN}.querySelector('.fresh')"),
+            OPG_DOWN(OPG_EI),
+            f"{OPG_OWN}.querySelector('.enter-code').click()",
+            ('its code is asked for', "anotherim.store.ui.state.dialog?.type === 'prompt'"),
+        ]),
+        ('chat', [
+            *OPG_ON('openpgp_enabled'), OPG_KEY, chosen('pavel@another.im'), chat('pavel@another.im'),
+            ('the padlock is closed and says OpenPGP', f"{LOCK}?.getAttribute('aria-pressed') === 'true' && {LOCK}.title.includes('OpenPGP')"),
+            "anotherim.store.send('Under OpenPGP now.')",
+            ('what goes out wears its shield', f"{ROWS}.some((r) => r.message?.encryption === 'openpgp' && !!r.shadowRoot.querySelector('.meta .omemo svg.shield'))"),
+            LOCK_HOLD,
+            ('one choice among them', "anotherim.store.ui.state.menu.items.filter((i) => i.checked).map((i) => i.label).join() === 'OpenPGP'"),
+        ]),
+        ('changed key', [
+            *OPG_ON('openpgp_enabled'), OPG_KEY, chosen('nadia@example.org'), chat('nadia@example.org'),
+            ('the review card is over the chat', f"!{CHAT}.querySelector('aim-key-review-bar').hidden"),
+            OPG_KEYS('nadia@example.org'),
+            ('the new key under the old, to accept', f"{OPG_LIST}.querySelectorAll('.device').length === 1 && !!{OPG_LIST}.querySelector('.new-key .accept-key')"),
+            fits,
+        ]),
+        ('off chat', [
+            "anotherim.backend.notify('setting', 'set', { acc: 'ann@another.im', key: 'openpgp.chat.pavel@another.im', value: '1' })",
+            chat('pavel@another.im'),
+            ('one line in the composer\'s place', f"{OPG_GATE}?.getAttribute('why') === 'openpgp-off'"),
+        ]),
+        ('omemo key changed', [
+            chat('pavel@another.im'),
+            "anotherim.backend.notify('mock', 'keyChangedRow', {})",
+            ('the row is a warning, not a grey pill', f"{ROWS}.some((r) => r.message?.unreadable === 'key_changed' && !!r.shadowRoot.querySelector('.bubble--danger .show-keys'))"),
+            *([("the list's line has the warning's mark", f"!!{LIST}.querySelector('.preview .key-changed')")] if width > 700 else []),
+        ]),
+        ('mail chat', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, chat(OPG_BOB),
+            ('the ordinary padlock, closed', f"{LOCK}?.getAttribute('aria-pressed') === 'true'"),
+            ('its rows wear the shield', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .omemo svg.shield')).length >= 5"),
+        ]),
+        ('mail big file', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, chat(OPG_BOB),
+            ('one row with what is to come, one that never came', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.attachment--pending')).length === 2"),
+            f"window.__at = {CHAT}.querySelector('aim-message-row:last-of-type').getBoundingClientRect().bottom",
+            "anotherim.backend.notify('mock', 'mailFile', {})",
+            ('filled in its place, the chat still at its end', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.attachment--pending')).length === 1 && Math.abs({CHAT}.querySelector('aim-message-row:last-of-type').getBoundingClientRect().bottom - window.__at) < 2"),
+            ('a picture of no known size is drawn whole', f"{ROWS}.some((r) => {{ const i = r.shadowRoot.querySelector('img.shot'); return !!i && i.naturalWidth > 0 && i.getBoundingClientRect().height > 40; }})"),
+        ]),
+        ('mail keys', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, chat(OPG_BOB), "anotherim.backend.notify('mock', 'mailKeyChanged', {})",
+            ('the review card is over the chat', f"!{CHAT}.querySelector('aim-key-review-bar').hidden"),
+            OPG_KEYS(OPG_BOB),
+            ('the new key waits for a word', f"!!{OPG_LIST}.querySelector('.new-key .accept-key')"),
+            fits,
+        ]),
+        ('mail no key', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, chat(OPG_ERIN),
+            ('an invite in the composer\'s place', f"{OPG_GATE}?.getAttribute('why') === 'no-key' && !!{OPG_GATE}.shadowRoot.querySelector('.invite')"),
+        ]),
+        ('mail waiting', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, "anotherim.backend.notify('mock', 'mailWait', {})", chat(OPG_ERIN),
+            "", "anotherim.store.send('Hello Erin, are you there?')",
+            ('the row says that it waits', f"{ROWS}.some((r) => !!r.shadowRoot.querySelector('.failed-line.waits'))"),
+        ]),
+        ('mail off', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, chat(OPG_BOB),
+            ('its rows are there', f"{ROWS}.length > 3"),
+            "anotherim.backend.notify('setting', 'set', { acc: 'ann@another.im', key: 'chatmail_enabled', value: '0' })",
+            ('one line in the composer\'s place, the chat still there', f"{OPG_GATE}?.getAttribute('why') === 'chatmail-off' && {ROWS}.length > 3"),
+        ]),
+        ('mail invite', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL,
+            "anotherim.store.ui.open('invite', { acc: 'ann@another.im' })",
+            f"{OPG_INV}.querySelector('[data-network=chatmail]').click()",
+            ('a code and a link', f"!!{OPG_INV}.querySelector('aim-qr-code') && {OPG_INV}.querySelector('#invite-link').value.startsWith('https://i.delta.chat/#')"),
+            ('nothing runs out sideways', OPG_FITS(OPG_INV)),
+        ]),
+        ('mail join', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL,
+            f"anotherim.store.ui.open('invite', {{ acc: 'ann@another.im', uri: '{OPG_ERIN_CODE}' }})",
+            ('whose it is', f"!!{OPG_INV}.querySelector('.from')"),
+            f"{OPG_INV}.querySelector('.accept').click()",
+            ('the steps are told', f"!!{OPG_INV}.querySelector('.step')"),
+            OPG_DOWN(OPG_INV),
+            ('nothing runs out sideways', OPG_FITS(OPG_INV)),
+        ]),
+        ('mail room', [
+            *OPG_ON('chatmail_enabled'), OPG_KEY, OPG_MAIL, chat(OPG_GROUP),
+            ('the ordinary padlock, closed', f"{LOCK}?.getAttribute('aria-pressed') === 'true'"),
+            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: 'weekend7hq@mail.another.im', room: true }})",
+            fits,
+        ]),
+    ]
+    return [(f'openpgp {name}{suffix} {theme}', width, 720, steps, '', None, theme) for name, steps in rows]
+
+
+SCREENS += [s for theme in ('night', 'day') for width, suffix in ((1100, ''), (360, ' phone')) for s in openpgp_screens(theme, width, suffix)]
 
 # Matrix's own end-to-end encryption (matrix-e2ee-design.md §5), on the mock's
 # Matrix world (mock/matrix.ts, added by `mock.matrix`): Bob of matrix.org in

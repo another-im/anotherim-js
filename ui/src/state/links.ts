@@ -40,6 +40,12 @@ export interface LinkHost {
     open(url: string): Promise<boolean>;
     /** An `xmpp:` URI, for the app itself. */
     onXmpp(uri: string): void;
+    /**
+     * Whether an address that is no `xmpp:` URI is the app's all the same: a
+     * Delta Chat invite, while an account has it on (app-shell.ts). It goes
+     * to `onXmpp` as an `xmpp:` link does; otherwise it is the browser's.
+     */
+    takes?: (url: string) => boolean;
     /** Whether the page runs inside one of the shells, where nothing may load in the window. */
     shell: boolean;
     /**
@@ -96,11 +102,12 @@ function isSamePage(url: URL): boolean {
  * What a click on `a` should do: `native` (let it be), `xmpp`, `open` (the
  * host's opener), or `block` (nothing, and nothing navigates).
  */
-export function decide(a: HTMLAnchorElement, shell: boolean): { what: 'native' | 'xmpp' | 'open' | 'block'; url: string } {
+export function decide(a: HTMLAnchorElement, shell: boolean, takes?: (url: string) => boolean): { what: 'native' | 'xmpp' | 'open' | 'block'; url: string } {
     const url = targetOf(a);
     if (!url) return { what: 'native', url: '' };
     if (isOwnDownload(a, url) || isSamePage(url)) return { what: 'native', url: url.href };
     if (url.protocol === 'xmpp:') return { what: 'xmpp', url: a.getAttribute('href') ?? url.href };
+    if (takes?.(a.getAttribute('href') ?? url.href)) return { what: 'xmpp', url: a.getAttribute('href') ?? url.href };
     // A place's "Open in maps" on Android (state/content.ts mapsUrl): the
     // shell's opener takes a geo: URI of numbers alone (Links.kt).
     if (url.protocol === 'geo:') return { what: shell && isGeo(url.href) ? 'open' : 'block', url: url.href };
@@ -133,7 +140,7 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         if (e.type === 'auxclick' && e.button !== 1) return;
         const a = anchorOf(e);
         if (!a) return;
-        const d = decide(a, host.shell);
+        const d = decide(a, host.shell, host.takes);
         if (d.what === 'native') return;
         e.preventDefault();
         pending.add(e);
@@ -143,11 +150,12 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         pending.delete(e);
         const a = anchorOf(e);
         if (!a) return;
-        const d = decide(a, host.shell);
+        const d = decide(a, host.shell, host.takes);
         if (d.what === 'xmpp') {
             // Words standing for an xmpp: address (a hidden link) ask first,
             // the address in the question.
-            if (host.ask && a.hasAttribute('data-ask')) {
+            // An invite is asked about by the sheet it opens.
+            if (host.ask && a.hasAttribute('data-ask') && !host.takes?.(d.url)) {
                 void host.ask(d.url).then((go) => {
                     if (go) host.onXmpp(d.url);
                 });

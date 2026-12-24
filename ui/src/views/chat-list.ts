@@ -4,6 +4,7 @@ import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
+import { mailAddress, mailChats } from '../state/chatmail.js';
 import { cardPreview, chatAcc, chatKey, isDark, isSpoiler, meLine, messageCall, mediaWord, messagePreview, placeholderWords, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -3454,7 +3455,9 @@ export class AimChatList extends LitElement {
                                               ? roomOf(c.jid)
                                               : addressBelow
                                                 ? addressTag(hint.address)
-                                                : c.jid}
+                                                : this.store && mailChats(this.store).carries(acc, c.jid)
+                                                  ? mailAddress(c.jid)
+                                                  : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)

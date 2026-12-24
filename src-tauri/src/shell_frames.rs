@@ -112,7 +112,7 @@ const REDACTED: &[&str] = &[
     "passwords", "old_password", "secret", "oauth_client_secret", "oauth_token", "oauth_refresh_token", "token", "pin", "code",
     "codes", "body", "reply_body", "text", "texts", "me_text", "plaintext", "caption", "subject", "xml", "xhtml", "html",
     "last_message", "fast_token", "credential", "preauth", "creation_token", "value", "values", "query", "fulltext", "sdp",
-    "candidate", "payload", "document", "summary", "data", "smp_question", "question", "draft",
+    "candidate", "payload", "document", "summary", "data", "smp_question", "question", "draft", "link",
 ];
 
 /// `frame` as `ANOTHERIM_TRACE` writes it (B3-L1): the value of every

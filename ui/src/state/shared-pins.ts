@@ -1,6 +1,7 @@
 import type { SharedPin } from '../protocol/generated/api.js';
 import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { MsgKey } from '../protocol/message-key.js';
+import { mailChats } from './chatmail.js';
 import { gatewayFor } from './gateway-chat.js';
 import { isPm } from './muc-pm.js';
 import { sealsTextOnly } from './omemo-chat.js';
@@ -84,7 +85,7 @@ export class SharedPins extends PinLists<SharedPin> {
     /** Whether we may pin for everyone in `chat` now (see the head of this file). */
     canPin(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'pm' | 'kind' | 'self' | 'mux_room' | 'mux_encryption'> | null | undefined): boolean {
         if (!acc || !chat?.jid) return false;
-        if (isPm(chat) || isSecret(chat) || isMtproto(chat)) return false;
+        if (isPm(chat) || isSecret(chat) || isMtproto(chat) || mailChats(this.store).carries(acc, chat.jid)) return false;
         if (chat.groupchat) {
             const room = roomOf(chat.jid);
             if (gatewayFor(this.store, acc, room) || sealsTextOnly(this.store, acc, chat)) return false;

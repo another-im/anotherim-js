@@ -120,10 +120,10 @@ export function mockSeal(ctx: MockContext, jid: string): Partial<Message> | null
     if (carried(jid)) {
         if (!isOn(ctx, 'chatmail_enabled')) throw new MockRefusal('MESSAGE CARRIER_OFF chatmail', 'this chat is encrypted by chatmail, which is off or not ready here: nothing is sent in the clear');
         const w = pgpWorld(ctx).mail;
-        if (w.settling) throw new MockRefusal('CHATMAIL GATEWAY_UNKNOWN', `the gateway ${MAIL_GATEWAY} has not answered yet`);
+        if (w.settling) throw new MockRefusal('CHATMAIL GATEWAY_UNKNOWN', `whether ${MAIL_GATEWAY} is a mail gateway is not known yet: try again in a moment`);
         if (jid.endsWith('?join') || w.keys.has(jid)) return { encryption: 'openpgp' };
         if (w.joining.has(jid)) return { encryption: 'openpgp', server_status: 'pending', fail_reason: 'key' };
-        throw new MockRefusal('CHATMAIL NO_KEY', `no key is known for ${jid.split('@')[0]!.replace('\\40', '@')}: exchange an invite first`);
+        throw new MockRefusal('CHATMAIL NO_KEY', `no Delta Chat key is known for ${jid.split('@')[0]!.replace('\\40', '@')}: exchange invites with them first (chatmail invite, join); an ordinary mail address is not written to from here`);
     }
     if (!chosen(ctx, jid)) return null;
     if (!isOn(ctx, 'openpgp_enabled')) return { encryption: 'openpgp', server_status: 'failed', fail_reason: 'encrypt', error: 'this chat is set to OpenPGP, which is off: turn it on, or choose another encryption' };

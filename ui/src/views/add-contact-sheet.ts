@@ -6,6 +6,7 @@ import type { RosterItem } from '../protocol/model.js';
 import { startResolved, gatewayIcon } from '../state/gateways.js';
 import { identifyAddress, isRoom, vetContact } from '../state/identify.js';
 import { ContactAdder, reachWords, shownCandidates, type AddContactState, type Candidate } from '../state/add-contact.js';
+import { mailChats, parseMailInvite } from '../state/chatmail.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -70,6 +71,9 @@ export class AimAddContactSheet extends LitElement {
 
     /** The name a shared contact came with, theirs to change before the add (issue #261); '' offers none. */
     @property({ type: String }) name = '';
+
+    /** What the field holds, as typed. */
+    @state() private typed = '';
 
     /** Whether the name's field is there: it stays while the name is cleared. */
     @state() private offered = false;
@@ -141,7 +145,10 @@ export class AimAddContactSheet extends LitElement {
                     placeholder=${t('Address, @username or phone number')}
                     aria-label=${t('Address, @username or phone number')}
                     .value=${this.text}
-                    @input=${(e: Event) => this.#adder?.set((e.target as HTMLInputElement).value)}
+                    @input=${(e: Event) => {
+                        this.typed = (e.target as HTMLInputElement).value;
+                        this.#adder?.set(parseMailInvite(this.typed) ? '' : this.typed);
+                    }}
                 />
                 ${this.offered
                     ? html`<input
@@ -166,6 +173,7 @@ export class AimAddContactSheet extends LitElement {
                 />
             </form>
             <p class="caption reach">${reach}</p>
+            ${this.#invite()}
             ${shown.length ? html`<ul class="rows hits">${shown.map((c) => this.#row(c))}</ul>` : nothing}
             ${a.unlinked.length && !reached
                 ? html`<p class="caption unlinked">
@@ -176,6 +184,24 @@ export class AimAddContactSheet extends LitElement {
                   ? html`<p class="caption unreachable">${t('This server cannot reach that address.')}</p>`
                   : nothing}
         </aim-sheet>`;
+    }
+
+    /** A Delta Chat invite pasted here, while the account has Delta Chat on: on to the sheet that uses it. */
+    #invite() {
+        const text = this.typed.trim();
+        const inv = text && mailChats(this.store).on(this.acc) ? parseMailInvite(text) : null;
+        if (!inv) return nothing;
+        return html`<ul class="rows hits">
+            ${pickRow({
+                cls: 'hit mail-invite',
+                title: inv.group || inv.name || inv.addr,
+                sub: inv.addr,
+                trailing: html`<button type="button" class="btn add" @click=${() => {
+                    this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+                    this.store.ui.open('invite', { acc: this.acc, uri: text });
+                }}>${t('Add')}</button>`,
+            })}
+        </ul>`;
     }
 
     /** One way the text is reached: its address and Add, the gateway being asked, or why not. */
