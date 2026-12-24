@@ -493,3 +493,108 @@ describe('a file for a room that has not answered yet', () => {
         expect(failReasonText('room_unknown')).toBe('The room did not answer.');
     });
 });
+
+/*
+ * A contact whose device lists are still out: libtacky has the chat on by
+ * default, and in the clear once they name no device. A file waits for that,
+ * as in a room that has not spoken, and is asked about only then.
+ */
+describe('a file for a contact whose devices are not known yet', () => {
+    const LOOKING = { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' };
+    /** libtacky's state of the chat as `say` has it, over a backend that would put the file up as `kind`. */
+    async function contact(kind: Kind) {
+        const w = await world();
+        await w.turn(kind);
+        let now: Record<string, unknown> = LOOKING;
+        vi.spyOn(w.store.api, 'omemoChatState').mockImplementation(async (_a, jid) => ({ jid, ...now }) as never);
+        const prepared = vi.spyOn(w.store.api, 'omemoPrepareChat');
+        const say = (state: Record<string, unknown>) => {
+            now = state;
+            w.wire.hear(['event', 'omemo', 'ChatState', { acc: w.acc, jid: PEER, state: { jid: PEER, ...state } }] as never);
+        };
+        const asked = vi.spyOn(w.store.ui, 'confirm').mockResolvedValue(true);
+        return { w, say, asked, prepared };
+    }
+    const none = { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' };
+    const some = { enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' };
+    const roads: Record<string, (w: World) => void | Promise<void>> = {
+        'a file': (w) => w.store.sendFile([text('a.txt')]),
+        'a voice note': (w) => w.store.sendVoice(blob('audio/webm'), 1200),
+        'an album': (w) => w.store.sendAlbum([text('a.txt'), text('b.txt')], 'two'),
+        'a file from the tray': async (w) => {
+            const file = text('tray.txt');
+            drafts(w.store).attach(w.acc, PEER, [file]);
+            await settle();
+            expect(await askPlainRoomFiles(w.store, w.acc, PEER, 1)).toBe(true);
+            puts.length = 0;
+            w.store.sendFile([file]);
+        },
+    };
+    for (const [road, go] of Object.entries(roads)) {
+        const n = road === 'an album' ? 2 : 1;
+        it(`${road}: waits, asks nothing, and goes encrypted by itself where they have a device`, async () => {
+            const { w, say, asked, prepared } = await contact('OMEMO');
+            await go(w);
+            await settle();
+            expect([puts, w.sent]).toEqual([[], []]);
+            expect(w.store.state.uploads.filter((u) => u.waiting && !u.error)).toHaveLength(n);
+            expect(prepared).toHaveBeenCalledWith(w.acc, PEER);
+            say(some);
+            await waitUntil(() => w.sent.length === 1);
+            expect(puts.filter((p) => p.includes(WORDS))).toEqual([]);
+            expect(JSON.stringify(w.sent[0])).toContain('aesgcm://');
+            expect(asked).not.toHaveBeenCalled();
+        });
+
+        it(`${road}: asked about once they turn out to have none; a no puts nothing up`, async () => {
+            for (const yes of [true, false]) {
+                puts.length = 0;
+                const { w, say, asked } = await contact('plain');
+                asked.mockResolvedValue(yes);
+                await go(w);
+                await settle();
+                expect([puts, w.sent, asked.mock.calls]).toEqual([[], [], []]);
+                say(none);
+                if (yes) await waitUntil(() => w.sent.length === 1);
+                else await waitUntil(() => w.store.state.uploads.filter((u) => u.error === 'Not sent').length === n);
+                expect(asked).toHaveBeenCalledTimes(1);
+                expect(puts).toHaveLength(yes ? n : 0);
+                await w.backend.stop();
+            }
+        });
+    }
+
+    it('by its path (the desktop and Android apps): held as well, then handed over', async () => {
+        const { w, say } = await contact('OMEMO');
+        Object.defineProperty(w.backend, 'hostUploads', { value: true, configurable: true });
+        w.store.sendVoice(blob('audio/webm'), 1200);
+        await settle();
+        expect(w.sent).toEqual([]);
+        say(some);
+        await waitUntil(() => w.sent.length === 1);
+        expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
+    });
+
+    it('waits for nothing once the person chose encryption, or the contact has shown a device', async () => {
+        for (const state of [{ ...LOOKING, explicit: true, reason: 'explicit' }, some]) {
+            puts.length = 0;
+            const { w, say, asked } = await contact('OMEMO');
+            say(state);
+            w.store.sendFile([text('a.txt')]);
+            await waitUntil(() => w.sent.length === 1);
+            expect(puts.filter((p) => p.includes(WORDS))).toEqual([]);
+            expect(asked).not.toHaveBeenCalled();
+            await w.backend.stop();
+        }
+    });
+
+    it('a server that never answers: the row stays and says so, nothing put up', async () => {
+        roomWaitForTest(80);
+        const { w } = await contact('OMEMO');
+        w.store.sendFile([text('a.txt')]);
+        await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
+        roomWaitForTest();
+        expect(w.store.state.uploads.at(-1)!.error).toBe('The server did not answer');
+        expect(puts).toEqual([]);
+    });
+});

@@ -216,7 +216,7 @@ describe('the first line of a chat not known for what it is yet', () => {
         w.write('two');
         expect(w.wire()).toEqual(['send one', 'send two']);
         // The padlock and the header as for anyone whose devices are not known yet.
-        expect(w.chats.get(ACC, PEER)).toMatchObject({ known: true, enabled: true, explicit: false });
+        expect(w.chats.get(ACC, PEER)).toMatchObject({ known: false, reason: 'looking' });
         expect(encryptionGateway(w.store, ACC, PEER)).toBeNull();
         expect(gatewayFor(w.store, ACC, PEER)).toBeNull();
         // Off is still the person's to choose.
@@ -225,7 +225,7 @@ describe('the first line of a chat not known for what it is yet', () => {
         expect(w.chats.get(ACC, PEER)).toMatchObject({ enabled: false, explicit: true });
     });
 
-    it('goes as ever once a plain server has answered, and the padlock is drawn then', async () => {
+    it('goes as ever once a plain server has answered; the padlock is drawn once the contact\'s devices are known, as they say', async () => {
         const w = await writing('mira@example.org');
         w.write('one');
         w.transport.answer('omemo', 'chat_state', DEFAULT);
@@ -237,7 +237,12 @@ describe('the first line of a chat not known for what it is yet', () => {
         await flush();
         expect(w.wire()).toEqual(['send one']);
         expect(told).toBeGreaterThan(0);
-        expect(w.chats.get(ACC, 'mira@example.org')).toMatchObject({ known: true, enabled: true });
+        // On by default alone: the line goes in the clear by itself should there be no device.
+        expect(w.chats.get(ACC, 'mira@example.org')).toMatchObject({ known: false, enabled: false, reason: 'looking' });
+        for (const [has, on] of [['yes', true], ['no', false]] as const) {
+            w.transport.event('omemo', 'ChatState', { acc: ACC, jid: 'mira@example.org', state: { ...DEFAULT, enabled: on, peer_supports: has, reason: on ? 'default' : 'peer_unsupported' } });
+            expect(w.chats.get(ACC, 'mira@example.org')).toMatchObject({ known: true, enabled: on });
+        }
     });
 
     it('waits for nothing where the padlock says what is so: devices known, the person\'s own choice, our own server', async () => {
@@ -265,8 +270,6 @@ describe('the first line of a chat not known for what it is yet', () => {
             expect(w.wire()).toEqual([]);
             await vi.advanceTimersByTimeAsync(1);
             expect(w.wire()).toEqual(['send one']);
-            // From then on the padlock shows what libtacky says, as before.
-            expect(w.chats.get(ACC, PEER)).toMatchObject({ known: true, enabled: true });
         } finally {
             vi.useRealTimers();
         }

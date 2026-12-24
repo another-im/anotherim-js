@@ -766,7 +766,7 @@ export class AimContactInfo extends LitElement {
                       title: mxOn ? matrixExplanation(through, true) : gatewayCardText(through),
                       long: true,
                   })
-                : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
+                : this.#tile('encryption', off ? 'lockOpen' : st.reason === 'looking' ? 'key' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
             // Mute is on More, so four tiles remain.
             this.#moreTile(kind, entry, this.jid),
         ];

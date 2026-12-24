@@ -1126,7 +1126,7 @@ export class Store {
         st.follow((loaded, total) => this.#uploadTicks.add(id, { loaded, total }));
         detach(
             (async () => {
-                const share = await st.ready();
+                const share = (await this.#contactFirst(id, acc, chat, file)) ? await st.ready() : null;
                 this.#stagedRows.delete(id);
                 this.#uploadTicks.delete(id);
                 if (!this.#state.uploads.some((u) => u.id === id)) {
@@ -1135,6 +1135,7 @@ export class Store {
                 }
                 if (!share) {
                     st.drop();
+                    if (this.#state.uploads.find((u) => u.id === id)?.error) return;
                     // Put up for Saved messages at Send (`#sendByPath`) and failed: the
                     // page's row says why, its Retry puts it up again.
                     const why = this.#selfStaged.has(file) ? st.error() : '';
@@ -1281,7 +1282,12 @@ export class Store {
         // yet goes up now, to the upload service: by its path libtacky
         // would make it a personal upload (#192).
         const self = this.#selfChat(acc, chat);
+        // Taken in Send's own turn: what the tray still has after it is dropped.
         let staged = this.#staging.take(file);
+        if (!(await this.#contactFirst(id, acc, chat, file))) {
+            staged?.drop();
+            return null;
+        }
         const now = !staged && self && this.backend.hostUploads ? this.#staging.now(acc, chat, file) : null;
         staged ??= now;
         if (staged) {
@@ -1548,19 +1554,23 @@ export class Store {
     }
 
     /**
-     * What every file for a room waits for before it goes, whichever way: that
-     * the room has said what it is (room-word.ts). Known already, and nothing
-     * changes. Where the room turns out to be in the clear, a file whose
+     * What every file waits for before it goes, whichever way: that the room
+     * has said what it is, or the contact's devices are known (room-word.ts).
+     * Known already, and nothing
+     * changes. Where the chat turns out to be in the clear, a file whose
      * question is owed is asked about now, as it would have been at Send
      * (state/plain-room-files.ts); a no leaves it on its row, "Not sent". With the account offline a file going by its path is
      * libtacky's to keep, and to hold until the room has answered.
      */
     async #roomFirst(id: string, acc: string, chat: string, file: File): Promise<void> {
-        if (!this.#isRoom(acc, chat)) return;
+        const room = this.#isRoom(acc, chat);
+        // Not a private message (never encrypted), Saved messages, nor what another encryption seals.
+        if (!room && (chat.includes('/') || this.#noClear(acc, chat) || this.#selfChat(acc, chat))) return;
+        if (!room && !this.#asksOwed.has(file) && this.peekFeature<OmemoChats>('omemo-chat')?.settled(acc, chat)) return;
         const abort = this.#uploadAborts.get(id) ?? new AbortController();
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
-        const word = await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal, () => this.#asksOwed.add(file));
+        const word = await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal, () => this.#asksOwed.add(file), room);
         if (word === 'sealed' || !this.#asksOwed.has(file)) return;
         const key = accChatKey(acc, chat);
         let ask = this.#lateAsks.get(key);
@@ -1573,6 +1583,22 @@ export class Store {
         if (!(await ask)) throw new Error(t('Not sent'));
         this.#asksOwed.delete(file);
         if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
+    }
+
+    /** `#roomFirst` for a file put up from the tray, into a one-to-one chat (a room's waits in libtacky): false when it is not to go, its row saying why. */
+    async #contactFirst(id: string, acc: string, chat: string, file: File): Promise<boolean> {
+        if (this.#isRoom(acc, chat) || (this.backend.hostUploads && this.#state.connState[acc] !== 'connected')) return true;
+        try {
+            await this.#roomFirst(id, acc, chat, file);
+            if (this.#state.uploads.some((u) => u.id === id && u.waiting)) this.#patchUpload(id, (u) => ({ ...u, waiting: false }));
+            return true;
+        } catch (err) {
+            if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
+            else this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
+            return false;
+        } finally {
+            this.#uploadAborts.delete(id);
+        }
     }
 
     /** Whether the chat's row says Megolm (encrypted with it, or a Matrix chat at a gateway). */
@@ -1651,7 +1677,7 @@ export class Store {
                     this.#upload(id, acc, chat, file);
                     return;
                 }
-                await this.#sendToDevice(id, acc, chat, file);
+                if (await this.#contactFirst(id, acc, chat, file)) await this.#sendToDevice(id, acc, chat, file);
             })(),
             'message.send_file',
         );

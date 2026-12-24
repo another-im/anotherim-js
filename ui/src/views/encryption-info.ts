@@ -81,14 +81,13 @@ export function encryptionTitle(s: OmemoChatState): string {
 
 /** Why the chat is the way it is, in words; `name` is the contact's. */
 export function encryptionReason(s: OmemoChatState, name: string): string {
+    if (s.reason === 'looking') return t("Looking for {name}'s keys. Whether messages will be encrypted is not known yet.", { name });
     if (!s.known) return '';
     switch (s.reason) {
         case 'explicit':
             return t('Turned on by you. Messages to {name} are end-to-end encrypted.', { name });
         case 'default':
-            return s.peerSupports === 'unknown'
-                ? t('Messages to {name} are end-to-end encrypted. Their keys are being fetched.', { name })
-                : t('Messages to {name} are end-to-end encrypted.', { name });
+            return t('Messages to {name} are end-to-end encrypted.', { name });
         case 'off_by_user':
             return t('Turned off by you. Messages to {name} are sent without end-to-end encryption.', { name });
         case 'peer_unsupported':
@@ -585,11 +584,11 @@ export class AimEncryptionInfo extends LitElement {
         const name = this.#name();
         const keys = keyList(this.store, this.acc, this.jid);
         if (keys.sealed) return this.#renderSealed(keys, name);
-        // Only a state worth telling: the chat goes out unencrypted (the owner, 2026-12-14: no other words here).
+        // Only a state worth telling: the chat goes out unencrypted, or may (the contact's devices are not known yet) (the owner, 2026-12-14: no other words here).
         return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} .subheading=${this.inline ? '' : `${name} · ${shownJid(this.jid)}`} ?inline=${this.inline} ?take-focus=${this.inline}>
-            ${st.known && !st.enabled
-                ? html`<section class="card status off" data-reason=${st.reason}>
-                      <span class="glyph">${icon('lockOpen', 22)}</span>
+            ${(st.known && !st.enabled) || st.reason === 'looking'
+                ? html`<section class="card status ${st.known ? 'off' : 'looking'}" data-reason=${st.reason}>
+                      <span class="glyph">${icon(st.known ? 'lockOpen' : 'key', 22)}</span>
                       <div>
                           <h3 class="title">${encryptionTitle(st)}</h3>
                           <p class="why">${encryptionReason(st, name)}</p>
