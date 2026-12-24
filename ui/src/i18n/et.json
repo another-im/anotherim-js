@@ -2820,6 +2820,7 @@
   "Window {n}": "Aken {n}",
   "Windows Hello may ask twice the first time: once to make the key, once to use it.": "Windows Hello võib esimesel korral küsida kaks korda: kord võtme loomiseks ja kord selle kasutamiseks.",
   "With great power comes great responsibility": "Suure jõuga kaasneb suur vastutus",
+  "With the app closed, mentions here do not ring.": "Kui rakendus on suletud, siis siinsetest mainimistest ei teavitata.",
   "With your passphrase.": "Sinu paroolifraasiga.",
   "Without push, messages only while open": "Ilma tõuketeadeteta vaid avatud aknaga",
   "Without this permission no message can be shown.": "Ilma selle loata ei saa ühtegi sõnumit näidata.",

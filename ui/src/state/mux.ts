@@ -36,9 +36,12 @@ import {
     type ListItem,
     MUX_DEFAULT_SUBSCRIPTIONS,
     guestJidsOf,
+    isEncryptedChannel,
     modeMismatch,
+    shownLevel,
+    type MuxLevel,
 } from '../protocol/mux.js';
-import { isMuted } from './mute.js';
+import { chatLevel, isMuted, mutes, type ChatLevel } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
 import { workspaces } from './workspaces.js';
 import { featuresOfRefusal } from '../protocol/requires.js';
@@ -837,13 +840,91 @@ export class Mux extends Observable {
         return this.subscriptions(acc, room)?.find((x) => x.channel === low(channel));
     }
 
-    /** Choose what of a channel reaches us; `default` hands it back to the room's rules. '' when done, else the room's words. */
+    /** Our row of a room or a channel, undefined for one not in the chat list. */
+    #chatRow(acc: string, jid: string): ChatEntry | undefined {
+        const s = this.#store.state;
+        return s.chats.find((c) => c.groupchat && low(c.jid) === jid && chatAcc(c, s.activeAccount) === acc);
+    }
+
+    /**
+     * Whether the service cannot see a mention in the channel: its messages
+     * are encrypted, or it has not said yet that they are not. At `mentions`
+     * it would send nothing of it while we are away, so "Mentions" there is
+     * `all` at the service and mentions only on the device, whose level our
+     * other devices follow (state/mute.ts).
+     */
+    #blind(acc: string, room: string, channel: string): boolean {
+        const row = this.#chatRow(acc, channel);
+        if (row) return isEncryptedChannel({ ...row, mux_room: row.mux_room ?? room });
+        const listed = this.channel(acc, room, channel);
+        return channel === room ? !!listed?.encryption && listed.encryption !== 'none' : listed?.encryption !== 'none';
+    }
+
+    /** The chat's level on the device; a room's default is mentions only, so one with no row is on it. */
+    #deviceLevel(acc: string, channel: string): ChatLevel {
+        const row = this.#chatRow(acc, channel);
+        return row ? chatLevel(row) : 'mentions';
+    }
+
+    /**
+     * The level a channel is on as its settings show it: the service's, but
+     * `mentions` for an encrypted one whose `all` is our own choice while the
+     * device alerts for mentions only.
+     */
+    levelOf(acc: string, room: string, channel: string): MuxLevel {
+        const sub = this.subscriptionOf(acc, room, channel);
+        const level = shownLevel(sub?.level);
+        const k = low(channel);
+        return level === 'all' && sub?.origin !== 'default' && this.#blind(acc, low(room), k) && this.#deviceLevel(acc, k) === 'mentions' ? 'mentions' : level;
+    }
+
+    /** The device's level of an encrypted channel after the service's was set: what LEVEL means here. */
+    #deviceFollows(acc: string, channel: string, level: MuxLevel, chosen: boolean): void {
+        const have = this.#deviceLevel(acc, channel);
+        const jid = this.#chatRow(acc, channel)?.jid ?? `${channel}?join`;
+        // Quiet and Off are the reader's own: only a level picked now takes their place.
+        if (level === 'mentions' && (chosen || have === 'all')) mutes(this.#store).mentionsOnly(acc, jid);
+        else if (level === 'all' && have === 'mentions') mutes(this.#store).everyMessage(acc, jid);
+    }
+
+    /**
+     * Channels set to `mentions` while encrypted, by an older version or
+     * another client, put right as the choice of mentions they are (`all` at
+     * the service, mentions only here). One question for the room; what the
+     * room's rules or the service chose is left.
+     */
+    async healMentions(acc: string, room: string): Promise<void> {
+        const k = low(room);
+        const read = (rows: unknown) => (Array.isArray(rows) ? (rows as MuxSubscription[]).map((x) => ({ ...x, channel: low(x.channel) })) : []);
+        const s = this.#account(acc);
+        const subs = read(await this.#ask<MuxSubscription[]>('subscriptions', { acc, room: k }));
+        s.subs.set(k, subs);
+        for (const sub of subs) {
+            if (sub.level !== 'mentions' || sub.origin !== 'explicit' || !this.#chatRow(acc, sub.channel) || !this.#blind(acc, k, sub.channel)) continue;
+            s.subs.set(k, read(await this.#ask<MuxSubscription[]>('set_subscription', { acc, room: k, channel: sub.channel, level: 'all' })));
+            this.#deviceFollows(acc, sub.channel, 'mentions', false);
+        }
+        this.changed();
+    }
+
+    /**
+     * Choose what of a channel reaches us; `default` hands it back to the
+     * room's rules. In an encrypted channel (`#blind`) the device's own level
+     * goes with it. '' when done, else the room's words.
+     */
     async setSubscription(acc: string, room: string, channel: string, level: 'all' | 'mentions' | 'none' | 'default'): Promise<string> {
         const k = low(room);
+        const ch = low(channel);
+        const blind = this.#blind(acc, k, ch);
         try {
-            const rows = await this.#ask<MuxSubscription[]>('set_subscription', { acc, room: k, channel: low(channel), level });
+            const rows = await this.#ask<MuxSubscription[]>('set_subscription', { acc, room: k, channel: ch, level: blind && level === 'mentions' ? 'all' : level });
             const s = this.#account(acc);
             if (Array.isArray(rows)) s.subs.set(k, rows.map((x) => ({ ...x, channel: low(x.channel) })));
+            if (blind) {
+                // Handed back: the level the room's rules say of it now.
+                const now = level === 'default' ? shownLevel(s.subs.get(k)?.find((x) => x.channel === ch)?.level) : level;
+                this.#deviceFollows(acc, ch, now, level !== 'default');
+            }
             this.changed();
             return '';
         } catch (err) {
