@@ -188,6 +188,21 @@ class RouteHealthTest {
     assertTrue(Robo.notices().isEmpty())
   }
 
+  @Test fun everyPushThatDoesNotDecryptCatchesUpThoughItSaysSoOnceAnHour() {
+    // Each one may be a message: the notice and the registration are once an hour, the catch-up is not.
+    val service = Robolectric.buildService(PushServiceImpl::class.java).create().get()
+    service.onMessage(PushMessage(byteArrayOf(1), false), "default")
+    assertEquals(1, runs().size)
+    // That run done and gone; the next push that does not decrypt, minutes on.
+    WorkManager.getInstance(app).cancelAllWork().result.get()
+    WorkManager.getInstance(app).pruneWork().result.get()
+    PushConnectWorker.forget()
+    PushConnect.wantCatchUp(app, false)
+    service.onMessage(PushMessage(byteArrayOf(1), false), "default")
+    assertEquals(1, runs().size)
+    assertTrue(PushConnect.catchUpWanted(app))
+  }
+
   @Test fun aPushThatDoesNotDecryptWithNoPageLeavesTheRegistrationToTheNextStart() {
     Robolectric.buildService(PushServiceImpl::class.java).create().get().onMessage(PushMessage(byteArrayOf(1), false), "default")
     assertTrue(PushServiceImpl.status(app).optBoolean("reregister"))

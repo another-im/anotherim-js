@@ -734,7 +734,8 @@ H8, H9, M9, M15):
   catch-up run (`PushConnect.wantCatchUp`), or the running backend woken.
 - **A push that does not decrypt**: a quiet "New message", a catch-up, and
   every account registers again -- now where the page is up, else at its
-  next start (`status` `reregister`). Once an hour at most.
+  next start (`status` `reregister`). The notice and the registration once
+  an hour at most, the catch-up for each such push.
 - **"Stay connected" refused**: when the system will not start the service
   again (Android 12+, not exempt from battery optimisation) or its session
   ends by itself (a strict passphrase, no account), a visible

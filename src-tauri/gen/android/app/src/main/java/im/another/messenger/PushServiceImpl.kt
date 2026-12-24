@@ -684,7 +684,8 @@ class PushServiceImpl : PushService() {
      * pushes with are not this registration's. Something came, so a quiet
      * "New message", the app catches up ([missed]), and every account
      * registers again -- now where the page is up, else at its next start
-     * ([status]'s `reregister`). Once an hour at most.
+     * ([status]'s `reregister`). The notice and the registration once an
+     * hour at most; the catch-up for every such push.
      */
     fun undecryptable(context: Context) {
       try {
@@ -697,6 +698,8 @@ class PushServiceImpl : PushService() {
 
     private fun tellUndecryptable(context: Context) {
       val app = context.applicationContext ?: context
+      // Each one may be a message: the catch-up every time, the rest once an hour.
+      missed(app)
       val now = System.currentTimeMillis()
       val p = choicePrefs(app)
       val last = p.getLong("undecryptable_at", 0L)
@@ -705,7 +708,6 @@ class PushServiceImpl : PushService() {
       registeredHere = null
       NoticeWords.install(app)
       ShellNotifications.showSealed(app, "\u001f", "another.im", NoticeWords.current.newMessage(), "", "", 1, silent = true, quietChannel = true)
-      missed(app)
       MainActivity.page?.pushChanged()
     }
 
