@@ -515,6 +515,10 @@ css-vars:
 emoji-data:
 	$(NODE) tools/emoji-data.mjs
 
+## log-words: the words the log calls are written with, for the anonymous report (ui/src/state/report-words.ts, tools/log-words.mjs); after the libtacky pin moves
+log-words:
+	$(NODE) tools/log-words.mjs
+
 ## i18n-check: the same, read-only; fails on a stale en.json or an untranslatable call (STRICT=1: on missing translations too)
 i18n-check:
 	$(NODE) tools/i18n-extract.mjs --check $(if $(STRICT),--strict)
