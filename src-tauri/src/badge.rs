@@ -197,7 +197,6 @@ mod win {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 mod linux {
     use std::collections::HashMap;
-    use std::path::PathBuf;
     use std::sync::mpsc::{self, Sender};
     use std::sync::{Mutex, OnceLock};
 

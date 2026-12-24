@@ -159,7 +159,7 @@ pub async fn notify_show(
 ) -> Result<bool, String> {
     let silent = silent.unwrap_or(false);
     #[cfg(not(target_os = "macos"))]
-    let _ = (&sound, &row, actions, &ids);
+    let _ = (&sound, &row, &acc, &jid, actions, &ids);
     // Diagnostic for interop#67 / interop#88 bug 2 ($ANOTHERIM_TRACE): the
     // page's ask reached the shell; the chat's key only, never the words.
     let trace = crate::app::tracing().then(|| key.clone());
