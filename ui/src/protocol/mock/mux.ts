@@ -969,6 +969,22 @@ mockHandler('mock.clearChannels', (args, ctx) => {
     return null;
 });
 
+/**
+ * Not a backend method: what a room or channel of the mock says of its
+ * encryption (the row's `mux_encryption`: none, omemo, unknown, unsupported).
+ *
+ *     anotherim.backend.notify('mock', 'muxEncryption', { jid: 'another@mux.another.im', encryption: 'omemo' })
+ */
+mockHandler('mock.muxEncryption', (args, ctx) => {
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === low(ctx.jid));
+    if (!row) throw new Error('item-not-found');
+    row.mux_encryption = String(args.encryption ?? 'omemo');
+    for (const r of world(ctx).rooms.values()) for (const c of r.channels) if (low(c.jid) === low(ctx.jid)) c.encryption = row.mux_encryption;
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    ctx.roomStatusTold?.(low(ctx.jid));
+    return null;
+});
+
 // A new channel asked for with `requires`, or without encryption.
 const createChannel = findMockHandler('mux.create_channel');
 mockHandler('mux.create_channel', (args, ctx) => {

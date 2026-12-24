@@ -10,6 +10,7 @@ import { chatActions, roomGate } from '../state/chat-actions.js';
 import { nickCharsWarning } from '../state/nick-chars.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { roomRemovals } from '../state/room-removals.js';
+import { roomModeLine } from './room-mode.js';
 import { omemoRooms, roomOmemoImpossible } from '../state/omemo-room.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { accountsState } from '../state/accounts.js';
@@ -1167,19 +1168,22 @@ export class AimMucDetails extends LitElement {
                 () => openRoomEncryptionInfo(this.store, this.acc, this.jid));
         }
         const st = omemoRooms(this.store).get(this.acc, this.jid);
+        const mode = roomModeLine(this.#row());
         // A gateway's room (omemo-room.ts reads it as off) says so in the padlock's words.
         const word = st.reasons.includes('gateway')
             ? gatewayLine()
             : !st.known
               ? t('Checking…')
-              : st.enabled
+              : mode
+                ? mode
+                : st.enabled
                 ? t('Encrypted with OMEMO')
                 : st.eligible
                   ? t('Not encrypted')
                   : roomOmemoImpossible(st) || t('Not end-to-end encrypted: this room cannot use OMEMO');
-        const off = st.known && !st.enabled;
+        const off = st.known && !st.enabled && !mode;
         // No padlock before the room's state is known.
-        return this.#linkRow('encryption-info', !st.known ? 'info' : off ? 'lockOpen' : 'lock', off, t('Encryption information'), word, () =>
+        return this.#linkRow('encryption-info', !st.known || mode ? 'info' : off ? 'lockOpen' : 'lock', off, t('Encryption information'), word, () =>
             openRoomEncryptionInfo(this.store, this.acc, this.jid),
         );
     }

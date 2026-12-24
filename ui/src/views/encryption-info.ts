@@ -6,6 +6,7 @@ import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
 import { encryptionGateway, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
+import { roomModeLine } from './room-mode.js';
 import { omemoRooms, roomHeldLine, roomOmemoImpossible, unreachableReason, type MemberKeys, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
@@ -122,7 +123,7 @@ export function roomEncryptionTitle(s: OmemoRoomState): string {
  */
 export function roomEncryptionReason(s: OmemoRoomState): string {
     if (!s.known) return '';
-    if (s.eligible) {
+    if (s.eligible || (s.channel && s.enabled)) {
         return s.enabled
             ? t("Messages in this room are end-to-end encrypted to every member's devices.")
             : t('Turned off by you. Messages in this room are sent without end-to-end encryption.');
@@ -932,16 +933,18 @@ export class AimEncryptionInfo extends LitElement {
         const via = omemoRooms(this.store).gatewayOf(this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const st = omemoRooms(this.store).get(this.acc, this.jid);
+        // A MUX room that has not said how it is encrypted, or in a way this app does not know.
+        const room = roomOf(this.jid).toLowerCase();
+        const mode = roomModeLine(this.store.state.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === room));
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
         return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section
-                class="card status room ${st.known ? (st.enabled ? 'on' : 'off') : ''}"
+                class="card status room ${st.known && !mode ? (st.enabled ? 'on' : 'off') : ''}"
                 data-eligible=${st.known ? String(st.eligible) : ''}
             >
-                <span class="glyph">${icon(!st.known ? 'info' : st.enabled ? 'lock' : 'lockOpen', 22)}</span>
+                <span class="glyph">${icon(!st.known || mode ? 'info' : st.enabled ? 'lock' : 'lockOpen', 22)}</span>
                 <div>
-                    <h3 class="title">${roomEncryptionTitle(st)}</h3>
-                    <p class="why">${roomEncryptionReason(st)}</p>
+                    ${mode ? html`<h3 class="title">${mode}</h3>` : html`<h3 class="title">${roomEncryptionTitle(st)}</h3><p class="why">${roomEncryptionReason(st)}</p>`}
                     ${st.enabled && partial
                         ? html`<p class="why partial">
                               ${t('Some member lists could not be read: only members seen here are encrypted to.')}
@@ -969,7 +972,7 @@ export class AimEncryptionInfo extends LitElement {
                       </ul>
                   </section>`
                 : nothing}
-            ${st.known && st.eligible
+            ${st.known && st.eligible && !mode
                 ? html`<section class="card keys members">
                       <h3>${t("Members' devices")}</h3>
                       ${st.attention ? html`<p class="caption attention-count">${t('Need attention: {n}', { n: st.attention })}</p>` : nothing}

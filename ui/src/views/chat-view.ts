@@ -45,9 +45,10 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
-import { omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
+import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
+import { roomModeGate } from './room-mode.js';
 import { channelName, channelOfRow, isClearChannel, isLobby, isVoiceChat } from '../protocol/mux.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
@@ -5232,11 +5233,13 @@ export class AimChatView extends LitElement {
         if (out?.followed || out?.left) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
+        const mode = out ? null : roomModeGate(chat);
+        if (mode) return mode;
         return html`${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
-            .note=${isClearChannel(chat) && !out ? t('Not end-to-end encrypted') : ''}
+            .note=${isClearRoom(store, this.acc, chat) && !out ? t('Not end-to-end encrypted') : ''}
             .label=${t('Message {name}', { name })}
             .sender=${this.#sender(store)}
             @sender-pick=${this.#onSenderPick}
@@ -6324,6 +6327,8 @@ export class AimChatView extends LitElement {
         if (mx) return mx.encrypted;
         // A Megolm channel on a device with Megolm off: no OMEMO padlock (its composer says "Needs Megolm.").
         if (chat.mux_room && megolmMode(chat)) return null;
+        // Not said yet, or a way we do not know: the composer's line says it (views/room-mode.ts).
+        if (chat.mux_encryption === 'unknown' || chat.mux_encryption === 'unsupported') return null;
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;

@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { OmemoMemberKeys, OmemoUnreachableMember } from '../protocol/generated/api.js';
-import { roomOf } from '../protocol/model.js';
+import { roomOf, type ChatEntry } from '../protocol/model.js';
+import { isClearChannel, isLobby } from '../protocol/mux.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { gatewayChats, type GatewayChat } from './gateway-chat.js';
@@ -98,7 +99,8 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
         known: true,
         channel,
         eligible,
-        enabled: (eligible || held) && wireBool(r.enabled),
+        // A MUX channel is on by libtacky's word alone, whatever the room says of itself just now.
+        enabled: (eligible || held || channel) && wireBool(r.enabled),
         held,
         reasons,
         members,
@@ -332,4 +334,17 @@ function strings(v: unknown): string[] {
 /** The store's one `OmemoRooms`. */
 export function omemoRooms(store: Store): OmemoRooms {
     return store.feature('omemo-room', (s) => new OmemoRooms(s));
+}
+
+/**
+ * Whether a MUX room or channel is marked as not encrypted (its row, the
+ * composer): a channel made so, and a room whose lobby is in the clear,
+ * once it is known that we do not encrypt there all the same (mux-0 §6.4
+ * rule 4: a group some of whose members do).
+ */
+export function isClearRoom(store: Store, acc: string, c: ChatEntry): boolean {
+    if (isClearChannel(c)) return true;
+    if (!c.groupchat || !isLobby(c) || c.mux_encryption !== 'none') return false;
+    const s = omemoRooms(store).get(acc, c.jid);
+    return s.known && !s.enabled;
 }

@@ -10,7 +10,8 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
 import { sameChat, type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
-import { isClearChannel } from '../protocol/mux.js';
+import { isClearRoom } from '../state/omemo-room.js';
+import { roomModeGate } from './room-mode.js';
 import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { pictureEdit } from '../state/picture-edit.js';
 import { pins } from '../state/pins.js';
@@ -789,7 +790,10 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
     const th = threads(store);
     const pane = th.pane;
     if (!pane) return nothing;
-    const clear = store.state.chats.some((c) => sameChat(c, pane.acc, pane.jid) && isClearChannel(c));
+    const row = store.state.chats.find((c) => sameChat(c, pane.acc, pane.jid));
+    const gate = row && roomModeGate(row);
+    if (gate) return gate;
+    const clear = !!row && isClearRoom(store, pane.acc, row);
     // A field of its own for each thread: nothing the last one's held -- its
     // words, a mention picked, an Enter pending -- carries over to another.
     return keyed(`${pane.acc}\n${pane.jid}\n${pane.thread}`, html`<aim-composer

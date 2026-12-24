@@ -361,16 +361,24 @@ export function isLobby(c: Pick<ChatEntry, 'jid' | 'mux_room'>): boolean {
 }
 
 /**
- * Whether a row is a MUX channel other than the lobby: an OMEMO room
- * (members-only, non-anonymous) that is always encrypted, with no switch
- * to plain text (2026-11-28). The lobby stays the room's open face, and
- * one libtacky knows as made without encryption (`mux_encryption` none) is none.
+ * Whether a row takes nothing in the clear, with no switch to plain text
+ * (2026-11-28): a MUX channel, unless libtacky knows it as made without
+ * encryption (`mux_encryption` none); and a room itself (its lobby) that says
+ * it is encrypted, or has not said yet (mux-0 §6.4). A lobby of which nothing
+ * is said (an older libtacky) is the room's open face.
  */
 export function isEncryptedChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'mux_encryption'>): boolean {
-    return !!c.groupchat && isMux(c) && !isLobby(c) && c.mux_encryption !== 'none';
+    if (!c.groupchat) return false;
+    if (isMux(c) && !isLobby(c)) return c.mux_encryption !== 'none';
+    return !!c.mux_encryption && c.mux_encryption !== 'none';
 }
 
-/** Whether a row is a MUX channel made without encryption, as libtacky holds it: marked so in the list, the header and at the composer. */
+/**
+ * Whether a row is a MUX channel made without encryption, as libtacky holds
+ * it: marked so in the list, the header and at the composer. A room's own
+ * lobby in the clear may be written in encrypted all the same: `isClearRoom`
+ * (state/omemo-room.ts) tells the two.
+ */
 export function isClearChannel(c: Pick<ChatEntry, 'jid' | 'mux_room' | 'groupchat' | 'mux_encryption'>): boolean {
     return !!c.groupchat && isMux(c) && !isLobby(c) && c.mux_encryption === 'none';
 }

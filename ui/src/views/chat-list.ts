@@ -14,6 +14,7 @@ import { accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
+import { isClearRoom, omemoRooms } from '../state/omemo-room.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tc, tn } from '../i18n/index.js';
@@ -84,7 +85,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, channelOfRow, isCategoryHead, isChild, isClearChannel, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, channelOfRow, isCategoryHead, isChild, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-channel-menus.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
@@ -2096,6 +2097,8 @@ export class AimChatList extends LitElement {
                 const offDestroyed = destroyedRooms(this.store).subscribe(() => this.requestUpdate());
                 // A MUX room's name and channel order, read late, regroup its rows.
                 const offMux = mux(this.store).subscribe(() => this.requestUpdate());
+                // Whether we encrypt in a room whose lobby is in the clear (its open padlock).
+                const offOmemo = omemoRooms(this.store).subscribe(() => this.requestUpdate());
                 // A voice channel's row: who is in its call, and whether we are.
                 const offVoice = muxVoice(this.store).subscribe(() => this.requestUpdate());
                 const offGrid = groupCallGrid(this.store).subscribe(() => this.requestUpdate());
@@ -2113,7 +2116,7 @@ export class AimChatList extends LitElement {
                 });
                 // An account's XEP-0392 colour, its default, once it has come.
                 const offTints = this.store.colors.subscribe(() => this.#accountsShown > 1 && this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offRead(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
+                this.#offSecret = () => (offSecret(), offRead(), offGateways(), offListed(), offDestroyed(), offMux(), offOmemo(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
             } else this.#offSecret = undefined;
         }
     }
@@ -3156,7 +3159,7 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="marks">
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
-                        ${clearMark(isClearChannel(c))}
+                        ${clearMark(!!this.store && isClearRoom(this.store, acc, c))}
                         ${notifyMark(c)}
                         ${c.unread
                             ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
@@ -3451,7 +3454,7 @@ export class AimChatList extends LitElement {
                                   >`
                                 : nothing}
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
-                            ${clearMark(isClearChannel(c))}
+                            ${clearMark(!!this.store && isClearRoom(this.store, acc, c))}
                             ${notifyMark(c)}
                             ${c.unread && !head?.open
                                 ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted: head ? (head.quiet ?? muted) : muted })

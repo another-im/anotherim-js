@@ -119,7 +119,7 @@ export class MockTransport implements Transport {
         const fixed = mockRoomMembers(room);
         if (fixed) return fixed;
         const row = this.#chats.find((c) => c.groupchat && bare(c.jid) === room);
-        if (!row?.mux_room || bare(row.mux_room) === room) return null;
+        if (!row?.mux_room || (bare(row.mux_room) === room && row.mux_encryption !== 'omemo')) return null;
         return mockAddedRoomMembers(this.#context('omemo', { jid: room }), room);
     }
 
@@ -168,6 +168,8 @@ export class MockTransport implements Transport {
             .sort((a, b) => Number(b.attention) - Number(a.attention) || String(a.jid).localeCompare(String(b.jid)));
         return {
             jid: room,
+            // A MUX room that says it is encrypted, or nothing yet, has no switch (mux SealedByOmemo).
+            channel: ['omemo', 'unknown', 'unsupported'].includes(this.#chats.find((c) => c.groupchat && bare(c.jid) === room)?.mux_encryption ?? ''),
             eligible,
             enabled: this.#omemoOn(room),
             // Any other room is open to anyone and semi-anonymous, a server's default (issue #221).
