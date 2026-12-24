@@ -305,4 +305,13 @@ class NoticeActionsTest {
     assertEquals(b, rb.getStringExtra(NoticeActions.EXTRA_KEY))
     assertNotEquals(ra.dataString, rb.dataString)
   }
+
+  @Test fun aReplyABusyBackendDidNotAnswerInTimeIsNotSaidToBeUnsent() {
+    // The frame is queued by then and goes out: "Not sent" would have it sent twice.
+    bobSaid()
+    NativeFake.reply = { m, n, _ -> """{"error":"the backend did not answer $m $n"}""" }
+    NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "on my way"))
+    assertEquals(listOf("hi", "on my way"), lines(chat(bob)!!).map { it.text.toString() })
+    assertFalse(NoticeActions.waiting(app))
+  }
 }

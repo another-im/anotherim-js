@@ -106,6 +106,10 @@ object NoticeActions {
     }
     if (!o.has("error")) return Outcome.Done
     val why = o.optString("error")
+    // Not answered in time (app.rs shell_request): the frame is the backend's
+    // by then, which does it once it is free -- as a run's unanswered press
+    // (HeadlessSession.settleErrands). "Not sent" would have it sent twice.
+    if (why.startsWith("the backend did not answer")) return Outcome.Done
     // A process whose library did not load cannot ask: as good as no backend.
     val unlinked = why.contains("No implementation found") || why.contains("anotherim_tacky")
     return if (why == NOT_RUNNING || unlinked) Outcome.NoBackend else Outcome.Refused(why)
