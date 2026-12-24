@@ -185,9 +185,9 @@ export class AimAppShell extends LitElement {
                 }
 
                 /* The list in front, nothing over it (modal-layer.ts makes the
-                   panes inert): it has the notices as rows of its own (issue #248). */
-                :host(:not([data-pane='chat'])) .panes.in-front:not([inert]) ~ aim-backend-notice,
-                :host(:not([data-pane='chat'])) .panes.in-front:not([inert]) ~ aim-captcha-notice {
+                   chat view inert then): it has the notices as rows of its own (issue #248). */
+                :host(:not([data-pane='chat'])) .panes.in-front:not(:has(> aim-chat-view[inert])) ~ aim-backend-notice,
+                :host(:not([data-pane='chat'])) .panes.in-front:not(:has(> aim-chat-view[inert])) ~ aim-captcha-notice {
                     display: none;
                 }
 
