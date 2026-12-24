@@ -160,6 +160,13 @@ describe('Backend', () => {
         await expect(promise).rejects.toThrow('muc.join: not implemented');
     });
 
+    it("gives the refusal libtacky's own code", async () => {
+        const { transport, backend } = await started();
+        const promise = backend.request('ox', 'restore', {});
+        transport.deliver(['error', transport.token(), 'no key backup on the server', { code: 'OX NO_BACKUP' }]);
+        await expect(promise).rejects.toMatchObject({ code: 'OX NO_BACKUP', message: 'ox.restore: no key backup on the server' });
+    });
+
     it('tells the newer-store hook of a store a newer libtacky wrote, and still rejects (#162)', async () => {
         const seen: string[] = [];
         onNewerStore((m) => seen.push(m));
@@ -381,6 +388,12 @@ describe('parseInbound', () => {
         expect(parseInbound('["result",1,{"a":2}]')).toEqual(['result', 1, { a: 2 }]);
         expect(parseInbound('["error",1,"why"]')).toEqual(['error', 1, 'why']);
         expect(parseInbound('["event","conn","State",{}]')).toEqual(['event', 'conn', 'State', {}]);
+    });
+
+    it("accepts an error with its detail (libtacky 1.5.0's ErrorDetail)", () => {
+        expect(parseInbound('["error",1,"why",{"code":"OX NO_BACKUP"}]')).toEqual(['error', 1, 'why', { code: 'OX NO_BACKUP' }]);
+        expect(() => parseInbound('["result",1,2,{}]')).toThrow(TypeError);
+        expect(() => parseInbound('["error",1,"why",null]')).toThrow(TypeError);
     });
 
     it.each([

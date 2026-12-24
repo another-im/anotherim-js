@@ -19,6 +19,11 @@ export function rawReason(err: unknown): string {
     return text;
 }
 
+/** libtacky's own code for the failure (`CHATMAIL NO_KEY`, 1.5.0's ErrorDetail), '' for one that came without. */
+export function errorCode(err: unknown): string {
+    return err instanceof BackendError ? err.code : '';
+}
+
 /**
  * Short words for an XMPP stanza error condition (RFC 6120 8.3.3), '' for a
  * condition with none here (its text then stays as it came).

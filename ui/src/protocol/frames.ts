@@ -22,8 +22,8 @@ export type RequestFrame = [module: string, method: string, args: Args, token: n
 /** `["result",token,data]` */
 export type ResultFrame = ['result', number, JsonValue];
 
-/** `["error",token,message]` */
-export type ErrorFrame = ['error', number, string];
+/** `["error",token,message]`, and since libtacky 1.5.0 a fourth element, `ErrorDetail`, when it has something to say. */
+export type ErrorFrame = ['error', number, string, { [k: string]: JsonValue }?];
 
 /** `["event",module,"Name",{args}]` -- a broadcast, never a reply. */
 export type EventFrame = ['event', module: string, name: string, args: Record<string, JsonValue>];
@@ -60,7 +60,9 @@ export function checkInbound(parsed: unknown): InboundFrame {
     if (!Array.isArray(parsed)) throw new TypeError('frame is not an array');
     const [kind] = parsed;
     if (kind === 'result' || kind === 'error') {
-        if (parsed.length !== 3) throw new TypeError(`${kind} frame needs 3 elements`);
+        // An error may bring its detail (code, condition, type) after the message.
+        const detailed = kind === 'error' && parsed.length === 4 && typeof parsed[3] === 'object' && parsed[3] !== null;
+        if (parsed.length !== 3 && !detailed) throw new TypeError(`${kind} frame needs 3 elements`);
         if (typeof parsed[1] !== 'number') throw new TypeError(`${kind} token is not a number`);
         if (kind === 'error' && typeof parsed[2] !== 'string') {
             throw new TypeError('error message is not a string');
