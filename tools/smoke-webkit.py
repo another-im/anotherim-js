@@ -5122,7 +5122,7 @@ SCREENS = [
         "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
         "",
-        ('the Encryption switch, on, no line under it', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const i = r.querySelector('label.encryption input'); return i?.checked && !r.querySelector('.fixed') && i.getBoundingClientRect().right <= innerWidth; }})()"),
+        ('the Encryption switch, on, no line under it', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const i = r.querySelector('label.encryption input'); return i?.checked && i.getBoundingClientRect().width === 36 && !r.querySelector('.fixed') && i.getBoundingClientRect().right <= innerWidth; }})()"),
         f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const i = r.querySelector('input.name'); i.value = 'News'; i.dispatchEvent(new Event('input')); r.querySelector('label.encryption input').click(); }})()",
         "",
         ('off: who can read it, for good, inside the sheet, nothing to scroll', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const l = r.querySelector('.fixed.clear'); const b = r.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return l?.textContent.trim() === \"The server and everyone let in can read it. Can't be changed later.\" && !!l.querySelector('svg[data-icon=lockOpen]') && l.getBoundingClientRect().right <= innerWidth && b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),

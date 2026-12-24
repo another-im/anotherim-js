@@ -36,6 +36,7 @@ import { registerComposerGate } from './composer-gates.js';
 import { below, contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { switchStyles } from './primitives.js';
 import { infoHead, infoHeadStyles } from './info-head.js';
 import { icon } from './icon.js';
 import { omemoRooms } from '../state/omemo-room.js';
@@ -768,7 +769,7 @@ export function addressField(o: { slug: string; prefix?: string; domain: string;
  */
 @customElement('aim-mux-channel-new')
 export class AimMuxChannelNew extends LitElement {
-    static override styles = [sharedStyles, formStyles, addressStyles, styles];
+    static override styles = [sharedStyles, formStyles, addressStyles, switchStyles, styles];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
