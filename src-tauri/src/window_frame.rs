@@ -338,9 +338,13 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool, chat: Opti
     }
     #[cfg(target_os = "windows")]
     if place {
-        win_place::restore(app, &window);
+        let size = win_place::restore(app, &window);
         if !crate::background::started_in_background() && !crate::app::started_for_a_push() {
             window.show()?;
+            // Should Windows have told of the other screen's scale only now.
+            if let Some(size) = size.filter(|s| window.inner_size().is_ok_and(|now| now != *s)) {
+                let _ = window.set_size(size);
+            }
         }
     }
     #[cfg(target_os = "macos")]
@@ -401,8 +405,11 @@ pub(crate) mod win_place {
         crate::config_file::path(app, &main_place::file_name(crate::profile::current().as_deref()))
     }
 
-    /// Before the first show: the kept size and place, maximised if it was.
-    pub(crate) fn restore(app: &AppHandle, window: &tauri::WebviewWindow) {
+    /// Before the first show: the kept place and size, maximised if it was.
+    /// The place first: on a screen of another scale the window is resized
+    /// as it moves there, which after the size changed it at every start.
+    /// The size given, for a window not maximised.
+    pub(crate) fn restore(app: &AppHandle, window: &tauri::WebviewWindow) -> Option<PhysicalSize<u32>> {
         let kept = std::fs::read_to_string(path(app)).ok().and_then(|t| main_place::from_json(&t));
         let areas: Vec<Area> = app
             .available_monitors()
@@ -416,14 +423,16 @@ pub(crate) mod win_place {
         if let Ok(mut n) = NOTED.lock() {
             *n = (kept, false);
         }
-        let Some(r) = main_place::restore(kept, &areas) else { return };
-        let _ = window.set_size(PhysicalSize::new(r.size.0, r.size.1));
+        let r = main_place::restore(kept, &areas)?;
+        let size = PhysicalSize::new(r.size.0, r.size.1);
         if let Some((x, y)) = r.position {
             let _ = window.set_position(PhysicalPosition::new(x, y));
         }
+        let _ = window.set_size(size);
         if r.maximized {
             let _ = window.maximize();
         }
+        (!r.maximized).then_some(size)
     }
 
     /// The main window moved or was resized: its place noted.
