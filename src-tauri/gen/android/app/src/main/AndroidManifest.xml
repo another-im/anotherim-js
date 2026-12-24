@@ -70,6 +70,11 @@
         <package android:name="com.coloros.safecenter" />
         <package android:name="com.oplus.safecenter" />
         <package android:name="com.vivo.permissionmanager" />
+        <!-- The tray's Edit is there only where an app edits pictures (MainActivity.canEditPicture). -->
+        <intent>
+            <action android:name="android.intent.action.EDIT" />
+            <data android:scheme="content" android:mimeType="image/*" />
+        </intent>
     </queries>
 
     <!-- No backup and no device-to-device transfer of anything the app keeps:

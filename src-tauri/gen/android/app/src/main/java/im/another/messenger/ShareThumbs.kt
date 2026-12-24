@@ -1,6 +1,7 @@
 package im.another.messenger
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import java.io.ByteArrayOutputStream
@@ -36,6 +37,13 @@ object ShareThumbs {
     else -> null
   }
 
+  /** The type an image's own bytes say, or null for no image. */
+  fun mimeOf(file: File): String? {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, o)
+    return o.outMimeType?.takeIf { o.outWidth > 0 && o.outHeight > 0 }
+  }
+
   /** `w`×`h` scaled to fit `max` on the long side, never up; at least 1×1. */
   fun fit(w: Int, h: Int, max: Int): Pair<Int, Int> {
     if (w <= 0 || h <= 0) return Pair(0, 0)
@@ -50,13 +58,15 @@ object ShareThumbs {
 
   private fun image(file: File): ShareInbox.Extras? {
     // EXIF orientation applied by the decoder; decoded at the tray's size.
+    var moves = false
     val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
       decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+      moves = info.isAnimated
       val (w, h) = fit(info.size.width, info.size.height, THUMB_MAX)
       if (w > 0) decoder.setTargetSize(w, h)
     }
     return try {
-      pictures(bmp, 0)
+      pictures(bmp, 0, moves)
     } finally {
       bmp.recycle()
     }
@@ -80,7 +90,7 @@ object ShareThumbs {
   }
 
   /** The tray's picture of `bmp` and the wire's, scaled down from it. */
-  private fun pictures(bmp: Bitmap, durationMs: Long): ShareInbox.Extras {
+  private fun pictures(bmp: Bitmap, durationMs: Long, animated: Boolean = false): ShareInbox.Extras {
     val (pw, ph) = fit(bmp.width, bmp.height, THUMB_MAX)
     val preview = scaled(bmp, pw, ph)
     val (ww, wh) = fit(bmp.width, bmp.height, WIRE_MAX)
@@ -90,6 +100,7 @@ object ShareThumbs {
       ShareInbox.Pic(dataUrl(webp(preview)), pw, ph),
       if (wire.size <= WIRE_MAX_BYTES) ShareInbox.Pic(dataUrl(wire), ww, wh) else null,
       durationMs,
+      animated,
     )
   }
 

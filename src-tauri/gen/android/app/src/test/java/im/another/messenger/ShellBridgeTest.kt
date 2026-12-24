@@ -379,6 +379,7 @@ class ShellBridgeTest {
     bridge.setConnectedService(true)
     assertTrue(ConnectedService.wanted(app))
     assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+    ConnectedService.running = true
     bridge.setConnectedService(false)
     assertFalse(ConnectedService.wanted(app))
     assertEquals(ConnectedService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)

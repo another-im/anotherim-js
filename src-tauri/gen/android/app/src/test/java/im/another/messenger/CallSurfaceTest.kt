@@ -268,9 +268,41 @@ class CallSurfaceTest {
     assertFalse(CallService.running)
   }
 
+  /** Issue #278: stopped before its startForeground, a service started with startForegroundService crashes the app. */
+  @Test fun aCallOverBeforeItsServiceCameUpIsNotStoppedFromOutsideAndItsServiceStopsItself() {
+    shell
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    val started = shadowOf(app).nextStartedService
+    assertEquals(CallService.ACTION_SHOW, started.action)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"unanswered"}""")
+    assertNull(shadowOf(app).nextStoppedService)
+    assertFalse(shell.audio.active)
+    // The service comes up now: in the foreground first, as the system wants, then gone, the audio left alone.
+    val service = Robolectric.buildService(CallService::class.java, started).create().startCommand(0, 1).get()
+    assertEquals(CallNotifier.ONGOING_ID, shadowOf(service).lastForegroundNotificationId)
+    assertTrue(shadowOf(service).isStoppedBySelf)
+    assertFalse(CallService.running)
+    assertFalse(shell.audio.active)
+  }
+
+  @Test fun aCallPlacedAsAnotherEndsKeepsTheServiceStillComingUp() {
+    shell
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    val first = shadowOf(app).nextStartedService
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"unanswered"}""")
+    event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"cid@x"}""")
+    val service = Robolectric.buildService(CallService::class.java, first).create().startCommand(0, 1).get()
+    assertFalse(shadowOf(service).isStoppedBySelf)
+    assertTrue(CallService.running)
+    // Up: its end stops it from outside, as before.
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"unanswered"}""")
+    assertEquals(CallService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)
+  }
+
   @Test fun aVideoCallsServiceAsksForTheCameraWhereGranted() {
     shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
     val call = CallCoordinator.Ongoing("s1", "ann@x", "bob@x", true, false, true, 1234)
+    CallService.wanted = true
     val service = Robolectric.buildService(CallService::class.java, CallService.intent(app, call)).create().startCommand(0, 1).get()
     assertEquals(
       ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA,
@@ -282,6 +314,7 @@ class CallSurfaceTest {
 
   @Test fun aServiceRefusedTheForegroundStillShowsTheCall() {
     val call = CallCoordinator.Ongoing("s1", "ann@x", "bob@x", false, false, false, 0)
+    CallService.wanted = true
     val controller = Robolectric.buildService(CallService::class.java, CallService.intent(app, call)).create()
     shadowOf(controller.get()).setThrowInStartForeground(IllegalStateException("not now"))
     controller.startCommand(0, 1)
@@ -308,6 +341,53 @@ class CallSurfaceTest {
     val tap = shadowOf(missed.contentIntent).savedIntent
     assertEquals(ShellNotifications.ACTION_OPEN, tap.action)
     assertEquals("bob@x", tap.getStringExtra(ShellNotifications.EXTRA_JID))
+  }
+
+  /** As issue #282's message notices: Android 10+ adds "Email contact" for a JID it takes for an address, unless told not to. */
+  @Test fun noCallNoticeOffersTheSystemsSmartActions() {
+    shell
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    assertFalse("ringing", ringing()!!.allowSystemGeneratedContextualActions)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""")
+    assertFalse("missed", Robo.notices().values.single().allowSystemGeneratedContextualActions)
+    val ongoing = CallNotifier(app).ongoingNotification(CallCoordinator.Ongoing("s2", "ann@x", "bob@x", false, false, false, 0))
+    assertFalse("ongoing", ongoing.allowSystemGeneratedContextualActions)
+  }
+
+  /** Issue #279: two calls that rang each other share the peer, so the notice; the end of one leaves the other's. */
+  @Test fun ourCallEndedByTheirsLeavesTheirsRinging() {
+    shell
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"bob@x"}""")
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"unanswered"}""")
+    assertNotNull(ringing())
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""")
+    assertNull(ringing())
+  }
+
+  /** The same, theirs known by its push alone, and ended by a push. */
+  @Test fun ourCallEndedByTheirsLeavesAPushsRingAndAPushsEndLeavesOurs() {
+    shell
+    event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"bob@x"}""")
+    shell.coordinator.pushRinging("ann@x", "bob@x", "s1")
+    assertNotNull(ringing())
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"unanswered"}""")
+    assertNotNull(ringing())
+    shell.coordinator.pushEnded("ann@x", "bob@x", "s1", retracted = true)
+    assertNull(ringing())
+  }
+
+  /** The old service goes after the next call began: that one's audio, its camera's proximity rule with it, stays. */
+  @Test fun aServiceGoingAsTheNextCallBeginsLeavesItsAudio() {
+    shell
+    event("Outgoing", """{"acc":"ann@x","sid":"s1","to":"bob@x"}""")
+    val old = Robolectric.buildService(CallService::class.java, shadowOf(app).nextStartedService).create().startCommand(0, 1)
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"unanswered"}""")
+    event("Outgoing", """{"acc":"ann@x","sid":"s2","to":"cid@x","video":true}""")
+    old.destroy()
+    assertTrue(shell.audio.active)
+    event("Ended", """{"acc":"ann@x","sid":"s2","outcome":"unanswered"}""")
+    assertFalse(shell.audio.active)
   }
 
   @Test fun hangUpOfAPushsCallBeforeItsProposeDeclinesWhatIsExpected() {

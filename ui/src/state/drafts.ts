@@ -451,6 +451,20 @@ export class Drafts extends Observable {
         for (const q of add) this.#store.stageFile(acc, jid, q.id, q.file);
     }
 
+    /** Another file in a tile's place, in whichever chat's tray it is now (the picture edited, state/picture-edit.ts): whether there was one. */
+    replace(id: string, file: File): boolean {
+        for (const [k, d] of this.#drafts) {
+            const tray = replaceQueued(d.tray, id, file, () => `q-${++this.#seq}`);
+            if (!tray) continue;
+            const [acc, jid] = [k.slice(0, k.indexOf('\n')), k.slice(k.indexOf('\n') + 1)];
+            this.#put(acc, jid, { tray });
+            dropQueued(this.#store, d.tray.find((q) => q.id === id)!);
+            this.#store.stageFile(acc, jid, tray.find((q) => q.file === file)!.id, file);
+            return true;
+        }
+        return false;
+    }
+
     /** Whether any chat's tray holds this file. */
     holds(file: File): boolean {
         for (const d of this.#drafts.values()) if (d.tray.some((q) => q.file === file)) return true;
@@ -679,6 +693,12 @@ export function queueFiles(files: Iterable<File>, nextId: () => string): QueuedF
         });
     }
     return add;
+}
+
+/** `tray` with `file` where the tile `id` was; null when it has none. */
+export function replaceQueued(tray: readonly QueuedFile[], id: string, file: File, nextId: () => string): QueuedFile[] | null {
+    const at = tray.findIndex((q) => q.id === id);
+    return at < 0 ? null : [...tray.slice(0, at), ...queueFiles([file], nextId), ...tray.slice(at + 1)];
 }
 
 /**

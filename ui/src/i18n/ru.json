@@ -3890,5 +3890,9 @@
   "Discard changes?": "Сбросить изменения?",
   "Discard": "Сбросить",
   "Not enough free space on the device.": "Недостаточно свободного места на устройстве.",
-  "No permission to write the file there.": "Нет разрешения записать туда файл."
+  "No permission to write the file there.": "Нет разрешения записать туда файл.",
+  "Edit {name}": "Изменить {name}",
+  "The picture editor could not be opened": "Не удалось открыть редактор картинок",
+  "The editor gave no picture back": "Редактор не вернул картинку",
+  "The edited picture could not be read": "Не удалось прочитать изменённую картинку"
 }

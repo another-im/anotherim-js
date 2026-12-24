@@ -45,6 +45,13 @@ class ConnectedServiceTest {
     assertFalse(ConnectedService.running)
   }
 
+  /** Issue #278: stopped before its startForeground, a service started with startForegroundService crashes the app. */
+  @Test fun switchedOffBeforeTheServiceCameUpItIsNotStoppedFromOutside() {
+    ConnectedService.set(ctx, true)
+    ConnectedService.set(ctx, false)
+    assertEquals(listOf("start"), ctx.services)
+  }
+
   @Test fun aServiceAlreadyUpIsNotStartedAgain() {
     ConnectedService.running = true
     ConnectedService.start(ctx)

@@ -142,6 +142,8 @@ class CallNotifier(private val context: Context) : CallUi {
       .build()
     val n = NotificationCompat.Builder(context, CHANNEL_RINGING)
       .setSmallIcon(R.drawable.ic_stat_notify)
+      // No system "Email contact" for the peer's JID (issue #282).
+      .setAllowSystemGeneratedContextualActions(false)
       .setContentTitle(name)
       .setContentText(context.getString(if (call.video) R.string.call_incoming_video else R.string.call_incoming))
       .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -222,6 +224,7 @@ class CallNotifier(private val context: Context) : CallUi {
     val who = person(call.peer)
     return NotificationCompat.Builder(context, CHANNEL_ONGOING)
       .setSmallIcon(R.drawable.ic_stat_notify)
+      .setAllowSystemGeneratedContextualActions(false)
       .setContentTitle(call.peer)
       .setContentText(context.getString(text))
       .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -253,6 +256,7 @@ class CallNotifier(private val context: Context) : CallUi {
     // without its notice showing (Android 13), and without it a call in the
     // background loses the microphone.
     val intent = CallService.intent(context, call)
+    CallService.wanted = true
     try {
       if (CallService.running) context.startService(intent) else ContextCompat.startForegroundService(context, intent)
     } catch (e: Exception) {
@@ -266,7 +270,12 @@ class CallNotifier(private val context: Context) : CallUi {
   }
 
   override fun hideOngoing() {
-    runCatching { context.stopService(Intent(context, CallService::class.java)) }
+    CallService.wanted = false
+    // One still coming up stops itself: stopped from here before its startForeground, it would crash the app (issue #278).
+    if (CallService.running) {
+      CallService.running = false
+      runCatching { context.stopService(Intent(context, CallService::class.java)) }
+    }
     NotificationManagerCompat.from(context).cancel(ONGOING_ID)
     CallsShell.get(context).audio.end()
   }
@@ -279,6 +288,7 @@ class CallNotifier(private val context: Context) : CallUi {
     val open = activity(NoticeIds.MISSED_ID, ShellNotifications.openIntent(context, acc, peer).setData(NoticeIds.missedData(acc, peer)))
     val n = NotificationCompat.Builder(context, CHANNEL_MISSED)
       .setSmallIcon(R.drawable.ic_stat_notify)
+      .setAllowSystemGeneratedContextualActions(false)
       .setContentTitle(context.getString(R.string.call_missed))
       .setContentText(peer)
       .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)

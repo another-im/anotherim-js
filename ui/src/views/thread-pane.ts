@@ -11,6 +11,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
 import { type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
 import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
+import { pictureEdit } from '../state/picture-edit.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { authorOf, authors } from '../state/authors.js';
@@ -796,6 +797,8 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
         .banner=${threadBanner(store, pane)}
         .tray=${th.tray}
         .staged=${staged}
+        .pictures=${pictureEdit(store)}
+        @edit-tray=${(e: CustomEvent<{ id: string }>) => void pictureEdit(store)?.edit(pane.acc, pane.jid, th.tray, e.detail.id)}
         ?textOnly=${paneTextOnly(store, pane)}
         .clipboardImage=${store.clipboardImage()}
         @attach=${(e: CustomEvent<{ files: File[]; dropped?: boolean }>) => {
