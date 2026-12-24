@@ -6,7 +6,7 @@ import { ACCOUNT, AVATARS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { accountSettings } from '../src/state/account-settings.js';
 import { ProfileSetup } from '../src/state/profile-setup.js';
-import { fieldsOf, profileFrom, vcardProfiles } from '../src/state/vcard-profiles.js';
+import { fieldsOf, vcardProfiles } from '../src/state/vcard-profiles.js';
 import { WAIT } from './timing.js';
 
 /*
@@ -80,8 +80,9 @@ describe('our picture after the name changes', () => {
     it('stays after My profile saves a new name (vcard set)', async () => {
         const { store, hash } = await withAvatar();
         const profiles = vcardProfiles(store);
-        const own = await store.api.wire.vcard.get({ acc: ACCOUNT, jid: ACCOUNT });
-        const fields = fieldsOf(profileFrom(own));
+        profiles.ensure(ACCOUNT, ACCOUNT);
+        await vi.waitFor(() => expect(profiles.get(ACCOUNT, ACCOUNT)).not.toBeNull(), WAIT);
+        const fields = fieldsOf(profiles.get(ACCOUNT, ACCOUNT)!);
         const saved = await profiles.save(ACCOUNT, { ...fields, fn: 'Romeo Montague', nickname: 'Romeo' }, 'contacts');
         expect(profiles.error).toBe('');
         expect(saved).toBe(true);

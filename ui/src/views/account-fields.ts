@@ -882,7 +882,7 @@ export function liveRouteText(kind: 'direct' | 'tor' | 'i2p' | 'proxy', at: stri
 export function confirmRemove(store: Store, acc: string): Promise<boolean> {
     return store.ui.confirm({
         title: t('Log out'),
-        text: t('Log out of {acc}? Its messages and keys are deleted from this device. Without another device of yours, encrypted chats cannot be read again.', { acc }),
+        text: t('Log out of {acc}? Its messages and keys are deleted here. Encrypted chats may not open again.', { acc }),
         confirm: t('Log out'),
         danger: true,
     });
