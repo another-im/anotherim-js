@@ -18,11 +18,14 @@ import { contribute } from './menus.js';
  * - followed: "Unfollow" -- a room we are in stays joined -- and, in a room
  *   we are in, "Leave, keep following".
  *
+ * A MUX room or channel has none of them: what reaches us of it is chosen
+ * in "Channel notifications…" (mux-notify.ts).
+ *
  * A followed room is always offered its Unfollow, whatever the service is
  * known to say.
  */
 export function followEntries(acc: string, chat: ChatEntry, store: Store, row = false): MenuItem[] {
-    if (!chat.groupchat || isPm(chat)) return [];
+    if (!chat.groupchat || isPm(chat) || chat.mux_room || chat.mux_encryption) return [];
     const follow = roomFollow(store);
     const followed = chat.followed === true || follow.followed(acc, chat.jid);
     if (!followed && follow.supported(acc, chat.jid) !== true) return [];

@@ -3,6 +3,8 @@ import { roomOf, type ChatEntry } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { isMaking } from './create-room.js';
+import { mux } from './mux.js';
+import type { MuxSubscription } from '../protocol/mux.js';
 import { FOLLOW_ROOMS } from './preferences.js';
 import { wireBool } from '../protocol/coerce.js';
 import { isGuestAccount } from './guest-link.js';
@@ -38,6 +40,15 @@ import { isGuestAccount } from './guest-link.js';
  * - a room the user unfollowed while staying in it is left alone from then
  *   on (kept in `mucsub_unfollowed`, this installation's) until they follow
  *   it again or leave it.
+ *
+ * A MUX room or channel is never subscribed over MUC/Sub: that would be a
+ * choice of `all` over whatever the member or the room's rules chose (mux-0
+ * §8). Its level is the service's own (`mux set_subscription`), and by itself
+ * only one nobody chose is set: none at all, or `none` by default. It is
+ * `all`, whatever the chat's own mute or "Mentions only" says: those decide
+ * what alerts, as in any room. Joined again by hand after it was left, whose
+ * leave set `none`, it is set again. Its menu has "Channel notifications…"
+ * for the Follow verbs.
  *
  * Off, nothing is subscribed or unsubscribed but by the user's own verbs.
  * A room the creator makes (state/create-room.ts) is subscribed there.
@@ -83,6 +94,8 @@ export class RoomFollow extends Observable {
     #out = new Set<string>();
     /** `acc room` keys whose automatic subscribe the room refused this session: not asked again. */
     #refused = new Set<string>();
+    /** `acc room` keys of rooms joined by hand after they were left: a level `none` there is the leave's (`joining`). */
+    #again = new Set<string>();
     /** The automatic follow is the main window's (`watch`); a window beside it only reads. */
     #watching = false;
 
@@ -202,6 +215,13 @@ export class RoomFollow extends Observable {
         );
     }
 
+    /** The user joins a room (chat-actions.ts `joinRoom`), told before it goes out. */
+    joining(acc: string, jid: string): void {
+        const room = bare(jid);
+        const row = this.#row(acc, room);
+        if (!row || !inRoom(row)) this.#again.add(key(acc, room));
+    }
+
     /**
      * After a connect: the account's subscriptions as the server has them,
      * then -- with the switch on -- every room we are in or set to join on
@@ -255,12 +275,45 @@ export class RoomFollow extends Observable {
         if (this.followed(acc, room) || this.#out.has(k) || this.#refused.has(k) || this.#unfollowed().has(k)) return;
         // The creator subscribes the room it makes itself.
         if (isMaking(acc, room)) return;
+        if (this.#muxNow(acc, room) || (await mux(this.#store).knownRoom(acc, room))) return this.#muxLevel(acc, room, k);
         if (!(await this.supports(acc, room))) return;
         if (this.followed(acc, room) || !this.auto) return;
         await this.#subscribe(acc, room, nick || this.#nickFor(acc, room)).catch(() => this.#refused.add(k));
     }
 
+    /** Whether a room is a MUX one as far as known now: its row says so, or its service is one of the account's server. */
+    #muxNow(acc: string, room: string): boolean {
+        const row = this.#row(acc, room);
+        return !!row?.mux_room || !!row?.mux_encryption || !!mux(this.#store).services(acc)?.some((s) => s.jid.toLowerCase() === serviceOf(room));
+    }
+
+    /** A MUX room's or channel's level where nobody chose one, so its messages reach a phone whose app is closed. */
+    async #muxLevel(acc: string, room: string, k: string): Promise<void> {
+        const row = this.#row(acc, room);
+        // A voice channel's chat has a level of its own by default (mux-voice-0 §12).
+        if (row?.mux_kind && row.mux_kind !== 'text') return;
+        const parent = bare(row?.mux_room ?? room);
+        this.#out.add(k);
+        try {
+            const rows = await this.#store.backend.request<MuxSubscription[]>('mux', 'subscriptions', { acc, room: parent });
+            const has = Array.isArray(rows) ? rows.find((s) => bare(s.channel) === room) : undefined;
+            const unchosen = !has || (has.level === 'none' && (this.#again.has(k) || (has.origin !== 'explicit' && !has.hat)));
+            if (unchosen && this.auto) await this.#setMuxLevel(acc, parent, room);
+            this.#again.delete(k);
+        } catch {
+            // Not a member, or no answer: asked again at the next connect or join.
+        } finally {
+            this.#out.delete(k);
+        }
+    }
+
+    async #setMuxLevel(acc: string, parent: string, room: string): Promise<void> {
+        await this.#store.backend.request('mux', 'set_subscription', { acc, room: parent, channel: room, level: 'all' });
+        this.#set(acc, room, '-');
+    }
+
     async #subscribe(acc: string, room: string, nick: string, password = ''): Promise<void> {
+        if (this.#muxNow(acc, room)) return this.#setMuxLevel(acc, bare(this.#row(acc, room)?.mux_room ?? room), room);
         const k = key(acc, room);
         this.#out.add(k);
         try {

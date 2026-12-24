@@ -188,6 +188,7 @@ export class ChatActions extends Observable {
      * for the same reason as a contact's name.
      */
     joinRoom(acc: string, jid: string, nick = '', password = ''): void {
+        roomFollow(this.#store).joining(acc, jid);
         this.#edit('bookmarks', 'item', acc, {
             jid,
             autojoin: 1,
