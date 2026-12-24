@@ -86,6 +86,8 @@ export interface StagingDeps {
     gateway: (acc: string, chat: string) => boolean;
     /** The chat is Saved messages: its files go to the upload service (`savedUpload`, #192). */
     saved?: (acc: string, chat: string) => boolean;
+    /** The account is not connected. */
+    offline?: (acc: string) => boolean;
     /** Whether files of the chat may go up at all: none for a secret chat. */
     allowed: (acc: string, chat: string) => boolean;
     /**
@@ -313,7 +315,8 @@ export class Staging {
 
     async #run(e: Entry): Promise<StagedShare | null> {
         try {
-            if (!(await (e.early ? this.#sealed(e) : this.#able(e)))) {
+            // Offline no server is asked: it waits for Send, whose row waits for the connection.
+            if ((e.early && this.#deps.offline?.(e.acc)) || !(await (e.early ? this.#sealed(e) : this.#able(e)))) {
                 e.off = true;
                 this.#forgetView(e);
                 return null;
@@ -332,7 +335,8 @@ export class Staging {
             if (e.dropped || cancelled(err)) return null;
             // UPLOAD_CLEAR: libtacky's own refusal of an early upload whose chat turned to the clear
             // between our question and its upload (issue #259).
-            if (refusedRoute(err) || err instanceof ClearBeforeSend || refusedAs(err, { code: /^TACKY MESSAGE UPLOAD_CLEAR$/, text: /UPLOAD_CLEAR/ })) {
+            // The connection lost on the way: likewise.
+            if ((e.early && this.#deps.offline?.(e.acc)) || refusedRoute(err) || err instanceof ClearBeforeSend || refusedAs(err, { code: /^TACKY MESSAGE UPLOAD_CLEAR$/, text: /UPLOAD_CLEAR/ })) {
                 e.off = true;
                 this.#forgetView(e);
                 this.#cleanup(e);

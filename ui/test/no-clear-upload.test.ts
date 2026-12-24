@@ -598,3 +598,96 @@ describe('a file for a contact whose devices are not known yet', () => {
         expect(puts).toEqual([]);
     });
 });
+
+/*
+ * The browser client offline (set so by hand, or not up yet): libtacky knows
+ * of no upload service then and says the server has none, which is untrue.
+ */
+describe('a file sent while the account is not connected, where the page uploads', () => {
+    async function offline(kind: Kind = 'plain') {
+        const w = await world();
+        await w.turn(kind);
+        const conn = (state: string) => w.wire.hear(['event', 'conn', 'State', { acc: w.acc, state }] as never);
+        const slot = vi.spyOn(w.store.api, 'messageUploadSlot');
+        // The mock says its own account is up whenever a chat asks: not heard here.
+        w.wire.hold = (f) => f[0] === 'event' && f[1] === 'conn';
+        conn('disconnected');
+        return { w, conn, slot };
+    }
+    const roads: Record<string, (w: World) => void | Promise<void>> = {
+        'a file': (w) => w.store.sendFile([text('a.txt')]),
+        'a voice note': (w) => w.store.sendVoice(blob('audio/webm'), 1200),
+        'an album': (w) => w.store.sendAlbum([text('a.txt'), text('b.txt')], 'two'),
+        'a file from the tray': async (w) => {
+            const file = text('tray.txt');
+            drafts(w.store).attach(w.acc, PEER, [file]);
+            await settle();
+            // The tile says nothing of a server nobody has asked.
+            expect(Object.values(w.store.state.staged)).toEqual([]);
+            w.store.sendFile([file]);
+        },
+    };
+    for (const [road, go] of Object.entries(roads))
+        it(`${road}: asks nothing, waits for the network, and goes by itself after the connect`, async () => {
+            const { w, conn, slot } = await offline('OMEMO');
+            const n = road === 'an album' ? 2 : 1;
+            await go(w);
+            await settle();
+            expect([puts, w.sent, slot.mock.calls]).toEqual([[], [], []]);
+            expect(w.store.state.uploads.filter((u) => u.offline && !u.error)).toHaveLength(n);
+            const el = document.createElement('aim-message-row') as HTMLElement & { upload: unknown; updateComplete: Promise<unknown> };
+            el.upload = w.store.state.uploads.at(-1);
+            document.body.appendChild(el);
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('.waits')!.textContent!.trim()).toBe('Waiting for network');
+            el.remove();
+            conn('connecting');
+            await settle();
+            expect(slot).not.toHaveBeenCalled();
+            conn('connected');
+            await waitUntil(() => w.sent.length === 1);
+            expect(puts).toHaveLength(n);
+            expect(puts.filter((p) => p.includes(WORDS))).toEqual([]);
+        });
+
+    it('still passes the guards then: a contact found to have no device is asked about; the row can be taken away meanwhile', async () => {
+        const { w, conn } = await offline();
+        const none = { enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' };
+        let now: Record<string, unknown> = { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' };
+        vi.spyOn(w.store.api, 'omemoChatState').mockImplementation(async (_a, jid) => ({ jid, ...now }) as never);
+        const asked = vi.spyOn(w.store.ui, 'confirm').mockResolvedValue(true);
+        w.store.sendFile([text('a.txt')]);
+        w.store.sendFile([text('b.txt')]);
+        w.store.cancelUpload(w.store.state.uploads.find((u) => u.name === 'b.txt')!.id);
+        conn('connected');
+        await settle();
+        expect([puts, asked.mock.calls]).toEqual([[], []]);
+        now = none;
+        w.wire.hear(['event', 'omemo', 'ChatState', { acc: w.acc, jid: PEER, state: { jid: PEER, ...none } }] as never);
+        await waitUntil(() => w.sent.length === 1);
+        await settle();
+        expect(asked).toHaveBeenCalledTimes(1);
+        expect(puts).toEqual([WORDS]);
+        expect(w.store.state.uploads.some((u) => u.name === 'b.txt')).toBe(false);
+    });
+
+    it('the connection lost as it is asked: the true words, and a Retry that waits and goes; a connected server that has none is told so', async () => {
+        const { w, conn, slot } = await offline('OMEMO');
+        conn('connected');
+        slot.mockImplementationOnce(async () => {
+            conn('disconnected');
+            throw new Error('no upload service advertised by server');
+        });
+        w.store.sendFile([text('a.txt')]);
+        await waitUntil(() => !!w.store.state.uploads.at(-1)?.error);
+        expect(w.store.state.uploads.at(-1)!.error).toBe('Not connected.');
+        w.store.retryUpload(w.store.state.uploads.at(-1)!.id);
+        await waitUntil(() => w.store.state.uploads.at(-1)?.offline === true);
+        conn('connected');
+        await waitUntil(() => w.sent.length === 1);
+        slot.mockRejectedValueOnce(new Error('no upload service advertised by server'));
+        w.store.sendFile([text('c.txt')]);
+        await waitUntil(() => w.store.state.uploads.some((u) => u.name === 'c.txt' && !!u.error));
+        expect(w.store.state.uploads.find((u) => u.name === 'c.txt')!.error).toBe('no upload service advertised by server');
+    });
+});

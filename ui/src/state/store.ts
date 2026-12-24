@@ -438,6 +438,7 @@ export class Store {
             extras: (file) => shareExtras(file),
             gateway: (acc, chat) => this.#behindGateway(acc, chat),
             saved: (acc, chat) => this.#selfChat(acc, chat),
+            offline: (acc) => this.#offline(acc),
             allowed: (acc, chat) => !this.#secretChat(acc, chat),
             onChange: (staged) => this.#patch({ staged }),
             schedule: tickSchedule(),
@@ -1378,7 +1379,7 @@ export class Store {
         } catch (err) {
             if (held) this.#releaseKept(held);
             if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
-            else this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
+            else this.#patchUpload(id, (u) => ({ ...u, error: this.#uploadWhy(acc, err, file) }));
             return null;
         }
     }
@@ -1563,6 +1564,7 @@ export class Store {
      * libtacky's to keep, and to hold until the room has answered.
      */
     async #roomFirst(id: string, acc: string, chat: string, file: File): Promise<void> {
+        await this.#online(id, acc);
         const room = this.#isRoom(acc, chat);
         // Not a private message (never encrypted), Saved messages, nor what another encryption seals.
         if (!room && (chat.includes('/') || this.#noClear(acc, chat) || this.#selfChat(acc, chat))) return;
@@ -1585,6 +1587,40 @@ export class Store {
         if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
     }
 
+    /**
+     * Where the page puts the file up itself, its account's connection is
+     * waited for: asked offline, libtacky knows of no upload service and says
+     * the server has none. A backend that uploads by itself keeps the file.
+     */
+    async #online(id: string, acc: string): Promise<void> {
+        if (this.backend.hostUploads || !this.#offline(acc)) return;
+        const abort = this.#uploadAborts.get(id) ?? new AbortController();
+        this.#uploadAborts.set(id, abort);
+        this.#patchUpload(id, (u) => ({ ...u, waiting: true, offline: true }));
+        await new Promise<void>((done) => {
+            const off = this.onConnected((a) => a === acc && end());
+            const end = () => {
+                off();
+                abort.signal.removeEventListener('abort', end);
+                done();
+            };
+            abort.signal.addEventListener('abort', end);
+        });
+        if (abort.signal.aborted) throw new DOMException('cancelled', 'AbortError');
+        this.#patchUpload(id, (u) => ({ ...u, offline: false }));
+    }
+
+    /** Known not to be connected, not merely unread yet. */
+    #offline(acc: string): boolean {
+        return (this.#state.connState[acc] ?? 'connected') !== 'connected';
+    }
+
+    /** Why a file did not go up: that the server takes none is only a connected one's to say. */
+    #uploadWhy(acc: string, err: unknown, file: File): string {
+        const why = uploadError(err, file);
+        return why === 'no upload service advertised by server' && this.#offline(acc) ? t('Not connected.') : why;
+    }
+
     /** `#roomFirst` for a file put up from the tray, into a one-to-one chat (a room's waits in libtacky): false when it is not to go, its row saying why. */
     async #contactFirst(id: string, acc: string, chat: string, file: File): Promise<boolean> {
         if (this.#isRoom(acc, chat) || (this.backend.hostUploads && this.#state.connState[acc] !== 'connected')) return true;
@@ -1594,7 +1630,7 @@ export class Store {
             return true;
         } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
-            else this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
+            else this.#patchUpload(id, (u) => ({ ...u, error: this.#uploadWhy(acc, err, file) }));
             return false;
         } finally {
             this.#uploadAborts.delete(id);
@@ -1757,7 +1793,7 @@ export class Store {
         detach(
             (async () => {
                 try {
-                    if (this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
+                    if (!this.backend.hostUploads || this.#state.connState[acc] === 'connected') await this.#roomFirst(id, acc, chat, file);
                     this.#uploadAborts.delete(id);
                     const name = file.name || 'file';
                     let path: string;
@@ -2714,7 +2750,7 @@ export class Store {
                 // Kept on screen rather than dropped: the file is still in the
                 // page and the reader is the only one who can decide to retry
                 // it, so the row stays until they dismiss it.
-                this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
+                this.#patchUpload(id, (u) => ({ ...u, error: this.#uploadWhy(acc, err, file) }));
             })
             .finally(() => {
                 this.#uploadAborts.delete(id);

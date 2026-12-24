@@ -4563,6 +4563,7 @@ export class AimMessageRow extends LitElement {
                     ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open, waiting)
                     : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open, waiting)}
                 ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
+                ${u.offline && !u.error ? html`<div class="failed-line waits" role="note"><span class="why">${t('Waiting for network')}</span></div>` : nothing}
                 ${u.error
                     ? html`<div class="failed-line upload-failed" data-testid="upload-failed">
                           <span class="why">${sendErrorText(u.error)}</span>
