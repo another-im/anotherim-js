@@ -2769,7 +2769,10 @@ fn unanswered(_cx: &Ctx) {
 /// Quit as the page's Ctrl+Q does: the app leaves its event loop and the
 /// backend is stopped, waited for.
 fn quit(cx: &Ctx) {
+    let told = hear(&cx.app, "app://quit");
     let _ = invoke(&cx.main(), "app_quit", json!({}));
+    // The pages first, while the backend still takes their drafts.
+    next(&told);
 }
 
 /// The processes this one started that run WebKit (its web and network

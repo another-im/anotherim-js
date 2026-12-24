@@ -218,9 +218,10 @@ pub(crate) const SIGNAL_WAIT_MS: u32 = 2_000;
 /// the loop and would cut its destroy short.
 #[cfg(all(unix, not(target_os = "android")))]
 pub(crate) fn quit_on_signal(app: &AppHandle) {
+    tray::let_pages_write(app);
     stop_backend(app, SIGNAL_WAIT_MS);
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || tray::quit(&handle));
+    let _ = app.run_on_main_thread(move || handle.exit(0));
 }
 
 /// Set once, so the emit callback -- which fires on the backend thread, and

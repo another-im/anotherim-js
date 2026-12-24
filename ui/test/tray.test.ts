@@ -13,6 +13,7 @@ import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { mockPageWindows, usePageWindows } from '../src/state/windows.js';
 import { useUndocked } from '../src/state/undocked.js';
 import { tags } from '../src/state/tags.js';
+import { drafts } from '../src/state/drafts.js';
 import { FakeTransport, fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -33,6 +34,7 @@ function fakeShell(opts: { supported?: boolean; showIcon?: boolean; stayConnecte
         host: (_: boolean) => {},
         status: (_: string) => {},
         menu: (_: string) => {},
+        quit: () => {},
     };
     const now = (): TrayState => ({ supported: st.supported, available: st.supported && st.showIcon, showIcon: st.showIcon, stayConnected: st.stayConnected });
     const shell: TrayShell = {
@@ -52,6 +54,7 @@ function fakeShell(opts: { supported?: boolean; showIcon?: boolean; stayConnecte
         onHost: (fn) => (st.host = (on) => ((st.supported = on), fn(on))),
         onStatus: (fn) => (st.status = fn),
         onMenu: (fn) => (st.menu = fn),
+        onQuit: (fn) => (st.quit = fn),
     };
     return { st, shell };
 }
@@ -143,6 +146,35 @@ describe('the tray, the page side', () => {
         await flush();
         expect(open).toHaveBeenCalledTimes(1);
         expect(windows.opened).toHaveLength(1);
+    });
+
+    it("leaves the menu bar's picks and the tray's status to the main window, though every window hears them", async () => {
+        const { st, store, transport } = await booted();
+        transport.answerSettings();
+        await flush();
+        const open = vi.spyOn(store.ui, 'open');
+        const windows = mockPageWindows();
+        usePageWindows(windows, { number: 2, acc: A });
+        useUndocked(store);
+        store.selectAccount(A);
+        const sent = transport.calls('presence', 'set').length;
+        st.menu('settings');
+        st.menu('new-window');
+        st.status('dnd');
+        await flush();
+        expect(open).not.toHaveBeenCalled();
+        expect(windows.opened).toEqual([]);
+        expect(transport.calls('presence', 'set')).toHaveLength(sent);
+    });
+
+    it('writes the words being typed as the app quits, not only after a pause', async () => {
+        const { st, store, transport } = await booted();
+        drafts(store).setText(A, 'pavel@another.im', 'half a thought');
+        await flush();
+        expect(transport.calls('sync', 'set')).toHaveLength(0);
+        st.quit();
+        await flush();
+        expect(transport.calls('sync', 'set').map(([a]) => a)).toEqual([{ acc: A, ns: 'shared', key: 'draft/pavel@another.im', value: '{"text":"half a thought"}' }]);
     });
 
     it('reports the unread total across every account, as it changes and only then', async () => {

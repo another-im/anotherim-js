@@ -130,11 +130,13 @@ pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
         CloseStep::TrayRule { close_it: true } => {
             // A window beside a hidden main one, last shown: it closes, and
             // the app quits or stays in the tray as the main window would.
-            if !crate::tray::last_window_closed(app) {
+            let quits = crate::tray::last_window_closed(app);
+            if !quits {
                 crate::console_window::close_all(app);
                 crate::apphost::close_all(app);
             }
-            false
+            // Quitting: left up, so its page can still write its drafts.
+            quits
         }
     }
 }
