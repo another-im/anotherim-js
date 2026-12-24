@@ -35,6 +35,7 @@ import {
     type ListItem,
     MUX_DEFAULT_SUBSCRIPTIONS,
     guestJidsOf,
+    modeMismatch,
 } from '../protocol/mux.js';
 import { isMuted } from './mute.js';
 import { categoryRules, normJid } from './tag-filter.js';
@@ -861,11 +862,16 @@ export class Mux extends Observable {
         return why;
     }
 
-    /** Make a channel; its JID, or throws with the room's words. Its address is made from its name unless given. */
+    /**
+     * Make a channel; its JID, or throws with the room's words (a
+     * `ChannelMadeOtherwise` when it was made, but encrypted against
+     * `clear`). Its address is made from its name unless given. `clear`: a
+     * text channel without encryption, for good (libtacky 1.5).
+     */
     async createChannel(
         acc: string,
         room: string,
-        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; requires?: string[]; stage?: boolean },
+        o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; requires?: string[]; stage?: boolean; clear?: boolean },
     ): Promise<string> {
         const slug = o.slug || slugOf(o.name) || `c${Date.now().toString(36)}`;
         const made = await this.#ask<MuxCreated>('create_channel', {
@@ -880,6 +886,14 @@ export class Mux extends Observable {
             ...(o.requires?.length ? { requires: [...new Set(o.requires)] } : {}),
             // A stage (mux-voice-0 §3.1): only speakers publish, the audience raises hands.
             ...(o.stage ? { voice_stage: true } : {}),
+            ...(o.clear ? { encryption: 'none' } : {}),
+        }).catch(async (err: unknown) => {
+            const other = modeMismatch(rawReason(err));
+            if (!other) throw err;
+            // The channel is there: the list has it, and may know what a channel that did not say is held as.
+            await this.refreshChannels(acc, room);
+            const is = other.encryption === 'unknown' ? this.channel(acc, room, other.jid)?.encryption : other.encryption;
+            throw new ChannelMadeOtherwise(is === 'omemo' || is === 'megolm');
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
         await this.refreshChannels(acc, room);
@@ -1402,6 +1416,13 @@ export class Mux extends Observable {
 
 function low(jid: string): string {
     return roomOf(jid).toLowerCase();
+}
+
+/** A channel asked for without encryption was made, but not as that: encrypted, or nobody could say. */
+export class ChannelMadeOtherwise extends Error {
+    constructor(readonly encrypted: boolean) {
+        super('the channel was made with another encryption');
+    }
 }
 
 export function mux(store: Store): Mux {

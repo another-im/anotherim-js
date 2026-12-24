@@ -5,7 +5,8 @@ import { nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
 import './omemo.js';
 import { MEGOLM_NS } from '../megolm.js';
-import { MUX_SERVICE } from './mux.js';
+import { CLEAR_NS } from '../requires.js';
+import { clearWorld, MUX_SERVICE } from './mux.js';
 import { addMockService, MATRIX_SERVICE } from './people.js';
 
 /*
@@ -434,14 +435,16 @@ mockHandler('message.send:before', (_args, ctx) => {
 
 const discoInfo = findMockHandler('disco.info');
 mockHandler('disco.info', (args, ctx) => {
-    if (!modeWorld(ctx).mode || String(args.jid ?? '').toLowerCase() !== MUX_SERVICE) return discoInfo!(args, ctx);
+    const mode = modeWorld(ctx).mode;
+    const clear = clearWorld(ctx).on;
+    if ((!mode && !clear) || String(args.jid ?? '').toLowerCase() !== MUX_SERVICE) return discoInfo!(args, ctx);
     let got: { features?: string[] } | null = null;
     try {
         got = discoInfo!(args, ctx) as unknown as { features?: string[] } | null;
     } catch {
-        // The fixture's service has no info of its own: the feature alone.
+        // The fixture's service has no info of its own: the features alone.
     }
-    return { identities: [], ...(got ?? {}), features: [...(got?.features ?? []), MEGOLM_NS] } as unknown as JsonValue;
+    return { identities: [], ...(got ?? {}), features: [...(got?.features ?? []), ...(mode ? [MEGOLM_NS] : []), ...(clear ? [CLEAR_NS] : [])] } as unknown as JsonValue;
 });
 
 // Pavel's OMEMO device names the Megolm device it is bound to, once his Megolm world is in.

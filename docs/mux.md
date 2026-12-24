@@ -90,6 +90,13 @@ and the bookmarks for each channel's chat.
   Ask to join (`mux join` without a token).
 - New room: `mux create` on a service that lets the account create; its
   lobby is joined and the room's settings page opens.
+- New channel (`mux-channel-new`): a text channel's Encryption switch, on
+  every time, where the service's disco#info has
+  `https://ns.another.im/mux/clear/0`. Off sends `mux create_channel
+  -encryption none`; on sends nothing of it. `mode_mismatch` (the channel
+  was made otherwise) takes the form's place with what the channel is. In
+  the mock: `anotherim.backend.notify('mock', 'clearChannels', { on: true,
+  makes: 'omemo' })`.
 - Channel presets (`mux overwrites` / `set_overwrites`): open (no
   overwrites), announcements (everyone may not send, moderators may),
   one hat (everyone may not view, the hat may view and send), private

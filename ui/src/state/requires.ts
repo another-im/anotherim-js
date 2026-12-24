@@ -1,14 +1,13 @@
 import type { ChatEntry } from '../protocol/model.js';
 import { channelOfRow } from '../protocol/mux.js';
-import { requiresOf } from '../protocol/requires.js';
+import { CLEAR_NS, requiresOf } from '../protocol/requires.js';
 import { t } from '../i18n/index.js';
 import { mux } from './mux.js';
 import type { Store } from './store.js';
 import { MEGOLM_NS } from '../protocol/megolm.js';
 import { megolmChannels } from './megolm-channels.js';
 
-/** The mark of a MUX channel made without encryption (mux-0 §6.3). */
-export const CLEAR_NS = 'https://ns.another.im/mux/clear/0';
+export { CLEAR_NS };
 
 /**
  * What a channel requires that this app lacks (the row's `requires`, else

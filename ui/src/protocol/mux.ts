@@ -325,6 +325,21 @@ export function addressRefusal(words: string): 'taken' | 'malformed' | '' {
     return '';
 }
 
+/**
+ * What a new channel turned out to be where the service made another mode
+ * than asked for (libtacky 1.5's `mode_mismatch\n<jid>\n<encryption>`: the
+ * channel exists; `unknown` when it did not say); null for another refusal.
+ */
+export function modeMismatch(words: string): { jid: string; encryption: string } | null {
+    const m = /(?:^|\s)mode_mismatch\n([^\n]*)\n(\S*)/.exec(words);
+    return m ? { jid: m[1]!.toLowerCase(), encryption: m[2] || 'unknown' } : null;
+}
+
+/** Whether a new channel was refused for being unencrypted: a service without such channels, or libtacky's own word that this one cannot be. */
+export function clearRefusal(words: string): boolean {
+    return /unencrypted channel|can be unencrypted|goes without encryption/.test(words);
+}
+
 /** Whether a chat row is a MUX channel (the lobby included). */
 export function isMux(c: Pick<ChatEntry, 'mux_room'>): boolean {
     return !!c.mux_room;

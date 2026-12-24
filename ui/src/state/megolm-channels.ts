@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { roomOf } from '../protocol/model.js';
 import { MEGOLM_NS } from '../protocol/megolm.js';
+import { CLEAR_NS } from '../protocol/requires.js';
 import { matrixChats } from './matrix.js';
 import { Observable } from './observable.js';
 import { tn } from '../i18n/index.js';
@@ -12,7 +13,8 @@ import type { Store } from './store.js';
  * https://ns.another.im/megolm/0, a room at its own JID whose chat the
  * matrix module encrypts): whether a new channel may be made in that mode
  * (the service advertises megolm/0, this device has a Megolm device), and
- * whether this device can use a listed one.
+ * whether this device can use a listed one. Whether the service makes
+ * unencrypted channels (mux-0 §6.3) is read from the same answer.
  */
 export class MegolmChannels extends Observable {
     #store: Store;
@@ -42,11 +44,11 @@ export class MegolmChannels extends Observable {
         return !!k.device_id;
     }
 
-    /** Whether the MUX service advertises megolm/0 (its disco#info, asked once); undefined while asked. */
-    serviceHas(acc: string, service: string): boolean | undefined {
+    /** Whether the MUX service advertises a feature, megolm/0 unless named (its disco#info, asked once); undefined while asked. */
+    serviceHas(acc: string, service: string, ns: string = MEGOLM_NS): boolean | undefined {
         const k = `${acc}\n${service.toLowerCase()}`;
         const have = this.#services.get(k);
-        if (have) return have.includes(MEGOLM_NS);
+        if (have) return have.includes(ns);
         if (acc && !this.#asking.has(k)) {
             this.#asking.add(k);
             this.#store.backend
@@ -61,6 +63,12 @@ export class MegolmChannels extends Observable {
                 });
         }
         return undefined;
+    }
+
+    /** Whether a new text channel of `room` may be made without encryption: its service says mux/clear/0; undefined while asked. */
+    clearOffered(acc: string, room: string): boolean | undefined {
+        const service = roomOf(room).split('@')[1] ?? '';
+        return service ? this.serviceHas(acc, service, CLEAR_NS) : false;
     }
 
     /** Whether a new channel of `room` may be made in Megolm mode; undefined while either half is still asked. */

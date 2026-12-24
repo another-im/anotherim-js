@@ -5111,6 +5111,37 @@ SCREENS = [
         "",
         ('OMEMO and Megolm offered, OMEMO picked, every hint inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const m = r.querySelectorAll('input[name=mode]'); const hints = [...r.querySelectorAll('.mode .hint')]; return m.length === 2 && m[0].checked && hints.length >= 2 && hints.every((h) => h.getBoundingClientRect().right <= innerWidth) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
+    # A text channel without encryption (mux-0 §6.3), where the service makes
+    # them: the switch on at first; off, one line with the open padlock; made
+    # otherwise, what the channel is in place of the form.
+    *[(f'mux channel new clear{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'clearChannels', { on: true })",
+        "",
+        "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        "",
+        ('the Encryption switch, on, no line under it', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const i = r.querySelector('label.encryption input'); return i?.checked && !r.querySelector('.fixed') && i.getBoundingClientRect().right <= innerWidth; }})()"),
+        f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const i = r.querySelector('input.name'); i.value = 'News'; i.dispatchEvent(new Event('input')); r.querySelector('label.encryption input').click(); }})()",
+        "",
+        ('off: who can read it, for good, inside the sheet, nothing to scroll', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const l = r.querySelector('.fixed.clear'); const b = r.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return l?.textContent.trim() === \"The server and everyone let in can read it. Can't be changed later.\" && !!l.querySelector('svg[data-icon=lockOpen]') && l.getBoundingClientRect().right <= innerWidth && b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'mux channel made otherwise{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'clearChannels', { on: true, makes: 'omemo' })",
+        "",
+        "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        "",
+        f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const i = r.querySelector('input.name'); i.value = 'News'; i.dispatchEvent(new Event('input')); r.querySelector('label.encryption input').click(); }})()",
+        "",
+        f"{sheet('aim-mux-channel-new')}.querySelector('form').requestSubmit()",
+        "",
+        "",
+        ('made, but encrypted: said in place of the form, Close alone', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; return r.querySelector('.made')?.textContent.trim() === 'The channel was made, but it is encrypted.' && !r.querySelector('form') && r.querySelectorAll('button').length === 1 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # A new channel's address: "<room>." before it, "@<service>" after.
     *[(f'mux channel address{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
