@@ -14,10 +14,11 @@ import { OWN_PHONE } from './sessions.js';
 /**
  * Whether a mock contact announces an OMEMO device: everyone but Reed, whose
  * client has none, so `make dev` shows a chat that is not encrypted by
- * default (and a service JID, which has no device list at all).
+ * default, those behind the Telegram gateway (and a service JID, which has
+ * no device list at all).
  */
 export function mockPeerHasOmemo(jid: string): boolean {
-    return jid.includes('@') && jid !== 'reed@example.net';
+    return jid.includes('@') && jid !== 'reed@example.net' && !/@telegram\./.test(jid);
 }
 
 /** Seconds ago, as `last_active` counts. */
