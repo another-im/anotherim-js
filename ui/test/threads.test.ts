@@ -158,6 +158,19 @@ describe('threads on the timeline', () => {
         await backend.stop();
     });
 
+    it('a thread whose id comes after another chat was opened does not open over it', async () => {
+        const { backend, store } = await onMock();
+        const th = threads(store);
+        let answer!: (id: { thread: string; parent: string }) => void;
+        vi.spyOn(store.api, 'messageThreadId').mockReturnValue(new Promise((r) => (answer = r)));
+        const opening = th.open(ROOT);
+        await store.openChat(PAVEL);
+        answer({ thread: 'oid-mallard', parent: '' });
+        await opening;
+        expect(th.pane).toBeNull();
+        await backend.stop();
+    });
+
     it('says how many replies, singular and plural', () => {
         expect(replies(1)).toBe('1 reply in thread');
         expect(replies(3)).toBe('3 replies in thread');

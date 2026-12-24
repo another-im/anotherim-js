@@ -446,6 +446,9 @@ export class Threads extends Observable {
         } finally {
             stanza?.stop();
         }
+        // Another chat opened while the id was waited for: this one's thread does not go over it.
+        const s = this.#store.state;
+        if (s.activeAccount !== acc || s.openChat !== jid) return;
         if (!id?.thread) {
             this.#store.ui.toast(t('This message has no id yet, so it cannot open a thread.'));
             return;
