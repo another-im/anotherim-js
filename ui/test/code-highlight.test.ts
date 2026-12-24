@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { html, render } from 'lit';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StyledBlock } from '../src/protocol/model.js';
 import { contrast } from '../src/state/accent.js';
 import { codeLang } from '../src/views/code-highlight.js';
@@ -33,6 +33,9 @@ const waits = (el: Element) => Seen.all.some((o) => o.els.has(el));
 const show = (el: Element) => {
     for (const o of Seen.all) if (o.els.has(el)) o.cb([{ target: el, isIntersecting: true }]);
 };
+/** Until the block is coloured, however busy the machine. */
+const coloured = (code: Element) => vi.waitFor(() => expect(code.querySelector('span')).toBeTruthy(), 10_000);
+/** Time enough for a colour that must not come. */
 const settle = () => new Promise((done) => setTimeout(done, 30));
 
 const CODE = 'const a = "<b>&amp;</b>"; // <img src=x onerror=alert(1)>\n\treturn a;\n';
@@ -44,6 +47,8 @@ const draw = (...blocks: StyledBlock[]) => {
     return box.querySelector('pre.pre code')!;
 };
 
+// Fetched before, so that `settle` measures the colouring and not the import.
+beforeAll(() => import('../src/views/code-tokens.js'));
 beforeEach(() => {
     box = document.body.appendChild(document.createElement('div'));
 });
@@ -59,7 +64,7 @@ describe('a block that names its language', () => {
         await settle();
         expect(code.querySelector('span')).toBeNull();
         show(code);
-        await settle();
+        await coloured(code);
         expect(code.querySelector('.c-keyword')?.textContent).toBe('const');
         expect(code.querySelector('.c-string')?.textContent).toBe('"<b>&amp;</b>"');
         expect(code.textContent).toBe(CODE);
@@ -71,7 +76,7 @@ describe('a block that names its language', () => {
         const block = pre('js');
         const code = draw(block);
         show(code);
-        await settle();
+        await coloured(code);
         const span = code.querySelector('span');
         draw({ ...block });
         expect(code.querySelector('span')).toBe(span);
@@ -82,11 +87,11 @@ describe('a block that names its language', () => {
     it('an edit draws the new words, coloured in their turn', async () => {
         const code = draw(pre('js'));
         show(code);
-        await settle();
+        await coloured(code);
         draw(pre('js', 'let b;'));
         expect(code.textContent).toBe('let b;');
         show(code);
-        await settle();
+        await coloured(code);
         expect(code.querySelector('.c-keyword')?.textContent).toBe('let');
         draw(pre('tcl', 'let b;'));
         expect(box.querySelector('pre.pre code')!.innerHTML.replace(/<!--.*?-->/g, '')).toBe('let b;');
@@ -102,7 +107,7 @@ describe('a block that names its language', () => {
         expect(code.querySelector('span')).toBeNull();
         expect(document.getSelection()!.toString()).toBe(CODE);
         document.getSelection()!.removeAllRanges();
-        await vi.waitFor(() => expect(code.querySelector('span')).toBeTruthy(), 3000);
+        await vi.waitFor(() => expect(code.querySelector('span')).toBeTruthy(), 10_000);
         all();
         expect(document.getSelection()!.getRangeAt(0).toString()).toBe(CODE);
     });
@@ -127,7 +132,7 @@ describe('a block that names its language', () => {
     it('a block in a quote is coloured too', async () => {
         const code = draw({ kind: 'quote', depth: 1, blocks: [pre('js')] });
         show(code);
-        await settle();
+        await coloured(code);
         expect(code.querySelector('.c-keyword')).toBeTruthy();
     });
 });

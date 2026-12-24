@@ -3082,6 +3082,49 @@ SCREENS = [
         GtkClick("window.__row().shadowRoot.querySelector('blockquote pre.pre .pre-copy')"),
         ('the quoted block copies its own text', "window.__copied[1] === 'quoted'"),
     ]),
+    # Issue #256: a block whose fence names a language, in colours, under the
+    # shell's policy. Theirs under OMEMO, ours, theirs in the red bubble (not
+    # encrypted) with one in a quote, and one naming none we know; then the
+    # whole again under an amber accent. Each text is what was sent, no line
+    # moved as the colours came, every colour is 4.5:1 off its ground, and two
+    # crafted 19,000-letter blocks keep the page answering.
+    *[(f'code colours{suffix}{" amber" if amber else ""} {theme}', w, h, [
+        OPEN_PAVEL,
+        *([
+            "anotherim.store.api.chatStyle = true",
+            "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            "",
+            f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
+            f"{WPS}.querySelector('.accents [data-accent=\"amber\"]').click()",
+            f"{WPS}.querySelector('button.apply').click()",
+            ("our bubbles are the chat's own accent's", f"{SHELL}.querySelector('aim-chat-view').hasAttribute('own-accent')"),
+        ] if amber else []),
+        "window.__blocks = { js: \"// Retry with a growing pause\\nexport async function retry(fn, tries = 3) {\\n  for (let i = 0; i < tries; i++) {\\n    try { return await fn(`try ${i}`); } catch (e) { if (!/timeout|busy/.test(e)) throw new Error('gave up'); }\\n  }\\n}\", "
+        "python: '@cache\\ndef total(rows: list) -> float:\\n    \"\"\"Sum of the open rows.\"\"\"\\n    return sum(r[\"amount\"] * 1.2 for r in rows if r is not None)  # with tax', "
+        "yaml: '# compose\\nservices:\\n  web:\\n    image: \"nginx:1.27\"\\n    ports: [8080]\\n    restart: true', "
+        "diff: '--- a/run.sh\\n+++ b/run.sh\\n@@ -1,2 +1,2 @@\\n set -e\\n-exec ./old\\n+exec ./new --fast', "
+        "html: '<!-- a card --><a href=\"/x?a=1&amp;b=2\" class=\"card\">don\\'t <b>panic</b></a>', "
+        "bash: 'for f in *.log; do\\n  gzip -9 \"$f\" # keep the last\\ndone', tcl: 'proc greet {who} { puts \"hi $who\" }' }; "
+        "window.__send = (lang, own, enc, quote, text) => { const code = text ?? window.__blocks[lang]; const b = { kind: 'pre', text: code, lang, fence: true }; anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: own, ...(own ? { remote_status: 'delivered' } : {}), ...(enc ? { encryption: 'omemo' } : {}), content: { type: 'text', body: 'code:' + lang + (text ? ':long' : '') }, styled: quote ? [{ kind: 'quote', depth: 1, blocks: [b] }] : [b] } }); }",
+        f"window.__code = (body) => {ROWS}.find((r) => r.message?.content?.body === 'code:' + body)?.shadowRoot.querySelector('pre.pre code')",
+        "window.__send('js', false, true); window.__send('python', true, true); window.__send('yaml', false, false); window.__send('diff', true, true); window.__send('html', false, false, true); window.__send('bash', false, true); window.__send('tcl', true, true)",
+        "",
+        *[step for lang in ('js', 'python', 'yaml', 'diff', 'html', 'bash') for step in (
+            f"window.__code('{lang}').scrollIntoView({{ block: 'center' }})",
+            (f'{lang}: coloured, its text what was sent', f"!!window.__code('{lang}').querySelector('span[class^=c-]') && window.__code('{lang}').textContent === window.__blocks['{lang}']"),
+        )],
+        ('a language not known is drawn as ever', "window.__code('tcl').children.length === 0 && window.__code('tcl').textContent === window.__blocks.tcl && !window.__code('tcl').closest('pre').classList.contains('pre--code')"),
+        ('every colour 4.5:1 or more off the ground it is on', "(() => { const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 3).map(Number); const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const bad = []; for (const l of ['js', 'python', 'yaml', 'diff', 'html', 'bash']) { const pre = window.__code(l).closest('pre'); const bg = getComputedStyle(pre).backgroundColor; if (/rgba|\\//.test(bg)) bad.push(l + ' ' + bg); for (const e of [pre, ...pre.querySelectorAll('span')]) { const a = lum(getComputedStyle(e).color), b = lum(bg); const r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (r < 4.5) bad.push(l + ' ' + e.className + ' ' + r.toFixed(2)); } } if (bad.length) throw new Error(bad.join(', ')); return true; })()"),
+        ('the colours take no room: the block without them is as large', "(() => { const c = window.__code('js'); const was = c.closest('pre').getBoundingClientRect(); const copy = c.closest('pre').cloneNode(true); copy.querySelector('code').textContent = c.textContent; const host = c.closest('pre').parentNode; const keep = c.closest('pre'); keep.style.display = 'none'; host.insertBefore(copy, keep); const now = copy.getBoundingClientRect(); copy.remove(); keep.style.display = ''; return Math.abs(was.width - now.width) < 1 && Math.abs(was.height - now.height) < 1; })()"),
+        *([
+            "window.__late = 0; { let t = performance.now(); window.__beat = setInterval(() => { const n = performance.now(); window.__late = Math.max(window.__late, n - t); t = n; }, 20); } window.__send('js', false, true, false, '(/' + 'a'.repeat(18998)); window.__send('json', false, true, false, '\"\\\\' + '\\\\\"'.repeat(9499))",
+            "",
+            "window.__code('js:long').scrollIntoView({ block: 'center' })",
+            "window.__code('json:long').scrollIntoView({ block: 'center' })",
+            ('a crafted block is coloured, its text whole', "window.__code('json:long').textContent.length === 19000 && !!window.__code('json:long').querySelector('.c-string')"),
+            ('the page answered all along', "(() => { clearInterval(window.__beat); if (window.__late > 1500) throw new Error('late ' + Math.round(window.__late) + ' ms'); return true; })()"),
+        ] if not amber and not suffix and theme == 'night' else ["window.__code('yaml').scrollIntoView({ block: 'center' })", ""]),
+    ], '&shellcsp', None, theme) for w, h, suffix, amber in ((1100, 1300, '', False), (1100, 1300, '', True), (390, 1300, ' phone', False)) for theme in ('night', 'day')],
     # A file's own menu and the words': Pavel sends three
     # pictures (two named alike) with a caption. A right-click on the third
     # is its menu alone (one Save…/Copy URL, its own url, Forward… of it
