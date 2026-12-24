@@ -1,6 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { rawReason, reasonWords } from './reason.js';
-import type { GroupcallWire } from '../protocol/generated/api.js';
+import type { GroupcallStateEvent, GroupcallWire } from '../protocol/generated/api.js';
 import { roomOf, sameChat } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
 import { callDevices } from './call-devices.js';
@@ -325,12 +325,6 @@ export const SELF_ID = '\nself';
 /** The id our own shared screen's tile goes by, beside our camera's. */
 export const SELF_SCREEN_ID = '\nself-screen';
 
-/** A call's <State>'s `screen_preview` as its frame stream (libtacky 1.5.0-beta2; not in the generated types before). */
-function screenPreviewOf(a: Args): string {
-    const p = a.screen_preview;
-    return p && typeof p === 'object' && !Array.isArray(p) ? str(p.name) || str(p.id) : '';
-}
-
 /** The id a watched screen's tile goes by (a voice channel's, by its sharer's occupant id), beside its sharer's own. */
 export function screenTileId(occupantId: string): string {
     return `\nscreen\n${occupantId}`;
@@ -577,7 +571,7 @@ export class GroupCallGrid extends Observable {
             return;
         }
         const was = this.#calls.get(k);
-        const preview = a.preview && typeof a.preview === 'object' && !Array.isArray(a.preview) ? (a.preview as Record<string, JsonValue>) : {};
+        const { preview, screen_preview: screen } = a as Partial<Pick<GroupcallStateEvent, 'preview' | 'screen_preview'>>;
         const since = Number(a.since ?? 0);
         const kind: GridKind = str(a.kind) === 'matrixrtc' ? 'matrixrtc' : str(a.kind) === 'muxvoice' ? 'muxvoice' : 'muji';
         this.#rawParticipants.set(k, a.participants);
@@ -593,14 +587,14 @@ export class GroupCallGrid extends Observable {
             camera: wireBool(a.camera),
             // A voice channel's call says our microphone itself (a moderator's mute holds it off).
             muted: kind === 'muxvoice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : (was?.muted ?? false),
-            preview: str(preview.name) || str(preview.id),
+            preview: preview?.name || preview?.id || '',
             since: since > 0 ? Math.floor(since / 1000) : 0,
             participants: this.#participants(k, kind, a.participants),
             levels: was?.levels ?? {},
             self: was?.self ?? -1,
             screen: wireBool(a.screen),
             both: kind !== 'muji' && this.#both,
-            screenPreview: kind !== 'muji' && wireBool(a.screen) ? screenPreviewOf(a) : '',
+            screenPreview: kind !== 'muji' && wireBool(a.screen) ? screen?.name || screen?.id || '' : '',
             voice,
             e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
             keys: kind === 'muxvoice' ? keysOf(a.keys) : null,
@@ -627,7 +621,7 @@ export class GroupCallGrid extends Observable {
         const acc = this.#calls.get(k)?.acc ?? '';
         void this.#store.api.callsStatus(acc).then(
             (st) => {
-                this.#both = wireBool((st as { screen_with_camera?: JsonValue } | null)?.screen_with_camera);
+                this.#both = wireBool(st.screen_with_camera);
                 const c = this.#calls.get(k);
                 if (c && c.both !== this.#both) this.#set({ ...c, both: this.#both });
             },

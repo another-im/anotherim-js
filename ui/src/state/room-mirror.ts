@@ -1,4 +1,4 @@
-import { wireBool, wireStr } from '../protocol/coerce.js';
+import { wireBool } from '../protocol/coerce.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { ENDS_KEY } from './local-keys.js';
 import type { Store } from './store.js';
@@ -157,7 +157,7 @@ export class RoomMirror {
                 const level = !wireBool(p.muted) ? 'always' : wireBool(p.mentions) ? 'on-mention' : 'never';
                 // Silent by its bookmark alone (another device's mute of a room with no
                 // level of its own): the user asked for the room back, on a room's default.
-                if (level === 'never' && levelSource(p) === 'bookmark') {
+                if (level === 'never' && p.source === 'bookmark') {
                     void this.#write(acc, room, 'on-mention');
                     this.#store.api.chatMentionsOnly(acc, chat);
                 } else void this.#write(acc, room, level);
@@ -347,11 +347,6 @@ export class RoomMirror {
         if ((row.pinned ?? 0) > 0 === b.pinned) return;
         this.#store.backend.notify('chatlist', b.pinned ? 'pin' : 'unpin', { acc, jid: row.jid });
     }
-}
-
-/** `notify get`'s `source` (own, bookmark or default; libtacky 1.5.0-beta2), "" from an older one. */
-function levelSource(p: object): string {
-    return wireStr((p as { source?: unknown }).source);
 }
 
 function key(acc: string, room: string): string {

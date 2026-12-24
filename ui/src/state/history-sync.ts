@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import type { HistoryStatus } from '../protocol/generated/api.js';
+import type { HistoryOutdatedDevice, HistoryStatus } from '../protocol/generated/api.js';
 import { onStoreOpen, type Store } from './store.js';
 import { localJson, localSetJson } from './local.js';
 import { OUTDATED_KEY } from './local-keys.js';
@@ -27,17 +27,7 @@ export type HistoryLine =
     | { kind: 'current' };
 
 /** Another device of the account, on an old version. */
-export interface OutdatedDevice {
-    device: number;
-    label: string;
-}
-
-/** `history status`'s `outdated` (libtacky 1.5.0-beta2); none from an older one. */
-function outdatedOf(st: HistoryStatus | null): OutdatedDevice[] {
-    const list = (st as { outdated?: unknown } | null)?.outdated;
-    if (!Array.isArray(list)) return [];
-    return list.map((d) => ({ device: Number(d?.device ?? 0), label: String(d?.label ?? '') })).filter((d) => d.device > 0);
-}
+export type OutdatedDevice = Pick<HistoryOutdatedDevice, 'device' | 'label'>;
 
 /** A device as a person knows it: the name it gave itself, else its number. */
 export function historyDeviceName(label: string, device: number): string {
@@ -208,12 +198,12 @@ export class HistorySync extends Observable {
      */
     outdated(acc: string): OutdatedDevice[] {
         const away = this.#dismissed(acc);
-        return outdatedOf(this.status(acc)).filter((d) => !away.includes(d.device));
+        return (this.status(acc)?.outdated ?? []).filter((d) => !away.includes(d.device));
     }
 
     /** The user put the line about `device` away, until libtacky tells of it anew. */
     dismissOutdated(acc: string, device: number): void {
-        const listed = outdatedOf(this.status(acc)).map((d) => d.device);
+        const listed = (this.status(acc)?.outdated ?? []).map((d) => d.device);
         this.#dismissed(acc, [...this.#dismissed(acc).filter((d) => listed.includes(d) && d !== device), device]);
         this.changed();
     }
