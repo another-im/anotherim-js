@@ -2,7 +2,7 @@ import type { JsonValue } from '../frames.js';
 import type { ChatEntry, Message } from '../model.js';
 import type { OxKeyTrust, OxTrust } from '../generated/api.js';
 import { attachment, nowUs } from './fixtures.js';
-import { MockRefusal, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { MockRefusal, findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
 
 /*
  * libtacky's modules `ox` (OpenPGP) and `chatmail` (Delta Chat), as 1.5.0 has
@@ -208,6 +208,14 @@ mockHandler('ox.chat_state', (_args, ctx) => {
 });
 
 // -- chatmail
+
+const discoInfo = findMockHandler('disco.info');
+mockHandler('disco.info', (args, ctx) => {
+    const at = String(args.jid ?? '').toLowerCase();
+    if (at !== MAIL_GATEWAY && at !== MAIL_GATEWAY_2) return discoInfo!(args, ctx);
+    if (pgpWorld(ctx).mail.settling) throw new Error('disco info: timeout');
+    return { identities: [{ category: 'gateway', type: 'smtp', name: 'Mail', lang: '' }], features: ['https://ns.another.im/mail/0'], forms: [] } as unknown as JsonValue;
+});
 
 mockHandler('chatmail.status', (_args, ctx) => {
     const w = needMail(ctx);

@@ -103,6 +103,57 @@ describe('a contact nothing has said to be Delta Chat’s yet', () => {
         return { ...w, m: mailChats(w.store) };
     }
 
+    /** What a domain answers to disco#info; nothing at all with `features` null. */
+    const says = (store: Store, domain: string, features: string[] | null) => {
+        const real = store.api.wire.disco.info.bind(store.api.wire.disco);
+        vi.spyOn(store.api.wire.disco, 'info').mockImplementation((async (a: { jid: string }) => {
+            if (a.jid !== domain) return real(a as never);
+            if (!features) throw new Error('disco info: timeout');
+            return { features, identities: [], forms: [] };
+        }) as never);
+    };
+    const clearSends = (t: { calls(m: string, n: string): Record<string, unknown>[] }) => t.calls('message', 'send_file').filter((a) => !a.path);
+
+    it('put in while the account is still connecting: tries made offline are no answer, nor is the first one online', async () => {
+        const { store, transport, backend, m } = await early();
+        transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
+        store.sendFile([note()]);
+        await until(() => transport.calls('chatmail', 'status').length >= 5);
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        // libtacky knows no gateway yet, though it is connected.
+        await settle(200);
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        expect([transport.calls('message', 'upload_slot'), clearSends(transport)]).toEqual([[], []]);
+        backend.notify('mock', 'mailSettling', { on: false });
+        await until(() => transport.calls('message', 'send_file').length);
+        expect(transport.calls('message', 'send_file')[0]!.path).toBeTruthy();
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+    });
+
+    it('at a domain that never answers the file fails in words, however long it was asked; nothing was put up, and it can go again', async () => {
+        const { store, transport, backend, m } = await early();
+        store.sendFile([note()]);
+        await until(() => store.state.uploads.some((u) => u.error));
+        expect(store.state.uploads.at(-1)).toMatchObject({ name: 'kim.txt', error: 'Could not encrypt', waiting: false });
+        expect(await m.decided(ANN, KIM)).toBe('unknown');
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        expect([transport.calls('message', 'upload_slot'), transport.calls('message', 'send_file')]).toEqual([[], []]);
+        backend.notify('mock', 'mailSettling', { on: false });
+        await settle(80);
+        store.retryUpload(store.state.uploads.at(-1)!.id);
+        await until(() => transport.calls('message', 'send_file').length);
+        expect(transport.calls('message', 'send_file')[0]!.path).toBeTruthy();
+    });
+
+    it('a gateway slower than every try is still a gateway: its domain said so', async () => {
+        const { store, transport, m } = await early();
+        says(store, MAIL_GATEWAY_2, ['https://ns.another.im/mail/0']);
+        store.sendFile([note()]);
+        await until(() => store.state.uploads.some((u) => u.error));
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        expect(transport.calls('message', 'upload_slot')).toEqual([]);
+    });
+
     it('its file waits, nothing goes up in the clear, and it leaves by libtacky once the gateway is known', async () => {
         const { store, transport, backend, m } = await early();
         expect(m.undecided(ANN, KIM)).toBe(true);
@@ -120,6 +171,7 @@ describe('a contact nothing has said to be Delta Chat’s yet', () => {
         const { store, transport, backend, m } = await early();
         backend.notify('mock', 'mailSettling', { on: false });
         const other = 'lee\\40example.org@sms.another.im';
+        says(store, 'sms.another.im', ['jabber:iq:gateway']);
         expect(m.undecided(ANN, 'pavel@another.im')).toBe(false);
         expect(await m.decided(ANN, other)).toBe('none');
         expect(m.undecided(ANN, other)).toBe(false);

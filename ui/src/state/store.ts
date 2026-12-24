@@ -1523,10 +1523,11 @@ export class Store {
     #mailFirst(id: string, acc: string, chat: string, go: () => void): boolean {
         if (this.backend.hostUploads || !this.#mayBeMail(acc, chat)) return false;
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
-        void this.peekFeature<MailChats>('chatmail')!.decided(acc, chat).then(() => {
+        void this.peekFeature<MailChats>('chatmail')!.decided(acc, chat).then((what) => {
             if (!this.#state.uploads.some((u) => u.id === id)) return; // cancelled meanwhile
-            this.#patchUpload(id, (u) => ({ ...u, waiting: false }));
-            go();
+            // Nobody said what the chat is: the file fails on its row, to be sent again, rather than go in the clear.
+            this.#patchUpload(id, (u) => ({ ...u, waiting: false, ...(what === 'unknown' ? { error: new NotEncrypted().message } : {}) }));
+            if (what !== 'unknown') go();
         });
         return true;
     }
