@@ -2,7 +2,7 @@ import { wireBool } from '../protocol/coerce.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { Backend } from '../protocol/backend.js';
 import { roomOf } from '../protocol/model.js';
-import { roomSilentLine } from './reason.js';
+import { rawReason, roomSilentLine } from './reason.js';
 
 /*
  * How what is written in a room travels, by libtacky's word alone (`omemo
@@ -31,45 +31,71 @@ export class RoomUnknown extends Error {
     }
 }
 
-/** A `room_status` as a word. A room on that can no longer be encrypted, or a channel, is `sealed`: libtacky refuses what it cannot encrypt. */
+/** How often the word is asked for again while a file waits, should its event be missed or the question itself have failed. */
+const ASK_AGAIN_MS = 5_000;
+
+/**
+ * A `room_status` as a word. `clear` strictly: the room has said what it is
+ * (no `unknown` among the reasons) and it is not on, whatever the rest says;
+ * `enabled` alone tells nothing before that (true since libtacky 1.4.5, false
+ * before). A MUX channel is on for good, heard or not; a room on that can no
+ * longer be encrypted is on too: libtacky refuses what it cannot encrypt.
+ */
 export function wordOf(status: unknown): RoomWord {
-    const s = (status ?? {}) as { enabled?: unknown; eligible?: unknown; channel?: unknown; reasons?: unknown };
-    const reasons = Array.isArray(s.reasons) ? s.reasons : [];
-    // First, for `enabled` may be true with it (libtacky 1.4.5) or false (before).
-    if (!wireBool(s.eligible) && !wireBool(s.channel) && reasons.includes('unknown')) return 'unknown';
-    return wireBool(s.enabled) ? 'sealed' : 'clear';
+    const s = (status ?? {}) as { enabled?: unknown; channel?: unknown; reasons?: unknown };
+    // A status that does not say its reasons has not said what the room is.
+    const said = Array.isArray(s.reasons) && !s.reasons.includes('unknown');
+    if (wireBool(s.enabled)) return said || wireBool(s.channel) ? 'sealed' : 'unknown';
+    return said ? 'clear' : 'unknown';
 }
 
-/** The room's word now; a question that fails is no word. */
+/** A question that can have no answer: a backend with no such method, an address that is no room's. */
+function hopeless(err: unknown): boolean {
+    return /^unknown method|no such method|not a method|^not a room JID/i.test(rawReason(err));
+}
+
+/**
+ * The room's word now. One that failed for now (no answer in time, the
+ * messages closed) is no word yet; one that never can be answered throws,
+ * in the backend's own words, rather than have a file wait for nothing.
+ */
 export async function roomWord(api: TackyApi, acc: string, chat: string): Promise<RoomWord> {
-    return api.omemoRoomStatus(acc, roomOf(chat)).then(wordOf, () => 'unknown' as const);
+    try {
+        return wordOf(await api.omemoRoomStatus(acc, roomOf(chat)));
+    } catch (err) {
+        if (hopeless(err)) throw err;
+        return 'unknown';
+    }
 }
 
-/** The room's word once it has one, and whether it was waited for. Throws `RoomUnknown` at the bound, AbortError when stopped. */
-export async function awaitRoomWord(backend: Backend, api: TackyApi, acc: string, chat: string, signal?: AbortSignal): Promise<{ word: 'sealed' | 'clear'; waited: boolean }> {
+/**
+ * The room's word once it has one. `onWait`: it has none yet, told once,
+ * before the wait. Throws `RoomUnknown` at the bound, AbortError when stopped.
+ */
+export async function awaitRoomWord(backend: Backend, api: TackyApi, acc: string, chat: string, signal?: AbortSignal, onWait?: () => void): Promise<'sealed' | 'clear'> {
     const room = roomOf(chat).toLowerCase();
     let wake: () => void = () => undefined;
     const off = backend.on('omemo', 'RoomStatus', (args) => {
         if (String(args.acc ?? '') === acc && roomOf(String(args.jid ?? '')).toLowerCase() === room) wake();
     });
     const until = Date.now() + roomWaitMs;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = () => wake();
     signal?.addEventListener('abort', stop);
     try {
-        for (let waited = false; ; waited = true) {
+        for (;;) {
             const said = new Promise<void>((r) => (wake = r));
             const word = await roomWord(api, acc, chat);
             if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
-            if (word !== 'unknown') return { word, waited };
+            if (word !== 'unknown') return word;
+            onWait?.();
+            onWait = undefined;
             const left = until - Date.now();
             if (left <= 0) throw new RoomUnknown();
-            timer = setTimeout(() => wake(), left);
+            const timer = setTimeout(() => wake(), Math.min(left, ASK_AGAIN_MS));
             await said;
             clearTimeout(timer);
         }
     } finally {
-        clearTimeout(timer);
         signal?.removeEventListener('abort', stop);
         off();
     }
