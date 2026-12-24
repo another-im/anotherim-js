@@ -158,9 +158,9 @@ static const struct {
 #if TACKY_BUILD_OPENPGP
     /*
      * OpenPGP, the package tacky::openpgp over the Rust tacky-openpgp: the
-     * modules ox and chatmail (Delta Chat), off until an account turns them
-     * on. Without it `library version` names neither, and the web client
-     * has nothing of them.
+     * modules ox and chatmail (Delta Chat; its own package is provided
+     * below), off until an account turns them on. Without it `library
+     * version` names neither, and the web client has nothing of them.
      */
     { "tacky::openpgp", Tackyopenpgp_Init },
 #endif
@@ -620,6 +620,18 @@ tacky_boot(void)
             return 1;
         }
     }
+#if TACKY_BUILD_OPENPGP && TACKY_BUILD_CHATMAIL
+    /*
+     * Delta Chat has no binding of its own: an empty package says the build
+     * carries it (libtacky's tacky/core/build.tcl), as deps.mk makes one.
+     * Without it `library version` names no chatmail, and the web client
+     * had no switch for it.
+     */
+    if (Tcl_PkgProvide(interp, "tacky::chatmail", "0.1") != TCL_OK) {
+        report("FAIL tacky::chatmail: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
+        return 1;
+    }
+#endif
 
     /*
      * Before the embed script, which installs it as the emit sink: the sink
