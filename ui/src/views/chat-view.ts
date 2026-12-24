@@ -45,7 +45,9 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
-import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, roomWaitingLine, unreachableReason } from '../state/omemo-room.js';
+import { clearFiles } from '../state/clear-files.js';
+import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
+import { roomsAway, roomWaitLine } from '../state/room-away.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
 import { askLobbyChoice, lobbyChoice } from '../state/lobby-choice.js';
@@ -87,6 +89,7 @@ import {
     canEdit,
     canResendPlain,
     confirmResendPlain,
+    offersRetry,
     isForcedChannel,
     canRetry,
     uploadGone,
@@ -2313,6 +2316,8 @@ export class AimChatView extends LitElement {
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
+            clearFiles(store).subscribe(bump),
+            roomsAway(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
             deviceNames(store).subscribe(bump),
             // An account switched off or on: the composer's "sending as" picture shows or goes (#sender).
@@ -3396,6 +3401,7 @@ export class AimChatView extends LitElement {
                                 const m = this.#find(e.detail.key);
                                 if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                             }}
+                            @choose-file=${() => this.composer?.pickFiles()}
                             @cancel-download=${this.#onRowAction}
                             @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                                 if (this.store) void saveAttachment(this.store, e.detail);
@@ -3986,7 +3992,7 @@ export class AimChatView extends LitElement {
         const out: SelectionAction[] = [];
         if (lone && !lone.retracted) out.push({ id: 'reply', label: t('Reply'), icon: 'reply', run: act((m) => drafts(store).replyTo(this.acc, chat.jid, m)) });
         if (lone && canEdit(lone)) out.push({ id: 'edit', label: t('Edit'), icon: 'edit', run: act((m) => drafts(store).edit(this.acc, chat.jid, m)) });
-        if (lone && canRetry(lone) && !uploadGone(this.goneFiles, lone)) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
+        if (lone && offersRetry(store, this.acc, chat, lone)) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
         if (lone && canResendPlain(store, this.acc, chat, lone)) {
             out.push({
                 id: 'plain',
@@ -5300,6 +5306,7 @@ export class AimChatView extends LitElement {
             !!chat.groupchat && captchas(store).waiting(this.acc, roomOf(chat.jid)),
             chat.groupchat ? destroyedRooms(store).get(this.acc, chat.jid) : undefined,
             chat.groupchat ? roomRemovals(store).get(this.acc, chat.jid) : undefined,
+            !!chat.groupchat && captchas(store).asked(this.acc, chat.jid),
         );
         // A secret chat carries text alone (libtacky refuses files,
         // stickers and notes there rather than send them in the clear), and
@@ -5787,8 +5794,8 @@ export class AimChatView extends LitElement {
      * failure is not left to the row alone; a send that went to the others
      * without them (`unreachableSent`) has none, its row's "Not delivered
      * to ..." line saying it. A room that was encrypted and can no longer
-     * be (`held`) says so, with the way to turn encryption off; one that has
-     * not said yet what it is (`waiting`), that it is waited for.
+     * be (`held`) says so, with the way to turn encryption off; one that what
+     * is written waits for, why (room-away.ts `roomWaitLine`).
      */
     #plainNotice() {
         const store = this.store;
@@ -5801,8 +5808,9 @@ export class AimChatView extends LitElement {
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             // Not in a room we have left or not joined: its Join says enough; nor where the composer's place says it (room-mode.ts).
-            if (r.waiting && !roomModeGate(chat) && (chat.room_state === 'joining' || chat.room_state === 'joined')) return html`<div class="plain-notice waiting" role="status"><span>${roomWaitingLine()}</span></div>`;
-            if (!r.known) return nothing;
+            const wait = roomModeGate(chat) ? '' : roomWaitLine(store, this.acc, chat);
+            const waits = wait ? html`<div class="plain-notice waiting" role="status"><span>${wait}</span></div>` : nothing;
+            if (!r.known) return waits;
             if (r.enabled && r.unreachable.length && !r.unreachableSent) {
                 const who = r.unreachable
                     .map((m) => `${this.#memberName(m.jid)} (${unreachableReason(m.reason)})`)
@@ -5832,9 +5840,9 @@ export class AimChatView extends LitElement {
                     </button>
                 </div>`;
             }
-            // A room in the clear says nothing: most rooms are, and the
+            // A room in the clear says nothing of it: most rooms are, and the
             // banner would only be noise there.
-            return nothing;
+            return waits;
         }
         return nothing;
     }

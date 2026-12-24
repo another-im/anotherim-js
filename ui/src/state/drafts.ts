@@ -486,6 +486,16 @@ export class Drafts extends Observable {
         return false;
     }
 
+    /** An account logged out: its chats' drafts gone, their trays' files let go. */
+    forgetAccount(acc: string): void {
+        for (const [k, d] of [...this.#drafts]) {
+            if (!k.startsWith(`${acc}\n`)) continue;
+            this.#drafts.delete(k);
+            for (const q of d.tray) dropQueued(this.#store, q);
+        }
+        this.changed();
+    }
+
     unattach(acc: string, jid: string, id: string): void {
         const tray = this.get(acc, jid).tray;
         const gone = tray.find((f) => f.id === id);

@@ -225,6 +225,7 @@ export class DraftSync {
 
     /** An account removed: its words and chats do not stay in this device's settings. */
     #forgetAccount(acc: string): void {
+        this.#drafts.forgetAccount(acc);
         for (const setting of [SECRET_DRAFTS, EDIT_DRAFTS, BAR_DRAFTS, SECRET_PINS]) {
             void this.#store.settings.read(setting).then(
                 (raw) => {

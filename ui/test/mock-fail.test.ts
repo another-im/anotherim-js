@@ -97,7 +97,9 @@ describe('a refused room join', () => {
         rig = await mockRig();
         const made = await rig.call<string[]>('mock', 'refusedRooms', { acc });
         expect(made).toHaveLength(REFUSED_ROOMS.length);
-        const words = made.map((j) => roomGate(row(j), true)!.why);
+        // `full` and `faraway` are no gate: libtacky joins them again and keeps what is written (state/room-away.ts).
+        const words = made.map((j) => roomGate(row(j), true)?.why ?? roomStatusLine(row(j)));
+        expect(made.filter((j) => !roomGate(row(j), true)).map((j) => j.split('@')[0])).toEqual(['full', 'faraway']);
         expect(new Set(words).size).toBe(made.length);
         expect(words).toContain('The room did not let you in.');
         expect(words).toContain('The server does not accept this nickname. Try one without emoji.');

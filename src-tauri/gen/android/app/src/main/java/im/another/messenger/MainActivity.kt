@@ -1200,11 +1200,18 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun accountName(acc: String, name: String) = AccountNames.save(this@MainActivity, acc, name)
 
-    /** `acc` was removed on this phone: what the notices keep of its chats goes too. */
+    /**
+     * `acc` was removed on this phone: what the notices keep of its chats,
+     * its chats' shortcuts with their pictures and the copy of a file of
+     * its handed to another app go too. Said again at the next start when
+     * something of its was left (ui/src/state/account-files.ts).
+     */
     @JavascriptInterface
     fun accountGone(acc: String) {
       NoticeMarks.forgetAccount(this@MainActivity, acc)
       PushStamps.forgetAccount(this@MainActivity, acc)
+      ChatShortcuts.forgetAccount(this@MainActivity, acc)
+      FileHandout.forgetAccount(cacheDir, acc)
     }
 
     @JavascriptInterface
@@ -1817,6 +1824,10 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun fileAbort(id: String) = handout.abort(id)
+
+    /** Hand-out `id` is a file of a chat of `acc`'s (FileHandout.ownedBy). */
+    @JavascriptInterface
+    fun fileOf(id: String, acc: String) = handout.ownedBy(id, acc)
 
     /**
      * A file the backend left in the transfer folder (`file export`), as a

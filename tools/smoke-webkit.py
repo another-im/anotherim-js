@@ -5213,8 +5213,8 @@ SCREENS = [
         ('made, but not encrypted: said in place of the form, Close and Open', f"(() => {{ const r = {sheet('aim-room-sheet')}; return r.querySelector('.made')?.textContent.trim() === 'The room was made, but it is not encrypted.' && !r.querySelector('form') && [...r.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Close,Open'; }})()"),
     ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
     # What a room's own chat says of its encryption: encrypted, a closed
-    # padlock; not said yet, or in a way this app does not know, one line in the
-    # field's place and no padlock; not encrypted, an open padlock, and in a
+    # padlock; not said yet, one line under the header and no padlock; in a way this
+    # app does not know, one line in the field's place and no padlock; not encrypted, an open padlock, and in a
     # private room the note over the field (nobody takes an open one for encrypted).
     *[(f'mux room {says}{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -5227,7 +5227,7 @@ SCREENS = [
     ], '', None, theme) for says, check in (
         ('omemo', ('a closed padlock, a field with no note', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === ''")),
         ('none', ('open to anyone: an open padlock, no note', f"{LOCK}?.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === ''")),
-        ('unknown', ('waiting: one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === 'Waiting for the room to answer…' && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
+        ('unknown', ('waiting: one line, a field to write in, no padlock', f"{CHAT}.querySelector('.plain-notice.waiting')?.textContent.trim() === 'Waiting for the room to answer…' && !!{CHAT}.querySelector('aim-composer') && !{LOCK}")),
         ('unsupported', ('why nothing can be written, one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === \"This room's encryption needs a newer app.\" && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
     ) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
     *[(f'mux room none private{suffix}', width, 720, [

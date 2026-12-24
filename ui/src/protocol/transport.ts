@@ -138,6 +138,14 @@ export interface TransportFiles {
      * `keep` is a folder of the shell's own; the browser has neither.
      */
     outboxTrim?(cap: number, keep: readonly string[]): Promise<OutboxTrim>;
+    /**
+     * What the shell keeps readable of `acc`, logged out (`account_files_forget`):
+     * its notices' pictures, and of `paths` the files that are the shell's
+     * copies of sent ones or the backend's downloads, nothing else; `all`:
+     * every one of these (no account is left). What could not go yet: paths,
+     * and `acc` for its pictures.
+     */
+    forget?(acc: string, paths: readonly string[], all: boolean): Promise<string[]>;
     /** The bytes `keep` has written and not yet removed. */
     outboxUsage?(): Promise<number>;
     /** The bytes the backend left at `path`, which is removed. */

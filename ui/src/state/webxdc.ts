@@ -607,6 +607,22 @@ export class WebxdcHost {
         await this.#link.forgetAll?.().catch((err: unknown) => console.warn('anotherim: the apps’ storage was not forgotten', errorText(err)));
     }
 
+    /** The apps of a logged-out account (`instances`): closed, and what they kept on this device gone. Those that could not go. */
+    async forget(instances: readonly string[]): Promise<string[]> {
+        const still: string[] = [];
+        for (const instance of instances) {
+            const running = this.#sessions.get(instance);
+            if (running) this.#close(running);
+            try {
+                localStorage.removeItem(this.#storageKey(instance));
+            } catch {
+                // No storage here: nothing kept.
+            }
+            await this.#link.forget?.(instance).catch(() => still.push(instance));
+        }
+        return still;
+    }
+
     #senderOf(acc: string, chat: string, m: Message): string {
         if (m.nick) return m.nick;
         const row = this.#store.state.chats.find((c) => c.acc === acc && chatKey(c.jid) === chatKey(chat));

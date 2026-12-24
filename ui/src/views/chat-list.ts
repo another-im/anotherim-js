@@ -14,6 +14,7 @@ import { accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
+import { roomAway } from '../state/room-away.js';
 import { isClearRoom, omemoRooms } from '../state/omemo-room.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
@@ -3260,7 +3261,7 @@ export class AimChatList extends LitElement {
         // A room followed by MUC/Sub and not joined (state/room-follow.ts): its
         // messages come all the same, so it is not dimmed; a mark says so.
         const following = c.groupchat && c.followed === true && !inRoom(c) && !gone;
-        const tone = gone ? 'name--destroyed' : following ? '' : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
+        const tone = gone ? 'name--destroyed' : following ? '' : c.groupchat && c.room_state ? `name--${roomAway(c) ? 'joining' : c.room_state}` : '';
         const tick = tickStatus(c.last_message);
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);

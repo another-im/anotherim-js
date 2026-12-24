@@ -257,8 +257,12 @@ describe('a room asks a CAPTCHA on our join', () => {
         expect(ctl.get(ACC, ROOM)).toBeUndefined();
         expect(closed).toHaveBeenCalledTimes(1);
         const failed = room({ room_state: 'error', room_error: 'remote-server-timeout' } as Partial<ChatEntry>);
-        expect(roomGate(failed, true, ctl.waiting(ACC, ROOM))).toMatchObject({ failed: true });
-        expect(roomGate(failed, true, ctl.waiting(ACC, ROOM))!.verify).toBeUndefined();
+        // libtacky does not join it again by itself then: the gate stays, for the person's own try.
+        const gate = roomGate(failed, true, ctl.waiting(ACC, ROOM), undefined, undefined, ctl.asked(ACC, ROOM));
+        expect(gate).toMatchObject({ failed: true });
+        expect(gate!.verify).toBeUndefined();
+        transport.event('muc', 'Joined', { acc: ACC, jid: ROOM });
+        expect(roomGate(failed, true, false, undefined, undefined, ctl.asked(ACC, ROOM))).toBeNull();
 
         transport.event('captcha', 'Challenge', challenge({ id: 'c2' }));
         expect(ctl.waiting(ACC, ROOM)).toBe(true);

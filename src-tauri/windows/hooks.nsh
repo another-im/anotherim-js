@@ -38,7 +38,16 @@
 ;   passive install has no finish page and leaves the setting as it was. docker/tauri-windows.sh adds the
 ;   page's two hooks to tauri's template (ANOTHERIM_FINISH_PAGE before its
 ;   MUI_PAGE_FINISH, ANOTHERIM_FINISH_FUNCTIONS after it, where MUI's
-;   finish page variables exist).
+;   finish page variables exist);
+; - on the uninstaller's confirm page, the template's own box said as what
+;   it does, "Delete messages and keys too", in the app's five languages by
+;   the Windows display language (uninstall-words.nsh); unticked, always.
+;   Ticked, the app itself deletes them before its files go
+;   (`anotherim.exe --uninstall-data`, src-tauri/src/uninstall.rs: which
+;   folders and which credentials, never through a link). An update never
+;   asks and never deletes: the box is hidden where the uninstaller runs in
+;   place or with /UPDATE, and whatever it says counts for nothing there,
+;   nor in a silent or a passive run, which show no page.
 
 !define ANOTHERIM_PROGID "Software\Classes\im.another.messenger.xmpp"
 !define ANOTHERIM_CAPS "Software\im.another.messenger\Capabilities"
@@ -66,6 +75,41 @@ Var AnotherimAutostartState
   WriteRegStr HKCU "${ANOTHERIM_CAPS}\URLAssociations" "xmpp" "im.another.messenger.xmpp"
   WriteRegStr HKCU "${ANOTHERIM_REGAPPS}" "another.im" "${ANOTHERIM_CAPS}"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
+!macroend
+
+;
+; The confirm page's box (docker/tauri-windows.sh puts this at the end of the
+; template's un.ConfirmShow).
+!include /CHARSET=UTF8 "${__FILEDIR__}/uninstall-words.nsh"
+!macro ANOTHERIM_UNCONFIRM_SHOW
+  ${If} $UpdateMode = 1
+  ${OrIf} $EXEDIR == $INSTDIR
+    ShowWindow $DeleteAppDataCheckbox ${SW_HIDE}
+  ${Else}
+    !insertmacro ANOTHERIM_UNINSTALL_WORDS $R7
+    SendMessage $DeleteAppDataCheckbox ${WM_SETTEXT} 0 "STR:$R7"
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode = 1
+  ${OrIf} $PassiveMode = 1
+  ${OrIf} $EXEDIR == $INSTDIR
+  ${OrIf} ${Silent}
+    StrCpy $DeleteAppDataCheckboxState 0
+  ${EndIf}
+  ${If} $DeleteAppDataCheckboxState = 1
+    ; Not under a running app, which would write them again.
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    ClearErrors
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --uninstall-data' $R7
+    ; Not all of it went (the app has said what is left): the template's own
+    ; delete, which looks at no link, is not run after it.
+    ${If} ${Errors}
+    ${OrIf} $R7 <> 0
+      StrCpy $DeleteAppDataCheckboxState 0
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

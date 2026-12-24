@@ -21,6 +21,7 @@
         "allow-file-end",
         "allow-file-adopt",
         "allow-outbox-trim",
+        "allow-account-files-forget",
         "allow-outbox-usage",
         "allow-file-scratch",
         "allow-file-take",

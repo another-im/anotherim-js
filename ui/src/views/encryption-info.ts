@@ -123,7 +123,7 @@ export function roomEncryptionTitle(s: OmemoRoomState): string {
  */
 export function roomEncryptionReason(s: OmemoRoomState): string {
     if (!s.known && !s.waiting) return '';
-    if (s.eligible || (s.channel && s.enabled)) {
+    if (s.eligible || s.off || (s.channel && s.enabled)) {
         return s.enabled
             ? t("Messages in this room are end-to-end encrypted to every member's devices.")
             : t('Turned off by you. Messages in this room are sent without end-to-end encryption.');
