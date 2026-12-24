@@ -129,6 +129,15 @@ describe('Notifications: as Gajim and Dino show them', () => {
             else delete (document as { visibilityState?: unknown }).visibilityState;
         });
 
+    // Issue #271: libtacky's alert for a message not encrypted for this device (`unreadable`).
+    it('words a message this device cannot read itself, and keeps it quiet in a muted chat', async () => {
+        const { transport, n } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' }), chatRow({ jid: 'pavel@example.net', muted: true })], [WORK]: [] });
+        const alert = { acc: ANN, body: '[OMEMO] Message not encrypted for this device', unreadable: 'not_for_us', unread: 1 };
+        transport.event('notify', 'Notify', { ...alert, jid: MIRA, nick: 'Mira' });
+        transport.event('notify', 'Notify', { ...alert, jid: 'pavel@example.net', nick: 'Pavel' });
+        expect(n.shown.map(([, a]) => [a.title, a.body])).toEqual([['Mira', "Encrypted message you can't read on this device"]]);
+    });
+
     it('shows a message in another chat, or with no chat open, while the window has the focus', async () => {
         const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA }), chatRow({ jid: ROOM, groupchat: true })], [WORK]: [] });
         const n = new Recorder();

@@ -364,7 +364,11 @@ describe('GroupCallGrid', () => {
         ask()!.resolve(false);
         await flush();
         expect(transport.calls('groupcall', 'join')).toEqual([]);
+        // The no holds for Pavel, whose app dials again every few seconds (Monocles, issue #276); Mira is asked about anew.
         transport.event('groupcall', 'Warning', unsealed);
+        await flush();
+        expect(ask()).toBeNull();
+        transport.event('groupcall', 'Warning', { ...unsealed, nick: 'Mira' });
         await waitUntil(() => ask()?.type === 'confirm');
         ask()!.resolve(true);
         await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
@@ -377,16 +381,46 @@ describe('GroupCallGrid', () => {
         expect(grid.call(gridKey(ACC, ROOM))!.unencrypted).toBe(true);
     });
 
-    it("in a call of two, a refused unencrypted leg (<Warning> unsealed) is only said: the other side may have left", async () => {
+    // Issue #276: a call of two started by Monocles had no way to be let through unencrypted.
+    const two = (over: Record<string, JsonValue> = {}) => state({ participants: [{ nick: 'Pavel', jid: 'pavel@example.test', joined: true, leg: 'failed', video: false, stream: '', encryption: 'failed', reason: '', warning: '' }], ...over });
+    const refusedLeg = { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: 'the call with Pavel cannot be encrypted' };
+
+    it('asks in a call of two as in one of three, and Call anyway joins with allow_clear', async () => {
         const { transport, store } = await booted();
         groupCallGrid(store);
         const toast = vi.spyOn(store.ui, 'toast');
-        transport.event('groupcall', 'State', state({ participants: [{ nick: 'Pavel', jid: 'pavel@example.test', joined: true, leg: 'failed', video: false, stream: '', encryption: 'failed', reason: '', warning: '' }] }));
+        const ask = () => store.ui.state.dialog as unknown as { type: string; title: string; resolve: (ok: boolean) => void } | null;
+        transport.event('groupcall', 'State', two());
         await flush();
-        transport.event('groupcall', 'Warning', { acc: ACC, jid: ROOM, code: 'unsealed', nick: 'Pavel', reason: 'the call with Pavel cannot be encrypted' });
+        transport.event('groupcall', 'Warning', refusedLeg);
+        await waitUntil(() => ask()?.type === 'confirm');
+        expect(ask()!.title).toBe('Call without encryption?');
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
+        expect(transport.calls('groupcall', 'join')[0]![0]).toEqual({ acc: ACC, jid: ROOM, allow_clear: true, in_call: true });
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('a refused leg with nobody left in the call is only said, and a yes after they left joins nothing', async () => {
+        const { transport, store } = await booted();
+        groupCallGrid(store);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const ask = () => store.ui.state.dialog as unknown as { type: string; resolve: (ok: boolean) => void } | null;
+        transport.event('groupcall', 'State', two({ participants: [] }));
         await flush();
-        expect(store.ui.state.dialog).toBeNull();
+        transport.event('groupcall', 'Warning', refusedLeg);
+        await flush();
+        expect(ask()).toBeNull();
         expect(toast.mock.calls).toEqual([["Can't encrypt the call with Pavel", 5000]]);
+        // Dino leaves once its leg is refused, here under the question.
+        transport.event('groupcall', 'State', two());
+        transport.event('groupcall', 'Warning', refusedLeg);
+        await waitUntil(() => ask()?.type === 'confirm');
+        transport.event('groupcall', 'State', two({ participants: [] }));
+        await flush();
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('groupcall', 'list').length === 1);
+        await flush();
         expect(transport.calls('groupcall', 'join')).toEqual([]);
     });
 
@@ -506,6 +540,32 @@ describe('<aim-group-call-view>', () => {
         await el.updateComplete;
         await self!.updateComplete;
         expect(self!.speaking).toBe(false);
+    });
+
+    // Issue #276: a leg refused for want of encryption looked connected, the clock running.
+    it('says a leg with no media is not connected, and runs no clock until one is up', async () => {
+        const { el, transport } = await view();
+        const status = () => el.shadowRoot!.querySelector('.status')!.textContent;
+        const down = async () => {
+            await el.updateComplete;
+            await Promise.all(tiles(el).map((t) => t.updateComplete));
+            return tiles(el).map((t) => t.shadowRoot!.querySelector('[data-mark="down"]')?.textContent ?? '');
+        };
+        const leg = (nick: string, how: string) => ({ nick, jid: '', joined: true, leg: how, video: false, stream: '', reason: '', warning: '' });
+        const legs = async (...l: ReturnType<typeof leg>[]) => {
+            transport.event('groupcall', 'State', state({ participants: l }));
+            await flush();
+            return down();
+        };
+        expect(await legs(leg('Pavel', 'failed'))).toEqual(['Not connected', '']);
+        expect(status()).toBe('Not connected');
+        expect(await legs(leg('Pavel', 'failed'), leg('Mira', 'expected'))).toEqual(['Not connected', 'Connecting…', '']);
+        expect(status()).toBe('Connecting…');
+        expect(await legs(leg('Pavel', 'failed'), leg('Mira', 'active'))).toEqual(['Not connected', '', '']);
+        expect(status()).toMatch(/^[\d:]+$/);
+        // Alone in the call, waiting for others: as before.
+        await legs();
+        expect(status()).toMatch(/^[\d:]+$/);
     });
 
     it('a MatrixRTC call joined for audio has the camera button', async () => {

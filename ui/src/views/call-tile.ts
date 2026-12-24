@@ -91,6 +91,10 @@ export class AimCallTile extends LitElement {
                 --size: 72px;
             }
 
+            .face--down aim-avatar {
+                opacity: 0.4;
+            }
+
             :host([compact]) .face aim-avatar {
                 --size: 40px;
             }
@@ -181,6 +185,8 @@ export class AimCallTile extends LitElement {
     @property({ type: Boolean, reflect: true }) focused = false;
     /** A tile in the strip: smaller marks. */
     @property({ type: Boolean, reflect: true }) compact = false;
+    /** Their media is not up: what to say so ("Connecting…", "Not connected"), over a dimmed face; '' once it is. */
+    @property() down = '';
     /** A voice channel's: they hear nobody (themselves or a moderator). */
     @property({ type: Boolean }) deaf = false;
 
@@ -267,10 +273,11 @@ export class AimCallTile extends LitElement {
         return html`${this.#native.canvas}${this.#video}
             ${pic
                 ? nothing
-                : html`<div class="face"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${this.face || this.name} nobadge></aim-avatar></div>`}
+                : html`<div class="face ${this.down ? 'face--down' : ''}"><aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${this.face || this.name} nobadge></aim-avatar></div>`}
             <div class="name">
                 ${this.encrypted ? this.#shieldMark(size) : nothing}
                 <span class="text" title=${this.name}>${this.name}</span>
+                ${this.down ? html`<span class="mark" data-mark="down">${this.down}</span>` : nothing}
                 ${this.offForMe ? html`<span class="mark" data-mark="muted-for-me" role="img" aria-label=${t('Muted for you')} title=${t('Muted for you')}>${icon('volumeOff', size)}</span>` : nothing}
                 ${this.muted ? html`<span class="mark" data-mark="muted" role="img" aria-label=${t('Muted')} title=${t('Muted')}>${icon('micOff', size)}</span>` : nothing}
                 ${this.deaf ? html`<span class="mark" data-mark="deaf" role="img" aria-label=${t('Deafened')} title=${t('Deafened')}>${icon('headphonesOff', size)}</span>` : nothing}

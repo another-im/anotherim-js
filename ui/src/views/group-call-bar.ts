@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { groupCallGrid, type GridCall } from '../state/group-call-grid.js';
-import { gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
+import { gridCallDown, gridCallElapsed, gridCallTitle } from '../state/ongoing-calls.js';
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
 import { sharedStyles } from './shared-styles.js';
@@ -76,7 +76,7 @@ export class AimGroupCallBar extends LitElement {
                 <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.chat || c.jid} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>
-                    <span class="state" role="status" aria-live="polite">${ms === null ? t('Connecting…') : t('Connected')}</span>
+                    <span class="state" role="status" aria-live="polite">${ms === null ? gridCallDown(c) : t('Connected')}</span>
                     ${ms === null ? nothing : html`<span class="time">${duration(ms)}</span>`}
                 </span>
             </button>

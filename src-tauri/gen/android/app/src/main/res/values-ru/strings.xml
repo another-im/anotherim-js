@@ -34,6 +34,7 @@
     <string name="checking_messages">Проверка новых сообщений</string>
     <string name="notice_you">Вы</string>
     <string name="notice_new_message">Новое сообщение</string>
+    <string name="notice_unreadable">Зашифрованное сообщение, которое нельзя прочесть на этом устройстве</string>
     <string name="notice_mentioned">Упомянули вас</string>
     <string name="notice_mentioned_count">Упомянули вас · %1$s</string>
     <string name="notice_messages_from">%1$s от %2$s</string>

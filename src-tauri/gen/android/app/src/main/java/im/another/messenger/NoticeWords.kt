@@ -22,6 +22,8 @@ interface NoticeWords {
   fun mentioned(count: Int): String
   /** A senderless push's body. */
   fun newMessage(): String
+  /** A message this device cannot read (`notify <Notify>`'s `unreadable`). */
+  fun unreadable(): String
   /** The group summary's text: "from 2 chats". */
   fun fromChats(chats: Int): String
   /** A sealed chat's line in the group summary: "3 new messages from alice". */
@@ -50,6 +52,7 @@ interface NoticeWords {
     override fun moreNewMessages(count: Int) = if (count <= 1) "1 more new message" else "$count more new messages"
     override fun mentioned(count: Int) = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
     override fun newMessage() = "New message"
+    override fun unreadable() = "Encrypted message you can't read on this device"
     override fun fromChats(chats: Int) = if (chats == 1) "from 1 chat" else "from $chats chats"
     override fun messagesFrom(messages: String, title: String) = "$messages from $title"
     override fun you() = "You"
@@ -72,6 +75,7 @@ interface NoticeWords {
     override fun mentioned(count: Int) =
       if (count <= 1) res.getString(R.string.notice_mentioned) else res.getString(R.string.notice_mentioned_count, newMessages(count))
     override fun newMessage() = res.getString(R.string.notice_new_message)
+    override fun unreadable() = res.getString(R.string.notice_unreadable)
     override fun fromChats(chats: Int) = res.getQuantityString(R.plurals.notice_from_chats, chats, chats)
     override fun messagesFrom(messages: String, title: String) = res.getString(R.string.notice_messages_from, messages, title)
     override fun you() = res.getString(R.string.notice_you)

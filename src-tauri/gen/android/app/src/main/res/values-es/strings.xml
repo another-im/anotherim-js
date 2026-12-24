@@ -34,6 +34,7 @@
     <string name="checking_messages">Buscando mensajes nuevos</string>
     <string name="notice_you">Tú</string>
     <string name="notice_new_message">Mensaje nuevo</string>
+    <string name="notice_unreadable">Mensaje cifrado que no puedes leer en este dispositivo</string>
     <string name="notice_mentioned">Te mencionó</string>
     <string name="notice_mentioned_count">Te mencionó · %1$s</string>
     <string name="notice_messages_from">%1$s de %2$s</string>

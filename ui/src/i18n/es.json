@@ -793,6 +793,7 @@
   "Encrypted backup (.aimbak)": "Copia de seguridad cifrada (.aimbak)",
   "Encrypted channel (Megolm)": "Canal cifrado (Megolm)",
   "Encrypted in a way this app cannot open": "Cifrado de una forma que esta aplicación no puede abrir",
+  "Encrypted message you can't read on this device": "Mensaje cifrado que no puedes leer en este dispositivo",
   "Encrypted with Megolm": "Cifrado con Megolm",
   "Encrypted with OMEMO": "Cifrado con OMEMO",
   "Encrypted with {version}": "Cifrado con {version}",
