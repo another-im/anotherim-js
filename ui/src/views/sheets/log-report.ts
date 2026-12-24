@@ -200,6 +200,8 @@ export class AimLogReport extends LitElement {
     async #send() {
         // A line struck out is not sent, its Delete pressed or not.
         if (this.marked.size) this.#delete(this.marked);
+        // All of it goes, so all of it is listed: a search would show a part.
+        this.query = '';
         const lines = this.lines;
         if (!lines?.length || this.sending) return;
         this.sending = true;

@@ -190,4 +190,11 @@ describe('the anonymous report, attacked', () => {
         const out = a.record('[2026-12-24 04:35:00.123 info] x\nthe password is on the phone<br/>the call was ended</p></body></message>');
         expect(out).not.toMatch(/password|phone|call|ended/);
     });
+
+    it('what stands before a file\u2019s first stamp is not read', async () => {
+        const text = `the call was ended by the admin and the password is on the phone\nsecond line\n${T}::c: the proof of work failed`;
+        const { lines } = await anonymousLines(one(text), known, '');
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/the proof of work failed$/);
+    });
 });

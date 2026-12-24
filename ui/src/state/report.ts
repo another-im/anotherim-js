@@ -638,7 +638,9 @@ export async function anonymousLines(
         const list = records(file);
         for (let i = list.length - 1; i >= 0; i--) {
             const r = list[i]!;
-            if (since && r.at && r.at < since) return { lines: back.reverse(), cut: false };
+            // What stands before a file's first stamp is the end of a record whose start is not here (the shell reads a long file from its last 8 MiB).
+            if (!r.at) continue;
+            if (since && r.at < since) return { lines: back.reverse(), cut: false };
             if (Date.now() - turn > 12) {
                 await new Promise((done) => setTimeout(done, 0));
                 turn = Date.now();

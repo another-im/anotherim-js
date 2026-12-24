@@ -136,6 +136,22 @@ describe('the anonymous report’s sheet', () => {
         expect(send.mock.calls.filter(([frame]) => /upload|send_file|join/.test(JSON.stringify(frame)))).toEqual([]);
     });
 
+    it('Send with a search in the field: the whole report goes, and the whole is listed again', async () => {
+        const { store, lines, root, settle } = await opened();
+        const all = lines();
+        const find = root.querySelector<HTMLInputElement>('#report-search')!;
+        find.value = 'refused';
+        find.dispatchEvent(new Event('input'));
+        await settle();
+        expect(lines()).toHaveLength(1);
+        root.querySelector<HTMLButtonElement>('.send')!.click();
+        await vi.waitFor(() => expect(store.ui.state.sheets.some((s) => s.kind === 'share-to')).toBe(true), WAIT);
+        const { files } = store.ui.state.sheets.find((s) => s.kind === 'share-to')!.props as { files: File[] };
+        await settle();
+        expect(await files[0]!.text()).toBe(`${all.join('\n')}\n`);
+        expect(lines()).toEqual(all);
+    });
+
     it('a shell that cannot read says so', async () => {
         const { store } = await aStore();
         g.__TAURI_INTERNALS__ = { invoke: async () => Promise.reject(new Error('no')) };
