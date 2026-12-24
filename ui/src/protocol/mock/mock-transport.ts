@@ -274,6 +274,8 @@ export class MockTransport implements Transport {
      * (`hostUploads`), or '' to take it. A test sets it.
      */
     uploadFailure = '';
+    /** A room that has not said how it is encrypted: `upload_slot` answers when this settles. */
+    slotWait: Promise<void> | null = null;
     /**
      * A file the backend uploads (`hostUploads`) stays at 9% (`?uploadhold`),
      * for a smoke shot of the ring with its numbers.
@@ -1521,7 +1523,7 @@ export class MockTransport implements Transport {
             case 'message.upload_slot': {
                 if (this.slotFailure) throw new Error(this.slotFailure);
                 const name = String(args.name ?? 'file');
-                return {
+                const slot = {
                     put_url: `/mock-upload/${encodeURIComponent(name)}`,
                     // Absolute, because an attachment url is fetched by the
                     // same rule a wire one is and a bare path is not one.
@@ -1533,6 +1535,7 @@ export class MockTransport implements Transport {
                     // application/octet-stream (the mock keeps the name in its url).
                     content_type: this.#omemoOn(jid) ? 'application/octet-stream' : String(args.mime ?? ''),
                 } as unknown as JsonValue;
+                return this.slotWait ? this.slotWait.then(() => slot) : slot;
             }
             case 'message.send_file':
                 if (args.path && !args.url) {

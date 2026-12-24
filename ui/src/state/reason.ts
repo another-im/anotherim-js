@@ -58,6 +58,11 @@ export function conditionWords(condition: string): string {
 const LEADING = /^([a-z]+(?:-[a-z]+)*)(?::\s*([\s\S]*))?$/;
 const TRAILING = /^([\s\S]*\S)\s+\(([a-z]+(?:-[a-z]+)*)\)$/;
 
+/** Why a row for a room that never answered was not sent (libtacky's fail_reason `room_unknown`, {MESSAGE ROOM_UNKNOWN}). */
+export function roomSilentLine(): string {
+    return t('The room did not answer.');
+}
+
 /**
  * A failure's text in the reader's words: a stanza error condition in front
  * said in short words, the server's own text kept after them as the detail
@@ -68,6 +73,8 @@ const TRAILING = /^([\s\S]*\S)\s+\(([a-z]+(?:-[a-z]+)*)\)$/;
  */
 export function reasonWords(text: string): string {
     const s = text.trim();
+    // An upload into a room this device never heard (libtacky 1.4.5).
+    if (/\{?MESSAGE ROOM_UNKNOWN\}?$/.test(s)) return roomSilentLine();
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {

@@ -56,6 +56,8 @@ export interface PendingUpload {
      * the page's row goes as soon as that row can draw the picture too.
      */
     landed?: boolean;
+    /** The server's slot is waited for: no byte can move yet, so its ring spins and never says "Stalled". */
+    waiting?: boolean;
     loaded: number;
     total: number;
     /** Set when it failed; the row then offers to dismiss it. */
@@ -88,6 +90,8 @@ export interface UploadHooks {
      * row from what it already holds rather than download it again.
      */
     onUploaded?: (url: string, sent: Blob | ArrayBuffer) => void;
+    /** The slot is there: the bytes go up from now. */
+    onSlot?: () => void;
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
@@ -114,6 +118,12 @@ export interface UploadHooks {
      * chat's: into a slot that encrypts or not at all (`NotEncrypted`).
      */
     noClear?: boolean;
+    /**
+     * Asked right before a PUT in the clear, of a room: whether its messages
+     * go in the clear, by libtacky's word at that moment (room-word.ts). No,
+     * and nothing is put up (`NotEncrypted`).
+     */
+    mayClear?: () => Promise<boolean>;
     /** What libtacky answered the send itself, once the bytes were up. */
     onSent?: (answer: Promise<unknown> | undefined) => void;
     /** Words under the file (`send_file -caption`), and the message it answers. */
@@ -240,6 +250,9 @@ export async function uploadOnly(
         ? await savedSlot(api, acc, chat, { name: file.name, size: file.size, mime })
         : await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
+    // Stopped while the slot was waited for (up to a minute, in a room that has not said how it is encrypted).
+    if (hooks.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
+    hooks.onSlot?.();
 
     /*
      * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for
@@ -329,7 +342,7 @@ export class NotEncrypted extends Error {
 async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: string, hooks: UploadHooks, acc: string): Promise<Put> {
     // Thrown, not a failed PUT: a gateway's slot in the clear is not tried again in our own.
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
-    if (hooks.noClear && !slot.encrypt) throw new NotEncrypted();
+    if (!slot.encrypt && (hooks.noClear || (hooks.mayClear && !(await hooks.mayClear())))) throw new NotEncrypted();
     let body: Blob | ArrayBuffer = file;
     let secret: MediaSecret | null = null;
     if (slot.encrypt) {

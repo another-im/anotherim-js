@@ -17,6 +17,7 @@ import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
 import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
+import { roomSilentLine } from '../state/reason.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
 import { styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
@@ -4295,6 +4296,7 @@ export class AimMessageRow extends LitElement {
         retry?: () => void,
         restart?: () => void,
         open: ((e: Event) => void) | null = null,
+        queued = false,
     ) {
         return html`<div class="shot-frame">
             <img
@@ -4306,7 +4308,7 @@ export class AimMessageRow extends LitElement {
                 title=${open ? t('Open') : nothing}
                 @click=${(e: Event) => open?.(e)}
             />
-            <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart)}</div>
+            <div class="veil">${this.#ring(progress, retry ? 'failed' : 'active', cancel, retry ?? restart, false, '', nothing, queued)}</div>
         </div>`;
     }
 
@@ -4324,12 +4326,14 @@ export class AimMessageRow extends LitElement {
         compact = false,
         note = '',
         name: unknown = nothing,
+        queued = false,
     ) {
         return html`<aim-transfer-ring
             .loaded=${progress.loaded}
             .total=${progress.total}
             .state=${state}
             .note=${note}
+            .queued=${queued}
             ?compact=${compact}
             .cancellable=${!!cancel}
             @ring-cancel=${() => cancel?.()}
@@ -4349,6 +4353,7 @@ export class AimMessageRow extends LitElement {
         cancel: (() => void) | undefined,
         retry: (() => void) | undefined,
         open: ((e: Event) => void) | null = null,
+        queued = false,
     ) {
         if (f.mime.startsWith('video/')) {
             return html`<div
@@ -4358,12 +4363,12 @@ export class AimMessageRow extends LitElement {
                 @click=${(e: Event) => open?.(e)}
             >
                 ${f.poster ? html`<img class="under" src=${f.poster} alt="" decoding="async" />` : nothing}
-                <span class="moving">${this.#ring(progress, state, cancel, retry)}</span>
+                <span class="moving">${this.#ring(progress, state, cancel, retry, false, '', nothing, queued)}</span>
                 ${f.name ? html`<span class="clip-name">${f.name}</span>` : nothing}
             </div>`;
         }
         return html`<div class=${open ? 'attachment attachment--moving attachment--open' : 'attachment attachment--moving'} data-testid="moving-file" @click=${(e: Event) => open?.(e)}>
-            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`)}
+            ${this.#ring(progress, state, cancel, retry, true, '', html`<span class="moving-name">${f.name || t('File')}</span>`, queued)}
         </div>`;
     }
 
@@ -4394,6 +4399,7 @@ export class AimMessageRow extends LitElement {
         // A stalled one's ring starts it over (`restart-upload`); a failed one's retries.
         const again = u.error ? retry : () => this.#fire('restart-upload', { id: u.id });
         const state = u.error ? 'failed' : 'active';
+        const waiting = !!u.waiting && !u.error;
         // A tap opens it as it will open once sent, read from the page's own copy (`localUrl`).
         const own = { url: localUrl('up', u.id), path: '', type: picture ? 'image' : '', name: u.name, size: u.size, mime: u.mime, thumb: '', thumb_width: 0, thumb_height: 0 };
         const open = (e: Event) => {
@@ -4403,8 +4409,8 @@ export class AimMessageRow extends LitElement {
         return html`<div class="row row--own" data-testid="message" data-direction="out" data-status=${u.error ? 'failed' : 'sending'}>
             <div class="bubble" part="bubble bubble-out" data-testid="message-bubble">
                 ${shot
-                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open)
-                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open)}
+                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open, waiting)
+                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open, waiting)}
                 ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
                 ${u.error
                     ? html`<div class="failed-line upload-failed" data-testid="upload-failed">
@@ -5590,6 +5596,9 @@ export function failReasonText(reason: string | undefined): string {
             return t('Upload failed');
         case 'encrypt':
             return t('Could not encrypt');
+        case 'room_unknown':
+            // A room this device has not heard yet said nothing in time (libtacky 1.4.5).
+            return roomSilentLine();
         case 'policy-violation':
             return t('The server refused it');
         case 'too-large':

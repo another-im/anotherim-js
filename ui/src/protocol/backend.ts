@@ -127,6 +127,13 @@ export class Backend {
     ]);
 
     /**
+     * How long an upload's slot may take: in a room that has not said yet
+     * whether it is encrypted libtacky holds the answer for up to 30 s
+     * (1.4.5), and asks the server for the slot after that.
+     */
+    static readonly SLOT_TIMEOUT_MS = 90_000;
+
+    /**
      * The modules of an account's client, libtacky's full tier
      * (tacky/xmpp/modules/client.tcl `mods`; `gateway` is search's words),
      * and those its call tier keeps (`CALL_MODULES`). While the main tier
@@ -397,7 +404,9 @@ export class Backend {
             ? 0
             : Backend.ARCHIVE.has(name) && this.#timeoutMs > 0
               ? Math.max(this.#timeoutMs, Backend.ARCHIVE_TIMEOUT_MS)
-              : this.#timeoutMs;
+              : name === 'message.upload_slot' && this.#timeoutMs > 0
+                ? Math.max(this.#timeoutMs, Backend.SLOT_TIMEOUT_MS)
+                : this.#timeoutMs;
         return new Promise<T>((resolve, reject) => {
             const timer =
                 limit > 0
