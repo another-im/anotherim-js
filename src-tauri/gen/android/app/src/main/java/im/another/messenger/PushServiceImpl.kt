@@ -388,8 +388,8 @@ class PushServiceImpl : PushService() {
         .put("fallback", if (way == PushRoute.Way.FCM) choicePrefs(context).getString(KEY_FALLBACK, "") ?: "" else "")
         // The distributor pushes come through, '' while none is settled on.
         .put("distributor", use ?: "")
-        // Its name, for the words of a failed registration (push-errors.ts).
-        .put("distributor_label", if (use != null) d.labels[use].orEmpty() else d.label)
+        // Its name, for the words of a failed registration (push-errors.ts); none for Google push.
+        .put("distributor_label", if (use != null) d.labels[use].orEmpty() else if (way == PushRoute.Way.FCM) "" else d.label)
         .put("distributors", list)
         // A chat app's distributor still registered from before 0.11 and no way of push now: the page
         // withdraws it once staying connected is answered (state/delivery.ts).

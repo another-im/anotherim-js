@@ -1320,7 +1320,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
                             resolve({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key });
                             return;
                         }
-                        reject(new Error('the UnifiedPush distributor gave no endpoint'));
+                        reject(new Error(s.via === 'fcm' ? 'Google push gave no token' : 'the UnifiedPush distributor gave no endpoint'));
                     }, 30_000);
                     const hear = (s: Status) => {
                         if (s.error) {

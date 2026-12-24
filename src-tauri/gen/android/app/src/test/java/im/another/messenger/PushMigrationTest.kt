@@ -125,6 +125,8 @@ class PushMigrationTest {
       inUse(monocles, picked)
       assertEquals(listOf("fcm", false, ""), said())
       assertEquals("moved", push().getString("fallback"))
+      // A failure of Google push is not said of the chat app still registered.
+      assertEquals("", push().getString("distributor_label"))
       // The old registration stands until Google push is in its place.
       assertEquals(monocles, UnifiedPush.getSavedDistributor(app))
       assertEquals("https://push.example/old", push().getString("endpoint"))
