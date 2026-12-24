@@ -271,14 +271,14 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
     });
 
     // The owner, 2026-12-21: a Telegram contact's message on a locked phone
-    // was titled "1332845929". libtacky 1.5.0's `name` is the message's
+    // was titled "5550001234". libtacky 1.5.0's `name` is the message's
     // XEP-0172 <nick/>: the sender's own word, with the address beside it.
     it('names a 1:1 the kept context does not know by the name its message gives, with the address', async () => {
         const { transport, n } = await wired();
-        transport.event('notify', 'Sealed', { acc: ANN, chat: '1332845929@telegram.example.org', kind: 'chat', name: ' Ivan Petrov ' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: '5550001234@telegram.example.org', kind: 'chat', name: ' Ivan Petrov ' });
         transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', name: 'Not Mira' });
         transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob', name: 'Bobby' });
-        expect(n.shown.map(([, a]) => a.title)).toEqual(['Ivan Petrov (1332845929@telegram.example.org)', 'Mira', 'bob · Loud']);
+        expect(n.shown.map(([, a]) => a.title)).toEqual(['Ivan Petrov (5550001234@telegram.example.org)', 'Mira', 'bob · Loud']);
     });
 
     it('keeps a muted chat quiet, and a room on its default of mentions', async () => {

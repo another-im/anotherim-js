@@ -203,7 +203,7 @@ object ChatNotices {
    * the push for it arrives, so the push finds it told of already and is
    * not shown (ShellNotifications.showSealed); its name is what it adds (the
    * owner, 2026-12-21: a Telegram contact on the lock screen as
-   * "1332845929"). Never over a name the notice has, nor over a readable one.
+   * "5550001234"). Never over a name the notice has, nor over a readable one.
    */
   fun named(prev: Notice?, title: String, now: Long): Notice? {
     if (prev == null || prev.readable || title.isBlank() || title == prev.title) return null

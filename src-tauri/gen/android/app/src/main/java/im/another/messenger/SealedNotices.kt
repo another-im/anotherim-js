@@ -42,7 +42,7 @@ object SealedNotices {
      * The name a 1:1 message gives its sender (libtacky 1.5.0's `name`, its
      * XEP-0172 `<nick/>`, as a gateway names its contacts), "" for none:
      * the roster is in the closed tier, and without it a gateway's contact
-     * was named by its number (the owner, 2026-12-21: "1332845929").
+     * was named by its number (the owner, 2026-12-21: "5550001234").
      */
     val name: String = "",
     /** A room's message that names us (libtacky 1.5.0's `mention`). */

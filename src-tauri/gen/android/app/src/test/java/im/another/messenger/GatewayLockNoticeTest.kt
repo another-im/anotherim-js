@@ -14,8 +14,8 @@ import org.robolectric.RobolectricTestRunner
 
 /*
  * The owner, 2026-12-21 (Android gms, 0.10.3): a Telegram contact's message
- * (through a gateway, 1332845929@telegram.example.org) on a locked phone came up
- * titled "1332845929"; swiped away, it came back after the unlock with the
+ * (through a gateway, 5550001234@telegram.example.org) on a locked phone came up
+ * titled "5550001234"; swiped away, it came back after the unlock with the
  * contact's name and the text.
  *
  * Locked, the messages' tier is shut and the call tier's session takes the
@@ -31,9 +31,9 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class GatewayLockNoticeTest {
   private val app get() = Robo.app
-  private val tg = "1332845929@telegram.x"
+  private val tg = "5550001234@telegram.x"
   private val key = "ann@x\u001f$tg"
-  private val ids = listOf("tg-1332845929-77", "S77")
+  private val ids = listOf("tg-5550001234-77", "S77")
   private var now = 0L
 
   @Before fun setUp() {
@@ -65,7 +65,7 @@ class GatewayLockNoticeTest {
   @Test fun theSealedNoticeTakesTheNameOfThePushThatCameAfterIt() {
     ShellNotifications.sealAll(app, forLock = true)
     SealedNotices.show(app, sealed(), now)
-    assertEquals("1332845929", title(Robo.chat(key)!!))
+    assertEquals("5550001234", title(Robo.chat(key)!!))
     now += 2_000
     assertFalse("told of already: not posted again", push())
     val n = Robo.chat(key)!!
@@ -79,15 +79,15 @@ class GatewayLockNoticeTest {
     now += 2_000
     push()
     // the address beside the name nobody vouched for (NL3)
-    assertEquals("Ivan (1332845929@telegram.x)", title(Robo.chat(key)!!))
-    assertNull(ChatNotices.named(ChatNotices.Notice(key, "ann@x", tg, "1332845929", listOf(ChatNotices.Line("", "hi", now)), 1, 0, "", now), "Ivan Petrov", now))
+    assertEquals("Ivan (5550001234@telegram.x)", title(Robo.chat(key)!!))
+    assertNull(ChatNotices.named(ChatNotices.Notice(key, "ann@x", tg, "5550001234", listOf(ChatNotices.Line("", "hi", now)), 1, 0, "", now), "Ivan Petrov", now))
   }
 
   @Test fun theCallTiersNoticeSwipedAwayIsNotPutBackByTheUnlockWhateverTheStamp() {
     ShellNotifications.sealAll(app, forLock = true)
     val sent = now
     SealedNotices.show(app, sealed(name = "Ivan Petrov"), now)
-    assertEquals("Ivan Petrov (1332845929@telegram.x)", title(Robo.chat(key)!!))
+    assertEquals("Ivan Petrov (5550001234@telegram.x)", title(Robo.chat(key)!!))
     Robo.nm.cancelAll()
     now += 120_000
     ShellNotifications.present()
