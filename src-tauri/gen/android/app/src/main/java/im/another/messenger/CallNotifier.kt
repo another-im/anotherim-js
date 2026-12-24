@@ -253,6 +253,7 @@ class CallNotifier(private val context: Context) : CallUi {
     // without its notice showing (Android 13), and without it a call in the
     // background loses the microphone.
     val intent = CallService.intent(context, call)
+    CallService.wanted = true
     try {
       if (CallService.running) context.startService(intent) else ContextCompat.startForegroundService(context, intent)
     } catch (e: Exception) {
@@ -266,7 +267,12 @@ class CallNotifier(private val context: Context) : CallUi {
   }
 
   override fun hideOngoing() {
-    runCatching { context.stopService(Intent(context, CallService::class.java)) }
+    CallService.wanted = false
+    // One still coming up stops itself: stopped from here before its startForeground, it would crash the app (issue #278).
+    if (CallService.running) {
+      CallService.running = false
+      runCatching { context.stopService(Intent(context, CallService::class.java)) }
+    }
     NotificationManagerCompat.from(context).cancel(ONGOING_ID)
     CallsShell.get(context).audio.end()
   }
