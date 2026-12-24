@@ -6,6 +6,31 @@ talks to the server.
 A button or menu item whose words change is named here with its old and
 new words: the end-to-end tests find controls by their English labels.
 
+## 0.10.4 — 2026-12-24
+
+Built on libtacky 1.4.3 (48c7c1c81). A patch of the 0.10 line, with
+security fixes: please update.
+
+- Encryption stays on. A server could switch a chat's OMEMO off without
+  a word, by saying that it is a gateway to another network. A chat whose
+  other side has OMEMO, or that you encrypted yourself, now stays
+  encrypted whatever a server says, and so does a room. A room that can
+  no longer be encrypted sends nothing until you turn encryption off
+  yourself, and says so.
+- One message could freeze the app for minutes. It no longer does.
+- In a browser, a voice or video message in a Megolm chat went to the
+  upload server unencrypted and was then lost, and a file tried again in
+  a secret chat could go the same way. Files of an encrypted chat go up
+  encrypted or not at all.
+- After a call that ended muted, the next one was silent with Mute shown
+  off. A mute now ends with its call.
+- The app no longer crashes at the end of some video calls.
+- Android: Save of a received file works again (0.10.0).
+- Android: a backup goes to Downloads. It went into a folder that no
+  file manager opens and that goes with the app. Encrypted backups made
+  before are moved to Downloads at the first start; plain ones (.xml) are
+  not, since they may hold passwords: make a new backup.
+
 ## 0.10.3 — 2026-12-18
 
 Built on libtacky 1.4.2 (b680b67fe). A patch of the 0.10 line.
