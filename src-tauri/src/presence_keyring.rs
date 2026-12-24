@@ -240,6 +240,9 @@ fn platform_moving(names: Names, moving: bool) -> Result<Box<dyn Presence>, Pres
 }
 
 #[cfg(target_os = "windows")]
+pub(crate) use hello::{NAME as HELLO_NAME, forget_named as forget_hello};
+
+#[cfg(target_os = "windows")]
 mod hello {
     use super::Names;
     use crate::presence_key::{PresenceError, Signer};
@@ -249,7 +252,12 @@ mod hello {
 
     /// The Hello credential's name: this app's own key pair, beside every
     /// other app's under the same Hello.
-    const NAME: &str = "im.another.desktop.presence";
+    pub const NAME: &str = "im.another.desktop.presence";
+
+    /// The key pair called `name` deleted, for the uninstaller; none there is no error.
+    pub fn forget_named(name: &str) {
+        let _ = KeyCredentialManager::DeleteAsync(&HSTRING::from(name)).and_then(|op| op.join());
+    }
 
     /// [`NAME`] under `names` (the store's own, or the one from before).
     fn name(names: Names) -> HSTRING {

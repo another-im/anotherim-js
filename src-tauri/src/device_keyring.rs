@@ -41,7 +41,7 @@ impl Keyring {
 }
 
 #[cfg(not(target_os = "android"))]
-const SERVICE: &str = "im.another.desktop";
+pub(crate) const SERVICE: &str = "im.another.desktop";
 #[cfg(not(target_os = "android"))]
 const ENTRY: &str = "message-store-device-key";
 

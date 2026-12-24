@@ -23,6 +23,22 @@ locks; `docker/tauri-windows.sh` adds the hooks from
 `src-tauri/windows/hooks.nsh` around its finish page and stops the build
 if that page has moved.
 
+## The uninstaller's box
+
+An uninstall the person starts asks "Delete messages and keys too" (en, ru, uk,
+et, es by the Windows display language), unticked. Ticked, the uninstaller runs
+`anotherim.exe --uninstall-data` before the app's files go
+(`src-tauri/src/uninstall.rs`): the store with every profile's, the app's
+settings, caches, webview data and logs, and the credentials that open those
+stores. A folder that is a link or a junction is left and named, never followed.
+Saved files, other clients' folders under `libtacky` and a store in a directory
+given by hand stay.
+
+An update never asks and never deletes: the box is hidden where the uninstaller
+runs in place (a newer `setup.exe` "uninstalling first") or with `/UPDATE`, and
+`/S` and `/P` show no page. `docker/test-windows-uninstall.sh` runs each way
+under a wine with 32-bit programs.
+
 ## Signing
 
 Without a signature, every release is a new, unknown file to Windows:

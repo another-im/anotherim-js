@@ -125,7 +125,15 @@ n=$(grep -cx '!insertmacro MUI_PAGE_FINISH' /opt/tauri-nsis/installer.nsi || tru
     echo "tauri-windows.sh: tauri-bundler $(cat /opt/tauri-nsis/installer.nsi.version)'s template has $n finish pages, not 1; look at src-tauri/windows/hooks.nsh again" >&2
     exit 1
 }
+# The uninstaller's box for the messages and keys (ANOTHERIM_UNCONFIRM_SHOW),
+# after the line that gives the template's own box its font.
+n=$(grep -cxF '  SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $1 1' /opt/tauri-nsis/installer.nsi || true)
+[ "$n" = 1 ] || {
+    echo "tauri-windows.sh: tauri-bundler $(cat /opt/tauri-nsis/installer.nsi.version)'s template has $n boxes for the app's data, not 1; look at src-tauri/windows/hooks.nsh again" >&2
+    exit 1
+}
 sed -e 's/^!insertmacro MUI_PAGE_FINISH$/!insertmacro ANOTHERIM_FINISH_PAGE\n!insertmacro MUI_PAGE_FINISH\n!insertmacro ANOTHERIM_FINISH_FUNCTIONS/' \
+    -e 's/^  SendMessage \$DeleteAppDataCheckbox \${WM_SETFONT} \$1 1$/&\n  !insertmacro ANOTHERIM_UNCONFIRM_SHOW/' \
     /opt/tauri-nsis/installer.nsi > "$template"
 
 # Signing (windows-9, docker/windows-sign.sh, docs/windows.md): when Azure

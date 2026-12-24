@@ -1669,6 +1669,12 @@ pub(crate) fn risen() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // The uninstaller's run (uninstall.rs): before the log, whose folder it
+    // deletes, and anything that would make the folders again.
+    #[cfg(target_os = "windows")]
+    if crate::uninstall::asked(&std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>()) {
+        std::process::exit(crate::uninstall_windows::run());
+    }
     // On a Mac started from the Finder or the Dock, stderr goes nowhere:
     // there the shell's diagnostics go to ~/Library/Logs/another.im
     // (lock_log.rs, shell_log). Before anything says anything.

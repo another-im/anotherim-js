@@ -60,6 +60,19 @@ pub fn start_failed(lang: &str, error: &str, log_dir: &str) -> (&'static str, St
     }
 }
 
+/// The title and text when the uninstaller could not delete all it was
+/// asked to: `what`, a line each.
+pub fn data_left(lang: &str, what: &str) -> (&'static str, String) {
+    let text = match lang {
+        "ru" => "Удалено не всё. Осталось:",
+        "uk" => "Видалено не все. Залишилося:",
+        "et" => "Kõike ei kustutatud. Alles jäi:",
+        "es" => "No se borró todo. Queda:",
+        _ => "Not everything was deleted. Left:",
+    };
+    ("another.im", format!("{text}\n\n{what}"))
+}
+
 /// The title and text when the store is another running instance's
 /// (store_lock.rs).
 pub fn already_running(lang: &str) -> (&'static str, &'static str) {
@@ -98,6 +111,7 @@ mod tests {
             assert!(title.contains("another.im"), "{l}");
             assert!(text.contains("the boom") && text.contains(r"C:\x\logs"), "{l}: {text}");
             assert!(already_running(l).1.starts_with("another.im"), "{l}");
+            assert!(data_left(l, r"C:\x").1.ends_with(r"C:\x"), "{l}");
         }
         assert_ne!(webview2_missing("ru").1, webview2_missing("en").1);
     }

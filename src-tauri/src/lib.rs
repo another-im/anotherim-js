@@ -126,6 +126,11 @@ pub mod xfer_runs;
 // `std`, tested alone under `make test-shell`.
 #[cfg_attr(target_os = "android", allow(dead_code))]
 pub mod store_lock;
+// Windows: the messages and keys deleted for the uninstaller, over
+// uninstall's folders, plain std (`make test-shell`).
+pub mod uninstall;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod uninstall_windows;
 #[cfg(feature = "desktop")]
 mod background;
 // The app host's windows (a webxdc app sealed in a window of its own):
