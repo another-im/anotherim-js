@@ -48,6 +48,8 @@ export class WorkspaceMutes {
     #confirmed = new Set<string>();
     /** "acc\njid" of the mutes sent this session, sent once: a row that does not take it is not asked again and again. */
     #sent = new Set<string>();
+    /** "acc\njid" of the mutes lifted this session: a device that asks otherwise (an older version, for one) puts them back, and the two would go on for ever. */
+    #lifted = new Set<string>();
     #rows: readonly ChatEntry[] | null = null;
 
     constructor(store: Store) {
@@ -131,8 +133,12 @@ export class WorkspaceMutes {
             const mine = had[jid];
             const ours = mine === 'none' || mine === 'mentions' ? asImposed(row, mine) : 'no';
             if (!want) {
-                // Let go: ours lifted, the user's own left as it is.
-                if (ours === 'yes') api.chatUnmute(acc, jid);
+                // Let go: ours lifted, once a session (kept as ours when put back), the user's own left as it is.
+                if (ours === 'yes' && this.#lifted.has(key)) out[jid] = mine!;
+                else if (ours === 'yes') {
+                    this.#lifted.add(key);
+                    api.chatUnmute(acc, jid);
+                }
                 this.#confirmed.delete(key);
                 continue;
             }
@@ -142,6 +148,7 @@ export class WorkspaceMutes {
             }
             if (mine === 'none' || mine === 'mentions') {
                 if (ours === 'yes') {
+                    this.#lifted.delete(key);
                     this.#confirmed.add(key);
                     if (mine !== want) this.#mute(acc, row, want, key, true);
                     out[jid] = want;
@@ -172,6 +179,7 @@ export class WorkspaceMutes {
     #mute(acc: string, row: ChatEntry, want: 'none' | 'mentions', key: string, fresh: boolean): void {
         if (fresh) this.#confirmed.delete(key);
         this.#sent.add(key);
+        this.#lifted.delete(key);
         if (want === 'mentions') this.#store.api.chatMute(acc, row.jid, 'never', true);
         else this.#store.api.chatMute(acc, row.jid, 'never');
     }

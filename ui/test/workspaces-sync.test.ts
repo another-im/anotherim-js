@@ -203,6 +203,43 @@ describe("a workspace's notifications reach push as chat mutes", () => {
         expect(mute).not.toHaveBeenCalled();
         expect(syncStore(store).json(ACC, WORKSPACE_MUTES_KEY) ?? null).toBeNull();
     });
+
+    it('a mute an older version on another device puts back is lifted once a session, not for ever (issue #302)', async () => {
+        const { store } = await world();
+        await tags(store).setEnabled(true);
+        const pavel = store.state.chats.find((c) => !c.groupchat && (c.last_activity > 0 || c.last_message) && !c.muted)!;
+        const muted = () => store.state.chats.find((x) => x.jid === pavel.jid)?.muted ?? 0;
+        const mutes = workspaceMutes(store);
+        const unmute = vi.spyOn(store.api, 'chatUnmute');
+        const older = async () => {
+            store.api.chatMute(ACC, pavel.jid, 'never');
+            await waitUntil(() => muted() === 1);
+            syncStore(store).put(ACC, WORKSPACE_MUTES_KEY, { [pavel.jid]: 'mentions' });
+        };
+        await older();
+        const w = await tags(store).save({ name: 'Calm', filter: { chats: [pavel.jid], color: 'grey', notify: 'mentions' } });
+        await vi.waitFor(() => {
+            mutes.apply();
+            expect(muted()).toBe(0);
+        });
+        await older();
+        for (let i = 0; i < 3; i++) {
+            mutes.apply();
+            await new Promise((r) => setTimeout(r, 30));
+        }
+        expect(unmute).toHaveBeenCalledTimes(1);
+        // Kept as ours, for the next session to lift.
+        expect(syncStore(store).json(ACC, WORKSPACE_MUTES_KEY)).toEqual({ [pavel.jid]: 'mentions' });
+        // Off and unset again on this device: its own mute, lifted as ever.
+        await workspaces(store).setNotify(workspaces(store).list.find((x) => x.id === w.id)!, 'none');
+        mutes.apply();
+        await workspaces(store).setNotify(workspaces(store).list.find((x) => x.id === w.id)!, '');
+        await vi.waitFor(() => {
+            mutes.apply();
+            expect(muted()).toBe(0);
+        });
+        expect(unmute).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe("the records sync across the account's devices (the owner, 2026-12-14)", () => {
