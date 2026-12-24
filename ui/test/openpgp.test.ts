@@ -113,6 +113,20 @@ describe('off, nothing of OpenPGP shows', () => {
         expect(own.shadowRoot!.querySelector('aim-openpgp-own')).toBeNull();
     });
 
+    it('a chat set to OpenPGP by another build has its way out here, and no "Turn on" for what is not there', async () => {
+        const { store, transport } = await world({ without: ['openpgp', 'chatmail'] });
+        store.api.wire.setting.set({ acc: ANN, key: 'openpgp_enabled', value: '1' });
+        store.api.wire.setting.set({ acc: ANN, key: `openpgp.chat.${PGP_PEER}`, value: '1' });
+        const p = await page(store, PGP_PEER);
+        await until(() => p.root.querySelector('aim-sealed-gate[why=openpgp-off]'));
+        const gate = p.root.querySelector('aim-sealed-gate')!.shadowRoot!;
+        expect(gate.querySelector('.turn-on')).toBeNull();
+        gate.querySelector<HTMLButtonElement>('.other')!.click();
+        await until(() => p.root.querySelector('aim-composer'));
+        expect(transport.calls('setting', 'set').at(-1)).toMatchObject({ key: `openpgp.chat.${PGP_PEER}`, value: '0' });
+        expect(transport.sent.filter((f) => f[0] === 'ox')).toEqual([]);
+    });
+
     it('a library with OpenPGP alone has its one switch', async () => {
         const { store } = await world({ without: ['chatmail'] });
         const el = await mount('aim-openpgp-own', { store, acc: ANN });

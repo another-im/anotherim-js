@@ -286,7 +286,9 @@ export class OpenPgp extends Observable {
     /** The chat's OpenPGP, asked on first use; a contact's bare JID only. */
     chat(acc: string, jid: string): PgpChat {
         if (!acc || !jid.includes('@') || jid.includes('/') || jid.endsWith('?join') || jid === acc) return NO_CHAT;
-        if (!this.built('openpgp') || !this.switchesKnown(acc) || this.#never.has(acc)) return NO_CHAT;
+        // In a build without OpenPGP too: a chat set to it by another build must have its way out.
+        this.#askBuild();
+        if (!this.told || !this.switchesKnown(acc) || this.#never.has(acc)) return NO_CHAT;
         const k = accChatKey(acc, jid);
         if (!this.#askedChats.has(k)) {
             this.#askedChats.add(k);

@@ -89,7 +89,7 @@ export class AimSealedGate extends LitElement {
         return html`${module === 'openpgp'
                 ? html`<button type="button" class="btn btn--quiet other" @click=${() => void openPgp(this.store).setChat(this.acc, this.jid, false)}>${t("Don't use it here")}</button>`
                 : nothing}
-            <button
+            ${openPgp(this.store).built(module) ? html`<button
                 type="button"
                 class="btn turn-on"
                 @click=${() => {
@@ -98,7 +98,7 @@ export class AimSealedGate extends LitElement {
                 }}
             >
                 ${t('Turn on')}
-            </button>`;
+            </button>` : nothing}`;
     }
 }
 
