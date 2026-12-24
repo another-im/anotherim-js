@@ -1352,7 +1352,7 @@ pub(crate) fn started_for_a_push() -> bool {
 /// Whether the whole app is made: the main window, the tray, the backend.
 /// At once for any start but a push's; for a push's once a notice is
 /// clicked or the app launched again (`rise`).
-static RISEN: AtomicBool = AtomicBool::new(false);
+static RISEN: crate::activation_logic::Making = crate::activation_logic::Making::new();
 
 /// The push start's clock (push_linger.rs), once it runs.
 static LINGER: Mutex<Option<crate::push_linger::Linger>> = Mutex::new(None);
@@ -1523,7 +1523,7 @@ fn linger(app: AppHandle) {
         loop {
             // The ring as of now: one after it wakes the wait below at once.
             let seen = count.lock().map(|n| *n).unwrap_or(0);
-            if RISEN.load(Ordering::SeqCst) {
+            if RISEN.taken() {
                 return;
             }
             let up = app.state::<notify::Notices>().any_up();
@@ -1540,7 +1540,7 @@ fn linger(app: AppHandle) {
             }
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
-                if !RISEN.load(Ordering::SeqCst) {
+                if !RISEN.taken() {
                     handle.exit(0);
                 }
             });
@@ -1577,7 +1577,7 @@ pub(crate) fn push_heard() {
 pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String, String)>) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        if !RISEN.swap(true, Ordering::SeqCst) {
+        if RISEN.take() {
             linger_wake();
             make_window(&handle, chat);
             if let Err(e) = make_the_rest(&handle, false) {
@@ -1586,6 +1586,8 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
         }
         if let Some(window) = page_window::latest(&handle) {
             bring_up_with(&window, token);
+        } else {
+            RISEN.launched_early();
         }
     });
 }
@@ -1600,7 +1602,7 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
 fn relaunched(app: &AppHandle, argv: Vec<String>) {
     use crate::activation_logic::{second_launch, SecondLaunch};
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || match second_launch(std::iter::once("").chain(crate::args::flags_part(argv.get(1..).unwrap_or_default()).iter().map(String::as_str)), background::BACKGROUND_FLAG, RISEN.load(Ordering::SeqCst)) {
+    let _ = app.run_on_main_thread(move || match second_launch(std::iter::once("").chain(crate::args::flags_part(argv.get(1..).unwrap_or_default()).iter().map(String::as_str)), background::BACKGROUND_FLAG, RISEN.taken()) {
         SecondLaunch::BringUp => rise(&handle, crate::activation_logic::token_in(argv.iter()), None),
         SecondLaunch::Nothing => {}
         SecondLaunch::MakeHidden => make_hidden(&handle),
@@ -1612,7 +1614,7 @@ fn relaunched(app: &AppHandle, argv: Vec<String>) {
 /// main thread.
 #[cfg(not(target_os = "android"))]
 fn make_hidden(handle: &AppHandle) {
-    if RISEN.swap(true, Ordering::SeqCst) {
+    if !RISEN.take() {
         return;
     }
     linger_wake();
@@ -1638,7 +1640,7 @@ pub(crate) fn rise_hidden(app: &AppHandle) {
 /// Whether the whole app is made (`RISEN`).
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn risen() -> bool {
-    RISEN.load(Ordering::SeqCst)
+    RISEN.taken()
 }
 
 /// The application. On Android this is what the activity calls.
@@ -2028,6 +2030,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // is launched (`rise`); only the connector and the notices.
             let push = started_for_a_push();
             if !push {
+                // Before the window: a second launch heard while it is made
+                // finds the app taken (activation_logic.rs `Making`).
+                RISEN.take();
                 // The backend first of all, before the window: its start (the
                 // interpreter, the store) runs on a thread of its own and is what
                 // the page's first answer waits for, so it goes on while GTK makes
@@ -2053,7 +2058,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // An autostart entry whose program is gone pointed at this copy
             // (background.rs); none is ever written by default.
             background::at_start(app.handle());
-            let hidden_start = background::started_in_background();
+            let hidden_start = RISEN.stays_hidden(background::started_in_background());
             if hidden_start {
                 // Autostarted with the session (background.rs): connected,
                 // announcing, no window until a notice is clicked or the app
@@ -2064,7 +2069,6 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     let _ = w.hide();
                 }
             }
-            RISEN.store(true, Ordering::SeqCst);
             make_the_rest(app.handle(), hidden_start)
         })
         // The main window's close (tray.rs): hidden to the tray with the

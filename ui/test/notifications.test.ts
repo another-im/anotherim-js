@@ -1087,7 +1087,7 @@ describe('TauriNotifier', () => {
         // count of ticks (a coverage run is slower).
         await vi.waitFor(() =>
             expect(asked()).toEqual([
-                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null }],
+                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, acc: ANN, jid: MIRA }],
                 ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
             ]), WAIT,
         );
@@ -1099,8 +1099,8 @@ describe('TauriNotifier', () => {
         tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM }), true);
         await vi.waitFor(() =>
             expect(asked('notify_show')).toEqual([
-                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, silent: true }],
-                ['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true }],
+                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, silent: true, acc: ANN, jid: MIRA }],
+                ['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true, acc: ANN, jid: ROOM }],
             ]), WAIT,
         );
     });
@@ -1126,12 +1126,12 @@ describe('TauriNotifier', () => {
         const plays = await tauri.show(keyFor(ANN, MIRA), alert({ sound: 'chime', row: 'm1700000000000000', ids: ['m1', 'A1'] }));
         expect(plays).toBe(false);
         expect(asked('notify_show')).toEqual([
-            ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, sound: 'chime', row: 'm1700000000000000', actions: true, ids: ['m1', 'A1'] }],
+            ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, sound: 'chime', acc: ANN, jid: MIRA, row: 'm1700000000000000', actions: true, ids: ['m1', 'A1'] }],
         ]);
         // A sealed notice has no actions; a quiet one no sound; a shell that answers nothing did not sound, so the page's plays.
         invoke.mockImplementation(async () => undefined);
         expect(await tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM, sealed: true, row: 'm5', sound: 'chime' }), true)).toBe(true);
-        expect(asked('notify_show').at(-1)).toEqual(['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true, row: 'm5', actions: false }]);
+        expect(asked('notify_show').at(-1)).toEqual(['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true, acc: ANN, jid: ROOM, row: 'm5', actions: false }]);
     });
 
     it("opens the chat a notice the page never posted names (the Mac shell's own, macos-8)", async () => {

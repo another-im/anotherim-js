@@ -47,9 +47,19 @@ const UNAVAILABLE: u8 = 2;
 
 static STATE: AtomicU8 = AtomicU8::new(UNKNOWN);
 
-/// What notify.rs does with a pick: the chat's key, the message's stamp
-/// (µs; 0 for none) and the pick.
-type OnPick = Box<dyn Fn(String, String, Pick) + Send + Sync>;
+/// A notice picked: its chat's key, the message's id ("" for none), the
+/// account and the chat it was posted with ("" for an earlier version's) and
+/// what was done with it.
+pub struct Picked {
+    pub key: String,
+    pub row: String,
+    pub acc: String,
+    pub chat: String,
+    pub pick: Pick,
+}
+
+/// What notify.rs does with one.
+type OnPick = Box<dyn Fn(Picked) + Send + Sync>;
 static ON_PICK: OnceLock<OnPick> = OnceLock::new();
 
 /// The delegate, kept for the app's life (the center holds it weakly).
@@ -101,11 +111,13 @@ fn heard(response: &UNNotificationResponse) {
     let key = read(notice_mac::INFO_KEY).or_else(|| notice_mac::key_of(&request.identifier().to_string()));
     let Some(key) = key else { return };
     let row = read(notice_mac::INFO_ROW).unwrap_or_default();
+    let acc = read(notice_mac::INFO_ACC).unwrap_or_default();
+    let chat = read(notice_mac::INFO_CHAT).unwrap_or_default();
     let action = response.actionIdentifier().to_string();
     let text = (response as &NSObject).downcast_ref::<UNTextInputNotificationResponse>().map(|r| r.userText().to_string());
     let pick = notice_mac::pick(&action, text.as_deref());
     if let Some(on) = ON_PICK.get() {
-        on(key, row, pick);
+        on(Picked { key, row, acc, chat, pick });
     }
 }
 
@@ -127,7 +139,7 @@ fn center() -> Retained<UNUserNotificationCenter> {
 /// The delegate, the categories and the leave asked for; once, at start
 /// (before the app finishes launching, so a click that starts the app is
 /// heard too). `on_pick` hears every click, Reply and Mark as read.
-pub fn setup(words: &Words, on_pick: impl Fn(String, String, Pick) + Send + Sync + 'static) {
+pub fn setup(words: &Words, on_pick: impl Fn(Picked) + Send + Sync + 'static) {
     if STATE.load(Ordering::SeqCst) != UNKNOWN {
         return;
     }
@@ -201,6 +213,9 @@ pub struct Notice<'a> {
     pub sound: Option<&'a str>,
     /// The message's id (Message.id), for Mark as read; "" for none.
     pub row: &'a str,
+    /// The account and the chat as libtacky knows them, for Reply and Mark as read.
+    pub acc: &'a str,
+    pub chat: &'a str,
     /// Reply and Mark as read offered.
     pub actions: bool,
 }
@@ -211,8 +226,9 @@ pub fn show(n: &Notice) -> Result<bool, String> {
     content.setTitle(&NSString::from_str(n.title));
     content.setBody(&NSString::from_str(n.body));
     content.setThreadIdentifier(&NSString::from_str(&notice_mac::thread(n.key)));
-    let keys = [&*NSString::from_str(notice_mac::INFO_KEY), &*NSString::from_str(notice_mac::INFO_ROW)];
-    let values = [&*NSString::from_str(n.key), &*NSString::from_str(n.row)];
+    let keys = [notice_mac::INFO_KEY, notice_mac::INFO_ROW, notice_mac::INFO_ACC, notice_mac::INFO_CHAT].map(NSString::from_str);
+    let values = [n.key, n.row, n.acc, n.chat].map(NSString::from_str);
+    let (keys, values) = (keys.each_ref().map(|s| &**s), values.each_ref().map(|s| &**s));
     let info: Retained<NSDictionary<NSString, NSString>> = NSDictionary::from_slices(&keys, &values);
     // userInfo is a property-list dictionary; strings are.
     unsafe { content.setUserInfo(Retained::cast_unchecked::<NSDictionary>(info).as_ref()) };

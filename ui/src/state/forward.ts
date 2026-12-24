@@ -81,7 +81,7 @@ export interface ForwardTarget {
 export async function plainTargets(store: Store, acc: string, targets: ForwardTarget[]): Promise<ForwardTarget[]> {
     const plain = await Promise.all(
         targets.map(async (r) => {
-            if (!r.groupchat && (r.jid.includes('/') || gatewayChats(store).gatewayFor(acc, r.jid))) return true;
+            if (!r.groupchat && (r.jid.includes('/') || gatewayChats(store).encryptionGateway(acc, r.jid))) return true;
             try {
                 const st = await store.api.omemoChatState(acc, r.groupchat ? roomOf(r.jid) : r.jid);
                 return !wireBool((st as { enabled?: unknown }).enabled);

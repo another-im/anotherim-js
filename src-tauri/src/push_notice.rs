@@ -89,9 +89,11 @@ pub fn notice_jid(jid: &str) -> String {
     }
 }
 
-/// A chat's notice key: `acc\u{1f}jid`, both as `notice_jid` writes them.
+/// A chat's notice key: `acc\u{1f}jid`, both as `notice_jid` writes them, a
+/// room bare: libtacky names one `room@service?join`, the page's keys do not
+/// (state/notifications.ts `keyFor`).
 pub fn notice_key(acc: &str, jid: &str) -> String {
-    format!("{}\u{1f}{}", notice_jid(acc), notice_jid(jid))
+    format!("{}\u{1f}{}", notice_jid(acc), notice_jid(jid.strip_suffix("?join").unwrap_or(jid)))
 }
 
 /// A key as the page or an older shell spelled it, in `notice_key`'s form.
@@ -435,6 +437,8 @@ mod tests {
         // the page's key for the account as typed, and the push's from the summary, meet
         assert_eq!(norm_key("Ann@Another.IM\u{1f}Bob@Example.org"), notice_key("ann@another.im", "bob@example.org"));
         assert_eq!(norm_key("Ann@Another.IM\u{1f}"), "ann@another.im\u{1f}");
+        // A room as libtacky's `notify <Notify>` names it and as the page's keys do.
+        assert_eq!(notice_key("ann@another.im", "Tea@Conf.Example.org?join"), notice_key("ann@another.im", "tea@conf.example.org"));
     }
 
     #[test]
