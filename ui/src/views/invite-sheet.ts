@@ -127,8 +127,9 @@ export class AimInviteSheet extends LitElement {
         (text) => {
             if (!parseMailInvite(text) && !invitationFromUri(text)) return;
             this.#stopCamera();
+            // Said whose it is, and taken only with Accept, as a pasted one is.
             this.pasted = text;
-            this.#take();
+            this.joinError = '';
         },
         () => this.video,
     );

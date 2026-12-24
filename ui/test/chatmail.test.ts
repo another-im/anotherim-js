@@ -475,6 +475,29 @@ describe('the invite', () => {
         expect(transport.calls('chatmail', 'join')).toHaveLength(1);
     });
 
+    it('one scanned says whose it is and waits for Accept, a Delta Chat code and an XMPP one alike', async () => {
+        for (const code of [MAIL_ERIN_CODE, 'xmpp:nadia@example.org?roster;preauth=abc']) {
+            const { store, transport } = await mail();
+            vi.stubGlobal('BarcodeDetector', class { detect = async () => [{ rawValue: code }]; });
+            Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
+            vi.spyOn(HTMLVideoElement.prototype, 'readyState', 'get').mockReturnValue(4);
+            const el = await mount('aim-invite-sheet', { store, acc: ANN, network: 'chatmail' });
+            await until(() => el.shadowRoot!.querySelector('.scan'));
+            transport.sent = [];
+            el.shadowRoot!.querySelector<HTMLButtonElement>('.scan')!.click();
+            await until(() => el.shadowRoot!.querySelector<HTMLInputElement>('#invite-paste')!.value === code);
+            await settle(60);
+            expect(transport.sent.filter((f) => f[1] === 'join' || f[0] === 'roster' || f[0] === 'invite')).toEqual([]);
+            if (code === MAIL_ERIN_CODE) {
+                expect(el.shadowRoot!.querySelector('.from')!.textContent).toContain('erin@example.org');
+                el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
+                await until(() => transport.calls('chatmail', 'join').length);
+            }
+            el.remove();
+        }
+        vi.unstubAllGlobals();
+    });
+
     it('one pasted into Add contact leads there', async () => {
         const { store } = await mail();
         const el = await mount('aim-add-contact-sheet', { store, acc: ANN });
