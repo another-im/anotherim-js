@@ -307,7 +307,12 @@ class ConnectedService : Service() {
 
     fun start(context: Context) {
       if (running) return
-      ContextCompat.startForegroundService(context, Intent(context, ConnectedService::class.java))
+      try {
+        ContextCompat.startForegroundService(context, Intent(context, ConnectedService::class.java))
+      } catch (e: IllegalStateException) {
+        // Android 12+ does not count the app as in front (yet): the next resume starts it.
+        Log.w(TAG, "the service could not be started: $e")
+      }
     }
 
     /** Stopped from outside only once in the foreground: before its startForeground that crashes the app (issue #278), and it stops itself then. */
