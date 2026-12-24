@@ -726,6 +726,13 @@ mod mac {
         throttled: bool,
         sound: Option<String>,
         words: Words,
+        /// What a message this device cannot read is told as.
+        unreadable: Option<String>,
+    }
+
+    fn unreadable_words() -> String {
+        let said = CONTEXT.lock().ok().and_then(|c| c.as_ref().and_then(|c| c.unreadable.clone()));
+        said.unwrap_or_else(|| "Encrypted message you can't read on this device".to_owned())
     }
 
     static CONTEXT: Mutex<Option<Context>> = Mutex::new(None);
@@ -814,6 +821,7 @@ mod mac {
                         name: c.get("name").and_then(|n| n.as_str()).unwrap_or("").to_owned(),
                         room: c.get("room").and_then(|r| r.as_bool()).unwrap_or(false),
                         quiet: c.get("quiet").and_then(|q| q.as_u64()).unwrap_or(0).min(2) as u8,
+                        page: c.get("page").and_then(|p| p.as_bool()).unwrap_or(false),
                     },
                 );
             }
@@ -830,6 +838,7 @@ mod mac {
             throttled: v.get("throttle").and_then(|t| t.as_bool()).unwrap_or(false),
             sound: v.get("sound").and_then(|s| s.as_str()).filter(|s| !s.is_empty()).map(str::to_owned),
             words: words.clone(),
+            unreadable: word("unreadable").filter(|w| !w.is_empty()).map(str::to_owned),
         });
         drop(guard);
         if relabel {
@@ -959,8 +968,8 @@ mod mac {
                 let ids: Vec<String> = [s("id"), s("server_id")].into_iter().filter(|x| !x.is_empty()).collect();
                 let flag = |k: &str| args.get(k).is_some_and(|x| x.as_bool().unwrap_or(false) || x.as_i64().is_some_and(|n| n != 0) || x.as_str() == Some("1"));
                 // One this device cannot read: the page's words, not libtacky's "[OMEMO] ..." placeholder.
-                let body = if s("unreadable").is_empty() { s("body") } else { "Encrypted message you can't read on this device".to_owned() };
-                let arrival = Arrival { acc: s("acc"), jid: s("jid"), body, nick: s("nick"), mention: flag("mention"), silent: flag("silent"), ids };
+                let body = if s("unreadable").is_empty() { s("body") } else { unreadable_words() };
+                let arrival = Arrival { acc: s("acc"), jid: s("jid"), body, nick: s("nick"), mention: flag("mention"), silent: flag("silent") || flag("quiet"), edited: flag("edited"), ids };
                 shell_notice(arrival, s("message_id"));
             }
             _ => {}

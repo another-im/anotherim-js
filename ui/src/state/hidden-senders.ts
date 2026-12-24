@@ -184,6 +184,11 @@ export function hiddenSenders(store: Store): HiddenSenders {
     return store.feature('hidden-senders', (s) => new HiddenSenders(s));
 }
 
+/** Whether anybody is hidden in `room`, as far as the sync store is read. */
+export function hidesSomebody(store: Store, acc: string, room: string): boolean {
+    return !!store.peekFeature?.<SyncStore>('sync')?.entries(acc, roomPrefix(room)).length;
+}
+
 /**
  * Whether a message into a room (a notice's row, a live one) is from
  * someone hidden there: such a one rings no notice and no sound. A room's
@@ -198,7 +203,7 @@ export function fromHidden(
 ): boolean {
     if (!acc || !chat || chat.replace(/\?join$/, '').includes('/')) return false;
     // The sync store opens with the store: none, or nobody hidden in this room, and nothing is.
-    if (!store.peekFeature?.<SyncStore>('sync')?.entries(acc, roomPrefix(chat)).length) return false;
+    if (!hidesSomebody(store, acc, chat)) return false;
     const hidden = hiddenSenders(store);
     const here = mentionSource(store, acc, { jid: chat, groupchat: true })?.here?.() ?? [];
     // A notice with no row to hand names its sender by nick alone: whoever holds that nick now, by their occupant id.

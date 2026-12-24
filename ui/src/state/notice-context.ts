@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { noticeKey } from '../push/notice.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
+import { hidesSomebody } from './hidden-senders.js';
 import { plainName } from './stranger-name.js';
 import { workspaces } from './workspaces.js';
 
@@ -24,6 +25,11 @@ export interface NoticeChat {
      * ours, written on another device (state/notifications.ts onSealed).
      */
     nick?: string;
+    /**
+     * Its notices are the page's alone, never the Mac shell's: a secret
+     * chat's, which name nobody, and a room's where somebody is hidden.
+     */
+    page?: true;
 }
 
 const CONTEXT_KEY = 'anotherim.noticeContext';
@@ -63,7 +69,8 @@ export function noticeChats(store: Store): Record<string, NoticeChat> {
         const jid = roomOf(c.jid);
         const quiet = silenced(acc, c.jid, true) ? 2 : silenced(acc, c.jid, false) || (room && c.notify !== 'all') ? 1 : 0;
         // A stranger's chosen name is kept with their address beside it (state/stranger-name.ts).
-        chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet, ...(room && c.nick ? { nick: c.nick } : {}) };
+        const page = c.kind === 'secret' || (room && hidesSomebody(store, acc, jid));
+        chats[noticeKey(acc, jid)] = { name: c.name ? plainName(store, acc, c) : '', room, quiet, ...(room && c.nick ? { nick: c.nick } : {}), ...(page ? { page } : {}) };
     }
     return chats;
 }
