@@ -434,4 +434,24 @@ class SystemCallsTest {
     r.coordinator.backendEvent("Incoming", acc, "i1", bob, false)
     assertEquals(listOf("accept i1", "mute true"), r.backend.take())
   }
+
+  @Test fun theRouteAskedOnThePagesThreadWhileCallsComeAndGo() {
+    val r = Rig()
+    val until = System.nanoTime() + 500_000_000L
+    var failed: Throwable? = null
+    val page = Thread {
+      try {
+        while (System.nanoTime() < until) r.system.routes()
+      } catch (e: Throwable) {
+        failed = e
+      }
+    }
+    page.start()
+    while (System.nanoTime() < until) {
+      for (i in 0 until 20) r.system.added("k$i", acc, bob, video = false, incoming = false)
+      for (i in 0 until 20) r.system.ended("k$i", EndCause.LOCAL)
+    }
+    page.join()
+    assertEquals(null, failed)
+  }
 }

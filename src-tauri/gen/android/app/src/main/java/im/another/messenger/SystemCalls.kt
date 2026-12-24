@@ -44,7 +44,8 @@ class SystemCalls(private val telecom: Telecom) : CallSystem, AudioRouter {
     var available: List<Endpoint> = emptyList()
   }
 
-  private val calls = LinkedHashMap<String, Entry>()
+  /** The coordinator's thread changes it; the page's bridge thread reads the audio's owner from it ([owner]). */
+  private val calls: MutableMap<String, Entry> = java.util.Collections.synchronizedMap(LinkedHashMap())
 
   // -- the coordinator's changes, to the system ------------------------------
 
@@ -140,7 +141,7 @@ class SystemCalls(private val telecom: Telecom) : CallSystem, AudioRouter {
   // -- the audio, while the system owns it -----------------------------------
 
   /** The call whose audio the system routes: the last one it holds that is up or being placed. */
-  private fun owner(): Entry? = calls.values.lastOrNull { it.control != null && it.cause == null && (!it.incoming || it.answered) }
+  private fun owner(): Entry? = synchronized(calls) { calls.values.lastOrNull { it.control != null && it.cause == null && (!it.incoming || it.answered) } }
 
   override fun owns(): Boolean = owner() != null
 
