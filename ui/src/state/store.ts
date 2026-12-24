@@ -927,21 +927,24 @@ export class Store {
      * which calls this.
      */
     send(body: string, replyTo: MsgKey = '', mentions: Mention[] = [], options: SendOptions & ThreadSend = {}): void {
-        const { activeAccount, openChat } = this.#state;
-        const { thread, threadParent, ...opts } = options.thread ? options : { ...options, ...this.#roomThread(activeAccount, openChat) };
-        if (!activeAccount || !openChat || !body.trim()) return;
+        this.#sendText(this.#state.activeAccount, this.#state.openChat, body, replyTo, mentions, options);
+    }
+
+    #sendText(acc: string, chat: string, body: string, replyTo: MsgKey, mentions: Mention[], options: SendOptions & ThreadSend): void {
+        const { thread, threadParent, ...opts } = options.thread ? options : { ...options, ...this.#roomThread(acc, chat) };
+        if (!acc || !chat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
         // only logged, as a `<MethodError>` was while this was a notify.
         // Mentions (state/mentions.ts) count code points into `body`.
         const fit = fitMentions(body, mentions);
-        const sent = this.api.messageSend(activeAccount, openChat, body, {
+        const sent = this.api.messageSend(acc, chat, body, {
             ...(replyTo ? { replyTo } : {}),
             ...(fit.length ? { mentions: fit } : {}),
             ...opts,
             ...threadArgs({ thread, threadParent }),
         });
         detach(sent, 'message.send');
-        this.#sentHere(activeAccount, openChat);
+        this.#sentHere(acc, chat);
     }
 
     /**
@@ -1207,7 +1210,8 @@ export class Store {
                 const shares = got.filter((s): s is AlbumShare => !!s);
                 if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
                 else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
-                else if (caption) this.send(caption, replyTo, fit, opts);
+                // None went up: the words alone, unless every row was cancelled.
+                else if (caption && ids.some((id) => this.#state.uploads.some((u) => u.id === id))) this.#sendText(acc, chat, caption, replyTo, fit, opts);
                 for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
                 // Held until the backend's rows quote these paths or urls;
                 // the timer only guards against a lost event.
