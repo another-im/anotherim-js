@@ -73,6 +73,8 @@ class MainActivity : TauriActivity() {
   @Volatile private var promptSubtitle = ""
   /** The fingerprint prompt's button that leaves for the app's PIN, from the page (pinWords). */
   @Volatile private var pinNegative = "PIN"
+  /** Fingerprint unlocks (`pin open-bio`) asked for and not yet answered. */
+  private val bioQueued = java.util.concurrent.atomic.AtomicInteger(0)
   /**
    * A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen).
    * These hand-overs are set on the UI thread and taken on the WebView's bridge thread: atomic.
@@ -1563,7 +1565,11 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun pin(action: String, a: String, b: String) {
       // The PIN does not wait behind a fingerprint prompt, shown or stuck: that one answers `cancelled` first.
-      if (action == "open") PresenceUnlock.SystemPrompt.dismiss()
+      // One still queued behind other work goes as soon as it is asked for.
+      if (action == "open-bio") bioQueued.incrementAndGet()
+      if (action == "open") {
+        if (bioQueued.get() > 0) PresenceUnlock.SystemPrompt.dismissNext() else PresenceUnlock.SystemPrompt.dismiss()
+      }
       deviceWork.execute {
         val ctx = this@MainActivity
         val request = deviceRequest()
@@ -1588,6 +1594,7 @@ class MainActivity : TauriActivity() {
           UnlockFailure.fromKeystore(e)
         }
         // The action and its answer, never its arguments (the device lane reads this: tools/android-device/pin.sh).
+        if (action == "open-bio" && bioQueued.decrementAndGet() <= 0) PresenceUnlock.SystemPrompt.keepNext()
         Log.i(PinGate.TAG, "pin $action: ${err.ifEmpty { "done" }}")
         deviceUnlockAnswer("pin $action", err)
       }
