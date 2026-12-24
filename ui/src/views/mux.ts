@@ -4,7 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry } from '../protocol/model.js';
-import { roomOf } from '../protocol/model.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
 import {
     JOIN_MODELS,
     PRESETS,
@@ -39,7 +39,7 @@ import { formStyles } from './form-styles.js';
 import { switchStyles } from './primitives.js';
 import { infoHead, infoHeadStyles } from './info-head.js';
 import { icon } from './icon.js';
-import { omemoRooms } from '../state/omemo-room.js';
+import { isClearRoom, omemoRooms } from '../state/omemo-room.js';
 import { readAt } from './format.js';
 import { withVoice } from '../state/guest-link.js';
 import './sheet.js';
@@ -444,6 +444,16 @@ export class AimMuxRoom extends LitElement {
         </aim-sheet>`;
     }
 
+    /** Whether a channel of the list is marked as not encrypted; the lobby as its row is, where we have one. */
+    #clear(c: MuxChannel): boolean {
+        if (c.encryption !== 'none') return false;
+        const lobby = roomOf(this.jid).toLowerCase();
+        if (roomOf(c.jid).toLowerCase() !== lobby) return true;
+        const s = this.store.state;
+        const row = s.chats.find((x) => x.groupchat && roomOf(x.jid).toLowerCase() === lobby && chatAcc(x, s.activeAccount) === this.acc);
+        return !row || isClearRoom(this.store, this.acc, row);
+    }
+
     #channels(list: MuxChannel[] | null, manage: boolean) {
         if (list === null) return html`<p class="caption">${t('Loading…')}</p>`;
         return html`<section class="card">
@@ -474,7 +484,7 @@ export class AimMuxRoom extends LitElement {
                             ...(text ? {} : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
                             disabled: !text,
                             onOpen: () => this.#open(c),
-                            end: html`${clearMark(text && c.encryption === 'none' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase())}${manage && text
+                            end: html`${clearMark(text && this.#clear(c))}${manage && text
                                 ? html`<button
                                       type="button"
                                       class="head-button access"

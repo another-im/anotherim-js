@@ -58,6 +58,8 @@ export interface PendingUpload {
      * the page's row goes as soon as that row can draw the picture too.
      */
     landed?: boolean;
+    /** The server's slot is waited for: no byte can move yet, so its ring spins and never says "Stalled". */
+    waiting?: boolean;
     loaded: number;
     total: number;
     /** Set when it failed; the row then offers to dismiss it. */
@@ -90,6 +92,8 @@ export interface UploadHooks {
      * row from what it already holds rather than download it again.
      */
     onUploaded?: (url: string, sent: Blob | ArrayBuffer) => void;
+    /** The slot is there: the bytes go up from now. */
+    onSlot?: () => void;
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
@@ -242,6 +246,9 @@ export async function uploadOnly(
         ? await savedSlot(api, acc, chat, { name: file.name, size: file.size, mime })
         : await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
     if (hooks.sealedOnly && !slot.encrypt) throw new ClearBeforeSend();
+    // Stopped while the slot was waited for (up to a minute, in a room that has not said how it is encrypted).
+    if (hooks.signal?.aborted) throw new DOMException('cancelled', 'AbortError');
+    hooks.onSlot?.();
 
     /*
      * The XEP-0264 thumbnail, made whether the slot encrypts or not, as for

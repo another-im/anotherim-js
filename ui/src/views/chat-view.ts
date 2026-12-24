@@ -45,9 +45,11 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
-import { omemoRooms, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
+import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
+import { askLobbyChoice, lobbyChoice } from '../state/lobby-choice.js';
+import { roomModeGate } from './room-mode.js';
 import { channelName, channelOfRow, isClearChannel, isLobby, isVoiceChat } from '../protocol/mux.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
@@ -475,6 +477,11 @@ export class AimChatView extends LitElement {
                 color: var(--text-primary);
             }
 
+
+            /* Its words and its button share the line on a phone too, the words wrapping beside the padlock. */
+            .plain-notice.held span {
+                flex: 1 1 12em;
+            }
 
             .plain-notice.unreachable span {
                 min-width: 0;
@@ -2514,6 +2521,8 @@ export class AimChatView extends LitElement {
                 !el || this.#pinned || el.scrollHeight - el.scrollTop - el.clientHeight < 40 || this.#typing();
             this.#anchor = el ? topRow(el) : null;
         }
+        // A group that became a MUX room where not everyone encrypts asks once, as it opens.
+        if (changed.has('chat') && this.store && this.chat) askLobbyChoice(this.store, this.acc, this.chat);
         // The count is the open chat's; a switch starts it over.
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
         if (switched) {
@@ -5279,11 +5288,13 @@ export class AimChatView extends LitElement {
         if (out?.followed || out?.left) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
+        const mode = out ? null : roomModeGate(chat);
+        if (mode) return mode;
         return html`${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
-            .note=${isClearChannel(chat) && !out ? t('Not end-to-end encrypted') : ''}
+            .note=${isClearRoom(store, this.acc, chat) && !out ? t('Not end-to-end encrypted') : ''}
             .label=${t('Message {name}', { name })}
             .sender=${this.#sender(store)}
             @sender-pick=${this.#onSenderPick}
@@ -5747,7 +5758,8 @@ export class AimChatView extends LitElement {
      * names the members it could not be encrypted to instead, so the
      * failure is not left to the row alone; a send that went to the others
      * without them (`unreachableSent`) has none, its row's "Not delivered
-     * to ..." line saying it.
+     * to ..." line saying it. A room that was encrypted and can no longer
+     * be (`held`) says so, with the way to turn encryption off.
      */
     #plainNotice() {
         const store = this.store;
@@ -5768,6 +5780,25 @@ export class AimChatView extends LitElement {
                     ${icon('lock', 16)}
                     <span>${t('Not sent: it could not be encrypted for {members}', { members: who })}</span>
                     ${link}
+                </div>`;
+            }
+            // One that became a MUX room waits for the user's word in the same way (state/lobby-choice.ts).
+            const choice = chat.mux_lobby_choice === 'required';
+            if (r.held || choice) {
+                return html`<div class="plain-notice unreachable held" role="alert">
+                    ${icon('lock', 16)}
+                    <span>${roomHeldLine()}</span>
+                    <button
+                        type="button"
+                        class="link"
+                        @click=${() =>
+                            void this.#disableEncryption(chat, () => {
+                                if (choice) void lobbyChoice(store, this.acc, chat.jid, 'clear');
+                                else omemoRooms(store).setEnabled(this.acc, chat.jid, false);
+                            })}
+                    >
+                        ${t('Disable encryption')}
+                    </button>
                 </div>`;
             }
             // A room in the clear says nothing: most rooms are, and the
@@ -6372,6 +6403,8 @@ export class AimChatView extends LitElement {
         if (mx) return mx.encrypted;
         // A Megolm channel on a device with Megolm off: no OMEMO padlock (its composer says "Needs Megolm.").
         if (chat.mux_room && megolmMode(chat)) return null;
+        // Not said yet, or a way we do not know: the composer's line says it (views/room-mode.ts).
+        if (chat.mux_encryption === 'unknown' || chat.mux_encryption === 'unsupported') return null;
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;

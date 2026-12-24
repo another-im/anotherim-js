@@ -1725,6 +1725,7 @@ describe('why a call failed, in words', () => {
         expect(failureText("TypeError: Cannot read properties of undefined (reading 'addTrack')")).toBe(setUp);
         // What the page says in words itself stays; the known engine reasons keep theirs.
         expect(failureText('relay-unavailable')).toBe("Can't call: your server has no relay");
+        expect(failureText('the chat is encrypted now')).toBe('The chat is encrypted now. Call again.');
         expect(failureText('media path failed (ICE/DTLS)')).toBe('The connection could not be made. Check the network and try again.');
         expect(failureText('Microphone access was refused.')).toBe('Microphone access was refused.');
     });

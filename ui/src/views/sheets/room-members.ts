@@ -21,6 +21,7 @@ import {
     type MemberItem,
     type MembersTab,
 } from '../../state/room-members.js';
+import { MUX_NS } from '../../protocol/mux.js';
 import { validJid } from '../../state/signin-methods.js';
 import { t, tc } from '../../i18n/index.js';
 import { sharedStyles } from '../shared-styles.js';
@@ -176,6 +177,8 @@ export class AimRoomMembers extends LitElement {
     @state() mine: { affiliation: string; role: string } = { affiliation: '', role: '' };
     /** The room speaks MUC/Sub (`muc room_info`'s features). */
     @state() mucsub = false;
+    /** A MUX room: its members are its subscribers, nobody is subscribed over MUC/Sub (state/room-follow.ts). */
+    @state() mux = false;
     @state() lists: Partial<Record<MembersTab, TabState>> = {};
     @state() adding = false;
     @state() addJid = '';
@@ -198,7 +201,11 @@ export class AimRoomMembers extends LitElement {
             .catch(() => undefined);
         void this.store.backend
             .request<{ features?: string[] }>('muc', 'room_info', args)
-            .then((v) => (this.mucsub = Array.isArray(v?.features) && v.features.includes('urn:xmpp:mucsub:0')))
+            .then((v) => {
+                const features = Array.isArray(v?.features) ? v.features : [];
+                this.mucsub = features.includes('urn:xmpp:mucsub:0');
+                this.mux = features.includes(MUX_NS);
+            })
             .catch(() => undefined);
         void this.#load(this.tab);
     }
@@ -394,7 +401,7 @@ export class AimRoomMembers extends LitElement {
     #add(tab: MembersTab) {
         const subs = tab === 'subscriber';
         const choices = addChoices(this.mine.affiliation);
-        if (!subs && !choices.length) return nothing;
+        if (subs ? this.mux : !choices.length) return nothing;
         if (!this.adding) {
             return html`<button type="button" class="add-row" @click=${() => this.#startAdd(tab)}>
                 ${icon('personAdd', 18)}<span>${subs ? t('Subscribe someone…') : t('Add…')}</span>

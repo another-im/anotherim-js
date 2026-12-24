@@ -5133,6 +5133,82 @@ SCREENS = [
         "",
         ('off: who can read it, for good, inside the sheet, nothing to scroll', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const l = r.querySelector('.fixed.clear'); const b = r.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return l?.textContent.trim() === \"The server and everyone let in can read it. Can't be changed later.\" && !!l.querySelector('svg[data-icon=lockOpen]') && l.getBoundingClientRect().right <= innerWidth && b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # New room on a service that makes encrypted rooms (mux-0 §6.4,
+    # `?enclobby`): Encryption on for a private group, with what it means under
+    # it; off, who can read it; made otherwise, what the room is, with Open.
+    *[(f'mux room new encrypted{suffix}', width, 720, [
+        "",
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', name: 'Family' })",
+        "",
+        "",
+        ('the switch, on, and one line about the addresses, inside the sheet', f"(() => {{ const r = {sheet('aim-room-sheet')}; const i = r.querySelector('label.encryption input'); const l = r.querySelector('.encryption-note'); const b = r.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return i?.checked && i.getBoundingClientRect().width === 36 && l.textContent.trim() === \"Every member sees every member's address.\" && !!l.querySelector('svg[data-icon=lock]') && l.getBoundingClientRect().right <= innerWidth && b.scrollHeight <= b.clientHeight + 1; }})()"),
+    ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'mux room new clear{suffix}', width, 720, [
+        "",
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', name: 'Family' })",
+        "",
+        "",
+        f"{sheet('aim-room-sheet')}.querySelector('label.encryption input').click()",
+        "",
+        ('off: who can read it, for good', f"(() => {{ const l = {sheet('aim-room-sheet')}.querySelector('.encryption-note'); return l.textContent.trim() === \"The server and everyone let in can read it. Can't be changed later.\" && !!l.querySelector('svg[data-icon=lockOpen]') && l.getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    *[(f'mux room made otherwise{suffix}', width, 720, [
+        "",
+        "anotherim.backend.notify('mock', 'encryptedLobby', { makes: 'none' })",
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', name: 'Family' })",
+        "",
+        "",
+        f"{sheet('aim-room-sheet')}.querySelector('#create-room').requestSubmit()",
+        "",
+        "",
+        ('made, but not encrypted: said in place of the form, Close and Open', f"(() => {{ const r = {sheet('aim-room-sheet')}; return r.querySelector('.made')?.textContent.trim() === 'The room was made, but it is not encrypted.' && !r.querySelector('form') && [...r.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Close,Open'; }})()"),
+    ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    # What a room's own chat says of its encryption: encrypted, a closed
+    # padlock; not said yet, or in a way this app does not know, one line in the
+    # field's place and no padlock; not encrypted, the note over the field.
+    *[(f'mux room {says}{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        f"anotherim.backend.notify('mock', 'muxEncryption', {{ jid: 'another@mux.another.im', encryption: '{says}' }})",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "",
+        "",
+        check,
+    ], '', None, theme) for says, check in (
+        ('omemo', ('a closed padlock, a field with no note', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === ''")),
+        ('none', ('an open padlock and the note over the field', f"{LOCK}?.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === 'Not end-to-end encrypted'")),
+        ('unknown', ('waiting: one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === 'Waiting for the room to answer…' && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
+        ('unsupported', ('why nothing can be written, one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === \"This room's encryption needs a newer app.\" && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
+    ) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    # A group that became a room where not everyone encrypts asks once; one
+    # that can no longer be encrypted says so under the header.
+    *[(f'mux room choice{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'lobbyChoice', { jid: 'another@mux.another.im', state: 'ask' })",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "",
+        "",
+        ('one sentence, two buttons', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return d?.querySelector('h2').textContent === 'Keep encrypting your messages?' && d.querySelector('p').textContent === 'Not everyone here encrypts.' && [...d.querySelectorAll('.buttons button')].map((b) => b.textContent.trim()).join() === 'Write unencrypted,Keep encrypting' && [...d.querySelectorAll('.buttons button')].every((b) => b.getBoundingClientRect().right <= innerWidth && b.scrollWidth <= b.clientWidth + 1); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'mux room choice required{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'lobbyChoice', { jid: 'another@mux.another.im', state: 'required' })",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "",
+        "",
+        ('the line and its button under the header', f"(() => {{ const n = {CHAT}.querySelector('.plain-notice.held'); return n?.querySelector('span').textContent === 'This room can no longer be encrypted, so nothing is sent' && n.querySelector('button').getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    *[(f'room no longer encrypted{suffix}', width, 720, [
+        OPEN_ROOM,
+        "anotherim.backend.notify('mock', 'roomWasEncrypted', { jid: 'tacky@conference.another.im' })",
+        "",
+        ('the padlock closed, the line and its button', f"!{LOCK}.classList.contains('lock--off') && {CHAT}.querySelector('.plain-notice.held span')?.textContent === 'This room can no longer be encrypted, so nothing is sent'"),
+        f"{CHAT}.querySelector('.plain-notice.held button').click()",
+        "",
+        ('a question, Cancel in front', f"{OVERLAYS}.querySelector('.dialog h2')?.textContent === 'Disable encryption?' && {OVERLAYS}.activeElement?.classList.contains('cancel')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
     *[(f'mux channel made otherwise{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",

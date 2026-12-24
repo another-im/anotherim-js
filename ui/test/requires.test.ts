@@ -56,8 +56,8 @@ describe('a channel with requirements', () => {
         expect(roomSwitchable(s)).toBe(false);
         mux(store);
         backend.notify('mock', 'emit', { module: 'mux', name: 'ModeConflict', args: { acc: ACC, room: MUX_ROOM, channel: FUTURE, kept: 'encrypted', claimed: 'clear' } });
-        await waitUntil(() => !!store.ui.state.toast);
-        expect(store.ui.state.toast).toContain('changed its encryption. Messages here are encrypted.');
+        await waitUntil(() => !!store.ui.state.dialog);
+        expect(store.ui.state.dialog!.title).toContain('changed its encryption. Messages here are encrypted.');
     });
 
     it('is dimmed on the room page with why, and never joined', async () => {

@@ -109,7 +109,8 @@ export class Bucket {
 /** libtacky's refusal of an update in a chat it cannot seal it in, in the reader's words; else the backend's. */
 export function refusalText(err: unknown): string {
     const text = rawReason(err);
-    if (/WEBXDC ENCRYPTED/.test(text)) return t('Apps cannot run in this encrypted chat.');
+    // {WEBXDC ENCRYPTED}, by its words: the wire carries no error code.
+    if (/WEBXDC ENCRYPTED|would go in the clear/.test(text)) return t('Apps cannot run in this encrypted chat.');
     if (/SECRET|OTR|MTPROTO/.test(text)) return t('A secret chat carries text only.');
     return reasonWords(text);
 }

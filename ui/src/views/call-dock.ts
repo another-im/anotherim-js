@@ -263,6 +263,8 @@ export function failureText(reason: string): string {
     // "Hide my IP address" is on and the server lists no
     // TURN relay, so the call was not made rather than go direct.
     if (reason === 'relay-unavailable') return t("Can't call: your server has no relay");
+    // A Matrix chat turned out encrypted after the call began (libtacky 1.5): the next one goes inside its encryption.
+    if (reason === 'the chat is encrypted now') return t('The chat is encrypted now. Call again.');
     if (/\bICE\b|DTLS|media path/i.test(reason)) return t('The connection could not be made. Check the network and try again.');
     if (/^(media setup failed|remote offer rejected|malformed|session-initiate|the peer reported|peer connection unavailable)/i.test(reason)) return t('The call could not be set up.');
     // A script's error is no reason a person can read (issue #250): WebKit's and Chromium's words for one.

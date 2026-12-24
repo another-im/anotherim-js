@@ -2506,6 +2506,7 @@ export class Store {
     #upload(id: string, acc: string, chat: string, file: File): void {
         const abort = new AbortController();
         this.#uploadAborts.set(id, abort);
+        this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
 
         uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
@@ -2518,6 +2519,7 @@ export class Store {
             noClear: this.#noClear(acc, chat),
             onSent: (answer) => this.#keepRefused(id, file, answer),
             signal: abort.signal,
+            onSlot: () => this.#patchUpload(id, (u) => ({ ...u, waiting: false })),
             // Our own row is drawn from the file we already hold. The url
             // goes on the page's row before `send_file` is called, so the
             // backend's answer is recognised however soon it comes.

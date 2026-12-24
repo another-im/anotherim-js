@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { OmemoMemberKeys, OmemoUnreachableMember } from '../protocol/generated/api.js';
-import { roomOf } from '../protocol/model.js';
+import { roomOf, type ChatEntry } from '../protocol/model.js';
+import { isClearChannel, isLobby } from '../protocol/mux.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { gatewayChats, type GatewayChat } from './gateway-chat.js';
@@ -34,6 +35,12 @@ export interface OmemoRoomState {
     eligible: boolean;
     /** A message to the room goes out encrypted. */
     enabled: boolean;
+    /**
+     * On although the room can no longer use OMEMO: messages were encrypted
+     * here before (libtacky's `chat_state` reason `room_was_encrypted`), so
+     * what is written fails until the user turns encryption off.
+     */
+    held: boolean;
     /** Why it cannot: `unknown`, `not_members_only`, `anonymous`. */
     reasons: string[];
     /**
@@ -68,6 +75,7 @@ const UNKNOWN: OmemoRoomState = {
     channel: false,
     eligible: false,
     enabled: false,
+    held: false,
     reasons: [],
     members: [],
     attention: 0,
@@ -84,11 +92,16 @@ export function roomStateFrom(raw: unknown): OmemoRoomState {
     const reasons = strings(r.reasons);
     const eligible = r.eligible === undefined ? reasons.length === 0 : wireBool(r.eligible);
     const members = membersFrom(r.members);
+    const channel = wireBool(r.channel);
+    // A room that has not said what it is ("unknown") is not refused yet: what is written waits.
+    const held = !eligible && !channel && wireBool(r.enabled) && reasons.some((x) => x !== 'unknown');
     return {
         known: true,
-        channel: wireBool(r.channel),
+        channel,
         eligible,
-        enabled: eligible && wireBool(r.enabled),
+        // A MUX channel is on by libtacky's word alone, whatever the room says of itself just now.
+        enabled: (eligible || held || channel) && wireBool(r.enabled),
+        held,
         reasons,
         members,
         // A guest's fresh device never needs action (lane OM G2).
@@ -124,7 +137,12 @@ export function roomOmemoImpossible(s: OmemoRoomState): string {
  * never work in, whatever a stale patch says.
  */
 export function roomSwitchable(s: OmemoRoomState): boolean {
-    return s.known && !s.channel && s.offered && (s.enabled || s.eligible) && !roomOmemoImpossible(s);
+    return s.known && !s.channel && s.offered && (s.held || ((s.enabled || s.eligible) && !roomOmemoImpossible(s)));
+}
+
+/** What a room that was encrypted and can no longer be says (`held`), in one line. */
+export function roomHeldLine(): string {
+    return t('This room can no longer be encrypted, so nothing is sent');
 }
 
 /** `OmemoRoomStatus.members`: OmemoMemberKeys entries, or an older libtacky's bare JID. */
@@ -216,8 +234,8 @@ export class OmemoRooms extends Observable {
             // On means eligible too; off may be either, and <RoomStatus> follows to say which.
             const on = wireBool(args.value);
             // A room open to anyone or anonymous is not made eligible by an <Enabled>: the <RoomStatus> after a change says so.
-            if (on && roomOmemoImpossible(was)) return;
-            this.#set(acc, room, { ...was, enabled: on, eligible: on || was.eligible, offered: on || was.offered });
+            if (on && !was.held && roomOmemoImpossible(was)) return;
+            this.#set(acc, room, { ...was, enabled: on, held: on && was.held, eligible: (on && !was.held) || was.eligible, offered: on || was.offered });
         });
         on('MembersUnreachable', (acc, room, args) => {
             const was = this.#state.get(accChatKey(acc, room)) ?? { ...UNKNOWN };
@@ -254,7 +272,9 @@ export class OmemoRooms extends Observable {
      */
     gatewayOf(acc: string, jid: string): GatewayChat | null {
         const room = roomOf(jid);
-        if (!acc || !room || !this.get(acc, room).reasons.includes('gateway')) return null;
+        const s = this.get(acc, room);
+        // A room encrypted here before stays that, whatever its service calls itself.
+        if (!acc || !room || s.held || !s.reasons.includes('gateway')) return null;
         const domain = room.slice(room.indexOf('@') + 1);
         return gatewayChats(this.#store).want(acc, room) ?? { jid: domain, kind: '', name: '' };
     }
@@ -296,7 +316,7 @@ export class OmemoRooms extends Observable {
         const s = on ? this.get(acc, room) : this.#read(acc, room);
         if (on && !s.eligible) return;
         this.#reading.delete(accChatKey(acc, room));
-        this.#set(acc, room, { ...s, known: true, enabled: on });
+        this.#set(acc, room, { ...s, known: true, enabled: on, held: on && s.held });
         this.#store.api.omemoSetEnabled(acc, room, on);
     }
 
@@ -314,4 +334,17 @@ function strings(v: unknown): string[] {
 /** The store's one `OmemoRooms`. */
 export function omemoRooms(store: Store): OmemoRooms {
     return store.feature('omemo-room', (s) => new OmemoRooms(s));
+}
+
+/**
+ * Whether a MUX room or channel is marked as not encrypted (its row, the
+ * composer): a channel made so, and a room whose lobby is in the clear,
+ * once it is known that we do not encrypt there all the same (mux-0 §6.4
+ * rule 4: a group some of whose members do).
+ */
+export function isClearRoom(store: Store, acc: string, c: ChatEntry): boolean {
+    if (isClearChannel(c)) return true;
+    if (!c.groupchat || !isLobby(c) || c.mux_encryption !== 'none') return false;
+    const s = omemoRooms(store).get(acc, c.jid);
+    return s.known && !s.enabled;
 }

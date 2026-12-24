@@ -467,6 +467,19 @@ mockHandler('mock.omemoDevices', (args, ctx) => {
 });
 
 /**
+ * Not a backend method: a room we encrypted in is open to anyone now, so it
+ * can no longer be encrypted and what is written fails (`room_was_encrypted`)
+ * until encryption is switched off.
+ *
+ *     anotherim.backend.notify('mock', 'roomWasEncrypted', { jid: 'tacky@conference.another.im' })
+ */
+mockHandler('mock.roomWasEncrypted', (_args, ctx) => {
+    ctx.state.set(`omemo-held:${ctx.jid.replace(/\?join$/, '')}`, true);
+    ctx.roomStatusTold?.(ctx.jid);
+    return null;
+});
+
+/**
  * Not a backend method: a send to a room that some members' keys could not
  * be reached for, for the WebKit smoke's screens of the room's
  * banner, our row's "Not delivered to ..." line and its Encryption

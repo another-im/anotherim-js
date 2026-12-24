@@ -4507,6 +4507,7 @@ export class AimMessageRow extends LitElement {
         // A stalled one's ring starts it over (`restart-upload`); a failed one's retries.
         const again = u.error ? retry : () => this.#fire('restart-upload', { id: u.id });
         const state = u.error ? 'failed' : 'active';
+        const waiting = !!u.waiting && !u.error;
         // A tap opens it as it will open once sent, read from the page's own copy (`localUrl`).
         const own = { url: localUrl('up', u.id), path: '', type: picture ? 'image' : '', name: u.name, size: u.size, mime: u.mime, thumb: '', thumb_width: 0, thumb_height: 0 };
         const open = (e: Event) => {
@@ -4516,8 +4517,8 @@ export class AimMessageRow extends LitElement {
         return html`<div class="row row--own" data-testid="message" data-direction="out" data-status=${u.error ? 'failed' : 'sending'}>
             <div class="bubble" part="bubble bubble-out" data-testid="message-bubble">
                 ${shot
-                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open)
-                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open)}
+                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open, waiting)
+                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open, waiting)}
                 ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
                 ${u.error
                     ? html`<div class="failed-line upload-failed" data-testid="upload-failed">

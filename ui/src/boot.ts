@@ -169,6 +169,8 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // `?stagehold`: a tray's file put up ahead of Send (state/staging.ts)
         // stays half way, for the tile's ring; `?stagefail`: it fails.
         if (params.has('stagehold')) mock.stageHold = true;
+        // `?enclobby`: the MUX service makes encrypted rooms (mux-0 §6.4), so New room asks.
+        if (params.has('enclobby')) (await import('./protocol/mock/mux.js')).makeEncryptedLobbies();
         // `?uploadhold`: a file the backend uploads stays at 9%, for the ring's numbers.
         if (params.has('uploadhold')) mock.uploadHold = true;
         // `?albumhold`: an album the backend uploads stops with its first file up and its second half way.
