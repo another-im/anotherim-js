@@ -104,6 +104,8 @@ class PinGateTest {
     PinUnlock.hardware = hw
     PinUnlock.now = now
     PinUnlock.iterations = 50
+    // A fake Keystore answers in no time: the fewest rounds, not 65 535 of them a try.
+    PinUnlock.targetMs = 0
     DeviceUnlock.sealer = PlainSealer()
     PresenceUnlock.sealer = presence
   }
@@ -113,6 +115,7 @@ class PinGateTest {
     PinUnlock.hardware = saved[0] as PinUnlock.Hardware
     PinUnlock.now = saved[1] as PinUnlock.Now
     PinUnlock.iterations = saved[2] as Int
+    PinUnlock.targetMs = 1_000
     DeviceUnlock.sealer = saved[3] as DeviceUnlock.Sealer
     PresenceUnlock.sealer = saved[4] as PresenceUnlock.Sealer
     ctx.dir.listFiles()?.forEach { it.delete() }
@@ -265,19 +268,34 @@ class PinGateTest {
     assertEquals(setOf("store-key.sealed", PresenceUnlock.FILE), files())
   }
 
-  @Test fun anInstallFromBeforeGainsAPinForTheSameKeyAndKeepsItsFingerprint() {
+  @Test fun anInstallFromBeforeGainsAPinForTheSameKeyAndItsOldWrapThatTheScreenLockOpensGoes() {
     installFromBefore(bound = true)
     val k2 = store.k2!!.copyOf()
     val asked = prompt.asked
     assertEquals("", PinGate.create(ctx, store.request, "123456", finger, null))
     assertEquals("asked once, to release the key", asked + 1, prompt.asked)
     assertArrayEquals(k2, store.k2)
+    // the PIN is the only way in now: the screen lock's PIN opens nothing any more
+    assertEquals(setOf("store-key.sealed", PinUnlock.FILE), files())
+    assertTrue(presence.keys.isEmpty())
+    store.restart()
+    assertEquals(PinGate.BIO_GONE, PinGate.openBio(ctx, store.request, finger, false))
+    assertEquals("", PinGate.open(ctx, store.request, "123456", false))
+    assertEquals("a PIN is already set", PinGate.create(ctx, store.request, "654321", finger, null))
+  }
+
+  @Test fun anInstallFromBeforeThatWantsTheFingerprintToo() {
+    installFromBefore(bound = true)
+    val k2 = store.k2!!.copyOf()
+    val asked = prompt.asked
+    assertEquals("", PinGate.create(ctx, store.request, "123456", finger, adopt))
+    assertEquals("asked twice: the old key released, the new wrap sealed", asked + 2, prompt.asked)
     assertEquals(setOf("store-key.sealed", PinUnlock.FILE, PresenceUnlock.FILE), files())
     store.restart()
-    assertEquals("", PinGate.open(ctx, store.request, "123456", false))
-    store.restart()
     assertEquals("", PinGate.openBio(ctx, store.request, finger, false))
-    assertEquals("a PIN is already set", PinGate.create(ctx, store.request, "654321", finger, null))
+    assertArrayEquals(k2, store.k2)
+    store.restart()
+    assertEquals("", PinGate.open(ctx, store.request, "123456", false))
   }
 
   @Test fun anInstallFromBeforeThatCancelsThePromptKeepsWhatItHad() {

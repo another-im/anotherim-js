@@ -36,8 +36,8 @@ object PinGate {
    * - an encrypted store not yet split: the split, the same way;
    * - a split store with the messages open and no PIN (an install from
    *   before): the kept K2, released once through [presence], gains the
-   *   PIN wrap; a K2 that was kept under a plain key (no screen lock) loses
-   *   that wrap once the PIN's is in place.
+   *   PIN wrap, and the wrap from before (which the screen lock also
+   *   opens, or nobody at all where there is none) goes.
    *
    * [biometrics], when the person said yes, seals the same K2 under the
    * fingerprint as well; its failure is logged and leaves the PIN set.
@@ -78,22 +78,22 @@ object PinGate {
       }
       PinUnlock.saved(context) -> "a PIN is already set"
       else -> {
-        val plain = !PresenceUnlock.hardware(context)
-        var set = false
-        val err = presence.with { k2 ->
+        // The wrap from before the PIN also takes the phone's screen lock
+        // (or, with no screen lock, nobody at all): it goes once the PIN is
+        // in place, and the fingerprint, if wanted, is sealed anew,
+        // biometric-only, with the key still in hand.
+        presence.with { k2 ->
           PinUnlock.set(context, pin, k2).also {
             if (it.isEmpty()) {
-              set = true
+              PresenceUnlock.forget(context)
               also(biometrics, k2)
             }
           }
         }
-        // A K2 that needed nobody would make the PIN pointless.
-        if (set && plain && !PresenceUnlock.hardware(context)) PresenceUnlock.forget(context)
-        err
       }
     }
   }
+
 
   private fun also(biometrics: Biometrics?, k2: ByteArray) {
     if (biometrics == null) return

@@ -448,8 +448,25 @@ describe('the offer to an older install', () => {
         expect(store.ui.state.dialog).toBeNull();
     });
 
-    it('Create opens the steps: twice the PIN, no fingerprint question', async () => {
-        const { store, asked } = await opened();
+    it('Create opens the steps: twice the PIN, then the fingerprint question (the old wrap goes)', async () => {
+        const { store, asked } = await opened({ canBiometrics: true });
+        await until(() => store.ui.state.dialog, 'the offer');
+        store.ui.state.dialog!.resolve(true as never);
+        await until(() => store.ui.state.sheets.length, 'the sheet');
+        const done = vi.fn();
+        const s = sheet(store, 'create', done);
+        await s.at('Create a PIN');
+        await enter(s.root(), PIN);
+        await s.at('Repeat the PIN');
+        await enter(s.root(), PIN);
+        await s.at('Unlock with fingerprint or face?');
+        s.click('.yes');
+        await until(() => done.mock.calls.length, 'done');
+        expect(asked).toEqual([['create', PIN, '1']]);
+    });
+
+    it('Create with no fingerprint enrolled: twice the PIN, no question', async () => {
+        const { store, asked } = await opened({ canBiometrics: false });
         await until(() => store.ui.state.dialog, 'the offer');
         store.ui.state.dialog!.resolve(true as never);
         await until(() => store.ui.state.sheets.length, 'the sheet');

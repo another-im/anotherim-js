@@ -16,7 +16,8 @@ import './sheet.js';
  * `first`, the gate over a plaintext store: a PIN, again, the fingerprint
  * question, or "Don't encrypt the database" behind its two questions;
  * `encrypt`, the same from Settings' switch, without that way out;
- * `create`, a PIN beside the fingerprint an open store has already;
+ * `create`, a PIN for an open store from before the PIN: its old wrap, which
+ * the screen lock opens too, goes, so the fingerprint is asked about anew;
  * `change`, the old PIN (or the fingerprint), then the new one twice;
  * `bio-on`, the PIN, to turn the fingerprint on.
  */
@@ -139,7 +140,7 @@ export class AimPinSteps extends LitElement {
                     return;
                 }
                 if (this.mode === 'change') return void this.#run(this.#control.changePin(this.#old, pin));
-                if (this.mode !== 'create' && this.#control.pinState.canBiometrics) return this.#go('bio');
+                if (this.#control.pinState.canBiometrics) return this.#go('bio');
                 return void this.#run(this.#control.createPin(pin, false));
         }
     }
