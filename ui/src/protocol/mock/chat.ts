@@ -249,11 +249,13 @@ mockHandler('chats.looking', (_args, ctx) => shownSet(ctx).has(`${ctx.acc}\n${ct
 mockHandler('chats.view', (_args, ctx) => {
     if (!shownSet(ctx).has(`${ctx.acc}\n${ctx.jid}`)) return '';
     const chat = ctx.chats.find((c) => c.jid === ctx.jid);
-    // The rows unread again stay so: each is read by name (`mark_own_read`).
+    // The rows unread again stay so: each is read by name (`mark_own_read`);
+    // those a correction named us in (`mention`) stay among the mentions.
     const again = chat?.unread_again ?? 0;
-    if (chat && (chat.unread !== again || chat.unread_mentions !== again)) {
+    const againMentions = (ctx.history[ctx.jid] ?? []).filter((m) => m.unread_again === 'mention').length;
+    if (chat && (chat.unread !== again || chat.unread_mentions !== againMentions)) {
         chat.unread = again;
-        chat.unread_mentions = again;
+        chat.unread_mentions = againMentions;
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     }
     return '';
@@ -399,9 +401,10 @@ mockHandler('mock.editRefused', (args, ctx) => {
  * its message holding `find` to `body` (XEP-0308), stamped `at`
  * (microseconds; now when absent), as libtacky applies one: in place, the
  * earlier form kept, `<Edited>` telling the row. With `unread_again`
- * (`late` or `changed`) the row, read already, is unread again as libtacky
- * 1.4 marks it (its docs/corrections.md): counted in the chat's `unread`,
- * `unread_mentions` and `unread_again` until `message mark_own_read` names it.
+ * (`mention`, `late` or `changed`) the row, read already, is unread again as
+ * libtacky 1.4 marks it (its docs/corrections.md): counted in the chat's
+ * `unread` and `unread_again`, and in `unread_mentions` when it is `mention`
+ * (libtacky 1.4.3), until `message mark_own_read` names it.
  */
 mockHandler('mock.peerEdit', (args, ctx) => {
     const m = (ctx.history[ctx.jid] ?? []).find((x) => !x.is_outgoing && messageBody(x).includes(String(args.find ?? '')));
@@ -415,9 +418,10 @@ mockHandler('mock.peerEdit', (args, ctx) => {
     const chat = ctx.chats.find((c) => c.jid === ctx.jid);
     if (again && !m.unread_again) {
         m.unread_again = again;
+        if (again === 'mention') m.mentions_me = true;
         if (chat) {
             chat.unread = (chat.unread ?? 0) + 1;
-            chat.unread_mentions = (chat.unread_mentions ?? 0) + 1;
+            if (again === 'mention') chat.unread_mentions = (chat.unread_mentions ?? 0) + 1;
             chat.unread_again = (chat.unread_again ?? 0) + 1;
             ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
         }

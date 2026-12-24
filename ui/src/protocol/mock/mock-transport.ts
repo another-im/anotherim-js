@@ -1811,7 +1811,7 @@ export class MockTransport implements Transport {
                 if (chat) {
                     const again = chat.unread_again ?? 0;
                     chat.unread = again;
-                    chat.unread_mentions = again;
+                    chat.unread_mentions = (this.#history[jid] ?? []).filter((m) => m.unread_again === 'mention').length;
                     // Read here, the user's own unread mark goes with it (chatlist mark_unread).
                     delete chat.marked_unread;
                     this.#emit('chatlist', 'Item', { acc, item: chat as unknown as JsonValue });
