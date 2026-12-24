@@ -72,6 +72,7 @@ fn id_for(key: &str) -> u32 {
 
 static CLICK: OnceLock<OnClick> = OnceLock::new();
 static OPEN: OnceLock<OnOpen> = OnceLock::new();
+static READ: OnceLock<OnOpen> = OnceLock::new();
 static REPLY: OnceLock<OnReply> = OnceLock::new();
 
 fn aumid() -> HSTRING {
@@ -138,7 +139,7 @@ pub fn show(key: &str, title: &str, body: &str, silent: bool, image: Option<&str
 }
 
 /// A click: the body opens the chat, the Reply button with text sends it
-/// to `key`, the chat the toast was put up for.
+/// to `key`, the chat the toast was put up for, and Mark read reads it.
 fn activated(key: &str, args: Option<&IInspectable>) {
     let args = args.and_then(|a| a.cast::<ToastActivatedEventArgs>().ok());
     let arguments = args.as_ref().and_then(|a| a.Arguments().ok()).map(|s| s.to_string_lossy()).unwrap_or_default();
@@ -152,6 +153,11 @@ fn activated(key: &str, args: Option<&IInspectable>) {
         toast::Click::Reply(text) => {
             if let Some(on) = REPLY.get() {
                 on(key, text);
+            }
+        }
+        toast::Click::Read => {
+            if let Some(on) = READ.get() {
+                on(key);
             }
         }
     }
@@ -209,6 +215,11 @@ pub fn listen(on: impl Fn(u32, bool, Option<String>) + Send + Sync + 'static) {
 /// put up for.
 pub fn listen_open(on: impl Fn(&str) + Send + Sync + 'static) {
     let _ = OPEN.set(Box::new(on));
+}
+
+/// `on(key)` for a toast's Mark read button.
+pub fn listen_read(on: impl Fn(&str) + Send + Sync + 'static) {
+    let _ = READ.set(Box::new(on));
 }
 
 /// `on(key, text)` for a reply typed into a toast: the chat's key the

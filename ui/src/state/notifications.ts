@@ -18,6 +18,7 @@ import { errorText } from './observable.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
 import { bookmarks } from './bookmarks.js';
 import { wireStr } from '../protocol/coerce.js';
+import { keyOf } from '../protocol/message-key.js';
 import { inform } from '../trace.js';
 import { fromHidden } from './hidden-senders.js';
 
@@ -887,6 +888,19 @@ export class Notifications {
     }
 
     /**
+     * Mark read pressed on a chat's notice (Windows' toast): the chat read up to the notice's
+     * message, or the list's newest for a notice from before the page loaded; the read then
+     * withdraws the notice everywhere (`onRead`).
+     */
+    markRead(acc: string, jid: string, row?: string): void {
+        if (!acc || !jid) return;
+        const on = this.#ours(acc) ?? acc;
+        const listed = this.#tappedRow(on, jid);
+        const upTo = row || keyOf(listed?.last_message);
+        if (upTo) this.#store.api.chatMarkRead(on, listed?.jid ?? jid, upTo);
+    }
+
+    /**
      * A reply typed into a chat's notice that the backend refused (`reply`
      * above, or the Mac shell's own send, `notification://unsent`): the
      * person believes it went, and the banner it was typed into is gone. So
@@ -1238,13 +1252,17 @@ export class WebNotifier implements Notifier {
 export class TauriNotifier implements Notifier {
     #alerts = new Map<string, Alert>();
     #replies: boolean;
+    #reads: boolean;
 
+    /** `onRead`: Mark read pressed on a chat's notice, where the shell offers it beside the Reply box (Windows). */
     constructor(
         onClick: (acc: string, jid: string) => void,
         onReply?: (acc: string, jid: string, text: string, row?: string) => void,
         onUnsent?: (acc: string, jid: string, text: string, why: string) => void,
+        onRead?: (acc: string, jid: string, row?: string) => void,
     ) {
         this.#replies = !!onReply;
+        this.#reads = !!onRead;
         void import('@tauri-apps/api/event').then(({ listen }) => {
             void listen<{ key: string; acc?: string; jid?: string }>('notification://activated', (e) => {
                 const a = this.#alerts.get(e.payload.key);
@@ -1266,6 +1284,13 @@ export class TauriNotifier implements Notifier {
                     const { text, acc, jid } = e.payload;
                     if (a && text) onReply(a.acc, a.jid, text, a.row);
                     else if (acc && jid && text) onReply(acc, jid, text);
+                });
+            if (onRead)
+                void listen<{ key: string; acc?: string; jid?: string }>('notification://read', (e) => {
+                    const a = this.#alerts.get(e.payload.key);
+                    const { acc, jid } = e.payload;
+                    if (a) onRead(a.acc, a.jid, a.row);
+                    else if (acc && jid) onRead(acc, jid);
                 });
             // A reply the Mac shell sent from a notice and the backend
             // refused (notify.rs `picked`): named by its chat, as the shell
@@ -1292,7 +1317,10 @@ export class TauriNotifier implements Notifier {
     show(key: string, a: Alert, quiet = false): Promise<boolean> {
         this.#alerts.set(key, a);
         const silent = quiet || !!a.silent;
-        const reply = this.#replies && !a.sealed && key !== SUMMARY_KEY ? { replyLabel: t('Reply'), replyHint: t('Write a message…') } : {};
+        const reply =
+            this.#replies && !a.sealed && key !== SUMMARY_KEY
+                ? { replyLabel: t('Reply'), replyHint: t('Write a message…'), ...(this.#reads ? { readLabel: t('Mark read') } : {}) }
+                : {};
         // Diagnostic for interop#67 / interop#88 bug 2: whether the page asks
         // the shell at all, and whether and when the shell answers. The
         // chat's key and the time only, never the words; at info, which the

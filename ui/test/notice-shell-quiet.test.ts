@@ -128,6 +128,29 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         ]);
     });
 
+    it('offers Mark read beside the Reply box where it is handled, and hands the press to the chat', async () => {
+        const reads: Array<[string, string, string | undefined]> = [];
+        const tauri = new TauriNotifier(() => undefined, () => undefined, undefined, (acc, jid, row) => void reads.push([acc, jid, row]));
+        await vi.waitFor(() => expect(shell.on.has('notification://read')).toBe(true), WAIT);
+        await tauri.show(keyFor(ANN, MIRA), alert({ row: 'm7' }));
+        await tauri.show(keyFor(ANN, MIRA), alert({ sealed: true }));
+        expect(asked()).toEqual([
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, replyLabel: 'Reply', replyHint: 'Write a message…', readLabel: 'Mark read', row: 'm7', actions: true },
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null },
+        ]);
+        const read = shell.on.get('notification://read')!;
+        // The sealed notice replaced the alert kept for the key: it names no message.
+        await tauri.show(keyFor(ANN, MIRA), alert({ row: 'm8' }));
+        read({ payload: { key: keyFor(ANN, MIRA), acc: ANN, jid: MIRA } });
+        // One from before the page loaded: the chat as the shell names it; the summary names none.
+        read({ payload: { key: keyFor(ANN, 'old@example.net'), acc: ANN, jid: 'old@example.net' } });
+        read({ payload: { key: SUMMARY_KEY, acc: '', jid: '' } });
+        expect(reads).toEqual([
+            [ANN, MIRA, 'm8'],
+            [ANN, 'old@example.net', undefined],
+        ]);
+    });
+
     it('offers none without a reply handler', async () => {
         const tauri = new TauriNotifier(() => undefined);
         await tauri.show(keyFor(ANN, MIRA), alert());

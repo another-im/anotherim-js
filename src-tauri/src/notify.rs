@@ -32,6 +32,10 @@ const ACTIVATED_EVENT: &str = "notification://activated";
 #[cfg(target_os = "windows")]
 const REPLY_EVENT: &str = "notification://reply";
 
+/// The event a notice's Mark read button arrives on (Windows).
+#[cfg(target_os = "windows")]
+const READ_EVENT: &str = "notification://read";
+
 #[derive(Default)]
 pub struct Notices {
     /// UI key (acc\x1fjid) -> the server's notification id.
@@ -110,7 +114,8 @@ impl Notices {
 /// Optional, so a page from before it still shows notices.
 /// `reply_label`/`reply_hint`: the words of a Reply box, which Windows'
 /// toast carries when the page offers one (a chat's notice, not a sealed
-/// one or the summary); ignored elsewhere.
+/// one or the summary), and `read_label` those of a Mark read button
+/// beside it; ignored elsewhere.
 ///
 /// Answers whether the page plays its notice sound: on Windows not while
 /// the user is in a game or a presentation, in Do Not Disturb or Focus assist, or has the app's
@@ -144,6 +149,7 @@ pub async fn notify_show(
     silent: Option<bool>,
     reply_label: Option<String>,
     reply_hint: Option<String>,
+    read_label: Option<String>,
     sound: Option<String>,
     row: Option<String>,
     actions: Option<bool>,
@@ -168,7 +174,7 @@ pub async fn notify_show(
         #[cfg(target_os = "windows")]
         flash_for(&app, silent || !quiet.sound);
         let reply = match (reply_label.as_deref(), reply_hint.as_deref()) {
-            (Some(label), Some(hint)) if !label.is_empty() => Some(crate::toast::Reply { label, hint }),
+            (Some(label), Some(hint)) if !label.is_empty() => Some(crate::toast::Reply { label, hint, read: read_label.as_deref() }),
             _ => None,
         };
         let image = icon.as_deref().and_then(|url| icon_file(&app, url));
@@ -440,6 +446,11 @@ pub fn listen(app: AppHandle) {
         crate::notify_windows::listen_reply(move |key, text| {
             let (acc, jid) = crate::toast::chat_named(key);
             let _ = replied.emit(REPLY_EVENT, serde_json::json!({ "key": key, "text": text, "acc": acc, "jid": jid }));
+        });
+        let read = app.clone();
+        crate::notify_windows::listen_read(move |key| {
+            let (acc, jid) = crate::toast::chat_named(key);
+            let _ = read.emit(READ_EVENT, serde_json::json!({ "key": key, "acc": acc, "jid": jid }));
         });
         let opened = app.clone();
         crate::notify_windows::listen_open(move |key| clicked(&opened, key, None));

@@ -274,6 +274,21 @@ describe('Notifications: as Gajim and Dino show them', () => {
         ]);
     });
 
+    it("reads a chat whose notice's Mark read was pressed: up to the notice's message, else the list's newest", async () => {
+        const last = { id: 'm1761900000999999', timestamp: 1761900000999999 } as never;
+        const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: 'Lobby@rooms.example.net?join', name: 'Lobby', groupchat: true, last_message: last }), chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
+        const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => undefined);
+        notifications.markRead(ANN, MIRA, 'm1761900000123456');
+        // Named by the key alone (the page reloaded since): the room's own row and its newest message.
+        notifications.markRead(ANN, 'lobby@rooms.example.net');
+        // Nothing to read up to: nothing asked.
+        notifications.markRead(ANN, MIRA);
+        expect(read.mock.calls).toEqual([
+            [ANN, MIRA, 'm1761900000123456'],
+            [ANN, 'Lobby@rooms.example.net?join', 'm1761900000999999'],
+        ]);
+    });
+
     it("does not read the chat when a reply from its notice is refused", async () => {
         const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
         vi.spyOn(store.api, 'messageSend').mockRejectedValue(new Error('storage is locked'));
