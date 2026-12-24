@@ -928,15 +928,28 @@ export class Calls {
                     return;
                 }
                 this.dropScreen(key);
+                const track = stream.getVideoTracks()[0];
+                for (const t of stream.getTracks()) if (t !== track) t.stop();
+                if (!track) return;
                 this.#pickedScreens.set(key, stream);
+                track.onended = () => this.shareScreen(key, false);
+                // The capture runs from here on: the button says so, and stops it.
+                this.#update(key, (x) => ({ ...x, screen: true, beside: true, screenStream: this.#streamOf(track) }));
                 await this.api.callsSetScreenShare(c.acc, c.sid, true);
             })
             .catch((err: unknown) => {
-                this.dropScreen(key);
+                this.#unpick(key);
                 const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
                 if (name !== 'NotAllowedError' && name !== 'AbortError') this.warn(key, t('The screen could not be shared.'));
             })
             .finally(() => this.#picking.delete(key));
+    }
+
+    /** A picked screen `<MediaAddScreen>` will not take any more (refused, over before its turn): the capture stopped, the button off. */
+    #unpick(key: string): void {
+        if (!this.#pickedScreens.has(key)) return;
+        this.dropScreen(key);
+        this.#update(key, (x) => (x.beside ? { ...x, ...NOT_BESIDE } : x));
     }
 
     /** The calls whose screen picker is open (`#shareBeside`). */
@@ -949,6 +962,7 @@ export class Calls {
     }
 
     #endBeside(key: string, peer: Peer): void {
+        this.dropScreen(key);
         if (peer.screen) {
             peer.screen.onended = null;
             peer.screen.stop();
@@ -1704,6 +1718,7 @@ export class Calls {
                 // the clear (libtacky 1.3.5): a server on the way may have
                 // stripped the seal, so the emoji are what is left to check.
                 if (wireStr(args.reason).startsWith(SCREEN_REFUSED)) {
+                    this.#unpick(key);
                     this.#update(key, (c) => ({ ...c, warning: t('The screen could not be shared.') }));
                     return;
                 }
@@ -1762,6 +1777,7 @@ export class Calls {
                 this.#update(key, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
                 return;
             case 'ScreenWithCamera':
+                if (!wireBool(args.enabled)) this.#unpick(key);
                 this.#learn(key, { both: wireBool(args.enabled) });
                 return;
             case 'ScreenShare': {
@@ -1775,6 +1791,7 @@ export class Calls {
                 const c = this.#calls[key];
                 if (!c) return;
                 if (wireStr(args.jid).toLowerCase() !== c.peer.toLowerCase()) {
+                    if (!wireBool(args.enabled)) this.#unpick(key);
                     this.#ownScreenShare(key, wireBool(args.enabled));
                     return;
                 }
@@ -2526,6 +2543,11 @@ export class Calls {
                 return;
             }
             let stream = picked;
+            if (!stream && this.#calls[key]) {
+                // Stopped since the click, or let go: nothing is captured but what the person picked.
+                ended('');
+                return;
+            }
             if (!stream) {
                 try {
                     stream = await bounded(sound ? this.#displayWithSound() : this.#deps.displayMedia({ video: true, audio: false }), stopStream);
@@ -2889,7 +2911,7 @@ function isStable(pc: RTCPeerConnection): boolean {
 }
 
 /** The screens beside the cameras of a call the backend still has (CallRow, libtacky 1.5.0). */
-function seededScreens(row: CallRow & { screen_with_camera?: boolean; screen_preview?: string; peer_screen?: string; peer_screen_track?: string }): Partial<Call> {
+function seededScreens(row: CallRow): Partial<Call> {
     const own = wireStr(row.screen_preview);
     return {
         both: Boolean(row.screen_with_camera),
