@@ -120,6 +120,11 @@ impl Shown {
         Some(self.by_key.remove(at).1)
     }
 
+    /// Every notice's id, to close: none is up any more.
+    pub fn take_all(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.by_key).into_iter().map(|(_, id)| id).collect()
+    }
+
     /// The notice `id` went (dismissed, or closed by the server): forgotten.
     pub fn closed(&mut self, id: u32) -> Option<String> {
         let at = self.by_key.iter().position(|(_, i)| *i == id)?;
@@ -146,6 +151,15 @@ pub fn daemon_gone(old_owner: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn at_the_way_out_every_notice_is_closed_once() {
+        let mut s = Shown::default();
+        s.put("a", 7);
+        s.put("b", 9);
+        assert_eq!(s.take_all(), vec![7, 9]);
+        assert!(s.is_empty() && s.take_all().is_empty());
+    }
 
     #[test]
     fn the_notice_has_a_click_answer_and_decline_in_the_pages_words() {

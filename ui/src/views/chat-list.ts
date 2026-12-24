@@ -4,7 +4,7 @@ import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, placeholderWords, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -14,6 +14,7 @@ import { accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
+import { isClearRoom, omemoRooms } from '../state/omemo-room.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tc, tn } from '../i18n/index.js';
@@ -84,7 +85,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, channelOfRow, isCategoryHead, isChild, isClearChannel, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, channelOfRow, isCategoryHead, isChild, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-channel-menus.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
@@ -1334,11 +1335,11 @@ export class AimChatList extends LitElement {
                 align-items: center;
                 justify-content: center;
                 gap: 5px;
-                padding: 0 4px;
+                padding: 0 2px;
                 border: 0;
                 border-radius: var(--radius-control);
                 font: inherit;
-                font-size: 11.5px;
+                font-size: 10.5px;
                 font-weight: 600;
                 line-height: 1.15;
                 text-align: center;
@@ -1357,6 +1358,14 @@ export class AimChatList extends LitElement {
 
             .row-action svg {
                 flex: none;
+            }
+
+            /* One line under the glyph: a second one had no room in the row's height. */
+            .row-action > span {
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .row-pin {
@@ -2096,6 +2105,8 @@ export class AimChatList extends LitElement {
                 const offDestroyed = destroyedRooms(this.store).subscribe(() => this.requestUpdate());
                 // A MUX room's name and channel order, read late, regroup its rows.
                 const offMux = mux(this.store).subscribe(() => this.requestUpdate());
+                // Whether we encrypt in a room whose lobby is in the clear (its open padlock).
+                const offOmemo = omemoRooms(this.store).subscribe(() => this.requestUpdate());
                 // A voice channel's row: who is in its call, and whether we are.
                 const offVoice = muxVoice(this.store).subscribe(() => this.requestUpdate());
                 const offGrid = groupCallGrid(this.store).subscribe(() => this.requestUpdate());
@@ -2113,7 +2124,7 @@ export class AimChatList extends LitElement {
                 });
                 // An account's XEP-0392 colour, its default, once it has come.
                 const offTints = this.store.colors.subscribe(() => this.#accountsShown > 1 && this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offRead(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
+                this.#offSecret = () => (offSecret(), offRead(), offGateways(), offListed(), offDestroyed(), offMux(), offOmemo(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
             } else this.#offSecret = undefined;
         }
     }
@@ -2289,7 +2300,7 @@ export class AimChatList extends LitElement {
                     ${line || a?.catchingUp(acc)
                         ? html`<span class="line">
                               <span class="presence ${tone ? `presence--${tone}` : ''}">${line}</span>
-                              ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Catching up on the archive')} title=${t('Catching up on the archive')}></span>` : nothing}
+                              ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Loading missed messages')} title=${t('Loading missed messages')}></span>` : nothing}
                           </span>`
                         : nothing}
                 </span>
@@ -3156,7 +3167,7 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="marks">
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
-                        ${clearMark(isClearChannel(c))}
+                        ${clearMark(!!this.store && isClearRoom(this.store, acc, c))}
                         ${notifyMark(c)}
                         ${c.unread
                             ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted })
@@ -3229,7 +3240,7 @@ export class AimChatList extends LitElement {
         const parts =
             c.last_message && !dark
                 ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc))
-                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
+                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: dark === 'sealed' ? placeholderWords(c.last_message!) : !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
@@ -3451,7 +3462,7 @@ export class AimChatList extends LitElement {
                                   >`
                                 : nothing}
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
-                            ${clearMark(isClearChannel(c))}
+                            ${clearMark(!!this.store && isClearRoom(this.store, acc, c))}
                             ${notifyMark(c)}
                             ${c.unread && !head?.open
                                 ? unreadBadge(c.unread, { mentions: !!c.unread_mentions, muted: head ? (head.quiet ?? muted) : muted })

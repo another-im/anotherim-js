@@ -411,9 +411,9 @@ export function stateText(state: string, enabled: boolean, known: boolean, route
         case 'connecting':
             return t('connecting…');
         case 'authenticating':
-            return t('authenticating…');
+            return t('signing in…');
         case 'binding':
-            return t('binding…');
+            return t('signing in…');
         default:
             return state;
     }
@@ -431,9 +431,9 @@ function routeText(state: string, route: RouteKind): string {
                 case 'connecting':
                     return t('connecting via Tor…');
                 case 'authenticating':
-                    return t('authenticating via Tor…');
+                    return t('signing in via Tor…');
                 case 'binding':
-                    return t('binding via Tor…');
+                    return t('signing in via Tor…');
             }
             return '';
         case 'i2p':
@@ -445,9 +445,9 @@ function routeText(state: string, route: RouteKind): string {
                 case 'connecting':
                     return t('connecting via I2P…');
                 case 'authenticating':
-                    return t('authenticating via I2P…');
+                    return t('signing in via I2P…');
                 case 'binding':
-                    return t('binding via I2P…');
+                    return t('signing in via I2P…');
             }
             return '';
         case 'proxy':
@@ -459,9 +459,9 @@ function routeText(state: string, route: RouteKind): string {
                 case 'connecting':
                     return t('connecting via proxy…');
                 case 'authenticating':
-                    return t('authenticating via proxy…');
+                    return t('signing in via proxy…');
                 case 'binding':
-                    return t('binding via proxy…');
+                    return t('signing in via proxy…');
             }
             return '';
         default:

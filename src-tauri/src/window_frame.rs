@@ -227,8 +227,9 @@ pub fn prepare<R: tauri::Runtime>(context: &mut tauri::Context<R>) {
 /// the window manager's frame when the app draws its own (Linux). Called
 /// from `app.rs`'s setup, before anything else looks for the window, or
 /// once a push start is clicked (`rise`), when `chat` names the account and
-/// the chat its page opens at start.
-pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
+/// the chat its page opens at start. An error is a window that could not be
+/// made.
+pub fn setup(app: &AppHandle, chat: Option<(String, String)>) -> Result<(), String> {
     let mut frame = WindowFrame::load(app);
     // `ANOTHERIM_OPAQUE=1` (Linux): the main window without an alpha channel
     // whatever the title bar, so the idle cost of the ARGB surface and the
@@ -244,13 +245,7 @@ pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
     // draws the page's title bar square, without a shadow, until the next start.
     frame.alpha = frame_logic::use_transparent(LINUX, frame.csd(), opaque);
     if MACOS || LINUX || WINDOWS {
-        match build_main(app, frame.overlay, frame.alpha, frame.csd(), chat) {
-            Ok(inset) => frame.traffic_lights = inset,
-            Err(e) => {
-                eprintln!("anotherim: the main window could not be made: {e}");
-                frame.alpha = false;
-            }
-        }
+        frame.traffic_lights = build_main(app, frame.overlay, frame.alpha, frame.csd(), chat).map_err(|e| e.to_string())?;
     }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
@@ -263,6 +258,7 @@ pub fn setup(app: &AppHandle, chat: Option<(String, String)>) {
         linux::touch_resize(app, &w);
     }
     app.manage(frame);
+    Ok(())
 }
 
 /// The main window from its config, with macOS's overlay title bar when
@@ -342,9 +338,13 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool, chat: Opti
     }
     #[cfg(target_os = "windows")]
     if place {
-        win_place::restore(app, &window);
+        let size = win_place::restore(app, &window);
         if !crate::background::started_in_background() && !crate::app::started_for_a_push() {
             window.show()?;
+            // Should Windows have told of the other screen's scale only now.
+            if let Some(size) = size.filter(|s| window.inner_size().is_ok_and(|now| now != *s)) {
+                let _ = window.set_size(size);
+            }
         }
     }
     #[cfg(target_os = "macos")]
@@ -405,8 +405,11 @@ pub(crate) mod win_place {
         crate::config_file::path(app, &main_place::file_name(crate::profile::current().as_deref()))
     }
 
-    /// Before the first show: the kept size and place, maximised if it was.
-    pub(crate) fn restore(app: &AppHandle, window: &tauri::WebviewWindow) {
+    /// Before the first show: the kept place and size, maximised if it was.
+    /// The place first: on a screen of another scale the window is resized
+    /// as it moves there, which after the size changed it at every start.
+    /// The size given, for a window not maximised.
+    pub(crate) fn restore(app: &AppHandle, window: &tauri::WebviewWindow) -> Option<PhysicalSize<u32>> {
         let kept = std::fs::read_to_string(path(app)).ok().and_then(|t| main_place::from_json(&t));
         let areas: Vec<Area> = app
             .available_monitors()
@@ -420,14 +423,16 @@ pub(crate) mod win_place {
         if let Ok(mut n) = NOTED.lock() {
             *n = (kept, false);
         }
-        let Some(r) = main_place::restore(kept, &areas) else { return };
-        let _ = window.set_size(PhysicalSize::new(r.size.0, r.size.1));
+        let r = main_place::restore(kept, &areas)?;
+        let size = PhysicalSize::new(r.size.0, r.size.1);
         if let Some((x, y)) = r.position {
             let _ = window.set_position(PhysicalPosition::new(x, y));
         }
+        let _ = window.set_size(size);
         if r.maximized {
             let _ = window.maximize();
         }
+        (!r.maximized).then_some(size)
     }
 
     /// The main window moved or was resized: its place noted.

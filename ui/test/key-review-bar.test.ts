@@ -259,11 +259,11 @@ describe('the review bar in the chat', () => {
         // First under the header, in the chat's own column beside the right column's slot.
         expect(v.shadowRoot!.querySelector('header + .below > .main > :first-child')!.tagName).toBe('AIM-REQUEST-BAR');
         // Over the top of the feed, taking no height: nothing under it moves.
-        expect(review.parentElement).toBe(v.shadowRoot!.querySelector('.feed'));
+        expect(review.parentElement).toBe(v.shadowRoot!.querySelector('.feed > .tops'));
         expect(review.shadowRoot!.querySelector('.bar')).not.toBeNull();
         expect(review.name).toBe('Reed');
-        const css = (customElements.get('aim-key-review-bar') as unknown as { styles: Array<{ cssText: string }> }).styles.map((x) => x.cssText).join('\n');
-        expect(css).toMatch(/:host\s*\{[^}]*position:\s*absolute/);
+        const css = (customElements.get('aim-chat-view') as unknown as { styles: Array<{ cssText: string }> }).styles.map((x) => x.cssText).join('\n');
+        expect(css).toMatch(/\.tops\s*\{[^}]*position:\s*absolute/);
         v.remove();
     });
 });

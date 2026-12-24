@@ -316,7 +316,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#toolsCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#moreCard()} ${this.#certificatesCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -707,77 +707,64 @@ export class AimAccountFields extends LitElement {
      * the backend's words -- what is wrong is the account's or the server's,
      * and the reader can do nothing about it from anywhere else.
      */
-    #linkDeviceCard() {
+    #linkDeviceRows() {
         const { link, busy, error } = this.link;
-        return card(
-            {
-                title: t('Link a device'),
-                cls: 'link-device',
-                desc: t('Sign in on another device with a code'),
-            },
-            [
-                link
-                    ? blockRow(
-                          html`<div class="qr"><aim-qr-code .value=${link.uri}></aim-qr-code></div>
-                              <label class="sr-only" for="link-device-uri">${t('Device link')}</label>
-                              <input id="link-device-uri" class="link-text" type="text" readonly .value=${link.uri} />
-                              <p class="link-note">
-                                  ${t("Scan within five minutes with the other device's another.im.")}
-                              </p>
-                              <div class="link-row">
-                                  <button
-                                      type="button"
-                                      class="btn btn--quiet copy-link"
-                                      @click=${() => this.store.ui.copy(link.uri, t('Link copied'))}
-                                  >
-                                      ${t('Copy')}
-                                  </button>
-                                  <button
-                                      type="button"
-                                      class="btn btn--quiet new-link"
-                                      ?disabled=${busy}
-                                      @click=${() => this.#linkCode?.create()}
-                                  >
-                                      ${t('New code')}
-                                  </button>
-                              </div>`,
-                          'link-code',
-                      )
-                    : actionRow({
-                          title: busy ? t('Asking the server…') : t('Link a device'),
-                          subtitle: t('Shows a code for the other device to scan.'),
-                          cls: 'make-link',
-                          disabled: busy,
-                          onClick: () => this.#linkCode?.create(),
-                      }),
-                error ? noteRow(error, { cls: 'link-error', error: true }) : nothing,
-            ],
-        );
+        return [
+            link
+                ? blockRow(
+                      html`<span class="title">${t('Link a device')}</span>
+                          <div class="qr"><aim-qr-code .value=${link.uri}></aim-qr-code></div>
+                          <label class="sr-only" for="link-device-uri">${t('Device link')}</label>
+                          <input id="link-device-uri" class="link-text" type="text" readonly .value=${link.uri} />
+                          <p class="link-note">
+                              ${t("Scan within five minutes with the other device's another.im.")}
+                          </p>
+                          <div class="link-row">
+                              <button
+                                  type="button"
+                                  class="btn btn--quiet copy-link"
+                                  @click=${() => this.store.ui.copy(link.uri, t('Link copied'))}
+                              >
+                                  ${t('Copy')}
+                              </button>
+                              <button
+                                  type="button"
+                                  class="btn btn--quiet new-link"
+                                  ?disabled=${busy}
+                                  @click=${() => this.#linkCode?.create()}
+                              >
+                                  ${t('New code')}
+                              </button>
+                          </div>`,
+                      'link-code',
+                  )
+                : actionRow({
+                      title: busy ? t('Asking the server…') : t('Link a device'),
+                      subtitle: t('Sign in on another device with a code'),
+                      cls: 'make-link',
+                      disabled: busy,
+                      onClick: () => this.#linkCode?.create(),
+                  }),
+            error ? noteRow(error, { cls: 'link-error', error: true }) : nothing,
+        ];
     }
 
     /**
-     * NOTIFY.md §4: this account's XEP-0191 list, unblock per row. On the
-     * account's page, where it says whose list it is, right after the
-     * Account card and its push.
+     * What the account opens elsewhere, in one card (the owner, 2026-12-24: a
+     * card for each row striped the page): its blocked contacts (NOTIFY.md §4:
+     * its XEP-0191 list, here because it says whose list it is), another
+     * device's sign-in, its sticker packs.
      */
-    #blockedCard() {
-        return card({ title: t('Blocked contacts'), cls: 'blocked', bare: true }, [
+    #moreCard() {
+        const acc = this.acc;
+        return card({ title: t('Tools'), cls: 'blocked link-device tools', bare: true }, [
             actionRow({
                 title: t('Blocked contacts'),
                 subtitle: t('They cannot message or call you.'),
                 cls: 'blocked-contacts',
-                onClick: () => this.store.ui.open('blocked-contacts', { acc: this.acc }),
+                onClick: () => this.store.ui.open('blocked-contacts', { acc }),
             }),
-        ]);
-    }
-
-    /**
-     * The account's own tools: its sticker packs, its server's services and
-     * its XML console. Each opens over the page, or docks (the console).
-     */
-    #toolsCard() {
-        const acc = this.acc;
-        return card({ title: t('Tools'), cls: 'tools', bare: true }, [
+            ...this.#linkDeviceRows(),
             actionRow({ title: t('Stickers'), cls: 'stickers', onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }) }),
         ]);
     }
@@ -815,7 +802,7 @@ export class AimAccountFields extends LitElement {
             }),
             actionRow({
                 title: t('Log out…'),
-                subtitle: t('Erased here, kept on the server'),
+                subtitle: t('Deletes its messages and keys here'),
                 cls: 'remove-account',
                 danger: true,
                 trailing: { button: t('Log out') },
@@ -878,11 +865,11 @@ export function liveRouteText(kind: 'direct' | 'tor' | 'i2p' | 'proxy', at: stri
     }
 }
 
-/** Removing drops the account's local cache, so it is asked about first. */
+/** Removing drops the account's whole store here, its keys with it, so it is asked about first. */
 export function confirmRemove(store: Store, acc: string): Promise<boolean> {
     return store.ui.confirm({
         title: t('Log out'),
-        text: t('Log out of {acc}? This deletes its local cache on this device.', { acc }),
+        text: t('Log out of {acc}? Its messages and keys are deleted here. Encrypted chats may not open again.', { acc }),
         confirm: t('Log out'),
         danger: true,
     });

@@ -14,10 +14,11 @@ import { OWN_PHONE } from './sessions.js';
 /**
  * Whether a mock contact announces an OMEMO device: everyone but Reed, whose
  * client has none, so `make dev` shows a chat that is not encrypted by
- * default (and a service JID, which has no device list at all).
+ * default, those behind the Telegram gateway (and a service JID, which has
+ * no device list at all).
  */
 export function mockPeerHasOmemo(jid: string): boolean {
-    return jid.includes('@') && jid !== 'reed@example.net';
+    return jid.includes('@') && jid !== 'reed@example.net' && !/@telegram\./.test(jid);
 }
 
 /** Seconds ago, as `last_active` counts. */
@@ -463,6 +464,32 @@ mockHandler('mock.omemoDevices', (args, ctx) => {
     }
     ctx.emit('omemo', 'TrustList', { acc: ctx.acc, jid, trustList: rows.map((r) => ({ ...r })) as unknown as JsonValue });
     return rows.length;
+});
+
+/**
+ * Not a backend method: a room we encrypted in is open to anyone now, so it
+ * can no longer be encrypted and what is written fails (`room_was_encrypted`)
+ * until encryption is switched off.
+ *
+ *     anotherim.backend.notify('mock', 'roomWasEncrypted', { jid: 'tacky@conference.another.im' })
+ */
+mockHandler('mock.roomWasEncrypted', (_args, ctx) => {
+    ctx.state.set(`omemo-held:${ctx.jid.replace(/\?join$/, '')}`, true);
+    ctx.roomStatusTold?.(ctx.jid);
+    return null;
+});
+
+/**
+ * Not a backend method: a room that has not said yet what it is, as on a
+ * device that never heard it while its service is silent (`mode_pending`);
+ * `value` 0: it answers.
+ *
+ *     anotherim.backend.notify('mock', 'roomSilent', { jid: 'tacky@conference.another.im' })
+ */
+mockHandler('mock.roomSilent', (args, ctx) => {
+    ctx.state.set(`omemo-silent:${ctx.jid.replace(/\?join$/, '')}`, args.value !== 0);
+    ctx.roomStatusTold?.(ctx.jid);
+    return null;
 });
 
 /**

@@ -348,12 +348,12 @@ mod autostart {
     /// that is this binary, else this binary.
     fn launcher() -> Result<PathBuf, String> {
         let exe = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
-        let appimage = std::env::var_os("APPIMAGE");
+        let appimage = crate::build_info::own_appimage();
         let named = std::env::var_os("ANOTHERIM_LAUNCHER");
         let path = std::env::var_os("PATH");
         // An executable file: a directory of the name, or a file no one may
         // run, is no program.
-        Ok(autostart_entry::launcher(appimage.as_deref(), named.as_deref(), &exe, path.as_deref(), |p| {
+        Ok(autostart_entry::launcher(appimage.as_deref().map(std::path::Path::as_os_str), named.as_deref(), &exe, path.as_deref(), |p| {
             use std::os::unix::fs::PermissionsExt;
             let real = std::fs::canonicalize(p).ok()?;
             let meta = real.metadata().ok()?;

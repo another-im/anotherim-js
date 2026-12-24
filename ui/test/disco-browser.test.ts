@@ -67,7 +67,7 @@ describe('Service discovery', () => {
         const el = overlays.shadowRoot!.querySelector('aim-disco-browser') as AimDiscoBrowser & Shadowed;
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelector('.intro')!.textContent).toBe("Your server's services. Click one to look inside.");
+        expect(root.querySelector('.intro')!.textContent).toBe('What your server offers.');
         // Where it is: the server's address, in a field to edit; no name over it, no Back.
         expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('another.im');
         expect(root.querySelector('.here')).toBeNull();

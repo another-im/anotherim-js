@@ -1,5 +1,7 @@
 import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
+import { roomOf, type ChatEntry } from '../protocol/model.js';
+import { isEncryptedChannel } from '../protocol/mux.js';
 import { gatewayChats } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
@@ -333,9 +335,10 @@ export class OmemoChats extends Observable {
 
     /**
      * libtacky's state for a gateway chat made to read as off: on by
-     * default while the peer's lists are still to come, or switched on by
-     * the user before the chat was known to be a gateway's, it is switched
-     * off, once per chat per session, so what goes out matches what is shown.
+     * default while the peer's lists are still to come, it is switched off,
+     * once per chat per session, so what goes out matches what is shown.
+     * Never a chat whose peer has OMEMO devices, or that the person
+     * switched on (`holdsOmemo`): that a domain is a gateway is its own word.
      */
     #settleGateway(acc: string, jid: string): void {
         const k = accChatKey(acc, jid);
@@ -349,6 +352,7 @@ export class OmemoChats extends Observable {
     #set(acc: string, jid: string, s: OmemoChatState): void {
         const k = accChatKey(acc, jid);
         this.#state.set(k, s);
+        if (s.known && !this.#rooms.has(k)) gatewayChats(this.#store).holdsOmemo(acc, jid, s.peerSupports === 'yes' || (s.explicit && s.enabled));
         if (s.enabled) this.#settleGateway(acc, jid);
         if (this.#wanted.has(k)) this.#prepare(acc, jid, s);
         this.changed();
@@ -380,6 +384,18 @@ export class OmemoChats extends Observable {
         });
     }
 
+}
+
+/**
+ * Whether a room that takes nothing in the clear can seal words and files
+ * alone: every device there is on OMEMO 0.3, which has no envelope for a
+ * shared pin or an app (libtacky's {CHATS ENCRYPT}, {WEBXDC ENCRYPTED}).
+ * False until its devices are known.
+ */
+export function sealsTextOnly(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'mux_room' | 'mux_encryption'>): boolean {
+    if (!isEncryptedChannel(chat) || chat.mux_encryption === 'megolm') return false;
+    const { profiles } = omemoChats(store).getRoom(acc, roomOf(chat.jid));
+    return profiles.length > 0 && !profiles.includes('v2');
 }
 
 /** The store's one `OmemoChats`. */

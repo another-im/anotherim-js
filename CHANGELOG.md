@@ -41,6 +41,8 @@ New:
   Open and Send makes a copy of the log for the developers with names,
   addresses and messages taken out. It is shown first, lines can be found
   and deleted, and it goes only where and when you send it.
+- Calls through a server: camera and screen at the same time, where
+  supported, each with a tile of its own.
 
 Changed:
 
@@ -93,7 +95,7 @@ Changed:
 - Log out takes the device off the account's encryption lists first (ten
   seconds at most), and says so when that failed.
 - One of your devices still on an old version is said once, then stands
-  as a line in Settings until dismissed.
+  as a line in Settings until it is updated or you dismiss it.
 - A group call of two asks "Call without encryption?" when the other
   side cannot encrypt, as a call of three does; a tile not connected yet
   says "Connecting…" or "Not connected" (forge #276).
@@ -112,6 +114,18 @@ Changed:
   wrong", "Not enough free space on the device."); its raw text no
   longer goes into the log people send.
 
+- Add contact and New chat look a name or address up at every linked
+  gateway, not Telegram's only, and show each answer with its network;
+  the chat list's search does so for @names. Disappearing messages offer
+  the same lengths in every chat. "Start secret chat" lists a Telegram
+  secret chat only where it can be had.
+- Voice channels are always encrypted. One made without encryption is not
+  joined until an admin turns it on.
+- Locked phone: strangers' calls no longer ring unless you allow calls
+  from strangers. When the phone cannot tell who is calling, it rings.
+- Locked phone: every message this device cannot read is counted, with one
+  alert per chat until you read it.
+- A reaction or a vote that cannot be encrypted says why.
 - Windows: a notice sounds and flashes the taskbar under a maximised
   window or a Store app too; games, presentations and Do Not Disturb stay
   quiet. A notice's click and reply work later from the Action Center,

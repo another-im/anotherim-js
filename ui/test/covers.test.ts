@@ -182,6 +182,23 @@ describe('a cover of before libtacky 1.3 (R8 review D6)', () => {
         document.body.replaceChildren();
         await backend.stop();
     });
+
+    it('says when a cover that was to be hidden still stands for everyone', async () => {
+        const { backend, store } = await opened();
+        const c = covers(store);
+        const said = vi.spyOn(store.ui, 'toast');
+        const item = (audience: string) => ({ audience, value: JSON.stringify({ image: 'ab'.repeat(32), width: 9, height: 3 }), blobs: [] });
+        const get = vi.spyOn(store.api.wire.shared, 'get');
+        vi.spyOn(store.api.wire.shared, 'blob').mockRejectedValue(new Error('offline'));
+        get.mockResolvedValue(item('presence') as never);
+        await c.reaudience(ACCOUNT, 'basic');
+        expect(said).not.toHaveBeenCalled();
+        get.mockResolvedValue(item('open') as never);
+        await c.reaudience(ACCOUNT, 'contacts');
+        expect(said.mock.calls.map(([w]) => w)).toEqual(['Your cover is still visible to everyone. Set it again.']);
+        document.body.replaceChildren();
+        await backend.stop();
+    });
 });
 
 describe('where a cover is drawn', () => {

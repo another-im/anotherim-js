@@ -163,7 +163,7 @@
             android:name=".AppHostActivity"
             android:exported="false"
             android:theme="@style/Theme.anotherim_tauri"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" />
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|fontScale|density" />
 
         <!-- An Android System WebView too old for the page (WebViewFloor):
              what to update, in native views. -->

@@ -25,31 +25,41 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The chat keys whose show is out at the platform now, and whether a
-/// withdraw came for each meanwhile.
+/// The shows under way, waiting for their turn or out at the platform, by
+/// chat key and a number of their own, and whether a withdraw came for each
+/// meanwhile.
 #[derive(Debug, Default)]
-pub struct InFlight(Mutex<HashMap<String, bool>>);
+pub struct InFlight(Mutex<(u64, Vec<(String, u64, bool)>)>);
 
 impl InFlight {
-    fn begin(&self, key: &str) {
-        locked(&self.0).insert(key.to_owned(), false);
+    fn begin(&self, key: &str) -> u64 {
+        let mut f = locked(&self.0);
+        f.0 += 1;
+        let n = f.0;
+        f.1.push((key.to_owned(), n, false));
+        n
     }
 
-    /// Whether a withdraw came for `key` since its show began; the show is over.
-    fn end(&self, key: &str) -> bool {
-        locked(&self.0).remove(key).unwrap_or(false)
+    /// Whether a withdraw came for show `n` since it began.
+    fn is_withdrawn(&self, n: u64) -> bool {
+        locked(&self.0).1.iter().any(|s| s.1 == n && s.2)
     }
 
-    /// A withdraw for `key`: a show out for it keeps nothing.
+    /// [`Self::is_withdrawn`]; the show is over.
+    fn end(&self, n: u64) -> bool {
+        let withdrawn = self.is_withdrawn(n);
+        locked(&self.0).1.retain(|s| s.1 != n);
+        withdrawn
+    }
+
+    /// A withdraw for `key`: a show under way for it keeps nothing.
     pub fn withdrawn(&self, key: &str) {
-        if let Some(w) = locked(&self.0).get_mut(key) {
-            *w = true;
-        }
+        locked(&self.0).1.iter_mut().filter(|s| s.0 == key).for_each(|s| s.2 = true);
     }
 
-    /// The keys whose show is out now.
+    /// The keys whose show is under way.
     pub fn keys(&self) -> Vec<String> {
-        locked(&self.0).keys().cloned().collect()
+        locked(&self.0).1.iter().map(|s| s.0.clone()).collect()
     }
 }
 
@@ -83,17 +93,22 @@ pub fn show_unlocked<K: Kept>(
     show: impl FnOnce(Option<u32>) -> Result<Option<u32>, String>,
     close: impl FnOnce(u32),
 ) -> Result<(), String> {
+    // Before its turn: a chat read while its show waits is withdrawn too.
+    let n = flight.begin(&key);
     let _one = locked(gate);
-    flight.begin(&key);
+    if flight.is_withdrawn(n) {
+        flight.end(n);
+        return Ok(());
+    }
     let previous = match ids.lock() {
         Ok(m) => m.previous(&key),
         Err(_) => {
-            flight.end(&key);
+            flight.end(n);
             return Err("notices lock poisoned".into());
         }
     };
     let shown = show(previous);
-    let withdrawn = flight.end(&key);
+    let withdrawn = flight.end(n);
     if let Some(id) = shown? {
         if withdrawn {
             close(id);
@@ -191,6 +206,25 @@ mod tests {
         let (r, _) = fix.show("k", |_| Ok(None));
         assert!(r.is_ok());
         assert_eq!(fix.id("k"), None);
+    }
+
+    #[test]
+    fn a_chat_read_while_its_show_waits_gets_no_notice() {
+        let fix = Arc::new(Fix::default());
+        let gate = fix.gate.lock().unwrap();
+        let waiting = {
+            let fix = fix.clone();
+            std::thread::spawn(move || fix.show("k", |_| panic!("not shown")))
+        };
+        while fix.flight.keys().is_empty() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        fix.flight.withdrawn("k");
+        drop(gate);
+        assert_eq!(waiting.join().unwrap(), (Ok(()), None));
+        assert!(fix.flight.keys().is_empty());
+        let _ = fix.show("k", |_| Ok(Some(4)));
+        assert_eq!(fix.id("k"), Some(4), "the next message is told");
     }
 
     #[test]

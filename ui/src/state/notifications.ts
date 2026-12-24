@@ -703,7 +703,9 @@ export class Notifications {
                 unread: n,
                 mention,
                 sealed: true,
-                ...(flag(args.silent) ? { silent: true } : {}),
+                // `quiet` (libtacky 1.5): one more this device cannot read, in a chat
+                // that alerted for one already and was not read since. Counted, no alert.
+                ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
                 ...stampOf(args),
             });
@@ -1394,6 +1396,7 @@ export class TauriNotifier implements Notifier {
             ...(silent ? { silent: true } : {}),
             ...reply,
             ...(a.sound && !silent ? { sound: a.sound } : {}),
+            ...(a.acc && a.jid ? { acc: a.acc, jid: a.jid } : {}),
             ...(a.row ? { row: a.row, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
             ...(a.ids?.length ? { ids: a.ids } : {}),
         }).then((v) => {

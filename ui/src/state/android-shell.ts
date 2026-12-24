@@ -135,6 +135,8 @@ export interface AndroidShell {
      * AccountNames.kt): what a push naming no chat calls the account; absent on an older shell.
      */
     accountName?(acc: string, name: string): void;
+    /** An account was removed here: the shell forgets its chats' addresses; absent on an older shell. */
+    accountGone?(acc: string): void;
     // -- the log (views/sheets/log-view.ts) --
     /**
      * Write the log's text to a file in the app's cache (the earlier one

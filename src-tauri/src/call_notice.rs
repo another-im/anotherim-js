@@ -143,6 +143,19 @@ pub fn forget_all(app: &AppHandle) {
     }
 }
 
+/// At the app's exit: a ringing call's notice, which never expires, goes
+/// with it. Some servers (KDE's) keep the notices of a program that is gone.
+pub fn clear_all(app: &AppHandle) {
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        use tauri::Manager;
+        let ids = app.try_state::<CallNotices>().and_then(|n| n.shown.lock().ok().map(|mut s| s.take_all()));
+        ids.into_iter().flatten().for_each(linux::close);
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+    let _ = app;
+}
+
 /// Start listening for the notices' buttons; called once from setup.
 pub fn listen(app: AppHandle) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]

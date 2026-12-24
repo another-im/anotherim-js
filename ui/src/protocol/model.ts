@@ -542,6 +542,19 @@ export function unreadableWords(): string {
     return t("Encrypted message you can't read on this device");
 }
 
+/**
+ * libtacky's placeholder body of an OMEMO message this device cannot read, in the reader's words: one
+ * whose key is still to come (`sealed`: it is read in place, an <Edited>), one that cannot be read at
+ * all; '' for any other row, whose body stands, and for a reason of its own (a changed key).
+ */
+export function placeholderWords(m: Message): string {
+    const body = m.content?.body ?? '';
+    if (!body.startsWith('[OMEMO] ')) return '';
+    if (m.unreadable === 'sealed') return t('Waiting for the key to this message.');
+    if (m.unreadable === 'not_for_us' || (m.unreadable === 'crypto' && /^\[OMEMO\] Could not (?:decrypt message|read message payload)$/.test(body))) return unreadableWords();
+    return '';
+}
+
 /** The run a row stands for (`unreadable: run`), or null for every other row. */
 export function unreadableRun(m: Message): UnreadableRun | null {
     const c = m.content;
@@ -771,6 +784,10 @@ export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
     if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session' || isServiceType(c.type)) return '';
+    if (m.unreadable) {
+        const words = placeholderWords(m);
+        if (words) return words;
+    }
     const text = (c.type === 'media' ? c.caption : c.body) ?? '';
     // A caption that is one `aesgcm://` url is the share's stand-in, its key
     // in the fragment, never words to show: an older forward into a plain
@@ -1575,11 +1592,14 @@ export interface ChatEntry {
      */
     mux_category?: string;
     /**
-     * A MUX channel's row: how its messages go, `none` (the lobby, or a
-     * channel made without encryption), `omemo` or `megolm`, as this device
-     * holds it (libtacky 1.5). Absent for other chats.
+     * A MUX room's or channel's row: how its messages go, `none`, `omemo` or
+     * `megolm`, as this device holds it (libtacky 1.5); `unknown` until it
+     * has said, `unsupported` in a way this app does not know (nothing is
+     * written there in either). Absent for other chats.
      */
     mux_encryption?: string;
+    /** Such a room, not encrypted, we encrypted in before: `ask` or `required` (state/lobby-choice.ts); absent with nothing to ask. */
+    mux_lobby_choice?: string;
     /**
      * A MUX channel's `requires`: the feature vars a client must have to
      * join it (protocol/requires.ts).
@@ -2028,6 +2048,11 @@ export interface CallRow {
     peer_held?: boolean;
     /** What the peer's video shows (XEP-0507): `camera`, or `screen` while it shares its screen. */
     category?: 'camera' | 'screen';
+    /** When it was answered, in microseconds, as `<Active>`'s; absent from a libtacky whose `calls list` does not say. */
+    since?: number;
+    /** The frame streams of `<VideoTrack>` and `<VideoPreview>` (their `name`) while they are up; absent likewise. */
+    video_track?: string;
+    video_preview?: string;
 }
 
 /** One emoji of a call's SAS, as the two ends read it aloud. */

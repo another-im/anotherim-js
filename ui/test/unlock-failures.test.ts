@@ -121,7 +121,7 @@ describe('the locked card on a phone (forge #303)', () => {
         ['unlock:not-confirmed', "The phone didn't confirm it's you. Try again.", 'Unlock', false],
         ['unlock:gone', 'This device no longer has the key that opens your messages.', 'Unlock', true],
         ['incorrect key', "Your messages can't be opened with this device's key.", 'Unlock', true],
-        ['storage is still being re-keyed', "Couldn't open your messages. Try again.", 'Unlock', true],
+        ['storage is still being re-keyed', 'Could not open your messages. Try again.', 'Unlock', true],
     ];
     for (const [word, line, button, startOver] of cases) {
         it(`${word}: one line, one button${startOver ? ', Start over under it' : ', no Start over'}`, async () => {
@@ -217,7 +217,7 @@ describe("the locked store the phone's own key did not open (forge #303)", () =>
         // The answer to a prompt from before the page's reload: no word on the key.
         ['unlock:no-prompt', 'Your messages are locked', "The unlock prompt didn't appear. Use your screen lock, or restart the phone.", false],
         // Not told apart: no claim that the key is lost.
-        ['the backend refused', 'Your messages are locked', "Couldn't open your messages. Try again.", true],
+        ['the backend refused', 'Your messages are locked', 'Could not open your messages. Try again.', true],
         ['this device keeps no key that opens the store', 'Your data cannot be opened', "This phone's key no longer opens your data.", true],
         ['incorrect key', 'Your data cannot be opened', "This phone's key no longer opens your data.", true],
     ];

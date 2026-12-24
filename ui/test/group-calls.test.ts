@@ -5,6 +5,8 @@ import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { callInvite, cardPreview, messagePreview, type CallInvite, type Message, type MessageContent } from '../src/protocol/model.js';
 import { inviteActions, joinGroupCall } from '../src/state/group-calls.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
+import { muxVoice } from '../src/state/mux-voice.js';
 import { isLeg } from '../src/state/calls.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
@@ -12,6 +14,7 @@ import '../src/views/chat-view.js';
 import '../src/views/rows/call-invite-row.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimCallInviteRow } from '../src/views/rows/call-invite-row.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -224,6 +227,39 @@ describe('answering', () => {
         } as unknown as Store;
         await joinGroupCall(store, ACC, ROOM, 'r500');
         expect(toasts).toEqual(['Could not join the call: calls are unavailable']);
+    });
+
+    it('on Android the microphone is asked for before the join, and one refused is said', async () => {
+        const order: string[] = [];
+        let granted = true;
+        const g = globalThis as { AndroidShell?: unknown };
+        g.AndroidShell = fakeAndroidShell({
+            requestCallPermissions: (video: boolean) => {
+                order.push(`ask ${video}`);
+                queueMicrotask(() => androidCallbacks().__anotherCallPermission?.(granted));
+            },
+        });
+        try {
+            const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+            await backend.start();
+            const store = new Store(backend);
+            await store.begin();
+            const request = backend.request.bind(backend);
+            vi.spyOn(backend, 'request').mockImplementation(((module: string, method: string, args: Args) => {
+                if (module !== 'groupcall' || method !== 'join') return request(module, method, args);
+                order.push('join');
+                return Promise.resolve('');
+            }) as typeof backend.request);
+            vi.spyOn(store.ui, 'toast').mockImplementation((text: string) => void order.push(text));
+            await joinGroupCall(store, ACC, ROOM, 'r500');
+            expect(order).toEqual(['ask false', 'join']);
+            order.length = 0;
+            granted = false;
+            await muxVoice(store).join(ACC, 'voice@conference.another.im');
+            expect(order).toEqual(['ask false', 'Microphone access is off for another.im.', 'join']);
+        } finally {
+            delete g.AndroidShell;
+        }
     });
 
     it("a call libtacky can tell would not be encrypted is asked about before joining: no joins nothing, Call anyway joins with allow_clear", async () => {

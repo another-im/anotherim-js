@@ -32,6 +32,8 @@ export class BackendError extends Error {
         readonly module: string,
         readonly method: string,
         message: string,
+        /** libtacky's own code, its words joined by spaces (`ErrorDetail.code`, 1.5.0); '' when there was none. */
+        readonly code = '',
     ) {
         super(`${module}.${method}: ${message}`);
         this.name = 'BackendError';
@@ -148,6 +150,13 @@ export class Backend {
     ]);
 
     /**
+     * How long an upload's slot may take: in a room that has not said yet
+     * whether it is encrypted libtacky holds the answer for up to 30 s
+     * (1.5), and asks the server for the slot after that.
+     */
+    static readonly SLOT_TIMEOUT_MS = 90_000;
+
+    /**
      * The modules of an account's client, libtacky's full tier
      * (tacky/xmpp/modules/client.tcl `mods`; `gateway` is search's words),
      * and those its call tier keeps (`CALL_MODULES`). While the main tier
@@ -171,7 +180,7 @@ export class Backend {
             'pubsub caps pte_seal bob message mam roster bookmarks presence avatar sync shared cleanup muc vcard ' +
             'nick mood activity status tune geoloc chats chatlist author extdisco calls groupcall omemo file ibb jinglefile notify chatsync privacy omemolink history verify blocking clients push ' +
             'search adhoc disco captcha serverinfo mucsub mux muxvoice ephemeral polls webxdc mtprotoapps ' +
-            'stickers spaces otr mtproto matrix matrixrtc microblog linkmeta meetings gateway'
+            'stickers spaces otr mtproto matrix matrixrtc microblog linkmeta meetings gateway ox chatmail'
         ).split(' '),
     );
     static readonly CALL_TIER: ReadonlySet<string> = new Set(['caps', 'presence', 'extdisco', 'calls', 'push', 'disco', 'mam']);
@@ -423,7 +432,9 @@ export class Backend {
               ? Math.max(this.#timeoutMs, Backend.OPEN_TIMEOUT_MS)
               : Backend.ARCHIVE.has(name) && this.#timeoutMs > 0
                 ? Math.max(this.#timeoutMs, Backend.ARCHIVE_TIMEOUT_MS)
-                : this.#timeoutMs;
+                : name === 'message.upload_slot' && this.#timeoutMs > 0
+                  ? Math.max(this.#timeoutMs, Backend.SLOT_TIMEOUT_MS)
+                  : this.#timeoutMs;
         return new Promise<T>((resolve, reject) => {
             const timer =
                 limit > 0
@@ -587,7 +598,7 @@ export class Backend {
         if (pending.timer !== undefined) clearTimeout(pending.timer);
         if (isError(frame)) {
             if (typeof frame[2] === 'string' && frame[2].includes('written by a newer libtacky')) newerStoreHook?.(frame[2]);
-            pending.reject(new BackendError(pending.module, pending.method, frame[2]));
+            pending.reject(new BackendError(pending.module, pending.method, frame[2], typeof frame[3]?.code === 'string' ? frame[3].code : ''));
         } else {
             if (pending.module === 'account' && pending.method === 'list' && Array.isArray(frame[2])) {
                 for (const acc of frame[2]) if (typeof acc === 'string') this.#learn(acc);

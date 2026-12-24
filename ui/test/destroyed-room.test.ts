@@ -20,7 +20,7 @@ import { waitUntil } from './timing.js';
  * the row stayed as if nothing happened, and the next sign-in made it
  * again): on `muc <Destroyed>` -- and libtacky 1.2.2's `muc <Gone>`, a room
  * found not there when it went to join it by itself -- the room's chat says
- * "This room was destroyed" in its header and over the composer, with
+ * "This room was deleted" in its header and over the composer, with
  * Remove (`bookmarks remove`, the chat closed) and, when the owner named a
  * new room, "Go to the new room" (joined and opened); no Join, which would
  * make it again. The row menu says it too, and the row's name is struck.
@@ -89,12 +89,12 @@ describe('the destroyed rooms', () => {
 
     it('gates the room whatever the connection, never once we are in it again, and says so in the row menu', () => {
         const end = { altRoom: ALT, reason: '' };
-        expect(roomGate(room(), true, false, end)).toEqual({ why: 'This room was destroyed.', failed: false, nick: false, destroyed: end });
+        expect(roomGate(room(), true, false, end)).toEqual({ why: 'This room was deleted.', failed: false, nick: false, destroyed: end });
         expect(roomGate(room(), false, false, end)?.destroyed).toEqual(end);
         expect(roomGate(room({ room_state: 'joined' }), true, false, end)).toBeNull();
         expect(roomGate(room({ room_state: 'joining' }), true, false, end)).toBeNull();
         expect(roomGate(room({ groupchat: false, jid: 'a@b' }), true, false, end)).toBeNull();
-        expect(roomStatusLine(room({ room_state: 'error' }), false, end)).toBe('This room was destroyed');
+        expect(roomStatusLine(room({ room_state: 'error' }), false, end)).toBe('This room was deleted');
         expect(roomStatusLine(room({ room_state: 'error' }))).toBe('Join failed');
     });
 });
@@ -173,9 +173,9 @@ describe('a destroyed room on screen', () => {
         p.row({ room_state: 'idle', autojoin: false });
         p.event('muc', 'Destroyed', { acc: p.acc, jid: ROOM, altRoom: ALT, reason: 'moved' });
         await p.redraw();
-        expect(p.line()).toBe('This room was destroyed');
+        expect(p.line()).toBe('This room was deleted');
         const gate = p.gate()!;
-        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('This room was destroyed.');
+        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('This room was deleted.');
         expect(gate.shadowRoot.querySelector('.join')).toBeNull();
         const alt = gate.shadowRoot.querySelector<HTMLButtonElement>('.alt')!;
         expect(alt.textContent!.trim()).toBe('Go to the new room');
@@ -191,7 +191,7 @@ describe('a destroyed room on screen', () => {
         p.event('muc', 'Gone', { acc: p.acc, jid: ROOM, error: 'item-not-found' });
         await p.redraw();
         const gate = p.gate()!;
-        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('This room was destroyed.');
+        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('This room was deleted.');
         expect(gate.shadowRoot.querySelector('.alt')).toBeNull();
         gate.shadowRoot.querySelector<HTMLButtonElement>('.remove')!.click();
         expect(p.frames('bookmarks', 'remove')).toContainEqual(expect.objectContaining({ jid: ROOM }));
@@ -209,7 +209,7 @@ describe('a destroyed room on screen', () => {
         p.event('muc', 'Joined', { acc: p.acc, jid: ROOM, nick: 'ann' });
         await p.redraw();
         expect(p.gate()).toBeNull();
-        expect(p.line()).not.toBe('This room was destroyed');
+        expect(p.line()).not.toBe('This room was deleted');
         await p.done();
     });
 
@@ -227,7 +227,7 @@ describe('a destroyed room on screen', () => {
         await el.updateComplete;
         const gate = el.shadowRoot!.querySelector('aim-room-gate') as Shadowed;
         await gate.updateComplete;
-        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('This room was destroyed.');
+        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('This room was deleted.');
         expect(gate.shadowRoot.querySelector('.remove')).not.toBeNull();
         el.remove();
         await p.done();

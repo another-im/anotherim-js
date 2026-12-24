@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import type { RosterItem } from '../protocol/model.js';
 import { startResolved, gatewayIcon } from '../state/gateways.js';
 import { identifyAddress, isRoom, vetContact } from '../state/identify.js';
-import { ContactAdder, reachWords, type AddContactState, type Candidate } from '../state/add-contact.js';
+import { ContactAdder, reachWords, shownCandidates, type AddContactState, type Candidate } from '../state/add-contact.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -19,12 +19,12 @@ import { domainOf, shownJid } from '../protocol/jid.js';
  * "Add contact", from the Contacts window (contacts-sheet.ts): one field,
  * "Address, @username or phone number", with a line under it saying what
  * the server reaches (its own addresses, and the networks its gateways
- * reach: Telegram once linked, Matrix, the telephone), and what the text
+ * reach, each once linked), and what the text
  * resolves to as it is typed, a row each with Add (state/add-contact.ts).
  * Linking a transport is not done here: it is
  * Service discovery's, its Gateways to external networks
- * (sheets/disco-browser.ts); a Telegram @username typed while Telegram is
- * not linked says so, with the way there.
+ * (sheets/disco-browser.ts); an @name nothing reached while a gateway that
+ * looks names up is not linked says so, with the way there.
  */
 @customElement('aim-add-contact-sheet')
 export class AimAddContactSheet extends LitElement {
@@ -110,7 +110,7 @@ export class AimAddContactSheet extends LitElement {
 
     /**
      * A contact already: the address the text reached is in the
-     * account's roster -- a typed address, or a Telegram @username the
+     * account's roster -- a typed address, or one a
      * gateway translated into one of its contacts' addresses.
      */
     #known(jid: string): RosterItem | undefined {
@@ -127,7 +127,9 @@ export class AimAddContactSheet extends LitElement {
 
     override render() {
         const a = this.adding;
-        const reach = reachWords(domainOf(this.acc), this.#adder!.gateways).join(' · ');
+        const reach = reachWords(domainOf(this.acc), this.#adder!.gateways, a.prompts).join(' · ');
+        const shown = shownCandidates(a.candidates);
+        const reached = shown.some((c) => c.state === 'ready');
         return html`<aim-sheet data-sheet="add-contact" heading=${t('Add contact')}>
             <form class="add-form" @submit=${this.#submit}>
                 <input
@@ -164,26 +166,28 @@ export class AimAddContactSheet extends LitElement {
                 />
             </form>
             <p class="caption reach">${reach}</p>
-            ${a.candidates.length ? html`<ul class="rows hits">${a.candidates.map((c) => this.#row(c))}</ul>` : nothing}
-            ${a.telegramUnlinked
-                ? html`<p class="caption telegram-unlinked">
-                      ${t('Link Telegram under Service discovery to add Telegram contacts.')}
+            ${shown.length ? html`<ul class="rows hits">${shown.map((c) => this.#row(c))}</ul>` : nothing}
+            ${a.unlinked.length && !reached
+                ? html`<p class="caption unlinked">
+                      ${t('Link {network} under Service discovery to add its contacts.', { network: a.unlinked.join(', ') })}
                       <button type="button" class="btn btn--quiet open-networks" @click=${this.#networks}>${t('Service discovery')}</button>
                   </p>`
                 : a.unreachable
-                  ? html`<p class="caption unreachable">${t('Not something this server can reach.')}</p>`
+                  ? html`<p class="caption unreachable">${t('This server cannot reach that address.')}</p>`
                   : nothing}
         </aim-sheet>`;
     }
 
     /** One way the text is reached: its address and Add, the gateway being asked, or why not. */
     #row(c: Candidate) {
+        // Several gateways may answer: each row names its network.
+        const via = (words: string) => (c.network ? `${c.network} · ${words}` : words);
         const net = c.kind === 'xmpp' ? nothing : html`<span class="net" title=${c.kind}>${icon(gatewayIcon(c.kind), 18)}</span>`;
         if (c.state === 'busy') {
-            return pickRow({ cls: 'hit busy', data: { kind: c.kind }, lead: net, title: c.label, sub: t('Looking up…') });
+            return pickRow({ cls: 'hit busy', data: { kind: c.kind }, lead: net, title: c.label, sub: via(t('Looking up…')) });
         }
         if (c.state === 'error' || !c.resolution) {
-            return pickRow({ cls: 'hit failed', data: { kind: c.kind }, lead: net, title: c.label, sub: c.error, subCls: 'error' });
+            return pickRow({ cls: 'hit failed', data: { kind: c.kind }, lead: net, title: c.label, sub: via(c.error), subCls: 'error' });
         }
         const r = c.resolution;
         const contact = r.room ? undefined : this.#known(r.jid);
@@ -196,7 +200,7 @@ export class AimAddContactSheet extends LitElement {
             data: { kind: c.kind, jid: r.jid },
             avatar: { acc: this.acc, jid: r.jid, name },
             title: name,
-            sub: known ? t('In your contacts') : c.warning ? c.warning : c.label !== r.jid ? shownJid(r.jid) : undefined,
+            sub: known ? via(t('In your contacts')) : c.warning ? c.warning : c.label !== r.jid ? via(shownJid(r.jid)) : undefined,
             subCls: !known && c.warning ? 'error' : undefined,
             trailing: html`${net}
                 ${r.room
@@ -207,16 +211,16 @@ export class AimAddContactSheet extends LitElement {
         });
     }
 
-    /** Service discovery at its gateways, over this sheet: once Telegram is linked there, the text is asked again here. */
+    /** Service discovery at its gateways, over this sheet: once the gateway is linked there, the text is asked again here. */
     #networks = () => {
         this.store.ui.open('disco', { acc: this.acc, section: 'gateways' });
     };
 
-    /** Enter adds the one address the text resolved to, or opens its chat when it is a contact already. */
+    /** Enter adds the address the text is, else the one a gateway gave for it, or opens its chat when it is a contact already. */
     #submit = (e: Event) => {
         e.preventDefault();
-        const ready = this.adding.candidates.filter((c) => c.state === 'ready');
-        if (ready.length !== 1) return;
+        const ready = shownCandidates(this.adding.candidates).filter((c) => c.state === 'ready');
+        if (ready.length !== 1 && ready[0]?.kind !== 'xmpp') return;
         const c = ready[0]!;
         if (c.resolution && !c.resolution.room && this.#known(c.resolution.jid)) this.#open(c);
         else void this.#add(c);
@@ -233,8 +237,9 @@ export class AimAddContactSheet extends LitElement {
     }
 
     /**
-     * Into the roster (named as typed for a Telegram @username), and the chat
-     * opened; a Matrix room is joined. The address is asked about first
+     * Into the roster, and the chat opened: a gateway's contact named as
+     * typed where that is a name (`@name`, `@user:server`, `name@host`; its
+     * JID there is the gateway's spelling), not a number; a Matrix room is joined. The address is asked about first
      * (state/identify.ts) with the button saying so, the sheet open meanwhile:
      * a room is offered to join, one that cannot be a contact says why and
      * the sheet stays, one whose server does not answer asks Add anyway.
@@ -242,7 +247,7 @@ export class AimAddContactSheet extends LitElement {
     async #add(c: Candidate) {
         const r = c.resolution;
         if (!r || this.checking) return;
-        const name = this.name.trim() || (c.kind === 'telegram' && c.label.startsWith('@') ? c.label : '');
+        const name = this.name.trim() || (c.network && c.label.includes('@') ? c.label : '');
         let jid = r.jid;
         if (!r.room) {
             this.checking = r.jid;

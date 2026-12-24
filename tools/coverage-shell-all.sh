@@ -80,7 +80,7 @@ start_broadway() {
 trap '[ -z "$broadway" ] || kill $broadway 2>/dev/null || true' EXIT
 start_broadway
 export GDK_BACKEND=broadway ANOTHERIM_TRACE=1
-unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
+unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE APPDIR UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
 
 # The platform's opener (xdg-open) is a stub that notes what it was asked
 # to open, in $HOME/opened.txt, where the tests read it back.
@@ -134,7 +134,7 @@ if [ $# -eq 0 ]; then
     fresh_home
     app_run push-leave --unifiedpush
     fresh_home
-    XDG_CONFIG_HOME= APPIMAGE="$home/another.im.AppImage" app_run background --background
+    XDG_CONFIG_HOME= APPIMAGE="$home/another.im.AppImage" APPDIR=$(dirname "$bin") app_run background --background
 fi
 
 # The app's own binary, for `run` itself and main.rs: a profile name that
@@ -187,6 +187,27 @@ LLVM_PROFILE_FILE="$out/bin-%p.profraw" FLATPAK_ID=im.another.messenger XDG_DATA
 code=$?
 kill -9 $first 2>/dev/null || true
 rm -f "$out"/bin-first-*.profraw
+[ $code -eq 0 ] || exit $code
+# A profile launched twice: handed to the first on the session bus, and
+# with no bus refused by the store's lock; once the first is killed, free.
+LLVM_PROFILE_FILE="$out/bin-first-%p.profraw" "$app" --profile twin 2>>"$out/stderr-bin.txt" &
+first=$!
+for _ in $(seq 100); do
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames 2>/dev/null \
+        | grep -q 'im.another.messenger.store-.*SingleInstance' && ls "$HOME"/.config/im.another.messenger/store-*.lock >/dev/null 2>&1 && break
+    sleep 0.1
+done
+LLVM_PROFILE_FILE="$out/bin-%p.profraw" timeout 30 "$app" --profile twin 2>>"$out/stderr-bin.txt" || { echo "the profile's second launch was not handed over: $?" >&2; exit 1; }
+code=0
+LLVM_PROFILE_FILE="$out/bin-%p.profraw" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent timeout 60 "$app" --profile twin 2>"$out/stderr-twin.txt" || code=$?
+grep -q 'already running on this store' "$out/stderr-twin.txt" && [ $code -eq 1 ] || { echo "a second backend on a store in use: $code" >&2; cat "$out/stderr-twin.txt" >&2; exit 1; }
+kill -0 $first || { echo "the first of the profile left" >&2; exit 1; }
+kill -9 $first
+wait $first 2>/dev/null || true
+LLVM_PROFILE_FILE="$out/bin-first-%p.profraw" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent timeout 12 "$app" --profile twin 2>"$out/stderr-twin.txt" || code=$?
+grep -q 'already running' "$out/stderr-twin.txt" && { echo "locked out after a crash" >&2; exit 1; }
+rm -f "$out"/bin-first-*.profraw
+code=0
 exit $code
 TWO
     chmod +x "$out/second-launch.sh"

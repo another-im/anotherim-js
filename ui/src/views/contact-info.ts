@@ -54,7 +54,7 @@ import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import { isGuestAccount } from '../state/guest-link.js';
-import { profileHeadStyles } from './profile-head.js';
+import { profileHeadStyles, TileWords, tileWordStyles } from './profile-head.js';
 import './avatar.js';
 import './qr-code.js';
 import './media-browser.js';
@@ -148,6 +148,7 @@ export class AimContactInfo extends LitElement {
         presenceTones,
         linkStyles,
         profileHeadStyles,
+        tileWordStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -564,17 +565,12 @@ export class AimContactInfo extends LitElement {
         this.#off = [];
         this.#muc?.dispose();
         this.#muc = null;
-        this.#tilesSeen?.disconnect();
-        this.#tilesSeen = null;
-        this.#tilesEl = null;
         this.#coverSeen?.disconnect();
         this.#coverSeen = null;
         this.#coverEl = null;
     }
 
-    #tilesSeen: ResizeObserver | null = null;
-    #tilesEl: Element | null = null;
-    #tilesWidth = -1;
+    protected readonly tileWords = new TileWords(this);
 
     override updated() {
         if (this.show && !this.#shown) {
@@ -591,20 +587,6 @@ export class AimContactInfo extends LitElement {
             this.#coverSeen = cover && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.#placeClose()) : null;
             if (cover) this.#coverSeen?.observe(cover);
         }
-        const tiles = this.renderRoot.querySelector('.tiles');
-        if (tiles !== this.#tilesEl) {
-            this.#tilesSeen?.disconnect();
-            this.#tilesEl = tiles;
-            this.#tilesSeen = tiles && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(([e]) => {
-                      // Only a new width: a word put on two lines changes the height.
-                      const w = Math.round(e?.contentRect.width ?? 0);
-                      if (w === this.#tilesWidth) return;
-                      this.#tilesWidth = w;
-                      this.#fitWords();
-                  }) : null;
-            if (tiles) this.#tilesSeen?.observe(tiles);
-        }
-        this.#fitWords();
         this.#placeClose();
     }
 
@@ -629,30 +611,6 @@ export class AimContactInfo extends LitElement {
         if (!b.width || !c.width) return;
         sheet.style.setProperty('--sheet-x-top', `${Math.round(b.top - c.top + 8)}px`);
         sheet.style.setProperty('--sheet-x-end', `${Math.round(c.right - b.right + 8)}px`);
-    }
-
-    /**
-     * The tiles' words whole in their tiles (five in a phone's width, and
-     * "Шифрование" or "Krüpteerimine" longer than "Encryption"): all a
-     * half pixel smaller at a time, down to 9px, while one does not fit;
-     * and a word that still does not breaks onto a second line rather
-     * than losing its end.
-     */
-    #fitWords() {
-        // "Not encrypted" (a gateway's chat) wraps at its space where it does not fit, and shrinks no other.
-        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
-        if (!words.length) return;
-        for (const w of words) {
-            w.style.fontSize = '';
-            w.classList.remove('wrap');
-        }
-        const over = () => words.filter((w) => w.scrollWidth > w.clientWidth + 0.5);
-        let size = parseFloat(getComputedStyle(words[0]!).fontSize) || 12;
-        while (over().length && size > 9) {
-            size -= 0.5;
-            for (const w of words) w.style.fontSize = `${size}px`;
-        }
-        for (const w of over()) w.classList.add('wrap');
     }
 
     #occupantKey() {
@@ -833,7 +791,7 @@ export class AimContactInfo extends LitElement {
                         : nothing}
                 </div>
             </section>
-            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', named)} ${this.#eyesCard()}
+            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', named)}
             ${this.#mediaCard(this.jid, name)} ${this.#commonRoomsCard()} ${this.#lastCard(kind, name, entry)}`;
     }
 
@@ -894,12 +852,14 @@ export class AimContactInfo extends LitElement {
         const v = this.vcard;
         const loading = !v && vcardProfiles(this.store).loading(this.acc, this.acc);
         const facts = v && hasProfile(v) ? this.#profileFacts(v, shownName) : nothing;
-        const empty = !loading && !(v && hasProfile(v));
+        const unread = !v && vcardProfiles(this.store).failed(this.acc, this.acc);
+        const empty = !loading && !unread && !(v && hasProfile(v));
         return html`<section class="card info profile" aria-label=${t('Profile')}>
             <div class="rows">
                 ${loading
                     ? html`<div class="field fact vcard vcard-loading" role="status"><span class="text tx"><span class="caption lb">${t('Loading profile…')}</span></span></div>`
                     : facts}
+                ${unread ? noteRow(t('Could not read your profile.'), { cls: 'profile-unread' }) : nothing}
                 ${empty ? noteRow(t('Add an email, a phone, your work, where you are and more.'), { cls: 'profile-empty' }) : nothing}
                 ${this.#visibilityRows()}
                 ${actionRow({
@@ -975,7 +935,7 @@ export class AimContactInfo extends LitElement {
                 ? html`<section class="card info" aria-label=${t('Info')}>
                       <div class="rows">
                           ${real ? this.#addressFact(real, 'real-jid') : nothing}
-                          ${occupantId ? this.#fact(occupantId, t('Occupant id'), 'occupant-id') : nothing}
+                          ${occupantId ? this.#fact(occupantId, t('Member ID'), 'occupant-id') : nothing}
                       </div>
                   </section>`
                 : nothing}
@@ -1175,7 +1135,7 @@ export class AimContactInfo extends LitElement {
         if (!chat) return false;
         const muted = isMutedByUser(chat);
         const entry = muteEntry(this.acc, chat, this.store);
-        return this.#tile(muted ? 'unmute' : 'mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat notifications', 'Unmute') : tc('chat notifications', 'Mute'), () => entry.run());
+        return this.#tile(muted ? 'unmute' : 'mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat row swipe', 'Unmute') : tc('chat row swipe', 'Mute'), () => entry.run());
     }
 
     /**
@@ -1469,26 +1429,26 @@ export class AimContactInfo extends LitElement {
     /**
      * "Show who read" (state/read-eyes.ts): the eye under each of our
      * messages they read, on unless turned off here, for this chat alone;
-     * a room's is in its details.
+     * a room's is in its details. In the card of what they and we see of
+     * each other, no card of its own.
      */
-    #eyesCard() {
+    #eyesRow() {
         const eyes = readEyes(this.store);
-        return card({ title: t('Show who read'), cls: 'eyes-card', bare: true }, [
-            toggleRow({
-                title: t('Show who read'),
-                checked: eyes.shown(this.acc, this.jid),
-                cls: 'eyes-switch',
-                onChange: (on) => eyes.set(this.acc, this.jid, on),
-            }),
-        ]);
+        return toggleRow({
+            title: t('Show who read'),
+            checked: eyes.shown(this.acc, this.jid),
+            cls: 'eyes-switch',
+            onChange: (on) => eyes.set(this.acc, this.jid, on),
+        });
     }
 
     #sharingCard(kind: 'contact' | 'stranger', entry: ChatEntry | null, matrix: string, rosterName: string) {
-        if (!this.jid.includes('@')) return nothing;
+        if (!this.jid.includes('@')) return card({ title: t('Show who read'), cls: 'eyes-card', bare: true }, [this.#eyesRow()]);
         const title = kind === 'contact' ? t('In your contacts') : t('Not in your contacts');
         if (matrix) {
             return card({ title, cls: 'sharing' }, [
-                noteRow(t('Messages travel through the {network} gateway, which shares no status either way.', { network: matrix }), { cls: 'matrix' }),
+                noteRow(t('The {network} gateway shares no status either way.', { network: matrix }), { cls: 'matrix' }),
+                this.#eyesRow(),
             ]);
         }
         const item = this.snapshot.roster.find((r) => r.jid === this.jid);
@@ -1508,7 +1468,7 @@ export class AimContactInfo extends LitElement {
                   ? t('They will see your status as soon as they ask.')
                   : undefined;
         if (kind === 'stranger') {
-            return card({ title, cls: 'sharing', desc: t('You have a conversation with them but have never added them.') }, [
+            return card({ title, cls: 'sharing', desc: t('They are not in your contacts.') }, [
                 asking
                     ? noteRow(t('Request sent'), { cls: 'sent' })
                     : actionRow({
@@ -1526,6 +1486,7 @@ export class AimContactInfo extends LitElement {
                           onChange: () => requests.share(this.acc, this.jid),
                       })
                     : nothing,
+                this.#eyesRow(),
             ]);
         }
         return card({ title, cls: 'sharing', desc: sharingNote(subscription, ask) }, [
@@ -1551,6 +1512,7 @@ export class AimContactInfo extends LitElement {
                     else void this.#preapprove();
                 },
             }),
+            this.#eyesRow(),
         ]);
     }
 

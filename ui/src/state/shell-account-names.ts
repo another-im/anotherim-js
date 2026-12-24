@@ -12,17 +12,20 @@ import type { Store } from './store.js';
  * for an e-mail address and offered to mail (issue #282). The name is the
  * one the app shows for the account (the drawer's): the name given it,
  * else its nickname; '' for neither, and the shell keeps the JID. Sent
- * only when one changes; a removed account's is cleared.
+ * only when one changes; a removed account's is cleared, and what
+ * the shell's notices kept of its chats with it (`accountGone`).
  */
 export class ShellAccountNameSync {
     #store: Store;
     #tell: (acc: string, name: string) => void;
+    #gone: (acc: string) => void;
     /** acc -> the name last sent. */
     #sent = new Map<string, string>();
 
-    constructor(store: Store, tell: (acc: string, name: string) => void) {
+    constructor(store: Store, tell: (acc: string, name: string) => void, gone: (acc: string) => void = () => {}) {
         this.#store = store;
         this.#tell = tell;
+        this.#gone = gone;
         const scan = () => this.#scan();
         store.subscribe(scan);
         ownPresence(store).subscribe(scan);
@@ -37,6 +40,7 @@ export class ShellAccountNameSync {
                 if (accounts.includes(acc)) continue;
                 this.#send(acc, '');
                 this.#sent.delete(acc);
+                this.#gone(acc);
             }
         }
         const own = ownPresence(this.#store);
@@ -59,5 +63,5 @@ export class ShellAccountNameSync {
 export function shellAccountNameSync(store: Store, android: AndroidShell | null): ShellAccountNameSync | null {
     const tell = android?.accountName;
     if (!android || typeof tell !== 'function') return null;
-    return new ShellAccountNameSync(store, (acc, name) => tell.call(android, acc, name));
+    return new ShellAccountNameSync(store, (acc, name) => tell.call(android, acc, name), (acc) => android.accountGone?.(acc));
 }

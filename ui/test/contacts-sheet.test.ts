@@ -205,7 +205,7 @@ describe('the Contacts window', () => {
         expect(closed()).toBe(1);
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .row-more')!.click();
         expect(menu()!.title).toBe('Bob');
-        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Allow them to see my status', 'Stop seeing their status', 'Remove…']);
         // A right-click is the same menu.
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="alice@tg.x"] .open')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         expect(menu()!.title).toBe('Alice');
@@ -401,12 +401,12 @@ describe('the selection, rooms included', () => {
         await click('.batch');
         expect(menu()!.title).toBe('2 selected');
         expect(menu()!.items.map((i) => i.label)).toEqual([
-            'Approve',
-            'Stop receiving presence',
+            'Allow them to see my status',
+            'Stop seeing their status',
             'Move to group…',
             'Add to group…',
             'Remove contacts',
-            'Unsubscribe and delete',
+            'Remove and stop sharing status',
             'Remove bookmarks…',
         ]);
         vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);

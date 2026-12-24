@@ -105,6 +105,50 @@ describe('the record button, held', () => {
         expect(q(el, '.recording')).toBeNull();
     });
 
+    it('names the chat it was begun in, whichever is open at Send, and asks that chat’s questions', async () => {
+        stubMedia();
+        const a = { acc: 'ann@another.im', jid: 'a@another.im' };
+        const gates = { chatRef: a, sendGate: vi.fn(async () => true), fileGate: vi.fn(async () => true) };
+        const el = await composer(gates);
+        const sent = vi.fn();
+        el.addEventListener('voice-note', (e) => sent((e as CustomEvent).detail.to));
+        const t0 = performance.now();
+        const now = vi.spyOn(performance, 'now').mockReturnValue(t0);
+        await hold(el, { x: 100, y: 200 });
+        pointer(mic(el), 'pointermove', { x: 100, y: 100 });
+        pointer(mic(el), 'pointerup', { x: 100, y: 100 });
+        // Another chat is opened: the same composer stands under it.
+        const other = { sendGate: vi.fn(async () => true), fileGate: vi.fn(async () => true) };
+        Object.assign(el, { chatRef: { ...a, jid: 'b@another.im' }, ...other });
+        await el.updateComplete;
+        expect(q(el, '.recording')).not.toBeNull();
+        now.mockReturnValue(t0 + 3000);
+        pointer(mic(el), 'pointerdown');
+        pointer(mic(el), 'pointerup');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sent).toHaveBeenCalledExactlyOnceWith(a);
+        expect(gates.sendGate).toHaveBeenCalledOnce();
+        expect(gates.fileGate).toHaveBeenCalledOnce();
+        expect(other.sendGate).not.toHaveBeenCalled();
+        expect(other.fileGate).not.toHaveBeenCalled();
+    });
+
+    it('a Send that asked first does not send what stands in the chat opened meanwhile', async () => {
+        const a = { acc: 'ann@another.im', jid: 'a@another.im' };
+        let answer!: (yes: boolean) => void;
+        const sendGate = () => new Promise<boolean>((r) => (answer = r));
+        const el = await composer({ chatRef: a, hold: { why: 'Offline', hard: false }, sendGate, value: 'for A' });
+        const sent = vi.fn();
+        el.addEventListener('compose', sent);
+        q<HTMLFormElement>(el, 'form')!.requestSubmit();
+        await vi.advanceTimersByTimeAsync(0);
+        Object.assign(el, { chatRef: { ...a, jid: 'b@another.im' }, value: 'a draft for B' });
+        await el.updateComplete;
+        answer(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(sent).not.toHaveBeenCalled();
+    });
+
     it('draws the microphone’s level as the ring around the button', async () => {
         stubMedia();
         stubAudioLevel(0.25);

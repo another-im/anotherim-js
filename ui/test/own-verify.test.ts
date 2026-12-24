@@ -161,12 +161,12 @@ describe('OwnVerify, the reminder', () => {
         await announce(transport, [771001], [row(771001)]);
         await redraw(el);
         expect(el.hidden).toBe(false);
-        expect(text(el, '.line')).toBe('Unconfirmed device on your account');
+        expect(text(el, '.line')).toBe('Unverified device on your account');
         expect(q(el, '.glyph svg.shield--unchecked')).not.toBeNull();
         expect(q(el, '.account')).toBeNull();
         await announce(transport, [771002], [row(771001), row(771002)]);
         await redraw(el);
-        expect(text(el, '.line')).toBe('2 unconfirmed devices on your account');
+        expect(text(el, '.line')).toBe('2 unverified devices on your account');
         q(el, 'button.dismiss')!.click();
         await redraw(el);
         expect(el.hidden).toBe(true);

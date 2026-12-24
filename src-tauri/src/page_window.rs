@@ -17,6 +17,9 @@
 //!   its own any more: under a call window the main window hides, a window
 //!   beside it closes, and the rule runs as the last call window goes
 //!   ([`call_window_gone`]).
+//!   Before all that, with Settings, a sheet, a dialog or a menu open over
+//!   the page, the system's close puts away the top one, as Esc does
+//!   ([`put_away_first`]); the next close is for the next.
 //! - the focus ([`on_focus`]): kept for a second launch, which brings up the
 //!   window used last, and told to the main window's page, whose notices
 //!   stay down while any of the app's windows is in front.
@@ -44,6 +47,94 @@ const FOCUS_EVENT: &str = "page-window://focus";
 /// Told to the main window's page when another page window is gone:
 /// `{label}` (an undocked window closed goes back to the dock, state/undocked.ts).
 const GONE_EVENT: &str = "page-window://gone";
+
+/// What is open over each page (page_windows.rs `Layers`).
+static LAYERS: page_windows::Layers = page_windows::Layers::new();
+
+/// Asks a page window's page to put away what is open on top of it:
+/// `{label}`, whose page alone does (every page hears it).
+const PUT_AWAY_EVENT: &str = "page-window://put-away";
+
+/// How long the page has to answer before the window closes after all.
+const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// What a page window's page says of its close (ui/src/state/window-close.ts).
+#[derive(serde::Deserialize, Clone, Copy, Debug)]
+#[serde(rename_all = "kebab-case")]
+pub enum CloseWord {
+    /// Something is open over the page now.
+    Open,
+    /// Nothing is.
+    Clear,
+    /// Asked: the top one is put away.
+    PutAway,
+    /// Asked: there was nothing to put away.
+    Nothing,
+    /// The window's own close button in the frame the page draws, or Ctrl+Q
+    /// in a window beside the main one: the window, whatever is open.
+    Window,
+}
+
+#[tauri::command]
+pub fn window_close(window: tauri::WebviewWindow, word: CloseWord) -> Result<(), String> {
+    let label = window.label();
+    if !page_windows::is_page(label) {
+        return Err("not a page window".into());
+    }
+    match word {
+        CloseWord::Open | CloseWord::Clear => LAYERS.open(label, matches!(word, CloseWord::Open)),
+        CloseWord::PutAway | CloseWord::Nothing => {
+            if LAYERS.answered(label, matches!(word, CloseWord::PutAway)) {
+                return window.close().map_err(|e| e.to_string());
+            }
+        }
+        CloseWord::Window => {
+            LAYERS.window(label);
+            return window.close().map_err(|e| e.to_string());
+        }
+    }
+    Ok(())
+}
+
+/// A page window's close asked for by the system: whether it goes to what is
+/// open over the page, the window then staying. The app's own quits never
+/// come here, and a session that is ending closes the window at once.
+pub(crate) fn put_away_first(window: &tauri::Window) -> bool {
+    let page_windows::CloseTo::Page(n) = LAYERS.close(window.label()) else { return false };
+    let (app, label) = (window.app_handle().clone(), window.label().to_owned());
+    let asked = std::thread::Builder::new().name("window-close".into()).spawn(move || {
+        if !session_ending() {
+            let _ = app.emit_to(tauri::EventTarget::webview_window(&label), PUT_AWAY_EVENT, serde_json::json!({ "label": label }));
+            std::thread::sleep(ANSWER_WITHIN);
+        }
+        if LAYERS.overdue(&label, n) {
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.close();
+            }
+        }
+    });
+    asked.is_ok()
+}
+
+/// Whether KDE is logging out: KWin then asks every window to close and holds
+/// the logout for one that stays. The other desktops end the app with a
+/// signal (quit_signal.rs), Windows and macOS with messages of their own.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn session_ending() -> bool {
+    const KSMSERVER: &str = "org.kde.ksmserver";
+    const BUS: &str = "org.freedesktop.DBus";
+    let within = std::time::Duration::from_millis(300);
+    let Ok(conn) = crate::bus::session() else { return false };
+    let yes = |m: Result<zbus::Message, String>| m.ok().and_then(|m| m.body().deserialize::<bool>().ok()).unwrap_or(false);
+    // Never started by the question.
+    yes(crate::bus::call_within(&conn, BUS, "/org/freedesktop/DBus", BUS, "NameHasOwner", &(KSMSERVER,), within))
+        && yes(crate::bus::call_within(&conn, KSMSERVER, "/KSMServer", "org.kde.KSMServerInterface", "isShuttingDown", &(), within))
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+fn session_ending() -> bool {
+    false
+}
 
 /// Shared with the call windows (call_window.rs), whose pages take a
 /// block of request tokens from the same numbers.
@@ -130,11 +221,13 @@ pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
         CloseStep::TrayRule { close_it: true } => {
             // A window beside a hidden main one, last shown: it closes, and
             // the app quits or stays in the tray as the main window would.
-            if !crate::tray::last_window_closed(app) {
+            let quits = crate::tray::last_window_closed(app);
+            if !quits {
                 crate::console_window::close_all(app);
                 crate::apphost::close_all(app);
             }
-            false
+            // Quitting: left up, so its page can still write its drafts.
+            quits
         }
     }
 }
@@ -153,6 +246,7 @@ pub(crate) fn on_focus(window: &tauri::Window, focused: bool) {
 /// A page window is gone.
 pub(crate) fn gone(app: &AppHandle, label: &str) {
     RECENT.forget(label);
+    LAYERS.forget(label);
     if label != page_windows::MAIN && page_windows::is_page(label) {
         let _ = app.emit_to(page_windows::MAIN, GONE_EVENT, serde_json::json!({ "label": label }));
     }

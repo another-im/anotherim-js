@@ -36,7 +36,8 @@ instance, the realtime data. This client draws it and runs it sealed.
   Close) over one iframe holding the app. It imports lit and nothing of
   the app: in a window of its own it is all there is. It hears the
   frame's own window alone, and checks every message (types, sizes) both
-  ways (`apphost/protocol.ts`).
+  ways (`apphost/protocol.ts`). A message past what a shell takes at once
+  (an app's long history, a file for the chat) goes in pieces.
 - **`webxdc.js`** (`ui/src/protocol/webxdc.ts` `webxdcScript`): the
   spec's API over postMessage to the chrome, made for each instance with
   `selfAddr` and `selfName` written in, so they are there at once.

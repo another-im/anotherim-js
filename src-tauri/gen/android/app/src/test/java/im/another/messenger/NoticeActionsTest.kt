@@ -214,6 +214,33 @@ class NoticeActionsTest {
     assertTrue(chat(bob) != null)
   }
 
+  @Test fun aReplyThatCouldNotBeSentIsSaidThoughItsNoticeIsGoneOrSealed() {
+    bobSaid()
+    NativeFake.reply = { _, _, _ -> """{"error":"backend is not running"}""" }
+    NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "lost"), startRun = { })
+    // Swiped away or tapped before the run.
+    ShellNotifications.withdraw(app, bob)
+    assertNull(chat(bob))
+    val e = NoticeActions.take(app).single()
+    NoticeActions.failed(app, e)
+    val n = chat(bob)!!
+    assertEquals(listOf("Not sent: lost"), lines(n).map { it.text.toString() })
+    assertEquals("Bob", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    // Another reply can be written there; one that went says nothing.
+    assertEquals(listOf("Reply"), n.actions.map { it.title.toString() })
+    ShellNotifications.withdraw(app, bob)
+    NoticeActions.done(app, e, NoticeActions.Outcome.Done)
+    assertNull(chat(bob))
+    // Behind the phone's lock: said without the words.
+    bobSaid()
+    ShellNotifications.sealAll(app)
+    NoticeActions.failed(app, e)
+    val sealed = chat(bob)!!
+    assertEquals("Reply not sent", sealed.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertNull(sealed.actions)
+    assertFalse(sealed.extras.toString().contains("lost"))
+  }
+
   @Test fun theReceiverTakesOnlyTheShellsOwnPressAndTheRemoteInputsWords() {
     bobSaid()
     val r = NoticeActions.Receiver()
@@ -277,5 +304,14 @@ class NoticeActionsTest {
     assertEquals(a, ra.getStringExtra(NoticeActions.EXTRA_KEY))
     assertEquals(b, rb.getStringExtra(NoticeActions.EXTRA_KEY))
     assertNotEquals(ra.dataString, rb.dataString)
+  }
+
+  @Test fun aReplyABusyBackendDidNotAnswerInTimeIsNotSaidToBeUnsent() {
+    // The frame is queued by then and goes out: "Not sent" would have it sent twice.
+    bobSaid()
+    NativeFake.reply = { m, n, _ -> """{"error":"the backend did not answer $m $n"}""" }
+    NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "on my way"))
+    assertEquals(listOf("hi", "on my way"), lines(chat(bob)!!).map { it.text.toString() })
+    assertFalse(NoticeActions.waiting(app))
   }
 }

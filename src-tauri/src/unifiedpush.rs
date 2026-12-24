@@ -424,6 +424,12 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let mention = summary.as_ref().is_some_and(|s| s.mention);
     // Sent quietly (mod_apush's `silent`): shown, without sound or banner.
     let quiet = !call && summary.as_ref().is_some_and(|s| s.silent);
+    // Held back over a sleep and told or read by the live session since: its
+    // count would take the place of the words, or tell of nothing unread.
+    let live = &app.state::<crate::notify::Notices>().live;
+    if !call && summary.as_ref().is_some_and(|s| live.lock().is_ok_and(|l| l.knows(&crate::push_notice::notice_key(&acc, &s.sender), s))) {
+        return;
+    }
     let jid = summary.map(|s| s.sender).unwrap_or_default();
     // A call over elsewhere (mod_apush's callend push: answered or declined
     // on another device, or given up by the caller): the call's notice, keyed
@@ -482,9 +488,13 @@ struct Senderless {
 static SENDERLESS: std::sync::LazyLock<Mutex<Senderless>> = std::sync::LazyLock::new(Mutex::default);
 
 /// A backend frame on its way to the page (app.rs `shell_takes`): an
-/// account's connect is noted for the senderless notices.
+/// account's connect is noted for the senderless notices, a chat's read
+/// point for a push that comes late.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub fn on_frame(frame: &str) {
+    if frame.starts_with(r#"["event","message",""#) && frame.contains("OwnRead") {
+        return read_to(frame);
+    }
     if !frame.starts_with(r#"["event","conn","#) || !frame.contains("connected") {
         return;
     }
@@ -500,6 +510,23 @@ pub fn on_frame(frame: &str) {
     if let Ok(mut s) = SENDERLESS.lock() {
         s.connected.insert(crate::push_notice::notice_jid(acc), now_ms() as u64);
     }
+}
+
+/// `message <OwnRead>`: its stamp (µs) is the read point's message's; none
+/// is the chat wholly read, now.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn read_to(frame: &str) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(frame) else { return };
+    let s = |k: &str| v[3][k].as_str().unwrap_or("");
+    if v[2].as_str().map(|n| n.trim_matches(['<', '>'])) != Some("OwnRead") || s("acc").is_empty() || s("jid").is_empty() {
+        return;
+    }
+    let up_to = v[3]["timestamp"].as_u64().filter(|t| *t > 0).map_or_else(|| now_ms().max(0) as u64, |us| us / 1000);
+    let Some(app) = crate::app::app_handle() else { return };
+    let Some(notices) = app.try_state::<crate::notify::Notices>() else { return };
+    if let Ok(mut live) = notices.live.lock() {
+        live.read(&crate::push_notice::notice_key(s("acc"), s("jid")), up_to);
+    };
 }
 
 /// The running backend told to look at its session, at most once a minute.

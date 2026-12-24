@@ -276,7 +276,7 @@ export async function listCommands(backend: Backend, acc: string, service: strin
     return commandsOf(await backend.request<JsonValue>('adhoc', 'list', { acc, jid: service }), service);
 }
 
-function commandsOf(v: JsonValue, service: string): AdhocItem[] {
+export function commandsOf(v: JsonValue, service: string): AdhocItem[] {
     if (!Array.isArray(v)) return [];
     return v.map((c) => {
         const m = (c ?? {}) as Record<string, JsonValue>;

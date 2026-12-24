@@ -46,7 +46,9 @@ deleted. No record is taken away by itself (0.9 swept empty workspaces).
 
 A window's notification setting still reaches push: `state/workspace-mutes.ts`
 mutes the chats a window silences with libtacky's own per-chat mutes (a
-device with Use workspaces off leaves them as they are).
+device with Use workspaces off leaves them as they are). All messages puts
+the window's rooms that are on mentions only on every message, and Default
+puts them back; a room the user muted, made quiet or set back is left alone.
 
 `state/workspaces.ts` draws the records for the chat list: `list` is every
 record, `tiles` the docked ones, and `current` is the dock's front tile in
@@ -68,6 +70,11 @@ switch off, `current` is the main record without its rules.
   again.
 - A window of its own closes itself once its record is docked, deleted, or
   the switch is turned off. Its title is the record's name.
+- The system's close of a page window (Alt+F4, Cmd+W, a system frame's
+  button) with something open over the page (Settings, a sheet, a dialog, a
+  menu) puts away the top one, as Esc does (`page_window.rs`
+  `put_away_first`, `state/window-close.ts`); our own frame's close button
+  closes the window.
 - "New window" (the view menu, Ctrl+N, macOS's Dock menu) makes a record out
   of the dock with every chat and turns the switch on. An account's "Open
   in new window" is a window on that account's chats alone, no record.

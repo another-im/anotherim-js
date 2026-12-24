@@ -33,7 +33,7 @@ export function askContactName(store: Store, o: { acc: string; jid: string; name
     return store.ui
         .prompt({
             title: t('Add contact'),
-            text: o.text ?? t('The name they gave themselves. Change it to what you call them, or clear it.'),
+            text: o.text ?? t('The name they chose. Change it if you call them something else.'),
             label: t('Name'),
             value: name,
             confirm: t('Add contact'),

@@ -21,6 +21,7 @@ import {
     type MemberItem,
     type MembersTab,
 } from '../../state/room-members.js';
+import { MUX_NS } from '../../protocol/mux.js';
 import { validJid } from '../../state/signin-methods.js';
 import { t, tc } from '../../i18n/index.js';
 import { sharedStyles } from '../shared-styles.js';
@@ -88,18 +89,17 @@ export class AimRoomMembers extends LitElement {
                 display: flex;
                 gap: 2px;
                 margin-bottom: 8px;
+                overflow-x: auto;
+                scrollbar-width: none;
             }
 
             .tab {
-                flex: 1 1 auto;
-                min-width: 0;
-                padding: 7px 4px;
+                flex: 1 0 auto;
+                padding: 7px 8px;
                 border-radius: var(--radius-control);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
             }
 
             .tab[aria-selected='true'] {
@@ -176,6 +176,8 @@ export class AimRoomMembers extends LitElement {
     @state() mine: { affiliation: string; role: string } = { affiliation: '', role: '' };
     /** The room speaks MUC/Sub (`muc room_info`'s features). */
     @state() mucsub = false;
+    /** A MUX room: its members are its subscribers, nobody is subscribed over MUC/Sub (state/room-follow.ts). */
+    @state() mux = false;
     @state() lists: Partial<Record<MembersTab, TabState>> = {};
     @state() adding = false;
     @state() addJid = '';
@@ -198,7 +200,11 @@ export class AimRoomMembers extends LitElement {
             .catch(() => undefined);
         void this.store.backend
             .request<{ features?: string[] }>('muc', 'room_info', args)
-            .then((v) => (this.mucsub = Array.isArray(v?.features) && v.features.includes('urn:xmpp:mucsub:0')))
+            .then((v) => {
+                const features = Array.isArray(v?.features) ? v.features : [];
+                this.mucsub = features.includes('urn:xmpp:mucsub:0');
+                this.mux = features.includes(MUX_NS);
+            })
             .catch(() => undefined);
         void this.#load(this.tab);
     }
@@ -224,6 +230,17 @@ export class AimRoomMembers extends LitElement {
         if (this.#gen[tab] !== gen) return;
         this.lists = { ...this.lists, [tab]: next };
     }
+
+    /** The tab picked is on screen, where they scroll. */
+    override updated() {
+        const tabs = this.renderRoot.querySelectorAll('.tab').length;
+        const now = `${this.tab} ${tabs}`;
+        if (!tabs || now === this.#tabShown) return;
+        this.#tabShown = now;
+        requestAnimationFrame(() => this.renderRoot.querySelector('.tab[aria-selected=true]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+    }
+
+    #tabShown = '';
 
     #open(tab: MembersTab) {
         if (this.tab === tab) return;
@@ -394,7 +411,7 @@ export class AimRoomMembers extends LitElement {
     #add(tab: MembersTab) {
         const subs = tab === 'subscriber';
         const choices = addChoices(this.mine.affiliation);
-        if (!subs && !choices.length) return nothing;
+        if (subs ? this.mux : !choices.length) return nothing;
         if (!this.adding) {
             return html`<button type="button" class="add-row" @click=${() => this.#startAdd(tab)}>
                 ${icon('personAdd', 18)}<span>${subs ? t('Subscribe someone…') : t('Add…')}</span>

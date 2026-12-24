@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallVoice, MuxVoiceInfo } from '../protocol/generated/api.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import type { MuxLiveCall } from '../protocol/mux.js';
+import { askMicrophone } from './native-calls.js';
 import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
@@ -220,6 +221,10 @@ export class MuxVoice extends Observable {
             if (code === 'e2ee-track' || code === 'track-refused') return;
             if (code === 'e2ee-downgrade') {
                 void this.#downgraded(acc, str(a.jid));
+                return;
+            }
+            if (code === 'no-e2ee') {
+                void this.#notEncrypted(acc, str(a.jid));
                 return;
             }
             // The service refused our encrypted join of the voice channel: its own words (libtacky's reason).
@@ -447,6 +452,7 @@ export class MuxVoice extends Observable {
         const k = key(acc, jid);
         this.#joining.add(k);
         try {
+            await askMicrophone(this.#store);
             await this.#store.backend.request('groupcall', 'join', { acc, jid: roomOf(jid).toLowerCase(), video: false });
             // Asked: the call's first <State> takes over from #joining (#inCall), its end lets go.
             return true;
@@ -459,18 +465,29 @@ export class MuxVoice extends Observable {
     }
 
     /**
+     * A join refused for want of media encryption (`no-e2ee`), libtacky
+     * leaving the channel after it: the channel has none (libtacky 1.5
+     * joins no such call, whatever the user allows), or this device cannot
+     * do the channel's. The channel's own form, read again, says which.
+     */
+    async #notEncrypted(acc: string, jid: string): Promise<void> {
+        const info = jid ? await this.resolve(acc, jid) : null;
+        this.#store.ui.toast(info?.e2ee === 'none' ? t('This voice channel is not encrypted. An admin can turn encryption on.') : voiceWarningText('no-e2ee'), 5000);
+    }
+
+    /**
      * A join refused because the channel now encrypts less than it was seen
      * to (libtacky's pin, `e2ee-downgrade`): said, and joined anyway only
-     * when the user chooses it (`allow_downgrade`), never by itself.
+     * when the user chooses it (`allow_downgrade`), never by itself. One
+     * that no longer encrypts at all is not joined.
      */
     async #downgraded(acc: string, jid: string): Promise<void> {
         if (!jid) return;
-        const info = await this.resolve(acc, jid);
-        const off = !info || !info.e2ee || info.e2ee === 'none';
+        if ((await this.resolve(acc, jid))?.e2ee === 'none') return this.#notEncrypted(acc, jid);
         const ok = await this.#store.ui.confirm({
-            title: off ? t("This channel's encryption was turned off") : t("This channel's encryption was weakened"),
-            text: off ? t('Its server could hear this call.') : t('It is less protected than before.'),
-            confirm: off ? t('Join without encryption') : t('Join anyway'),
+            title: t("This channel's encryption was weakened"),
+            text: t('It is less protected than before.'),
+            confirm: t('Join anyway'),
             danger: true,
             safeFocus: true,
         });

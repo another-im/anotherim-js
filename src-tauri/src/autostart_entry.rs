@@ -47,7 +47,7 @@ pub fn file_name(id: &str, profile: Option<&str>) -> String {
     }
 }
 
-/// What the entry starts: `$APPIMAGE` when set (absolute), else the first
+/// What the entry starts: our own `$APPIMAGE` (build_info.rs `own_appimage`), else the first
 /// of `named` (`$ANOTHERIM_LAUNCHER`, a list) that `resolve` finds -- a bare
 /// name as the file on `path_var` that holds it and resolves to one of the
 /// listed absolute paths or to `exe`, an absolute path as it is -- else the first file on `path_var` named as `exe` that `resolve`

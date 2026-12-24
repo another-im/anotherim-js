@@ -1,7 +1,7 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "default",
-    "description": "What the main window, and every page window opened beside it (main-N, src/page_window.rs), is allowed to ask of the shell: every one of the app's own commands (build.rs names them, so each is a permission a window must be granted), listening for the backend's frames (core:event) and the core's window, app and webview defaults, and setting the window's title (core:window:allow-set-title, for the unread count; the launcher badge is the app's own unread_badge), and on Linux, where the page draws the title bar (src/window_frame.rs), minimising, maximising, closing (the same CloseRequested as the window manager's close), moving and resizing the window, and on macOS, under the overlay title bar, moving it and the title bar's double-click (zoom or minimise). Of the call window commands, the page windows have open, rang, raise and close (the main window owns the calls), and the call window's parent for the screen picker and whether it is shown (call_window_parent, call_window_shown); a call window (call-N, src/call_window.rs) has its own, smaller capability (call.json). Granted by webview label, not window label: an attached app is a child webview (app-N) inside a page window, and a window glob would hand it all of these. The XML console windows have their own, smaller capability (xml-console.json). Of the app host (src/apphost.rs) the page windows hand an app its files, open its window, send to it, close it and forget its storage; the app window's own chrome has apphost.json alone.",
+    "description": "What the main window, and every page window opened beside it (main-N, src/page_window.rs), is allowed to ask of the shell: every one of the app's own commands (build.rs names them, so each is a permission a window must be granted), listening for the backend's frames (core:event) and the core's window, app and webview defaults, and setting the window's title (core:window:allow-set-title, for the unread count; the launcher badge is the app's own unread_badge), and on Linux, where the page draws the title bar (src/window_frame.rs), minimising, maximising, closing (the same CloseRequested as the window manager's close), moving and resizing the window, and on macOS, under the overlay title bar, moving it and the title bar's double-click (zoom or minimise). Of the call window commands, the page windows have open, rang, raise and close (the main window owns the calls), and the call window's parent for the screen picker and whether it is shown (call_window_parent, call_window_shown), and that a group call is up, which keeps the computer awake (call_group); a call window (call-N, src/call_window.rs) has its own, smaller capability (call.json). Granted by webview label, not window label: an attached app is a child webview (app-N) inside a page window, and a window glob would hand it all of these. The XML console windows have their own, smaller capability (xml-console.json). Of the app host (src/apphost.rs) the page windows hand an app its files, open its window, send to it, close it and forget its storage; the app window's own chrome has apphost.json alone.",
     "webviews": [
         "main",
         "main-*"
@@ -77,6 +77,7 @@
         "allow-call-window-close",
         "allow-call-window-parent",
         "allow-call-window-shown",
+        "allow-call-group",
         "allow-tray-status",
         "allow-tray-set",
         "allow-tray-unread",
@@ -95,6 +96,7 @@
         "allow-display-caps",
         "allow-window-caption",
         "allow-window-open",
+        "allow-window-close",
         "allow-apphost-files",
         "allow-apphost-open",
         "allow-apphost-send",

@@ -18,16 +18,19 @@ import { contribute } from './menus.js';
  * - followed: "Unfollow" -- a room we are in stays joined -- and, in a room
  *   we are in, "Leave, keep following".
  *
+ * A MUX room or channel has none of them: what reaches us of it is chosen
+ * in "Channel notifications…" (mux-notify.ts).
+ *
  * A followed room is always offered its Unfollow, whatever the service is
  * known to say.
  */
 export function followEntries(acc: string, chat: ChatEntry, store: Store, row = false): MenuItem[] {
-    if (!chat.groupchat || isPm(chat)) return [];
+    if (!chat.groupchat || isPm(chat) || chat.mux_room || chat.mux_encryption) return [];
     const follow = roomFollow(store);
     const followed = chat.followed === true || follow.followed(acc, chat.jid);
     if (!followed && follow.supported(acc, chat.jid) !== true) return [];
     const joined = inRoom(chat);
-    const failed = (err: unknown) => store.ui.toast(t("Couldn't follow {room}: {reason}", { room: chat.name || chat.jid.replace(/\?join$/, ''), reason: errorText(err) }), 5000);
+    const failed = (err: unknown) => store.ui.toast(t('Could not follow {room}: {reason}', { room: chat.name || chat.jid.replace(/\?join$/, ''), reason: errorText(err) }), 5000);
     if (!followed) {
         return [
             {
@@ -44,7 +47,7 @@ export function followEntries(acc: string, chat: ChatEntry, store: Store, row = 
             label: t('Unfollow'),
             icon: 'notificationsOff',
             separator: true,
-            run: () => void follow.unfollow(acc, chat.jid).catch(() => undefined),
+            run: () => void follow.unfollow(acc, chat.jid).catch((err: unknown) => store.ui.toast(errorText(err), 5000)),
         },
     ];
     if (joined) items.push({ label: t('Leave, keep following'), icon: 'logout', run: () => chatActions(store).leaveRoom(acc, chat.jid, true) });

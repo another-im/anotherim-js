@@ -105,6 +105,16 @@ describe('the pins kept here', () => {
         expect(reads()).toBe(3);
     });
 
+    it('a pin made before the account’s store was read is added to the pins there, never in their place', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const p = pins(store);
+        const rig = ownPinsRig(transport);
+        rig.answer(ACC, BOB, [{ id: 'm1', at: 1, timestamp: 100 }]);
+        await p.pin(ACC, BOB, { id: 'm2', own_id: 'm2', server_id: 'm2', timestamp: 200 } as never);
+        expect(rig.stored(ACC, BOB).map((x) => x.id)).toEqual(['m1', 'm2']);
+    });
+
     it('tell nobody when a read again finds the list it holds', async () => {
         const { transport, p, reads, rig } = await setup();
         let told = 0;

@@ -53,7 +53,7 @@ describe('gatewayFor', () => {
         expect(gatewayName(tg)).toBe('Telegram');
         // The padlock's words name no network (the user, 2026-10-26); the why does.
         expect(gatewayLine()).toBe('Not encrypted');
-        expect(gatewayCardText(tg)).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
+        expect(gatewayCardText(tg)).toBe('Not end-to-end encrypted: through the Telegram gateway');
         expect(gatewayExplanation(tg)).toBe(
             'Not end-to-end encrypted: the Telegram gateway at telegram.example.org reads your messages to pass them on.',
         );
@@ -61,13 +61,15 @@ describe('gatewayFor', () => {
         expect(gatewayName(mx)).toBe('Matrix');
         expect(gatewayExplanation(mx)).toContain('the Matrix gateway at matrix.another.im');
         expect(gatewayExplanation(mx)).toContain('the Matrix gateway at');
-        expect(gatewayCardText(mx)).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
+        expect(gatewayCardText(mx)).toBe('Not end-to-end encrypted: through the Matrix gateway');
         const irc = gatewayFor(store, ACC, 'nick@irc.another.im')!;
         expect(gatewayName(irc)).toBe('IRC');
-        expect(gatewayCardText(irc)).toBe('Messages go through the gateway at irc.another.im and are not end-to-end encrypted');
+        expect(gatewayCardText(irc)).toBe('Not end-to-end encrypted: through the IRC gateway');
         expect(gatewayExplanation(irc)).toBe(
-            'Not end-to-end encrypted: the gateway at irc.another.im reads your messages to pass them on.',
+            'Not end-to-end encrypted: the IRC gateway at irc.another.im reads your messages to pass them on.',
         );
+        // A mail gateway goes by its own name.
+        expect(gatewayName({ jid: 'delta.x', kind: 'smtp', name: 'Delta Chat' })).toBe('Delta Chat');
         expect(gatewayName(gatewayFor(store, ACC, 'someone@xyz.another.im')!)).toBe('xyz.another.im');
     });
 
@@ -96,7 +98,7 @@ describe('gatewayFor', () => {
         expect(told).toBe(1);
         expect(gatewayName(gatewayFor(store, ACC, peer)!)).toBe('Telegram');
         // Another of its users: no second question.
-        expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram' });
+        expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram', claimed: true });
         expect(transport.calls('disco', 'info')).toHaveLength(1);
 
         // A plain server: asked once too, and nobody.
@@ -122,6 +124,42 @@ describe('OmemoChats for a gateway chat', () => {
         chats.setEnabled(ACC, TG, true);
         expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
         expect(chats.get(ACC, TG).reason).toBe('gateway');
+    });
+});
+
+// That a domain is a gateway is its own word (disco#info), and the servers on the way can forge it.
+describe('a server that calls itself a gateway', () => {
+    const info = { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] };
+    const EVE = 'mari@other.example';
+
+    it.each([
+        ['the peer has OMEMO devices', { enabled: true, explicit: false, peer_supports: 'yes', reason: 'default' }],
+        ['the person switched it on', { enabled: true, explicit: true, peer_supports: 'unknown', reason: 'explicit' }],
+    ])('never turns OMEMO off where %s', async (_why, state) => {
+        for (const first of ['state', 'info']) {
+            const { store, transport } = await bare();
+            const chats = omemoChats(store);
+            chats.get(ACC, EVE);
+            const answers = { state: () => transport.answer('omemo', 'chat_state', state), info: () => transport.answer('disco', 'info', info) };
+            answers[first as 'state' | 'info']();
+            await flush();
+            answers[first === 'state' ? 'info' : 'state']();
+            await flush();
+            expect(transport.calls('omemo', 'set_enabled')).toEqual([]);
+            expect(chats.get(ACC, EVE)).toMatchObject({ known: true, enabled: true });
+            expect(encryptionGateway(store, ACC, EVE)).toBeNull();
+        }
+    });
+
+    it('lets a chat it once turned off be turned on again', async () => {
+        const { store, transport } = await bare();
+        const chats = omemoChats(store);
+        chats.get(ACC, EVE);
+        transport.answer('disco', 'info', info);
+        transport.answer('omemo', 'chat_state', { enabled: false, explicit: true, peer_supports: 'yes', reason: 'off_by_user' });
+        await flush();
+        chats.setEnabled(ACC, EVE, true);
+        expect(transport.calls('omemo', 'set_enabled').map(([a]) => a)).toEqual([{ acc: ACC, jid: EVE, value: 1 }]);
     });
 });
 
@@ -251,7 +289,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
         // Kept out of the fitting: where the tile is narrow it wraps at its space, and the other tiles' words keep their size.
         expect(tile.querySelector('.word')!.classList.contains('long')).toBe(true);
         expect(tile.querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        expect(tile.getAttribute('title')).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
+        expect(tile.getAttribute('title')).toBe('Not end-to-end encrypted: through the Telegram gateway');
         tile.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: TG } });
         el.remove();
@@ -267,7 +305,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
     it('says the same for a Matrix user, naming Matrix in its hover', async () => {
         const { el, q } = await mounted(entry(MX, 'alice'));
         expect(q('.tile.encryption .word')!.textContent).toBe('Not encrypted');
-        expect(q('.tile.encryption')!.getAttribute('title')).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
+        expect(q('.tile.encryption')!.getAttribute('title')).toBe('Not end-to-end encrypted: through the Matrix gateway');
         el.remove();
     });
 

@@ -348,7 +348,7 @@ export class AimDeviceVerify extends LitElement {
                 ? html`<p class="caption">${t('The camera could not be opened. Paste the code instead.')}</p>`
                 : QrScanner.supported
                   ? nothing
-                  : html`<p class="caption">${t('This browser cannot read a code off a camera. Paste the code instead.')}</p>`}
+                  : html`<p class="caption">${t('This browser cannot scan codes. Paste the code instead.')}</p>`}
             ${!QrScanner.supported || this.camera === 'failed'
                 ? html`<form class="paste" @submit=${this.#onPaste}>
                       <input type="text" name="code" placeholder="xmpp:…" aria-label=${t('The code as text')} />

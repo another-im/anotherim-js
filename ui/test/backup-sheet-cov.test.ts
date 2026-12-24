@@ -153,7 +153,7 @@ describe('the Back up sheet', () => {
 
     it('says backups are not in a build with no file bridge, and offers no way to start one', async () => {
         const { backend, root } = await opened({ files: false });
-        expect(q(root, '.error')!.textContent).toContain('Backups are not available in this build.');
+        expect(q(root, '.error')!.textContent).toContain('Backups are not available in this version.');
         expect(q<HTMLButtonElement>(root, '.export')!.disabled).toBe(true);
         await backend.stop();
     });

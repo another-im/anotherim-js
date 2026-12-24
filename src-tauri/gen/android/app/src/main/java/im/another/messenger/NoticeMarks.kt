@@ -209,6 +209,13 @@ object NoticeMarks {
     if (ts > 0) save(context, read(load(context), key, ts, now))
   }
 
+  /** `acc` was removed here: nothing kept names its chats. */
+  @Synchronized
+  fun forgetAccount(context: Context, acc: String) {
+    val of = PushNotices.noticeJid(acc) + "\u001f"
+    save(context, load(context).filterKeys { !it.startsWith(of) })
+  }
+
   /** For the tests: as a new install has it. */
   @Synchronized
   fun forget(context: Context) {

@@ -9,7 +9,8 @@ import { chatStyles } from '../state/chat-style.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
-import { profileHeadStyles } from './profile-head.js';
+import { ui } from './primitives.js';
+import { profileHeadStyles, TileWords, tileWordStyles } from './profile-head.js';
 import './avatar.js';
 import { ownPresence } from '../state/own-presence.js';
 import { shortJid } from './format.js';
@@ -80,7 +81,7 @@ export function accountCards(): AccountCard[] {
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign in on another device with a code') },
         { card: 'danger', title: t('Disconnect'), subtitle: t('Until you reconnect or restart the app') },
         { card: 'danger', title: t('Disable account'), subtitle: t('Stays offline until you enable it') },
-        { card: 'danger', title: t('Log out…'), subtitle: t('Erased here, kept on the server') },
+        { card: 'danger', title: t('Log out…'), subtitle: t('Deletes its messages and keys here') },
     ];
 }
 
@@ -186,7 +187,9 @@ export class AimAccountHead extends LitElement {
     static override styles = [
         sharedStyles,
         presenceTones,
+        ui,
         profileHeadStyles,
+        tileWordStyles,
         css`
             :host {
                 display: block;
@@ -240,6 +243,8 @@ export class AimAccountHead extends LitElement {
             }
         `,
     ];
+
+    protected readonly tileWords = new TileWords(this);
 
     @property({ attribute: false }) store!: Store;
 

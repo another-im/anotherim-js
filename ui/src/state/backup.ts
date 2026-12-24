@@ -1,6 +1,8 @@
 import { saveCancelled, writeFile } from '../protocol/transport.js';
 import type { BackupFormat, BackupInfo, BackupSummary } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { t } from '../i18n/index.js';
+import { androidFiles, byPath, saveToDownloads } from './android-files.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey } from './desktop-key.js';
 import { storageControl } from './storage.js';
@@ -11,6 +13,8 @@ export const BACKUP_EXTENSION = '.aimbak';
 export const DOCUMENT_EXTENSION = '.xml';
 /** What the restore picker accepts: both, since either restores. */
 export const RESTORE_ACCEPT = `${BACKUP_EXTENSION},${DOCUMENT_EXTENSION}`;
+
+const BACKUP_TYPE = 'application/octet-stream';
 
 /** The extension a format's file gets. */
 export function extensionFor(format: BackupFormat): string {
@@ -139,7 +143,10 @@ export class BackupControl extends Observable {
     /**
      * Write the backup and hand it to the user: through the host when it has
      * a place for files (`files.save`: the desktop shell's save dialog),
-     * otherwise as the page's own download. Resolves to the summary, or
+     * into the public Downloads in the Android app (`byPath`, as an
+     * attachment is saved: the shell's own save puts it in a folder of the
+     * app's no file manager opens and an uninstall deletes), otherwise as
+     * the page's own download. The scratch file goes either way. Resolves to the summary, or
      * null with `error` set -- or with none, when the reader closed the
      * save dialog (`SAVE_CANCELLED`).
      */
@@ -149,17 +156,31 @@ export class BackupControl extends Observable {
         return this.#act(async () => {
             const files = this.#files();
             const path = await files.scratch(name);
-            const summary = await this.#store.api.storageExport(path, passphrase, format, options.passwords ?? true);
-            // Moved where the reader says, never read into the page: a
-            // backup with its files is as large as they are.
-            if (files.saveFrom) {
-                this.#savedTo = await files.saveFrom(path, name);
-            } else {
-                const bytes = await files.take(path);
-                this.#savedTo = files.save ? await files.save(name, bytes) : saveToDevice(name, bytes);
+            const android = androidFiles();
+            // The name it got: the Android app's Downloads may have added " (1)".
+            let kept = name;
+            try {
+                const summary = await this.#store.api.storageExport(path, passphrase, format, options.passwords ?? true);
+                // Moved where the reader says, never read into the page: a
+                // backup with its files is as large as they are.
+                const out = android && byPath(android);
+                if (out) {
+                    kept = out.save(path, name, BACKUP_TYPE, t('Saved to Downloads'));
+                } else if (android) {
+                    kept = await saveToDownloads(android, name, BACKUP_TYPE, await files.take(path), t('Saved to Downloads'));
+                } else if (files.saveFrom) {
+                    this.#savedTo = await files.saveFrom(path, name);
+                } else {
+                    const bytes = await files.take(path);
+                    this.#savedTo = files.save ? await files.save(name, bytes) : saveToDevice(name, bytes);
+                }
+                this.#savedAs = kept;
+                return summary;
+            } catch (err) {
+                // The whole backup, a plain one with the passwords in it: not left behind.
+                await files.drop?.(path).catch(() => {});
+                throw err;
             }
-            this.#savedAs = name;
-            return summary;
         });
     }
 

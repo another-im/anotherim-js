@@ -3,6 +3,7 @@ import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { MsgKey } from '../protocol/message-key.js';
 import { gatewayFor } from './gateway-chat.js';
 import { isPm } from './muc-pm.js';
+import { sealsTextOnly } from './omemo-chat.js';
 import { isMtproto } from './mtproto.js';
 import { PinLists } from './pins.js';
 import { isSecret } from './secret-chat.js';
@@ -32,7 +33,8 @@ import { onStoreOpen, type Store } from './store.js';
  * or Telegram secret chat, or a chat through a gateway (a
  * Telegram, Matrix or mail contact or group, whose network would get no
  * pin from it), and not in the self chat,
- * which has no one else to pin for.
+ * which has no one else to pin for, nor in a MUX room all of whose devices are on
+ * OMEMO 0.3, which cannot carry one (`sealsTextOnly`).
  */
 /** How long a room's PeopleChanged waits for the next before our role is asked again. */
 const ROLE_ASK_MS = 250;
@@ -80,12 +82,12 @@ export class SharedPins extends PinLists<SharedPin> {
     }
 
     /** Whether we may pin for everyone in `chat` now (see the head of this file). */
-    canPin(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'pm' | 'kind' | 'self'> | null | undefined): boolean {
+    canPin(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'pm' | 'kind' | 'self' | 'mux_room' | 'mux_encryption'> | null | undefined): boolean {
         if (!acc || !chat?.jid) return false;
         if (isPm(chat) || isSecret(chat) || isMtproto(chat)) return false;
         if (chat.groupchat) {
             const room = roomOf(chat.jid);
-            if (gatewayFor(this.store, acc, room)) return false;
+            if (gatewayFor(this.store, acc, room) || sealsTextOnly(this.store, acc, chat)) return false;
             const k = `${acc}\n${room}`;
             if (!this.#asked.has(k)) {
                 this.#asked.add(k);

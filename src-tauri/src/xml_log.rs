@@ -58,6 +58,9 @@ fn file() -> Option<&'static Mutex<Log>> {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         match options.open(&path) {
             Ok(file) => {
+                // The mode above is a new file's alone.
+                #[cfg(unix)]
+                let _ = file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600));
                 let written = file.metadata().map(|m| m.len()).unwrap_or(0);
                 let mut log = Log { file, written, max, truncated: false };
                 put(&mut log, &header_line(env!("CARGO_PKG_VERSION"), now_ms(), max));

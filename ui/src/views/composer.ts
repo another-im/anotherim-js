@@ -4,13 +4,14 @@ import { trayTappable, type QueuedFile } from '../state/drafts.js';
 import type { PictureEdit } from '../state/picture-edit.js';
 import type { StageView } from '../state/staging.js';
 import type { SendHold } from '../state/offline-send.js';
+import type { ChatRef } from '../state/store.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
 import type { LinkMetadata, PreviewKind } from '../protocol/model.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { safeImage } from './rows/link-card.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
+import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind, type Recording } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
 import { onDismissLayer } from '../state/shell.js';
 import { cssPerWindowPx } from '../state/scale.js';
@@ -131,6 +132,13 @@ function sendExtras(o: SendExtras): SendExtras {
     };
 }
 
+/** `voice-note`, `video-note`: what was recorded, and the chat it was begun in. */
+export interface NoteDetail extends Recording {
+    to: ChatRef | null;
+}
+
+const sameRef = (a: ChatRef | null, b: ChatRef | null) => a?.acc === b?.acc && a?.jid === b?.jid;
+
 export interface SendMenuDetail {
     x: number;
     y: number;
@@ -148,6 +156,8 @@ interface Rec {
     /** 0..1 of the way up to the lock, for the hint over the button. */
     lift: number;
     kind: NoteKind;
+    /** When the engine ended it by itself; the note so far waits for Send or Cancel. */
+    ended?: number;
 }
 
 const MODE_KEY = 'anotherim.composer.recordMode';
@@ -1075,6 +1085,9 @@ export class AimComposer extends LitElement {
      */
     @property({ attribute: false }) fileGate: ((count: number) => Promise<boolean>) | null = null;
 
+    /** The chat the field stands under. One composer serves every chat: a note goes to the one it was begun in. */
+    @property({ attribute: false }) chatRef: ChatRef | null = null;
+
     /**
      * The chat's draft, which seeds the field whenever it changes from
      * outside; typing keeps it in step, so the host can bind it with
@@ -1683,9 +1696,9 @@ export class AimComposer extends LitElement {
         const video = r.kind === 'video';
         return html`<div class="recording" role="status">
             <span class="dot"></span>
-            <span class="time">${duration(Date.now() - r.since)}</span>
+            <span class="time">${duration((r.ended ?? Date.now()) - r.since)}</span>
             <span class="hint"
-                >${r.locked
+                >${r.ended ? t('The microphone stopped.') : r.locked
                     ? video
                         ? t('Recording a video message')
                         : t('Recording a voice message')
@@ -1904,8 +1917,12 @@ export class AimComposer extends LitElement {
         if (this.rec && !this.rec.locked) void this.#stopVoice(false);
     };
 
+    /** What the recording was begun with: its chat, and that chat's questions before the send. */
+    #noteFrom: Pick<AimComposer, 'chatRef' | 'sendGate' | 'fileGate'> = { chatRef: null, sendGate: null, fileGate: null };
+
     async #startVoice(locked: boolean) {
         if (this.#recorder) return;
+        this.#noteFrom = { chatRef: this.chatRef, sendGate: this.sendGate, fileGate: this.fileGate };
         this.voiceError = '';
         this.hint = '';
         const kind = this.recordMode;
@@ -1917,6 +1934,12 @@ export class AimComposer extends LitElement {
         recorder.onLimit = () => void this.#stopVoice(true);
         recorder.onCamera = () => {
             if (this.#recorder === recorder) this.requestUpdate();
+        };
+        recorder.onEnded = () => {
+            if (this.#recorder !== recorder || !this.rec) return;
+            clearInterval(this.#tick);
+            // A press still held sends at its release as ever; let go of already, the arrow does.
+            this.rec = { ...this.rec, ended: Date.now(), level: 0 };
         };
         this.rec = { since: Date.now(), level: 0, locked, lift: 0, kind };
         this.#tick = setInterval(() => this.requestUpdate(), kind === 'video' ? 100 : 500);
@@ -1941,6 +1964,7 @@ export class AimComposer extends LitElement {
         const recorder = this.#recorder;
         if (!recorder) return;
         const kind = this.rec?.kind ?? 'voice';
+        const from = this.#noteFrom;
         if (!send) {
             recorder.cancel();
             this.#reset();
@@ -1950,9 +1974,11 @@ export class AimComposer extends LitElement {
         const note = await recorder.stop();
         if (!note) return;
         // Held: asked first, as Send is; a Cancel throws the note away.
-        if (this.hold && this.sendGate && !(await this.sendGate())) return;
-        if (this.fileGate && !(await this.fileGate(1))) return;
-        this.#fire(kind === 'video' ? 'video-note' : 'voice-note', note);
+        // Another chat since: `hold` is that one's, and the gate itself knows whether it must ask.
+        const ask = this.hold || !sameRef(from.chatRef, this.chatRef);
+        if (ask && from.sendGate && !(await from.sendGate())) return;
+        if (from.fileGate && !(await from.fileGate(1))) return;
+        this.#fire(kind === 'video' ? 'video-note' : 'voice-note', { ...note, to: from.chatRef });
     }
 
     #reset() {
@@ -2624,7 +2650,8 @@ export class AimComposer extends LitElement {
      * it, and Ctrl+Tab still goes to the next chat.
      */
     #onKeydown(e: KeyboardEvent) {
-        if (e.isComposing) return;
+        // WebKit tells the Enter that picks an input method's word with the composition over, by code 229 alone.
+        if (e.isComposing || (e.key === 'Enter' && e.keyCode === 229)) return;
         this.#shiftBreak = false;
         // Any other key disarms a first Enter; a bare modifier, or the
         // unnamed key a soft keyboard sends before its input, does not.
@@ -2818,9 +2845,11 @@ export class AimComposer extends LitElement {
         // the answer; a Cancel keeps them there.
         if (this.#asking) return;
         this.#asking = true;
+        const from = this.chatRef;
         void (async () => (!gate || (await gate())) && (!fileGate || (await fileGate(files))))()
             .then((ok) => {
-                if (ok && !this.disabled && this.#sendable()) this.#sendNow(opts);
+                // Another chat meanwhile: its words are not the ones asked about.
+                if (ok && sameRef(from, this.chatRef) && !this.disabled && this.#sendable()) this.#sendNow(opts);
             })
             .finally(() => {
                 this.#asking = false;

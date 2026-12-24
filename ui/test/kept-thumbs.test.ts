@@ -125,6 +125,25 @@ describe('a thumbnail once drawn', () => {
         expect(log).toHaveLength(2);
     });
 
+    it("is kept in the store of the account it was fetched for, another in front once it is decoded", async () => {
+        const kept: string[] = [];
+        const { api } = fakeApi(new Map());
+        (api as unknown as { fileKeepThumbnail: unknown }).fileKeepThumbnail = async (acc: string) => void kept.push(acc);
+        const a = attachments(api);
+        let front = ACC;
+        a.useAccount(() => front);
+        const scaled = await thumbnail(new Blob([]));
+        let decoded!: () => void;
+        vi.mocked(thumbnail).mockReturnValueOnce(new Promise((r) => (decoded = () => r(scaled))));
+        vi.mocked(thumbnail).mockClear();
+        a.want(OWN, { auto: true, from: FRIEND, mime: 'image/png' });
+        await until(() => vi.mocked(thumbnail).mock.calls.length > 0);
+        front = 'other@example.org';
+        decoded();
+        await until(() => kept.length > 0);
+        expect(kept).toEqual([ACC]);
+    });
+
     it('is drawn from the store in the next run, before any request', async () => {
         const store = new Map<string, Kept>([[OWN, { bytes: new Uint8Array([7, 7]), mime: 'image/webp', width: 640, height: 480 }]]);
         const { api, log } = fakeApi(store);

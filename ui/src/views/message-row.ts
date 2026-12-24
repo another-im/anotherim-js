@@ -17,6 +17,7 @@ import { markMedia } from '../state/media-timing.js';
 import { unwatchMediaInView, watchMediaInView } from '../state/media-in-view.js';
 import { clock, duration, editedWhen, lastReply, lastReplyShort, longStamp, readAt, shortSize, sizeText } from './format.js';
 import { nickOf, nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
+import { roomSilentLine } from '../state/reason.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
 import { marksIn, styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
@@ -747,7 +748,12 @@ export class AimMessageRow extends LitElement {
 
             /* A moving sticker with no thumbnail: its emoji, large. */
             .emoji-sticker {
-                display: block;
+                /* Words in place of an emoji (a stranger may send any) stay two lines at most. */
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
+                overflow: hidden;
+                overflow-wrap: anywhere;
                 font-size: 96px;
                 line-height: 1.1;
                 cursor: pointer;
@@ -1511,17 +1517,9 @@ export class AimMessageRow extends LitElement {
                 border-radius: var(--radius-control);
                 background: var(--field);
                 font-size: var(--font-size-small);
-            }
-
-            /* A direct transfer's card: the buttons wrap under a long name. */
-            .attachment--offer,
-            .attachment--direct {
+                /* The name first: with no room beside it the size and the button go under it. */
                 flex-wrap: wrap;
-            }
-
-            /* A share this device cannot open: its name and size, why on a line of its own under them. */
-            .attachment--unreadable {
-                flex-wrap: wrap;
+                row-gap: 4px;
             }
 
             .attachment--unreadable .why {
@@ -1539,7 +1537,7 @@ export class AimMessageRow extends LitElement {
             }
 
             .attachment .grow {
-                flex: 1;
+                flex: 1 1 16ch;
                 min-width: 0;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -3512,6 +3510,11 @@ export class AimMessageRow extends LitElement {
         this.#fire('unblock-sender', { key: keyOf(this.message) });
     };
 
+    #showKeys = (e: Event) => {
+        e.stopPropagation();
+        this.#fire('open-encryption', {});
+    };
+
     #retrySend = (e: Event) => {
         e.stopPropagation();
         if (this.message) this.#fire('retry-message', { key: keyOf(this.message) });
@@ -3569,8 +3572,11 @@ export class AimMessageRow extends LitElement {
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
             (m.fail_reason ? failReasonText(m.fail_reason) : '') ||
             (upload ? t('Upload failed') : t('Not sent'));
+        // Nothing goes before the keys are settled: Retry alone would fail the same way.
+        const keys = m.fail_reason === 'encrypt' && NO_TRUSTED_KEY.test(m.error ?? '');
         return html`<div class="failed-line">
             <span class="why">${why}</span>
+            ${keys ? html`<button class="retry-send keys" @click=${this.#showKeys}>${t('Show keys')}</button>` : nothing}
             <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
         </div>`;
     }
@@ -3723,7 +3729,7 @@ export class AimMessageRow extends LitElement {
                   >
                       ${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}
                   </button>`
-                : html`<span class="grow">${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
+                : html`<span class="grow" title=${a.name || nothing}>${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
             ${failed && !retrying
                 ? html`<span class="dim why" role="status" title=${tr.error || t('Could not fetch it')}>${t('Download failed')}</span>`
                 : html`<span class="dim">${size(a.size)}</span>`}
@@ -4499,6 +4505,7 @@ export class AimMessageRow extends LitElement {
         // A stalled one's ring starts it over (`restart-upload`); a failed one's retries.
         const again = u.error ? retry : () => this.#fire('restart-upload', { id: u.id });
         const state = u.error ? 'failed' : 'active';
+        const waiting = !!u.waiting && !u.error;
         // A tap opens it as it will open once sent, read from the page's own copy (`localUrl`).
         const own = { url: localUrl('up', u.id), path: '', type: picture ? 'image' : '', name: u.name, size: u.size, mime: u.mime, thumb: '', thumb_width: 0, thumb_height: 0 };
         const open = (e: Event) => {
@@ -4508,8 +4515,8 @@ export class AimMessageRow extends LitElement {
         return html`<div class="row row--own" data-testid="message" data-direction="out" data-status=${u.error ? 'failed' : 'sending'}>
             <div class="bubble" part="bubble bubble-out" data-testid="message-bubble">
                 ${shot
-                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open)
-                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open)}
+                    ? this.#sendingShot(shot, u.name, u, cancel, u.error ? retry : undefined, again, open, waiting)
+                    : this.#movingFile(u, u, state, u.error ? undefined : cancel, again, open, waiting)}
                 ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
                 ${u.error
                     ? html`<div class="failed-line upload-failed" data-testid="upload-failed">
@@ -5710,6 +5717,9 @@ export function isLocalUpload(m: Message): boolean {
     return !!a && !!a.path && !a.url && !(a.p2p === true || a.p2p === 1);
 }
 
+/** "no usable recipients for JID: ...": their keys await a decision, or (the group) none is trusted. */
+const NO_TRUSTED_KEY = /\bno usable recipients for \S+: (?:.*\bawaits? a trust decision\b|(none of its devices is trusted))/;
+
 /**
  * libtacky's words for a failed send (`Message.error`), in the
  * reader's language where they are a case it names, else as they are: whatever refused
@@ -5720,6 +5730,9 @@ export function sendErrorText(error: string): string {
     const tooLarge = tooLargeText(error);
     if (tooLarge) return tooLarge;
     if (error === 'no upload service advertised by server') return t('Your server takes no file uploads');
+    // OMEMO with nobody to encrypt to, for their keys' trust (libtacky 1.4.0).
+    const untrusted = NO_TRUSTED_KEY.exec(error);
+    if (untrusted) return untrusted[1] ? t('Not sent: you trust none of their devices') : t('Not sent: their keys wait for your decision');
     if (error === 'interrupted by a restart') return t('The upload was cut off when the app closed');
     // The file, or the copy the backend staged of it, could not be opened
     // (`file not readable`): plain words, never
@@ -5773,6 +5786,9 @@ export function failReasonText(reason: string | undefined): string {
             return t('Cancelled');
         case 'encrypt':
             return t('Could not encrypt');
+        case 'room_unknown':
+            // A room this device has not heard yet said nothing in time (libtacky 1.4.5).
+            return roomSilentLine();
         case 'policy-violation':
             return t('The server refused it');
         case 'too-large':

@@ -61,10 +61,10 @@ type Verb = 'subscribe' | 'approve' | 'deny' | 'unsubscribe';
  */
 function presenceVerbs(): Array<{ verb: Verb; label: string; icon: 'eye' | 'check' | 'eyeOff'; applies: (r: RosterItem) => boolean }> {
     return [
-        { verb: 'subscribe', label: t('Ask for presence'), icon: 'eye', applies: (r) => !standing(r).weSee && !standing(r).asked },
-        { verb: 'approve', label: t('Approve'), icon: 'check', applies: (r) => !standing(r).seesUs },
-        { verb: 'deny', label: t('Stop sharing presence'), icon: 'eyeOff', applies: (r) => standing(r).seesUs },
-        { verb: 'unsubscribe', label: t('Stop receiving presence'), icon: 'eyeOff', applies: (r) => standing(r).weSee || standing(r).asked },
+        { verb: 'subscribe', label: t('Ask to see their status'), icon: 'eye', applies: (r) => !standing(r).weSee && !standing(r).asked },
+        { verb: 'approve', label: t('Allow them to see my status'), icon: 'check', applies: (r) => !standing(r).seesUs },
+        { verb: 'deny', label: t('Stop sharing my status'), icon: 'eyeOff', applies: (r) => standing(r).seesUs },
+        { verb: 'unsubscribe', label: t('Stop seeing their status'), icon: 'eyeOff', applies: (r) => standing(r).weSee || standing(r).asked },
     ];
 }
 
@@ -81,7 +81,7 @@ function presenceVerb(store: Store, wire: Store['api']['wire']['roster'], verb: 
 /** Their subscription in words, where it is not both ways: '' when it is. */
 function subscriptionHint(r: RosterItem): string {
     if (r.subscription === 'both') return '';
-    const word = r.subscription === 'to' ? t('You see them') : r.subscription === 'from' ? t('Sees you') : t('Not subscribed');
+    const word = r.subscription === 'to' ? t('You see them') : r.subscription === 'from' ? t('Sees you') : t('No status shared');
     return r.ask === 'subscribe' ? t('{subscription}, asked', { subscription: word }) : word;
 }
 
@@ -209,10 +209,12 @@ export class AimContactsSheet extends LitElement {
             }
 
             .entry .state {
-                flex: none;
+                flex: 0 1 auto;
+                max-width: 38%;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-                white-space: nowrap;
+                line-height: 1.2;
+                text-align: end;
             }
 
             /* The ways in, on the left of the bar; the rest of it to the right. */
@@ -1024,7 +1026,7 @@ export class AimContactsSheet extends LitElement {
             }
             items.push(
                 { label: t('Remove contacts'), icon: 'personRemove', separator: true, run: () => void this.deleteSelected(sel, false) },
-                { label: t('Unsubscribe and delete'), icon: 'trash', danger: true, run: () => void this.deleteSelected(sel, true) },
+                { label: t('Remove and stop sharing status'), icon: 'trash', danger: true, run: () => void this.deleteSelected(sel, true) },
             );
         }
         if (rooms.length) {
@@ -1077,7 +1079,7 @@ export class AimContactsSheet extends LitElement {
         if (!n) return;
         const { store, acc } = this;
         const ok = await store.ui.confirm({
-            title: unsubscribe ? t('Unsubscribe and delete') : t('Remove contacts'),
+            title: unsubscribe ? t('Remove and stop sharing status') : t('Remove contacts'),
             text: unsubscribe
                 ? tn('Stop sharing status both ways with {n} contact and remove them from your contacts?', 'Stop sharing status both ways with {n} contacts and remove them from your contacts?', n)
                 : tn('Remove {n} contact from your contacts?', 'Remove {n} contacts from your contacts?', n),

@@ -41,7 +41,7 @@ describe('the GIF autoplay row', () => {
         const toggle = () => root.querySelector<HTMLButtonElement>('.gif-autoplay')!;
         const sub = () => toggle().closest('.row')!.querySelector('.sub')?.textContent ?? null;
         expect(toggle().getAttribute('aria-checked')).toBe('false');
-        expect(sub()).toBe('Off, a GIF waits for a tap');
+        expect(sub()).toBe('Off: a GIF waits for a tap');
         toggle().click();
         await wait(20);
         await el.updateComplete;

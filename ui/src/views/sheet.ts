@@ -108,9 +108,13 @@ export class AimSheet extends LitElement {
                 margin: 0;
                 font-size: var(--font-size-large);
                 font-weight: 600;
-                white-space: nowrap;
+                line-height: 1.2;
+                /* A long heading takes a second line on a phone, not the first's end. */
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
                 overflow: hidden;
-                text-overflow: ellipsis;
+                overflow-wrap: break-word;
             }
 
             /* A heading with a line under it, sized as a chat's name and status line. */
@@ -123,6 +127,7 @@ export class AimSheet extends LitElement {
 
             h2.two-line {
                 flex: none;
+                -webkit-line-clamp: 1;
                 font-size: inherit;
             }
 

@@ -209,6 +209,7 @@ export class Mutes {
      * also goes to its bookmark (state/room-mirror.ts), as with the two below.
      */
     mute(acc: string, jid: string, until: number | 'never', mentions?: boolean): void {
+        roomMirror(this.#store).hold(acc, jid);
         roomMirror(this.#store).level(acc, jid, mentions ? 'on-mention' : 'never', until);
         this.#store.api.chatMute(acc, jid, until, mentions);
     }

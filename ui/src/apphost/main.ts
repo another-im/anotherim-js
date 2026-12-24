@@ -1,5 +1,6 @@
 import './chrome.js';
 import type { AimApphostChrome } from './chrome.js';
+import { Joiner, pieces } from './protocol.js';
 
 /*
  * ui/apphost.html's script: the chrome in a window of its own, the desktop
@@ -52,9 +53,14 @@ function token(): Record<string, string> {
 function tauri(): NativeLink | null {
     if (!('__TAURI_INTERNALS__' in globalThis)) return null;
     const core = import('@tauri-apps/api/core');
+    // One call at a time: the shell runs each on a thread of its own, and two at once could overtake.
+    let posting: Promise<unknown> = Promise.resolve();
     return {
         post: (m) => {
-            void core.then(({ invoke }) => invoke('apphost_post', { message: m, ...token() })).catch((err: unknown) => console.error('apphost: post failed', err));
+            posting = posting
+                .then(() => core)
+                .then(({ invoke }) => invoke('apphost_post', { message: m, ...token() }))
+                .catch((err: unknown) => console.error('apphost: post failed', err));
         },
         start: async (receive) => {
             const { invoke, Channel } = await core;
@@ -97,8 +103,17 @@ async function boot(): Promise<void> {
         return;
     }
     // Down first, so nothing the main page answers to `ready` is missed.
-    await native.start((m) => chrome.receive(m));
-    chrome.link = { post: (m) => native.post(m) };
+    // Both ways a long message goes in pieces (protocol.ts `pieces`).
+    const joiner = new Joiner();
+    await native.start((m) => {
+        const whole = joiner.take(m);
+        if (whole !== null) chrome.receive(whole);
+    });
+    chrome.link = {
+        post: (m) => {
+            for (const piece of pieces(m)) native.post(piece);
+        },
+    };
     document.body.append(chrome);
 }
 

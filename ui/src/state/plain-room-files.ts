@@ -6,6 +6,7 @@ import { plainTargets } from './forward.js';
 import { gatewayChats } from './gateway-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import { isSecretChatJid } from './secret-chat.js';
+import { roomWord } from './room-word.js';
 import type { Store } from './store.js';
 
 /*
@@ -32,11 +33,18 @@ import type { Store } from './store.js';
  * secret chat, a gateway's contact), else the question's answer.
  */
 export async function askPlainRoomFiles(store: Store, acc: string, jid: string, count: number): Promise<boolean> {
+    store.oweAsk(acc, jid, false);
     if (count < 1 || !neverPlainFiles(store.settings)) return true;
     const row = store.state.chats.find((c) => sameChat(c, acc, jid));
     if (!jid || (row && rowIsMegolm(row)) || isSecretChatJid(store.state.chats, acc, jid)) return true;
-    const room = !!row?.groupchat;
-    if (!room && gatewayChats(store).gatewayFor(acc, jid)) return true;
+    // A room's own chat (room?join) not listed yet is a room's all the same (Store.openChat).
+    const room = row ? !!row.groupchat : /\?join$/.test(jid);
+    if (!room && gatewayChats(store).encryptionGateway(acc, jid)) return true;
+    // A room that has not said yet what it is: nothing to ask about it. Its files wait, and the question stays owed (Store.#roomFirst).
+    if (room && (await roomWord(store.api, acc, jid).catch(() => 'clear')) === 'unknown') {
+        store.oweAsk(acc, jid, true);
+        return true;
+    }
     const plain = await plainTargets(store, acc, [{ jid, name: row?.name ?? '', groupchat: room }]);
     if (!plain.length) return true;
     return store.ui.confirm({

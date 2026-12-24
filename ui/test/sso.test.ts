@@ -352,7 +352,7 @@ describe('SsoLogin', () => {
         const sso = new SsoLogin(store, fakeHost().host);
         const writes = transport.calls('setting', 'set').length;
         expect(sso.setBrokerUrl('http://rig.example')).toBe(false);
-        expect(sso.error).toMatch(/^The SSO broker address must start with https:\/\//);
+        expect(sso.error).toMatch(/^The broker address must start with https:\/\//);
         expect(sso.brokerUrl).toBe(BROKER);
         expect(transport.calls('setting', 'set')).toHaveLength(writes);
         // Loopback over plain http is this machine's own, and allowed, as in SsoLogin::isAllowedBroker.

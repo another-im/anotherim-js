@@ -315,6 +315,17 @@ describe('the sheet', () => {
         expect(transport.calls('mucsub', 'subscribers')).toHaveLength(3);
     });
 
+    it('subscribes nobody over MUC/Sub in a MUX room', async () => {
+        const { transport, el, root } = await open({ features: [MUCSUB, 'https://ns.another.im/mux/0'], affiliation: 'owner', role: 'moderator' });
+        root.querySelector<HTMLButtonElement>('[data-tab=subscriber]')!.click();
+        await el.updateComplete;
+        transport.answer('mucsub', 'subscribers', [{ jid: 'mira@x', nick: 'mira', events: [] }]);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('[data-nick=mira]')).not.toBeNull();
+        expect(root.querySelector('.add-row')).toBeNull();
+    });
+
     it('filters the open tab by name or address without case; Esc clears it', async () => {
         const { transport, el, root } = await open();
         await answerList(transport, el, 'members', [

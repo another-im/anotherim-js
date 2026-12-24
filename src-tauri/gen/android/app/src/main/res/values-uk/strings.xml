@@ -51,6 +51,7 @@
     <string name="notice_reply">Відповісти</string>
     <string name="notice_mark_read">Прочитано</string>
     <string name="notice_not_sent">Не надіслано: %1$s</string>
+    <string name="notice_reply_not_sent">Відповідь не надіслано</string>
     <string name="notice_sending">Надсилається: %1$s</string>
     <plurals name="notice_new_messages">
         <item quantity="one">%d нове повідомлення</item>
@@ -71,7 +72,7 @@
         <item quantity="other">з %d чату</item>
     </plurals>
     <string name="webview_old_title">Потрібно оновити Android System WebView</string>
-    <string name="webview_old_text">another.im малює своє вікно за допомогою Android System WebView. Версія на цьому телефоні, %1$s, для цього застара: потрібна версія %2$d або новіша.</string>
+    <string name="webview_old_text">На цьому телефоні версія %1$s; для another.im потрібна %2$d або новіша.</string>
     <string name="webview_old_update">Оновити Android System WebView</string>
     <string name="webview_old_hint">Без Google Play оновіть його з магазину застосунків, який був на телефоні, або встановіть свіжий WebView (наприклад, з F-Droid) і виберіть його в «Для розробників» → «Реалізація WebView».</string>
     <string name="webview_old_close">Закрити</string>

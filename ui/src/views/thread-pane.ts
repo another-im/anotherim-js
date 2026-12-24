@@ -10,7 +10,8 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { keyed } from 'lit/directives/keyed.js';
 import { live } from 'lit/directives/live.js';
 import { sameChat, type ChatEntry, type Message, type Transfer } from '../protocol/model.js';
-import { isClearChannel } from '../protocol/mux.js';
+import { isClearRoom } from '../state/omemo-room.js';
+import { roomModeGate } from './room-mode.js';
 import { mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { pictureEdit } from '../state/picture-edit.js';
 import { pins } from '../state/pins.js';
@@ -611,7 +612,7 @@ export class AimThreadPane extends LitElement {
     #rows(pane: ThreadPane, names: Record<string, string>) {
         // Files going into this thread: the page's own rows, last, until
         // the backend's row quoting each takes its place (as the timeline's).
-        const uploading = this.uploads.filter((u) => u.chat === pane.jid && u.thread === pane.thread);
+        const uploading = this.uploads.filter((u) => u.chat === pane.jid && (u.acc ?? pane.acc) === pane.acc && u.thread === pane.thread);
         const stored = this.hist?.messages ?? [];
         const list = uploading.some((u) => u.url) ? stored.filter((m) => !standsFor(uploading, m)) : stored;
         if (!list.length && !uploading.length) {
@@ -789,7 +790,10 @@ export function threadComposer(store: Store, staged: Record<string, StageView>) 
     const th = threads(store);
     const pane = th.pane;
     if (!pane) return nothing;
-    const clear = store.state.chats.some((c) => sameChat(c, pane.acc, pane.jid) && isClearChannel(c));
+    const row = store.state.chats.find((c) => sameChat(c, pane.acc, pane.jid));
+    const gate = row && roomModeGate(row);
+    if (gate) return gate;
+    const clear = !!row && isClearRoom(store, pane.acc, row);
     // A field of its own for each thread: nothing the last one's held -- its
     // words, a mention picked, an Enter pending -- carries over to another.
     return keyed(`${pane.acc}\n${pane.jid}\n${pane.thread}`, html`<aim-composer

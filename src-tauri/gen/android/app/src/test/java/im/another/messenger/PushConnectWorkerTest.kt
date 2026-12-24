@@ -171,7 +171,7 @@ class PushConnectWorkerTest {
     assertEquals(ListenableWorker.Result.success(), run())
     assertEquals(listOf("Picture"), lines(chat("ann@x", "bob@x")!!))
     // Nothing known of the row: still words, never a blank line.
-    assertEquals(listOf("Message"), lines(chat("ann@x", "cid@x")!!))
+    assertEquals(listOf("New message"), lines(chat("ann@x", "cid@x")!!))
   }
 
   /** A push for `jid` as PushServiceImpl handles it now: its summary shown at once, kept as shown. */
@@ -885,9 +885,111 @@ class PushConnectWorkerTest {
     assertEquals(1, NativeFake.stopped)
   }
 
+  /**
+   * libtacky 1.5.0-beta2 in the call tier: a caller its kept contacts do not
+   * name is judged up to 5 s after the propose, past the walk's end too. The
+   * run waits for the word, here longer than its quiet spell.
+   */
+  @Test fun theRunStaysUpUntilAStrangersCallIsDecidedAndItsRingStops() {
+    val shell = CallsShell.get(app)
+    shell.coordinator.pushRinging("ann@x", "eve@y", "s1")
+    val b = Backend()
+    b.status = "call"
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    var walked = 0L
+    var said = false
+    NativeFake.onPoll = {
+      if (walked == 0L && b.asked.contains("chatlist get")) walked = System.currentTimeMillis()
+      if (walked != 0L && !said && System.currentTimeMillis() - walked >= PushConnect.QUIET_MS + 1_000) {
+        said = true
+        assertTrue("the ring stood until the word", shell.coordinator.hasCalls())
+        // As native_calls.rs hands it over, on the backend's thread.
+        NativeCalls.onCallEvent(NativeCalls.BLOCKED, """{"acc":"ann@x","from":"eve@y","reason":"stranger"}""")
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+      }
+    }
+    run()
+    assertTrue(said)
+    assertFalse(shell.coordinator.hasCalls())
+    assertNull(Robo.notices()[CallNotifier.id(CallCoordinator.ringKey("ann@x", "eve@y"))])
+    assertTrue(NativeFake.requests.none { it.startsWith("calls reject") })
+    assertEquals(1, NativeFake.stopped)
+  }
+
+  @Test fun aBlockForAnotherReasonStopsNoRing() {
+    val shell = CallsShell.get(app)
+    shell.coordinator.pushRinging("ann@x", "bob@x", "s1")
+    NativeCalls.onCallEvent(NativeCalls.BLOCKED, """{"acc":"ann@x","from":"bob@x","reason":"blocked"}""")
+    NativeCalls.onCallEvent(NativeCalls.BLOCKED, "not json")
+    shadowOf(android.os.Looper.getMainLooper()).idle()
+    assertTrue(shell.coordinator.hasCalls())
+    shell.coordinator.refused("ann@x", "bob@x")
+  }
+
   @Test fun nothingKeptAndNoCallRingingStartsNoBackend() {
     CallsShell.get(app)
     run()
     assertEquals(0, NativeFake.attached)
+  }
+
+  @Test fun theAppTakingTheBackendOverBetweenTwoFramesIsNoBrokenRun() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.install()
+    val answer = NativeFake.onSend
+    // Adopted as the run looks elsewhere: its next frame is refused.
+    NativeFake.onSend = { text ->
+      answer(text)
+      if (text.contains("storage") && text.contains("status")) {
+        NativeFake.adopted = true
+        NativeFake.sendOk = false
+      }
+    }
+    run()
+    assertEquals(0, NativeFake.stopped)
+    assertNull(chat("ann@x", "bob@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun theNoticeOfAPushThatDidNotDecryptGoesOnceAnAccountIsConnected() {
+    pushFor("bob@x")
+    ShellNotifications.showSealed(app, "\u001f", "another.im", "New message", "", "", 1, silent = true, quietChannel = true)
+    assertNotNull(Robo.chat("\u001f"))
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    b.install()
+    run()
+    assertNull(Robo.chat("\u001f"))
+  }
+
+  @Test fun aRunWhoseEndThrowsDoesNotKeepTheNextOneOut() {
+    pushFor("bob@x")
+    NativeFake.startThrows = IllegalStateException("boom")
+    ShellNotifications.clock = { throw IllegalStateException("the notice too") }
+    runCatching { run() }
+    ShellNotifications.clock = { System.currentTimeMillis() }
+    assertEquals(ListenableWorker.Result.success(), run())
+  }
+
+  @Test fun aCallAnsweredOnTheRunsBackendIsNotCutWhenTheRunIsOver() {
+    // A headset's Answer, the app not up: this backend is the call's until it ends.
+    val shell = CallsShell.get(app)
+    val key = CallCoordinator.ringKey("ann@x", "bob@x")
+    shell.coordinator.backendEvent("Incoming", "ann@x", "s1", "bob@x", false)
+    shell.coordinator.answer(key)
+    Backend().install()
+    var polls = 0
+    NativeFake.onPoll = {
+      polls++
+      if (polls == 3) shell.coordinator.backendEvent("Active", "ann@x", "s1", "", false)
+      if (polls == 20) {
+        assertEquals(0, NativeFake.stopped)
+        shell.coordinator.backendEvent("Ended", "ann@x", "s1", "", false, "ended")
+      }
+    }
+    HeadlessSession(app, shell, halted = { if (polls > 5) "stopped by the system" else null }, over = { _, _, _ -> "budget" }, pollMs = 1).go()
+    assertTrue("$polls polls", polls >= 20)
+    assertEquals(1, NativeFake.stopped)
   }
 }

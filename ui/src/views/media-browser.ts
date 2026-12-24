@@ -77,18 +77,16 @@ export class AimMediaBrowser extends LitElement {
                 scrollbar-width: none;
             }
 
-            /* The tabs share the row and a long label wraps inside its tab
-               (Russian at phone width) rather than the row scrolling. */
+            /* The tabs share the row; where they do not fit it scrolls. A
+               label keeps its words whole, the count may go under it. */
             .tab {
-                flex: 1 1 auto;
-                min-width: 0;
+                flex: 1 0 auto;
+                min-width: min-content;
                 padding: 8px 4px;
                 border-radius: var(--radius-control);
                 color: var(--text-dim);
                 line-height: 1.25;
                 white-space: normal;
-                overflow-wrap: anywhere;
-                hyphens: auto;
             }
 
             .tab .n {
@@ -191,17 +189,19 @@ export class AimMediaBrowser extends LitElement {
                 flex-direction: column;
             }
 
+            /* The name first: on a phone the buttons go under it. */
             .row {
-                display: grid;
-                grid-template-columns: auto 1fr auto;
+                display: flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 10px;
+                gap: 4px 10px;
                 padding: 8px 2px;
                 border-bottom: var(--hairline-width) solid var(--hairline);
                 min-width: 0;
             }
 
             .row .two {
+                flex: 1 1 180px;
                 display: flex;
                 flex-direction: column;
                 min-width: 0;
@@ -232,15 +232,13 @@ export class AimMediaBrowser extends LitElement {
             }
 
             .row .acts {
+                margin-inline-start: auto;
                 display: flex;
                 gap: 2px;
             }
 
-            .row.voice {
-                grid-template-columns: 1fr auto;
-            }
-
             .row.voice aim-voice-note {
+                flex: 1 1 180px;
                 min-width: 0;
             }
 
@@ -607,6 +605,18 @@ export class AimMediaRows extends LitElement {
 
             :host([hidden]) {
                 display: none;
+            }
+
+            /* On a person's or a room's page, whose rows stand in no box. */
+            .rows {
+                border: 0;
+                border-radius: 0;
+                background: none;
+                overflow: visible;
+            }
+
+            .rows > * + * {
+                border-top: 0;
             }
 
             .row .glyph {

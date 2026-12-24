@@ -53,6 +53,9 @@ interface Server {
     /** Services that speak MUC/Sub. */
     mucsub: Set<string>;
     settings: Map<string, string>;
+    /** The server's MUX services, and our levels in its rooms' channels. */
+    mux?: string[];
+    levels?: Array<{ channel: string; level: string; origin: string; hat?: string }>;
     /** Rooms that refuse a subscription. */
     refuse?: Set<string>;
 }
@@ -83,6 +86,14 @@ async function pump(t: FakeTransport, server: Server, answered: Set<number>) {
             } else if (module === 'mucsub' && method === 'unsubscribe') {
                 server.subs.delete(String(args.jid));
                 value = '';
+            } else if (module === 'mux' && method === 'services') {
+                value = (server.mux ?? []).map((jid) => ({ jid, name: 'Rooms', may_create: true }));
+            } else if (module === 'mux' && method === 'subscriptions') {
+                value = server.levels ?? [];
+            } else if (module === 'mux' && method === 'set_subscription') {
+                const channel = String(args.channel);
+                server.levels = [...(server.levels ?? []).filter((s) => s.channel !== channel), { channel, level: String(args.level), origin: 'explicit' }];
+                value = server.levels;
             } else if (module === 'setting' && method === 'get') {
                 value = server.settings.get(String(args.key)) ?? '';
             } else if (module === 'setting' && method === 'get_many') {
@@ -265,6 +276,92 @@ describe('following rooms by themselves', () => {
         expect(follow.followed(ACC, POND)).toBe(true);
         expect(transport.calls('mucsub', 'subscribe')).toEqual([]);
         await backend.stop();
+    });
+});
+
+/*
+ * MUX rooms (mux-0 §8): a MUC/Sub subscribe would be a choice of `all` over
+ * the member's own or the rooms' rules, so none is ever sent; the service's
+ * own level is set where nobody chose one.
+ */
+describe('MUX rooms', () => {
+    const MUX = 'mux.another.im';
+    const LOBBY = `team@${MUX}`;
+    const ch = (name: string) => `team.${name}@${MUX}`;
+    const muxed = (jid: string, over: Partial<ChatEntry> = {}) => room(jid, { mux_room: LOBBY, mux_kind: 'text', ...over });
+    const levels = (w: Awaited<ReturnType<typeof world>>) => w.transport.calls('mux', 'set_subscription').map(([a]) => a);
+
+    it('sets a level only where nobody chose one, and sends no MUC/Sub subscribe', async () => {
+        const names = ['fresh', 'unset', 'nothing', 'ruled', 'mentions'];
+        const w = await world([muxed(LOBBY), ...names.map((n) => muxed(ch(n)))], {
+            mucsub: new Set([SUB, MUX]),
+            subs: new Map([[LOBBY, 'ann'], [ch('mentions'), 'ann']]),
+            levels: [
+                { channel: LOBBY, level: 'all', origin: 'default' },
+                { channel: ch('unset'), level: 'none', origin: 'default' },
+                { channel: ch('nothing'), level: 'none', origin: 'explicit' },
+                { channel: ch('ruled'), level: 'none', origin: 'default', hat: 'https://ns.another.im/mux/hat/everyone' },
+                { channel: ch('mentions'), level: 'mentions', origin: 'explicit' },
+            ],
+        });
+        await w.connect();
+        expect(w.sent('subscribe')).toEqual([]);
+        expect(levels(w)).toEqual([
+            { acc: ACC, room: LOBBY, channel: ch('fresh'), level: 'all' },
+            { acc: ACC, room: LOBBY, channel: ch('unset'), level: 'all' },
+        ]);
+        await w.done();
+    });
+
+    it('goes by the service where the row does not say yet, a room just joined', async () => {
+        const w = await world([], { mucsub: new Set([SUB, MUX]), mux: [MUX] });
+        await w.connect();
+        w.transport.event('chatlist', 'Item', { acc: ACC, item: room(LOBBY) as unknown as JsonValue });
+        w.transport.event('muc', 'Joined', { acc: ACC, jid: LOBBY, nick: 'ann' });
+        await w.go();
+        expect(w.sent('subscribe')).toEqual([]);
+        expect(levels(w)).toEqual([{ acc: ACC, room: LOBBY, channel: LOBBY, level: 'all' }]);
+        await w.done();
+    });
+
+    it('a channel left and joined again by hand reaches us again; "Nothing" chosen in one we are in stays', async () => {
+        const dev = ch('dev');
+        const w = await world([muxed(dev)], { mucsub: new Set([MUX]), subs: new Map([[dev, 'ann']]), levels: [{ channel: dev, level: 'all', origin: 'explicit' }] });
+        await w.connect();
+        chatActions(w.store).leaveRoom(ACC, `${dev}?join`);
+        await w.go();
+        expect(w.sent('unsubscribe')).toEqual([{ acc: ACC, jid: dev }]);
+        w.srv.levels = [{ channel: dev, level: 'none', origin: 'explicit' }];
+        w.transport.event('chatlist', 'Item', { acc: ACC, item: muxed(dev, { autojoin: false, room_state: 'idle' }) as unknown as JsonValue });
+        await flush();
+        chatActions(w.store).joinRoom(ACC, dev);
+        const joined = async () => {
+            w.transport.event('chatlist', 'Item', { acc: ACC, item: muxed(dev) as unknown as JsonValue });
+            w.transport.event('muc', 'Joined', { acc: ACC, jid: dev, nick: 'ann' });
+            await w.go();
+        };
+        await joined();
+        expect(levels(w)).toHaveLength(1);
+        // Chosen now: not touched by the next join or connect.
+        w.srv.levels = [{ channel: dev, level: 'none', origin: 'explicit' }];
+        w.srv.subs.clear();
+        w.transport.event('mucsub', 'Unsubscribed', { acc: ACC, jid: dev, reason: 'requested' });
+        chatActions(w.store).joinRoom(ACC, dev);
+        await joined();
+        await w.connect();
+        expect(levels(w)).toHaveLength(1);
+        expect(w.sent('subscribe')).toEqual([]);
+        await w.done();
+    });
+
+    it('nothing by itself with the switch off; the Follow verbs are not on its menus', async () => {
+        const w = await world([muxed(LOBBY)], { mucsub: new Set([MUX]), settings: new Map([[FOLLOW_ROOMS, '0']]) });
+        await w.connect();
+        expect(levels(w)).toEqual([]);
+        for (const menu of ['chat-row', 'chat-header'] as const) {
+            expect(menuItems(menu, { acc: ACC, chat: w.row(LOBBY)! }, w.store).map((i) => i.label).filter((l) => /follow/i.test(l))).toEqual([]);
+        }
+        await w.done();
     });
 });
 

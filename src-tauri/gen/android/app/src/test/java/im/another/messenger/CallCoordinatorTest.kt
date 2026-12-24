@@ -34,6 +34,9 @@ class CallCoordinatorTest {
     override fun showMissed(acc: String, peer: String) {
       log.add("missed $peer")
     }
+    override fun hideMissed(acc: String, peer: String) {
+      log.add("hide-missed $peer")
+    }
     override fun openCall(sid: String) {
       log.add("open $sid")
     }
@@ -325,6 +328,62 @@ class CallCoordinatorTest {
     clock.advance(CallCoordinator.OVER_KEPT_MS + 1)
     c.pushRinging(ACC, PAVEL, "s1")
     assertNotNull(c.ringing(KEY))
+  }
+
+  @Test fun aStrangersCallTheBackendTurnsAwayStopsThePushsRingAndLeavesNoNotice() {
+    c.pushRinging(ACC, PAVEL, "s1")
+    assertNotNull(c.ringing(KEY))
+    ui.take()
+    c.refused(ACC, PAVEL)
+    assertEquals(listOf("hide-incoming $KEY"), ui.take())
+    assertFalse(c.hasCalls())
+    // The caller gives up: no missed call either, by the push's end or by time.
+    c.pushEnded(ACC, PAVEL, "s1", retracted = true)
+    clock.advance(CallCoordinator.PUSH_RING_MS + 1)
+    assertTrue(ui.take().isEmpty())
+    // Given up before the backend had decided: that missed call goes too.
+    c.pushRinging(ACC, PAVEL, "s2")
+    c.pushEnded(ACC, PAVEL, "s2", retracted = true)
+    assertTrue(ui.take().contains("missed $PAVEL"))
+    c.refused(ACC, PAVEL)
+    assertEquals(listOf("hide-missed $PAVEL"), ui.take())
+    // Answered on the push already: the call's notification goes as well.
+    clock.advance(CallCoordinator.REFUSED_MS + 1)
+    c.pushRinging(ACC, PAVEL, "s3")
+    c.answer(KEY)
+    ui.take()
+    c.refused(ACC, PAVEL)
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing"), ui.take())
+    assertNull(ui.ongoing)
+  }
+
+  @Test fun aStrangersPushLandingAfterTheRefusalRingsNothingUnlessNoBackendRuns() {
+    c.refused(ACC, PAVEL)
+    assertFalse(c.pushRinging(ACC, PAVEL, "s1"))
+    assertTrue(ui.take().isEmpty())
+    assertFalse(c.hasCalls())
+    // No backend up now: the refusal may have been a message's, and a run decides.
+    assertTrue(c.pushRinging(ACC, PAVEL, "s1", backendUp = false))
+    assertNotNull(c.ringing(KEY))
+  }
+
+  @Test fun aRefusalOfAnotherOrOfAMessageTouchesNoCallTheBackendRings() {
+    val mira = CallCoordinator.ringKey(ACC, "mira@example.org")
+    // A contact's call rings from its push at once, and goes on through its propose.
+    c.pushRinging(ACC, "mira@example.org", "m1")
+    assertEquals(listOf("incoming $mira sid= video=false"), ui.take())
+    c.refused(ACC, PAVEL)
+    assertTrue(ui.take().isEmpty())
+    c.backendEvent("Incoming", ACC, "m1", "mira@example.org", video = false)
+    assertEquals(listOf("incoming $mira sid=m1 video=false"), ui.take())
+    // With the messages open: a message was refused, calls are allowed. The propose rings.
+    c.refused(ACC, "mira@example.org")
+    assertNotNull(c.ringing(mira))
+    c.pushRinging(ACC, "lena@example.org", "l1")
+    c.refused(ACC, "lena@example.org")
+    ui.take()
+    c.backendEvent("Incoming", ACC, "l1", "lena@example.org", video = false)
+    assertNotNull(c.ringing(CallCoordinator.ringKey(ACC, "lena@example.org")))
   }
 
   @Test fun aPushsRingEndsWhenTheBackendEndsItsSidWithoutAPropose() {

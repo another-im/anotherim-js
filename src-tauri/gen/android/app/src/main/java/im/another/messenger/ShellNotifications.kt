@@ -422,12 +422,13 @@ object ShellNotifications {
    * A message kept sealed while the messages are locked with the phone
    * (ChatNotices.locked): `count` how many came for the chat since the
    * lock, `body` the page's words for them ("2 new messages");
-   * `quietChannel`: `notify <Sealed>` says it was sent quietly.
+   * `quietChannel`: `notify <Sealed>` says it was sent quietly; `another`:
+   * libtacky knows it for one more than the chat was told of.
    */
   @Synchronized
   fun showLocked(
     context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
-    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), ts: Long = 0,
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), ts: Long = 0, another: Boolean = false,
   ) {
     if (!allowed(context)) return
     NoticeWords.install(context)
@@ -444,7 +445,7 @@ object ShellNotifications {
       PushNotices.noteTold(key, ids, byPush = false)
       return
     }
-    val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
+    val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now, another = another && !pushed)
     if (pushed) PushLog.say("notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
@@ -593,17 +594,20 @@ object ShellNotifications {
   /**
    * A reply that waited for a backend (NoticeActions.done): its "Sending:
    * …" line now says `line`. With no such line left, `append` adds `line`
-   * as a new one (a "Not sent" is still said), else nothing changes.
+   * as a new one (a "Not sent" is still said, on a notice of its own where
+   * the chat's is gone or sealed: ChatNotices.unsent), else nothing changes.
    */
   @Synchronized
-  fun settled(context: Context, rawKey: String, pending: String, line: String, append: Boolean) {
+  fun settled(context: Context, e: NoticeActions.Errand, line: String, append: Boolean) {
     if (!allowed(context)) return
     NoticeWords.install(context)
-    val key = ChatNotices.key(rawKey)
+    val key = ChatNotices.key(e.key)
     val now = clock()
     val shade = shade(context, now)
-    val prev = shade[key] ?: return
-    val n = ChatNotices.settled(prev, pending, line, now) ?: (if (append) ChatNotices.replied(prev, line, now) else null) ?: return
+    val prev = shade[key]
+    val n = ChatNotices.settled(prev, e.text, line, now) ?: (
+      if (append) ChatNotices.unsent(prev, key, e.acc, e.jid, e.title, line, NoticeWords.current.replyNotSent(), sealing || locked(context), now) else null
+    ) ?: return
     post(context, n, true, shade, channelOf(context, key) == QUIET_CHANNEL)
   }
 

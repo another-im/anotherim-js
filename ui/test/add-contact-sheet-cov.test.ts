@@ -70,14 +70,14 @@ describe('a phone number at the telephone gateway', () => {
         const busy = root.querySelector('.hit.busy')!;
         expect(busy.getAttribute('data-kind')).toBe('sip');
         expect(busy.querySelector('.l1')!.textContent).toBe('+372 5550 1234');
-        expect(busy.querySelector('.l2')!.textContent).toBe('Looking up…');
+        expect(busy.querySelector('.l2')!.textContent).toBe('Telephone · Looking up…');
         expect(busy.querySelector('.net')!.getAttribute('title')).toBe('sip');
         await vi.advanceTimersByTimeAsync(1000);
         transport.fail('gateway', 'translate', 'No such number');
         await vi.advanceTimersByTimeAsync(0);
         await el.updateComplete;
         const failed = root.querySelector('.hit.failed')!;
-        expect(failed.querySelector('.l2.error')!.textContent).toBe('No such number');
+        expect(failed.querySelector('.l2.error')!.textContent).toBe('Telephone · No such number');
         expect(failed.querySelector('button')).toBeNull();
     });
 });
@@ -190,7 +190,7 @@ describe('someone who is a contact already (#59)', () => {
         expect(hit.querySelector('.message')).not.toBeNull();
         // By the name the contact list gives them.
         expect(hit.querySelector('.l1')!.textContent).toBe('Lapacho');
-        expect(hit.querySelector('.l2')!.textContent).toBe('In your contacts');
+        expect(hit.querySelector('.l2')!.textContent).toBe('Telegram · In your contacts');
         const open = vi.spyOn(store, 'openChat').mockResolvedValue(undefined as never);
         root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await vi.advanceTimersByTimeAsync(0);

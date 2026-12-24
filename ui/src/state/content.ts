@@ -2,6 +2,7 @@ import { t } from '../i18n/index.js';
 import { chatAcc, messageAttachments, type ChatEntry, type Message } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
 import { errorText } from './observable.js';
+import { reactionReason } from './reason.js';
 import type { Store } from './store.js';
 import { isWebxdc } from '../protocol/webxdc.js';
 import { webxdc } from './webxdc.js';
@@ -34,7 +35,7 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             try {
                 await store.api.wire.polls.vote({ acc, jid: chat, id, choices: a.choices });
             } catch (err) {
-                store.ui.toast(t('Could not vote: {why}', { why: errorText(err) }), 4000);
+                store.ui.toast(t('Could not vote: {why}', { why: reactionReason(err) }), 4000);
             }
             return;
         }

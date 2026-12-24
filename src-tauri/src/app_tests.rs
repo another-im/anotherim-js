@@ -1074,8 +1074,9 @@ fn files(cx: &Ctx) {
     std::fs::create_dir_all(&share_dir).unwrap();
     std::fs::write(share_dir.join("0"), b"a share").unwrap();
     assert_eq!(err(&main, "file_dropped_release", json!({ "path": share_dir.join("0") })), "not a held drop");
-    // At start, every held drop of an earlier run goes, and nothing else.
-    let stale = app.path().app_cache_dir().unwrap().join("incoming").join("drop-1-1");
+    // At start, every held drop of an earlier run goes, and nothing else
+    // (a pid past the kernel's largest: no such process).
+    let stale = app.path().app_cache_dir().unwrap().join("incoming").join("drop-4194999-1");
     std::fs::create_dir_all(&stale).unwrap();
     std::fs::write(stale.join("0"), b"left over").unwrap();
     crate::files::sweep_dropped(app);
@@ -1368,7 +1369,8 @@ fn notices(cx: &Ctx) {
     // and handed to the window's present (activation.rs; X11's here).
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActivationToken", &(up.id, "notice-token_TIME42")).unwrap();
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(up.id, "default")).unwrap();
-    assert_eq!(next(&clicks), json!({ "key": norm }));
+    let (acc, jid) = norm.split_once('\u{1f}').unwrap();
+    assert_eq!(next(&clicks), json!({ "key": norm, "acc": acc, "jid": jid }));
     until("shown", || main.is_visible().unwrap());
     // Dismissed by the person: forgotten, so a withdraw has nothing to close.
     cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(up.id, 2u32)).unwrap();
@@ -1502,6 +1504,21 @@ fn pushes(cx: &Ctx) {
     ok(&main, "push_mutes", json!({ "acc": "", "json": r#"[{"jid":"x@y"}]"# }));
     let mutes = std::fs::read_to_string(app.path().app_data_dir().unwrap().join("push-mutes.tsv")).unwrap_or_default();
     assert!(!mutes.contains("pavel"), "{mutes}");
+
+    // The page told that message (its id is the push's), then the
+    // distributor hands over the push it held: nothing in the words' place.
+    let key = crate::push_notice::notice_key("ann@another.im", "pavel@another.im");
+    ok(&main, "notify_show", json!({ "key": key, "title": "Pavel", "body": "Hello", "ids": ["m1", "A1"] }));
+    until("the page's notice", || cx.notices.shown.lock().unwrap().len() == before + 4);
+    message("anotherim-test", push_for(&cx.keys, "T1"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(cx.notices.shown.lock().unwrap().len(), before + 4, "a push for a message told");
+    // Read elsewhere: noted off the backend's frame.
+    let late = crate::push_notice::Summary { t: 1_700_000_000_000, ..Default::default() };
+    let knows = || app.state::<crate::notify::Notices>().live.lock().unwrap().knows(&key, &late);
+    assert!(!knows());
+    crate::unifiedpush::on_frame(r#"["event","message","<OwnRead>",{"acc":"ann@another.im","jid":"pavel@another.im","timestamp":1700000000000000}]"#);
+    assert!(knows());
 
     ok(&main, "unifiedpush_unregister", json!({}));
     assert_eq!(*dist.unregistered.lock().unwrap(), vec!["anotherim-test".to_owned()]);
@@ -2105,6 +2122,43 @@ fn page_windows(cx: &Ctx) {
     crate::page_window::on_focus(&main.as_ref().window(), true);
     assert_eq!(crate::page_window::latest(app).unwrap().label(), "main");
 
+    // The system's close (Alt+F4) with Settings open over the page: the page
+    // is asked to put it away, and the window stays.
+    let asked = hear(app, "page-window://put-away");
+    ok(&main, "window_close", json!({ "word": "open" }));
+    main.close().unwrap();
+    assert_eq!(next(&asked), json!({ "label": "main" }));
+    ok(&main, "window_close", json!({ "word": "put-away" }));
+    std::thread::sleep(Duration::from_millis(1300));
+    assert!(main.is_visible().unwrap(), "answered: still up");
+    // Nothing it could put away: the window goes; no answer: within a second or so.
+    main.close().unwrap();
+    next(&asked);
+    ok(&main, "window_close", json!({ "word": "nothing" }));
+    until("closed at the page's word", || !main.is_visible().unwrap());
+    main.show().unwrap();
+    until("shown for the page that hangs", || main.is_visible().unwrap());
+    let began = Instant::now();
+    main.close().unwrap();
+    next(&asked);
+    until("closed with no answer", || !main.is_visible().unwrap());
+    assert!(began.elapsed() < Duration::from_secs(3), "{:?}", began.elapsed());
+    // Our own close button is the window's; KDE logging out asks nobody.
+    main.show().unwrap();
+    until("shown for its own button", || main.is_visible().unwrap());
+    ok(&main, "window_close", json!({ "word": "window" }));
+    until("closed by its own button", || !main.is_visible().unwrap());
+    main.show().unwrap();
+    until("shown for the logout", || main.is_visible().unwrap());
+    let kde = serve("org.kde.ksmserver", "/KSMServer", Ksmserver);
+    main.close().unwrap();
+    until("closed for the logout", || !main.is_visible().unwrap());
+    quiet(&asked);
+    drop(kde);
+    ok(&main, "window_close", json!({ "word": "clear" }));
+    main.show().unwrap();
+    until("shown with nothing open", || main.is_visible().unwrap());
+
     // The main window closed with another shown: only hidden.
     main.close().unwrap();
     until("the main window hidden", || !main.is_visible().unwrap());
@@ -2402,6 +2456,17 @@ fn notice_signals(cx: &Ctx) {
     ok(&main, "notify_call_withdraw", json!({ "key": "f1" }));
     ok(&main, "notify_withdraw", json!({ "key": key }));
     quiet(&actions);
+}
+
+/// KDE's session manager, logging out.
+struct Ksmserver;
+
+#[zbus::interface(name = "org.kde.KSMServerInterface")]
+impl Ksmserver {
+    #[zbus(name = "isShuttingDown")]
+    fn is_shutting_down(&self) -> bool {
+        true
+    }
 }
 
 /// The portal's connection: the one an earlier scenario serves the
@@ -2717,7 +2782,7 @@ fn page_notices(cx: &Ctx) {
     const PAVEL: &str = "pavel@another.im";
     let looking = format!("anotherim.backend.request('chats', 'looking', {{ acc: 'ann@another.im', jid: '{PAVEL}' }})");
     let count = || cx.notices.shown.lock().unwrap().len();
-    main.navigate(main.url().unwrap().join("ui/index.html?backend=mock&quiet").unwrap()).unwrap();
+    main.navigate(main.url().unwrap().join("/ui/index.html?backend=mock&quiet").unwrap()).unwrap();
     main.show().unwrap();
     main.set_focus().unwrap();
     until("the mock page up with Pavel's chat", || {
@@ -2769,7 +2834,10 @@ fn unanswered(_cx: &Ctx) {
 /// Quit as the page's Ctrl+Q does: the app leaves its event loop and the
 /// backend is stopped, waited for.
 fn quit(cx: &Ctx) {
+    let told = hear(&cx.app, "app://quit");
     let _ = invoke(&cx.main(), "app_quit", json!({}));
+    // The pages first, while the backend still takes their drafts.
+    next(&told);
 }
 
 /// The processes this one started that run WebKit (its web and network

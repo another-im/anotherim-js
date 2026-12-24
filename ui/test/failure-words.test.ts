@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BackendError } from '../src/protocol/backend.js';
 import { HttpError } from '../src/protocol/http.js';
 import { backendNotices } from '../src/state/notices.js';
 import { reason } from '../src/state/reason.js';
@@ -20,6 +21,18 @@ describe('a failure in words', () => {
         const raw = 'the request failed -- the host may be unreachable, or may not allow this origin';
         expect(reason(new HttpError(0, raw))).toBe('The server did not answer');
         expect(reason(new Error(`upload: ${raw}`))).toBe('The server did not answer');
+    });
+
+    // libtacky 1.5: a refused command names the stanza condition after the server's own text too,
+    // and a XEP-0050 one after that.
+    it('a refused command says its condition in words, once', () => {
+        const said = (text: string) => reason(new BackendError('adhoc', 'execute', text));
+        expect(said('Node not found (item-not-found)')).toBe('Node not found (Not found)');
+        expect(said('Choose another name (not-acceptable)')).toBe('Choose another name (Not accepted)');
+        expect(said('That session is gone (bad-request) (bad-sessionid)')).toBe('That session is gone (bad-sessionid)');
+        expect(said('Try later (undefined-condition)')).toBe('Try later');
+        // Two parentheses of the server's own are its text.
+        expect(said('Full (see the rules) (thanks)')).toBe('Full (see the rules) (thanks)');
     });
 
     it("the backend's notice is a general line, a refusal's condition worded, and the raw text never the shared log's (issue #250)", async () => {

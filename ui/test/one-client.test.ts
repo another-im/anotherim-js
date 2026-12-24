@@ -294,7 +294,7 @@ describe('the contacts-first gate, a preference in every build', () => {
         await gate()!.updateComplete;
         expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toBe(
             // Her name is the one her message carried: her address beside it (state/stranger-name.ts).
-            'Kadri Kask (kadri.kask@another.im) is not a contact yet. Ask first; messages to strangers are not delivered here.',
+            'Kadri Kask (kadri.kask@another.im) is not a contact yet. Send a request first.',
         );
         gate()!.shadowRoot!.querySelector<HTMLButtonElement>('.ask')!.click();
         // Her own name is offered, never copied unasked (state/contact-name.ts): nothing goes out before the dialog is answered.
@@ -313,7 +313,7 @@ describe('the contacts-first gate, a preference in every build', () => {
         await vi.waitFor(async () => {
             await view.updateComplete;
             await gate()!.updateComplete;
-            expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toContain('Waiting for Kadri Kask');
+            expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toContain('You can write once Kadri Kask');
         }, WAIT);
         privacyChoices(store).set(ACC, 'contacts_first', false);
         await view.updateComplete;

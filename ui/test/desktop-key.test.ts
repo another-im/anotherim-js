@@ -169,7 +169,7 @@ describe('the desktop’s presence key', () => {
         refused.transport.fail('storage', 'unlock', 'incorrect key');
         expect(await done).toBe(false);
         // A store encrypted by default has no passphrase to send them to.
-        expect(dk.mainError).toBe("Couldn't open your messages. Try again.");
+        expect(dk.mainError).toBe('Could not open your messages. Try again.');
         expect(refused.store.state.storageBlocked).toBe(true);
     });
 

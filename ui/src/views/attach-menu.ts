@@ -12,6 +12,7 @@ import { pollsAllowed } from './sheets/poll-sheet.js';
 import { apps, appAccept } from '../state/apps.js';
 import { isSecret } from '../state/secret-chat.js';
 import { gatewayFor } from '../state/gateway-chat.js';
+import { sealsTextOnly } from '../state/omemo-chat.js';
 import { rowIsMegolm } from '../protocol/megolm.js';
 
 /**
@@ -56,14 +57,15 @@ contribute('attach', 200, ({ acc, chat }, store) => [
 /**
  * App…: a .xdc picked here goes as a XEP-0491 app (`webxdc send_app`), its
  * thread the instance, rather than as a file. Not in a secret chat (text
- * only), an encrypted Matrix chat, nor a chat behind a gateway, where
- * nothing would run it.
+ * only), an encrypted Matrix chat, a chat behind a gateway, where nothing
+ * would run it, nor a MUX room that can seal words alone.
  */
 contribute('attach', 250, ({ acc, chat }, store) => [
     rich(chat) &&
         !isSecret(chat) &&
         !rowIsMegolm(chat) &&
         !gatewayFor(store, acc, chat.jid) &&
+        !sealsTextOnly(store, acc, chat) &&
         !!store.backend.files && {
             label: t('App…'),
             icon: 'apps',

@@ -5,7 +5,7 @@ import { CONVERSATIONS_ACCEPT, conversationsImport, type ConversationsImportCont
 import type { ConversationsImportOmemo } from '../protocol/generated/api.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
-import { t } from '../i18n/index.js';
+import { formatLocale, t } from '../i18n/index.js';
 
 /**
  * "Import from Conversations": the sign-in card's screen for a backup
@@ -123,7 +123,7 @@ export class AimSignInConversations extends LitElement {
     override render() {
         const c = this.#control;
         if (c && !c.available) {
-            return html`<p class="caption">${t('Importing a backup is not available in this build.')}</p>`;
+            return html`<p class="caption">${t('This version cannot import a backup.')}</p>`;
         }
         if (c?.importing) return this.#importingScreen(c);
         const info = c?.info ?? null;
@@ -154,7 +154,7 @@ export class AimSignInConversations extends LitElement {
                               ${t('{app} backup of {account}, made {date}', {
                                   app: info.app,
                                   account: info.jid,
-                                  date: new Date(info.created * 1000).toLocaleDateString(),
+                                  date: new Date(info.created * 1000).toLocaleDateString(formatLocale()),
                               })}
                           </p>
                           ${info.exists
@@ -225,7 +225,7 @@ export class AimSignInConversations extends LitElement {
         const count =
             p && known
                 ? p.phase === 'messages'
-                    ? t('{done} of {total} messages', { done: p.done.toLocaleString(), total: p.total.toLocaleString() })
+                    ? t('{done} of {total} messages', { done: p.done.toLocaleString(formatLocale()), total: p.total.toLocaleString(formatLocale()) })
                     : t('{percent}%', { percent: Math.floor((p.done * 100) / p.total) })
                 : '';
         return html`<div class="importing" role="status" aria-live="polite">

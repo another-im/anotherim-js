@@ -111,11 +111,11 @@ class LiveNoticesRoboTest {
     assertNull(chat(bob))
   }
 
-  @Test fun aRefusedListStillTellsTheMessageUnderTheSendersName() {
+  @Test fun aRefusedListStillTellsTheMessageUnderTheSendersNameAndAddress() {
     NativeFake.reply = { _, _, _ -> "{\"error\":\"the store is locked\"}" }
     tell(notify("bob@x", "hi"))
     assertEquals(listOf("hi"), texts(chat(bob)!!))
-    assertEquals("bob", ShellNotifications.titleOf(app, bob))
+    assertEquals("bob (bob@x)", ShellNotifications.titleOf(app, bob))
     // and the refused account is not asked again at once
     tell(notify("carol@x", "yo", nick = "", id = "c1"))
     assertEquals("carol@x", ShellNotifications.titleOf(app, "ann@x\u001fcarol@x"))
@@ -124,7 +124,7 @@ class LiveNoticesRoboTest {
     NativeFake.reply = { _, _, _ -> "not json" }
     now += LiveNotices.REFUSED_MS
     tell(notify("dan@x", "x", nick = "dan", id = "d1"))
-    assertEquals("dan", ShellNotifications.titleOf(app, "ann@x\u001fdan@x"))
+    assertEquals("dan (dan@x)", ShellNotifications.titleOf(app, "ann@x\u001fdan@x"))
   }
 
   @Test fun aMutedChatStaysQuiet() {
@@ -181,5 +181,10 @@ class LiveNoticesRoboTest {
     Robo.setStatic(CallsShell::class.java, "instance", null)
     tell(notify("bob@x", "hi"))
     assertTrue(Robo.notices().isEmpty())
+  }
+
+  @Test fun aFileWithoutACaptionIsToldInThePersonsWords() {
+    tell(notify("bob@x", ""))
+    assertEquals(listOf(app.getString(R.string.notice_new_message)), texts(chat(bob)!!))
   }
 }

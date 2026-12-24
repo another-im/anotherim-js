@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { AdhocCommand, actionLabel, conditionOf } from '../src/state/adhoc.js';
 import { displayForm, formComplete, formValues, type WireForm } from '../src/state/forms.js';
-import { AddressResolver, atName, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
+import { AddressResolver, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/command-sheet.js';
 import type { AimDataForm } from '../src/views/data-form.js';
@@ -205,7 +205,7 @@ describe('gateways', () => {
         transport.answer('gateway', 'resolve', { kind: 'sip', jid: '', gateway: '', label: '', ok: 0, error: 'no-gateway' });
         expect(resolutionText(await p)).toBe('No Telephone gateway on this server.');
         expect(resolutionText({ kind: 'telegram', jid: '', gateway: '', label: '', ok: false, error: 'lookup-unsupported' })).toContain(
-            'no lookup by number',
+            'cannot find people by number',
         );
         expect(localResolution('+37255500001')).toBeNull();
         expect(localResolution('#room:server')).toBeNull();
@@ -423,8 +423,7 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         expect(r.state.busy).toBe(true);
         expect(transport.calls('gateway', 'translate')).toHaveLength(0);
         const p = r.resolve();
-        expect(transport.calls('gateway', 'translate')).toEqual([[{ acc: ACC, jid: 'tg.x', address: 'alice_example' }, expect.any(Number)]]);
-        expect(transport.calls('gateway', 'resolve')).toHaveLength(0);
+        expect(transport.calls('gateway', 'translate')).toEqual([[{ acc: ACC, jid: 'tg.x', address: '@alice_example' }, expect.any(Number)]]);
         transport.answer('gateway', 'translate', '100200300@tg.x');
         const got = await p;
         expect(got).toMatchObject({ kind: 'telegram', jid: '100200300@tg.x', gateway: 'tg.x', ok: true, error: '' });
@@ -433,6 +432,8 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         // Refused: the gateway's words are the verdict, and there is nothing to start.
         r.set('@nobody_here');
         const q = r.resolve();
+        // tacky alone knows no address in it either: the gateway's words are the ones shown.
+        transport.answer('gateway', 'resolve', { kind: 'unknown', jid: '', gateway: '', label: '@nobody_here', ok: 0, error: 'not-an-address' });
         transport.fail('gateway', 'translate', 'No Telegram user @nobody_here (item-not-found)');
         const bad = await q;
         expect(bad).toMatchObject({ kind: 'telegram', jid: '', gateway: 'tg.x', ok: false });
@@ -442,7 +443,7 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         r.dispose();
     });
 
-    it('leaves @name to gateway resolve when no Telegram gateway translates, or the account is not linked to it', async () => {
+    it('leaves @name to gateway resolve when no gateway translates, or the account is not linked to it', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         gateways(store);
@@ -450,26 +451,23 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         transport.event('search', 'Services', { acc: ACC, services: GATEWAYS as never });
         transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('linked')]);
         await flush();
-        expect(gateways(store).telegramLookup(ACC)).toBeUndefined();
+        expect(gateways(store).lookups(ACC)).toEqual([]);
         const r = new AddressResolver(store, ACC);
         r.set('@alice_example');
         void r.resolve();
         expect(transport.calls('gateway', 'translate')).toHaveLength(0);
         expect(transport.calls('gateway', 'resolve').map(([a]) => a.address)).toEqual(['@alice_example']);
-        // With the feature, but offline to us: not linked, nobody to ask.
-        transport.event('search', 'Services', { acc: ACC, services: [TRANSLATING] as never });
-        expect(gateways(store).telegramLookup(ACC)!.jid).toBe('tg.x');
+        // With the feature and a registration, but offline to us: not linked, nobody to ask.
+        transport.event('search', 'Services', { acc: ACC, services: [{ ...TRANSLATING, features: [...TRANSLATING.features, 'jabber:iq:register'] }] as never });
+        expect(gateways(store).lookups(ACC).map((g) => g.jid)).toEqual(['tg.x']);
         transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
         transport.answer('presence', 'get', PRESENCE('', 'offline'));
         await flush();
-        expect(gateways(store).telegramLookup(ACC)).toBeUndefined();
+        expect(gateways(store).lookups(ACC)).toEqual([]);
         r.set('@bob_builds');
         void r.resolve();
         expect(transport.calls('gateway', 'translate')).toHaveLength(0);
         expect(transport.calls('gateway', 'resolve')).toHaveLength(2);
-        // A Matrix id, a JID and a phone number are not @names.
-        expect(['@durov', '@alice_example'].map(atName)).toEqual([true, true]);
-        expect(['@alice:matrix.org', 'alice@x', '+372 5550', '@', '@a b'].map(atName)).toEqual([false, false, false, false, false]);
         r.dispose();
     });
 
@@ -634,6 +632,14 @@ describe('<aim-command-sheet>', () => {
         await el.updateComplete;
         expect(root.querySelector('.error')!.textContent).toContain('session-expired');
         expect(root.querySelector('.back')).toBeTruthy();
+        // One the app has words for is said in them alone (libtacky 1.5 names it after every text).
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        root.querySelectorAll<HTMLButtonElement>('.command')[1]!.click();
+        transport.fail('adhoc', 'execute', 'Node not found (item-not-found)');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.error')!.textContent!.trim().replace(/\s+/g, ' ')).toBe('Node not found (Not found)');
         transport.sent = [];
         el.remove();
         expect(transport.sent).toEqual([]);

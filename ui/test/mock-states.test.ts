@@ -61,7 +61,7 @@ describe('a connection held in one phase', () => {
         expect(rig.seen('conn', 'State').at(-1)).toEqual({ acc: 'tor@another.im', state: 'authenticating' });
         const row = await rig.call<Record<string, unknown>>('account', 'get', { acc: 'tor@another.im' });
         const route = routeKind(routeOf(row as never));
-        expect(stateText('authenticating', true, true, route)).toBe('authenticating via Tor…');
+        expect(stateText('authenticating', true, true, route)).toBe('signing in via Tor…');
         await rig.after(2000);
         await rig.call('conn', 'pull', { acc: 'tor@another.im', event: 'State' });
         expect(rig.seen('conn', 'State').at(-1)).toEqual({ acc: 'tor@another.im', state: 'authenticating' });

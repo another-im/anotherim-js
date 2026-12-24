@@ -39,6 +39,11 @@ pub const ACTION_DISMISS: &str = "com.apple.UNNotificationDismissActionIdentifie
 /// The userInfo keys: the chat's key and the message's id (Message.id).
 pub const INFO_KEY: &str = "key";
 pub const INFO_ROW: &str = "row";
+/// And the account and the chat as libtacky knows them (a room with its
+/// `?join`): the key has them lower-cased and a room bare, which is where a
+/// 1:1 message goes ([target]).
+pub const INFO_ACC: &str = "acc";
+pub const INFO_CHAT: &str = "chat";
 
 /// The identifier's prefix; a key's two parts follow, space-separated.
 const ID_PREFIX: &str = "chat ";
@@ -49,6 +54,27 @@ const SEP: char = '\u{1f}';
 /// A chat key's account and chat; None for a key without the separator.
 pub fn parts(key: &str) -> Option<(&str, &str)> {
     key.split_once(SEP)
+}
+
+/// Where a Reply or a Mark as read of a notice goes: the account and the
+/// chat it was posted with. A notice without them (an earlier version's,
+/// left in Notification Center) has only its key, which does not tell a
+/// room from a person: `room` is what the page says of that chat, and with
+/// nothing said there is no target, never a 1:1 message to a room.
+pub fn target(key: &str, acc: &str, chat: &str, room: Option<bool>) -> Option<(String, String)> {
+    if !acc.is_empty() && !chat.is_empty() {
+        return Some((acc.to_owned(), chat.to_owned()));
+    }
+    let (acc, jid) = parts(key).filter(|(a, j)| !a.is_empty() && !j.is_empty())?;
+    match room? {
+        true => Some((acc.to_owned(), format!("{jid}?join"))),
+        false => Some((acc.to_owned(), jid.to_owned())),
+    }
+}
+
+/// Whether libtacky names this chat as a room.
+fn is_room(jid: &str) -> bool {
+    jid.ends_with("?join")
 }
 
 /// The notification request's identifier for a chat key: "chat ACC JID".
@@ -191,6 +217,9 @@ pub struct Chat {
     pub name: String,
     pub room: bool,
     pub quiet: u8,
+    /// Left to the page: a secret chat, whose notice names nobody, and a
+    /// room where somebody is hidden, whose messages tell nothing.
+    pub page: bool,
 }
 
 /// A `notify <Notify>` as the shell reads it.
@@ -202,6 +231,9 @@ pub struct Arrival {
     pub nick: String,
     pub mention: bool,
     pub silent: bool,
+    /// A message read before and since corrected (`edited`), which the page
+    /// says so of, quietly.
+    pub edited: bool,
     pub ids: Vec<String>,
 }
 
@@ -212,15 +244,22 @@ pub struct Arrival {
 /// it), never while the page's throttle runs (it holds notices back on
 /// purpose), never for a chat muted (`muted`, the shell's mute list) or
 /// quiet past what the message is, and never for a message the page has
-/// already told.
+/// already told. Nor for what only the page has the words or the rules
+/// of: `Chat::page`, a correction, a file with no caption (an empty body).
 pub fn shell_posts(hidden: bool, context: bool, throttled: bool, chat: Option<&Chat>, muted: bool, a: &Arrival, page_told: bool) -> bool {
     if !hidden || !context || throttled || muted || page_told || a.acc.is_empty() || a.jid.is_empty() {
         return false;
     }
+    if a.edited || a.body.trim().is_empty() {
+        return false;
+    }
     match chat {
+        Some(c) if c.page => false,
         Some(c) if c.quiet >= 2 => false,
         Some(c) if c.quiet == 1 => a.mention,
         // A room the page did not list: its default is mentions only.
+        None if is_room(&a.jid) => a.mention,
+        // A room's private message.
         None if a.jid.contains('/') => false,
         _ => true,
     }
@@ -236,7 +275,7 @@ fn local(jid: &str) -> &str {
 /// (state/notifications.ts `onNotify`): the chat's name over the message, a
 /// room's with the sender's nick leading the words.
 pub fn words_for(chat: Option<&Chat>, a: &Arrival) -> (String, String) {
-    let room = chat.is_some_and(|c| c.room);
+    let room = chat.is_some_and(|c| c.room) || is_room(&a.jid);
     let name = chat.map(|c| c.name.trim()).filter(|n| !n.is_empty());
     let title = match name {
         Some(n) => n.to_owned(),
@@ -276,6 +315,27 @@ mod tests {
         let summary = "another.im\u{1f}summary";
         assert_eq!(key_of(&identifier(summary)).as_deref(), Some(summary));
         assert_eq!(key_of("not ours"), None);
+    }
+
+    #[test]
+    fn a_reply_goes_where_the_notice_came_from() {
+        let key = "ann@example.org\u{1f}tea@conf.example.org";
+        let to = |a: &str, c: &str| Some((a.to_owned(), c.to_owned()));
+        assert_eq!(target(key, "Ann@example.org", "tea@conf.example.org?join", None), to("Ann@example.org", "tea@conf.example.org?join"));
+        // An earlier version's notice: by what the page says of the chat.
+        assert_eq!(target(key, "", "", Some(true)), to("ann@example.org", "tea@conf.example.org?join"));
+        assert_eq!(target(key, "", "", Some(false)), to("ann@example.org", "tea@conf.example.org"));
+        assert_eq!(target(key, "", "", None), None, "never a 1:1 message to what may be a room");
+        assert_eq!(target("ann@example.org\u{1f}", "", "", Some(false)), None);
+    }
+
+    #[test]
+    fn a_room_as_the_wire_names_it() {
+        let a = Arrival { acc: "ann@x".into(), jid: "tea@conf.x?join".into(), nick: "bob".into(), body: "hi".into(), ..Arrival::default() };
+        // Not listed by the page: only a mention, and titled as a room.
+        assert!(!shell_posts(true, true, false, None, false, &a, false));
+        assert!(shell_posts(true, true, false, None, false, &Arrival { mention: true, ..a.clone() }, false));
+        assert_eq!(words_for(None, &a), ("tea".to_owned(), "bob: hi".to_owned()));
     }
 
     #[test]
@@ -340,9 +400,20 @@ mod tests {
     }
 
     #[test]
+    fn what_only_the_page_can_word_is_left_to_it() {
+        let chat = Chat { name: "Pavel".into(), ..Chat::default() };
+        let a = Arrival { acc: "ann@example.org".into(), jid: "pavel@example.org".into(), body: "hi".into(), ..Arrival::default() };
+        let posts = |c: &Chat, a: &Arrival| shell_posts(true, true, false, Some(c), false, a, false);
+        assert!(posts(&chat, &a));
+        assert!(!posts(&Chat { page: true, ..chat.clone() }, &a), "a secret chat, a room with somebody hidden");
+        assert!(!posts(&chat, &Arrival { edited: true, ..a.clone() }));
+        assert!(!posts(&chat, &Arrival { body: String::new(), ..a.clone() }), "a photo");
+    }
+
+    #[test]
     fn the_shell_posts_only_for_a_hidden_page_and_by_its_rules() {
         let a = arrival();
-        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0 };
+        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0, page: false };
         assert!(shell_posts(true, true, false, Some(&chat), false, &a, false));
         // The page in sight posts its own.
         assert!(!shell_posts(false, true, false, Some(&chat), false, &a, false));
@@ -368,9 +439,9 @@ mod tests {
     #[test]
     fn the_shell_words_a_notice_as_the_page_does() {
         let a = arrival();
-        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0 };
+        let chat = Chat { name: "Pavel".into(), room: false, quiet: 0, page: false };
         assert_eq!(words_for(Some(&chat), &a), ("Pavel".into(), "hi".into()));
-        let room = Chat { name: "Tea room".into(), room: true, quiet: 0 };
+        let room = Chat { name: "Tea room".into(), room: true, quiet: 0, page: false };
         let said = Arrival { jid: "tea@conf.example.org".into(), nick: "bob".into(), ..a.clone() };
         assert_eq!(words_for(Some(&room), &said), ("Tea room".into(), "bob: hi".into()));
         // No name: a stranger's nick comes with the address, else the local part.

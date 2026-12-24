@@ -218,9 +218,10 @@ pub(crate) const SIGNAL_WAIT_MS: u32 = 2_000;
 /// the loop and would cut its destroy short.
 #[cfg(all(unix, not(target_os = "android")))]
 pub(crate) fn quit_on_signal(app: &AppHandle) {
+    tray::let_pages_write(app);
     stop_backend(app, SIGNAL_WAIT_MS);
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || tray::quit(&handle));
+    let _ = app.run_on_main_thread(move || handle.exit(0));
 }
 
 /// Set once, so the emit callback -- which fires on the backend thread, and
@@ -1352,7 +1353,7 @@ pub(crate) fn started_for_a_push() -> bool {
 /// Whether the whole app is made: the main window, the tray, the backend.
 /// At once for any start but a push's; for a push's once a notice is
 /// clicked or the app launched again (`rise`).
-static RISEN: AtomicBool = AtomicBool::new(false);
+static RISEN: crate::activation_logic::Making = crate::activation_logic::Making::new();
 
 /// The push start's clock (push_linger.rs), once it runs.
 static LINGER: Mutex<Option<crate::push_linger::Linger>> = Mutex::new(None);
@@ -1388,7 +1389,9 @@ fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
     // Before any view is made (L-9, `DAMAGE_HOOKED`).
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     whole_frames_before_load();
-    window_frame::setup(app, chat);
+    if let Err(e) = window_frame::setup(app, chat) {
+        no_window(app, &e);
+    }
     // The system's sleep closes the messages' tier on macOS and Windows,
     // the screen's lock holds the prompt (device_lock.rs); nothing on
     // Linux and Android.
@@ -1407,6 +1410,17 @@ fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
             let _ = w.set_title(&crate::profile::title(&t));
         }
     }
+}
+
+/// The main window could not be made (WebView2 refused, a broken data
+/// folder): said and the app ended. Left running it had no window, and took
+/// every later launch for its own.
+fn no_window(app: &AppHandle, error: &str) -> ! {
+    eprintln!("anotherim: the main window could not be made: {error}");
+    stop_backend(app, SIGNAL_WAIT_MS);
+    #[cfg(target_os = "windows")]
+    crate::log_windows::say_start_failed(error);
+    std::process::exit(1);
 }
 
 /// The tray, the menus, the frames' thread and the backend: the app's
@@ -1523,7 +1537,7 @@ fn linger(app: AppHandle) {
         loop {
             // The ring as of now: one after it wakes the wait below at once.
             let seen = count.lock().map(|n| *n).unwrap_or(0);
-            if RISEN.load(Ordering::SeqCst) {
+            if RISEN.taken() {
                 return;
             }
             let up = app.state::<notify::Notices>().any_up();
@@ -1540,7 +1554,7 @@ fn linger(app: AppHandle) {
             }
             let handle = app.clone();
             let _ = app.run_on_main_thread(move || {
-                if !RISEN.load(Ordering::SeqCst) {
+                if !RISEN.taken() {
                     handle.exit(0);
                 }
             });
@@ -1577,7 +1591,7 @@ pub(crate) fn push_heard() {
 pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String, String)>) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        if !RISEN.swap(true, Ordering::SeqCst) {
+        if RISEN.take() {
             linger_wake();
             make_window(&handle, chat);
             if let Err(e) = make_the_rest(&handle, false) {
@@ -1586,6 +1600,8 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
         }
         if let Some(window) = page_window::latest(&handle) {
             bring_up_with(&window, token);
+        } else {
+            RISEN.launched_early();
         }
     });
 }
@@ -1600,8 +1616,17 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
 fn relaunched(app: &AppHandle, argv: Vec<String>) {
     use crate::activation_logic::{second_launch, SecondLaunch};
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || match second_launch(std::iter::once("").chain(crate::args::flags_part(argv.get(1..).unwrap_or_default()).iter().map(String::as_str)), background::BACKGROUND_FLAG, RISEN.load(Ordering::SeqCst)) {
-        SecondLaunch::BringUp => rise(&handle, crate::activation_logic::token_in(argv.iter()), None),
+    let _ = app.run_on_main_thread(move || match second_launch(std::iter::once("").chain(crate::args::flags_part(argv.get(1..).unwrap_or_default()).iter().map(String::as_str)), background::BACKGROUND_FLAG, RISEN.taken()) {
+        SecondLaunch::BringUp => {
+            let token = crate::activation_logic::token_in(argv.iter());
+            // A link is opened by the main window's page, whichever window
+            // was used last.
+            let link = crate::deep_link::xmpp_uri_in(argv.iter().skip(1)).is_some();
+            match handle.get_webview_window(MAIN_WINDOW).filter(|_| link) {
+                Some(main) => bring_up_with(&main, token),
+                None => rise(&handle, token, None),
+            }
+        }
         SecondLaunch::Nothing => {}
         SecondLaunch::MakeHidden => make_hidden(&handle),
     });
@@ -1612,7 +1637,7 @@ fn relaunched(app: &AppHandle, argv: Vec<String>) {
 /// main thread.
 #[cfg(not(target_os = "android"))]
 fn make_hidden(handle: &AppHandle) {
-    if RISEN.swap(true, Ordering::SeqCst) {
+    if !RISEN.take() {
         return;
     }
     linger_wake();
@@ -1638,7 +1663,7 @@ pub(crate) fn rise_hidden(app: &AppHandle) {
 /// Whether the whole app is made (`RISEN`).
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn risen() -> bool {
-    RISEN.load(Ordering::SeqCst)
+    RISEN.taken()
 }
 
 /// The application. On Android this is what the activity calls.
@@ -1676,7 +1701,7 @@ pub fn run() {
     // gone (activation.rs); the single-instance plug-in's own hand-over
     // carries no token, and the window would not come up on Wayland.
     #[cfg(not(target_os = "android"))]
-    if !crate::profile::own_store() {
+    if !crate::profile::own_store() || own_instance().is_some() {
         crate::activation::forward_second_launch();
     }
     // The directories of the app's old ID (im.another.desktop, up to 0.4.5)
@@ -1717,6 +1742,45 @@ pub fn run() {
         }
     };
     app.run(on_run_event);
+}
+
+/// The name an instance with a store of its own goes by (`store-TAG`,
+/// profile.rs): a second launch on Linux finds it on the session bus under
+/// it, and its lock's file is named so. None for the default store, and for
+/// one kept nowhere (`--transient`), which any number may have.
+#[cfg(not(target_os = "android"))]
+pub(crate) fn own_instance() -> Option<String> {
+    if !crate::profile::own_store() || crate::args::names(&crate::args::shell_flags(), "transient") {
+        return None;
+    }
+    crate::profile::store().map(|s| format!("store-{}", s.tag(crate::profile::Os::this())))
+}
+
+/// How long a start waits for the instance holding its store to quit.
+#[cfg(not(target_os = "android"))]
+const STORE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// This process's store held until it ends (store_lock.rs), where no
+/// single-instance plug-in keeps a second launch away: said and ended when
+/// another instance runs on it.
+#[cfg(not(target_os = "android"))]
+fn hold_store(app: &AppHandle) {
+    use crate::store_lock::{Taken, take};
+    static HELD: OnceLock<std::fs::File> = OnceLock::new();
+    let name = own_instance().or_else(|| cfg!(target_os = "openbsd").then(|| "store".to_owned()));
+    let Some(name) = name else { return };
+    match take(&crate::config_file::path(app, &format!("{name}.lock")), STORE_WAIT) {
+        Taken::Held(file) => {
+            let _ = HELD.set(file);
+        }
+        Taken::Busy => {
+            eprintln!("anotherim: another.im is already running on this store");
+            #[cfg(target_os = "windows")]
+            crate::log_windows::say_already_running();
+            std::process::exit(1);
+        }
+        Taken::Unknown(e) => eprintln!("anotherim: the store's lock was not taken, going on without it: {e}"),
+    }
 }
 
 /// Stop every page window's taskbar flash (attention.rs). Directly, since
@@ -1800,6 +1864,7 @@ pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
             #[cfg(target_os = "windows")]
             window_frame::win_place::save(app);
             notify::clear_all();
+            call_notice::clear_all(app);
             #[cfg(feature = "xml-log")]
             crate::xml_log::restore();
             stop_backend(app, QUIT_WAIT_MS);
@@ -1821,7 +1886,8 @@ fn opened(app: &AppHandle, urls: &[tauri::Url]) {
     let Some(uri) = crate::deep_link::xmpp_uri_in(urls.iter().map(tauri::Url::as_str)) else { return };
     crate::deep_link::put(uri);
     let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
-    if let Some(window) = page_window::latest(app) {
+    // The main window's page is the one that opens it.
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         bring_up(&window);
         tray::refresh_as(app, true);
     }
@@ -1860,23 +1926,26 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     // The server then kicks one session, the loser reconnects, and the two
     // clients knock each other off the server indefinitely: `stream error:
     // conflict`, then `undefined-condition`. Focusing the window that already
-    // exists is what stops that (and taco's lock on the store refuses a
-    // second backend on it anyway).
+    // exists is what stops that.
     //
     // An instance with a store of its own -- `--profile NAME` (profile.rs),
     // or `--config-dir`, `--data-dir` and `--cache-dir` given by hand --
-    // registers no plugin, so it starts beside any other and a second launch
-    // of it is refused by that store's lock rather than focused. An `xmpp:`
-    // link opened from elsewhere then reaches whichever instance the desktop
-    // launches: the default profile.
+    // starts beside any other. A second launch of it is handed over on Linux
+    // under a bus name of its own (`own_instance`); on Windows and macOS the
+    // plugin knows one name per app, so there it is refused by the store's
+    // lock (`hold_store`). An `xmpp:` link opened from elsewhere reaches
+    // whichever instance the desktop launches: the default profile.
     //
     // Not on OpenBSD, where the plugin does not compile (Cargo.toml): the
     // store's lock is what refuses a second launch there.
     #[cfg(not(any(target_os = "android", target_os = "openbsd")))]
-    let builder = if crate::profile::own_store() {
+    let builder = if crate::profile::own_store() && !(cfg!(target_os = "linux") && own_instance().is_some()) {
         builder
     } else {
-        builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        let plugin = tauri_plugin_single_instance::Builder::new();
+        #[cfg(target_os = "linux")]
+        let plugin = plugin.dbus_id(crate::activation::instance_bus());
+        builder.plugin(plugin.callback(|app, argv, _cwd| {
             // `anotherim xmpp:...` from a link clicked elsewhere: kept for
             // the page, which is told one is waiting (`deep_link.rs`).
             if let Some(uri) = crate::deep_link::xmpp_uri_in(argv.iter().skip(1)) {
@@ -1889,7 +1958,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // A second launch with `--background` (the session's autostart
             // reaching a push start, or a script) shows nothing (`relaunched`).
             relaunched(app, argv);
-        }))
+        }).build())
     };
     #[cfg(not(target_os = "android"))]
     let builder = builder
@@ -1982,25 +2051,29 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         .plugin(tauri::plugin::Builder::<tauri::Wry>::new("no-lookups").on_webview_ready(|webview| crate::no_lookups::apply(&webview)).build())
         // The profile's name for every page (profile.rs), which the unread
         // count's window title keeps after the app's name
+        // (in the top frame alone: WebView2 runs it in a hosted app's too)
         // (ui/src/state/unread.ts); nothing under the default one.
         // And the system's 12- or 24-hour clock (clock.rs), which every
         // time the page writes follows (ui/src/views/format.ts).
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("profile")
                 .js_init_script(match crate::profile::current() {
-                    Some(name) => format!("window.__ANOTHERIM_PROFILE__ = {};", serde_json::Value::String(name)),
+                    Some(name) => format!("if (window.top === window) window.__ANOTHERIM_PROFILE__ = {};", serde_json::Value::String(name)),
                     None => String::new(),
                 } + &crate::start_trace::init_script()
                     + &crate::clock::init_script())
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::log_prune, files::log_choice, files::log_open, files::log_files, files::log_file_read, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_choose, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, presence_keyring::presence_key_moved, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, debug_given, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps, crate::apphost::apphost_files, crate::apphost::apphost_open, crate::apphost::apphost_send, crate::apphost::apphost_close, crate::apphost::apphost_focus, crate::apphost::apphost_attach, crate::apphost::apphost_post, crate::apphost::apphost_forget, crate::apphost::apphost_forget_all, crate::apphost::apphost_place, crate::apphost::apphost_detach, crate::apphost::apphost_reattach])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::log_prune, files::log_choice, files::log_open, files::log_files, files::log_file_read, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_choose, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, presence_keyring::presence_key_moved, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, call_window::call_group, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, debug_given, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, page_window::window_close, window_frame::window_touch_move, window_frame::display_caps, crate::apphost::apphost_files, crate::apphost::apphost_open, crate::apphost::apphost_send, crate::apphost::apphost_close, crate::apphost::apphost_focus, crate::apphost::apphost_attach, crate::apphost::apphost_post, crate::apphost::apphost_forget, crate::apphost::apphost_forget_all, crate::apphost::apphost_place, crate::apphost::apphost_detach, crate::apphost::apphost_reattach])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
             crate::start_trace::step("setup");
+            // Before anything of the store is opened.
+            #[cfg(not(target_os = "android"))]
+            hold_store(app.handle());
             // The transfer folders of runs gone, removed (files.rs, C3-1);
             // the shell's own folders the user's alone (N3-3).
             crate::files::sweep_xfer(app.handle());
@@ -2016,7 +2089,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 app.state::<crate::dropped::Dropped>().refuse_under(crate::dropped::sensitive_dirs(home.as_deref(), own));
             }
             // Started for a link (`anotherim xmpp:...`): the page takes it once up.
-            if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
+            if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned())) {
                 crate::deep_link::put(uri);
             }
             // SIGTERM, SIGINT and SIGHUP quit as Quit does, the streams
@@ -2028,6 +2101,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // is launched (`rise`); only the connector and the notices.
             let push = started_for_a_push();
             if !push {
+                // Before the window: a second launch heard while it is made
+                // finds the app taken (activation_logic.rs `Making`).
+                RISEN.take();
                 // The backend first of all, before the window: its start (the
                 // interpreter, the store) runs on a thread of its own and is what
                 // the page's first answer waits for, so it goes on while GTK makes
@@ -2053,7 +2129,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // An autostart entry whose program is gone pointed at this copy
             // (background.rs); none is ever written by default.
             background::at_start(app.handle());
-            let hidden_start = background::started_in_background();
+            let hidden_start = RISEN.stays_hidden(background::started_in_background());
             if hidden_start {
                 // Autostarted with the session (background.rs): connected,
                 // announcing, no window until a notice is clicked or the app
@@ -2064,7 +2140,6 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     let _ = w.hide();
                 }
             }
-            RISEN.store(true, Ordering::SeqCst);
             make_the_rest(app.handle(), hidden_start)
         })
         // The main window's close (tray.rs): hidden to the tray with the
@@ -2083,7 +2158,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 if window.label() == MAIN_WINDOW {
                     window_frame::win_place::save(window.app_handle());
                 }
-                if page_window::on_close_requested(window) {
+                if page_window::put_away_first(window) || page_window::on_close_requested(window) {
                     api.prevent_close();
                 }
             }
@@ -2108,6 +2183,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             tauri::WindowEvent::DragDrop(dragged) if page_windows::is_page(window.label()) => files::on_drag_drop(window, dragged),
             tauri::WindowEvent::Destroyed if page_windows::is_page(window.label()) => {
                 crate::apphost::opener_gone(window.app_handle(), window.label());
+                call_window::group_call(window.label(), false);
                 page_window::gone(window.app_handle(), window.label())
             }
             // An app window (apphost.rs): forgotten, its opener told.

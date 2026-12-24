@@ -36,6 +36,9 @@ pub fn setup(app: &AppHandle) {
             eprintln!("anotherim: the menu bar could not be made: {err}");
         }
         app.on_menu_event(|app, event| {
+            if event.id().as_ref() == crate::tray_logic::ID_APP_QUIT {
+                crate::tray::quit(app);
+            }
             if let Some(pick) = crate::tray_logic::app_menu_pick(event.id().as_ref()) {
                 picked(app, pick);
             }
@@ -100,7 +103,9 @@ fn set_menu_bar(app: &AppHandle, words: &BTreeMap<String, String>) -> tauri::Res
             &PredefinedMenuItem::hide_others(app, Some(&w("hide_others")))?,
             &PredefinedMenuItem::show_all(app, Some(&w("show_all")))?,
             &sep()?,
-            &PredefinedMenuItem::quit(app, Some(&w("quit")))?,
+            // Not AppKit's own Quit, which ends the app before the pages
+            // have written their drafts (tray.rs `quit`).
+            &MenuItem::with_id(app, crate::tray_logic::ID_APP_QUIT, w("quit"), true, Some("Cmd+Q"))?,
         ],
     )?;
     let edit = Submenu::with_items(

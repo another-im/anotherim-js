@@ -3,7 +3,7 @@ import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { ENDS_KEY } from './local-keys.js';
 import type { Store } from './store.js';
 import { bookmarks, type RoomBookmark } from './bookmarks.js';
-import { roomNotifyMode, type RoomNotifyMode } from './mute.js';
+import { isQuiet, roomNotifyMode, type RoomNotifyMode } from './mute.js';
 import { localJson, localSetJson } from './local.js';
 
 /**
@@ -102,8 +102,28 @@ export class RoomMirror {
     // -- out -----------------------------------------------------------------
 
     /**
-     * The user set a chat's level here. `until`: seconds from now for a
-     * timed one; `back` then names the level it returns to.
+     * Before a room is muted here: the level it is on made its own (the same
+     * level, so nothing alerts otherwise). A room with none of its own has
+     * none again after a mute (libtacky 1.5) and follows its bookmark, which
+     * says `never` by then, from `level` below: it would stay silent past
+     * Unmute and past a timed mute's end.
+     */
+    hold(acc: string, jid: string): void {
+        const room = this.#room(acc, jid);
+        const row = room ? this.#row(acc, room) : undefined;
+        const known = bookmarks(this.#store);
+        if (!row || row.muted_until === 'never' || (known.peek(acc) !== undefined && !known.find(acc, room))) return;
+        const mode = roomNotifyMode(row);
+        if (mode === 'mentions') this.#store.api.chatMentionsOnly(acc, row.jid);
+        else if (mode === 'every' && isQuiet(row)) this.#store.api.chatNotifyQuiet(acc, row.jid);
+        else if (mode === 'every') this.#store.api.chatNotifyAll(acc, row.jid);
+    }
+
+    /**
+     * The user set a chat's level here, told before the app's own state is
+     * set: libtacky notes the bookmark a level was chosen over (`notify get`
+     * `bookmark_newer`). `until`: seconds from now for a timed one; `back`
+     * then names the level it returns to.
      */
     level(acc: string, jid: string, level: Level, until?: number | 'never'): void {
         const room = this.#room(acc, jid);
@@ -131,8 +151,17 @@ export class RoomMirror {
         const room = this.#room(acc, jid);
         if (!room) return;
         this.#clearEnd(key(acc, room));
-        this.#store.api.wire.notify.get({ acc, chat: `${room}?join` }).then(
-            (p) => this.#write(acc, room, !wireBool(p.muted) ? 'always' : wireBool(p.mentions) ? 'on-mention' : 'never'),
+        const chat = `${room}?join`;
+        this.#store.api.wire.notify.get({ acc, chat }).then(
+            (p) => {
+                const level = !wireBool(p.muted) ? 'always' : wireBool(p.mentions) ? 'on-mention' : 'never';
+                // Silent by its bookmark alone (another device's mute of a room with no
+                // level of its own): the user asked for the room back, on a room's default.
+                if (level === 'never' && p.source === 'bookmark') {
+                    void this.#write(acc, room, 'on-mention');
+                    this.#store.api.chatMentionsOnly(acc, chat);
+                } else void this.#write(acc, room, level);
+            },
             () => undefined,
         );
     }
@@ -152,7 +181,9 @@ export class RoomMirror {
     }
 
     async #write(acc: string, room: string, level: Level): Promise<void> {
-        const b = await this.#withBookmark(acc, room);
+        const bm = bookmarks(this.#store);
+        // At once where the bookmarks are read: ahead of the level the caller sets next.
+        const b = bm.peek(acc) === undefined ? await this.#withBookmark(acc, room) : bm.find(acc, room);
         // Written even when the bookmark read here says so already: what
         // was read may be older than a change another client made since.
         if (!b) return;

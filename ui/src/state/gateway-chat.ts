@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { gateways } from './gateways.js';
+import { networkName } from './network-badge.js';
 import { Observable } from './observable.js';
 
 /**
@@ -45,6 +46,8 @@ export interface GatewayChat {
     kind: string;
     /** The identity's name, '' when it gives none. */
     name: string;
+    /** Only the domain's own word says it is one: our server does not list it and the account is not registered there. */
+    claimed?: boolean;
 }
 
 /** The peer's domain, for a person's bare JID; '' for anything else (a server, a room's occupant, ourselves). */
@@ -104,6 +107,12 @@ export class GatewayChats extends Observable {
      * to the identity (network-badge.ts draws no mark until then).
      */
     #guessed = new Set<string>();
+    /**
+     * Chats with OMEMO of their own (`holdsOmemo`), by `acc|jid`: a
+     * gateway's identity is the peer's server's own claim, and one that
+     * claims it must not turn an encrypted chat to plaintext.
+     */
+    #omemo = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -131,7 +140,17 @@ export class GatewayChats extends Observable {
 
     /** Why a chat cannot be end-to-end encrypted: the gateway it goes through, or the gateway it is with. */
     encryptionGateway(acc: string, jid: string): GatewayChat | null {
+        if (this.#omemo.has(`${acc}|${jid.toLowerCase()}`)) return null;
         return this.gatewayFor(acc, jid) ?? this.gatewayItself(acc, jid);
+    }
+
+    /** What libtacky knows of the chat (state/omemo-chat.ts): the peer has OMEMO devices, or the person switched it on. */
+    holdsOmemo(acc: string, jid: string, holds: boolean): void {
+        const k = `${acc}|${jid.toLowerCase()}`;
+        if (holds === this.#omemo.has(k)) return;
+        if (holds) this.#omemo.add(k);
+        else this.#omemo.delete(k);
+        this.changed();
     }
 
     /** `encryptionGateway`, with the domain asked about behind it when that is still to do. */
@@ -152,7 +171,8 @@ export class GatewayChats extends Observable {
     #lookup(acc: string, domain: string): GatewayChat | null {
         const listed = gateways(this.#store).find(acc, domain);
         if (listed) return { jid: listed.jid.toLowerCase(), kind: listed.kind, name: listed.name };
-        return this.#known.get(`${acc}|${domain}`) ?? null;
+        const known = this.#known.get(`${acc}|${domain}`);
+        return known ? { ...known, ...(this.#remembered(acc, domain) ? {} : { claimed: true }) } : null;
     }
 
     /** The gateway the chat goes through, its domain asked (`disco info`) once when the server does not list it. */
@@ -286,21 +306,9 @@ export function gatewayOf(store: Store, acc: string, jid: string): Promise<Gatew
     return gatewayChats(store).gatewayOf(acc, jid);
 }
 
-/** The network the gateway stands for, by name: Telegram, Matrix, else '' (one we know nothing of). */
-function knownNetwork(g: GatewayChat): string {
-    switch (g.kind.toLowerCase()) {
-        case 'telegram':
-            return 'Telegram';
-        case 'matrix':
-            return 'Matrix';
-        default:
-            return '';
-    }
-}
-
 /** What the chat goes through, in a word: the network, else the identity's name, else the domain. */
 export function gatewayName(g: GatewayChat): string {
-    return knownNetwork(g) || g.name.trim() || g.jid;
+    return networkName(g) || g.name.trim() || g.jid;
 }
 
 /**
@@ -313,17 +321,17 @@ export function gatewayLine(): string {
     return t('Not encrypted');
 }
 
-/** The chat's closable card: "Messages go through the Telegram gateway and are not end-to-end encrypted". */
+/** The chat's closable card: "Not end-to-end encrypted: through the Telegram gateway". */
 export function gatewayCardText(g: GatewayChat): string {
-    const network = knownNetwork(g);
+    const network = networkName(g);
     return network
-        ? t('Messages go through the {network} gateway and are not end-to-end encrypted', { network })
-        : t('Messages go through the gateway at {gateway} and are not end-to-end encrypted', { gateway: g.jid });
+        ? t('Not end-to-end encrypted: through the {network} gateway', { network })
+        : t('Not end-to-end encrypted: through the gateway at {gateway}', { gateway: g.jid });
 }
 
 /** Why there is no end-to-end encryption here, naming the bridge. */
 export function gatewayExplanation(g: GatewayChat): string {
-    const network = knownNetwork(g);
+    const network = networkName(g);
     return network
         ? t(
               'Not end-to-end encrypted: the {network} gateway at {gateway} reads your messages to pass them on.',

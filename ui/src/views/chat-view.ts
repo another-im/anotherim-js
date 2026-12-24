@@ -45,16 +45,18 @@ import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import './pinned-bar.js';
-import { omemoRooms, roomOmemoImpossible, roomSwitchable, unreachableReason } from '../state/omemo-room.js';
+import { isClearRoom, omemoRooms, roomHeldLine, roomOmemoImpossible, roomSwitchable, roomWaitingLine, unreachableReason } from '../state/omemo-room.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { mux } from '../state/mux.js';
+import { askLobbyChoice, lobbyChoice } from '../state/lobby-choice.js';
+import { roomModeGate } from './room-mode.js';
 import { channelName, channelOfRow, isClearChannel, isLobby, isVoiceChat } from '../protocol/mux.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import { touchWords } from './pointer-words.js';
-import type { Store } from '../state/store.js';
+import type { ChatRef, Store } from '../state/store.js';
 import { accountColor, accountLabel } from '../state/account-color.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange } from '../state/wallpaper.js';
@@ -100,7 +102,7 @@ import { veiled } from './hide-sender.js';
 import { hiddenSenders } from '../state/hidden-senders.js';
 import { saveAttachment } from './file-actions.js';
 import { presenceTones, presenceWords } from './chat-row-styles.js';
-import type { AimComposer, ComposerBanner, SendMenuDetail } from './composer.js';
+import type { AimComposer, ComposerBanner, NoteDetail, SendMenuDetail } from './composer.js';
 import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
@@ -250,8 +252,18 @@ export function closePlainCard(acc: string, jid: string): void {
     localSetJson(PLAIN_CLOSED_KEY, [...all, `${acc} ${jid}`]);
 }
 
+/** The message a chat's draft answers, its bar gone: a note is the answer now, and the next words are not. */
+function takeReply(store: Store, c: ChatRef): MsgKey {
+    const key = drafts(store).get(c.acc, c.jid).reply?.key ?? '';
+    drafts(store).cancelReply(c.acc, c.jid);
+    return key;
+}
+
 /** A row brought into the feed's view, and nothing else moved (feed-follow.ts, shared with the thread pane). */
 export { revealIn };
+
+/** A padlock's name for a screen reader: its state; what the presses do stays in the tooltip, read after it. */
+const spoken = (title: string): string => title.split('; ', 1)[0]!;
 
 /** One of the picked messages' actions: the selection bar's button, and an item of its menu. */
 type SelectionAction = { id: string; label: string; icon: Parameters<typeof icon>[0]; run: () => void };
@@ -469,6 +481,11 @@ export class AimChatView extends LitElement {
             }
 
 
+            /* Its words and its button share the line on a phone too, the words wrapping beside the padlock. */
+            .plain-notice.held span {
+                flex: 1 1 12em;
+            }
+
             .plain-notice.unreachable span {
                 min-width: 0;
                 overflow-wrap: anywhere;
@@ -479,13 +496,21 @@ export class AimChatView extends LitElement {
                feed in the system lines' pill, so it moves nothing, with a
                close that this device remembers for the chat. */
             .plain-card {
+                max-width: 100%;
+                min-width: 0;
+            }
+
+            /* What floats over the top of the feed, one under another: the cards, then the history's pill. */
+            .tops {
                 position: absolute;
                 top: 8px;
                 left: var(--gutter);
                 right: var(--gutter);
                 z-index: 4;
                 display: flex;
-                justify-content: center;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
                 pointer-events: none;
             }
 
@@ -509,11 +534,10 @@ export class AimChatView extends LitElement {
                 color: var(--warning);
             }
 
+            /* Whole, on a second line where a phone has no room: cut short it lost the "not". */
             .plain-card .text {
                 min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                overflow-wrap: anywhere;
             }
 
             .plain-card .close {
@@ -783,6 +807,23 @@ export class AimChatView extends LitElement {
                 }
             }
 
+            /* The same with the window's own buttons in the bar: they take 110px of it. */
+            @container chat-header (max-width: 410px) {
+                header:has(aim-window-controls:not([hidden])) .tools .tool.search {
+                    display: none;
+                }
+
+                header:has(aim-window-controls:not([hidden])) .tools {
+                    gap: 0;
+                }
+            }
+
+            @container chat-header (max-width: 340px) {
+                header:has(aim-window-controls:not([hidden])) .who-button > aim-avatar {
+                    display: none;
+                }
+            }
+
             @container chat-header (max-width: 230px) {
                 .who-button > aim-avatar {
                     display: none;
@@ -911,14 +952,14 @@ export class AimChatView extends LitElement {
             }
 
             /* A Telegram secret chat's subtitle: its lock before the words. */
+            /* A block, for its ellipsis: a flex row cuts "not verified" off without a sign. */
             .secret-line {
-                display: flex;
-                align-items: center;
-                gap: 4px;
+                display: block;
             }
 
-            .secret-line .icon {
-                flex: 0 0 auto;
+            .secret-line svg {
+                margin-inline-end: 4px;
+                vertical-align: -2px;
             }
 
             /* An OTR secret chat's line under the name, in the session's tone. */
@@ -1353,6 +1394,7 @@ export class AimChatView extends LitElement {
 
             .pick-float .pick-pill {
                 height: 48px;
+                line-height: 46px;
                 padding: 0 24px;
                 border-radius: 24px;
                 font-size: 16px;
@@ -1401,8 +1443,8 @@ export class AimChatView extends LitElement {
                 flex: 0 1 auto;
                 min-width: 0;
                 height: 40px;
-                display: inline-flex;
-                align-items: center;
+                display: inline-block;
+                line-height: 38px;
                 padding: 0 20px;
                 border-radius: 20px;
                 background: var(--field);
@@ -1495,14 +1537,11 @@ export class AimChatView extends LitElement {
              * request would move the very edge the paging measures against.
              */
             .older {
-                position: absolute;
-                top: 8px;
-                left: 50%;
-                transform: translateX(-50%);
+                pointer-events: auto;
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                max-width: calc(100% - 96px);
+                max-width: calc(100% - 48px);
                 height: 26px;
                 padding: 0 10px;
                 border-radius: var(--radius-control);
@@ -1510,7 +1549,6 @@ export class AimChatView extends LitElement {
                 box-shadow: var(--shadow-raised);
                 color: var(--text-dim);
                 font-size: var(--font-size-tiny);
-                z-index: 2;
             }
 
             .older.net {
@@ -2507,6 +2545,8 @@ export class AimChatView extends LitElement {
                 !el || this.#pinned || el.scrollHeight - el.scrollTop - el.clientHeight < 40 || this.#typing();
             this.#anchor = el ? topRow(el) : null;
         }
+        // A group that became a MUX room where not everyone encrypts asks once, as it opens.
+        if (changed.has('chat') && this.store && this.chat) askLobbyChoice(this.store, this.acc, this.chat);
         // The count is the open chat's; a switch starts it over.
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
         if (switched) {
@@ -3288,17 +3328,19 @@ export class AimChatView extends LitElement {
                         @click=${this.#sweep.click}
                         @selectstart=${this.#sweep.selectstart}
                     >
-                        ${this.#plainCard()} ${this.#megolmOfferCard()}
-                        ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
-                            ? html`<aim-key-review-bar
-                                  .store=${this.store}
-                                  .acc=${this.acc}
-                                  .jid=${this.chat.jid}
-                                  .name=${name}
-                                  ?room=${!!this.chat.groupchat}
-                                  ?below=${!!this.#plainCardText() || !!this.#megolmOffered()}
-                              ></aim-key-review-bar>`
-                            : nothing}
+                        <div class="tops">
+                            ${this.#plainCard()} ${this.#megolmOfferCard()}
+                            ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
+                                ? html`<aim-key-review-bar
+                                      .store=${this.store}
+                                      .acc=${this.acc}
+                                      .jid=${this.chat.jid}
+                                      .name=${name}
+                                      ?room=${!!this.chat.groupchat}
+                                  ></aim-key-review-bar>`
+                                : nothing}
+                            ${this.#olderPill()}
+                        </div>
                         <div
                             class="scroll"
                             data-quiet-taps
@@ -3320,7 +3362,7 @@ export class AimChatView extends LitElement {
                                 store.history.gotoReply(e.detail.key);
                             }}
                             @card-action=${this.#onCardAction}
-                            @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
+                            @goto-forwarded=${this.#onRowAction}
                             @open-thread=${(e: CustomEvent<{ key: MsgKey }>) => {
                                 const m = this.#find(e.detail.key);
                                 if (this.store && m) void threads(this.store).open(m);
@@ -3341,14 +3383,10 @@ export class AimChatView extends LitElement {
                             @quick-response=${(e: CustomEvent<{ key: MsgKey; value: string; index: number }>) => {
                                 if (this.store) void this.#quickResponse(this.store, e.detail.key, e.detail.value, e.detail.index);
                             }}
-                            @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
-                            @restart-upload=${(e: CustomEvent<{ id: string }>) => this.store?.restartUpload(e.detail.id)}
-                            @restart-transfer=${(e: CustomEvent<{ key: MsgKey; ts?: number }>) => {
-                                if (this.store && this.chat) this.store.restartTransfer(this.acc, this.chat.jid, e.detail.key, e.detail.ts);
-                            }}
-                            @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
-                                if (this.store && this.chat) void this.#resendLong(this.store, e.detail.key, e.detail.way);
-                            }}
+                            @retry-upload=${this.#onRowAction}
+                            @restart-upload=${this.#onRowAction}
+                            @restart-transfer=${this.#onRowAction}
+                            @long-resend=${this.#onRowAction}
                             @unblock-sender=${() => {
                                 if (this.store && this.chat) blocking(this.store).unblock(this.acc, this.chat.jid);
                             }}
@@ -3356,16 +3394,16 @@ export class AimChatView extends LitElement {
                                 const m = this.#find(e.detail.key);
                                 if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
                             }}
-                            @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
+                            @cancel-download=${this.#onRowAction}
                             @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                                 if (this.store) void saveAttachment(this.store, e.detail);
                             }}
                             @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
                                 if (this.store) void openOrSave(this.store, e.detail, this.acc);
                             }}
-                            @accept-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.acceptTransfer(e.detail.key)}
-                            @decline-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.declineTransfer(e.detail.key)}
-                            @cancel-transfer=${(e: CustomEvent<{ key: MsgKey; ts?: number }>) => this.store?.cancelTransfer(e.detail.key, e.detail.ts)}
+                            @accept-transfer=${this.#onRowAction}
+                            @decline-transfer=${this.#onRowAction}
+                            @cancel-transfer=${this.#onRowAction}
                             @wheel=${this.#unpinListener}
                             @touchmove=${this.#unpinListener}
                             @keydown=${this.#unpinListener}
@@ -3374,7 +3412,7 @@ export class AimChatView extends LitElement {
                             <div class="rows">${this.#body()}</div>
                         </div>
                         <div class="floatday" aria-hidden="true"></div>
-                        ${this.#olderPill()} <div class="latest-slot"></div>
+                        <div class="latest-slot"></div>
                     </div>
                     ${this.#pickBar()}
                     ${this.store && !self && !this.chat.groupchat && !isPm(this.chat) && !isMtproto(this.chat) && !secret
@@ -3390,6 +3428,16 @@ export class AimChatView extends LitElement {
                       .staged=${this.staged}
                       .transfers=${this.transfers}
                       .direct=${this.direct}
+                      @retry-upload=${this.#onRowAction}
+                      @restart-upload=${this.#onRowAction}
+                      @cancel-download=${this.#onRowAction}
+                      @cancel-transfer=${this.#onRowAction}
+                      @restart-transfer=${this.#onRowAction}
+                      @accept-transfer=${this.#onRowAction}
+                      @decline-transfer=${this.#onRowAction}
+                      @long-resend=${this.#onRowAction}
+                      @goto-forwarded=${this.#onRowAction}
+                      @shield-menu=${this.#onShieldMenu}
                       @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                           if (this.store) void saveAttachment(this.store, e.detail);
                       }}
@@ -3468,7 +3516,7 @@ export class AimChatView extends LitElement {
             return html`<div class="shared-composer">
                 <button class="thread-target offered" data-thread=${pane.thread} @click=${take}>
                     <span class="mark">${icon('reply', 16)}</span>
-                    <span class="what">${t('Thread opened · tap to write there')}</span>
+                    <span class="what">${t('Thread opened · write there')}</span>
                 </button>
                 ${this.#composer(name)}
             </div>`;
@@ -3654,7 +3702,7 @@ export class AimChatView extends LitElement {
                 <aim-avatar .acc=${this.acc} .jid=${personOf(chat)} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="title"> ${kindLock('otr', 16, lockLabel(s.trust))}<span class="name">${name}</span> </span>
-                    <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust}
+                    <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust} title=${line}
                         >${line}${device ? html` <span class="device">· ${device}</span>` : nothing}</span
                     >
                 </span>
@@ -3710,7 +3758,7 @@ export class AimChatView extends LitElement {
     #roomLine(chat: ChatEntry) {
         // A destroyed room says so in place of what it was about.
         if (this.store && destroyedRooms(this.store).get(this.acc, chat.jid) && chat.room_state !== 'joined') {
-            return html`<span class="subject room-line room-line--destroyed">${t('This room was destroyed')}</span>`;
+            return html`<span class="subject room-line room-line--destroyed">${t('This room was deleted')}</span>`;
         }
         const about = this.store ? roomHeadcount(this.store).about(this.acc, chat.jid) : null;
         return html`<span class="subject room-line ${about?.subject.trim() ? '' : 'room-line--none'}">${roomSubtitle(about)}</span>`;
@@ -4036,7 +4084,7 @@ export class AimChatView extends LitElement {
 
     #body() {
         // A file going into a thread is drawn in its pane (thread-pane.ts).
-        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && !u.thread);
+        const uploading = this.uploads.filter((u) => u.chat === this.chat?.jid && (u.acc ?? this.acc) === this.acc && !u.thread);
         if (!this.messages.length && !uploading.length) {
             if (this.hist?.loadingOlder) return nothing;
             return html`<div class="blank"><p>${t('No messages here yet.')}</p></div>`;
@@ -4629,9 +4677,9 @@ export class AimChatView extends LitElement {
             }
         }
         if (!day) return hide();
-        // Below the older pill while that one shows.
-        const older = this.renderRoot.querySelector<HTMLElement>('.older');
-        pill.style.top = `${el.offsetTop + 8 + (older ? older.offsetHeight + 8 : 0)}px`;
+        // Below what else floats there: the cards, the history's pill.
+        const tops = this.renderRoot.querySelector<HTMLElement>('.tops')?.offsetHeight ?? 0;
+        pill.style.top = `${el.offsetTop + 8 + (tops ? tops + 8 : 0)}px`;
         const label = day.textContent?.trim() ?? '';
         if (pill.textContent !== label) pill.textContent = label;
         pill.classList.add('on');
@@ -5072,8 +5120,41 @@ export class AimChatView extends LitElement {
     // -- the rows' requests ------------------------------------------------
 
     #find(key: MsgKey): Message | undefined {
-        return rowsByKey(this.messages).get(key);
+        return rowsByKey(this.messages).get(key) ?? this.#inThread(key);
     }
+
+    /** The row in the thread open beside the chat: its events come here too (`#onRowAction`). */
+    #inThread(key: MsgKey): Message | undefined {
+        const th = modules.threads && this.store ? threads(this.store) : null;
+        return th?.pane ? th.history.state.messages.find((m) => keyOf(m) === key) : undefined;
+    }
+
+    /** What a row asks of its files and its send, on the timeline and in the thread pane alike. */
+    #onRowAction = (e: Event) => {
+        const { store, chat, acc } = this;
+        if (!store || !chat) return;
+        const d = (e as CustomEvent<{ id: string; key: MsgKey; ts?: number; url: string; way: LongWay; chat: string }>).detail;
+        switch (e.type) {
+            case 'retry-upload':
+                return store.retryUpload(d.id);
+            case 'restart-upload':
+                return store.restartUpload(d.id);
+            case 'cancel-download':
+                return store.cancelDownload(d.url);
+            case 'cancel-transfer':
+                return store.cancelTransfer(d.key, d.ts);
+            case 'restart-transfer':
+                return store.restartTransfer(acc, chat.jid, d.key, d.ts);
+            case 'accept-transfer':
+                return store.acceptTransfer(d.key);
+            case 'decline-transfer':
+                return store.declineTransfer(d.key);
+            case 'long-resend':
+                return void this.#resendLong(store, d.key, d.way);
+            case 'goto-forwarded':
+                return void this.#gotoForwarded(d.chat, d.ts ?? 0);
+        }
+    };
 
     /**
      * A right-click or long press: the menu the features contributed, with
@@ -5223,7 +5304,8 @@ export class AimChatView extends LitElement {
         // tells nobody that someone is typing.
         const secret = isSecret(chat);
         // The account not connected: the sends look inactive and ask first (state/offline-send.ts).
-        const hold = sendHold(store, this.acc);
+        const { acc } = this;
+        const hold = sendHold(store, acc);
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         // A room followed without joining (MUC/Sub): its gate stands in for
@@ -5232,18 +5314,21 @@ export class AimChatView extends LitElement {
         if (out?.followed || out?.left) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
+        const mode = out ? null : roomModeGate(chat);
+        if (mode) return mode;
         return html`${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
-            .note=${isClearChannel(chat) && !out ? t('Not end-to-end encrypted') : ''}
+            .note=${isClearRoom(store, this.acc, chat) && !out ? t('Not end-to-end encrypted') : ''}
             .label=${t('Message {name}', { name })}
             .sender=${this.#sender(store)}
             @sender-pick=${this.#onSenderPick}
             ?disabled=${!!out}
             .hold=${hold}
-            .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
-            .fileGate=${(n: number) => askPlainRoomFiles(store, this.acc, chat.jid, n)}
+            .chatRef=${{ acc, jid: chat.jid }}
+            .sendGate=${() => askOfflineSend(store, acc)}
+            .fileGate=${(n: number) => askPlainRoomFiles(store, acc, chat.jid, n)}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -5263,13 +5348,17 @@ export class AimChatView extends LitElement {
             .staged=${this.staged}
             .pictures=${pictureEdit(store)}
             @edit-tray=${(e: CustomEvent<{ id: string }>) => void pictureEdit(store)?.edit(this.acc, chat.jid, drafts(store).get(this.acc, chat.jid).tray, e.detail.id)}
-            ?voice=${!secret && canRecord()}
-            ?video=${!secret && canRecordVideo()}
+            ?voice=${!secret && !isMtproto(chat) && canRecord()}
+            ?video=${!secret && !isMtproto(chat) && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
-            @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
-                store.sendVoice(e.detail.blob, e.detail.durationMs)}
-            @video-note=${(e: CustomEvent<{ blob: Blob; durationMs: number; width?: number }>) =>
-                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
+            @voice-note=${(e: CustomEvent<NoteDetail>) => {
+                const to = e.detail.to ?? { acc, jid: chat.jid };
+                store.sendVoice(e.detail.blob, e.detail.durationMs, to, takeReply(store, to));
+            }}
+            @video-note=${(e: CustomEvent<NoteDetail>) => {
+                const to = e.detail.to ?? { acc, jid: chat.jid };
+                store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0, to, takeReply(store, to));
+            }}
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
                 if (!e.detail.text.trim() && modules.threads) threads(store).chatFieldEmpty();
@@ -5363,14 +5452,23 @@ export class AimChatView extends LitElement {
         const body = messageBody(m).trim();
         if (!body) return;
         const reply = replyKey(m);
+        // Failed in the thread open beside the chat: into that thread again.
+        const pane = this.#inThread(key) ? threads(store).pane : null;
+        const thread = pane ? { thread: pane.thread, ...(pane.parent ? { threadParent: pane.parent } : {}) } : {};
         if (way === 'file') {
-            if (!(await askPlainRoomFiles(store, this.acc, this.chat?.jid ?? '', 1))) return;
-            store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply });
+            const at = { acc: this.acc, jid: this.chat?.jid ?? '' };
+            if (!(await askPlainRoomFiles(store, at.acc, at.jid, 1)) || !this.#still(at)) return;
+            store.sendFile([textFile(body)], { caption: textFileCaption(body), replyTo: reply, ...thread });
             return;
         }
         splitMessage(body, partLimit(longThreshold(limitFromError(m.error) || learnedLimit(this.acc)))).forEach((p, i) =>
-            store.send(p.text, i === 0 ? reply : ''),
+            store.send(p.text, i === 0 ? reply : '', [], thread),
         );
+    }
+
+    /** Whether the chat a question was asked over is still the open one: what waited for the answer is that chat's. */
+    #still(at: ChatRef): boolean {
+        return this.acc === at.acc && this.chat?.jid === at.jid;
     }
 
     /** Under our own row with buttons, who pressed which (state/quick-replies.ts). */
@@ -5389,8 +5487,9 @@ export class AimChatView extends LitElement {
     async #quickResponse(store: Store, key: MsgKey, value: string, index: number) {
         const m = this.#find(key);
         const r = m?.responses?.[index];
+        const at = { acc: this.acc, jid: this.chat?.jid ?? '' };
         if (this.chat && r && r.value === value && (await opensApp(store, this.acc, this.chat.jid, r, !!m?.encryption))) return;
-        if (await askOfflineSend(store, this.acc)) store.send(value);
+        if ((await askOfflineSend(store, at.acc)) && this.#still(at)) store.send(value);
     }
 
     /**
@@ -5685,7 +5784,9 @@ export class AimChatView extends LitElement {
      * names the members it could not be encrypted to instead, so the
      * failure is not left to the row alone; a send that went to the others
      * without them (`unreachableSent`) has none, its row's "Not delivered
-     * to ..." line saying it.
+     * to ..." line saying it. A room that was encrypted and can no longer
+     * be (`held`) says so, with the way to turn encryption off; one that has
+     * not said yet what it is (`waiting`), that it is waited for.
      */
     #plainNotice() {
         const store = this.store;
@@ -5697,6 +5798,8 @@ export class AimChatView extends LitElement {
         </button>`;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
+            // Not in a room we have left or not joined: its Join says enough; nor where the composer's place says it (room-mode.ts).
+            if (r.waiting && !roomModeGate(chat) && (chat.room_state === 'joining' || chat.room_state === 'joined')) return html`<div class="plain-notice waiting" role="status"><span>${roomWaitingLine()}</span></div>`;
             if (!r.known) return nothing;
             if (r.enabled && r.unreachable.length && !r.unreachableSent) {
                 const who = r.unreachable
@@ -5706,6 +5809,25 @@ export class AimChatView extends LitElement {
                     ${icon('lock', 16)}
                     <span>${t('Not sent: it could not be encrypted for {members}', { members: who })}</span>
                     ${link}
+                </div>`;
+            }
+            // One that became a MUX room waits for the user's word in the same way (state/lobby-choice.ts).
+            const choice = chat.mux_lobby_choice === 'required';
+            if (r.held || choice) {
+                return html`<div class="plain-notice unreachable held" role="alert">
+                    ${icon('lock', 16)}
+                    <span>${roomHeldLine()}</span>
+                    <button
+                        type="button"
+                        class="link"
+                        @click=${() =>
+                            void this.#disableEncryption(chat, () => {
+                                if (choice) void lobbyChoice(store, this.acc, chat.jid, 'clear');
+                                else omemoRooms(store).setEnabled(this.acc, chat.jid, false);
+                            })}
+                    >
+                        ${t('Disable encryption')}
+                    </button>
                 </div>`;
             }
             // A room in the clear says nothing: most rooms are, and the
@@ -6088,7 +6210,7 @@ export class AimChatView extends LitElement {
                 @click=${keys}
                 @contextmenu=${(e: MouseEvent) => (e.preventDefault(), keys())}
             >
-                ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${what}</span>
+                ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(what)}</span>
             </button>`;
         }
         // A Matrix chat is never switched here (it is #gateway()'s, so not #lockSwitchable()): a tap opens
@@ -6168,7 +6290,7 @@ export class AimChatView extends LitElement {
                           ? megolmMarked(shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18))
                           : shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span
                   >`
-                : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
+                : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${spoken(title)}</span>
         </button>`;
     }
 
@@ -6310,6 +6432,8 @@ export class AimChatView extends LitElement {
         if (mx) return mx.encrypted;
         // A Megolm channel on a device with Megolm off: no OMEMO padlock (its composer says "Needs Megolm.").
         if (chat.mux_room && megolmMode(chat)) return null;
+        // Not said yet, or a way we do not know: the composer's line says it (views/room-mode.ts).
+        if (chat.mux_encryption === 'unknown' || chat.mux_encryption === 'unsupported') return null;
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;

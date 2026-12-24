@@ -74,7 +74,11 @@ export class ShellMuteSync {
         this.#store = store;
         this.#shell = shell;
         store.subscribe(() => this.#scan());
-        store.onConnected((acc) => this.#shell.withdraw(keyFor(acc, '')));
+        store.onConnected((acc) => {
+            this.#shell.withdraw(keyFor(acc, ''));
+            // A push that did not decrypt named no account either.
+            this.#shell.withdraw(keyFor('', ''));
+        });
         this.#scan();
     }
 

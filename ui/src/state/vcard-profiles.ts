@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { VcardSetArgs } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
@@ -383,6 +384,12 @@ export class VcardProfiles extends Observable {
         this.#store = store;
         // libtacky has the new card stored by the time it says so: read back from its store, nothing sent.
         store.backend.on('vcard', 'Changed', (args) => this.#moved(String(args.acc ?? ''), String(args.jid ?? args.acc ?? '')));
+        // What could not be read while the link was down is asked again when a page wants it.
+        store.onConnected((acc) => {
+            const gone = [...this.#failed].filter((k) => k.startsWith(accChatKey(acc, '')));
+            for (const k of gone) this.#failed.delete(k);
+            if (gone.length) this.changed();
+        });
     }
 
     /** The card as last read; null while it is being read the first time or could not be. */
@@ -394,6 +401,11 @@ export class VcardProfiles extends Observable {
     loading(acc: string, jid: string): boolean {
         const k = accChatKey(acc, jid);
         return !this.#known.has(k) && !this.#failed.has(k);
+    }
+
+    /** It could not be read, so what it holds is not known: not the same as a person with no card. */
+    failed(acc: string, jid: string): boolean {
+        return this.#failed.has(accChatKey(acc, jid));
     }
 
     /** Read the card once, unless it is known or being read; `force` reads it again. */
@@ -411,7 +423,7 @@ export class VcardProfiles extends Observable {
             this.#known.set(k, p);
             this.#failed.delete(k);
         } catch {
-            // Offline, or a server with neither: nothing to show, and not asked again until it changes.
+            // Offline, or a server that does not answer: nothing to show, and not asked again until it changes or the account connects.
             if (!this.#known.has(k)) this.#failed.add(k);
         } finally {
             this.#asking.delete(k);
@@ -432,10 +444,16 @@ export class VcardProfiles extends Observable {
      * it), and who may read it when given; left out, libtacky keeps the
      * last choice (the profile visibility's, state/profile-visibility.ts).
      * True once the server has stored it; false, with `error` set, when it
-     * refused.
+     * refused, and when our card was never read: writing every field over
+     * one we do not know would empty it.
      */
     async save(acc: string, fields: ProfileFields, access?: ProfileAccess): Promise<boolean> {
         if (this.saving) return false;
+        if (!this.#known.has(accChatKey(acc, acc))) {
+            this.error = t('Could not read your profile.');
+            this.changed();
+            return false;
+        }
         this.saving = true;
         this.error = '';
         this.changed();

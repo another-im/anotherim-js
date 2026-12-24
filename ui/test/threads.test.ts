@@ -158,6 +158,19 @@ describe('threads on the timeline', () => {
         await backend.stop();
     });
 
+    it('a thread whose id comes after another chat was opened does not open over it', async () => {
+        const { backend, store } = await onMock();
+        const th = threads(store);
+        let answer!: (id: { thread: string; parent: string }) => void;
+        vi.spyOn(store.api, 'messageThreadId').mockReturnValue(new Promise((r) => (answer = r)));
+        const opening = th.open(ROOT);
+        await store.openChat(PAVEL);
+        answer({ thread: 'oid-mallard', parent: '' });
+        await opening;
+        expect(th.pane).toBeNull();
+        await backend.stop();
+    });
+
     it('says how many replies, singular and plural', () => {
         expect(replies(1)).toBe('1 reply in thread');
         expect(replies(3)).toBe('3 replies in thread');
@@ -201,6 +214,33 @@ describe('<aim-chat-view> with threads', () => {
         };
         return { backend, store, view, frames, requests, rows, rowOf, footerOf, done };
     }
+
+    it("a row's own buttons work in the pane as on the timeline: Retry, cancel, a long text sent again into the thread", async () => {
+        const { store, view, done } = await page();
+        await threads(store).open(ROOT);
+        await settle();
+        await view.updateComplete;
+        const pane = view.shadowRoot!.querySelector('aim-thread-pane') as AimThreadPane;
+        await pane.updateComplete;
+        const row = pane.shadowRoot!.querySelector('.scroll aim-message-row') as AimMessageRow;
+        const fire = (name: string, detail: unknown) => row.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+        const spies = Object.fromEntries((['retryUpload', 'restartUpload', 'cancelDownload', 'cancelTransfer', 'send'] as const).map((n) => [n, vi.spyOn(store, n).mockImplementation(() => undefined)]));
+        fire('retry-upload', { id: 'up-1' });
+        fire('restart-upload', { id: 'up-2' });
+        fire('cancel-download', { url: 'https://x/y' });
+        fire('cancel-transfer', { key: 'k', ts: 5 });
+        expect(spies.retryUpload).toHaveBeenCalledExactlyOnceWith('up-1');
+        expect(spies.restartUpload).toHaveBeenCalledExactlyOnceWith('up-2');
+        expect(spies.cancelDownload).toHaveBeenCalledExactlyOnceWith('https://x/y');
+        expect(spies.cancelTransfer).toHaveBeenCalledExactlyOnceWith('k', 5);
+        const m = threads(store).history.state.messages[0]!;
+        fire('long-resend', { key: keyOf(m), way: 'split' });
+        expect(spies.send).toHaveBeenCalledWith(expect.any(String), expect.anything(), [], { thread: 'oid-mallard' });
+        const menu = vi.spyOn(store.ui, 'menu');
+        fire('shield-menu', { key: keyOf(m), fingerprint: 'ab', title: 'x', trustable: false, x: 1, y: 1 });
+        expect(menu).toHaveBeenCalledOnce();
+        await done();
+    });
 
     it('draws the footer on the root and opens the pane from it', async () => {
         const { store, view, footerOf, done } = await page();

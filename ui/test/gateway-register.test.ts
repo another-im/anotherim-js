@@ -51,7 +51,7 @@ afterEach(() => {
 
 describe('a gateway that registers (XEP-0077)', () => {
     it('stands by what its registration says, not its presence; one without, by its presence as before', () => {
-        const g = { features: [REGISTER], commands: false, registers: true, show: 'offline', kind: 'telegram' };
+        const g = { features: [REGISTER, 'jabber:iq:gateway'], commands: false, registers: true, show: 'offline' };
         // Not asked yet: by its presence, offline to us, as before.
         expect(needsLink(g)).toBe(true);
         expect(needsLink({ ...g, show: '' })).toBe(false);

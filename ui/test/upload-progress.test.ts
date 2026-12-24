@@ -347,6 +347,66 @@ describe('an upload that fails on the way', () => {
     });
 });
 
+/*
+ * libtacky 1.5 answers `upload_slot` up to 30 s late in a room that has not
+ * said yet whether it is encrypted, and asks the server for the slot then.
+ */
+describe('a slot that comes late', () => {
+    it('is waited for past the usual 30 s, with no error and one upload', async () => {
+        let give = () => {};
+        const transport = new MockTransport({ autoScript: false });
+        transport.slotWait = new Promise((r) => (give = r));
+        const page = await boot(transport);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const tick = async (ms: number) => {
+            await vi.advanceTimersByTimeAsync(ms);
+            await page.view.updateComplete;
+        };
+        page.store.sendFile([sized('notes.pdf', 'application/pdf', 4096)]);
+        await tick(0);
+        const id = page.store.state.uploads[0]!.id;
+        await tick(45_000);
+        expect(page.store.state.uploads).toMatchObject([{ id, error: '', waiting: true }]);
+        const row = page.rows().find((x) => x.upload)!;
+        await row.updateComplete;
+        const ring = row.shadowRoot!.querySelector<AimTransferRing>('aim-transfer-ring')!;
+        await ring.updateComplete;
+        // Not "Stalled": its middle is still the cancel.
+        expect(ring.shadowRoot!.querySelector('[data-state=stalled]')).toBeNull();
+        expect(ring.shadowRoot!.querySelector('button.cancel')).not.toBeNull();
+        expect(puts).toBe(0);
+        give();
+        vi.useRealTimers();
+        await until(() => puts === 1);
+        await until(() => page.store.state.uploads.length === 0 || !!page.store.state.uploads[0]?.url);
+        expect(puts).toBe(1);
+        await page.backend.stop();
+    });
+
+    it('cancelled meanwhile, nothing goes up and nothing is sent when it comes', async () => {
+        let give = () => {};
+        const transport = new MockTransport({ autoScript: false });
+        transport.slotWait = new Promise((r) => (give = r));
+        const page = await boot(transport);
+        const sends: unknown[] = [];
+        const send = transport.send.bind(transport);
+        transport.send = (f) => {
+            if (f[1] === 'send_file') sends.push(f);
+            send(f);
+        };
+        page.store.sendFile([sized('notes.pdf', 'application/pdf', 4096)]);
+        await until(() => page.store.state.uploads[0]?.waiting === true);
+        page.store.cancelUpload(page.store.state.uploads[0]!.id);
+        expect(page.store.state.uploads).toEqual([]);
+        give();
+        await new Promise((r) => setTimeout(r, 60));
+        expect(puts).toBe(0);
+        expect(sends).toEqual([]);
+        expect(page.store.state.uploads).toEqual([]);
+        await page.backend.stop();
+    });
+});
+
 describe('the progress, where the backend uploads', () => {
     it("a file going up is its card with the ring and the numbers, up to the backend's 9%; a stalled one's Retry restarts it", async () => {
         const transport = new MockTransport({ autoScript: false, hostUploads: true });

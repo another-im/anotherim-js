@@ -377,7 +377,7 @@ export class AimNotificationSettings extends LitElement {
                 noteRow(
                     window.isSecureContext
                         ? t('This browser cannot show notifications for another.im.')
-                        : t('This browser cannot show notifications: the page is not https.'),
+                        : t('Notifications need a secure page (https).'),
                     { cls: 'browser-unsupported' },
                 ),
             ];

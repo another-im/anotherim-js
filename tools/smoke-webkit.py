@@ -47,6 +47,23 @@ if '--shots' in args:
     shots = pathlib.Path(args[i + 1])
     shots.mkdir(parents=True, exist_ok=True)
     del args[i:i + 2]
+# --fit looks at the geometry alone (tools/smoke-geometry.js), for a run in
+# another shape than the screens were written for: --text 1.5 is the phone's
+# bigger words (as an Android WebView's textZoom), --phone 320 the width every
+# phone screen gets in place of its own. The other checks quote exact sizes,
+# so they run but do not count, and none is waited for.
+fit = '--fit' in args
+if fit:
+    args.remove('--fit')
+text_zoom = phone_width = None
+if '--text' in args:
+    i = args.index('--text')
+    text_zoom = float(args[i + 1])
+    del args[i:i + 2]
+if '--phone' in args:
+    i = args.index('--phone')
+    phone_width = int(args[i + 1])
+    del args[i:i + 2]
 # --lang XX renders the screens in that language pack: a user script stores the
 # pick before the page's own scripts run, the way Preferences would have. The
 # checks that read English words off the screen are skipped then; what is being
@@ -493,9 +510,37 @@ PROBE = r"""
     };
     walk(document);
     out.pageScrollsSideways = document.scrollingElement.scrollWidth > innerWidth + 1;
+    out.geometry = __GEOMETRY__;
     return JSON.stringify(out);
 })()
 """
+# Overlays that are meant, for the geometry check: `kind` of fault, `a` and `b`
+# patterns on the paths it prints (`a` the words or control at fault, `b` the
+# other part), each with its reason.
+OVERLAPS_MEANT = [
+    # The history's pill and the cards float over the oldest rows: they come and go with the network, and a row moved aside for them would move the place read from.
+    {'kind': 'text under', 'a': r'aim-message-row|div\.daybreak', 'b': r'div\.tops'},
+    # A licence keeps its own line ends: only a space hangs past the edge.
+    {'kind': 'text cut', 'a': r'pre\.license-text'},
+    # A chat's row slides aside under the finger, off its actions.
+    {'kind': 'control cut', 'a': r'li\.(swiping|revealed)'},
+    # Faces in a row lie on one another on purpose.
+    {'kind': 'text under', 'a': r'aim-avatar > div\.shape', 'b': r'div\.shape'},
+    # A notice that slid in over the chat's top is there until it is answered or put away.
+    {'b': r'aim-captcha-notice'},
+    # "@" and the arrow float over the newest rows until the mention is read or the arrow pressed.
+    {'kind': 'text under', 'a': r'aim-(message|service)-row', 'b': r'div\.latest-slot'},
+    {'kind': 'control under', 'a': r'aim-message-row', 'b': r'div\.latest-slot'},
+    # A stranger's address keeps its domain's end: the start is cut and the "…" drawn before it (address-tag.ts).
+    {'kind': 'text cut', 'a': r'span\.addr-tail$'},
+    # A toast is gone in a moment, and stands clear of the composer.
+    {'b': r'div\.toast$'},
+    # The ring of an upload, or its Retry, over the picture it is of.
+    {'kind': 'control under', 'a': r'div\.tray.*button\.view', 'b': r'div\.tile > button\.up'},
+    # The XML console's chip, while a console records.
+    {'a': r'.', 'b': r'aim-xml-console-chip'},
+]
+PROBE = PROBE.replace('__GEOMETRY__', (pathlib.Path(__file__).parent / 'smoke-geometry.js').read_text().rstrip().replace('__ALLOW__', json.dumps(OVERLAPS_MEANT)))
 
 # Real keys: a step that sends key presses to the WebView through GTK, the
 # way a keyboard's reach the window -- through WebKit's input method and its
@@ -1238,7 +1283,7 @@ def own_verify_screens():
     for kind, w in (('', 1100), (' phone', 380)):
         out.append((f'own verify reminder{kind}', w, 720, [
             announce,
-            ('the bar under the header: the line, Verify and the x', f"{rem}.querySelector('.line')?.textContent.trim() === 'Unconfirmed device on your account' && !!{rem}.querySelector('button.verify') && !!{rem}.querySelector('button.dismiss')"),
+            ('the bar under the header: the line, Verify and the x', f"{rem}.querySelector('.line')?.textContent.trim() === 'Unverified device on your account' && !!{rem}.querySelector('button.verify') && !!{rem}.querySelector('button.dismiss')"),
             ('a row of its own, under the header, covering nothing, inside the window', f"(() => {{ const b = {rem}.querySelector('.bubble').getBoundingClientRect(); const h = {LIST}.querySelector('header').getBoundingClientRect(); const x = {rem}.querySelector('button.dismiss').getBoundingClientRect(); return b.height > 0 && b.top >= h.bottom - 0.5 && x.right <= innerWidth + 0.5 && b.right <= innerWidth + 0.5; }})()"),
             ('the amber shield', f"!!{rem}.querySelector('.glyph svg.shield--unchecked')"),
         ]))
@@ -4100,7 +4145,7 @@ SCREENS = [
         '',
         "anotherim.backend.notify('mock', 'threadReply', { jid: 'mira@example.org', thread: 'oid-mallard', body: 'He is back!' })",
         '', '',
-        ('the chip offered, dimmed, the field still the chat\'s with its words', f"(() => {{ const o = {CHAT}.querySelector('.shared-composer .thread-target.offered'); const c = {CHAT}.querySelector('aim-composer'); return !!o && o.textContent.trim() === 'Thread opened · tap to write there' && Number(getComputedStyle(o).opacity) < 1 && !c.classList.contains('thread-composer') && c.value === 'half a sentence'; }})()"),
+        ('the chip offered, dimmed, the field still the chat\'s with its words', f"(() => {{ const o = {CHAT}.querySelector('.shared-composer .thread-target.offered'); const c = {CHAT}.querySelector('aim-composer'); return !!o && o.textContent.trim() === 'Thread opened · write there' && Number(getComputedStyle(o).opacity) < 1 && !c.classList.contains('thread-composer') && c.value === 'half a sentence'; }})()"),
     ]),
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
@@ -5133,6 +5178,82 @@ SCREENS = [
         "",
         ('off: who can read it, for good, inside the sheet, nothing to scroll', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const l = r.querySelector('.fixed.clear'); const b = r.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return l?.textContent.trim() === \"The server and everyone let in can read it. Can't be changed later.\" && !!l.querySelector('svg[data-icon=lockOpen]') && l.getBoundingClientRect().right <= innerWidth && b.scrollHeight <= b.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # New room on a service that makes encrypted rooms (mux-0 §6.4,
+    # `?enclobby`): Encryption on for a private group, with what it means under
+    # it; off, who can read it; made otherwise, what the room is, with Open.
+    *[(f'mux room new encrypted{suffix}', width, 720, [
+        "",
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', name: 'Family' })",
+        "",
+        "",
+        ('the switch, on, and one line about the addresses, inside the sheet', f"(() => {{ const r = {sheet('aim-room-sheet')}; const i = r.querySelector('label.encryption input'); const l = r.querySelector('.encryption-note'); const b = r.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return i?.checked && i.getBoundingClientRect().width === 36 && l.textContent.trim() === \"Every member sees every member's address.\" && !!l.querySelector('svg[data-icon=lock]') && l.getBoundingClientRect().right <= innerWidth && b.scrollHeight <= b.clientHeight + 1; }})()"),
+    ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'mux room new clear{suffix}', width, 720, [
+        "",
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', name: 'Family' })",
+        "",
+        "",
+        f"{sheet('aim-room-sheet')}.querySelector('label.encryption input').click()",
+        "",
+        ('off: who can read it, for good', f"(() => {{ const l = {sheet('aim-room-sheet')}.querySelector('.encryption-note'); return l.textContent.trim() === \"The server and everyone let in can read it. Can't be changed later.\" && !!l.querySelector('svg[data-icon=lockOpen]') && l.getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    *[(f'mux room made otherwise{suffix}', width, 720, [
+        "",
+        "anotherim.backend.notify('mock', 'encryptedLobby', { makes: 'none' })",
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', name: 'Family' })",
+        "",
+        "",
+        f"{sheet('aim-room-sheet')}.querySelector('#create-room').requestSubmit()",
+        "",
+        "",
+        ('made, but not encrypted: said in place of the form, Close and Open', f"(() => {{ const r = {sheet('aim-room-sheet')}; return r.querySelector('.made')?.textContent.trim() === 'The room was made, but it is not encrypted.' && !r.querySelector('form') && [...r.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Close,Open'; }})()"),
+    ], '&enclobby', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    # What a room's own chat says of its encryption: encrypted, a closed
+    # padlock; not said yet, or in a way this app does not know, one line in the
+    # field's place and no padlock; not encrypted, the note over the field.
+    *[(f'mux room {says}{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        f"anotherim.backend.notify('mock', 'muxEncryption', {{ jid: 'another@mux.another.im', encryption: '{says}' }})",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "",
+        "",
+        check,
+    ], '', None, theme) for says, check in (
+        ('omemo', ('a closed padlock, a field with no note', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === ''")),
+        ('none', ('an open padlock and the note over the field', f"{LOCK}?.classList.contains('lock--off') && {CHAT}.querySelector('aim-composer')?.note === 'Not end-to-end encrypted'")),
+        ('unknown', ('waiting: one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === 'Waiting for the room to answer…' && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
+        ('unsupported', ('why nothing can be written, one line, no field, no padlock', f"{CHAT}.querySelector('.room-mode')?.textContent.trim() === \"This room's encryption needs a newer app.\" && !{CHAT}.querySelector('aim-composer') && !{LOCK}")),
+    ) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    # A group that became a room where not everyone encrypts asks once; one
+    # that can no longer be encrypted says so under the header.
+    *[(f'mux room choice{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'lobbyChoice', { jid: 'another@mux.another.im', state: 'ask' })",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "",
+        "",
+        ('one sentence, two buttons', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return d?.querySelector('h2').textContent === 'Keep encrypting your messages?' && d.querySelector('p').textContent === 'Not everyone here encrypts.' && [...d.querySelectorAll('.buttons button')].map((b) => b.textContent.trim()).join() === 'Write unencrypted,Keep encrypting' && [...d.querySelectorAll('.buttons button')].every((b) => b.getBoundingClientRect().right <= innerWidth && b.scrollWidth <= b.clientWidth + 1); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'mux room choice required{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.backend.notify('mock', 'lobbyChoice', { jid: 'another@mux.another.im', state: 'required' })",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "",
+        "",
+        ('the line and its button under the header', f"(() => {{ const n = {CHAT}.querySelector('.plain-notice.held'); return n?.querySelector('span').textContent === 'This room can no longer be encrypted, so nothing is sent' && n.querySelector('button').getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
+    *[(f'room no longer encrypted{suffix}', width, 720, [
+        OPEN_ROOM,
+        "anotherim.backend.notify('mock', 'roomWasEncrypted', { jid: 'tacky@conference.another.im' })",
+        "",
+        ('the padlock closed, the line and its button', f"!{LOCK}.classList.contains('lock--off') && {CHAT}.querySelector('.plain-notice.held span')?.textContent === 'This room can no longer be encrypted, so nothing is sent'"),
+        f"{CHAT}.querySelector('.plain-notice.held button').click()",
+        "",
+        ('a question, Cancel in front', f"{OVERLAYS}.querySelector('.dialog h2')?.textContent === 'Disable encryption?' && {OVERLAYS}.activeElement?.classList.contains('cancel')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone', 380))],
     *[(f'mux channel made otherwise{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
@@ -5442,7 +5563,7 @@ SCREENS = [
         "",
         ('Add contact… is the one way in on the bar, no Find on Telegram beside them even linked', f"[...{CB}.querySelectorAll('[slot=actions].action')].map((b) => b.dataset.action).join() === 'add-contact'"),
         f"{CB}.querySelector('.action[data-action=add-contact]').click()",
-        ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram @username · phone (Telephone)'; }})()"),
+        ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram: @username or phone · Telephone: Phone number'; }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'zoe@example.net'; i.dispatchEvent(new Event('input')); }})()",
         ('an address is a row at once, with Add', f"(() => {{ const h = {AC}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].dataset.jid === 'zoe@example.net' && h[0].querySelector('.add').textContent.trim() === 'Add'; }})()"),
         # Someone in the roster is a contact already: Message, not Add.
@@ -5459,22 +5580,22 @@ SCREENS = [
         "",
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        ('the Telegram contact found by @username offers Message, inside the screen', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=telegram]'); const b = h && h.querySelector('.message'); return !!b && b.getBoundingClientRect().right <= window.innerWidth && h.querySelector('.l1').textContent === 'Mari Kask' && h.querySelector('.l2').textContent === 'In your contacts'; }})()"),
+        ('the Telegram contact found by @username offers Message, inside the screen', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=telegram]'); const b = h && h.querySelector('.message'); return !!b && b.getBoundingClientRect().right <= window.innerWidth && h.querySelector('.l1').textContent === 'Mari Kask' && h.querySelector('.l2').textContent === 'Telegram · In your contacts'; }})()"),
         ('nothing sideways', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth; }})()"),
     ], '', None, 'day'),
     ('add contact unlinked', 1100, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
         "anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })",
-        ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · phone (Telephone)'"),
+        ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · Telephone: Phone number'"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
-        ('and an @username reaches nothing, but says to link Telegram under Service discovery, with the way there', f"!{AC}.querySelector('.hits') && !{AC}.querySelector('.unreachable') && {AC}.querySelector('.telegram-unlinked').textContent.includes('Link Telegram under Service discovery to add Telegram contacts.') && {AC}.querySelector('.telegram-unlinked .open-networks').textContent.trim() === 'Service discovery'"),
+        ('and an @username reaches nothing, but says to link Telegram under Service discovery, with the way there', f"!{AC}.querySelector('.hits .hit[data-jid]') && !{AC}.querySelector('.unreachable') && {AC}.querySelector('.unlinked').textContent.includes('Link Telegram under Service discovery to add its contacts.') && {AC}.querySelector('.unlinked .open-networks').textContent.trim() === 'Service discovery'"),
         ('the line and its button fit the sheet', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        f"{AC}.querySelector('.telegram-unlinked .open-networks').click()",
+        f"{AC}.querySelector('.unlinked .open-networks').click()",
         "",
         ('the button opens Service discovery over Add contact, at its gateways, Telegram there with Link…', f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'add-contact,disco' && !!{DISCO}.querySelector('.card.gateways .row.gateway[data-kind=telegram] .link')"),
         "anotherim.store.ui.close()",
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'just words'; i.dispatchEvent(new Event('input')); }})()",
-        ('anything else unreachable says so as before', f"!{AC}.querySelector('.telegram-unlinked') && !!{AC}.querySelector('.unreachable')"),
+        ('anything else gets the linked gateway\'s own refusal, and no way to link', f"!{AC}.querySelector('.unlinked') && !!{AC}.querySelector('.hits .hit.failed[data-kind=sip]')"),
     ]),
     # Calls, from the drawer: the
     # account's call log (calls-sheet.ts), the mock's five
@@ -5673,7 +5794,7 @@ SCREENS = [
         "",
         f"{CB}.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .row-more').click()",
         "",
-        ("Reed's menu: Open chat first, Details…, Groups…, Rename…, his subscription's verbs, Remove… last", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l[0] === 'Open chat' && l.includes('Details') && l.slice(-5).join('|') === 'Groups|Rename…|Stop sharing presence|Stop receiving presence|Remove…'; }})()"),
+        ("Reed's menu: Open chat first, Details…, Groups…, Rename…, his subscription's verbs, Remove… last", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l[0] === 'Open chat' && l.includes('Details') && l.slice(-5).join('|') === 'Groups|Rename…|Stop sharing my status|Stop seeing their status|Remove…'; }})()"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.includes('Groups')).click()",
         "",
         ('Groups… lists the groups, unticked, and New group…', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Duck pond|New group…'"),
@@ -5726,7 +5847,7 @@ SCREENS = [
         ('the checks and the bar fit the sheet', f"(() => {{ const sh = {CB}.querySelector('aim-sheet').shadowRoot; const c = sh.querySelector('.card').getBoundingClientRect(); const b = sh.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{CB}.querySelectorAll('.row-check, .selection-count, [slot=actions]')].every((x) => {{ const r = x.getBoundingClientRect(); return r.right <= c.right && r.left >= c.left; }}); }})()"),
         f"{CB}.querySelector('.batch').click()",
         "",
-        ("Actions: the contacts' verbs, the groups, the deletes, then Remove bookmarks… for the room", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l.includes('Move to group…') && l.includes('Add to group…') && l.includes('Remove from group') && l.at(-3) === 'Remove contacts' && l.at(-2) === 'Unsubscribe and delete' && l.at(-1) === 'Remove bookmarks…'; }})()"),
+        ("Actions: the contacts' verbs, the groups, the deletes, then Remove bookmarks… for the room", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l.includes('Move to group…') && l.includes('Add to group…') && l.includes('Remove from group') && l.at(-3) === 'Remove contacts' && l.at(-2) === 'Remove and stop sharing status' && l.at(-1) === 'Remove bookmarks…'; }})()"),
         "anotherim.store.ui.closeMenu()",
         ("the room ticked is every room: the Rooms heading's check is pressed", f"{CB}.querySelector('.group[data-section=rooms] .section-check').getAttribute('aria-pressed') === 'true'"),
         f"{CB}.querySelector('.group[data-section=rooms] .section-check').click()",
@@ -5778,7 +5899,7 @@ SCREENS = [
         ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.example.org') && !!r.querySelector('[data-icon=telegram]'); }})()"),
         ('Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '+372 5550 0001'; i.dispatchEvent(new Event('input')); }})()",
-        ('a number resolves by telephone, with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution'); return !!r && r.dataset.kind === 'sip' && r.textContent.includes('by telephone') && !!s.querySelector('.picker-list li:has(.picker-address) #new-chat-add') && s.querySelector('.picker-list .picker-row') === s.querySelector('.picker-address'); }})()"),
+        ('a number resolves by telephone (and at any other gateway that knows it, a row each), with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution[data-kind=sip]'); return !!r && r.textContent.includes('via sip.another.im') && !!s.querySelector('.picker-list li:has(.picker-address) #new-chat-add') && s.querySelector('.picker-list .picker-row') === s.querySelector('.picker-address'); }})()"),
     ]),
     ('command', 1100, 720, [
         "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.example.org' })",
@@ -6241,7 +6362,7 @@ SCREENS = [
         "",
         ('the feed says No messages here yet.', f"{CHAT}.querySelector('.scroll .blank p')?.textContent.trim() === 'No messages here yet.'"),
         ('the pill sits in the middle of the feed, not at its top', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(), s = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return Math.abs((p.top + p.bottom) / 2 - (s.top + s.bottom) / 2) < 12; }})()"),
-        ('no card over it', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(); return [...{CHAT}.querySelectorAll('.feed > .plain-card .bar')].concat([...{CHAT}.querySelectorAll('aim-key-review-bar')].map((r) => r.shadowRoot?.querySelector('.bar')).filter(Boolean)).every((c) => {{ const b = c.getBoundingClientRect(); return b.bottom <= p.top || b.top >= p.bottom; }}); }})()"),
+        ('no card over it', f"(() => {{ const p = {CHAT}.querySelector('.scroll .blank p').getBoundingClientRect(); return [...{CHAT}.querySelectorAll('.tops > .plain-card .bar')].concat([...{CHAT}.querySelectorAll('aim-key-review-bar')].map((r) => r.shadowRoot?.querySelector('.bar')).filter(Boolean)).every((c) => {{ const b = c.getBoundingClientRect(); return b.bottom <= p.top || b.top >= p.bottom; }}); }})()"),
         ('nothing scrolls in the empty feed', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight <= s.clientHeight; }})()"),
     ]) for width, height, ph in ((1100, 720, ''), (380, 760, ' phone'))],
     # A toast on a phone stands clear of the composer's bar, which it hid
@@ -6262,15 +6383,15 @@ SCREENS = [
         "void 0",
         "anotherim.store.api.omemoSetEnabled('ann@another.im', 'pavel@another.im', false)",
         "",
-        ('the card is up, with its close', f"!!{CHAT}.querySelector('.feed > .plain-card .close')"),
-        ('it says not end-to-end encrypted', f"{CHAT}.querySelector('.feed > .plain-card .text').textContent.trim() === 'Messages in this chat are not end-to-end encrypted'"),
+        ('the card is up, with its close', f"!!{CHAT}.querySelector('.tops > .plain-card .close')"),
+        ('it says not end-to-end encrypted', f"{CHAT}.querySelector('.tops > .plain-card .text').textContent.trim() === 'Messages in this chat are not end-to-end encrypted'"),
     ]),
     ('not encrypted card', 1100, 720, [
         "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('pavel@another.im')",
         "void 0",
         "anotherim.store.api.omemoSetEnabled('ann@another.im', 'pavel@another.im', false)",
         "",
-        ('the card floats over the top of the feed, in the system pill', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); if (!c) return false; const b = c.querySelector('.bar').getBoundingClientRect(), f = {CHAT}.querySelector('.feed').getBoundingClientRect(); return getComputedStyle(c).position === 'absolute' && b.top - f.top < 16 && b.width < f.width - 20 && !c.querySelector('.link'); }})()"),
+        ('the card floats over the top of the feed, in the system pill', f"(() => {{ const c = {CHAT}.querySelector('.tops > .plain-card'); if (!c) return false; const b = c.querySelector('.bar').getBoundingClientRect(), f = {CHAT}.querySelector('.feed').getBoundingClientRect(); return getComputedStyle(c.parentElement).position === 'absolute' && b.top - f.top < 16 && b.width < f.width - 20 && !c.querySelector('.link'); }})()"),
         ('the keys-to-review card sits under it, not over it', f"(() => {{ const r = {CHAT}.querySelector('aim-key-review-bar'); if (!r || r.hidden) return true; const a = {CHAT}.querySelector('.plain-card .bar').getBoundingClientRect(), b = r.shadowRoot.querySelector('.bar').getBoundingClientRect(); return b.top >= a.bottom; }})()"),
         f"{CHAT}.querySelector('.plain-card .close').click()",
         "",
@@ -6283,8 +6404,8 @@ SCREENS = [
         "void 0",
         "anotherim.backend.notify('mock', 'emit', { module: 'matrix', name: 'MegolmOffer', args: { acc: 'ann@another.im', jid: 'pavel@another.im', sender: 'pavel@another.im' } })",
         "",
-        ('the card says Pavel uses Megolm, with Switch and its close', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card.offer'); return !!c && c.querySelector('.text').textContent.trim() === 'Pavel uses Megolm' && c.querySelector('.go').textContent.trim() === 'Switch' && !!c.querySelector('.close'); }})()"),
-        ('the card and its Switch are inside the window', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card.offer'); const b = c.querySelector('.bar').getBoundingClientRect(), g = c.querySelector('.go').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && g.width > 0 && g.right <= b.right; }})()"),
+        ('the card says Pavel uses Megolm, with Switch and its close', f"(() => {{ const c = {CHAT}.querySelector('.tops > .plain-card.offer'); return !!c && c.querySelector('.text').textContent.trim() === 'Pavel uses Megolm' && c.querySelector('.go').textContent.trim() === 'Switch' && !!c.querySelector('.close'); }})()"),
+        ('the card and its Switch are inside the window', f"(() => {{ const c = {CHAT}.querySelector('.tops > .plain-card.offer'); const b = c.querySelector('.bar').getBoundingClientRect(), g = c.querySelector('.go').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && g.width > 0 && g.right <= b.right; }})()"),
         f"{CHAT}.querySelector('.plain-card.offer .close').click()",
         "",
         ('closed, it stays closed for the chat', f"!{CHAT}.querySelector('.plain-card.offer') && localStorage.getItem('anotherim.megolmOffer.closed').includes('pavel@another.im')"),
@@ -6724,7 +6845,7 @@ SCREENS = [
         ('a click starts nothing and leaves the menu', f"!!{SECRET_START_ITEM} && !{OVERLAYS}.querySelector('aim-secret-start')"),
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('every kind greyed with its reason', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it'], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
+        ('every kind greyed with its reason', f"{KINDS_ARE}([['OTR secret chat', 0, 0, 'No device of theirs announces it']])"),
     ]),
     # The browser build has no mtproto module: the Telegram kind says so.
     ('secret start browser', 1100, 720, [
@@ -6734,7 +6855,7 @@ SCREENS = [
         "",
         f"{SECRET_START_ITEM}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
         "",
-        ('OTR open and the tap\'s; the Telegram kind there too, as on the desktop (only with Telegram contacts)', f"{KINDS_ARE}([['OTR secret chat', 1, 1, ''], ['Telegram secret chat', 0, 0, 'Only with Telegram contacts']])"),
+        ('OTR open and the tap\'s, and no kind their gateway would have to relay', f"{KINDS_ARE}([['OTR secret chat', 1, 1, '']])"),
     ], '&browser'),
     # The one "Start secret chat" on a phone: a finger held on it opens its own
     # menu of kinds, and the lift picks nothing.
@@ -7957,7 +8078,7 @@ for _theme in ('night', 'day'):
 # settings: the Version card, then Licenses -- the app's and libtacky's,
 # each a line on its terms, and "Open source components" with their count,
 # a page of its own: every component grouped by licence (ui/public/licenses,
-# tools/licenses.py), a group opened, All notices last; a text in place
+# tools/licenses.py), a group opened, All licenses last; a text in place
 # with Back. Desktop and phone, Night and Day.
 LIC_TITLE = f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading'))"
 LIC_FITS = f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"
@@ -7972,7 +8093,7 @@ for _theme in ('night', 'day'):
             ('the page is About: Version, then Licenses -- the app under the MPL 2.0, libtacky under the GPL 3.0 or later, the open source components counted', f"{LIC_TITLE} === 'About' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version,Licenses' && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'Free software under the MPL 2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'Free software under the GPL 3.0 or later' && /^\\d+ open source components? (is|are) used in this project$/.test({PREFS}.querySelector('.license-components .sub')?.textContent.trim() ?? '') && !{PREFS}.querySelector('.licenses-own .desc')"),
             f"{PREFS}.querySelector('.license-components').click()", '',
             _loaded,
-            ('All notices last, a way back to About', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices') && !!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back'))"),
+            ('All licenses last, a way back to About', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices') && !!({PREFS}.querySelector('.crumb') ?? {PREFS}.querySelector('.back'))"),
             ('nothing wider than the window', LIC_FITS),
         ], '&tray', None, _theme))
         SCREENS.append((f'about version{_phone} {_theme}', _w, _h, [
@@ -8784,7 +8905,7 @@ def account_screens(theme):
             "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
             "",
             f"{ACCT_FIELDS}.querySelector('.card.tools').scrollIntoView()",
-            ('Tools: Stickers; Disconnect in the danger zone', f"[...{ACCT_FIELDS}.querySelectorAll('.card.tools .row')].map((r) => r.classList.contains('stickers') ? 's' : '?').join('') === 's' && !!{ACCT_FIELDS}.querySelector('.card.danger .disconnect')"),
+            ('Blocked contacts, Link a device and Stickers in one card; Disconnect in the danger zone', f"[...{ACCT_FIELDS}.querySelectorAll('.card.tools .row')].map((r) => ['blocked-contacts', 'make-link', 'stickers'].find((c) => r.classList.contains(c)) ?? '?').join() === 'blocked-contacts,make-link,stickers' && !!{ACCT_FIELDS}.querySelector('.card.danger .disconnect')"),
         ], '', None, theme),
         (f'account page stickers {theme}', 1100, 720, [
             "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
@@ -10357,8 +10478,8 @@ def destroyed_screens(theme):
             OPEN_ROOM,
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             DESTROY_TACKY,
-            ('the header says the room was destroyed', f"{CHAT}.querySelector('header .room-line--destroyed')?.textContent.trim() === 'This room was destroyed'"),
-            ('over the composer: why, Go to the new room and Remove, no Join', f"(() => {{ const g = {GONE_GATE}; return !!g && g.querySelector('.why').textContent === 'This room was destroyed.' && !!g.querySelector('.alt') && !!g.querySelector('.remove') && !g.querySelector('.join'); }})()"),
+            ('the header says the room was destroyed', f"{CHAT}.querySelector('header .room-line--destroyed')?.textContent.trim() === 'This room was deleted'"),
+            ('over the composer: why, Go to the new room and Remove, no Join', f"(() => {{ const g = {GONE_GATE}; return !!g && g.querySelector('.why').textContent === 'This room was deleted.' && !!g.querySelector('.alt') && !!g.querySelector('.remove') && !g.querySelector('.join'); }})()"),
             ('the composer under it is disabled', f"{CHAT}.querySelector('aim-composer')?.disabled === true"),
             ('the buttons fit the gate', f"(() => {{ const g = {CHAT}.querySelector('aim-room-gate'); const r = g.getBoundingClientRect(); return [...g.shadowRoot.querySelectorAll('button')].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5; }}) && g.scrollWidth <= g.clientWidth + 1; }})()"),
             *([] if w < 500 else [
@@ -10974,7 +11095,7 @@ def review_screens(theme):
             ('the card is up, saying what waits in words', f"!!{REVIEW_BAR} && {REVIEW_BAR}.querySelector('.text').textContent.trim() === '2 keys of Pavel to review'"),
             ('with the plain "!" shield, in the colour of what it sits in, and one action, Review', f"(() => {{ const s = {REVIEW_BAR}.querySelector('.glyph svg.shield'); return s.dataset.trust === 'unchecked' && getComputedStyle(s).color === getComputedStyle(s.parentElement).color && !{TINT_OF}(s, '--warning') && {REVIEW_BAR}.querySelectorAll('button, .go').length === 1 && {REVIEW_BAR}.querySelector('.go').textContent.trim() === 'Review'; }})()"),
             ("light: the surface's colour, not a brown strip, and not the window's width", f"(() => {{ const b = {REVIEW_BAR}; const d = document.createElement('span'); d.style.color = 'var(--surface)'; b.append(d); const c = getComputedStyle(d).color; d.remove(); return getComputedStyle(b).backgroundColor === c && b.getBoundingClientRect().width < {CHAT}.querySelector('.feed').getBoundingClientRect().width - 20; }})()"),
-            ('it takes no room: laid over the feed, which starts right under the header', f"(() => {{ const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); const above = {CHAT}.querySelector('header').getBoundingClientRect(); return getComputedStyle({REVIEW}).position === 'absolute' && {REVIEW}.parentElement === {CHAT}.querySelector('.feed') && Math.abs(f.top - above.bottom) < 1; }})()"),
+            ('it takes no room: laid over the feed, which starts right under the header', f"(() => {{ const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); const above = {CHAT}.querySelector('header').getBoundingClientRect(); return getComputedStyle({REVIEW}.parentElement).position === 'absolute' && {REVIEW}.parentElement.parentElement === {CHAT}.querySelector('.feed') && Math.abs(f.top - above.bottom) < 1; }})()"),
             ('it floats over the top of the feed, inside the window', f"(() => {{ const b = {REVIEW_BAR}.getBoundingClientRect(); const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); return b.top >= f.top && b.top - f.top < 16 && b.left >= f.left && b.right <= f.right; }})()"),
             f"window.__top = {CHAT}.querySelector('.scroll').scrollTop; {REVIEW}.style.display = 'none'",
             ('and the feed does not move when it goes', f"{CHAT}.querySelector('.scroll').scrollTop === window.__top"),
@@ -10999,7 +11120,7 @@ TG_PEER = '100200300@telegram.example.org'
 TG_ROOM = '-1001234567@telegram.example.org'
 NO_E2E = 'Not encrypted'
 TG_WHY = 'Not end-to-end encrypted: the Telegram gateway at telegram.example.org reads your messages to pass them on.'
-TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
+TG_CARD = 'Not end-to-end encrypted: through the Telegram gateway'
 # The padlock's words and its tap menu: one line, no why under it, no switch
 # and no Encryption information; a Telegram contact's has the Telegram secret
 # chat under it, a gateway's room the line alone. The why is the window's, a
@@ -11036,7 +11157,7 @@ def gateway_screens(theme, width=1100):
             ('the padlock is the open one, saying Not end-to-end encrypted', GATEWAY_LOCK),
             ('in the header', LOCK_INSIDE_HEADER),
             ('no red row, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
-            ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === {TG_CARD!r} && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
+            ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.tops > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === {TG_CARD!r} && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
             f"{LOCK}.click()",
             ('its menu is the line and Start secret chat…, no switch, no why, no Encryption information', gateway_menu(['Start secret chat…'])),
             ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
@@ -15292,8 +15413,8 @@ SCREENS += sticker_screens('night') + sticker_screens('day')
 SCREENS += [
     (f'settings chats stickers{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        # On Behaviour (the owner, 2026-12-14), saying whose: "From your contacts, as their pictures are".
-        ('Sticker auto-download on Appearance and chats\' Behaviour card, one switch, on, from contacts; no Everyone, no choice of whose', f"(() => {{ const b = {PREFS}.querySelector('.card.behaviour .autofetch-stickers'); if (b?.closest('.row').querySelector('.sub')?.textContent.trim() !== 'From your contacts, as their pictures are') return false; const row = b?.closest('.row'); if (!b) return false; return !{PREFS}.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.querySelector('.title').textContent.trim() === 'Sticker auto-download' && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
+        # On Behaviour (the owner, 2026-12-14), saying whose: "From your contacts".
+        ('Sticker auto-download on Appearance and chats\' Behaviour card, one switch, on, from contacts; no Everyone, no choice of whose', f"(() => {{ const b = {PREFS}.querySelector('.card.behaviour .autofetch-stickers'); if (b?.closest('.row').querySelector('.sub')?.textContent.trim() !== 'From your contacts') return false; const row = b?.closest('.row'); if (!b) return false; return !{PREFS}.querySelector('.show-stickers') && b.getAttribute('role') === 'switch' && b.getAttribute('aria-checked') === 'true' && row.querySelector('.title').textContent.trim() === 'Sticker auto-download' && !{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"], [data-value=\"everyone\"], [data-value=\"anyone\"]'); }})()"),
         f"{PREFS}.querySelector('.autofetch-stickers').scrollIntoView({{ block: 'center' }})",
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
@@ -16582,8 +16703,10 @@ SCREENS += [
 ]
 
 
-def check(name, ok, detail=''):
+def check(name, ok, detail='', always=False):
     global failures
+    if fit and not always:
+        return
     _counts['ok' if ok else 'fail'] += 1
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")
     if not ok:
@@ -16741,6 +16864,63 @@ def long_message_screens(theme):
 
 
 SCREENS += long_message_screens('night') + long_message_screens('day')
+
+# The narrowest page in use: a 360 dp phone at the Android app's own scale of
+# 125 % gives the page 288 px. A file's name, the words of a card or a toast
+# must still be read there.
+FILE_ROW = f"{ROWS}.find((r) => r.message?.content?.attachments?.[0]?.name?.startsWith('Rental'))?.shadowRoot"
+SAY_FILE = ("anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { encryption: 'omemo', timestamp: Date.now() * 1000, from_jid: 'pavel@another.im', "
+            "content: { type: 'media', caption: '', attachments: [{ type: 'file', url: location.origin + '/none/rental.pdf', name: 'Rental agreement 2026.pdf', mime: 'application/pdf', size: 1258291, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } })")
+# How much of a one-line text is on screen, of its whole width (1: all of it).
+SHOWN_OF = "((el) => { const r = document.createRange(); r.selectNodeContents(el); return el.getBoundingClientRect().width / Math.max(1, r.getBoundingClientRect().width); })"
+NAME_READ = f"(() => {{ const n = {FILE_ROW}?.querySelector('.attachment .grow'); if (!n) return false; const v = {SHOWN_OF}(n); if (v < 0.7) throw new Error('shown ' + v.toFixed(2)); return true; }})()"
+PLAIN_ON = lambda jid: ["localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('" + jid + "')", '',
+                        f"void anotherim.store.api.omemoSetEnabled('ann@another.im', '{jid}', false)", '']
+PLAIN_TEXT = f"{CHAT}.querySelector('.tops > .plain-card .text')"
+CARD_READ = f"(() => {{ const el = {PLAIN_TEXT}; if (!el) return false; if (el.scrollWidth > el.clientWidth + 1) throw new Error('cut: ' + el.textContent.trim()); return true; }})()"
+NOTHING_ON = ("(() => { const f = " + CHAT + ".querySelector('.feed'); const b = [f.querySelector('.plain-card .bar'), f.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar'), " + CHAT + ".querySelector('.older')]"
+              ".filter((e) => e && e.getClientRects().length).map((e) => e.getBoundingClientRect()); if (b.length < 2) throw new Error('only ' + b.length); return b.every((x, i) => b.every((y, j) => i >= j || x.bottom <= y.top || y.bottom <= x.top)); })()")
+
+
+def narrow_phone_screens(theme):
+    return [
+        (f'narrow phone file {theme}', 360, 720, [
+            OPEN_PAVEL, '', SAY_FILE, '',
+            ("the file's name is read", NAME_READ),
+        ], '', 125, theme),
+        (f'narrow phone file failed {theme}', 360, 720, [
+            OPEN_PAVEL, '', SAY_FILE, '',
+            f"{FILE_ROW}.querySelector('.attachment button.link').click()", '',
+            ('the download failed, and says so', f"!!{FILE_ROW}?.querySelector('.attachment--failed .why')"),
+            ("the file's name is still read", NAME_READ),
+        ], '', 125, theme),
+        (f'narrow phone not encrypted {theme}', 360, 720, [
+            *PLAIN_ON('pavel@another.im'),
+            ('the card says it whole', CARD_READ),
+        ], '', 125, theme),
+        (f'narrow phone not encrypted gateway {theme}', 360, 720, [
+            "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('100200300@telegram.example.org')", '', '',
+            ('the card says it whole', CARD_READ),
+        ], '', 125, theme),
+        *[(f'feed top cards apart{ph} {theme}', w, 720, [
+            *PLAIN_ON('pavel@another.im'),
+            "anotherim.backend.notify('conn', 'set_online', { online: 0 })", '', f"{CHAT}.querySelector('.scroll').scrollTop = 0", '',
+            ('what the history waits for stands clear of the cards', NOTHING_ON),
+        ], '', scale, theme) for ph, w, scale in ((' narrow phone', 360, 125),)],
+        (f'narrow phone media files {theme}', 360, 720, [
+            OPEN_PAVEL, '', SAY_FILE, '',
+            "anotherim.store.ui.open('media-browser', { acc: 'ann@another.im', jid: 'pavel@another.im', name: 'Pavel', tab: 'file' })", '', '',
+            ("each file's name has room to be read", f"(() => {{ const r = [...{sheet('aim-media-browser')}.querySelectorAll('.row.file .two')]; if (!r.length) return false; const w = Math.min(...r.map((x) => x.getBoundingClientRect().width)); if (w < 140) throw new Error(Math.round(w) + 'px'); return true; }})()"),
+        ], '', 125, theme),
+        (f'narrow phone toast {theme}', 360, 720, [
+            OPEN_PAVEL, '',
+            "anotherim.store.ui.toast('Saved to your downloads. Files of this kind are not opened from the app.', 60000)", '',
+            ('a long toast uses the width there is', f"(() => {{ const r = {OVERLAYS}.querySelector('.toast').getBoundingClientRect(); if (r.width < innerWidth * 0.8) throw new Error(Math.round(r.width) + ' of ' + innerWidth); return r.left >= 0 && r.right <= innerWidth; }})()"),
+        ], '', 125, theme),
+    ]
+
+
+SCREENS += narrow_phone_screens('night') + narrow_phone_screens('day')
 
 # -- guests (views/guest.ts, mux docs/guests.md G5) ---------------------------------
 # A conference link opened with no account (`&fresh` and the link in the
@@ -18442,7 +18622,7 @@ def _probe_clean(text, name):
         return False
     return (p.get('dpr') == 1 and not p['bad'] and all(i['ok'] for i in p['imgs'])
             and (p['icons'] > 0 or name.startswith('storage gate loading'))
-            and not p['overflow'] and not p['pageScrollsSideways'])
+            and not p['overflow'] and not p['pageScrollsSideways'] and not p['geometry'])
 
 
 def forget_storage():
@@ -18465,6 +18645,8 @@ MOCK_DAY_TZ_JS = ("window.__ANOTHERIM_MOCK_TZ__ = (() => { "
 def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     """Runs one screen in a fresh window and WebView; returns the seconds it
     spent waiting for the page to settle."""
+    if phone_width and width <= 420:
+        width = phone_width
     loop = GLib.MainLoop()
     win = Gtk.Window()
     win.set_default_size(width, height)
@@ -18480,9 +18662,9 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     if name in PRE_BOOT:
         ucm.add_script(WebKit2.UserScript(
             PRE_BOOT[name], WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
-    if name in TEXT_ZOOM:
+    if name in TEXT_ZOOM or text_zoom:
         view.get_settings().set_zoom_text_only(True)
-        view.set_zoom_level(TEXT_ZOOM[name])
+        view.set_zoom_level(text_zoom or TEXT_ZOOM[name])
     if scale:
         ucm.add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.scale', '{scale}') }} catch (e) {{}}",
@@ -18626,7 +18808,7 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
                 began = t0[0]
 
                 def read(v):
-                    if v == 'true' or (time.monotonic() - t0[0]) * 1000 >= CHECK_MS:
+                    if v == 'true' or fit or (time.monotonic() - t0[0]) * 1000 >= CHECK_MS:
                         check(f'{name}: {label}', v == 'true', '' if v in ('true', 'false') else v)
                         clock['v'] += 50
                         next_step()
@@ -18721,6 +18903,7 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     check(f"{name}: icons drawn ({p['icons']})", p['icons'] > 0 or name.startswith('storage gate loading'))
     check(f'{name}: no inline ellipsis', not p['overflow'], '; '.join(p['overflow'][:3]))
     check(f'{name}: the page does not scroll sideways', not p['pageScrollsSideways'])
+    check(f'{name}: nothing overlaps, is covered or is cut', not p['geometry'], ' ;; '.join(p['geometry'][:12]), always=True)
     return waited[0]
 
 
@@ -18926,6 +19109,102 @@ SCREENS += [
     for form, w, h in (('desk', 1440 if what in ('contact info', 'room details', 'members', 'thread', 'webapp pane') else 1100, 800 if what not in ('my profile', 'my keys', 'contact keys', 'contact keys open') else 960), ('phone', 390, 800))
 ]
 
+# The same narrow page (288 px) in Russian, whose words are the longest of
+# the five on a button: the pages a person meets first. The geometry check
+# reads them all; a page whose fault was a squeezed name or line says so in
+# words as well.
+WIDE_ENOUGH = "((el, px, what) => { if (!el) throw new Error('no ' + what); const w = el.getBoundingClientRect().width; if (w < px) throw new Error(what + ' ' + Math.round(w) + ' px'); return true; })"
+AUTH_ERROR = lambda extra: f"anotherim.backend.notify('mock', 'emit', {{ module: 'conn', name: 'AuthError', args: {{ acc: 'ann@another.im', message: 'authentication failed', {extra} }} }}); anotherim.backend.notify('mock', 'emit', {{ module: 'conn', name: 'State', args: {{ acc: 'ann@another.im', state: 'disconnected' }} }})"
+NOTICE_READ = (f"{WIDE_ENOUGH}({NOTICE}.shadowRoot.querySelector('.words'), 120, 'the words')", )[0]
+ONE_LINE_CODE = ("anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, encryption: 'omemo', content: { type: 'text', body: '```\\nssh ann@host\\n```' }, styled: [{ kind: 'pre', text: 'ssh ann@host', lang: '', fence: true }] } })")
+NARROW_RU = {
+    **{f'settings {sec}': ([f"anotherim.store.ui.open('preferences', {{ section: '{sec}' }})", '', ''], [])
+       for sec in ('accounts', 'privacy', 'notifications', 'appearance', 'storage', 'expert', 'licenses')},
+    'settings': (["anotherim.store.ui.open('preferences')", '', ''], []),
+    'contacts': (["anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })", '', ''],
+                 [('a contact whose request waits keeps its name', f"{WIDE_ENOUGH}({CB}.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .who'), 90, 'the name')")]),
+    'members': (["anotherim.store.ui.open('room-members', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })", '', ''],
+                [("each tab's word whole", f"(() => {{ const cut = [...{RM}.querySelectorAll('.tab')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent.trim()); if (cut.length) throw new Error('cut: ' + cut.join()); return true; }})()")]),
+    'room details': (["anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })", '', ''],
+                     [("the tiles' words inside their tiles", f"(() => {{ const t = [...{sheet('aim-muc-details')}.querySelectorAll('.tile')]; const bad = t.filter((x) => {{ const w = document.createRange(); w.selectNodeContents(x.querySelector('.word')); const a = w.getBoundingClientRect(), b = x.getBoundingClientRect(); return a.left < b.left - 0.5 || a.right > b.right + 0.5; }}).map((x) => x.textContent.trim()); if (bad.length) throw new Error(bad.join()); return t.length > 3; }})()"),
+                      ("a room's Mute speaks of notifications, not of the microphone", f"!{sheet('aim-muc-details')}.querySelector('.tile.mute').innerText.includes('микрофон')")]),
+    'contact info': (["anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })", '', ''], []),
+    'account': (["anotherim.store.ui.open('account', { acc: 'ann@another.im' })", '', ''], []),
+    'add contact': (["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })", '', ''], []),
+    'new chat': (["anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })", '', ''], []),
+    'encryption': (["anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })", '', ''], []),
+    'services': (["anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })", '', ''], []),
+    'delivery': (["anotherim.store.ui.open('delivery', {})", '', ''], []),
+    'drawer': (["anotherim.store.ui.open('drawer')", '', ''], []),
+    'notice relink': ([AUTH_ERROR("relink: true"), '', ''], [('the notice is read beside its button', NOTICE_READ)]),
+    'notice settings': ([AUTH_ERROR("code: 'CERT_PINNED_ONLY'"), '', ''], [('the notice is read beside its button', NOTICE_READ)]),
+    'call strip': ([*CALL_CONNECTED, MINIMIZE, '', ''], [('the bar says who the call is with', f"{WIDE_ENOUGH}({STRIP}.querySelector('.name'), 40, 'the name')")]),
+    'call strip ringing': ([RING.replace('video: 0', 'video: 1'), '', MINIMIZE, '', ''], []),
+    'call strip failed': ([*CALL_CONNECTED, MINIMIZE, CALL_EVENT.format(name='Failed', extra=", reason: 'media path failed (ICE/DTLS)'"), ''], []),
+    'video call': (["(() => { const n = anotherim.store.feature('native-calls', () => null); Object.defineProperty(n, 'available', { get: () => true }); Object.defineProperty(n, 'routes', { get: () => ['earpiece', 'speaker'] }); Object.defineProperty(n, 'route', { get: () => 'earpiece' }); })()",
+                    *CALL_CONNECTED, FAKE_VIDEO, ''],
+                   [('our picture stands clear of the buttons', f"(() => {{ const stage = {CALLVIEW}.querySelector('.stage'); if (stage.classList.contains('idle')) {{ stage.dispatchEvent(new PointerEvent('pointermove', {{ bubbles: true, composed: true }})); throw new Error('the buttons are faded'); }} const a = [...{CALLVIEW}.querySelectorAll('video.self, canvas.self')].find((v) => !v.hidden).getBoundingClientRect(); const b = Math.min(...[...{CALLVIEW}.querySelectorAll('.controls .cbtn')].map((x) => x.getBoundingClientRect().top)); if (a.bottom > b) throw new Error('over by ' + Math.round(a.bottom - b) + ' px'); return true; }})()")]),
+    'code line': ([OPEN_PAVEL, '', ONE_LINE_CODE, ''],
+                  [('Copy hides none of a short line', f"(() => {{ const p = {ROWS}.at(-1).shadowRoot.querySelector('pre.pre'); const r = document.createRange(); r.selectNodeContents(p.querySelector('code')); const c = r.getBoundingClientRect(), b = p.querySelector('.pre-copy').getBoundingClientRect(); if (c.right > b.left && c.top < b.bottom && c.bottom > b.top) throw new Error('over ' + Math.round(c.right - b.left) + ' px'); return true; }})()")]),
+    'voice strip': ([*_place_steps[:8], f"{GCV}.querySelector('.controls [data-action=chat]').click()", '', ''],
+                    [('the bar and every button of it inside the window', f"(() => {{ const b = [...{PLACESTRIP}.querySelectorAll('button')]; const r = Math.max(...b.map((x) => x.getBoundingClientRect().right)); if (r > innerWidth) throw new Error('past it by ' + Math.round(r - innerWidth) + ' px'); return b.length > 3; }})()")]),
+}
+
+
+def narrow_ru_screens():
+    out = []
+    for i, (what, (steps, checks)) in enumerate(NARROW_RU.items()):
+        name = f'narrow phone ru {what}'
+        PRE_BOOT[name] = "try { localStorage.setItem('anotherim.language', 'ru') } catch (e) {}"
+        # Russian leaves out the checks a borrowed step makes of English words.
+        out.append((name, 360, 720, [*(x for x in steps if not isinstance(x, tuple)), *checks], '', 125, 'night' if i % 2 else 'day'))
+    return out
+
+
+SCREENS += narrow_ru_screens() + [
+    ('incoming call minimize press', 1100, 720, [
+        RING, '',
+        GtkClick(f"{CALLSHEET}.shadowRoot.querySelector('header button.x')"), '',
+        ('a press on Minimize reaches it', f"!{CALLSHEET} && !!{STRIP}"),
+    ]),
+    ('narrow window chat header', 390, 800, [
+        "anotherim.store.openChat('tacky@conference.another.im')", '', '',
+        ("with the window's own buttons in the bar the name is still read", f"{WIDE_ENOUGH}({CHAT}.querySelector('header .title .name, header .name'), 45, 'the name')"),
+    ], '&frame', None, 'day'),
+]
+
+# Rows that belong together stand in one card with hairlines between them: a
+# run of cards of one row each, none with a heading, stripes the page (the
+# owner, 2026-12-24, of the folded cards Advanced settings had until
+# 0.10.0-rc3). Every settings page, an account's, a contact's and a room's.
+LONE_CARDS = ("(() => { const cards = []; const go = (r) => { for (const e of r.querySelectorAll('*')) { if (e.matches('.card, aim-media-rows') && e.getClientRects().length && !e.matches('[role=dialog]')) cards.push(e); if (e.shadowRoot) go(e.shadowRoot); } }; "
+              "go({root}); const rows = (c) => [...(c.shadowRoot ?? c).querySelectorAll('.rows > *')].filter((x) => x.getClientRects().length).length; "
+              "const said = (c) => { const h = c.querySelector(':scope > header h3')?.firstChild?.textContent.trim(); return h && h !== c.querySelector('.rows .title')?.textContent.trim(); }; const lone = cards.map((c) => rows(c) === 1 && !said(c)); "
+              "const bad = cards.filter((c, i) => lone[i] && lone[i + 1]).map((c) => c.className); if (bad.length) throw new Error('alone, and so is the next: ' + bad.join(' | ')); return true; })()")
+CARD_PAGES = {
+    **{f'settings {sec}': (f"anotherim.store.ui.open('preferences', {{ section: '{sec}' }})", PREFS)
+       for sec in ('accounts', 'privacy', 'notifications', 'appearance', 'storage', 'expert', 'licenses')},
+    'account': ("anotherim.store.ui.open('account', { acc: 'ann@another.im' })", OVERLAYS),
+    'contact': ("anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })", OVERLAYS),
+    'my profile': ("anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })", OVERLAYS),
+    'room': ("anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })", OVERLAYS),
+}
+SCREENS += [
+    (f'cards of {what} {theme} {form}', w, h, [step, '', '', ('no run of cards of one row each', LONE_CARDS.replace('{root}', root))], '', None, theme)
+    for what, (step, root) in CARD_PAGES.items()
+    for theme in ('night', 'day')
+    for form, w, h in (('desk', 1100, 1900), ('phone', 390, 1900))
+]
+SCREENS += [
+    (f'account link code unfolded {theme} {form}', w, 1900, [
+        "anotherim.store.ui.open('account', { acc: 'ann@another.im' })", '', '',
+        f"{ACCT_FIELDS}.querySelector('.card.link-device .make-link').click()", '', '',
+        ('the code stands in the card, between Blocked contacts and Stickers', f"(() => {{ const k = [...{ACCT_FIELDS}.querySelectorAll('.card.link-device .rows > *')]; const at = k.findIndex((x) => x.querySelector('aim-qr-code')); return at === 1 && k.length === 3; }})()"),
+        f"{ACCT_FIELDS}.querySelector('.card.link-device').scrollIntoView({{ block: 'center' }})", '',
+    ], '', None, theme)
+    for theme in ('night', 'day') for form, w in (('desk', 1100), ('phone', 390))
+]
+
 try:
     # SMOKE_ONLY="chat list,room" runs those screens alone: a minute, not ten,
     # when one screen is being worked on.
@@ -18935,6 +19214,11 @@ try:
         if missing:
             sys.exit(f"SMOKE_ONLY names no screen called {', '.join(repr(m) for m in missing)}")
         SCREENS = [x for x in SCREENS if x[0] in wanted]
+    # SMOKE_PART=2/9: every ninth screen from the second on -- a sample of
+    # them all, or the whole in nine turns on a shared machine.
+    if os.environ.get('SMOKE_PART'):
+        k, n = (int(x) for x in os.environ['SMOKE_PART'].split('/'))
+        SCREENS = SCREENS[k - 1::n]
     if WORKER is not None:
         # One of the dispatcher's: say what there is, then run the screens
         # it names, one index a line, until it closes the pipe.

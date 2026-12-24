@@ -190,7 +190,7 @@ export class GatewayRegistration extends Stateful<RegistrationState> {
                 form: null,
                 instructions,
                 url,
-                error: url ? t('This gateway links on the web: {url}', { url }) : error || instructions || t('The gateway asks nothing to link.'),
+                error: url ? t('This gateway links on the web: {url}', { url }) : error || instructions || t('This gateway cannot be linked from here.'),
             });
             return;
         }

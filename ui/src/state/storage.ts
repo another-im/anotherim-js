@@ -654,7 +654,7 @@ export class StorageControl extends Observable {
             if (failure === 'unavailable') return t('This device cannot open your messages right now. Try again in a moment.');
             if (failure === 'gone') return t('This device no longer has the key that opens your messages.');
             if (failure === 'damaged') return t("Your messages can't be opened with this device's key.");
-            return t("Couldn't open your messages. Try again.");
+            return t('Could not open your messages. Try again.');
         }
         return failure === 'gone'
             ? t('This device no longer has the key that opens your messages. Enter your passphrase.')

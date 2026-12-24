@@ -20,10 +20,14 @@ import { syncStore, type SyncStore } from './sync.js';
  *
  * - `hide/<room>/occ:<occupant id>` -- by the XEP-0421 occupant id the
  *   room vouches for, which a nick change does not move;
- * - `hide/<room>/jid:<bare JID>` -- else by the real JID the room shows;
- * - `hide/<room>/nick:<nick>` -- else by the nick.
+ * - `hide/<room>/jid:<bare JID>` -- by the real JID, where the room shows
+ *   it: beside the occupant id, which a server may change for everybody
+ *   (ejabberd 26.12), and added to an entry of the id alone while the person
+ *   is in the room (`learn`);
+ * - `hide/<room>/nick:<nick>` -- by the nick, with neither known.
  *
- * The value is `{"nick", "at"}`: their nick when hidden, and when (ms).
+ * The value is `{"nick", "at"}`: their nick when hidden, and when (ms); a
+ * `jid:` key's also `"occ"`, the occupant id it stands beside.
  */
 export const HIDE_PREFIX = 'hide/';
 
@@ -78,6 +82,7 @@ export function hiddenIn(keys: ReadonlySet<string>, room: string, who: Sender | 
 interface Value {
     nick?: string;
     at?: number;
+    occ?: string;
 }
 
 export class HiddenSenders extends Observable {
@@ -143,24 +148,46 @@ export class HiddenSenders extends Observable {
         if (this.#shown.delete(shownKey(acc, room, m))) this.changed();
     }
 
-    /** Hide `who`'s messages in `room`: by the occupant id, else the real JID, else the nick. */
+    /** Hide `who`'s messages in `room`: by the occupant id and the real JID, those known, else the nick. */
     async hide(acc: string, room: string, who: Sender, nick = who.nick ?? ''): Promise<void> {
         const sync = syncStore(this.#store);
         if (!sync.loaded(acc)) await sync.load(acc);
-        const key = who.occupantId
-            ? hideKeys(room, { occupantId: who.occupantId })[0]
-            : who.jid
-              ? hideKeys(room, { jid: who.jid })[0]
-              : hideKeys(room, { nick: who.nick ?? '' })[0];
-        if (!key || key.endsWith('nick:') || sync.get(acc, key)) return;
-        await sync.set(acc, key, { nick, at: Date.now() } satisfies Value);
+        const at = Date.now();
+        const { occupantId, jid } = who;
+        const put = async (keys: string[], v: Value) => {
+            if (keys[0] && !sync.get(acc, keys[0])) await sync.set(acc, keys[0], v);
+        };
+        if (!occupantId && !jid) return put(hideKeys(room, { nick: who.nick }), { nick, at });
+        await Promise.all([put(hideKeys(room, { occupantId }), { nick, at }), put(hideKeys(room, { jid }), { nick, at, ...(occupantId ? { occ: occupantId } : {}) })]);
     }
 
-    /** Stop hiding `who` in `room`: every key that names them goes. */
+    /** The real JID kept beside an occupant id hidden alone, for those of `room`'s people (`here`) the room shows both of. */
+    learn(acc: string, room: string, here: readonly Occupant[]): void {
+        const keys = this.keys(acc, room);
+        if (!keys.size) return;
+        const sync = syncStore(this.#store);
+        for (const { occupant_id: occupantId, jid, nick } of here) {
+            if (!occupantId || !jid) continue;
+            const [occ] = hideKeys(room, { occupantId });
+            const [byJid] = hideKeys(room, { jid });
+            if (!keys.has(occ!) || keys.has(byJid!)) continue;
+            const was = sync.json<Value>(acc, occ!);
+            sync.put(acc, byJid!, { nick: was?.nick ?? nick, at: was?.at ?? Date.now(), occ: occupantId } satisfies Value);
+        }
+    }
+
+    /** Stop hiding `who` in `room`: every key that names them goes, one of the pair with the other. */
     async unhide(acc: string, room: string, who: Sender): Promise<void> {
         const sync = syncStore(this.#store);
         if (!sync.loaded(acc)) await sync.load(acc);
-        await Promise.all(hideKeys(room, who).filter((k) => sync.get(acc, k)).map((k) => sync.set(acc, k, null)));
+        const gone = new Set(hideKeys(room, who));
+        const byJid = hideKeys(room, { jid: who.jid })[0];
+        for (const [k] of sync.entries(acc, `${roomPrefix(room)}jid:`)) {
+            const occ = sync.json<Value>(acc, k)?.occ;
+            if (k === byJid && occ) gone.add(hideKeys(room, { occupantId: occ })[0]!);
+            else if (occ && occ === who.occupantId) gone.add(k);
+        }
+        await Promise.all([...gone].filter((k) => sync.get(acc, k)).map((k) => sync.set(acc, k, null)));
     }
 }
 
@@ -184,6 +211,11 @@ export function hiddenSenders(store: Store): HiddenSenders {
     return store.feature('hidden-senders', (s) => new HiddenSenders(s));
 }
 
+/** Whether anybody is hidden in `room`, as far as the sync store is read. */
+export function hidesSomebody(store: Store, acc: string, room: string): boolean {
+    return !!store.peekFeature?.<SyncStore>('sync')?.entries(acc, roomPrefix(room)).length;
+}
+
 /**
  * Whether a message into a room (a notice's row, a live one) is from
  * someone hidden there: such a one rings no notice and no sound. A room's
@@ -198,9 +230,10 @@ export function fromHidden(
 ): boolean {
     if (!acc || !chat || chat.replace(/\?join$/, '').includes('/')) return false;
     // The sync store opens with the store: none, or nobody hidden in this room, and nothing is.
-    if (!store.peekFeature?.<SyncStore>('sync')?.entries(acc, roomPrefix(chat)).length) return false;
+    if (!hidesSomebody(store, acc, chat)) return false;
     const hidden = hiddenSenders(store);
     const here = mentionSource(store, acc, { jid: chat, groupchat: true })?.here?.() ?? [];
+    hidden.learn(acc, chat, here);
     // A notice with no row to hand names its sender by nick alone: whoever holds that nick now, by their occupant id.
     const now = m.live && !m.occupant_id && m.nick ? here.find((o) => o.nick === m.nick)?.occupant_id : '';
     return hidden.hides(acc, chat, senderOf(now ? { ...m, occupant_id: now } : m, here));

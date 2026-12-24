@@ -8,6 +8,7 @@ import { icon } from './icon.js';
 import { guest, guestChannelEntry, type Guest } from '../state/guest.js';
 import { GUEST_NAME_MAX, elsewhereLink, isGuestAccount, type GuestProblem } from '../state/guest-link.js';
 import { mux } from '../state/mux.js';
+import { isEncryptedChannel } from '../protocol/mux.js';
 import { registerComposerGate } from './composer-gates.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
@@ -48,14 +49,16 @@ export function problemText(p: GuestProblem): string {
  * A guest in one of the room's channels other than the lobby: an OMEMO
  * (or Megolm) room, whose member list MUX refuses guests, so whatever a
  * guest wrote there would go out sealed for nobody. One line in the
- * field's place; the guest's own channel is the lobby (state/guest.ts).
+ * field's place; the guest's own channel is the lobby (state/guest.ts),
+ * unless the room's lobby is encrypted too (mux-0 §6.4).
  * A channel made without encryption takes a guest's words as the lobby does (mux-0 §6.3).
  */
 export function guestCannotWrite(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'mux_room' | 'mux_encryption'>): boolean {
     if (!chat.groupchat || !isGuestAccount(acc)) return false;
     const room = chat.mux_room || guest(store).link?.room || '';
     const ch = roomOf(chat.jid).toLowerCase();
-    if (!room || ch === roomOf(room).toLowerCase()) return false;
+    if (!room) return false;
+    if (ch === roomOf(room).toLowerCase()) return isEncryptedChannel(chat);
     const listed = mux(store).channels(acc, room)?.find((c) => c.jid.toLowerCase() === ch);
     if ((chat.mux_encryption ?? listed?.encryption) === 'none') return false;
     return !!chat.mux_room || !!listed;

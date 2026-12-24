@@ -122,8 +122,8 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         await tauri.show(keyFor(ANN, MIRA), alert({ sealed: true }));
         await tauri.show(SUMMARY_KEY, alert({ acc: '', jid: '' }));
         expect(asked()).toEqual([
-            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, replyLabel: 'Reply', replyHint: 'Write a message…' },
-            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null },
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, acc: ANN, jid: MIRA, replyLabel: 'Reply', replyHint: 'Write a message…' },
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, acc: ANN, jid: MIRA },
             { key: SUMMARY_KEY, title: 'Mira', body: 'hi', icon: null },
         ]);
     });
@@ -135,8 +135,8 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         await tauri.show(keyFor(ANN, MIRA), alert({ row: 'm7' }));
         await tauri.show(keyFor(ANN, MIRA), alert({ sealed: true }));
         expect(asked()).toEqual([
-            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, replyLabel: 'Reply', replyHint: 'Write a message…', readLabel: 'Mark read', row: 'm7', actions: true },
-            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null },
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, acc: ANN, jid: MIRA, replyLabel: 'Reply', replyHint: 'Write a message…', readLabel: 'Mark read', row: 'm7', actions: true },
+            { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, acc: ANN, jid: MIRA },
         ]);
         const read = shell.on.get('notification://read')!;
         // The sealed notice replaced the alert kept for the key: it names no message.
@@ -154,7 +154,7 @@ describe('TauriNotifier: the Reply box and the answer', () => {
     it('offers none without a reply handler', async () => {
         const tauri = new TauriNotifier(() => undefined);
         await tauri.show(keyFor(ANN, MIRA), alert());
-        expect(asked()).toEqual([{ key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null }]);
+        expect(asked()).toEqual([{ key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, acc: ANN, jid: MIRA }]);
     });
 
     it("answers the shell's say, yes from a shell that does not say or fails", async () => {

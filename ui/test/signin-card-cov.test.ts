@@ -224,7 +224,7 @@ describe('Create an account', () => {
         await form.updateComplete;
         form.dispatchEvent(new CustomEvent('incomplete', { detail: { fields: [{ label: 'Username' }, { label: '' }] } }));
         await el.updateComplete;
-        expect(root(el).querySelector('.banner')!.textContent).toBe('Still to answer: Username, a required field.');
+        expect(root(el).querySelector('.banner')!.textContent).toBe('Fill in the required fields first: Username, a required field');
         // An answer typed clears it.
         form.dispatchEvent(new CustomEvent('answers-change', { detail: { complete: false } }));
         await el.updateComplete;

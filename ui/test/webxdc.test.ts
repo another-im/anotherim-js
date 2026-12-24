@@ -8,6 +8,7 @@ import { attachment, media } from '../src/protocol/mock/fixtures.js';
 import {
     BUNDLE_CSP,
     MAX_PAYLOAD,
+    MAX_SUMMARY,
     WEBXDC_API,
     XDC_FRAME_CSP,
     bundleXdc,
@@ -18,7 +19,7 @@ import {
     resolveInApp,
     webxdcScript,
 } from '../src/protocol/webxdc.js';
-import { readFrameMessage, readToChrome, readToMain } from '../src/apphost/protocol.js';
+import { Joiner, readFrameMessage, readToChrome, readToMain } from '../src/apphost/protocol.js';
 import { androidLink, directLink, directSession, fileParts, tauriLink, type AppHostLink, type AppHostSpec } from '../src/state/apphost-link.js';
 import { Bucket, WebxdcHost, iconUrl } from '../src/state/webxdc.js';
 import { appCards, cardKey, instanceKey } from '../src/state/webxdc-cards.js';
@@ -417,6 +418,64 @@ describe('the links to a chrome', () => {
         expect(shell.appHostSend).toHaveBeenCalledWith('apphost-7', 'down');
         shell.appHostOpen.mockReturnValueOnce(JSON.stringify({ error: 'no room' }));
         await expect(link.open(spec())).rejects.toThrow(/no room/);
+    });
+
+    it('both shells: a message past their cap goes in pieces, one after the other, and is whole again', async () => {
+        // The shells refuse one over 512 KiB (apphost.rs, AppHosts.kt): an app's
+        // history went nowhere and it opened empty, a shared file said nothing.
+        const CAP = 512 * 1024;
+        const long = JSON.stringify({ t: 'updates', text: `${'я'.repeat(400_000)}${'😀'.repeat(200_000)}` });
+        const carried: string[] = [];
+        const handlers = new Map<string, (e: { payload: unknown }) => void>();
+        const desktop = tauriLink(async () => ({
+            invoke: async (_cmd, args) => {
+                // The first of them slow: a shell that runs them side by side.
+                if (!carried.length) await new Promise((r) => setTimeout(r, 20));
+                carried.push(String(args?.message));
+            },
+            listen: async (event, cb) => {
+                handlers.set(event, cb);
+                return () => undefined;
+            },
+        }));
+        desktop.send('app-1', long);
+        desktop.send('app-1', '{"t":"after"}');
+        await waitUntil(() => carried.at(-1) === '{"t":"after"}');
+        const all = carried.splice(0);
+        expect(all.length).toBeGreaterThan(2);
+        for (const piece of all) {
+            expect(new TextEncoder().encode(piece).length).toBeLessThanOrEqual(CAP);
+            expect(new TextDecoder().decode(new TextEncoder().encode(piece))).toBe(piece);
+        }
+        const chrome = new Joiner();
+        expect(all.map((p) => chrome.take(p)).filter((m) => m !== null)).toEqual([long, '{"t":"after"}']);
+
+        const shell = { appHostFiles: vi.fn(), appHostOpen: vi.fn(() => ''), appHostSend: vi.fn(), appHostClose: vi.fn() };
+        const cb: Record<string, unknown> = {};
+        const android = androidLink(shell, cb);
+        android.send('a-1', long);
+        expect(shell.appHostSend.mock.calls.map((c) => c[1])).toEqual(all.slice(0, -1));
+
+        // And up, from a chrome.
+        const got: string[] = [];
+        android.onMessage('a-1', (m) => got.push(m));
+        desktop.onMessage('app-1', (m) => got.push(m));
+        for (const p of all) (cb.__anotherAppHostMessage as (l: string, m: string) => void)('a-1', p);
+        for (const p of all) handlers.get('apphost://message')!({ payload: { label: 'app-1', message: p } });
+        expect(got).toEqual([long, '{"t":"after"}', long, '{"t":"after"}']);
+    });
+
+    it("words are never cut inside an emoji, which the shell's frames cannot hold", () => {
+        const update = readFrameMessage({ webxdc: 'update', payload: '1', info: '', document: '', summary: `${'x'.repeat(MAX_SUMMARY - 1)}😀` });
+        expect(update).toMatchObject({ summary: 'x'.repeat(MAX_SUMMARY - 1) });
+    });
+
+    it('pieces past the bound, or without a first one, are dropped, and the next message is not', () => {
+        const j = new Joiner(10);
+        expect(['(123456', '+789012', ')3'].map((p) => j.take(p))).toEqual([null, null, null]);
+        expect(j.take(')4')).toBeNull();
+        expect(j.take('{}')).toBe('{}');
+        expect(['(12', ')34'].map((p) => j.take(p))).toEqual([null, '1234']);
     });
 
     it('a browser tab: the loader page as the frame, what was sent before the chrome kept for it', async () => {

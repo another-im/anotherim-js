@@ -125,7 +125,7 @@ export class AimProfileSetup extends LitElement {
                     : nothing}
             </div>
             ${p.photoOrigin === 'broker'
-                ? html`<p class="caption centre broker">${t('Your document photo, from the identity documents register.')}</p>`
+                ? html`<p class="caption centre broker">${t('Your photo from the identity documents register.')}</p>`
                 : nothing}
 
             <label class="field">
@@ -138,7 +138,7 @@ export class AimProfileSetup extends LitElement {
                     @input=${(e: Event) => (p.displayName = (e.target as HTMLInputElement).value)}
                 />
             </label>
-            ${p.nameStated ? html`<p class="caption">${t("As the state's sign-in stated it. Your contacts see this name.")}</p>` : nothing}
+            ${p.nameStated ? html`<p class="caption">${t('From your state sign-in. Your contacts see this name.')}</p>` : nothing}
 
             <label class="tick">
                 <input
@@ -150,7 +150,7 @@ export class AimProfileSetup extends LitElement {
                 <span>${t('List me in the directory')}</span>
             </label>
             <p class="caption">
-                ${t('Listed, anyone on this service can find you by name. Unlisted, only people you accept can.')}
+                ${t('Anyone on this service can then find you by name.')}
             </p>
             ${p.error ? html`<p class="error" role="alert">${p.error}</p>` : nothing}
 

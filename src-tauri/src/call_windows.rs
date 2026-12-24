@@ -18,7 +18,7 @@
 //!
 //! Plain `std`, so `make test-shell` runs its tests without a webview.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 /// The start of every call window's label.
@@ -242,7 +242,7 @@ pub fn close_step(attached: bool, released: bool) -> CloseStep {
 }
 
 /// Whether the display's idle sleep is to be held off now, given whether it
-/// is (`held`) and how many call windows there are: begun as the first one
+/// is (`held`) and how many calls there are ([`Registry::calls`]): begun as the first one
 /// opens (Some(true)), ended as the last one goes (Some(false)), else
 /// nothing. The far end's video is drawn from `tackyvideo:`
 /// frames, not a `<video>` element, so WebKit takes no display assertion
@@ -343,6 +343,8 @@ impl Entry {
 /// The call windows there are, by label.
 pub struct Registry {
     windows: Mutex<BTreeMap<String, Entry>>,
+    /// The page windows in a group or voice call, which has no window of its own.
+    groups: Mutex<BTreeSet<String>>,
 }
 
 impl Default for Registry {
@@ -353,7 +355,7 @@ impl Default for Registry {
 
 impl Registry {
     pub const fn new() -> Self {
-        Self { windows: Mutex::new(BTreeMap::new()) }
+        Self { windows: Mutex::new(BTreeMap::new()), groups: Mutex::new(BTreeSet::new()) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Entry>> {
@@ -419,6 +421,21 @@ impl Registry {
     pub fn labels(&self) -> Vec<String> {
         self.lock().keys().cloned().collect()
     }
+
+    /// The page window `label` is in a group or voice call, or in none.
+    pub fn group(&self, label: &str, on: bool) {
+        let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
+        if on {
+            groups.insert(label.to_owned());
+        } else {
+            groups.remove(label);
+        }
+    }
+
+    /// How many windows have a call: what keeps the computer awake ([`awake_change`]).
+    pub fn calls(&self) -> usize {
+        self.lock().len() + self.groups.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
 }
 
 /// `call-window.json`'s text for what is kept.
@@ -467,6 +484,20 @@ mod tests {
         assert_eq!(awake_change(true, 2), None);
         assert_eq!(awake_change(true, 0), Some(false));
         assert_eq!(awake_change(false, 0), None);
+    }
+
+    #[test]
+    fn a_group_call_counts_as_a_call_window_does() {
+        let r = Registry::new();
+        r.group("main", true);
+        r.group("main", true);
+        r.add("call-2", "k", "a@x", "s", false);
+        assert_eq!(r.calls(), 2);
+        r.group("main", false);
+        assert_eq!(r.calls(), 1);
+        r.gone("call-2");
+        assert_eq!(r.calls(), 0);
+        assert!(r.labels().is_empty());
     }
 
     #[test]

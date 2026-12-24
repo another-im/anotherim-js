@@ -173,6 +173,15 @@ describe('a reaction while not connected', () => {
         expect(store.ui.state.dialog).toBeNull();
         expect(transport.calls('message', 'react')).toHaveLength(1);
     });
+
+    // libtacky 1.5 encrypts it as the chat's messages, and puts ours back itself (`message <Reactions>`).
+    it('that could not be encrypted says why once', async () => {
+        const { transport, store } = await rig('connected');
+        react(store, ACC, PAVEL, { id: 'm1', ts: 1 } as never, '\u{1F44D}');
+        transport.fail('message', 'react', 'the reaction was not sent: no usable recipients for pavel: none of its devices is trusted');
+        await flush();
+        expect(store.ui.state.toast).toBe('Reaction not sent: no usable recipients for pavel: none of its devices is trusted');
+    });
 });
 
 describe('<aim-composer> held', () => {

@@ -42,7 +42,7 @@ export function trustWord(trust: string, verified = true): string {
         case 'untrusted':
             return t('Not trusted');
         case 'compromised':
-            return t('Compromised - key changed');
+            return t('Key changed');
         default:
             return '';
     }
@@ -116,6 +116,7 @@ export const trustControlStyles = css`
     }
 
     .trust svg {
+        flex: none;
         color: var(--text-dim);
     }
 
@@ -280,6 +281,31 @@ export class AimTrustList extends LitElement {
 
             .device > * {
                 min-width: 0;
+            }
+
+            /* A phone: the trust under the key's name, which it left no room. */
+            @media (max-width: 480px) {
+                .device {
+                    grid-template-columns: 24px minmax(0, 1fr) auto;
+                    grid-template-areas:
+                        'shield toggle chev'
+                        '. controls controls'
+                        '. key key'
+                        '. tools tools'
+                        '. extra extra';
+                }
+
+                .device .controls {
+                    justify-self: start;
+                }
+
+                .device .trust {
+                    height: auto;
+                    min-height: 30px;
+                    padding-inline-start: 0;
+                    white-space: normal;
+                    text-align: start;
+                }
             }
 
             .device.open {

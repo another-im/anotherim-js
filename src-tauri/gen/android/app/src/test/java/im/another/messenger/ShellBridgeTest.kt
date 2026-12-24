@@ -549,6 +549,23 @@ class ShellBridgeTest {
     assertTrue(Robo.notices().isEmpty())
   }
 
+  @Test fun backupsInTheAppsOwnFolderMoveToDownloadsAndOneRefusedStays() {
+    val dir = app.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)!!
+    val old = File(dir, "another-im-2026-11-02.aimbak").apply { writeText("sealed") }
+    val doc = File(dir, "another-im-2026-11-03 (1).xml").apply { writeText("<x/>") }
+    val other = File(dir, "photo.jpg").apply { writeText("p") }
+    val downloads = FakeDownloads.install()
+    downloads.refuseWrites = true
+    SavedFiles.rescueBackups(app)
+    assertTrue(old.isFile && doc.isFile && downloads.rows.isEmpty())
+    downloads.refuseWrites = false
+    SavedFiles.rescueBackups(app)
+    assertEquals(mapOf(old.name to "sealed"), downloads.saved())
+    assertFalse(old.exists())
+    assertTrue("a plain document is not put in a shared folder unasked", doc.isFile)
+    assertTrue(other.isFile)
+  }
+
   // Forge #284: since 0.10.0 the shell's transfer folder is a run folder of
   // its own (files.rs xfer_dir, xfer/run-<pid>-<n>), and Save of any
   // received file -- a picture from the viewer, a package from its card --

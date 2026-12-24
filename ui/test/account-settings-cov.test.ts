@@ -40,9 +40,9 @@ describe('encodeAvatar', () => {
         vi.stubGlobal('createImageBitmap', async () => {
             throw new DOMException('bad', 'InvalidStateError');
         });
-        await expect(encodeAvatar(new Blob(['x']))).rejects.toThrow('Unsupported image format');
+        await expect(encodeAvatar(new Blob(['x']))).rejects.toThrow('That picture could not be read.');
         vi.stubGlobal('createImageBitmap', async () => ({ width: 0, height: 10, close() {} }));
-        await expect(encodeAvatar(new Blob(['x']))).rejects.toThrow('Unsupported image format');
+        await expect(encodeAvatar(new Blob(['x']))).rejects.toThrow('That picture could not be read.');
     });
 
     it('says it could not encode where there is no 2D canvas or it gives no PNG', async () => {
@@ -73,7 +73,7 @@ describe('encodeAvatar', () => {
         expect(revoked).toEqual(['blob:pic']);
         // An <img> that cannot decode: refused, and the URL still let go.
         vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new Error('EncodingError'));
-        await expect(encodeAvatar(new Blob(['x']))).rejects.toThrow('Unsupported image format');
+        await expect(encodeAvatar(new Blob(['x']))).rejects.toThrow('That picture could not be read.');
         expect(revoked).toEqual(['blob:pic', 'blob:pic']);
     });
 });

@@ -403,6 +403,19 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
     });
 
+    it('a send whose keys wait for a decision says so in the reader\'s words, with a way to the keys beside Retry', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 14, is_outgoing: true, server_status: 'failed', fail_reason: 'encrypt', error: 'no usable recipients for kati@another.im: 2 of its devices\' keys await a trust decision (blind trust is off)' });
+        await el.updateComplete;
+        const line = el.shadowRoot!.querySelector('.failed-line')!;
+        expect(line.querySelector('.why')?.textContent).toBe('Not sent: their keys wait for your decision');
+        expect([...line.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Show keys', 'Retry']);
+        const opened = vi.fn();
+        el.addEventListener('open-encryption', opened);
+        line.querySelector<HTMLButtonElement>('.keys')!.click();
+        expect(opened).toHaveBeenCalledOnce();
+    });
+
     it('says a room private message failed as we are not in the room, not the room\'s words (interop #52)', async () => {
         expect(failReasonText('not-in-room')).toBe('Not sent: you are not in this room');
         const el = await mount(document.createElement('aim-message-row'));
@@ -1974,7 +1987,7 @@ describe('<aim-chat-view> with the store', () => {
         const { store, view, done } = await page();
         await settle();
         await view.updateComplete;
-        const card = () => view.shadowRoot!.querySelector<HTMLElement>('.feed > .plain-card');
+        const card = () => view.shadowRoot!.querySelector<HTMLElement>('.tops > .plain-card');
         // Pavel announces OMEMO devices in the mock: encrypted, no card.
         expect(card()).toBeNull();
         store.api.omemoSetEnabled(ACC, PAVEL, false);
@@ -1985,7 +1998,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(card()!.querySelector('button.link')).toBeNull();
         expect(view.shadowRoot!.querySelector('header .lock')!.classList.contains('lock--off')).toBe(true);
         // Laid over the feed, as the keys-to-review card: it moves nothing.
-        expect(getComputedStyle(card()!).position).toBe('absolute');
+        expect(getComputedStyle(card()!.parentElement!).position).toBe('absolute');
         card()!.querySelector<HTMLButtonElement>('.close')!.click();
         await view.updateComplete;
         expect(card()).toBeNull();
@@ -2003,14 +2016,14 @@ describe('<aim-chat-view> with the store', () => {
 
     // The user, 2026-10-25: the card "be closable, but have no idea only with transports or in any
     // chat" -- in any chat without OMEMO, then, and through a gateway in the gateway's words.
-    it('says "Messages go through the Telegram gateway and are not end-to-end encrypted" in a Telegram chat, closed for the chat on this device', async () => {
+    it('says "Not end-to-end encrypted: through the Telegram gateway" in a Telegram chat, closed for the chat on this device', async () => {
         localStorage.removeItem('anotherim.plainNotice.closed');
         const { view, done } = await page(TELEGRAM_PEER);
         await settle();
         await settle();
         await view.updateComplete;
-        const card = () => view.shadowRoot!.querySelector<HTMLElement>('.feed > .plain-card');
-        expect(card()!.querySelector('.text')!.textContent).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
+        const card = () => view.shadowRoot!.querySelector<HTMLElement>('.tops > .plain-card');
+        expect(card()!.querySelector('.text')!.textContent).toBe('Not end-to-end encrypted: through the Telegram gateway');
         expect(card()!.querySelector('svg')!.dataset.icon).toBe('lockOpen');
         expect(card()!.querySelector('button.link')).toBeNull();
         card()!.querySelector<HTMLButtonElement>('.close')!.click();

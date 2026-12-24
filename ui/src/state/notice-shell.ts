@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { unreadableWords } from '../protocol/model.js';
 import { noticeChats } from './notice-context.js';
 import { noticeSoundName, soundOn, throttleMs } from './notifications.js';
 import { t } from '../i18n/index.js';
@@ -27,7 +28,7 @@ export function noticeShellContext(store: Store): string {
         chats: noticeChats(store),
         throttle: throttleMs(store) > 0,
         sound: soundOn(store) ? noticeSoundName(store) : '',
-        words: { reply: t('Reply'), read: t('Mark read'), send: t('Send'), placeholder: t('Message') },
+        words: { reply: t('Reply'), read: t('Mark read'), send: t('Send'), placeholder: t('Message'), unreadable: unreadableWords() },
     });
 }
 

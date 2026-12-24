@@ -3,6 +3,7 @@ import { rawReason } from './reason.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { roomOf, type CallInvite } from '../protocol/model.js';
+import { askMicrophone } from './native-calls.js';
 import { errorText, Observable } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
@@ -72,8 +73,9 @@ export async function joinRoomCall(store: Store, acc: string, room: string): Pro
     await joinAsking(store, (clear) => store.api.wire.groupcall.join({ acc, jid, video: false, ...(clear ? { allow_clear: true } : {}) }));
 }
 
-/** A join, and once more with the user's yes should libtacky refuse it as unencrypted. */
+/** A join (the microphone asked for first), and once more with the user's yes should libtacky refuse it as unencrypted. */
 async function joinAsking(store: Store, join: (clear: boolean) => Promise<unknown>): Promise<void> {
+    await askMicrophone(store);
     try {
         await join(false);
         return;

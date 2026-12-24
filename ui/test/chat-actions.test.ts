@@ -1446,7 +1446,7 @@ describe('the search finds a Telegram contact by its @username (#61)', () => {
             transport.deliver(['result', asked[1]!, { show: '', status: 'linked', priority: 0, idle_since: 0, client: {} }]);
         }
         await vi.advanceTimersByTimeAsync(0);
-        expect(transport.calls('gateway', 'translate').map(([x]) => x)).toEqual([{ acc: ACC, jid: 'tg.x', address: 'lapacho' }]);
+        expect(transport.calls('gateway', 'translate').map(([x]) => x)).toEqual([{ acc: ACC, jid: 'tg.x', address: '@lapacho' }]);
         transport.answer('gateway', 'translate', '100200300@tg.x');
         await vi.advanceTimersByTimeAsync(0);
         expect(a.chats(store.state.chats).map((c) => c.jid)).toEqual(['100200300@tg.x']);

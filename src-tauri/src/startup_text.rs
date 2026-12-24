@@ -60,6 +60,18 @@ pub fn start_failed(lang: &str, error: &str, log_dir: &str) -> (&'static str, St
     }
 }
 
+/// The title and text when the store is another running instance's
+/// (store_lock.rs).
+pub fn already_running(lang: &str) -> (&'static str, &'static str) {
+    match lang {
+        "ru" => ("another.im", "another.im с этим профилем уже запущен. Ищите его в области уведомлений."),
+        "uk" => ("another.im", "another.im із цим профілем уже запущено. Шукайте його в області сповіщень."),
+        "et" => ("another.im", "another.im selle profiiliga juba töötab. Otsi seda teavitusalalt."),
+        "es" => ("another.im", "another.im ya está abierto con este perfil. Búscalo en la bandeja del sistema."),
+        _ => ("another.im", "another.im is already running with this profile. Look for it in the tray."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +97,7 @@ mod tests {
             let (title, text) = start_failed(l, "the boom", r"C:\x\logs");
             assert!(title.contains("another.im"), "{l}");
             assert!(text.contains("the boom") && text.contains(r"C:\x\logs"), "{l}: {text}");
+            assert!(already_running(l).1.starts_with("another.im"), "{l}");
         }
         assert_ne!(webview2_missing("ru").1, webview2_missing("en").1);
     }

@@ -862,7 +862,7 @@ describe('the Stickers page', () => {
     it('says so where the build cannot hand files over', async () => {
         const { store, root } = await packsPage('mine');
         root.querySelector<HTMLButtonElement>('.create')!.click();
-        expect(store.ui.state.toast).toBe('This build cannot make a pack from files.');
+        expect(store.ui.state.toast).toBe('This version cannot make a pack from files.');
     });
 });
 

@@ -154,6 +154,18 @@ pub struct Reply<'a> {
     pub read: Option<&'a str>,
 }
 
+/// The most characters of a toast's body: Windows documents 5 KB for the
+/// whole XML, and shows four lines.
+const MAX_BODY: usize = 1_000;
+
+/// `body` as a toast can hold it.
+fn shown_body(body: &str) -> String {
+    match body.char_indices().nth(MAX_BODY) {
+        Some((at, _)) => format!("{}…", &body[..at]),
+        None => body.to_owned(),
+    }
+}
+
 /// A chat's toast as XML: title, body, the picture (a file path) round in
 /// the logo's place, the Reply box when offered, Mark read after it, and
 /// no sound.
@@ -161,7 +173,7 @@ pub fn xml(title: &str, body: &str, image: Option<&str>, reply: Option<Reply<'_>
     let mut x = format!(r#"<toast launch="{LAUNCH_OPEN}"><visual><binding template="ToastGeneric">"#);
     x.push_str(&format!("<text>{}</text>", xml_text(title)));
     if !body.is_empty() {
-        x.push_str(&format!("<text>{}</text>", xml_text(body)));
+        x.push_str(&format!("<text>{}</text>", xml_text(&shown_body(body))));
     }
     if let Some(path) = image {
         x.push_str(&format!(r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#, xml_text(&file_uri(path))));
@@ -306,6 +318,13 @@ pub fn turned_off(setting: Option<i32>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_message_is_cut_to_what_a_toast_takes() {
+        let x = xml("Ann", &"я".repeat(6_000), None, None);
+        assert!(x.len() < 5_000 && x.contains("я…</text>"), "{}", x.len());
+        assert_eq!(shown_body(&"я".repeat(MAX_BODY)), "я".repeat(MAX_BODY));
+    }
 
     #[test]
     fn notifications_read_as_turned_off_only_by_the_person_or_a_policy() {

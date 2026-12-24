@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.js';
-import type { HistoryStatus } from '../protocol/generated/api.js';
+import type { HistoryOutdatedDevice, HistoryStatus } from '../protocol/generated/api.js';
 import { onStoreOpen, type Store } from './store.js';
 import { localJson, localSetJson } from './local.js';
 import { OUTDATED_KEY } from './local-keys.js';
@@ -27,10 +27,7 @@ export type HistoryLine =
     | { kind: 'current' };
 
 /** Another device of the account, on an old version. */
-export interface OutdatedDevice {
-    device: number;
-    label: string;
-}
+export type OutdatedDevice = Pick<HistoryOutdatedDevice, 'device' | 'label'>;
 
 /** A device as a person knows it: the name it gave itself, else its number. */
 export function historyDeviceName(label: string, device: number): string {
@@ -97,9 +94,10 @@ export class HistorySync extends Observable {
             const device = Number(a.device ?? 0);
             if (!acc(a) || !device) return;
             const label = String(a.label ?? '');
-            // Said once; the line in the settings stays.
-            if (!this.outdated(acc(a)).some((d) => d.device === device)) this.#store.ui.toast(outdatedWords({ device, label }), 8000);
-            this.#keepOutdated(acc(a), [...this.outdated(acc(a)).filter((d) => d.device !== device), { device, label }]);
+            // libtacky says it once; `history status` lists the device while it stays so.
+            this.#store.ui.toast(outdatedWords({ device, label }), 8000);
+            this.#dismissed(acc(a), this.#dismissed(acc(a)).filter((d) => d !== device));
+            this.refresh(acc(a));
         });
         backend.on('history', 'Received', (a) => this.#again(acc(a)));
         // A device of ours verified (by hand or by a QR link) changes who is asked.
@@ -193,27 +191,33 @@ export class HistorySync extends Observable {
     // -- a device on an old version -------------------------------------------
 
     /**
-     * The account's devices on a version not supported beside this one
-     * (`history <DeviceOutdated>`: no mutes, pins, trust or keys pass
-     * between them). libtacky tells of each once, over restarts too, and
-     * not when it was updated: kept here until the user puts the line away.
+     * The account's devices on a version not supported beside this one (no
+     * mutes, pins, trust or keys pass between them): `history status`'s
+     * `outdated`, which a device leaves once it was updated or removed,
+     * without those whose line the user put away.
      */
     outdated(acc: string): OutdatedDevice[] {
-        const all = localJson(OUTDATED_KEY) as Record<string, unknown> | null;
-        const list = all && typeof all === 'object' ? all[acc] : null;
-        if (!Array.isArray(list)) return [];
-        return list.filter((d): d is OutdatedDevice => typeof d?.device === 'number' && typeof d.label === 'string');
+        const away = this.#dismissed(acc);
+        return (this.status(acc)?.outdated ?? []).filter((d) => !away.includes(d.device));
     }
 
-    /** The user put the line about `device` away. */
+    /** The user put the line about `device` away, until libtacky tells of it anew. */
     dismissOutdated(acc: string, device: number): void {
-        this.#keepOutdated(acc, this.outdated(acc).filter((d) => d.device !== device));
+        const listed = (this.status(acc)?.outdated ?? []).map((d) => d.device);
+        this.#dismissed(acc, [...this.#dismissed(acc).filter((d) => listed.includes(d) && d !== device), device]);
+        this.changed();
     }
 
-    #keepOutdated(acc: string, list: OutdatedDevice[]): void {
-        const { [acc]: _was, ...rest } = (localJson(OUTDATED_KEY) ?? {}) as Record<string, unknown>;
-        localSetJson(OUTDATED_KEY, list.length ? { ...rest, [acc]: list } : rest);
-        this.changed();
+    /** The devices whose line was put away; with `now`, kept as that. */
+    #dismissed(acc: string, now?: number[]): number[] {
+        const all = (localJson(OUTDATED_KEY) ?? {}) as Record<string, unknown>;
+        if (now) {
+            const { [acc]: _was, ...rest } = all;
+            localSetJson(OUTDATED_KEY, now.length ? { ...rest, [acc]: now } : rest);
+            return now;
+        }
+        const list = all[acc];
+        return Array.isArray(list) ? list.filter((d): d is number => typeof d === 'number') : [];
     }
 
     // -- a chat --------------------------------------------------------------

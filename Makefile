@@ -550,7 +550,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback opener activation_logic aumid toast device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu file_chooser tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage login_item autostart_run url_scheme log_file startup_text attention main_place autostart_entry inhibit_logic call_notice_logic portal_logic clock_logic touch_reuse notice_mac notice_ids notice_signals push_linger xml_log_logic build_info apphost_logic log_days backend_handover private_files xfer_runs webapp_log
+SHELL_TEST_MODULES := loopback opener activation_logic aumid toast device_key presence_key kept_cache lock_log device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission context_menu file_chooser tray_logic overlay_badge console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows call_windows profile video_frames nvidia_wayland webkit_damage login_item autostart_run url_scheme log_file startup_text attention main_place autostart_entry inhibit_logic call_notice_logic portal_logic clock_logic touch_reuse notice_mac notice_ids notice_signals push_linger xml_log_logic build_info apphost_logic log_days backend_handover private_files xfer_runs store_lock webapp_log
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -794,9 +794,10 @@ perf-lists-profile: $(UI_MODULES)
 	cd $(UI) && $(UIENV) npx vitest run --config test/perf/vitest.config.ts
 
 ## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack;
-##   SMOKE_ONLY="chat list,room": those screens alone; SMOKE_JOBS=n: n WebKit processes, the machine's threads by default)
+##   SMOKE_ONLY="chat list,room": those screens alone; SMOKE_JOBS=n: n WebKit processes, the machine's threads by default;
+##   SMOKE_ARGS="--fit --text 1.5 --phone 320": the geometry alone, with bigger words, on a phone that wide)
 webkit-smoke: build-mock
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(MOCKDIST)
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(SMOKE_ARGS) $(MOCKDIST)
 
 ## screenshots: the README's pictures, the mock's showcase world in WebKitGTK, into docs/screenshots (SHOTS_ONLY=file.png,...)
 screenshots: build-mock

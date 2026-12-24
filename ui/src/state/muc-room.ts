@@ -617,7 +617,7 @@ export class MucRoom extends Stateful<RoomState> {
     }
 
     destroyRoom(why = ''): void {
-        this.#action(t('Destroy room'), 'destroy_room', why ? { reason: why } : {});
+        this.#action(t('Delete room'), 'destroy_room', why ? { reason: why } : {});
     }
 
     // -- room chores: notifies -------------------------------------------

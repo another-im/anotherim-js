@@ -307,7 +307,8 @@ export class Mtproto extends Observable {
     async accept(acc: string, chat: string): Promise<void> {
         try {
             await this.#store.backend.request('mtproto', 'accept', { acc, chat });
-            this.#set(acc, chat, { ...this.info(acc, chat), state: 'ready' });
+            // Ended meanwhile: the event is newer than this answer.
+            if (this.info(acc, chat).state !== 'ended') this.#set(acc, chat, { ...this.info(acc, chat), state: 'ready' });
             await this.#store.openChat(chat, acc);
         } catch (err) {
             this.#store.ui.toast(t('Could not accept the secret chat: {reason}', { reason: reason(err) }), 5000);

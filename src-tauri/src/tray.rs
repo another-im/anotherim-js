@@ -508,8 +508,25 @@ fn retitle_status(
     None
 }
 
-/// Quit: the page's Ctrl+Q, the tray's Quit. The console windows close and
-/// the app exits; `RunEvent::Exit` stops the backend (`app.rs`).
+/// Told to every page window as the app quits: it writes the words being
+/// typed down as drafts (ui/src/state/draft-sync.ts).
+const QUIT_EVENT: &str = "app://quit";
+
+/// How long the pages have for that before the backend stops: a few frames
+/// to it, no answer waited for.
+const PAGES_WRITE: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// The pages told the app quits, and given `PAGES_WRITE`. Not on the main
+/// thread, which their frames pass.
+pub(crate) fn let_pages_write(app: &AppHandle) {
+    use tauri::Emitter;
+    let _ = app.emit(QUIT_EVENT, ());
+    std::thread::sleep(PAGES_WRITE);
+}
+
+/// Quit: the page's Ctrl+Q, the tray's Quit. The console windows close, the
+/// pages write their drafts and the app exits; `RunEvent::Exit` stops the
+/// backend (`app.rs`).
 #[tauri::command]
 pub fn app_quit(app: AppHandle) {
     quit(&app);
@@ -520,7 +537,14 @@ pub(crate) fn quit(app: &AppHandle) {
     crate::console_window::close_all(app);
     #[cfg(desktop)]
     crate::apphost::close_all(app);
-    app.exit(0);
+    let handle = app.clone();
+    let spawned = std::thread::Builder::new().name("quit".into()).spawn(move || {
+        let_pages_write(&handle);
+        handle.exit(0);
+    });
+    if spawned.is_err() {
+        app.exit(0);
+    }
 }
 
 /// Make the tray, and on Linux start watching for a tray host. Called from

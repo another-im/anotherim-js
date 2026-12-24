@@ -19,6 +19,11 @@ export function rawReason(err: unknown): string {
     return text;
 }
 
+/** libtacky's own code for the failure (`CHATMAIL NO_KEY`, 1.5.0's ErrorDetail), '' for one that came without. */
+export function errorCode(err: unknown): string {
+    return err instanceof BackendError ? err.code : '';
+}
+
 /**
  * Short words for an XMPP stanza error condition (RFC 6120 8.3.3), '' for a
  * condition with none here (its text then stays as it came).
@@ -46,6 +51,8 @@ export function conditionWords(condition: string): string {
             return t('Request not understood');
         case 'conflict':
             return t('Already in use');
+        case 'not-acceptable':
+            return t('Not accepted');
         case 'feature-not-implemented':
             return t('Not supported');
         case 'internal-server-error':
@@ -57,19 +64,33 @@ export function conditionWords(condition: string): string {
 
 const LEADING = /^([a-z]+(?:-[a-z]+)*)(?::\s*([\s\S]*))?$/;
 const TRAILING = /^([\s\S]*\S)\s+\(([a-z]+(?:-[a-z]+)*)\)$/;
+/** A refused command's stanza condition with the XEP-0050 one after it, which says more (libtacky 1.5: "... (bad-request) (bad-sessionid)"). */
+const COMMAND = /\s+\([a-z]+(?:-[a-z]+)*\)(\s+\((?:bad-(?:action|locale|payload|sessionid)|malformed-action|session-expired)\))$/;
+
+/** Why a row for a room that never answered was not sent (libtacky's fail_reason `room_unknown`, {MESSAGE ROOM_UNKNOWN}). */
+export function roomSilentLine(): string {
+    return t('The room did not answer.');
+}
 
 /**
  * A failure's text in the reader's words: a stanza error condition in front
  * said in short words, the server's own text kept after them as the detail
  * ("not-allowed: the room's only owner cannot leave" -> "Not allowed (the
  * room's only owner cannot leave)"); libtacky's "<what failed>
- * (<condition>)" gets the words in place of the condition. Anything else
- * stays as it came.
+ * (<condition>)", which it writes after a server's own text too since 1.5,
+ * gets the words in place of the condition, and nothing for one that says
+ * nothing. Anything else stays as it came.
  */
 export function reasonWords(text: string): string {
-    const s = text.trim();
+    const s = text.trim().replace(COMMAND, '$1');
     // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
     if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
+    // And its requests (protocol/backend.ts): one that got no answer, one made while the messages are closed, one of a backend that is gone.
+    if (/\bno reply in \d+ms\b/.test(s)) return t('No answer. Try again.');
+    if (s.includes('the main tier is closed')) return t('Your messages are locked');
+    if (/(^|: )(the )?backend stopped\b/.test(s)) return t('another.im has stopped working. Restart it.');
+    // An upload into a room this device never heard (libtacky 1.4.5).
+    if (/\{?MESSAGE ROOM_UNKNOWN\}?$/.test(s)) return roomSilentLine();
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {
@@ -79,7 +100,8 @@ export function reasonWords(text: string): string {
     const tail = TRAILING.exec(s);
     const tailWords = tail ? conditionWords(tail[2]!) : '';
     if (tail && tailWords) return `${tail[1]} (${tailWords})`;
-    return text;
+    if (tail?.[2] === 'undefined-condition') return tail[1]!;
+    return s === text.trim() ? text : s;
 }
 
 /**
@@ -90,4 +112,14 @@ export function reasonWords(text: string): string {
  */
 export function reason(err: unknown): string {
     return reasonWords(rawReason(err));
+}
+
+/**
+ * Why a reaction, or a poll's vote (one too), was refused, for a line that
+ * already says it was not sent: without libtacky's own "the reaction was not
+ * sent: " in front (1.5's {MESSAGE REACTION ENCRYPT}). Our set on the message
+ * goes back by libtacky's own `message <Reactions>`.
+ */
+export function reactionReason(err: unknown): string {
+    return reasonWords(rawReason(err).replace(/^the reaction was not sent: (?=\S)/, ''));
 }

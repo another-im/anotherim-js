@@ -300,6 +300,9 @@ class CallNotifier(private val context: Context) : CallUi {
     NotificationManagerCompat.from(context).notify(tag, NoticeIds.MISSED_ID, n)
   }
 
+  override fun hideMissed(acc: String, peer: String) =
+    NotificationManagerCompat.from(context).cancel(NoticeIds.missedTag(acc, peer), NoticeIds.MISSED_ID)
+
   override fun openCall(sid: String) = openCall("", sid, answered = false)
 
   override fun openCall(acc: String, sid: String, answered: Boolean) {
@@ -329,7 +332,9 @@ class CallNotifier(private val context: Context) : CallUi {
      * system refused the foreground start). Insistent, and their Answer and
      * Decline lead nowhere; nothing else would ever take them down (the
      * native audit 2026-12-07, B5-L4). [ringing] says which keys this
-     * process rings; a new process rings none.
+     * process rings; a new process rings none. An ongoing call's notice
+     * posted without its service (a refused start) is one too: its clock
+     * would run on.
      */
     fun cancelOrphans(context: Context, ringing: (Int) -> Boolean = { false }) {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -339,8 +344,8 @@ class CallNotifier(private val context: Context) : CallUi {
         return
       }
       for (sbn in active) {
-        if (sbn.notification.channelId != CHANNEL_RINGING || ringing(sbn.id)) continue
-        Log.i(NativeCalls.TAG, "a ring notice left by an earlier process taken down")
+        if (sbn.notification.channelId !in setOf(CHANNEL_RINGING, CHANNEL_ONGOING) || ringing(sbn.id)) continue
+        Log.i(NativeCalls.TAG, "a call notice left by an earlier process taken down")
         nm.cancel(sbn.tag, sbn.id)
       }
     }

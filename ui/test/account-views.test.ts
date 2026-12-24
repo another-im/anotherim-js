@@ -276,11 +276,11 @@ describe('the drawer (the user, 2026-11-23; two-line head and row menus 2026-11-
 });
 
 describe("the account's tools and Disconnect (the account menu's until the drawer)", () => {
-    it("has Stickers alone on the account's page; Service discovery and the XML console are the side menu's, not Settings'", async () => {
+    it("has Blocked contacts, Link a device and Stickers in one card on the account's page; Service discovery and the XML console are the side menu's, not Settings'", async () => {
         const { backend, store, overlays } = await opened();
         const { prefs, fields } = await own(store, overlays);
         const tools = fields.querySelector('.card.tools')!;
-        expect([...tools.querySelectorAll('.row .title')].map((x) => x.textContent!.trim())).toEqual(['Stickers']);
+        expect([...tools.querySelectorAll('.row .title')].map((x) => x.textContent!.trim())).toEqual(['Blocked contacts', 'Link a device', 'Stickers']);
         tools.querySelector<HTMLButtonElement>('.stickers')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
         store.ui.closeKind('sticker-packs');
@@ -447,7 +447,7 @@ describe('the account page', () => {
         expect(push).not.toBeNull();
         // The slot sits right after the Account card and its server password (#94), ahead of Blocked contacts.
         const order = [...fields.querySelector('.settings')!.children].map((c) => (c.tagName === 'SLOT' ? 'slot' : c.getAttribute('aria-label')));
-        expect(order.slice(0, 4)).toEqual(['Account', 'Password on the server', 'slot', 'Blocked contacts']);
+        expect(order.slice(0, 4)).toEqual(['Account', 'Password on the server', 'slot', 'Tools']);
         await backend.stop();
     });
 
@@ -643,8 +643,6 @@ describe('My profile and the account page', () => {
         expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
             'Account',
             'Password on the server',
-            'Blocked contacts',
-            'Link a device',
             'Tools',
             'Danger zone',
         ]);
@@ -673,7 +671,7 @@ describe('My profile and the account page', () => {
         root.querySelector<HTMLButtonElement>('.remove-account')!.click();
         await vi.waitFor(() => expect(store.ui.state.dialog).toBeTruthy(), WAIT);
         const d = store.ui.state.dialog!;
-        expect(d.type === 'confirm' && d.text).toContain('This deletes its local cache on this device.');
+        expect(d.type === 'confirm' && d.text).toContain('Its messages and keys are deleted here.');
         if (d.type === 'confirm') d.resolve(true);
         await vi.waitFor(() => expect(removed).toEqual([ACCOUNT]), WAIT);
         await backend.stop();

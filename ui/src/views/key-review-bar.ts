@@ -63,23 +63,13 @@ export class AimKeyReviewBar extends LitElement {
              * card itself takes a pointer.
              */
             :host {
-                position: absolute;
-                top: 8px;
-                left: var(--gutter);
-                right: var(--gutter);
-                z-index: 4;
                 display: flex;
-                justify-content: center;
-                pointer-events: none;
+                min-width: 0;
+                max-width: 100%;
             }
 
             :host([hidden]) {
                 display: none;
-            }
-
-            /* Under the "not encrypted" card when that is up too (chat-view.ts). */
-            :host([below]) {
-                top: 44px;
             }
 
             .bar {

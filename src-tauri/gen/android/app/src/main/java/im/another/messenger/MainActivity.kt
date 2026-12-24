@@ -209,11 +209,16 @@ class MainActivity : TauriActivity() {
     } catch (e: UnsatisfiedLinkError) {
       Log.w(TAG, "no early backend: ${e.message}")
     }
+    // The Rust side's window outlived the last activity (onDestroy): this one takes it over by its id.
+    keptWindow?.let { if (savedInstanceState == null) intent.putExtra(WRY_ACTIVITY_ID, it) }
+    keptWindow = null
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
     // When the messages close again (DeviceLock.kt): heard for the life of
     // the process from here on; a fresh window after the task was gone
     // closes them before its page shows anything.
+    // A window made again in the same process: protected before the page has read the setting.
+    if (AppHosts.secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     DeviceLock.watch(this)
     DeviceLock.created(this, restored = savedInstanceState != null)
     // An app's chrome (AppHostActivity) talks to this page through AppHosts.
@@ -230,6 +235,8 @@ class MainActivity : TauriActivity() {
     // a fresh one has no editor to wait for. Before any share is copied in,
     // which removes what it does not know.
     shareWork.execute { if (savedInstanceState != null) edits.restore() else edits.clear() }
+    if (savedInstanceState == null) Thread({ SavedFiles.rescueBackups(applicationContext) }, "anotherim-backups").start()
+    shareWork.execute { FileHandout.pruneOld(cacheDir) }
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
@@ -410,14 +417,37 @@ class MainActivity : TauriActivity() {
     super.startActivityForResult(intent, requestCode, options)
   }
 
+  /** Set for good as a finished activity ends with a service holding the process ([onDestroy]). */
+  private var windowStays = false
+
+  override fun isChangingConfigurations(): Boolean = windowStays || super.isChangingConfigurations()
+
   override fun onDestroy() {
     // Finished for good (swiped from Recents, or given up on), not
     // recreated: the messages close with the task (DeviceLock).
     if (isFinishing && !isChangingConfigurations) {
       DeviceLock.taskRemoved(this)
       shareWork.execute { edits.clear() }
+      // The last window's end ends the Tauri app and the process with it
+      // (tao: std::process::exit), the call and the kept connection too. A
+      // call or "Stay connected" holds the process: wry and tao are told of
+      // a configuration change, as a recreated window's end is, and keep
+      // their window, which the next activity takes over (onCreate).
+      if (CallService.wanted || ConnectedService.running) {
+        windowStays = true
+        keptWindow = id
+        Log.i(TAG, "the window is gone, a service holds the process: the app stays up")
+      }
     }
     super.onDestroy()
+    // No configuration change after all: the page must not run on without its window.
+    if (windowStays) {
+      webView?.let {
+        (it.parent as? ViewGroup)?.removeView(it)
+        it.destroy()
+      }
+      webView = null
+    }
     reaskHandler.removeCallbacks(reask)
     bootHandler.removeCallbacksAndMessages(null)
     calls.coordinator.removeListener(callsChanged)
@@ -1167,6 +1197,13 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun accountName(acc: String, name: String) = AccountNames.save(this@MainActivity, acc, name)
+
+    /** `acc` was removed on this phone: what the notices keep of its chats goes too. */
+    @JavascriptInterface
+    fun accountGone(acc: String) {
+      NoticeMarks.forgetAccount(this@MainActivity, acc)
+      PushStamps.forgetAccount(this@MainActivity, acc)
+    }
 
     @JavascriptInterface
     fun pushUnregister() {
@@ -2030,8 +2067,15 @@ class MainActivity : TauriActivity() {
     /** The app's page, for a WebView that has none (BootWatch's reload): Tauri's origin on Android. */
     const val APP_URL = "http://tauri.localhost/"
 
+    /** wry's name for the id an activity is made with (WryActivity.kt ACTIVITY_ID_KEY). */
+    private const val WRY_ACTIVITY_ID = "__wryActivityId"
+
+    /** The id of the Rust side's window while it waits for its next activity ([onDestroy]); null when it has one, or went. */
+    private var keptWindow: Int? = null
+
     /** The process-wide state above, as a fresh process has it (src/test). */
     internal fun forgetProcessState() {
+      keptWindow = null
       activation.set(null)
       boots.policy.forget()
       boots.resumed()

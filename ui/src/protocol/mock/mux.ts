@@ -306,7 +306,7 @@ mockHandler('bookmarks.item', (args, ctx) => {
     return bookmarkItem?.(args, ctx);
 });
 
-mockHandler('mux.services', () => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^guest-[0-9a-f]+$|^[0-9]{16,}$', web: 'https://web.another.im/' } }] as unknown as JsonValue);
+mockHandler('mux.services', (_args, ctx) => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { encrypted_lobby: lobbyWorld(ctx).on, slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^guest-[0-9a-f]+$|^[0-9]{16,}$', web: 'https://web.another.im/' } }] as unknown as JsonValue);
 
 /** Another server's MUX service (`mux service`): mux.example.org names its web app, any other is none. */
 mockHandler('mux.service', (args) => {
@@ -967,6 +967,103 @@ mockHandler('mock.clearChannels', (args, ctx) => {
     if (typeof args.on === 'boolean') w.on = args.on;
     w.makes = String(args.makes ?? 'none');
     return null;
+});
+
+/**
+ * Not a backend method: what a room or channel of the mock says of its
+ * encryption (the row's `mux_encryption`: none, omemo, unknown, unsupported).
+ *
+ *     anotherim.backend.notify('mock', 'muxEncryption', { jid: 'another@mux.another.im', encryption: 'omemo' })
+ */
+mockHandler('mock.muxEncryption', (args, ctx) => {
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === low(ctx.jid));
+    if (!row) throw new Error('item-not-found');
+    row.mux_encryption = String(args.encryption ?? 'omemo');
+    for (const r of world(ctx).rooms.values()) for (const c of r.channels) if (low(c.jid) === low(ctx.jid)) c.encryption = row.mux_encryption;
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    ctx.roomStatusTold?.(low(ctx.jid));
+    return null;
+});
+
+/**
+ * Not a backend method: a room we encrypted in is a MUX room now in which not
+ * everyone does (mux-0 §6.4 rule 4): `ask` once whether to go on encrypting,
+ * or, where that is not possible any more, `required`, which holds what is
+ * written until `mux lobby_choice` says clear.
+ *
+ *     anotherim.backend.notify('mock', 'lobbyChoice', { jid: 'another@mux.another.im', state: 'ask' })
+ */
+mockHandler('mock.lobbyChoice', (args, ctx) => {
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === low(ctx.jid));
+    if (!row) throw new Error('item-not-found');
+    row.mux_encryption = 'none';
+    row.mux_lobby_choice = String(args.state ?? 'ask');
+    // We go on encrypting there, until the answer.
+    ctx.state.set(`${row.mux_lobby_choice === 'required' ? 'omemo-held' : 'mux-omemo'}:${low(row.jid)}`, true);
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    ctx.roomStatusTold?.(low(row.jid));
+    return null;
+});
+
+mockHandler('mux.lobby_choice', (args, ctx) => {
+    const row = ctx.chats.find((c) => c.groupchat && low(c.jid) === low(String(args.room ?? '')));
+    const choice = String(args.choice ?? '');
+    if (!['encrypt', 'clear', 'dismiss'].includes(choice)) throw new Error('mux lobby_choice: -choice is encrypt, clear or dismiss');
+    if (!row) throw new Error(`mux lobby_choice: there is nothing to choose in ${String(args.room ?? '')}`);
+    if (row.mux_lobby_choice === 'required' && choice !== 'clear') return 'required';
+    if (choice === 'clear') {
+        for (const k of ['omemo-held', 'mux-omemo']) ctx.state.delete(`${k}:${low(row.jid)}`);
+        ctx.roomStatusTold?.(low(row.jid));
+    }
+    if (row.mux_lobby_choice) {
+        delete row.mux_lobby_choice;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+        ctx.emit('mux', 'LobbyChoice', { acc: ctx.acc, room: low(row.jid), state: '' });
+    }
+    return '';
+});
+
+/**
+ * Not a backend method: whether the mock's MUX service makes encrypted
+ * rooms (`on`, off until told; the services are read once, soon after the
+ * start: `?enclobby` has it on from there), and what it makes in place of the encryption asked for
+ * (`makes`: none, omemo, unsupported; the rest as asked).
+ *
+ *     anotherim.backend.notify('mock', 'encryptedLobby', { on: true, makes: 'none' })
+ */
+let lobbiesAtStart = false;
+/** `?enclobby`: on from the start. */
+export function makeEncryptedLobbies(): void {
+    lobbiesAtStart = true;
+}
+
+export function lobbyWorld(ctx: Pick<MockContext, 'state'>): { on: boolean; makes: string } {
+    let w = ctx.state.get('encrypted-lobby') as { on: boolean; makes: string } | undefined;
+    if (!w) ctx.state.set('encrypted-lobby', (w = { on: lobbiesAtStart, makes: '' }));
+    return w;
+}
+
+mockHandler('mock.encryptedLobby', (args, ctx) => {
+    const w = lobbyWorld(ctx);
+    if (typeof args.on === 'boolean') w.on = args.on;
+    w.makes = String(args.makes ?? '');
+    return null;
+});
+
+// A new room's own chat: as asked, else as such a service does by itself (mux-0 §4.1).
+const createRoom = findMockHandler('mux.create');
+mockHandler('mux.create', (args, ctx) => {
+    const { on, makes } = lobbyWorld(ctx);
+    const asked = String(args.encryption ?? '');
+    if (asked === 'omemo' && !on) throw new Error('This service makes no encrypted rooms');
+    const out = createRoom?.(args, ctx) as unknown as { room: string; channels: MuxChannel[]; encryption?: string };
+    if (!on) return out as unknown as JsonValue;
+    const kept = ['private-group', 'team'].includes(String(args.template ?? 'private-group')) && args.public !== true && args.join_model !== 'open' && !args.guests;
+    const said = makes || asked || (kept ? 'omemo' : 'none');
+    const lobby = roomAt(ctx, out.room).channels.find((c) => low(c.jid) === low(out.room));
+    if (lobby) lobby.encryption = said;
+    if (asked && said !== asked) throw new Error(`mode_mismatch\n${out.room}\n${said}`);
+    return { ...out, encryption: said } as unknown as JsonValue;
 });
 
 // A new channel asked for with `requires`, or without encryption.

@@ -161,7 +161,8 @@ describe('the desktop shell’s page windows', () => {
         await tauriWindows.open(ACC);
         expect(asked.at(-1)).toEqual(['window_open', { acc: ACC, view: '' }]);
         await tauriWindows.close();
-        expect(asked.at(-1)![0]).toBe('plugin:window|close');
+        // The window's own close, whatever is open over the page (Alt+F4's asks the page first).
+        expect(asked.at(-1)).toEqual(['window_close', { word: 'window' }]);
         const focus: Array<[string, boolean]> = [];
         tauriWindows.onFocus((label, focused) => focus.push([label, focused]));
         await settle();

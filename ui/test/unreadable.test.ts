@@ -208,7 +208,7 @@ describe('the pill', () => {
         expect(words).toContain('sent before it was added');
         expect(words).toContain("the sender doesn't trust it yet");
         expect(words).toContain('4 messages could not be decrypted on this device');
-        expect(words).toContain('Verify this device from another device of yours');
+        expect(words).toContain('Verify this device from another of yours');
         expect(words).toContain('Ask the contact to trust this device');
         el.shadowRoot!.querySelector<HTMLButtonElement>('.encryption-info')!.click();
         // From the chat's row, so where the dialogs' policy puts it (Ui.show).
@@ -245,6 +245,19 @@ describe('the pill', () => {
         expect(words).not.toContain('2 messages were encrypted');
         expect(el.shadowRoot!.querySelector('h3')).toBeNull();
         expect(el.shadowRoot!.querySelector('.own-keys')).not.toBeNull();
+    });
+});
+
+describe("libtacky's placeholder in a bubble", () => {
+    const body = (unreadable: string, text: string) => messageBody(row(1, { unreadable, content: { type: 'text', body: text } }));
+
+    it("is said in the reader's words: waiting for its key, or not to be read here; a reason of its own stands", () => {
+        expect(body('sealed', '[OMEMO] Could not decrypt message: no key for this device yet')).toBe('Waiting for the key to this message.');
+        expect(body('not_for_us', '[OMEMO] Message not encrypted for this device')).toBe("Encrypted message you can't read on this device");
+        expect(body('crypto', '[OMEMO] Could not decrypt message')).toBe("Encrypted message you can't read on this device");
+        expect(body('crypto', "[OMEMO] Sender's identity key changed - possible MITM")).toContain('identity key changed');
+        // Words of a person are theirs.
+        expect(messageBody(row(1, { content: { type: 'text', body: '[OMEMO] is an encryption' } }))).toBe('[OMEMO] is an encryption');
     });
 });
 
@@ -342,7 +355,7 @@ describe('messages from members the room does not name', () => {
         const words = text(el);
         expect(words).toContain("6 messages are from members the room doesn't name");
         expect(words).toContain('no keys to decrypt them with');
-        expect(words).toContain("Ask the room's admin to make it members-only and non-anonymous");
+        expect(words).toContain("Ask the room's admin to make it members-only, with addresses shown");
         // Every message is the room's doing: nothing about this device.
         expect(words).not.toContain('sent before it was added');
         expect(words).not.toContain('Ask the contact to trust this device');

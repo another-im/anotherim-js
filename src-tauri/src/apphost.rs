@@ -579,23 +579,30 @@ pub async fn apphost_forget_all(app: AppHandle, webview: Webview) -> Result<(), 
         let mut instances: Vec<String> = dir.flatten().filter_map(|e| logic::data_entry(&e.file_name().to_string_lossy()).map(|(i, _)| i)).collect();
         instances.sort();
         instances.dedup();
+        // One that cannot go (WebView2 still letting go of it) keeps none of the others.
+        let mut failed = Ok(());
         for instance in instances.iter().filter(|i| !HOSTS.is_open(i)) {
-            forget_data(&app, instance).await?;
+            if let Err(e) = forget_data(&app, instance).await {
+                failed = Err(e);
+            }
         }
-        Ok(())
+        failed
     }
     #[cfg(target_os = "macos")]
     {
         // Every data store the app made is an app window's (the page
         // windows use the default one).
         let ids = app.fetch_data_store_identifiers().await.map_err(|e| e.to_string())?;
+        let mut failed = Ok(());
         for id in ids {
             let hex: String = id.iter().map(|b| format!("{b:02x}")).collect();
             if !HOSTS.is_open(&hex) {
-                app.remove_data_store(id).await.map_err(|e| e.to_string())?;
+                if let Err(e) = app.remove_data_store(id).await {
+                    failed = Err(e.to_string());
+                }
             }
         }
-        Ok(())
+        failed
     }
 }
 

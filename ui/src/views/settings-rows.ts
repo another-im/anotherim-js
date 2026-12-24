@@ -75,9 +75,10 @@ export const settingsStyles = css`
 
     .card > header h3 {
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
         justify-content: space-between;
-        gap: 12px;
+        gap: 2px 12px;
     }
 
     .where {
@@ -294,8 +295,11 @@ export const settingsStyles = css`
         transform: rotate(90deg);
     }
 
+    /* Its words break at a space where the row has no room for one line. */
     .row .btn {
-        white-space: nowrap;
+        max-width: 100%;
+        line-height: 1.2;
+        text-align: center;
     }
 
 
@@ -400,6 +404,31 @@ export const settingsStyles = css`
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
+    }
+
+    /* On a phone, words with no room beside a picker or a button take the
+       line, and the control the next one: never a word broken in two. */
+    @media (max-width: 480px) {
+        .row.choice,
+        .row:has(> .trail > .btn) {
+            flex-wrap: wrap;
+            row-gap: 8px;
+        }
+
+        .row.choice > .text {
+            flex: 999 1 126px;
+        }
+
+        .row:has(> .trail > .btn) > .text {
+            flex: 999 1 110px;
+        }
+
+        .row.choice > .trail,
+        .row:has(> .trail > .btn) > .trail {
+            flex: 1 0 auto;
+            max-width: 100%;
+            justify-content: flex-end;
+        }
     }
 
     .row.field {

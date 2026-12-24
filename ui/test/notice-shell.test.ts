@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { macDesktop, noticeShellContext, noticeShellSync } from '../src/state/notice-shell.js';
 import { keyFor } from '../src/state/notifications.js';
+import { unreadableWords } from '../src/protocol/model.js';
+import { syncStore } from '../src/state/sync.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
 /*
@@ -29,11 +31,25 @@ describe('the notice context for the Mac shell', () => {
         expect(ctx.chats[keyFor(ANN, ROOM)]).toEqual({ name: 'Lobby', room: true, quiet: 1 });
         expect(ctx.throttle).toBe(false);
         expect(ctx.sound).toBe('rising-pair');
-        expect(ctx.words).toEqual({ reply: 'Reply', read: 'Mark read', send: 'Send', placeholder: 'Message' });
+        expect(ctx.words).toEqual({ reply: 'Reply', read: 'Mark read', send: 'Send', placeholder: 'Message', unreadable: unreadableWords() });
         store.settings.set('notify_sound', '0');
         store.settings.set('notify_throttle', '30');
         const off = JSON.parse(noticeShellContext(store)) as { throttle: boolean; sound: string };
         expect(off).toMatchObject({ throttle: true, sound: '' });
+    });
+
+    it('leaves a secret chat and a room with somebody hidden to the page', async () => {
+        const otr = `${MIRA}/phone`;
+        const { store, transport } = await seededStore({
+            [ANN]: [chatRow({ jid: MIRA }), chatRow({ jid: otr, name: 'Mira', kind: 'secret' }), chatRow({ jid: ROOM, groupchat: true })],
+        });
+        const chats = () => (JSON.parse(noticeShellContext(store)) as { chats: Record<string, { page?: boolean }> }).chats;
+        expect(chats()[keyFor(ANN, otr)]?.page).toBe(true);
+        expect(chats()[keyFor(ANN, MIRA)]?.page).toBeUndefined();
+        expect(chats()[keyFor(ANN, ROOM)]?.page).toBeUndefined();
+        syncStore(store);
+        transport.event('sync', 'Changed', { acc: ANN, ns: 'shared', key: `hide/${ROOM}/nick:Bob`, value: '{"nick":"Bob","at":1}', deleted: false, ts: 1, remote: true });
+        await vi.waitFor(() => expect(chats()[keyFor(ANN, ROOM)]?.page).toBe(true));
     });
 
     /** Timers the test runs by hand. */

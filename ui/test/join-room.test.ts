@@ -249,7 +249,7 @@ describe('<aim-room-sheet> Join', () => {
         transport.answer('search', 'services', OWN);
         await asked(transport, 'muc', 'discover_rooms', 'conference.another.im');
         await settle();
-        expect(root.querySelector('.hint')!.textContent).toBe('Asking conference.another.im …');
+        expect(root.querySelector('.hint')!.textContent).toBe('Asking conference.another.im…');
         transport.answer('muc', 'discover_rooms', [TACKY, POND]);
         await settle();
         // The suggested room of the account's server on top (another.im: discuss@).
@@ -939,7 +939,7 @@ describe('a nick the server cannot read (libtacky nick-not-accepted)', () => {
     it('in every language', async () => {
         const want = {
             ru: 'Сервер не принимает этот ник. Попробуйте без эмодзи.',
-            uk: 'Сервер не приймає цей псевдонім. Спробуйте без емодзі.',
+            uk: 'Сервер не приймає цей нік. Спробуйте без емодзі.',
             et: 'Server ei luba seda hüüdnime. Proovi ilma emojideta.',
             es: 'El servidor no acepta este apodo. Prueba sin emoji.',
         } as const;

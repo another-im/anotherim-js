@@ -188,7 +188,7 @@ describe('HistorySync, a device on an old version', () => {
     const outdated = (transport: FakeTransport, device: number, label: string) =>
         transport.event('history', 'DeviceOutdated', { acc: ACCOUNT, device, jid: `${ACCOUNT}/x`, label });
 
-    it('is said once in the app and stands as one line by its name or number, there after a restart and not said again, until put away or the account goes', async () => {
+    it('is said once in the app and stands as one line by its name or number while history status lists it, until put away, updated or the account goes', async () => {
         const { transport, store, sync } = await world();
         const toast = vi.fn();
         (store as unknown as { ui: unknown }).ui = { toast };
@@ -200,22 +200,33 @@ describe('HistorySync, a device on an old version', () => {
             render(historyRows(s, ACCOUNT), box);
             return { lines: [...box.querySelectorAll('.history-outdated .title')].map((x) => x.textContent!.trim()), current: !!box.querySelector('.history-line.current'), box };
         };
+        const old = (...devices: Array<[number, string]>) => status({ outdated: devices.map(([device, label]) => ({ device, jid: `${ACCOUNT}/x`, label })) });
         expect(draw(store)).toMatchObject({ lines: [], current: true });
-        outdated(transport, 4242, 'Laptop');
-        outdated(transport, 4242, 'Laptop');
-        outdated(transport, 77, '');
         const said = ['Laptop runs an old version. Update it.', 'Device 77 runs an old version. Update it.'];
+        outdated(transport, 4242, 'Laptop');
+        await answer(transport, old([4242, 'Laptop']));
+        outdated(transport, 77, '');
+        await answer(transport, old([4242, 'Laptop'], [77, '']));
         expect(draw(store)).toMatchObject({ lines: said, current: false });
         expect(toast.mock.calls.map(([w]) => w)).toEqual(said);
+        // A page that was not there to hear it (a restart).
         const again = await world();
-        const later = vi.fn();
-        (again.store as unknown as { ui: unknown }).ui = { toast: later };
-        outdated(again.transport, 77, '');
-        expect(later).not.toHaveBeenCalled();
-        expect(again.sync.outdated(ACCOUNT).map((d) => d.device)).toEqual([4242, 77]);
+        again.sync.set(ACCOUNT, true);
+        again.sync.outdated(ACCOUNT);
+        await answer(again.transport, old([4242, 'Laptop'], [77, '']));
+        expect(draw(again.store).lines).toEqual(said);
         draw(store).box.querySelector<HTMLButtonElement>('.history-outdated')!.click();
         expect(draw(store).lines).toEqual([said[1]]);
-        forgetLocal(ACCOUNT);
+        // Updated: gone by itself.
+        sync.refresh(ACCOUNT);
+        await answer(transport, old([4242, 'Laptop']));
         expect(draw(store)).toMatchObject({ lines: [], current: true });
+        // Told of anew (updated, then put back): the line put away stands again.
+        outdated(transport, 4242, 'Laptop');
+        await answer(transport, old([4242, 'Laptop']));
+        expect(draw(store).lines).toEqual([said[0]]);
+        sync.dismissOutdated(ACCOUNT, 4242);
+        forgetLocal(ACCOUNT);
+        expect(localStorage.getItem('anotherim.outdatedDismissed')).toBeNull();
     });
 });

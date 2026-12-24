@@ -1464,10 +1464,10 @@ export class AimMediaViewer extends LitElement {
     #content(item: ViewerItem) {
         const failed = this.failed[item.key];
         if (failed === 'show') {
-            return html`<div class="notice unsupported" role="status">
+            // The engine's own words for it are the log's and the tooltip's.
+            return html`<div class="notice unsupported" role="status" title=${this.why[item.key] || nothing}>
                 ${icon('attachFile', 40)}
                 <span>${t('This file cannot be shown here.')}</span>
-                ${this.why[item.key] ? html`<span class="why">${this.why[item.key]}</span>` : nothing}
                 ${this.#canSave ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
                 ${this.#canForward(item) ? html`<button class="btn forward" @click=${() => this.#forward(item)}>${t('Forward…')}</button>` : nothing}
             </div>`;

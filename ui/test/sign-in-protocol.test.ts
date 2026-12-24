@@ -45,13 +45,13 @@ async function answer(store: Store, ok: boolean) {
 
 describe('the refusals and the row', () => {
     it('words the refusals, never advising to turn the protocol off, SASL2_ONLY by where the switch is, and nothing for any other', () => {
-        const required = 'The server offers no SASL2, which this account requires. Nothing was sent.';
+        const required = 'The server has no modern sign-in, which this account requires. Nothing was sent.';
         expect(signInProtocolError({ code: 'SASL2_REQUIRED' })).toBe(required);
         expect(signInProtocolError({ code: 'SASL2_REQUIRED' }, 'signin')).toBe(required);
         const downgrade = 'The server now offers a weaker sign-in than before. This may be an attack. Nothing was sent.';
         expect(signInProtocolError({ code: 'DOWNGRADE_REFUSED' })).toBe(downgrade);
         expect(signInProtocolError({ code: 'DOWNGRADE_REFUSED' }, 'signin')).toBe(downgrade);
-        expect(signInProtocolError({ code: 'SASL2_ONLY' })).toContain('Turn on "Modern sign-in protocol"');
+        expect(signInProtocolError({ code: 'SASL2_ONLY' })).toContain('Turn it on in the account settings');
         expect(signInProtocolError({ code: 'SASL2_ONLY' }, 'signin')).toContain('under Advanced settings');
         // A certificate only the user's pin trusts, a server offering only what a pin does not allow: the fix is a proper certificate or the switch off.
         const pinned = 'Only you trust this server’s certificate. Ask its admin, or turn off "Modern sign-in protocol".';
@@ -412,7 +412,7 @@ describe('the sign-in card switch', () => {
         await flush();
         await el.updateComplete;
         expect(root(el).querySelector('.banner')!.textContent).toBe(
-            'The server needs SASL2. Turn on "Modern sign-in protocol" under Advanced settings.',
+            'The server needs modern sign-in. Turn it on under Advanced settings.',
         );
         await backend.stop();
     });

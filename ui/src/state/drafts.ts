@@ -48,6 +48,12 @@ export interface ReplyTarget {
     ids?: string[];
 }
 
+/** What stands over a draft's field besides an edit: the message it answers, or the ones it forwards. */
+export interface DraftBar {
+    reply?: ReplyTarget;
+    forward?: PendingForward;
+}
+
 /** A file picked but not sent yet: the tray over the field (`ChatSession::attach`). */
 export interface QueuedFile {
     id: string;
@@ -121,6 +127,8 @@ export class Drafts extends Observable {
     onSent: ((acc: string, jid: string) => void) | null = null;
     /** The edit up in a chat began, changed or ended (`draft-sync.ts` keeps it on this device). */
     onEdit: ((acc: string, jid: string) => void) | null = null;
+    /** The bar over the field changed, a reply or a forward put up or taken off (`draft-sync.ts` keeps it on this device). */
+    onBar: ((acc: string, jid: string) => void) | null = null;
 
     constructor(store: Store) {
         super();
@@ -260,6 +268,13 @@ export class Drafts extends Observable {
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
         this.#put(acc, jid, { reply: null, editing: e.key, caption: !!e.caption, text: e.text, orig: e.orig });
         this.onEdit?.(acc, jid);
+    }
+
+    /** The reply or forward of the last run back over the field, unless something stands there already. */
+    restoreBar(acc: string, jid: string, bar: DraftBar): void {
+        const d = this.get(acc, jid);
+        if (d.editing || d.reply || d.forward) return;
+        this.#put(acc, jid, bar.reply ? { reply: bar.reply } : { forward: bar.forward ?? null });
     }
 
     /**
@@ -630,7 +645,10 @@ export class Drafts extends Observable {
     }
 
     #put(acc: string, jid: string, part: Partial<Draft>): void {
-        this.#drafts.set(accChatKey(acc, jid), { ...this.get(acc, jid), ...part });
+        const was = this.get(acc, jid);
+        const now = { ...was, ...part };
+        this.#drafts.set(accChatKey(acc, jid), now);
+        if (now.reply !== was.reply || (now.forward ?? null) !== (was.forward ?? null)) this.onBar?.(acc, jid);
         if (this.#holding) this.#dirty = true;
         else this.changed();
     }

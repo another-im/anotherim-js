@@ -242,10 +242,10 @@ describe('the tiles’ words', () => {
         vi.stubGlobal(
             'ResizeObserver',
             class {
-                constructor(cb: ResizeObserverCallback) {
-                    seen = cb;
+                constructor(private cb: ResizeObserverCallback) {}
+                observe(el: Element) {
+                    if (el.classList.contains('tiles')) seen = this.cb;
                 }
-                observe() {}
                 disconnect() {}
             },
         );
@@ -256,7 +256,7 @@ describe('the tiles’ words', () => {
         words[2]!.textContent = 'Verschlüsselung';
         const fire = (width: number) => seen!([{ contentRect: { width } } as ResizeObserverEntry], {} as ResizeObserver);
         fire(320);
-        expect(words.map((w) => w.style.fontSize)).toEqual(['9px', '9px', '9px', '9px']);
+        expect(words.map((w) => w.style.fontSize)).toEqual(['8px', '8px', '8px', '8px']);
         expect(words.map((w) => w.classList.contains('wrap'))).toEqual([false, false, true, false]);
 
         // The same width again (a word on two lines changed only the height): nothing is measured.
