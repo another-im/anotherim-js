@@ -47,7 +47,7 @@ class GatewayLockNoticeTest {
 
   private fun quiet(n: Notification) = NotificationCompat.getGroupAlertBehavior(n) == NotificationCompat.GROUP_ALERT_SUMMARY
 
-  /** The call tier's frame, as libtacky 1.4.2 writes it (no `name`) or 1.4.3 (`name`). */
+  /** The call tier's frame, as libtacky 1.4.2 writes it (no `name`) or 1.5.0 (`name`). */
   private fun sealed(name: String? = null): JSONObject {
     val o = JSONObject().put("acc", "ann@x").put("chat", tg).put("nick", "").put("kind", "chat").put("encrypted", false)
       .put("timestamp", now * 1000).put("silent", false).put("id", ids[0]).put("server_id", ids[1])

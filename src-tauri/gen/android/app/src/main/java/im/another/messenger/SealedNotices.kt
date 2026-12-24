@@ -18,7 +18,7 @@ import org.json.JSONObject
  * As the page words it, with what the shell knows: the chat's name as a
  * notice showing for it has it, else the address's local part; "N new
  * messages", N counted since the lock (or the chat's notice went). A
- * room's message only where it names us (libtacky 1.4.3's `mention`):
+ * room's message only where it names us (libtacky 1.5.0's `mention`):
  * whether a room alerts at every message is the room's setting, which
  * lives in the closed tier, and the shell knows nothing of it; a mention
  * alerts unless the page's mute list silences the room outright (the push
@@ -39,13 +39,13 @@ object SealedNotices {
   data class Sealed(
     val acc: String, val chat: String, val nick: String, val kind: String, val silent: Boolean,
     /**
-     * The name a 1:1 message gives its sender (libtacky 1.4.3's `name`, its
+     * The name a 1:1 message gives its sender (libtacky 1.5.0's `name`, its
      * XEP-0172 `<nick/>`, as a gateway names its contacts), "" for none:
      * the roster is in the closed tier, and without it a gateway's contact
      * was named by its number (the owner, 2026-12-21: "1332845929").
      */
     val name: String = "",
-    /** A room's message that names us (libtacky 1.4.3's `mention`). */
+    /** A room's message that names us (libtacky 1.5.0's `mention`). */
     val mention: Boolean = false,
     /** When it came, libtacky's `timestamp` in ms (0: not said). */
     val ts: Long = 0,

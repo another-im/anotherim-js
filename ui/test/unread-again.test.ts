@@ -354,7 +354,7 @@ describe('a message unread again', () => {
         const p = await page();
         try {
             await p.open(PAVEL);
-            // Counted as a mention by a libtacky before 1.4.3 (or its row not loaded): no row here says `mention`.
+            // Counted as a mention by a libtacky before 1.5.0 (or its row not loaded): no row here says `mention`.
             await p.peerEdit(FIRST, 'Did the archive relink? Say no.', { unread_again: 'mention' });
             const row = HISTORY[PAVEL]!.find((m) => m.content?.body?.startsWith(FIRST))!;
             p.view.messages = p.view.messages.filter((m) => m.timestamp !== row.timestamp);

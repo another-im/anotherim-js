@@ -404,7 +404,7 @@ mockHandler('mock.editRefused', (args, ctx) => {
  * (`mention`, `late` or `changed`) the row, read already, is unread again as
  * libtacky 1.4 marks it (its docs/corrections.md): counted in the chat's
  * `unread` and `unread_again`, and in `unread_mentions` when it is `mention`
- * (libtacky 1.4.3), until `message mark_own_read` names it.
+ * (libtacky 1.5.0), until `message mark_own_read` names it.
  */
 mockHandler('mock.peerEdit', (args, ctx) => {
     const m = (ctx.history[ctx.jid] ?? []).find((x) => !x.is_outgoing && messageBody(x).includes(String(args.find ?? '')));

@@ -46,7 +46,7 @@ export interface Message {
      * A received message read already that a peer's correction (XEP-0308)
      * made unread again (libtacky 1.4, its docs/corrections.md): `late`
      * (corrected long after it was sent), `changed` (rewritten) or, since
-     * libtacky 1.4.3, `mention` (a room's correction that names us where
+     * libtacky 1.5.0, `mention` (a room's correction that names us where
      * the message did not: the only one counted among the mentions, #287).
      * Local state beside the read point: the row is lit as a mention is,
      * the chat opens at it, and it is read again by `message mark_own_read`
@@ -1593,7 +1593,7 @@ export interface ChatEntry {
      * How many of `unread` are messages read already that a correction made
      * unread again (Message.unread_again; libtacky 1.4). libtacky counts
      * them in `unread` already, and in `unread_mentions` those that are
-     * `mention` (since 1.4.3; every one before): nothing here adds them.
+     * `mention` (since 1.5.0; every one before): nothing here adds them.
      */
     unread_again?: number;
     /**

@@ -196,7 +196,7 @@ object ChatNotices {
 
   /**
    * A sealed notice the call tier titled by the address alone (libtacky's
-   * `notify <Sealed>` before 1.4.3 carried no name; SealedNotices.title),
+   * `notify <Sealed>` before 1.5.0 carried no name; SealedNotices.title),
    * when a push for the same message names the sender (`title`, mod_apush's
    * roster name or the message's XEP-0172 `<nick/>`): the notice under
    * that name, else null. The call tier's session takes a message before

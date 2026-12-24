@@ -271,7 +271,7 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
     });
 
     // The owner, 2026-12-21: a Telegram contact's message on a locked phone
-    // was titled "1332845929". libtacky 1.4.3's `name` is the message's
+    // was titled "1332845929". libtacky 1.5.0's `name` is the message's
     // XEP-0172 <nick/>: the sender's own word, with the address beside it.
     it('names a 1:1 the kept context does not know by the name its message gives, with the address', async () => {
         const { transport, n } = await wired();
@@ -289,7 +289,7 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         expect(n.shown).toEqual([]);
     });
 
-    // The push review of 2026-12-22, M13: libtacky 1.4.3 says which room
+    // The push review of 2026-12-22, M13: libtacky 1.5.0 says which room
     // messages name us; a mention rings in a room on mentions, and where no
     // context is kept, but never in a room silenced outright.
     it('rings for a room’s message that names us, unless the room is silenced outright', async () => {

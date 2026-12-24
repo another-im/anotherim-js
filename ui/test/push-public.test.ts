@@ -120,7 +120,7 @@ describe('Push through the public App Server', () => {
             muteLists: false,
         });
         // Never set_target: the apush fields go with set_public_target, which
-        // keeps them from a server without a mod_apush (libtacky 1.4.3).
+        // keeps them from a server without a mod_apush (libtacky 1.5.0).
         expect(transport.calls('push', 'set_target')).toHaveLength(0);
         transport.answer('push', 'set_public_target', '');
         await done;
