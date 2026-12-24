@@ -815,7 +815,7 @@ export class AimAccountFields extends LitElement {
             }),
             actionRow({
                 title: t('Log out…'),
-                subtitle: t('Erased here, kept on the server'),
+                subtitle: t('Deletes its messages and keys here'),
                 cls: 'remove-account',
                 danger: true,
                 trailing: { button: t('Log out') },
@@ -878,11 +878,11 @@ export function liveRouteText(kind: 'direct' | 'tor' | 'i2p' | 'proxy', at: stri
     }
 }
 
-/** Removing drops the account's local cache, so it is asked about first. */
+/** Removing drops the account's whole store here, its keys with it, so it is asked about first. */
 export function confirmRemove(store: Store, acc: string): Promise<boolean> {
     return store.ui.confirm({
         title: t('Log out'),
-        text: t('Log out of {acc}? This deletes its local cache on this device.', { acc }),
+        text: t('Log out of {acc}? Its messages and keys are deleted from this device. Without another device of yours, encrypted chats cannot be read again.', { acc }),
         confirm: t('Log out'),
         danger: true,
     });

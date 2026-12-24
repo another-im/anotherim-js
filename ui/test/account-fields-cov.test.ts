@@ -133,7 +133,7 @@ describe('Log out', () => {
         await flush();
         let dialog = store.ui.state.dialog!;
         expect(dialog.title).toBe('Log out');
-        expect(dialog.type === 'confirm' && dialog.text).toBe(`Log out of ${ACC}? This deletes its local cache on this device.`);
+        expect(dialog.type === 'confirm' && dialog.text).toBe(`Log out of ${ACC}? Its messages and keys are deleted from this device. Without another device of yours, encrypted chats cannot be read again.`);
         if (dialog.type === 'confirm') dialog.resolve(false);
         await flush();
         expect(transport.calls('account', 'remove')).toEqual([]);

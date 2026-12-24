@@ -80,7 +80,7 @@ export function accountCards(): AccountCard[] {
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign in on another device with a code') },
         { card: 'danger', title: t('Disconnect'), subtitle: t('Until you reconnect or restart the app') },
         { card: 'danger', title: t('Disable account'), subtitle: t('Stays offline until you enable it') },
-        { card: 'danger', title: t('Log out…'), subtitle: t('Erased here, kept on the server') },
+        { card: 'danger', title: t('Log out…'), subtitle: t('Deletes its messages and keys here') },
     ];
 }
 

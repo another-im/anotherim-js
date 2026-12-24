@@ -40,6 +40,9 @@ describe("a failed send's words", () => {
         expect(sendErrorText('timeout')).toBe('The upload stalled. Try again');
         expect(sendErrorText('no upload service advertised by server')).toBe('Your server takes no file uploads');
         expect(sendErrorText('a channel takes no message without encryption')).toBe('A channel takes encrypted messages only');
+        expect(sendErrorText("no usable recipients for kati@another.im: 2 of its devices' keys await a trust decision (blind trust is off)")).toBe('Not sent: their keys wait for your decision');
+        expect(sendErrorText("no usable recipients for kati@another.im: its device's key awaits a trust decision (blind trust is off)")).toBe('Not sent: their keys wait for your decision');
+        expect(sendErrorText('no usable recipients for kati@another.im: none of its devices is trusted')).toBe('Not sent: you trust none of their devices');
         expect(sendErrorText('PUT status=ok code=500')).toBe('PUT status=ok code=500');
         expect(failReasonText('upload')).toBe('Upload failed');
     });
