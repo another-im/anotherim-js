@@ -1298,7 +1298,8 @@ class MainActivity : TauriActivity() {
     }
 
     /**
-     * `on`, `off`, `open`, `open-main` or `split`, answered as
+     * `on`, `off`, `open`, `open-main`, `open-main-credential` (the same
+     * through the PIN, pattern or password alone) or `split`, answered as
      * `__anotherDeviceUnlock(error)`, "" when done. Off the main thread and
      * the page's: the Keystore, the prompt and the backend's reply all take
      * a moment, and deviceWork keeps the actions in order. The requests go
@@ -1309,9 +1310,9 @@ class MainActivity : TauriActivity() {
      * `split` release K2 through one BiometricPrompt, and `on` does too on
      * a split store (DeviceUnlock.turnOn reads `storage info` first). A
      * prompt the person backed out of answers `cancelled`
-     * (PresenceUnlock.CANCELLED), a prompt that failed `error:<why>`, so the
-     * page shows its gate again; everything else is libtacky's or the
-     * Keystore's own words.
+     * (PresenceUnlock.CANCELLED), a prompt or Keystore that failed an
+     * UnlockFailure word (`unlock:stuck`, `unlock:lockout`, ...), which the
+     * page puts in plain words; everything else is libtacky's own.
      */
     @JavascriptInterface
     fun deviceUnlock(action: String) {
@@ -1322,6 +1323,8 @@ class MainActivity : TauriActivity() {
           "off" -> DeviceUnlock.turnOff(this@MainActivity, request)
           "open" -> DeviceUnlock.open(this@MainActivity, request)
           "open-main" -> DeviceUnlock.openMain(this@MainActivity, request, presence(make = false), DeviceLock.closeHeld)
+          // The screen lock alone, when the fingerprint service is stuck or locked out (forge #303).
+          "open-main-credential" -> DeviceUnlock.openMain(this@MainActivity, request, presence(make = false, credentialOnly = true), DeviceLock.closeHeld)
           "split" -> DeviceUnlock.split(request, presence(make = true), null)
           else -> "unknown action $action"
         }
@@ -1419,10 +1422,11 @@ class MainActivity : TauriActivity() {
     /**
      * K2 through one prompt with the page's texts: made when this phone
      * keeps none that opens ([make], for `on` and `split`), else only the
-     * kept one (`open-main`: a missing key is an error, never a new one).
+     * kept one (`open-main`: a missing key is an error, never a new one);
+     * [credentialOnly]: the screen lock alone.
      */
-    private fun presence(make: Boolean): DeviceUnlock.MainKey {
-      val prompt = PresenceUnlock.SystemPrompt(this@MainActivity)
+    private fun presence(make: Boolean, credentialOnly: Boolean = false): DeviceUnlock.MainKey {
+      val prompt = PresenceUnlock.SystemPrompt(this@MainActivity, credentialOnly)
       val title = promptTitle
       val subtitle = promptSubtitle
       // K2 just opened the messages: a copy kept for the silent reopen at

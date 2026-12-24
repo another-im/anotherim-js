@@ -6941,7 +6941,7 @@ SCREENS = [
     (f'storage gate lost key{" day" if theme == "day" else ""}', 1100, 720, [
         "",
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
-        ('your data cannot be opened, in plain words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.why').textContent.includes('could not open your data')"),
+        ('your data cannot be opened: a title and one line', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelectorAll('.lost p').length === 1 && {GATE}.querySelector('.lost p').textContent.trim().length > 0"),
         ('Try again and Start over, no passphrase field and no recovery key', f"!!{GATE}.querySelector('.retry') && !!{GATE}.querySelector('.start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
         ('the card fits the window', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
     ], '&storage=locked&keyring=linux&keyonly', None, theme)
@@ -7263,13 +7263,49 @@ SCREENS = [
     (f'storage gate lost key android{" day" if theme == "day" else ""}', 1100, 720, [
         "",
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
-        ('your data cannot be opened, in a phone\'s words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.lost .blurb').textContent.includes('reset or restored from another') && !/keyring/i.test({GATE}.textContent)"),
-        ('Try again and Start over, no passphrase field and no recovery key', f"!!{GATE}.querySelector('.retry') && !!{GATE}.querySelector('.start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
+        ('your data cannot be opened, in a phone\'s words: a title and one line', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.lost .blurb').textContent.trim() === \"This phone's key no longer opens your data.\" && {GATE}.querySelectorAll('.lost p').length === 1 && !/keyring/i.test({GATE}.textContent)"),
+        ('Try again the one button, Start over a small link under it; no passphrase field and no recovery key', f"{GATE}.querySelectorAll('.lost .buttons button').length === 1 && !!{GATE}.querySelector('.buttons .retry') && !!{GATE}.querySelector('.more .start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
         ('the card fits the window', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
         f"{GATE}.querySelector('.start-over').click()",
         ('Start over asks first', f"!!{GATE}.querySelector('.confirm-start-over') && {GATE}.querySelector('.confirm').classList.contains('btn--danger')"),
         ('nothing destroyed yet', "anotherim.store.state.storageStatus === 'locked'"),
     ], '&storage=locked&keyring=android&keyonly', None, theme)
+    for theme in ('night', 'day')
+] + [
+    # Forge #303: the phone's fingerprint service stuck (other apps fail too,
+    # a reboot fixes it). The messages closed, the gate's own
+    # prompt answers `unlock:stuck`: a title, one line in plain words and one
+    # button, the screen lock alone; nothing says the store is damaged and
+    # nothing offers to start over. The stand-in shell (`?unlockfail=`) fails
+    # the fingerprint's prompt only, so the screen lock opens the messages
+    # (`?storage=call&keyonly`: a split store closed, its keys kept).
+    (f'storage gate fingerprint stuck{" phone" if w < 500 else ""}{" day" if theme == "day" else ""}', w, 760, [
+        "",
+        ('the gate over the closed messages', f"anotherim.store.state.storageStatus === 'call' && {SHELL}.querySelector('aim-storage-gate') !== null"),
+        ('a title, one line in plain words, one button: the screen lock', f"(() => {{ const g = {GATE}; const f = g.querySelector('form.card'); return !!f && g.querySelector('h2').textContent === 'Your messages are locked' && [...f.querySelectorAll(':scope > p')].map((p) => p.textContent.trim()).join('|') === \"The phone's fingerprint service isn't responding. Use your screen lock, or restart the phone.\" && [...g.querySelectorAll('.buttons button')].map((b) => b.textContent.trim()).join('|') === 'Use screen lock'; }})()"),
+        ('no word of a damaged store, no Start over', f"!{GATE}.querySelector('.start-over') && !/could not open|cannot be opened|can't be opened|start over/i.test({GATE}.textContent)"),
+        ('the card fits the window, its button on one line', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); const b = {GATE}.querySelector('.buttons .presence').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.height < 48; }})()"),
+    ], '&storage=call&keyonly&keyring=android&unlockfail=unlock:stuck', None, theme)
+    for theme in ('night', 'day') for w in (360, 1100)
+] + [
+    (f'storage gate fingerprint stuck screen lock{" day" if theme == "day" else ""}', 360, 760, [
+        "",
+        ('the screen lock offered', f"!!{GATE}.querySelector('.buttons .presence.credential')"),
+        f"{GATE}.querySelector('.buttons .presence').click()",
+        "",
+        ('the screen lock alone opens the messages', "anotherim.store.state.storageStatus === 'unlocked' && !anotherim.store.state.storageBlocked"),
+    ], '&storage=call&keyonly&keyring=android&unlockfail=unlock:stuck', None, theme)
+    for theme in ('night', 'day')
+] + [
+    # A Keystore lost for good, or a key the store refuses: said, with Start
+    # over a small link under the one button, behind its confirm.
+    (f'storage gate key gone phone{" day" if theme == "day" else ""}', 360, 760, [
+        "",
+        ('one line, one button, Start over a link under it', f"(() => {{ const g = {GATE}; const f = g.querySelector('form.card'); return !!f && f.querySelectorAll(':scope > p').length === 1 && f.querySelector(':scope > p').textContent.trim() === 'This device no longer has the key that opens your messages.' && g.querySelectorAll('.buttons button').length === 1 && !g.querySelector('.buttons .start-over') && !!g.querySelector('.more .start-over'); }})()"),
+        f"{GATE}.querySelector('.more .start-over').click()",
+        ('Start over asks first', f"!!{GATE}.querySelector('.confirm-start-over') && {GATE}.querySelector('.confirm').classList.contains('btn--danger')"),
+        ('nothing destroyed yet', "anotherim.store.state.storageStatus === 'call'"),
+    ], '&storage=call&keyonly&keyring=android&unlockfail=unlock:gone', None, theme)
     for theme in ('night', 'day')
 ]
 

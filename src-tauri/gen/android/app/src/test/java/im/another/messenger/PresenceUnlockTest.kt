@@ -274,7 +274,8 @@ class PresenceUnlockTest {
   }
 
   @Test fun aKeyTheStoreRefusesIsNotKeptAndNoKeptKeyIsAnError() {
-    assertEquals(PresenceUnlock.NO_KEY, PresenceUnlock.withKey(ctx, prompt, "t", "s") { "" })
+    // No key kept: gone, in the page's word (UnlockFailure).
+    assertEquals(UnlockFailure.GONE, PresenceUnlock.withKey(ctx, prompt, "t", "s") { "" })
     assertEquals(0, prompt.asked)
 
     assertEquals("storage is not split", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { "storage is not split" })
@@ -307,7 +308,7 @@ class PresenceUnlockTest {
 
     sealer.passing = IllegalStateException("Key user not authenticated")
     var used = false
-    assertEquals("Key user not authenticated", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { used = true; "" })
+    assertEquals(UnlockFailure.KEYSTORE, PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { used = true; "" })
     assertFalse(used)
     // no prompt for a new key, the file and the Keystore's key untouched
     assertEquals(asked, prompt.asked)

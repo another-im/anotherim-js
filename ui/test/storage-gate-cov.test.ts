@@ -88,11 +88,12 @@ describe('a phone with no secure screen lock', () => {
     it('says the key to the messages is not protected by hardware', async () => {
         const shell = {
             deviceUnlockSaved: () => true,
-            deviceUnlock: () => undefined,
+            // The gate's own prompt, backed out of: the card with its one line.
+            deviceUnlock: () => queueMicrotask(() => androidCallbacks().__anotherDeviceUnlock?.('cancelled')),
             deviceUnlockSplit: () => undefined,
             deviceUnlockPrompt: () => undefined,
             deviceUnlockHardware: () => false,
-            deviceLocked: () => true,
+            deviceLocked: () => false,
         };
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
         await backend.start();

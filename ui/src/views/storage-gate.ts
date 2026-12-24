@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
+import { credentialHelps, keyLossText, mayBeLost, storageControl, type MainFailure, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
 import { deviceLock, takeLockedNow, takeNoRelock } from '../state/device-lock.js';
 import { androidCallbacks } from '../state/android-shell.js';
@@ -197,9 +197,33 @@ export class AimStorageGate extends LitElement {
                 margin-top: 4px;
             }
 
-            .buttons .start-over {
-                margin-right: auto;
-                color: var(--negative);
+            /* Start over: a small quiet link under the card's one button,
+               never beside it (forge #303); it asks first. */
+            .more {
+                display: flex;
+                justify-content: center;
+            }
+
+            .more .start-over {
+                padding: 4px 8px;
+                border: none;
+                background: none;
+                color: var(--text-dim);
+                font: inherit;
+                font-size: var(--font-size-small);
+                text-decoration: underline;
+                cursor: pointer;
+            }
+
+            .more .start-over:disabled {
+                cursor: default;
+                opacity: 0.5;
+            }
+
+            /* The card's one button takes the row on a phone. */
+            .buttons .presence,
+            .buttons .retry {
+                flex: 0 1 auto;
             }
 
             /* The waits that ask nothing: the theme's background, a spinner
@@ -443,7 +467,7 @@ export class AimStorageGate extends LitElement {
     }
 
     /** The presence key's failure as a word (storage.ts MainFailure). */
-    #presenceFailure(): string {
+    #presenceFailure(): MainFailure {
         return (this.#desktop() ? this.#key?.mainFailure : this.#control?.mainFailure) ?? '';
     }
 
@@ -484,7 +508,7 @@ export class AimStorageGate extends LitElement {
 
     /** The Unlock button's words: what the prompt will be. */
     #unlockLabel(): string {
-        if (!this.#desktop()) return this.#control?.deviceTiers ? t('Unlock with your fingerprint, face or screen lock') : t('Unlock');
+        if (!this.#desktop()) return t('Unlock');
         const kind = this.#key!.presence?.kind;
         if (kind === 'secure-enclave' || kind === 'keychain-acl') return t('Unlock with Touch ID');
         if (kind === 'windows-hello') return t('Unlock with Windows Hello');
@@ -493,14 +517,13 @@ export class AimStorageGate extends LitElement {
         return t('Unlock');
     }
 
-    /** The presence key's prompt, then the messages. */
-    /** The presence key's prompt; `auto` the gate's own, which the shell refuses behind the lock screen. */
-    async #unlockMain(auto = false): Promise<void> {
+    /** The presence key's prompt; `auto` the gate's own, which the shell refuses behind the lock screen; `credentialOnly` the phone's screen lock alone. */
+    async #unlockMain(auto = false, credentialOnly = false): Promise<void> {
         if (this.#desktop()) {
             await this.#key!.unlockMainOnce(t('Unlock another.im'), auto);
             // The screen locked as the gate drew (Win+L): held to the unlock.
             if (this.#key!.mainHeld) deviceLock(this.store).screenOff();
-        } else await this.#control!.unlockMainWithDevice();
+        } else await this.#control!.unlockMainWithDevice(credentialOnly);
     }
 
     /** Split the store from before the split, behind the presence key's prompt. */
@@ -636,9 +659,15 @@ export class AimStorageGate extends LitElement {
 
     /**
      * The messages locked, the accounts open (`call`), or a store from
-     * before the split held while it is split: the presence key's Unlock,
-     * the passphrase or Start over only when that key failed or is gone, the honest
-     * note where no hardware holds it.
+     * before the split held while it is split: a title, one line and one
+     * button (forge #303). The line is the one that matters most now: over
+     * the lock screen, why the last try failed, why it asks this time, the
+     * honest note where no hardware holds the key, else that calls still
+     * ring. The button is the presence key's Unlock, or the screen lock
+     * alone where the fingerprint failed (stuck, locked out, none set up,
+     * a prompt that never showed); the passphrase only where it opens the
+     * messages and the key failed. Start over is a small link under it,
+     * only where the key may be lost, behind its confirm.
      */
     #lockedCard(c: StorageControl, call: boolean) {
         const migrating = !!this.#key?.migrating || (c.busy && !call);
@@ -646,6 +675,7 @@ export class AimStorageGate extends LitElement {
         // A passphrase just refused is said first: the presence key's
         // reason stands while it is the passphrase that was tried.
         const why = (call ? c.error : '') || this.#presenceError();
+        const failure = this.#presenceFailure();
         // The desktop's probe has not answered yet: neither the button nor
         // the field, so the field does not flash up for a computer whose
         // presence key is about to prompt.
@@ -654,24 +684,31 @@ export class AimStorageGate extends LitElement {
         // here, and only where it opens the messages at all.
         const stuck = call && !probing && c.slotsKnown && (!!this.#presenceError() || !this.#presenceReady());
         const wantsPassphrase = stuck && c.mainHasPassphrase;
-        // Nothing else opens them: Start over, behind its confirm.
-        // Not for a platform that cannot ask just now (Hello over a remote
-        // session, a TPM lockout): that passes, and starting over loses
-        // every message.
-        const startOver = stuck && !c.mainHasPassphrase && this.#presenceFailure() !== 'unavailable';
-        const note = this.#notHardware();
+        // Nothing else opens them: Start over, behind its confirm. Only
+        // where the key may be lost (gone, refused by the store, or a
+        // refusal not told apart), never for a phone or platform that
+        // cannot ask just now (a stuck fingerprint service, a lockout,
+        // Hello over a remote session): that passes, and starting over
+        // loses every message.
+        const startOver = stuck && !c.mainHasPassphrase && (!this.#presenceReady() || mayBeLost(failure));
+        // The phone's fingerprint failed in a way the screen lock alone may get past.
+        const credential = !this.#desktop() && credentialHelps(failure);
         // Over the phone's lock screen the prompt cannot be had: said, and the button waits.
         const overLock = c.overLockScreen;
+        const line = overLock
+            ? html`<p class="blurb over-lock">${t('Unlock your phone to open your messages.')}</p>`
+            : why
+              ? html`<p class="why" role="alert">${why}</p>`
+              : call && this.#noRelock
+                ? html`<p class="blurb no-relock">${t('This time your messages need your screen lock to open again.')}</p>`
+                : this.#notHardware()
+                  ? html`<p class="blurb not-hardware">${this.#notHardware()}</p>`
+                  : call
+                    ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>`
+                    : nothing;
         return html`<form class="card" role="dialog" aria-modal="true" aria-label=${t('Your messages are locked')} @submit=${this.#submitMain}>
             <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
-            ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
-            ${overLock ? html`<p class="blurb over-lock">${t('Unlock your phone to open your messages.')}</p>` : nothing}
-            ${call && this.#noRelock
-                ? html`<p class="blurb no-relock">${t('This time your messages need your screen lock to open again.')}</p>`
-                : nothing}
-            ${note ? html`<p class="blurb not-hardware">${note}</p>` : nothing}
-            ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
-            ${startOver ? html`<p class="blurb lost">${t('Try again, or start over: sign in again or restore a backup.')}</p>` : nothing}
+            ${line}
             ${wantsPassphrase
                 ? html`<label class="sr-only" for="pass">${t('Passphrase')}</label>
                       <input
@@ -685,21 +722,21 @@ export class AimStorageGate extends LitElement {
                       />`
                 : nothing}
             <div class="buttons">
-                ${startOver ? this.#startOverButton(c) : nothing}
                 ${this.#presenceReady()
                     ? html`<button
                           type="button"
-                          class="btn ${wantsPassphrase ? 'btn--quiet' : ''} presence"
+                          class="btn ${wantsPassphrase ? 'btn--quiet' : ''} presence ${credential ? 'credential' : ''}"
                           ?disabled=${c.busy || overLock}
-                          @click=${() => void (call ? this.#unlockMain() : this.#migrate())}
+                          @click=${() => void (call ? this.#unlockMain(false, credential) : this.#migrate())}
                       >
-                          ${this.#unlockLabel()}
+                          ${credential ? t('Use screen lock') : this.#unlockLabel()}
                       </button>`
                     : nothing}
                 ${wantsPassphrase
                     ? html`<button type="submit" class="btn go" ?disabled=${c.busy || !this.entry}>${t('Unlock')}</button>`
                     : nothing}
             </div>
+            ${startOver ? this.#startOverLink(c) : nothing}
         </form>`;
     }
 
@@ -741,34 +778,41 @@ export class AimStorageGate extends LitElement {
     }
 
     /**
-     * A store whose only key is this device's, which did not open it: the
-     * keyring may be locked or still starting (Try again), or the key gone
-     * for good (Start over, behind its confirm). Nothing is offered that
-     * could not open it. On a phone the key is the Keystore's, which a
-     * restore onto a new phone or a reset of its security settings loses
-     * for good (there is no recovery key).
+     * A store whose only key is this device's, which did not open it: a
+     * title, one line and Try again, Start over a small link under it,
+     * behind its confirm. The keyring may be locked or still starting (Try
+     * again), or the key gone for good (Start over). On a phone the key is
+     * the Keystore's, which a restore onto a new phone or a reset of its
+     * security settings loses for good (there is no recovery key); a
+     * Keystore that does not answer (stuck until a restart, forge #303) is
+     * said as that, with no Start over.
      */
     #lostCard(c: StorageControl) {
-        const why = c.error || this.#key?.error || '';
-        const blurb = c.deviceAvailable
-            ? t("Try again in a moment. A phone reset or restored from another's backup has lost the key: start over.")
-            : t('If your keyring is locked or still starting, unlock it and try again. Otherwise start over.');
-        return html`<div class="card lost" role="dialog" aria-modal="true" aria-label=${t('Your data cannot be opened')}>
-            <div class="title">${icon('lock', 22)}<h2>${t('Your data cannot be opened')}</h2></div>
-            <p class="why" role="alert">${t("This device's key could not open your data; without it, the messages here cannot be recovered.")}</p>
-            <p class="blurb">${blurb}</p>
-            ${why ? html`<p class="blurb detail">${why}</p>` : nothing}
+        // A phone's failure that does not say the key is lost: '' where it is, or none was kept.
+        const failure = c.deviceAvailable && c.deviceFailure !== 'gone' && c.deviceFailure !== 'damaged' ? c.deviceFailure : '';
+        const title = failure ? t('Your messages are locked') : t('Your data cannot be opened');
+        // The desktop's own reason is in the page's words (the keyring did not answer, ...): it is the line.
+        const detail = !c.deviceAvailable ? this.#key?.error || '' : '';
+        const line = failure
+            ? c.mainFailureText(failure)
+            : c.deviceAvailable
+              ? t("This phone's key no longer opens your data.")
+              : detail || t('If your keyring is locked, unlock it and try again.');
+        return html`<div class="card lost" role="dialog" aria-modal="true" aria-label=${title}>
+            <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
+            <p class=${failure ? 'why' : detail ? 'blurb detail' : 'blurb'} role=${failure ? 'alert' : 'status'}>${line}</p>
             <div class="buttons">
-                ${this.#startOverButton(c)}
                 <button type="button" class="btn go retry" ?disabled=${c.busy} @click=${() => void this.#retryDevice()}>${t('Try again')}</button>
             </div>
+            ${failure && !mayBeLost(failure) ? nothing : this.#startOverLink(c)}
         </div>`;
     }
 
-    #startOverButton(c: StorageControl) {
-        return html`<button type="button" class="btn btn--quiet start-over" ?disabled=${c.busy} @click=${() => (this.confirmStartOver = true)}>
-            ${t('Start over…')}
-        </button>`;
+    /** Start over, a small link under the card's button; it asks first (`#startOverCard`). */
+    #startOverLink(c: StorageControl) {
+        return html`<div class="more">
+            <button type="button" class="start-over" ?disabled=${c.busy} @click=${() => (this.confirmStartOver = true)}>${t('Start over…')}</button>
+        </div>`;
     }
 
     /** Start over's confirm, in the gate itself: nothing else is drawn while the store is shut. */
