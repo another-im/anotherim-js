@@ -3944,5 +3944,7 @@
     "other": "Неперевірених пристроїв в обліковому записі: {n}"
   },
   "Waiting for the key to this message.": "Чекаємо на ключ до цього повідомлення.",
-  "Not shown: the sender's encryption key changed": "Не показано: ключ шифрування відправника змінився"
+  "Not shown: the sender's encryption key changed": "Не показано: ключ шифрування відправника змінився",
+  "The file did not come": "Файл так і не надійшов",
+  "The file is not here yet": "Файл ще не надійшов"
 }

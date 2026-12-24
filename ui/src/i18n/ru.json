@@ -3944,5 +3944,7 @@
     "other": "Непроверенных устройств в аккаунте: {n}"
   },
   "Waiting for the key to this message.": "Ждём ключ к этому сообщению.",
-  "Not shown: the sender's encryption key changed": "Не показано: ключ шифрования отправителя изменился"
+  "Not shown: the sender's encryption key changed": "Не показано: ключ шифрования отправителя изменился",
+  "The file did not come": "Файл так и не пришёл",
+  "The file is not here yet": "Файл ещё не пришёл"
 }

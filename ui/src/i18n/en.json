@@ -2409,11 +2409,13 @@
   "The end time has passed.": "",
   "The file could not be read. Try sending it again": "",
   "The file did not arrive whole. Try again.": "",
+  "The file did not come": "",
   "The file is damaged or was changed. It has to be sent again.": "",
   "The file is deleted from this device only.": {
     "one": "The file is deleted from this device only.",
     "other": "The files are deleted from this device only."
   },
+  "The file is not here yet": "",
   "The file is too large to send directly.": "",
   "The full text for every component": "",
   "The gateway forgets your {network} account and its contacts leave your list. Chats stay.": "",

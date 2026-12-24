@@ -3704,5 +3704,7 @@
     "other": "Sinu kontol on {n} kontrollimata seadet"
   },
   "Waiting for the key to this message.": "Ootame selle sõnumi võtit.",
-  "Not shown: the sender's encryption key changed": "Ei näidata: saatja krüpteerimisvõti muutus"
+  "Not shown: the sender's encryption key changed": "Ei näidata: saatja krüpteerimisvõti muutus",
+  "The file did not come": "Fail ei jõudnudki kohale",
+  "The file is not here yet": "Fail pole veel kohal"
 }

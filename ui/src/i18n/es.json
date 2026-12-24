@@ -3818,5 +3818,7 @@
     "other": "{n} dispositivos sin verificar en tu cuenta"
   },
   "Waiting for the key to this message.": "Esperando la clave de este mensaje.",
-  "Not shown: the sender's encryption key changed": "No se muestra: la clave de cifrado del remitente cambió"
+  "Not shown: the sender's encryption key changed": "No se muestra: la clave de cifrado del remitente cambió",
+  "The file did not come": "El archivo no llegó",
+  "The file is not here yet": "El archivo aún no ha llegado"
 }

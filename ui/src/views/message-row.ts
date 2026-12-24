@@ -254,6 +254,9 @@ export function spoilerVeiled(m: Message): boolean {
     return isSpoiler(m) && !shownSpoilers.has(keyOf(m));
 }
 
+/** How long a file announced before its bytes is said to be on its way. */
+const WAITING_MS = 2 * 24 * 60 * 60_000;
+
 /**
  * Whom an `open-occupant` names: a room's occupant by nick and occupant-id,
  * else a JID (a 1:1 peer, a quote's author), or ourselves (`own`).
@@ -3922,7 +3925,8 @@ export class AimMessageRow extends LitElement {
     #waiting(a: Attachment) {
         const thumb = inlineThumb(a.thumb);
         const visual = a.type === 'image' || isVideo(a);
-        const words = t('Waiting for the file…');
+        // Nothing says that it never comes: past WAITING_MS it is said to have not, and one that comes later still takes the tile's place.
+        const words = Date.now() - (this.message?.timestamp ?? 0) / 1000 > WAITING_MS ? t('The file did not come') : t('Waiting for the file…');
         if (visual) {
             const box = shotBox(...pictureSize(a, undefined));
             return html`<div class="shot--waiting shot--pending" style=${box} title=${a.name || words} data-pending="">
