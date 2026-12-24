@@ -5306,6 +5306,7 @@ export class AimChatView extends LitElement {
             !!chat.groupchat && captchas(store).waiting(this.acc, roomOf(chat.jid)),
             chat.groupchat ? destroyedRooms(store).get(this.acc, chat.jid) : undefined,
             chat.groupchat ? roomRemovals(store).get(this.acc, chat.jid) : undefined,
+            !!chat.groupchat && captchas(store).asked(this.acc, chat.jid),
         );
         // A secret chat carries text alone (libtacky refuses files,
         // stickers and notes there rather than send them in the clear), and

@@ -911,7 +911,7 @@ export function removalText({ how, actor }: RoomRemoval): string {
     }
 }
 
-export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom, removed?: RoomRemoval): RoomGate | null {
+export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom, removed?: RoomRemoval, asked = false): RoomGate | null {
     if (!chat.groupchat) return null;
     // Said whether or not the account is connected: nothing brings it back.
     if (destroyed && chat.room_state !== 'joined' && chat.room_state !== 'joining') {
@@ -922,7 +922,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
     if (verifying && chat.room_state !== 'joined') {
         return { why: t('This room asks you to verify before it lets you in.'), failed: false, nick: false, verify: true };
     }
-    if (roomAway(chat, removed)) return null;
+    if (roomAway(chat, removed, asked)) return null;
     // Not in it: how the room put us out, when it did (state/room-removals.ts).
     const out = {
         why: removed ? removalText(removed) : t('You are not in this room.'),

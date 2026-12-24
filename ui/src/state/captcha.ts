@@ -67,6 +67,8 @@ export class Captchas extends Observable {
     #store: Store;
     #rows = new Map<string, CaptchaChallenge>();
     #timers = new Map<string, ReturnType<typeof setTimeout>>();
+    /** Rooms whose last join asked us a challenge, till one lets us in (`asked`). */
+    #asked = new Set<string>();
 
     /**
      * Open the dialog as a challenge comes. Off in a window beside the main
@@ -80,12 +82,16 @@ export class Captchas extends Observable {
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
             for (const [k, p] of this.#timers) if (k === acc || k.startsWith(`${acc}\n`)) clearTimeout(p);
-            if (dropAccount(acc, this.#rows, this.#timers)) this.changed();
+            if (dropAccount(acc, this.#rows, this.#timers, this.#asked)) this.changed();
         });
         store.backend.on('captcha', 'Challenge', (args) => this.#take(args as unknown as CaptchaChallengeEvent));
         // In anyway (answered on another device, or the room changed its
         // mind): nothing is left to answer.
-        store.backend.on('muc', 'Joined', (args) => this.#drop(String(args.acc ?? ''), bare(String(args.jid ?? ''))));
+        store.backend.on('muc', 'Joined', (args) => {
+            const [acc, room] = [String(args.acc ?? ''), bare(String(args.jid ?? ''))];
+            this.#asked.delete(accChatKey(acc, room));
+            this.#drop(acc, room);
+        });
         // The join failed or ended: the challenge holds nothing up any more,
         // and the room gate says why with its Try again, not "Verify…". A
         // refused answer's dialog already says so and offers Try again, so
@@ -101,6 +107,7 @@ export class Captchas extends Observable {
         // libtacky forgets an account's challenges with its stream.
         store.backend.on('conn', 'Disconnected', (args) => {
             const acc = String(args.acc ?? '');
+            dropAccount(acc, this.#asked);
             for (const c of [...this.#rows.values()]) if (c.acc === acc) this.#drop(acc, c.key);
         });
     }
@@ -113,6 +120,15 @@ export class Captchas extends Observable {
     waiting(acc: string, room: string): boolean {
         const c = this.get(acc, bare(room));
         return !!c && askerKind(c) === 'room' && c.phase !== 'refused';
+    }
+
+    /**
+     * The room's last join asked us a challenge and did not get in: libtacky
+     * joins it no more by itself, so as not to ask us again and again; the
+     * next try is ours.
+     */
+    asked(acc: string, room: string): boolean {
+        return this.#asked.has(accChatKey(acc, bare(room)));
     }
 
     /**
@@ -195,6 +211,7 @@ export class Captchas extends Observable {
             rejoining: false,
         };
         this.#rows.set(accChatKey(acc, key), c);
+        if (c.known && askerKind(c) === 'room') this.#asked.add(accChatKey(acc, key));
         this.#arm(acc, key, id);
         this.changed();
         // Only a room on our join (or our server) opens the dialog by itself;

@@ -1,5 +1,6 @@
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
+import { captchas } from './captcha.js';
 import { joinFailure, removalText } from './chat-actions.js';
 import { Observable } from './observable.js';
 import { omemoRooms, roomWaitingLine } from './omemo-room.js';
@@ -19,9 +20,9 @@ import type { Store } from './store.js';
 /** The refusals that say the service is not there, and nothing about us: libtacky's JoinSoonFor, and a limit that passes. */
 const PASSING = new Set(['remote-server-not-found', 'remote-server-timeout', 'service-unavailable', 'recipient-unavailable', 'internal-server-error', 'resource-constraint']);
 
-/** Whether libtacky joins the room again by itself and keeps what is written there till then. */
-export function roomAway(chat: ChatEntry, removed?: Pick<RoomRemoval, 'how'>): boolean {
-    if (!chat.groupchat || !(chat.autojoin === true || (chat.autojoin as unknown) === 1)) return false;
+/** Whether libtacky joins the room again by itself and keeps what is written there till then; `asked`: its last join asked us a CAPTCHA, and it does not. */
+export function roomAway(chat: ChatEntry, removed?: Pick<RoomRemoval, 'how'>, asked = false): boolean {
+    if (asked || !chat.groupchat || !(chat.autojoin === true || (chat.autojoin as unknown) === 1)) return false;
     if (chat.room_state === 'error') return PASSING.has(chat.room_error ?? '');
     return chat.room_state === 'disconnected' && (removed?.how === 'shutdown' || removed?.how === 'dropped');
 }
@@ -69,7 +70,7 @@ export class RoomsAway extends Observable {
             const k = `${acc}\n${roomOf(c.jid).toLowerCase()}`;
             const removed = roomRemovals(this.#store).get(acc, c.jid);
             // The next try under way: still out, for the same reason.
-            const line = roomAway(c, removed) ? awayLine(c, removed) : c.room_state === 'joining' ? this.#lines.get(k) : '';
+            const line = roomAway(c, removed, captchas(this.#store).asked(acc, c.jid)) ? awayLine(c, removed) : c.room_state === 'joining' ? this.#lines.get(k) : '';
             if (line) next.set(k, line);
         }
         const same = next.size === this.#lines.size && [...next].every(([k, v]) => this.#lines.get(k) === v);
