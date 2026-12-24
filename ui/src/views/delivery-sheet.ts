@@ -1,11 +1,11 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, noPushApp, type Assessment, type Delivery, type DesktopBackground, type PushApp } from '../state/delivery.js';
+import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, wayOf, type Assessment, type Delivery, type DesktopBackground } from '../state/delivery.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
-import { t } from '../i18n/index.js';
+import { actionRow, card, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { t, tc } from '../i18n/index.js';
 import { trayOf } from '../state/tray.js';
 import { desktopOs } from '../state/desktop-key.js';
 import { pushError, pushErrorKind } from '../state/push-errors.js';
@@ -85,9 +85,9 @@ export function autostartRows(bg: DesktopBackground | null | undefined, onChange
 }
 
 /**
- * "Push through Google" (Android's gms build) or through the browser's
- * vendor: the third party named in the title, what it sees under it.
- * Shared by the delivery sheet and Settings, Notifications.
+ * A browser's "Push through …", its vendor's service: the third party
+ * named in the title, what it sees under it. Shared by the delivery sheet
+ * and Settings, Notifications.
  */
 export function vendorPushRow(vendor: string, checked: boolean, onChange: (on: boolean) => void, disabled = false) {
     return toggleRow({
@@ -134,80 +134,70 @@ export interface DeliveryCtx {
     d: Delivery;
     busy: boolean;
     run: (fn: () => Promise<unknown>) => Promise<void>;
-    /** Android: the list of push apps opened (Change, Choose another push app); the owner keeps it. */
+    /** The list of ways opened (Change); the owner keeps it. */
     picker?: boolean;
     setPicker?: (open: boolean) => void;
 }
 
-/**
- * Android: the UnifiedPush distributors installed, one row each, to pick
- * the one pushes come through: dedicated ones first (the suggested one
- * leading), chat apps' own ones (Conversations, Monocles) last and named
- * as such, never picked for the reader; the one in use marked and not
- * pickable again. Its name is the app's as the launcher shows it.
- */
-export function distributorPickRows(a: Assessment, x: DeliveryCtx): unknown[] {
-    const ds = a.distributors;
-    if (!ds) return [];
-    const rank = (p: PushApp) => (p.embedded ? 2 : p.id === ds.suggested ? 0 : 1);
-    const list = [...ds.list].sort((p, q) => rank(p) - rank(q));
-    return list.map((p) => {
-        const current = p.id === ds.current;
-        return actionRow({
-            title: p.label,
-            subtitle: current ? t('In use') : p.embedded ? t('Chat app') : p.id === ds.suggested ? t('Recommended') : undefined,
-            cls: `distributor-option${current ? ' current' : ''}${p.embedded ? ' embedded' : ''}`,
-            value: p.id,
+/** The way pushes come, by name, for its row and its options. */
+function wayName(a: Assessment, id: string): string {
+    return id === 'google' ? tc('way of push', 'Google push') : (a.distributors?.list.find((p) => p.id === id)?.label ?? id);
+}
+
+/** The ways there are: Google push where the phone has it, and each distributor installed (state/delivery.ts `pushThrough`). */
+function ways(a: Assessment): string[] {
+    return [...(a.google ? ['google'] : []), ...(a.distributors?.list.map((p) => p.id) ?? [])];
+}
+
+/** The ways of push, one row each, to pick the one pushes come through; the one in use marked and not pickable again. */
+export function pushWayRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    const using = wayOf(a);
+    return ways(a).map((id) =>
+        actionRow({
+            title: wayName(a, id),
+            subtitle: id === using ? t('In use') : id === 'google' ? t('{vendor} sees timing, not content', { vendor: 'Google' }) : undefined,
+            cls: `push-way${id === using ? ' current' : ''}`,
+            value: id,
             trailing: 'none',
-            disabled: x.busy || current,
+            disabled: x.busy || id === using,
             onClick: () =>
                 void x.run(async () => {
-                    await x.d.chooseDistributor(p.id);
+                    await x.d.pushThrough(id);
                     x.setPicker?.(false);
                 }),
-        });
-    });
+        }),
+    );
 }
 
 /**
- * Android, UnifiedPush the way: which push app it goes through, and the
- * list to pick another from -- "Push app" with Change where several are
- * installed, or "Choose another push app" under a failed registration
- * (another one installed: the list; none: where to get one).
+ * Push on: which way it goes through -- the pick where none is settled on,
+ * else the one in use, with Change and the list where there are several --
+ * and, under a registration that failed with a push app the only way, where
+ * to get another. A desktop with one distributor has nothing to say.
  */
-function distributorRows(a: Assessment, x: DeliveryCtx): unknown[] {
-    const ds = a.distributors;
-    if (!ds || a.google?.chosen) return [];
-    const many = ds.list.length > 1;
+export function pushThroughRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    if (a.pushProblem === 'choose') return [noteRow(t('Choose the app that brings push.'), { cls: 'choose-distributor' }), ...pushWayRows(a, x)];
+    const using = wayOf(a);
     const rows: unknown[] = [];
-    if (a.pushProblem === 'error' && pushErrorKind(a.detail) !== 'key') {
-        rows.push(
-            many
-                ? actionRow({
-                      title: t('Choose another push app'),
-                      cls: 'choose-another',
-                      trailing: 'none',
-                      expanded: !!x.picker,
-                      disabled: x.busy,
-                      onClick: () => x.setPicker?.(!x.picker),
-                  })
-                : distributorLink(t('Choose another push app')),
-        );
-    } else if (many && ds.current && (a.path === 'push' || a.pushProblem === 'error')) {
-        const using = ds.list.find((p) => p.id === ds.current);
+    if (!using) return rows;
+    const many = ways(a).length > 1;
+    if (many) {
         rows.push(
             actionRow({
-                title: t('Push app'),
-                subtitle: using?.label ?? ds.current,
-                cls: 'push-app',
+                title: t('Push through'),
+                subtitle: wayName(a, using),
+                cls: 'push-through',
                 trailing: { button: t('Change') },
                 expanded: !!x.picker,
                 disabled: x.busy,
                 onClick: () => x.setPicker?.(!x.picker),
             }),
+            ...(x.picker ? pushWayRows(a, x) : []),
         );
+    } else if (a.platform === 'android') {
+        rows.push(infoRow({ label: t('Push through'), value: wayName(a, using), cls: 'push-through' }));
     }
-    if (many && x.picker) rows.push(...distributorPickRows(a, x));
+    if (!many && using !== 'google' && a.pushProblem === 'error' && pushErrorKind(a.detail) !== 'key') rows.push(distributorLink(t('Install another push app')));
     return rows;
 }
 
@@ -254,97 +244,48 @@ export function distributorLink(label: string) {
     </div>`;
 }
 
-/** The push card's rows with a distributor there and push on: what is wrong with the server, else that it works. */
-function pushRows(a: Assessment, x: DeliveryCtx): unknown[] {
+/** The push rows' last part with push on: what is wrong with the server, or, in the sheet, that it works. */
+function pushRows(a: Assessment, x: DeliveryCtx, ok = true): unknown[] {
     const rows: unknown[] = [];
     const note = pushNoteRow(a);
     if (note !== nothing) rows.push(note, retryRow(a, x));
-    if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
+    if (ok && a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
     return rows;
 }
 
 /**
- * Android's way of push: with Google's push there to pick but not picked
- * (the gms build, no distributor) the three ways, the third parties named,
- * never one picked for the reader (`choose`); else Google's switch once
- * picked, what a UnifiedPush app would do, or what is wrong with push.
+ * Android's push: "Use push", and while it is on the way it goes through and
+ * what is wrong with it. Off is the reader's choice for this device, every
+ * account's registration withdrawn and nothing turning it on again by itself
+ * (Delivery.setPush). With no way of push the switch is dead and says so,
+ * with where to get a push app; with Google push only offered it is off, and
+ * turning it on takes the offer.
  */
-export function androidPushRows(a: Assessment, x: DeliveryCtx, stayChoice = true): { rows: unknown[]; choose: boolean } {
-    const d = x.d;
-    const bg = a.android ?? { exempt: false, service: false };
-    const rows: unknown[] = [];
-    const choose = a.pushProblem === 'no-distributor' && !!a.google && !a.google.chosen;
-    if (choose) {
-        rows.push(
-            actionRow({
-                title: t('Use Google push'),
-                subtitle: t('{vendor} sees timing, not content', { vendor: 'Google' }),
-                cls: 'use-google',
-                trailing: 'none',
-                disabled: x.busy,
-                onClick: () => void x.run(() => d.useGoogle(true)),
-            }),
-            bg.service || !stayChoice
-                ? nothing
-                : actionRow({
-                      title: t('Stay connected (no push)'),
-                      subtitle: t('Uses more battery.'),
-                      cls: 'stay-connected-choice',
-                      trailing: 'none',
-                      disabled: x.busy,
-                      onClick: () => void x.run(() => d.allowBackground()),
-                  }),
-            distributorLink(t('Install a push app')),
-        );
-        return { rows, choose };
-    }
-    // Several push apps and no default, or only chat apps' ones: the
-    // reader picks one (the owner's report, 2026-12-06); Google's push
-    // beside them where the gms build offers it.
-    if (a.pushProblem === 'choose') {
-        const dedicated = !!a.distributors?.list.some((p) => !p.embedded);
-        rows.push(
-            noteRow(t('Choose the app that brings push.'), { cls: 'choose-distributor' }),
-            ...distributorPickRows(a, x),
-            dedicated ? nothing : distributorLink(t('Install a push app')),
-            a.google && !a.google.chosen
-                ? actionRow({
-                      title: t('Use Google push'),
-                      subtitle: t('{vendor} sees timing, not content', { vendor: 'Google' }),
-                      cls: 'use-google',
-                      trailing: 'none',
-                      disabled: x.busy,
-                      onClick: () => void x.run(() => d.useGoogle(true)),
-                  })
-                : nothing,
-        );
-        return { rows, choose };
-    }
-    // Google's push, picked: turned off here as it was turned on.
-    if (a.google?.chosen) rows.push(vendorPushRow('Google', true, (on) => void x.run(() => d.useGoogle(on)), x.busy));
-    if (a.pushProblem === 'no-distributor') {
-        rows.push(
-            noteRow(t('Push needs a UnifiedPush app such as ntfy or Sunup.'), { cls: 'no-distributor' }),
-            distributorLink(t('Get a UnifiedPush app')),
-        );
-    } else if (a.pushProblem === 'off') {
-        rows.push(
-            a.google ? nothing : noteRow(t('Allow notifications to get push through your UnifiedPush app.'), { cls: 'push-off' }),
-            actionRow({
-                title: t('Turn on notifications'),
-                cls: 'turn-on',
-                trailing: 'none',
-                disabled: x.busy,
-                onClick: () => void x.run(() => d.enablePush()),
-            }),
-        );
-    } else {
-        rows.push(...pushRows(a, x), ...distributorRows(a, x));
-    }
-    return { rows, choose };
+export function androidPushRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    const offered = !a.way && !!a.google;
+    const none = !a.way && !offered;
+    const on = a.way && !a.pushOff;
+    return [
+        toggleRow({
+            title: t('Use push'),
+            subtitle: none ? t('No push service on this phone') : offered ? t('{vendor} sees timing, not content', { vendor: 'Google' }) : undefined,
+            checked: on,
+            disabled: x.busy || none,
+            cls: 'push-switch',
+            onChange: (yes) => void x.run(() => x.d.setPush(yes)),
+        }),
+        ...(none ? [distributorLink(t('Install a push app'))] : []),
+        ...(on ? [...pushThroughRows(a, x), pushMovedRow(a), ...pushRows(a, x, false)] : []),
+    ];
 }
 
-/** Android, notices not allowed: why it matters and the system's prompt; none while they are. */
+/** Google push taken without the reader's pick: one line that says so (PushMigration.kt, issue #267). */
+function pushMovedRow(a: Assessment) {
+    if (!a.fallback) return nothing;
+    return noteRow(a.fallback === 'gone' ? t('The push app was removed; Google push now.') : t('Push came through a chat app; Google push now.'), { cls: 'push-moved' });
+}
+
+/** Android, notices not allowed: why it matters and the system's prompt, push registering after it; none while they are. */
 export function androidPermissionRows(a: Assessment, x: DeliveryCtx): unknown[] {
     if (a.notifications) return [];
     return [
@@ -354,75 +295,9 @@ export function androidPermissionRows(a: Assessment, x: DeliveryCtx): unknown[] 
             cls: 'allow-notifications',
             trailing: 'none',
             disabled: x.busy,
-            onClick: () => void x.run(() => x.d.allowNotifications()),
+            onClick: () => void x.run(() => (a.way && !a.pushOff ? x.d.enablePush() : x.d.allowNotifications())),
         }),
     ];
-}
-
-/**
- * Android's background path: the "connected" service and the battery
- * exemption. `note`: the sentence on what it is for, ahead of them.
- */
-export function androidBackgroundRows(a: Assessment, x: DeliveryCtx, note = true): unknown[] {
-    const d = x.d;
-    // Unknown only where the shell's answer did not parse: as nothing on.
-    const bg = a.android ?? { exempt: false, service: false };
-    // The build without Google: turned on through the one question (Delivery.confirmStay), asked again from here.
-    const off = a.free
-        ? actionRow({
-              title: t('Stay connected in the background'),
-              subtitle: t('Uses more battery.'),
-              cls: 'stay-on',
-              trailing: 'none',
-              disabled: x.busy,
-              onClick: () => void x.run(() => d.confirmStay()),
-          })
-        : null;
-    return [
-        note && !a.free ? noteRow(t('Without push, another.im can stay connected itself. This uses more battery.'), { cls: 'background-note' }) : nothing,
-        bg.service
-            ? toggleRow({
-                  title: t('Stay connected in the background'),
-                  subtitle: bg.exempt
-                      ? t('On. Exempt from battery optimisation.')
-                      : t('On; the system may still stop it'),
-                  checked: true,
-                  cls: 'background-switch',
-                  onChange: () => d.stopBackground(),
-              })
-            : (off ?? actionRow({
-                  title: t('Allow running in background'),
-                  subtitle: t("Opens the system's battery settings."),
-                  cls: 'allow-background',
-                  trailing: 'none',
-                  disabled: x.busy,
-                  onClick: () => void x.run(() => d.allowBackground()),
-              })),
-        bg.service && !bg.exempt
-            ? actionRow({
-                  title: t('Ask the system again'),
-                  cls: 'request-exemption',
-                  trailing: 'none',
-                  onClick: () => void d.allowBackground(),
-              })
-            : nothing,
-    ];
-}
-
-/**
- * Settings' Push switch, Android and a desktop with a distributor: off is
- * the reader's choice for this device, every account's registration
- * withdrawn and nothing turning it on again by itself (Delivery.setPush);
- * the way of push (Google's, a push app) shows only while it is on.
- */
-export function pushSwitchRow(a: Assessment, x: DeliveryCtx) {
-    return toggleRow({
-        title: t('Push'),
-        checked: !a.pushOff,
-        disabled: x.busy,
-        cls: 'push-switch',
-        onChange: (on) => void x.run(() => x.d.setPush(on)),
-    });
 }
 
 /**
@@ -454,21 +329,30 @@ export function androidStaySwitchRows(a: Assessment, x: DeliveryCtx): unknown[] 
                   onClick: () => void x.d.allowBackground(),
               })
             : nothing,
+        ...autostartVendorRows(a, x),
     ];
 }
 
 /**
- * Android's build without Google with no push app carrying (`noPushApp`):
- * staying connected is the way (the owner's ruling, 2026-12-07) -- its
- * switch, or the row that asks again where the reader said no -- and a
- * UnifiedPush app the option: the pick where several are there, else where
- * to get one. No warning for the choice; the status line says what is.
+ * A vendor whose battery manager closes background apps past Android's own
+ * exemption (VendorAutostart.kt, issue #277): one line with its switch, and
+ * that vendor's page on dontkillmyapp.com. Only while messages rest on the
+ * connection, and until its button was pressed, since no app can read
+ * whether autostart is allowed.
  */
-export function androidStayRows(a: Assessment, x: DeliveryCtx): unknown[] {
+function autostartVendorRows(a: Assessment, x: DeliveryCtx): unknown[] {
+    const vendor = a.android?.autostart;
+    if (!vendor || !a.android?.service || (a.way && !a.pushOff)) return [];
     return [
-        ...androidPermissionRows(a, x),
-        ...androidBackgroundRows(a, x, false),
-        ...(a.pushProblem === 'choose' ? androidPushRows(a, x).rows : [distributorLink(t('Install a push app'))]),
+        actionRow({
+            title: t('Allow autostart, or the phone closes the connection'),
+            cls: 'vendor-autostart',
+            trailing: { button: t('Open settings') },
+            onClick: () => x.d.openAutostart(),
+        }),
+        html`<div class="row link">
+            <a class="vendor-help" href=${`https://dontkillmyapp.com/${vendor}`} target="_blank" rel="noopener noreferrer">${t('Help for this phone')}</a>
+        </div>`,
     ];
 }
 
@@ -540,7 +424,7 @@ export class AimDeliverySheet extends LitElement {
 
     @state() private rev = 0;
     @state() private busy = false;
-    /** The list of push apps opened (delivery-sheet's distributorRows). */
+    /** The list of ways opened (pushThroughRows). */
     @state() private picker = false;
 
     #delivery: Delivery | null = null;
@@ -592,25 +476,11 @@ export class AimDeliverySheet extends LitElement {
 
     #android(a: Assessment) {
         const x = this.#ctx;
-        // Push turned off in Settings: its switch, to turn it on again, and staying connected as it is.
-        if (a.pushOff) {
-            const permission = a.notifications ? nothing : card({ title: t('Notifications'), cls: 'permission' }, androidPermissionRows(a, x));
-            return html`${card({ title: t('Push'), cls: 'push' }, [pushSwitchRow(a, x)])}${permission}${card({ title: t('In the background'), cls: 'background' }, androidStaySwitchRows(a, x))}`;
-        }
-        if (a.free && noPushApp(a)) return card({ title: t('In the background'), cls: 'background' }, androidStayRows(a, x));
-        const bg = a.android ?? { exempt: false, service: false };
-        const { rows, choose } = androidPushRows(a, x);
-        const push = card({ title: t('Push'), cls: 'push' }, rows);
-        if (a.path === 'push' && a.notifications) return push;
+        const push = card({ title: t('Push'), cls: 'push' }, androidPushRows(a, x));
         // Notifications alone, where push is fine but nothing may be shown.
         const permission = a.notifications ? nothing : card({ title: t('Notifications'), cls: 'permission' }, androidPermissionRows(a, x));
         if (a.path === 'push') return html`${push}${permission}`;
-        // Staying connected was offered as one of the three; its switch
-        // and the exemption once it is on.
-        if (choose && !bg.service) return html`${push}${permission}`;
-        // The background path: the service and the exemption.
-        const background = card({ title: t('In the background'), cls: 'background' }, androidBackgroundRows(a, x));
-        return html`${push}${permission}${background}`;
+        return html`${push}${permission}${card({ title: t('In the background'), cls: 'background' }, androidStaySwitchRows(a, x))}`;
     }
 
     #desktop(a: Assessment) {
@@ -635,7 +505,7 @@ export class AimDeliverySheet extends LitElement {
         } else if (a.pushProblem === 'choose') {
             // Several distributors on the session bus and none picked: the
             // reader picks (never the first by name, B2-L1).
-            rows.push(noteRow(t('Choose the app that brings push.'), { cls: 'choose-distributor' }), ...distributorPickRows(a, this.#ctx));
+            rows.push(...pushThroughRows(a, this.#ctx));
         } else if (a.pushProblem === 'off') {
             rows.push(
                 actionRow({
@@ -647,7 +517,7 @@ export class AimDeliverySheet extends LitElement {
                 }),
             );
         } else {
-            rows.push(...pushRows(a, this.#ctx), ...distributorRows(a, this.#ctx));
+            rows.push(...pushRows(a, this.#ctx), ...pushThroughRows(a, this.#ctx));
         }
         const push = none ? nothing : card({ title: t('Push'), cls: 'push' }, rows);
         if (a.path === 'push') return push;

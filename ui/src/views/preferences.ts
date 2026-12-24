@@ -3567,12 +3567,11 @@ export type BuildTarget = { os: string; arch: string; tauri?: string; webview?: 
  * case: the desktop's by `build_kind` (flatpak,
  * appimage, deb, rpm, aur, nix, linux for a build of one's own, windows for
  * the installer, windows portable, macos), its system while that is not
- * known yet, the Android app's (`android`, or `android gms` for the build
- * with Google Play services), `web` in a tab. Names, not translated.
+ * known yet, `android`, `web` in a tab. Names, not translated.
  */
 export function packageWord(host: VersionHost, kind: string, os?: DesktopOs): string {
     if (host === 'browser') return 'web';
-    if (host === 'android') return kind === 'gms' ? 'android gms' : 'android';
+    if (host === 'android') return 'android';
     return DESKTOP_BUILDS[kind] ?? os ?? 'desktop';
 }
 
@@ -3792,14 +3791,12 @@ export async function buildTargetOf(): Promise<BuildTarget | null> {
 }
 
 /**
- * Which build of the app runs this page: the Android shell's `buildKind`
- * (`free` or `gms`), the desktop shell's `build_kind` (`appimage`,
- * `flatpak`, `linux`, `windows`, `macos`), or '' in a browser.
+ * Which build of the app runs this page: the desktop shell's `build_kind`
+ * (`appimage`, `flatpak`, `linux`, `windows`, `macos`), or '' in the
+ * Android app, which has one, and in a browser.
  */
 export async function buildKindOf(): Promise<string> {
-    const android = androidShell();
-    if (android) return android.buildKind();
-    if (!TauriTransport.available()) return '';
+    if (androidShell() || !TauriTransport.available()) return '';
     try {
         const { invoke } = await import('@tauri-apps/api/core');
         return await invoke<string>('build_kind');

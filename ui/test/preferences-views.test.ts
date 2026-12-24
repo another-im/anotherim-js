@@ -1990,8 +1990,8 @@ describe('the settings categories', () => {
         expect(versionFootLines(old)).toEqual(['anotherim-js 0.8.11 (web)', 'on libtacky 1.2.11 (Web wasm32)']);
         expect([old.appDetails[0], old.tackyDetails]).toEqual(['commit 7e57e68e', ['commit 1a2b3c4-dirty', '…']]);
         // No commit named: a dash.
-        const bare = versionFoot({ ...input, version: '0.9.0', appDescribe: 'unknown', tackyDescribe: 'unknown', pkg: 'android gms', target: 'Android arm64-v8a', parts: [] });
-        expect(versionFootLines(bare)).toEqual(['anotherim-js 0.9.0 (android gms)', 'on libtacky unknown (Android arm64-v8a)']);
+        const bare = versionFoot({ ...input, version: '0.9.0', appDescribe: 'unknown', tackyDescribe: 'unknown', pkg: 'android', target: 'Android arm64-v8a', parts: [] });
+        expect(versionFootLines(bare)).toEqual(['anotherim-js 0.9.0 (android)', 'on libtacky unknown (Android arm64-v8a)']);
         expect([bare.appDetails[0], bare.tackyDetails]).toEqual(['commit —', ['commit —']]);
         // The package in lower case (the user, 2026-11-23).
         expect(packageWord('desktop', 'flatpak')).toBe('flatpak');
@@ -2008,7 +2008,6 @@ describe('the settings categories', () => {
         // The build kind not known (yet): the webview's system.
         expect(packageWord('desktop', '', 'macos')).toBe('macos');
         expect(packageWord('desktop', '')).toBe('desktop');
-        expect(packageWord('android', 'gms')).toBe('android gms');
         expect(packageWord('android', 'free')).toBe('android');
         expect(packageWord('android', '')).toBe('android');
         expect(packageWord('browser', '')).toBe('web');
@@ -2127,28 +2126,22 @@ describe('the settings categories', () => {
         });
     }
 
-    it("names the Android app's build in the version line, free or with Google Play services", async () => {
+    it("names the Android app in the version line: it has one build", async () => {
         const g = globalThis as { AndroidShell?: unknown };
         await expect(buildKindOf()).resolves.toBe('');
         await expect(buildTargetOf()).resolves.toBeNull();
         try {
-            for (const [kind, words] of [
-                ['gms', '(android gms)'],
-                ['free', '(android)'],
-                ['', '(android)'],
-            ]) {
-                const { backend, store, overlays } = await opened();
-                g.AndroidShell = fakeAndroidShell({ buildKind: () => kind });
-                await expect(buildKindOf()).resolves.toBe(kind);
-                store.ui.open('preferences');
-                const el = await sheet<Prefs>(overlays, 'aim-preferences');
-                await vi.waitFor(async () => {
-                    await el.updateComplete;
-                    expect(el.shadowRoot!.querySelector('.version-foot .app-version')!.textContent!.trim()).toContain(`${__APP_VERSION__} ${words}`);
-                }, WAIT);
-                delete g.AndroidShell;
-                await backend.stop();
-            }
+            const { backend, store, overlays } = await opened();
+            g.AndroidShell = fakeAndroidShell();
+            await expect(buildKindOf()).resolves.toBe('');
+            store.ui.open('preferences');
+            const el = await sheet<Prefs>(overlays, 'aim-preferences');
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(el.shadowRoot!.querySelector('.version-foot .app-version')!.textContent!.trim()).toContain(`${__APP_VERSION__} (android)`);
+            }, WAIT);
+            delete g.AndroidShell;
+            await backend.stop();
         } finally {
             delete g.AndroidShell;
         }

@@ -549,24 +549,6 @@ describe('Push', () => {
         }
     });
 
-    it("over FCM, the shell's word that it took Google's push by itself reaches the state, and goes with it (forge #267)", async () => {
-        let fallback = 'gone';
-        const shell = { ...fcmShell(), fallback: () => fallback };
-        const { transport, push } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
-        for (const want of ['gone', '']) {
-            fallback = want;
-            const done = push.register('ann@another.im');
-            await settle();
-            answerDiscovery(transport, [WEBPUSH_NS, FCM_NS]);
-            await settle();
-            transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
-            await settle();
-            transport.answer('push', 'set_target', '');
-            await done;
-            expect(push.state.fallback ?? '').toBe(want);
-        }
-    });
-
     it('over FCM, a server whose apushd lists no FCM module is no service: nothing registers, and the delivery check falls back', async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         const shell = fcmShell();

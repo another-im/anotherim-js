@@ -334,29 +334,6 @@ describe("an account's push, on its page under Settings, Accounts", () => {
     });
 
     // Forge #267: Android took Google's push by itself, the push app in use uninstalled.
-    it('says when Google push took over from a removed push app, under the service', async () => {
-        const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
-        const push = new Push(store, env({}));
-        store.feature('push', () => push);
-        Object.assign(push.state, { fallback: 'gone' });
-        Object.assign(push.state.accounts, { [ANN]: { status: 'on', detail: '', service: 'push.another.im' } });
-        const el = document.createElement('aim-account-push');
-        el.store = store;
-        el.acc = ANN;
-        document.body.appendChild(el);
-        await el.updateComplete;
-        const row = el.shadowRoot!.querySelector(`[data-acc="${ANN}"]`)!;
-        expect([...row.querySelectorAll('.detail')].map((e) => e.textContent?.trim())).toEqual([
-            'Push through push.another.im',
-            'The push app was removed; Google push now.',
-        ]);
-        // Not while the account's push is not on: its own words then.
-        push.state.accounts[ANN] = { status: 'working', detail: '', service: 'push.another.im' };
-        el.requestUpdate();
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.fallback')).toBeNull();
-    });
-
     it('with notifications off on this device, draws no card at all', async () => {
         const { root } = await pushCard(ANN, { permission: () => 'default' });
         expect(root.querySelector('.row.account')).toBeNull();
@@ -557,9 +534,9 @@ describe('Start with the system in Settings (#159)', () => {
 
 describe('Android: how messages arrive while closed, in Notifications itself (the user, 2026-12-05)', () => {
     type Bg = { exempt: boolean; service: boolean };
-    /** The Android app's delivery over a stand-in shell: no distributor, `bg` the background status, `google` Google's push in the gms build. */
+    /** The Android app's delivery over a stand-in shell: no distributor, `bg` the background status, `google` Google push. */
     async function android(bg: Bg, google: { offered: boolean; chosen: boolean } | null = null, over: Partial<PushEnv> = { supported: () => false }) {
-        const calls = { service: [] as boolean[], exemption: 0, useGoogle: [] as boolean[] };
+        const calls = { service: [] as boolean[], exemption: 0, through: [] as string[] };
         let status = { ...bg };
         const env: DeliveryEnv = {
             platform: 'android',
@@ -571,7 +548,7 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
                 notificationsAllowed: () => true,
                 requestNotifications: async () => true,
                 google: () => google,
-                useGoogle: (on) => void calls.useGoogle.push(on),
+                pushThrough: (id) => void calls.through.push(id),
             },
             seen: { get: () => true, set: () => undefined },
             secure: true,
@@ -591,7 +568,6 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         expect(status.classList.contains('delivery--warn')).toBe(true);
         expect(text('.delivery-status')).toMatch(/^Messages may not arrive while another\.im is closed\. ?Messages arrive only while another\.im is open\.$/);
         expect(s.querySelector('.rows > *')).toBe(status);
-        expect(text('.no-distributor')).toMatch(/ntfy/);
         expect(s.querySelector('a.get-distributor')).not.toBeNull();
         expect(s.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
         // The warning is the section's line now, not a row with Fix in the Notifications card.
@@ -617,40 +593,23 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         expect(calls.service).toEqual([false]);
     });
 
-    it("the gms build: Use Google push and a push app, none picked, Stay connected its own switch; Google's switch only here once picked", async () => {
-        const choose = await android({ exempt: false, service: false }, { offered: true, chosen: false });
-        const s = section(choose.root)!;
-        expect(s.querySelector('.use-google')).not.toBeNull();
-        expect(s.querySelector('a.get-distributor')!.textContent!.trim()).toBe('Install a push app');
-        // Staying connected is its own switch, always there: not offered again among the ways of push.
-        expect(s.querySelector('.stay-connected-choice')).toBeNull();
-        expect(s.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
-        s.querySelector<HTMLButtonElement>('.use-google')!.click();
-        await vi.waitFor(() => expect(choose.calls.useGoogle).toEqual([true]));
-        document.body.replaceChildren();
-        const chosen = await android({ exempt: false, service: false }, { offered: true, chosen: true }, { supported: () => true });
-        expect(chosen.root.querySelectorAll('.vendor-push')).toHaveLength(1);
-        expect(chosen.root.querySelector('.card.notices .vendor-push')).toBeNull();
-        expect(section(chosen.root)!.querySelector('.vendor-push')!.getAttribute('aria-checked')).toBe('true');
-    });
-
-    it("Push, one switch for the device: off hides Google's switch and the push app, keeps Stay connected, and is kept (the owner, 2026-12-07)", async () => {
+    it("Push, one switch for the device: off hides the way it goes, keeps Stay connected, and is kept (the owner, 2026-12-07)", async () => {
         const { root, el, push, calls } = await android({ exempt: true, service: false }, { offered: true, chosen: true }, { supported: () => true });
         const s = () => section(root)!;
         const sw = () => s().querySelector<HTMLButtonElement>('.push-switch')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
-        expect(s().querySelector('.vendor-push')).not.toBeNull();
+        expect(s().querySelector('.push-through')).not.toBeNull();
         expect(s().querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
         sw().click();
         await vi.waitFor(() => expect(push.state.off).toBe(true));
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(s().querySelector('.vendor-push, .use-google, a.get-distributor')).toBeNull();
+        expect(s().querySelector('.push-through, a.get-distributor')).toBeNull();
         expect(s().querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
         // Both off: the one line, no warning; Google's pick left as it was.
         expect(s().querySelector('.delivery--warn')).toBeNull();
         expect(s().querySelector('.delivery-status')!.textContent!.trim()).toBe('Messages arrive only while another.im is open.');
-        expect(calls.useGoogle).toEqual([]);
+        expect(calls.through).toEqual([]);
         expect(calls.service).toEqual([]);
         // A page started afresh reads it off still.
         expect(new Push(el.store, { ...env({ supported: () => true }), enabled: { get: () => false, set: () => undefined } }).state.off).toBe(true);
@@ -662,7 +621,7 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         sw().click();
         await vi.waitFor(() => expect(push.state.off).toBe(false));
         await el.updateComplete;
-        expect(s().querySelector('.vendor-push')).not.toBeNull();
+        expect(s().querySelector('.push-through')).not.toBeNull();
     });
 
     it('is nowhere on the desktop or in a browser, where the warning keeps its row with Fix', async () => {
@@ -707,51 +666,40 @@ describe('Android: how messages arrive while closed, in Notifications itself (th
         expect(web.shadowRoot!.querySelector('.delivery-link')).toBeNull();
     });
 
-    // The owner's ruling, 2026-12-07: the build without Google stays connected with no push app, so "No UnifiedPush app is installed" is no state of it.
-    it("the build without Google, its push app gone: an account's Push says how messages arrive instead, not the missing push app; the gms build says that as before", async () => {
-        const make = async (free: boolean) => {
-            const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
-            const push = new Push(store, env());
-            store.feature('push', () => push);
-            await push.enable([]);
-            Object.assign(push.state.accounts, { [ANN]: { status: 'error', detail: 'no UnifiedPush distributor is installed', service: '' } });
-            deliveryOf(store, {
-                platform: 'android',
-                pushSupported: () => false,
-                android: {
-                    free,
-                    status: () => ({ exempt: true, service: true, stay: 'yes' as const }),
-                    requestExemption: () => undefined,
-                    setService: () => undefined,
-                    notificationsAllowed: () => true,
-                    requestNotifications: async () => true,
-                },
-                seen: { get: () => true, set: () => undefined },
-            });
-            const el = document.createElement('aim-account-push');
-            el.store = store;
-            el.acc = ANN;
-            document.body.appendChild(el);
-            await el.updateComplete;
-            return el.shadowRoot!;
-        };
-        const text = (root: ShadowRoot) => root.textContent!.replace(/\s+/g, ' ').trim();
-        const free = await make(true);
-        expect(free.querySelector('.stay-line')!.textContent!.trim()).toBe('another.im stays connected in the background.');
-        expect(text(free)).not.toContain('UnifiedPush');
-        expect(free.querySelector('.retry')).toBeNull();
-        expect(free.querySelector('.delivery-link')).not.toBeNull();
-        document.body.replaceChildren();
-        const gms = await make(false);
-        expect(text(gms)).toContain('No UnifiedPush app is installed. Install ntfy or Sunup, then Retry.');
-        expect(gms.querySelector('.stay-line')).toBeNull();
+    it("no way of push: an account's Push says how messages arrive instead, not the missing push app", async () => {
+        const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
+        const push = new Push(store, env());
+        store.feature('push', () => push);
+        await push.enable([]);
+        Object.assign(push.state.accounts, { [ANN]: { status: 'error', detail: 'no UnifiedPush distributor is installed', service: '' } });
+        deliveryOf(store, {
+            platform: 'android',
+            pushSupported: () => false,
+            android: {
+                status: () => ({ exempt: true, service: true, stay: 'yes' as const }),
+                requestExemption: () => undefined,
+                setService: () => undefined,
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+            },
+            seen: { get: () => true, set: () => undefined },
+        });
+        const el = document.createElement('aim-account-push');
+        el.store = store;
+        el.acc = ANN;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.stay-line')!.textContent!.trim()).toBe('another.im stays connected in the background.');
+        expect(root.textContent).not.toContain('UnifiedPush');
+        expect(root.querySelector('.retry')).toBeNull();
+        expect(root.querySelector('.delivery-link')).not.toBeNull();
     });
 });
 
 describe("Android: the push app pushes come through (the owner's report, 2026-12-06: Monocles beside ntfy)", () => {
-    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy', embedded: false };
-    const SUNUP = { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup', embedded: false };
-    const MONOCLES = { id: 'de.monocles.chat', label: 'monocles chat', embedded: true };
+    const NTFY = { id: 'io.heckel.ntfy', label: 'ntfy' };
+    const SUNUP = { id: 'org.unifiedpush.distributor.sunup', label: 'Sunup' };
     type Ds = AndroidDistributors;
 
     /** Settings, Notifications on Android over a shell with these distributors, push on; `accounts` the registrations' states. */
@@ -768,7 +716,7 @@ describe("Android: the push app pushes come through (the owner's report, 2026-12
                 notificationsAllowed: () => true,
                 requestNotifications: async () => true,
                 distributors: () => now,
-                chooseDistributor: (id) => {
+                pushThrough: (id) => {
                     picks.push(id);
                     now = { ...now, current: id, choose: false };
                 },
@@ -786,81 +734,38 @@ describe("Android: the push app pushes come through (the owner's report, 2026-12
         await deliveryOf(view.store).refresh();
         await view.el.updateComplete;
         const s = () => view.root.querySelector<HTMLElement>('.card.delivery-section')!;
-        const options = () => [...s().querySelectorAll<HTMLButtonElement>('.distributor-option')];
+        const options = () => [...s().querySelectorAll<HTMLButtonElement>('.push-way')];
         return { ...view, picks, registered, s, options };
     }
-    const on = (): AccountPush => ({ status: 'on', detail: '', service: 'push.another.im' });
     const failed = (detail: string): AccountPush => ({ status: 'error', detail, service: 'push.another.im' });
 
-    it('asks while several are installed and none settled on: dedicated ones first, the suggested one leading, the chat app last and named so', async () => {
-        const v = await android({ list: [MONOCLES, SUNUP, NTFY], current: '', choose: true, suggested: NTFY.id }, { [ANN]: failed('choose a UnifiedPush distributor'), [WORK]: failed('choose a UnifiedPush distributor') });
+    it('asks while several are installed and none is in use; a pick registers every account', async () => {
+        const v = await android({ list: [SUNUP, NTFY], current: '', choose: true }, { [ANN]: failed('choose a UnifiedPush distributor'), [WORK]: failed('choose a UnifiedPush distributor') });
         expect(v.s().querySelector('.delivery-status')!.classList.contains('delivery--warn')).toBe(true);
         expect(v.text('.choose-distributor')).toBe('Choose the app that brings push.');
-        expect(v.options().map((o) => o.dataset.value)).toEqual([NTFY.id, SUNUP.id, MONOCLES.id]);
-        expect(v.options().map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['ntfy Recommended', 'Sunup', 'monocles chat Chat app']);
-        expect(v.options()[2]!.classList.contains('embedded')).toBe(true);
-        // A dedicated one is there: no "Install a push app".
-        expect(v.s().querySelector('a.get-distributor')).toBeNull();
-        v.options()[1]!.click();
+        expect(v.options().map((o) => o.textContent!.trim())).toEqual(['Sunup', 'ntfy']);
+        v.options()[0]!.click();
         await vi.waitFor(() => expect(v.picks).toEqual([SUNUP.id]));
-        // Every account registers with the pick.
         await vi.waitFor(() => expect(v.registered.sort()).toEqual([ANN, WORK].sort()));
     });
 
-    it('only a chat app installed: offered, never picked, and where to get a push app', async () => {
-        const v = await android({ list: [MONOCLES], current: '', choose: true, suggested: '' });
-        expect(v.options().map((o) => o.dataset.value)).toEqual([MONOCLES.id]);
-        expect(v.s().querySelector('a.get-distributor')!.textContent!.trim()).toBe('Install a push app');
-        expect(v.picks).toEqual([]);
-    });
-
-    it('push on with several installed: Push app names the one in use, Change opens the list, the one in use not pickable', async () => {
-        const v = await android({ list: [MONOCLES, NTFY, SUNUP], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: on(), [WORK]: on() });
-        const row = v.s().querySelector<HTMLButtonElement>('.push-app')!;
-        expect(row.textContent!.replace(/\s+/g, ' ').trim()).toBe('Push app ntfy Change');
-        expect(v.options()).toHaveLength(0);
-        row.click();
+    it('the push app gave no endpoint: the error names it, and Push through leads to the others', async () => {
+        const dead = failed('the UnifiedPush distributor gave no endpoint');
+        const v = await android({ list: [SUNUP, NTFY], current: SUNUP.id, choose: false }, { [ANN]: dead, [WORK]: dead }, 'Sunup');
+        expect(v.text('.push-error')).toMatch(/^The Sunup app does not answer\./);
+        v.s().querySelector<HTMLButtonElement>('.push-through')!.click();
         await v.el.updateComplete;
-        const current = v.options().find((o) => o.dataset.value === NTFY.id)!;
-        expect(current.disabled).toBe(true);
-        expect(current.textContent).toMatch(/In use/);
-        v.options().find((o) => o.dataset.value === SUNUP.id)!.click();
-        await vi.waitFor(() => expect(v.picks).toEqual([SUNUP.id]));
+        v.options().find((o) => o.dataset.value === NTFY.id)!.click();
+        await vi.waitFor(() => expect(v.picks).toEqual([NTFY.id]));
         // Closed again once picked.
         await vi.waitFor(() => expect(v.options()).toHaveLength(0));
     });
 
-    it('a single push app: no Push app row, nothing to change', async () => {
-        const v = await android({ list: [NTFY], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: on(), [WORK]: on() });
-        expect(v.s().querySelector('.push-app')).toBeNull();
-    });
-
-    it('the push app gave no endpoint: the error names it and offers Choose another push app, which lists the others', async () => {
-        const v = await android(
-            { list: [MONOCLES, NTFY], current: MONOCLES.id, choose: false, suggested: '' },
-            { [ANN]: failed('the UnifiedPush distributor gave no endpoint'), [WORK]: failed('the UnifiedPush distributor gave no endpoint') },
-            'monocles chat',
-        );
-        expect(v.text('.push-error')).toMatch(/^The monocles chat app does not answer\./);
-        const another = v.s().querySelector<HTMLButtonElement>('.choose-another')!;
-        expect(another.textContent!.trim()).toBe('Choose another push app');
-        expect(another.getAttribute('aria-expanded')).toBe('false');
-        another.click();
-        await v.el.updateComplete;
-        expect(v.s().querySelector('.choose-another')!.getAttribute('aria-expanded')).toBe('true');
-        expect(v.options().map((o) => o.dataset.value)).toEqual([NTFY.id, MONOCLES.id]);
-        v.options()[0]!.click();
-        await vi.waitFor(() => expect(v.picks).toEqual([NTFY.id]));
-    });
-
-    it('the only push app failing: Choose another push app is where to get one; a bad server key offers none', async () => {
-        const one = await android({ list: [NTFY], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: failed('ACTION_REQUIRED'), [WORK]: failed('ACTION_REQUIRED') }, 'ntfy');
-        const link = one.s().querySelector<HTMLAnchorElement>('a.get-distributor')!;
-        expect(link.textContent!.trim()).toBe('Choose another push app');
-        expect(one.s().querySelector('.choose-another')).toBeNull();
+    it('the only push app failing: where to get another; a bad server key offers none', async () => {
+        const one = await android({ list: [NTFY], current: NTFY.id, choose: false }, { [ANN]: failed('ACTION_REQUIRED'), [WORK]: failed('ACTION_REQUIRED') }, 'ntfy');
+        expect(one.s().querySelector('a.get-distributor')!.textContent!.trim()).toBe('Install another push app');
         document.body.replaceChildren();
-        const key = await android({ list: [MONOCLES, NTFY], current: NTFY.id, choose: false, suggested: '' }, { [ANN]: failed("the server's VAPID key is not valid"), [WORK]: failed("the server's VAPID key is not valid") });
-        expect(key.s().querySelector('.choose-another')).toBeNull();
+        const key = await android({ list: [NTFY], current: NTFY.id, choose: false }, { [ANN]: failed("the server's VAPID key is not valid"), [WORK]: failed("the server's VAPID key is not valid") });
         expect(key.s().querySelector('a.get-distributor')).toBeNull();
     });
 });

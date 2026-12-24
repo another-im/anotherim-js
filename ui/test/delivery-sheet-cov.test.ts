@@ -103,27 +103,32 @@ async function click(el: AimDeliverySheet, sel: string) {
 afterEach(() => document.body.replaceChildren());
 
 describe('the delivery step, Android', () => {
-    it('with a distributor but push off: Turn on notifications registers every account', async () => {
-        const shell = androidShell({ exempt: false, service: false, notifications: true });
+    it('a way of push but notifications not allowed yet: Allow notifications registers every account', async () => {
+        const shell = androidShell({ exempt: false, service: false, notifications: false });
         const push = fakePush(pushState({ enabled: false, permission: 'default' }, {}));
+        const enable = push.enable;
+        push.enable = async (accounts) => ((shell.st.notifications = true), enable(accounts));
         const { backend, el, root } = await sheet({ platform: 'android', pushSupported: () => true, android: shell.env }, push);
-        expect(textOf(root.querySelector('.push-off'))).toContain('Allow notifications to get push through your UnifiedPush app.');
-        await click(el, '.turn-on');
-        expect(push.enabled).toEqual([[ACCOUNT]]);
-        await vi.waitFor(() => expect(root.querySelector('.push-on')).not.toBeNull(), WAIT);
+        expect(root.querySelector('.push-switch')!.getAttribute('aria-checked')).toBe('true');
+        expect(textOf(root.querySelector('.verdict'))).toBe('Messages arrive only while another.im is open.');
+        root.querySelector<HTMLButtonElement>('.allow-notifications')!.click();
+        await vi.waitFor(() => expect(push.enabled).toEqual([[ACCOUNT]]), WAIT);
+        await vi.waitFor(() => expect(textOf(root.querySelector('.verdict'))).toBe('Messages arrive by push while another.im is closed.'), WAIT);
+        await el.updateComplete;
+        expect(root.querySelector('.permission')).toBeNull();
         await backend.stop();
     });
 
     it('push working but notifications not allowed: the permission card, and Allow notifications asks the system', async () => {
         const shell = androidShell({ exempt: false, service: false, notifications: false });
-        const { backend, el, root } = await sheet({ platform: 'android', pushSupported: () => true, android: shell.env }, fakePush(pushState()));
-        expect(root.querySelector('.push-on')).not.toBeNull();
+        const push = fakePush(pushState());
+        const { backend, el, root } = await sheet({ platform: 'android', pushSupported: () => true, android: shell.env }, push);
+        expect(textOf(root.querySelector('.verdict'))).toBe('Push is on, but notifications are not allowed.');
         expect(textOf(root.querySelector('.no-permission'))).toContain('Without this permission no message can be shown.');
         // Push carries it, so no background card.
         expect(root.querySelector('.background')).toBeNull();
         await click(el, '.allow-notifications');
-        expect(shell.calls).toEqual(['notifications']);
-        await vi.waitFor(() => expect(root.querySelector('.permission')).toBeNull(), WAIT);
+        expect(push.enabled).toEqual([[ACCOUNT]]);
         await backend.stop();
     });
 
@@ -148,7 +153,7 @@ describe('the delivery step, Android', () => {
         root.querySelector<HTMLButtonElement>('.background-switch')!.click();
         await el.updateComplete;
         expect(shell.calls).toContain('service:false');
-        await vi.waitFor(() => expect(root.querySelector('.allow-background')).not.toBeNull(), WAIT);
+        await vi.waitFor(() => expect(root.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false'), WAIT);
         await backend.stop();
     });
 
@@ -169,8 +174,7 @@ describe('the delivery step, Android', () => {
         const shell = androidShell({ exempt: false, service: false, notifications: true });
         const env = { ...shell.env, status: () => null };
         const { backend, root } = await sheet({ platform: 'android', pushSupported: () => false, android: env }, fakePush(pushState()));
-        expect(root.querySelector('.allow-background')).not.toBeNull();
-        expect(root.querySelector('.background-switch')).toBeNull();
+        expect(root.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('false');
         await backend.stop();
     });
 });

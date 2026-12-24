@@ -12,8 +12,8 @@ import { NOTICE_SOUNDS, noticeSound, noticeSoundLabel, noticeSoundName, noticeSo
 import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 import { trayOf } from '../state/tray.js';
-import { deliveryOf, desktopUnifiedPush, noPushApp } from '../state/delivery.js';
-import { androidPermissionRows, androidPushRows, androidStaySwitchRows, autostartRows, distributorLink, pushSwitchRow, deliveryLine, stayConnectedRow, vendorPushRow, type DeliveryCtx } from './delivery-sheet.js';
+import { deliveryOf, desktopUnifiedPush } from '../state/delivery.js';
+import { androidPermissionRows, androidPushRows, androidStaySwitchRows, autostartRows, deliveryLine, stayConnectedRow, vendorPushRow, type DeliveryCtx } from './delivery-sheet.js';
 import { desktopOs } from '../state/desktop-key.js';
 import { pushError, pushErrorKind } from '../state/push-errors.js';
 import { pushErrorStyles, pushErrorView } from './push-error.js';
@@ -251,7 +251,7 @@ export class AimNotificationSettings extends LitElement {
     /** An action of the delivery section is under way: its buttons greyed meanwhile. */
     @state() private busy = false;
 
-    /** Android: the list of push apps opened in "While another.im is closed" (delivery-sheet's distributorRows). */
+    /** Android: the list of ways opened in "While another.im is closed" (delivery-sheet's pushThroughRows). */
     @state() private picker = false;
     /** The picker's preview: the notice's own player, on the sound asked for. */
     #previewName = NOTICE_SOUNDS[0]!.name;
@@ -305,7 +305,6 @@ export class AimNotificationSettings extends LitElement {
         const delivery = deliveryOf(this.store).platform === 'android';
         return html`${card({ title: t('Notifications'), cls: 'notices' }, [
             ...(shell ? this.#shellPushRow() : this.#browserRows()),
-            ...(delivery ? [] : this.#googleRow()),
             ...this.#lockScreenCalls(),
             ...(sound ? this.#soundRows() : []),
             ...this.extra,
@@ -328,26 +327,19 @@ export class AimNotificationSettings extends LitElement {
         const d = deliveryOf(this.store);
         const a = d.assessment;
         const x: DeliveryCtx = { d, busy: this.busy, run: (fn) => this.#run(fn), picker: this.picker, setPicker: (open) => (this.picker = open) };
-        // Staying connected has its own switch below: not offered again among the ways of push.
-        const { rows } = androidPushRows(a, x, false);
-        // The build without Google and no push app: a push app the option (the pick, or where to get one).
-        const stay = a.free && noPushApp(a);
-        const push = a.pushOff ? [] : stay ? (a.pushProblem === 'choose' ? rows : [distributorLink(t('Install a push app'))]) : rows;
         const keywords = [
             t('Push'),
-            t('Stay connected (no push)'),
-            t('Stay connected in the background'),
+            t('Push through'),
             t('In the background'),
             t('push background battery delivery'),
-            t('Push app'),
+            t('Install a push app'),
             'push UnifiedPush ntfy Sunup Google',
         ].join(' ');
         return card({ title: t('While another.im is closed'), cls: 'delivery-section', keywords }, [
             this.#deliveryStatus(),
-            // Push and staying connected, two switches apart (the owner, 2026-12-07):
+            // Push and staying connected, two switches apart (the owner, 2026-12-07 and 2026-12-24):
             // both on, either, or neither; the way of push only while push is on.
-            pushSwitchRow(a, x),
-            ...push,
+            ...androidPushRows(a, x),
             ...androidPermissionRows(a, x),
             ...androidStaySwitchRows(a, x),
         ]);
@@ -409,16 +401,6 @@ export class AimNotificationSettings extends LitElement {
                 void (yes ? pushOf(this.store).enable(this.store.state.accounts) : pushOf(this.store).disable()),
             ),
         ];
-    }
-
-    /**
-     * Android's gms build with no distributor: whether pushes come
-     * through Google, as picked in the delivery step, changed here later.
-     */
-    #googleRow() {
-        const google = deliveryOf(this.store).assessment.google;
-        if (!google) return [];
-        return [vendorPushRow('Google', google.chosen, (on) => void deliveryOf(this.store).useGoogle(on))];
     }
 
     /**
@@ -676,10 +658,10 @@ export class AimAccountPush extends LitElement {
         this.hidden = off;
         if (off) return nothing;
         const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
-        // The build without Google, its push app gone: no error to fix, the
-        // app stays connected instead (or says it does not): that line.
+        // Android with no way of push: no error to fix, the app stays
+        // connected instead (or says it does not): that line.
         const delivery = deliveryOf(this.store).assessment;
-        if (delivery.free && noPushApp(delivery) && (a.status !== 'error' || pushErrorKind(a.detail) === 'no-distributor')) return this.#stayView(title, deliveryLine(delivery));
+        if (delivery.platform === 'android' && !delivery.way && (a.status !== 'error' || pushErrorKind(a.detail) === 'no-distributor')) return this.#stayView(title, deliveryLine(delivery));
         // The public App Server is named by its owner, not its JID: one line.
         const through = a.service ? t('Push through {service}', { service: a.public ? 'another.im' : a.service }) : '';
         // Whether pushes do come (H9, M9): the way they come, and when one last came.
@@ -692,15 +674,12 @@ export class AimAccountPush extends LitElement {
         const retry = a.status === 'error' || a.status === 'off';
         // A failure in the reader's words, under the text; the raw ones under Details.
         const failure = a.status === 'error' ? pushError(a.detail, p.distributor) : null;
-        // Android took Google's push by itself, the push app in use gone (forge #267).
-        const fallback = a.status === 'on' && p.fallback === 'gone' ? t('The push app was removed; Google push now.') : '';
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
             ${card({ title, cls: 'closed' }, [
                 html`<div class="row account ${a.status === 'error' ? 'failed' : ''}" data-acc=${acc}>
                     <span class="text">
                         <span class="acc">${t('Push')}</span>
                         ${through ? html`<span class="detail through">${through}</span>` : nothing}
-                        ${fallback ? html`<span class="detail fallback">${fallback}</span>` : nothing}
                         ${health ? html`<span class="detail health">${health}</span>` : nothing}
                         ${failure ? pushErrorView(failure) : a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
                     </span>
@@ -719,7 +698,7 @@ export class AimAccountPush extends LitElement {
         </div>`;
     }
 
-    /** The build without Google with no push app: how messages arrive instead, and where that is set. */
+    /** Android with no way of push: how messages arrive instead, and where that is set. */
     #stayView(title: string, line: string) {
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
             ${card({ title, cls: 'closed' }, [noteRow(line, { cls: 'stay-line' }), this.#deliveryLink()])}
