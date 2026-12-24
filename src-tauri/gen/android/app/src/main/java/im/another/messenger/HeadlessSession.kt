@@ -42,7 +42,12 @@ class HeadlessSession(
   private val chatTokens = HashMap<String, String>()
   private val parked = HashMap<String, MutableList<JSONObject>>()
   private val ringing = AtomicBoolean(false)
-  private val callsChanged: () -> Unit = { ringing.set(calls.coordinator.hasCalls()) }
+  /** A call answered or placed here is on this backend: the session is the call's until it ends. */
+  private val inCall = AtomicBoolean(false)
+  private val callsChanged: () -> Unit = {
+    ringing.set(calls.coordinator.hasCalls())
+    inCall.set(calls.coordinator.inCall())
+  }
   /** What the newest incoming files are ([PushConnect.mediaWord]), by `acc`, bare chat and stamp, for their notices' words. */
   private val seen = object : LinkedHashMap<String, String>() {
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > SEEN_MAX
@@ -76,7 +81,10 @@ class HeadlessSession(
     send(PushConnect.request("conn", "set_active", JSONObject().put("active", 0)))
     var why: String? = null
     while (why == null) {
-      why = halted()
+      // A call that is up outlasts the job's time and its service: the end
+      // of the run would hang it up. Answered from a headset, the app may
+      // never come up to take the backend over.
+      why = if (inCall.get()) null else halted()
       if (why != null) break
       if (HeadlessBackend.adopted()) break
       // In the call tier the summaries are the notices: a push that came
@@ -84,7 +92,7 @@ class HeadlessSession(
       if (run.callOnly) showSummaries()
       val text = HeadlessBackend.poll(pollMs)
       if (text != null) PushConnect.parse(text)?.let { take(it) }
-      why = over(run, now(), ringing.get())
+      why = if (inCall.get()) run.broken else over(run, now(), ringing.get())
     }
     val decidedAt = now()
     if (why == null || HeadlessBackend.adopted()) {

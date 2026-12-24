@@ -621,6 +621,9 @@ class CallCoordinator(
   /** Whether anything is ringing, up, or expected. */
   fun hasCalls(): Boolean = calls.isNotEmpty() || expected.isNotEmpty()
 
+  /** Whether a call is answered here or placed, and not over: one only ringing is not. */
+  fun inCall(): Boolean = calls.values.any { it.phase != Phase.RINGING }
+
   /** Told after every change, on the coordinator's thread. */
   fun addListener(fn: () -> Unit) {
     listeners.add(fn)

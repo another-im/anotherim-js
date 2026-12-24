@@ -176,7 +176,9 @@ coordinator rings at once from it -- the caller's bare JID under the key
 (`PushConnectWorker`, docs/push.md), unless "Stay connected"'s headless
 session already runs: the run starts the backend headless, connects, and
 receives the XEP-0353 propose the server held, and it stays up while a
-call rings (`PushConnect.RINGING_MAX_MS`, 150 s at most). The propose's
+call rings (`PushConnect.RINGING_MAX_MS`, 150 s at most) and for as long
+as one answered on it lasts (`CallCoordinator.inCall`: from a headset the
+app may never come up to take the backend over). The propose's
 `<Incoming>` carries the same key, so it replaces the push's entry in
 place. From here:
 
