@@ -250,7 +250,11 @@ export const paneHeaderStyles = css`
     }
 `;
 
-/* A notice floating at the top centre of the page, over it rather than taking a strip; each sets its z-index. */
+/*
+ * A notice floating at the top centre of the page, over it rather than taking
+ * a strip; each sets its z-index. With `inrow` it is a phone's row under the
+ * chat list's header, which the floating one gives way to (app-shell.ts).
+ */
 export const floatNoticeStyles = css`
     :host {
         position: fixed;
@@ -264,6 +268,21 @@ export const floatNoticeStyles = css`
     @media (max-width: 720px) {
         :host {
             top: calc(var(--header-height) + 10px);
+        }
+    }
+
+    :host([inrow]) {
+        display: none;
+    }
+
+    @media (max-width: 720px) {
+        :host([inrow]:not([hidden])) {
+            display: block;
+            position: static;
+            transform: none;
+            flex: none;
+            width: auto;
+            margin: 6px 12px;
         }
     }
 `;

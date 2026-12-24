@@ -121,6 +121,21 @@ describe("a MUX room in the chat list and on its page (the mock)", () => {
         off();
     });
 
+    it("the unfolded Lobby's menu is headed Lobby, as its row says (issue #251)", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        const { root, off } = await list(store);
+        mux(store).unfold(ACC, MUX_ROOM, true);
+        const lobby = () => root.querySelector<HTMLElement>(`li.compact[data-jid="${MUX_ROOM}"]`);
+        await waitUntil(() => !!lobby());
+        expect(lobby()!.querySelector('.name')!.textContent).toBe('Lobby');
+        lobby()!.querySelector('button.row')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 5, clientY: 5 }));
+        expect(store.ui.state.menu!.title).toBe('Lobby');
+        off();
+    });
+
     it("with no message in any channel: the room's row says what the room is on its second line", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});

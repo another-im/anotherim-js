@@ -564,7 +564,7 @@ export class ChatActions extends Observable {
      * What the search finds beyond the conversations: the account in front's rows the
      * list leaves out -- a roster contact never written to, a chat the user
      * closed -- and the roster's items with no row at all, each as a row of
-     * its own, by name. A room we left is the Rooms picker's, not this. No
+     * its own, by name, the rooms closed after the people. A room we left is the Rooms picker's, not this. No
      * tag applies: a search is asked for by name.
      * Empty while the box is.
      */
@@ -593,7 +593,7 @@ export class ChatActions extends Observable {
             };
             if (matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc))) out.push(c);
         }
-        return out.sort(byName);
+        return out.sort((a, b) => Number(a.groupchat) - Number(b.groupchat) || byName(a, b));
     }
 
     /** Our name for the chat with ourselves, which the search finds it by; '' for any other row (and nothing asked for it). */

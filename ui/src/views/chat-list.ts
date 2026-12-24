@@ -29,6 +29,8 @@ import { chatSelection } from '../state/chat-selection.js';
 import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceEntry, workspaceMenu } from './chat-batch.js';
 import { accountLine, onlineCount, onlineLine, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
+import './backend-notice.js';
+import './captcha-notice.js';
 import './connection-notice.js';
 import './verify-reminder.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -81,7 +83,7 @@ import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, channelOfRow, isCategoryHead, isChild, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
+import { channelName, channelOfRow, isCategoryHead, isChild, isPrivateChannel, isGhost, isLiveOccupant, isLiveVoice, isLobby, isVoiceRow, type ListItem, type MuxCategoryHead, type MuxGhost, type MuxLiveOccupant, type MuxLiveVoice, type MuxVoiceRow, type PlacedRow } from '../protocol/mux.js';
 import { liveChannelMenu } from './mux-voice.js';
 import { categoryMenuItems, channelManageItems, roomMenuItems } from './mux-channel-menus.js';
 import { gridCallElapsed } from '../state/ongoing-calls.js';
@@ -2567,7 +2569,10 @@ export class AimChatList extends LitElement {
         this.#order = items.filter((x): x is ChatEntry => !isChild(x) && !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x) && !isCategoryHead(x)).map((c) => this.#key(c));
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
         const shown = this.#rowsWindow.slice(items, this.#itemKey);
-        const shownFound = this.#foundWindow.slice(found, this.#key);
+        // The rooms the user closed under a heading of their own, after the people (issue #261).
+        const people = found.filter((c) => !c.groupchat);
+        const closedRooms = found.filter((c) => c.groupchat);
+        const shownFound = this.#foundWindow.slice(people, this.#key);
         // The search row pulled (or settling after the lift): how far out.
         const pull = this.pullTop > 0 ? this.pullTop : this.settleTop;
         const pulling = pull > 0 && (this.settleTop > 0 || !this.#searchShown);
@@ -2602,6 +2607,7 @@ export class AimChatList extends LitElement {
                     : nothing}
             </header>
             ${this.store ? html`<!-- A refused sign-in, a row of its own under the header (connection-notice.ts). --><aim-connection-notice .store=${this.store}></aim-connection-notice>` : nothing}
+            ${this.store ? html`<!-- A phone's: over the list they hid its tabs and first chat (app-shell.ts; issue #248). --><aim-backend-notice inrow .store=${this.store}></aim-backend-notice><aim-captcha-notice inrow .store=${this.store}></aim-captcha-notice>` : nothing}
             ${this.store ? html`<!-- An own device still undecided, a row of its own too (verify-reminder.ts). --><aim-verify-reminder .store=${this.store}></aim-verify-reminder>` : nothing}
             <div
                 class="scroll"
@@ -2650,10 +2656,16 @@ export class AimChatList extends LitElement {
                       ? nothing
                       : listEmpty(this.#emptyText())}
                 ${rv && dms ? this.#roomFoot(rv, dms) : nothing}
-                ${found.length
+                ${people.length
                     ? html`<div class="section">${t('Contacts')}</div>
                           <ul class="contacts" style=${shownFound.windowed ? `padding-top:${shownFound.before}px;padding-bottom:${shownFound.after}px` : nothing}>
-                              ${repeat(shownFound.rows, this.#key, (c, i) => this.#row(c, shownFound.windowed ? [shownFound.first + i + 1, found.length] : null))}
+                              ${repeat(shownFound.rows, this.#key, (c, i) => this.#row(c, shownFound.windowed ? [shownFound.first + i + 1, people.length] : null))}
+                          </ul>`
+                    : nothing}
+                ${closedRooms.length
+                    ? html`<div class="section closed-section">${t('Closed rooms')}</div>
+                          <ul class="closed-rooms">
+                              ${repeat(closedRooms, this.#key, (c) => this.#row(c))}
                           </ul>`
                     : nothing}
                 ${listed.rows.length
@@ -3253,6 +3265,8 @@ export class AimChatList extends LitElement {
         // beside it, dim, on the same line, or a gateway network's mark
         // before it (state/stranger-name.ts).
         const hint = self || pm || otr ? NO_HINT : strangerHint(this.store, acc, c);
+        // Nothing to preview: the address has the second line to itself, once, and the name the whole of its own (issue #249).
+        const addressBelow = !!hint.address && !lacks.length && !typed && !draft && !hasPreview && !asking && !secret && !otr && !head && !mx && !c.groupchat;
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests, muted even with nothing unread.
         // A pinned row of the list's own run (not a search's contact): its account and place, for the Ctrl+drag (pin-drag.ts).
         const place = closable && c.pinned ? c.pinned : 0;
@@ -3372,7 +3386,7 @@ export class AimChatList extends LitElement {
                             ${otr ? kindLock('otr', 14, lockLabel(c.otr_trust ?? 'untrusted')) : nothing}
                             ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
                             ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${shownName}</span>
-                            ${addressTag(hint.address)}
+                            ${addressBelow ? nothing : addressTag(hint.address)}
 
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                             ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
@@ -3409,7 +3423,9 @@ export class AimChatList extends LitElement {
                                                 : html`<span class="not-joined">${t('Not joined')}</span>`
                                             : c.groupchat
                                               ? roomOf(c.jid)
-                                              : c.jid}
+                                              : addressBelow
+                                                ? addressTag(hint.address)
+                                                : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)
@@ -3834,7 +3850,7 @@ export class AimChatList extends LitElement {
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: isSecret(c) ? personName(this.store, acc, c) || secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc, this.#plainSelf) : personName(this.store, acc, c) || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
+            { title: (c as PlacedRow).mux_place?.inner && isLobby(c) ? t('Lobby') : isSecret(c) ? personName(this.store, acc, c) || secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc, this.#plainSelf) : personName(this.store, acc, c) || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
         );
     }
 

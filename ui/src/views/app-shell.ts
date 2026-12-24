@@ -184,6 +184,13 @@ export class AimAppShell extends LitElement {
                     min-height: 0;
                 }
 
+                /* The list in front, nothing over it (modal-layer.ts makes the
+                   panes inert): it has the notices as rows of its own (issue #248). */
+                :host(:not([data-pane='chat'])) .panes.in-front:not([inert]) ~ aim-backend-notice,
+                :host(:not([data-pane='chat'])) .panes.in-front:not([inert]) ~ aim-captcha-notice {
+                    display: none;
+                }
+
                 :host([data-pane='chat']) .list-column,
                 :host([data-pane='chat']) aim-chat-list,
                 :host(:not([data-pane='chat'])) aim-chat-view:not([raised]),
@@ -576,9 +583,10 @@ export class AimAppShell extends LitElement {
         const railShown = ws.railShown;
         // The phone's bar: out when pulled up; stowed (there for a pull to draw) while one may be.
         const bar = ws.barShown || ws.pullable;
+        const welcome = this.#welcome(s);
         return html`
             <aim-call-dock .store=${this.store}></aim-call-dock>
-            <div class="panes">
+            <div class="panes ${welcome === nothing && this.sheet === 'none' ? 'in-front' : ''}">
                 ${railShown
                     ? html`<!-- Its empty space drags the window, as the headers' does (window-drag.ts); its buttons are buttons. -->
                           <aim-workspace-rail class="ws-rail" data-window-drag .store=${this.store} layout="rail"></aim-workspace-rail>`
@@ -632,7 +640,7 @@ export class AimAppShell extends LitElement {
             </div>
             ${this.#columns.over()}
             <aim-xml-console-chip .store=${this.store}></aim-xml-console-chip>
-            ${this.#welcome(s)}
+            ${welcome}
             ${this.sheet === 'account'
                 ? html`<aim-add-account
                       .store=${this.store}
