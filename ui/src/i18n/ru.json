@@ -1853,7 +1853,7 @@
   "Publishing service": "Сервис публикаций",
   "Purple": "Фиолетовый",
   "Push": "Push",
-  "Push came through a chat app; Google push now.": "Push шёл через чат-приложение; теперь push Google.",
+  "The chosen app could not deliver push; Google push now.": "Выбранное приложение не доставляло push; теперь push Google.",
   "Push could not be set up. Retry; if it keeps failing, see Details.": "Не удалось настроить push. Нажмите «Повторить»; если не помогает, откройте «Подробности».",
   "Push is on for every account.": "Push-уведомления включены для всех аккаунтов",
   "Push is on, but notifications are not allowed.": "Push включён, но уведомления не разрешены.",

@@ -1825,7 +1825,7 @@
   "Publishing service": "Servicio de publicación",
   "Purple": "Morado",
   "Push": "Push",
-  "Push came through a chat app; Google push now.": "El push llegaba por una app de chat; ahora push de Google.",
+  "The chosen app could not deliver push; Google push now.": "La app elegida no entregaba push; ahora push de Google.",
   "Push could not be set up. Retry; if it keeps failing, see Details.": "No se pudo configurar push. Pulsa Reintentar; si sigue fallando, mira los Detalles.",
   "Push is on for every account.": "Push está activado para todas las cuentas.",
   "Push is on, but notifications are not allowed.": "Push está activo, pero los avisos no están permitidos.",

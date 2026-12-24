@@ -1799,7 +1799,7 @@
   "Publishing service": "Avaldamisteenus",
   "Purple": "Lilla",
   "Push": "Tõuketeavitused",
-  "Push came through a chat app; Google push now.": "Tõuketeavitused tulid vestlusrakenduse kaudu; nüüd Google'i kaudu.",
+  "The chosen app could not deliver push; Google push now.": "Valitud rakendus ei toonud tõuketeavitusi; nüüd Google'i kaudu.",
   "Push could not be set up. Retry; if it keeps failing, see Details.": "Tõuketeavitusi ei õnnestunud seadistada. Proovi uuesti; kui viga jääb, vaata „Üksikasjad“.",
   "Push is on for every account.": "Tõuketeavitused on sees kõigil kontodel.",
   "Push is on, but notifications are not allowed.": "Tõuketeated on sees, aga teavitused pole lubatud.",
