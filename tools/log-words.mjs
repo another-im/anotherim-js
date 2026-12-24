@@ -10,10 +10,13 @@
  * neighbours.
  *
  *   node tools/log-words.mjs          writes ui/src/state/report-words.ts
+ *   node tools/log-words.mjs --check  fails when that file keeps a word no log call has any more
  *
- * Run it after the libtacky pin moves. A list left old only cuts more.
+ * Run it after the libtacky pin moves or a log line is reworded. A list that
+ * lacks a new word only cuts more; one that keeps a word the code has dropped
+ * lets through a word nothing vouches for, and `make check` fails on it.
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +32,12 @@ function* files(dir, ext) {
             if (!/^(tests?|node_modules|target|build|_build|generated|mock|fuzz|benches|examples)$/.test(e.name)) yield* files(p, ext);
         } else if (e.name.endsWith(ext) && !/(_tests?|\.test)\.\w+$/.test(e.name)) yield p;
     }
+}
+
+const CHECK = process.argv.includes('--check');
+if (CHECK && !existsSync(join(ROOT, 'libtacky/tacky'))) {
+    console.log('log-words: libtacky is not checked out here, the list is not checked');
+    process.exit(0);
 }
 
 const phrases = new Set();
@@ -80,7 +89,8 @@ for (const dir of ['libtacky/tacky', 'libtacky/embed']) {
     for (const f of files(dir, '.tcl')) {
         const src = readFileSync(join(ROOT, f), 'utf8').replace(/^\s*#.*$/gm, '');
         idents.add(basename(f));
-        for (const m of src.matchAll(/(?:jlog \w+|\berror|throw (?:\{[^}]*\}|\S+)|-code error(?: -errorcode (?:\{[^}]*\}|\S+))?|\$self (?:Log|Warn|Note|Debug|Fail|Refuse|Error)\w*)\s+(?:\\\n\s*)?"/g)) {
+        idents.add(basename(f, '.tcl'));
+        for (const m of src.matchAll(/(?:jlog \w+|\bLog \$\w+ \w+|\berror|throw (?:\{[^}]*\}|\S+)|-code error(?: -errorcode (?:\{[^}]*\}|\S+))?|\$self (?:Log|Warn|Note|Debug|Fail|Refuse|Error)\w*)\s+(?:\\\n\s*)?"/g)) {
             phrase(tclHoles(tclString(src, m.index + m[0].length)));
         }
         for (const m of src.matchAll(/^\s*(?:tacky)?(?:method|proc|typemethod|type|option|namespace eval)\s+\{?([\w:.-]+)/gm)) for (const part of m[1].split('::')) if (part) idents.add(part);
@@ -149,11 +159,44 @@ function calls(src, re, len, holes) {
     }
 }
 
+/**
+ * Rust without its tests: each item under `#[cfg(test)]` goes, to its `;` or
+ * its closing brace. A test's literals name its made-up people (`juliet`),
+ * and no log line of the app has them.
+ */
+function noTests(src) {
+    let out = '';
+    let at = 0;
+    for (;;) {
+        const m = src.indexOf('#[cfg(test)]', at);
+        if (m < 0) return out + src.slice(at);
+        out += src.slice(at, m);
+        let i = m + 12;
+        let depth = 0;
+        for (; i < src.length; i++) {
+            const c = src[i];
+            if (c === '/' && src[i + 1] === '/') i = src.indexOf('\n', i);
+            else if (c === '/' && src[i + 1] === '*') i = src.indexOf('*/', i) + 1;
+            else if (c === '"') {
+                // A raw string ends at its quote and hashes, any other at a quote no backslash stands before.
+                const raw = /r(#*)$/.exec(src.slice(Math.max(0, i - 8), i));
+                if (raw) i = src.indexOf(`"${raw[1]}`, i + 1) + raw[1].length;
+                else for (i++; i < src.length && src[i] !== '"'; i++) if (src[i] === '\\') i++;
+            } else if (c === "'" && /^'(?:\\.[^']*|[^\\'])'/.test(src.slice(i, i + 12))) i += /^'(?:\\.[^']*|[^\\'])'/.exec(src.slice(i, i + 12))[0].length - 1;
+            else if (c === '{') depth++;
+            else if (c === '}' && !--depth) break;
+            else if (c === ';' && !depth) break;
+            if (i < 0) return out;
+        }
+        at = i + 1;
+    }
+}
+
 const RUST = /\b(?:log::\w+!|tracing::\w+!|(?:warn|info|debug|error|trace)!|anyhow!|bail!|Err|error|map_err|ok_or|ok_or_else|format!)\s*\(/g;
 for (const crate of readdirSync(join(ROOT, 'libtacky')).filter((n) => n.startsWith('tacky-'))) {
-    for (const f of files(`libtacky/${crate}`, '.rs')) calls(readFileSync(join(ROOT, f), 'utf8').split('#[cfg(test)]')[0].replace(/^\s*\/\/.*$/gm, ''), RUST, 600, 'rust');
+    for (const f of files(`libtacky/${crate}`, '.rs')) calls(noTests(readFileSync(join(ROOT, f), 'utf8')).replace(/^\s*\/\/.*$/gm, ''), RUST, 600, 'rust');
 }
-calls(readFileSync(join(ROOT, 'src-tauri/src/webapp_log.rs'), 'utf8').split('#[cfg(test)]')[0], RUST, 600, 'rust');
+calls(noTests(readFileSync(join(ROOT, 'src-tauri/src/webapp_log.rs'), 'utf8')), RUST, 600, 'rust');
 for (const f of files('src-tauri/gen/android/app/src', '.kt')) {
     const src = readFileSync(join(ROOT, f), 'utf8').replace(/^\s*(?:\/\/|\*).*$/gm, '');
     for (const m of src.matchAll(/\b(?:class|object|interface|fun|TAG =) "?([A-Za-z][\w-]*)/g)) idents.add(m[1]);
@@ -183,5 +226,25 @@ export const ELEMENTS = ${list(elements, ' ')};
 /** XML namespaces. */
 export const NAMESPACES = ${list(namespaces, ' ')};
 `;
+if (CHECK) {
+    const lists = (t) => Object.fromEntries([...t.matchAll(/^export const (\w+) = (".*");$/gm)].map((m) => [m[1], new Set(JSON.parse(m[2]).split(m[1] === 'PHRASES' ? '\n' : ' '))]));
+    const kept = lists(existsSync(OUT) ? readFileSync(OUT, 'utf8') : '');
+    const now = lists(text);
+    let stale = 0;
+    let fresh = 0;
+    for (const [name, set] of Object.entries(now)) {
+        const gone = [...(kept[name] ?? [])].filter((x) => !set.has(x));
+        fresh += [...set].filter((x) => !kept[name]?.has(x)).length;
+        stale += gone.length;
+        for (const x of gone.slice(0, 20)) console.error(`log-words: ${name} keeps ${JSON.stringify(x)}, which no log call has any more`);
+    }
+    if (Object.keys(kept).length !== Object.keys(now).length) stale++;
+    if (stale) {
+        console.error(`log-words: ui/src/state/report-words.ts is stale (${stale} kept that the sources no longer have): run make log-words`);
+        process.exit(1);
+    }
+    console.log(`log-words: nothing kept that the sources lack${fresh ? `; ${fresh} new in the sources are cut until make log-words is run` : ''}`);
+    process.exit(0);
+}
 writeFileSync(OUT, text);
 console.log(`${OUT.slice(ROOT.length + 1)}: ${phrases.size} phrases, ${idents.size} names, ${elements.size} elements, ${namespaces.size} namespaces, ${(text.length / 1024).toFixed(0)} KB`);
