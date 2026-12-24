@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountsState } from '../src/state/accounts.js';
-import { accountFiles, PENDING } from '../src/state/account-files.js';
+import { AccountFiles, accountFiles, PENDING } from '../src/state/account-files.js';
 import { Attachments, CACHE, cacheOf, PLAIN_CACHE } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
+import '../src/state/shelf-hooks.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+import { seededStore } from './seeded-store.js';
 
 /*
  * What a logged-out account leaves readable outside the store
@@ -187,6 +189,17 @@ describe('a log out', () => {
         expect(settings.get(PENDING)).toBe('');
     });
 
+    it('under way in the main window is not undone by a window opened beside it, which sweeps nothing', async () => {
+        const sweep = vi.spyOn(AccountFiles.prototype, 'sweep').mockResolvedValue(undefined);
+        for (const [search, sweeps] of [['?window=2&acc=bob%40example.org', 0], ['', 1]] as const) {
+            vi.stubGlobal('location', { search, pathname: '/', href: `http://localhost/${search}` });
+            sweep.mockClear();
+            await seededStore({ [ANN]: [] });
+            expect(sweep).toHaveBeenCalledTimes(sweeps);
+        }
+        sweep.mockRestore();
+    });
+
     it('of another window is heard here: nothing more is kept for the account until it is added again', async () => {
         const { store, transport } = await setup();
         accountFiles(store);
@@ -228,15 +241,23 @@ describe('the attachment caches', () => {
         expect(c.has(cacheOf(CACHE, BOB), BOTH)).toBe(true);
     });
 
+    it("hold an upload under the account it went up from, whichever is in front when it ends", async () => {
+        const acc = { now: BOB };
+        const a = make(acc);
+        await a.adopt(ANN, MINE, new Blob(['x'], { type: 'application/pdf' }), new TextEncoder().encode('x').buffer as ArrayBuffer);
+        expect(c.has(cacheOf(CACHE, ANN), MINE)).toBe(true);
+        expect(c.has(cacheOf(CACHE, BOB), MINE)).toBe(false);
+    });
+
     it('keep nothing that comes in after the account was logged out', async () => {
         const acc = { now: ANN };
         const a = make(acc);
         a.forgetAccount(ANN);
-        await a.adopt(MINE, new Blob(['x'], { type: 'application/pdf' }), new TextEncoder().encode('x').buffer as ArrayBuffer);
+        await a.adopt(ANN, MINE, new Blob(['x'], { type: 'application/pdf' }), new TextEncoder().encode('x').buffer as ArrayBuffer);
         expect(c.has(cacheOf(CACHE, ANN), MINE)).toBe(false);
         a.forgetAccount(ANN, true);
         await a.forget(MINE).catch(() => undefined);
-        await a.adopt(MINE, new Blob(['x'], { type: 'application/pdf' }), new TextEncoder().encode('x').buffer as ArrayBuffer);
+        await a.adopt(ANN, MINE, new Blob(['x'], { type: 'application/pdf' }), new TextEncoder().encode('x').buffer as ArrayBuffer);
         expect(c.has(cacheOf(CACHE, ANN), MINE)).toBe(true);
     });
 });
