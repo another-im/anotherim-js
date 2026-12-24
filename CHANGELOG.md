@@ -132,6 +132,8 @@ Built on libtacky 1.5.0-rc1 (028d24eec). The first release candidate of
 - A voice or video message goes to the chat it was begun in, as the reply
   it was recorded as. An album's caption never goes to another chat, and
   each picture shows its own progress. Retry and Cancel work in threads.
+- Files, voice messages and albums go into Saved messages from a browser
+  again; they failed.
 - A file that had gone up unencrypted to a room that is encrypted now is
   sent anew, encrypted, by Retry.
 - The false line "1 encrypted message cannot be read on this device" after
