@@ -262,6 +262,26 @@ export class AccountsState extends Observable {
     }
 
     /**
+     * Log out: `remove`, and a word when this device could not be taken off
+     * the account's OMEMO lists, having no session to ask it on.
+     */
+    logOut(acc: string): void {
+        if (!this.#removing.has(acc) && !this.#hasSession(acc)) this.#stillListed(acc);
+        this.remove(acc);
+    }
+
+    #hasSession(acc: string): boolean {
+        return this.enabled(acc) && this.connState(acc) === 'connected';
+    }
+
+    #stillListed(acc: string): void {
+        this.#store.ui.toast(t("This device may still be on {acc}'s encryption list", { acc }), 6000);
+    }
+
+    /** The accounts whose removal waits for the server (`remove`). */
+    #removing = new Set<string>();
+
+    /**
      * Drops the account and its local cache; the rail follows `account <Removed>`.
      * Its push registration is withdrawn first, while the session can still
      * send the disable, so the server stops pushing for an account this
@@ -269,6 +289,7 @@ export class AccountsState extends Observable {
      * lists (`#retire`), so contacts stop encrypting to it.
      */
     remove(acc: string): void {
+        if (this.#removing.has(acc)) return;
         // What the page keeps of it outside the store goes too.
         this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
         // The web apps it let open: their pages' storage on this device (state/webapps.ts).
@@ -281,7 +302,11 @@ export class AccountsState extends Observable {
             this.#store.api.accountRemove(acc);
             return;
         }
-        void Promise.allSettled([push?.forget(acc), retired]).then(() => this.#store.api.accountRemove(acc));
+        this.#removing.add(acc);
+        void Promise.allSettled([push?.forget(acc), retired]).then(() => {
+            this.#removing.delete(acc);
+            this.#store.api.accountRemove(acc);
+        });
     }
 
     /**
@@ -290,21 +315,21 @@ export class AccountsState extends Observable {
      * same, as when the server has not answered in RETIRE_MS.
      */
     #retire(acc: string): Promise<void> | undefined {
-        if (!this.enabled(acc) || this.connState(acc) !== 'connected') return undefined;
+        if (!this.#hasSession(acc)) return undefined;
         return new Promise((done) => {
             let over = false;
             const end = (ok: boolean) => {
                 if (over) return;
                 over = true;
                 clearTimeout(timer);
-                if (!ok) this.#store.ui.toast(t("This device may still be on {acc}'s encryption list", { acc }), 6000);
+                if (!ok) this.#stillListed(acc);
                 done();
             };
             const timer = setTimeout(() => end(false), RETIRE_MS);
             this.#store.api.wire.omemo.retire({ acc }).then(
                 (r) => end(!!r?.ok),
-                // No OMEMO identity here: on no list.
-                (err: unknown) => end(/OMEMO is not ready|not implemented/.test(rawReason(err))),
+                // No OMEMO identity here: on no list. libtacky says the same of a link just lost, which is no such word.
+                (err: unknown) => end(this.#hasSession(acc) && /OMEMO is not ready|not implemented/.test(rawReason(err))),
             );
         });
     }

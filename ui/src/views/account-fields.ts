@@ -838,7 +838,7 @@ export class AimAccountFields extends LitElement {
     async #remove() {
         const ok = await confirmRemove(this.store, this.acc);
         if (!ok) return;
-        this.#accounts?.remove(this.acc);
+        this.#accounts?.logOut(this.acc);
         // The page's subject is gone: whoever drew it goes back to its list.
         this.dispatchEvent(new CustomEvent('account-removed', { bubbles: true, composed: true, detail: this.acc }));
     }
