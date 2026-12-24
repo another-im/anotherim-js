@@ -71,4 +71,12 @@ class CallOrphansTest {
     assertFalse(ringing().containsKey(CallNotifier.id(key)))
     assertNotNull(ringing()[CallNotifier.id(other)])
   }
+
+  @Test fun aNewProcessTakesDownTheOngoingNoticeOfACallThatDiedWithTheLast() {
+    val n = CallNotifier(app).ongoingNotification(CallCoordinator.Ongoing("s1", "ann@x", "bob@x", false, incoming = true, connected = true, startedAt = 1L))
+    androidx.core.app.NotificationManagerCompat.from(app).notify(CallNotifier.ONGOING_ID, n)
+    Robo.setStatic(CallsShell::class.java, "instance", null)
+    CallsShell.get(app)
+    assertFalse(Robo.notices().containsKey(CallNotifier.ONGOING_ID))
+  }
 }
