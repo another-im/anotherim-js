@@ -60,6 +60,44 @@ pub fn single_instance_bus(identifier: &str) -> (String, String) {
     (name, path)
 }
 
+/// Who makes the whole app, once: the start itself, or a push start's
+/// notice or second launch. On Windows a second launch is heard while the
+/// start is still making its window (WebView2 is made in a message loop of
+/// its own, on the main thread), so the start takes the making before the
+/// window: taken after it, both made one, with two windows and two icons.
+#[derive(Debug, Default)]
+pub struct Making {
+    taken: std::sync::atomic::AtomicBool,
+    launched: std::sync::atomic::AtomicBool,
+}
+
+impl Making {
+    pub const fn new() -> Self {
+        Making { taken: std::sync::atomic::AtomicBool::new(false), launched: std::sync::atomic::AtomicBool::new(false) }
+    }
+
+    /// Whether the caller is the one to make the app.
+    pub fn take(&self) -> bool {
+        !self.taken.swap(true, std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether the app is made, or being made.
+    pub fn taken(&self) -> bool {
+        self.taken.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Launched again with the window still being made.
+    pub fn launched_early(&self) {
+        self.launched.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Whether a start asked to be hidden stays so: not once the app was
+    /// launched again meanwhile.
+    pub fn stays_hidden(&self, asked: bool) -> bool {
+        asked && !self.launched.swap(false, std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
 /// What a second launch does in the instance already running.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SecondLaunch {
@@ -91,6 +129,23 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_launch_during_the_start_makes_no_second_app() {
+        let m = Making::new();
+        assert!(m.take(), "the start makes the app");
+        // The nested message loop hears the second launch here.
+        assert_eq!(second_launch(["anotherim"], "--background", m.taken()), SecondLaunch::BringUp);
+        assert!(!m.take(), "and the launch does not");
+        m.launched_early();
+        assert!(!m.stays_hidden(true), "a hidden start launched again shows its window");
+        assert!(m.stays_hidden(true), "once");
+        // A push start makes nothing: the launch does, once.
+        let push = Making::new();
+        assert_eq!(second_launch(["anotherim", "--background"], "--background", push.taken()), SecondLaunch::MakeHidden);
+        assert!(push.take() && !push.take());
+        assert!(!push.stays_hidden(false));
+    }
 
     #[test]
     fn the_wayland_token_comes_first_then_x11s() {
