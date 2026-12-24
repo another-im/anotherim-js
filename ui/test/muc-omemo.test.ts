@@ -131,6 +131,8 @@ async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
     }
     const notice = () => view.shadowRoot!.querySelector<HTMLElement>('.plain-notice');
     const event = (name: string, args: Record<string, JsonValue>) => inject(['event', 'omemo', name, args]);
+    /** The session's word: `disconnected`, then `connected` is a connection made anew. */
+    const conn = (state: string) => inject(['event', 'conn', 'State', { acc: ACC, state }]);
     const redraw = async () => {
         await settle();
         await view.updateComplete;
@@ -141,7 +143,7 @@ async function page(stub?: OmemoRoomStatus, room = ROOM, mux = false) {
         view.remove();
         overlays.remove();
     };
-    return { store, view, overlays, frames, lock, notice, event, redraw, done };
+    return { store, view, overlays, frames, lock, notice, event, conn, redraw, done };
 }
 
 /** The room's Encryption information window, its reads answered by the mock. */
@@ -162,8 +164,10 @@ describe('the room state line', () => {
         expect(roomStateFrom(status({}))).toMatchObject({ known: true, eligible: true, enabled: true, memberList: 'complete' });
         expect(roomStateFrom(status({ eligible: false, enabled: true, reasons: ['anonymous'] }))).toMatchObject({ enabled: true, held: true });
         expect(roomStateFrom(status({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatchObject({ enabled: false, held: false });
-        // Not told yet what the room is: nothing is refused.
-        expect(roomStateFrom(status({ eligible: false, enabled: true, reasons: ['unknown'] })).held).toBe(false);
+        // Not told yet what the room is: nothing is refused, and nothing is claimed, whatever `enabled` says.
+        for (const enabled of [true, false]) {
+            expect(roomStateFrom(status({ eligible: false, enabled, reasons: ['unknown'] }))).toMatchObject({ known: false, waiting: true, enabled: false, held: false });
+        }
     });
 
     it('says what a room that cannot use OMEMO is missing', () => {
@@ -200,6 +204,39 @@ describe('the padlock in a room', () => {
         expect(notice()).toBeNull();
         omemoRooms(store).setEnabled(ACC, ROOM, true);
         await redraw();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        expect(notice()).toBeNull();
+        await done();
+    });
+
+    for (const enabled of [true, false])
+        it(`claims nothing while the room has not said what it is (libtacky's enabled ${enabled}): no padlock, one line, writing allowed; its answer draws it`, async () => {
+            const SILENT = status({ eligible: false, enabled, offered: false, reasons: ['unknown'], members: [], member_list: 'none' });
+            const { store, view, lock, notice, event, redraw, done } = await page(SILENT);
+            expect(lock()).toBeNull();
+            expect(notice()!.textContent!.trim()).toBe('Waiting for the room to answer…');
+            expect(view.shadowRoot!.textContent).not.toMatch(/not end-to-end encrypted/i);
+            expect((view.shadowRoot!.querySelector('aim-composer') as unknown as { disabled: boolean }).disabled).toBe(false);
+            const el = await info(store);
+            expect(el.shadowRoot!.querySelector('.status .title')!.textContent).toBe('Checking encryption…');
+            expect(el.shadowRoot!.querySelector('.status')!.classList.contains('on')).toBe(false);
+            expect(el.shadowRoot!.querySelector('.status')!.classList.contains('off')).toBe(false);
+            el.remove();
+            event('RoomStatus', { acc: ACC, jid: ROOM, status: status({}) as unknown as JsonValue });
+            await redraw();
+            expect(notice()).toBeNull();
+            expect(lock()!.classList.contains('lock--off')).toBe(false);
+            await done();
+        });
+
+    it('stays as it was known while the room has not answered a new connection', async () => {
+        const { store, lock, notice, conn, redraw, done } = await page();
+        expect(lock()!.classList.contains('lock--off')).toBe(false);
+        const asked = vi.spyOn(store.api, 'omemoRoomStatus').mockResolvedValue(status({ eligible: false, enabled: true, offered: false, reasons: ['unknown'], members: [], member_list: 'none' }));
+        conn('disconnected');
+        conn('connected');
+        for (let i = 0; i < 4; i++) await redraw();
+        expect(asked).toHaveBeenCalled();
         expect(lock()!.classList.contains('lock--off')).toBe(false);
         expect(notice()).toBeNull();
         await done();

@@ -67,6 +67,11 @@ const TRAILING = /^([\s\S]*\S)\s+\(([a-z]+(?:-[a-z]+)*)\)$/;
 /** A refused command's stanza condition with the XEP-0050 one after it, which says more (libtacky 1.5: "... (bad-request) (bad-sessionid)"). */
 const COMMAND = /\s+\([a-z]+(?:-[a-z]+)*\)(\s+\((?:bad-(?:action|locale|payload|sessionid)|malformed-action|session-expired)\))$/;
 
+/** Why a row for a room that never answered was not sent (libtacky's fail_reason `room_unknown`, {MESSAGE ROOM_UNKNOWN}). */
+export function roomSilentLine(): string {
+    return t('The room did not answer.');
+}
+
 /**
  * A failure's text in the reader's words: a stanza error condition in front
  * said in short words, the server's own text kept after them as the detail
@@ -84,6 +89,8 @@ export function reasonWords(text: string): string {
     if (/\bno reply in \d+ms\b/.test(s)) return t('No answer. Try again.');
     if (s.includes('the main tier is closed')) return t('Your messages are locked');
     if (/(^|: )(the )?backend stopped\b/.test(s)) return t('another.im has stopped working. Restart it.');
+    // An upload into a room this device never heard (libtacky 1.4.5).
+    if (/\{?MESSAGE ROOM_UNKNOWN\}?$/.test(s)) return roomSilentLine();
     const lead = LEADING.exec(s);
     const words = lead ? conditionWords(lead[1]!) : '';
     if (lead && words) {

@@ -480,6 +480,19 @@ mockHandler('mock.roomWasEncrypted', (_args, ctx) => {
 });
 
 /**
+ * Not a backend method: a room that has not said yet what it is, as on a
+ * device that never heard it while its service is silent (`mode_pending`);
+ * `value` 0: it answers.
+ *
+ *     anotherim.backend.notify('mock', 'roomSilent', { jid: 'tacky@conference.another.im' })
+ */
+mockHandler('mock.roomSilent', (args, ctx) => {
+    ctx.state.set(`omemo-silent:${ctx.jid.replace(/\?join$/, '')}`, args.value !== 0);
+    ctx.roomStatusTold?.(ctx.jid);
+    return null;
+});
+
+/**
  * Not a backend method: a send to a room that some members' keys could not
  * be reached for, for the WebKit smoke's screens of the room's
  * banner, our row's "Not delivered to ..." line and its Encryption
