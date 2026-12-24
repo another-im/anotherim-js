@@ -143,7 +143,7 @@ export class AimBackupSheet extends LitElement {
                               'One encrypted file; it opens only with this passphrase. A lost passphrase cannot be recovered.',
                           )}
                       </p>`}
-                ${b.available ? nothing : html`<p class="error" role="alert">${t('Backups are not available in this build.')}</p>`}
+                ${b.available ? nothing : html`<p class="error" role="alert">${t('Backups are not available in this version.')}</p>`}
                 ${plain
                     ? nothing
                     : html`<div class="field">

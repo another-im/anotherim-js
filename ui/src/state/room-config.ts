@@ -73,7 +73,7 @@ export const COMMON: readonly CommonSpec[] = [
         kind: 'switch',
         group: 'inside',
         title: t('Keep message history'),
-        subtitle: t('The room archives its messages, for newcomers and your other devices.'),
+        subtitle: t('Newcomers and your other devices can read earlier messages.'),
     },
 ];
 

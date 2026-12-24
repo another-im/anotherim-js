@@ -148,7 +148,7 @@ describe('the welcome screen in the shell', () => {
         return { welcome, submit, banner };
     }
 
-    const REFUSED = 'The server did not accept the username or the password.';
+    const REFUSED = 'Wrong username or password.';
 
     /** The mock connects every account it is told to enable; a server that refuses one does not. */
     const notConnected = (frame: InboundFrame) => {

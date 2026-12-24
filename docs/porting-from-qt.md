@@ -612,7 +612,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
 
 ### E3. Room actions and moderation (roles and affiliations) — size M
 - **Qt behaviour:**
-  - Room menu: Invite someone…, Change subject…, Change my nickname…, Request voice (visitors only), Destroy room… (owner only, confirmed).
+  - Room menu: Invite someone…, Change subject…, Change my nickname…, Request voice (visitors only), Delete room… (owner only, confirmed).
   - Occupant menu, each item gated by that occupant's `caps`: Kick…, Ban…, Make moderator, Grant voice, Revoke voice, Grant membership, Revoke membership. Copy address when their real JID is known.
   - A failed action shows its error.
 - **Frames:**
@@ -628,7 +628,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
     - `bookmarks nick {acc, jid, nick}` (change nick)
 - **Qt files:** `MucDetailsPage.qml`, `backend/MucRoomModel.cpp`.
 - **JS:** missing. `bookmarksNick` exists in the API but is unused.
-- **Status:** done. Occupant menu gated by each row's `caps` (Kick…, Ban…, the roles, the memberships, Copy address when the real JID is known); room menu with Request voice for visitors and Destroy room… (confirmed) for owners. Deviation: a refused action is a five-second toast "<action> failed: <reason>" rather than a dialog with OK.
+- **Status:** done. Occupant menu gated by each row's `caps` (Kick…, Ban…, the roles, the memberships, Copy address when the real JID is known); room menu with Request voice for visitors and Delete room… (confirmed) for owners. Deviation: a refused action is a five-second toast "<action> failed: <reason>" rather than a dialog with OK.
 
 ### E4. Room configuration form — no gap
 Qt never calls `muc config_get`, and neither does the JS client.

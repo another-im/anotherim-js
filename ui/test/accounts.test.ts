@@ -325,8 +325,8 @@ describe('AccountsState', () => {
     it('has words for every state AccountRail.qml names', () => {
         expect(stateText('', true, true)).toBe('offline');
         expect(stateText('disconnected', true, true)).toBe('offline');
-        expect(stateText('authenticating', true, true)).toBe('authenticating…');
-        expect(stateText('binding', true, true)).toBe('binding…');
+        expect(stateText('authenticating', true, true)).toBe('signing in…');
+        expect(stateText('binding', true, true)).toBe('signing in…');
         expect(stateText('offline', true, true)).toBe('no network');
         expect(stateText('connected', false, true)).toBe('disabled');
         expect(stateText('connected', true, false)).toBe('checking…');

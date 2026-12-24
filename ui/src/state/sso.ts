@@ -460,7 +460,7 @@ export class SsoLogin extends Observable {
     setBrokerUrl(url: string): boolean {
         const v = normaliseBroker(url);
         if (v && !isAllowedBroker(v)) {
-            this.#setError(t('The SSO broker address must start with https://, or the password would be sent in clear.'));
+            this.#setError(t('The broker address must start with https://, or your password goes out unprotected.'));
             return false;
         }
         this.#store.settings.set(SETTING, v);
@@ -488,7 +488,7 @@ export class SsoLogin extends Observable {
         // A broker in force from the build or an older setting never went
         // through setBrokerUrl, so it is checked here, before a page is shown.
         if (!isAllowedBroker(this.#broker)) {
-            this.#fail(t('The SSO broker {broker} is not an https address; refusing to sign in over plain http.', { broker: this.#broker }));
+            this.#fail(t('The sign-in broker {broker} must use https.', { broker: this.#broker }));
             return;
         }
         const state = randomUrlSafe(16);
@@ -497,7 +497,7 @@ export class SsoLogin extends Observable {
         try {
             redirectUri = await this.#host.prepare(state, this.#broker);
         } catch {
-            if (run === this.#run) this.#fail(t('Could not open a local port for the browser to come back to.'));
+            if (run === this.#run) this.#fail(t('Could not prepare the sign-in in the browser. Try again.'));
             return;
         }
         if (run !== this.#run) return;

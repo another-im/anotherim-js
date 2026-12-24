@@ -459,7 +459,7 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
-    it("offers Legacy mentions in MUC in Appearance and chats' Behaviour card, under Messages, off by default, writing muc_legacy_mentions (libtacky#55, the user, 2026-11-28)", async () => {
+    it("offers Mentions by nickname in Appearance and chats' Behaviour card, under Messages, off by default, writing muc_legacy_mentions (libtacky#55, the user, 2026-11-28)", async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
@@ -472,7 +472,7 @@ describe('the preferences sheet', () => {
         const order = [...root.querySelectorAll('.card.behaviour .switch')].map((x) => x.classList[1]);
         expect(order[order.indexOf('send-offline') + 1]).toBe('muc-legacy-mentions');
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(sw().closest('.row')!.textContent).toContain('Legacy mentions in MUC');
+        expect(sw().closest('.row')!.textContent).toContain('Mentions by nickname');
         sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;

@@ -15,22 +15,22 @@ describe("the badge's words through a route", () => {
             'connected via Tor',
             'reconnecting via Tor…',
             'connecting via Tor…',
-            'authenticating via Tor…',
-            'binding via Tor…',
+            'signing in via Tor…',
+            'signing in via Tor…',
         ]);
         expect(states.map((s) => stateText(s, true, true, 'i2p'))).toEqual([
             'connected via I2P',
             'reconnecting via I2P…',
             'connecting via I2P…',
-            'authenticating via I2P…',
-            'binding via I2P…',
+            'signing in via I2P…',
+            'signing in via I2P…',
         ]);
         expect(states.map((s) => stateText(s, true, true, 'proxy'))).toEqual([
             'connected via proxy',
             'reconnecting via proxy…',
             'connecting via proxy…',
-            'authenticating via proxy…',
-            'binding via proxy…',
+            'signing in via proxy…',
+            'signing in via proxy…',
         ]);
     });
 
@@ -43,7 +43,7 @@ describe("the badge's words through a route", () => {
         expect(stateText('connected', true, true, 'direct')).toBe('connected');
         expect(stateText('waiting', true, true)).toBe('reconnecting…');
         expect(stateText('connecting', true, true)).toBe('connecting…');
-        expect(stateText('binding', true, true)).toBe('binding…');
+        expect(stateText('binding', true, true)).toBe('signing in…');
     });
 
     it('shows a state it has no words for as it came, and nothing about the route while unknown or disabled', () => {

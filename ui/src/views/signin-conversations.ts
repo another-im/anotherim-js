@@ -123,7 +123,7 @@ export class AimSignInConversations extends LitElement {
     override render() {
         const c = this.#control;
         if (c && !c.available) {
-            return html`<p class="caption">${t('Importing a backup is not available in this build.')}</p>`;
+            return html`<p class="caption">${t('This version cannot import a backup.')}</p>`;
         }
         if (c?.importing) return this.#importingScreen(c);
         const info = c?.info ?? null;

@@ -157,7 +157,7 @@ export class AimChatSearchBar extends LitElement {
             ${s.remoteAvailable && s.online
                 ? html`<button
                       class="server"
-                      title=${t("Also search the server's archive")}
+                      title=${t('Also search on the server')}
                       aria-pressed=${s.server ? 'true' : 'false'}
                       @click=${() => search.toggleServer()}
                   >

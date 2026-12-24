@@ -289,7 +289,7 @@ describe('MucRoom', () => {
         ]);
         transport.fail('muc', 'destroy_room', 'forbidden');
         await flush();
-        expect(failed).toEqual(['Destroy room: Not allowed']);
+        expect(failed).toEqual(['Delete room: Not allowed']);
     });
 });
 
@@ -806,14 +806,14 @@ describe('<aim-muc-details>', () => {
             'Hats…',
             'Leave room',
             'Remove bookmark…',
-            'Destroy room…',
+            'Delete room…',
         ]);
         store.ui.state.menu!.items.find((i) => i.label === 'Manage members…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-members', props: { acc: ACC, jid: ROOM } });
         root.querySelector<HTMLButtonElement>('.room-menu')!.click();
-        store.ui.state.menu!.items.find((i) => i.label === 'Destroy room…')!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete room…')!.run();
         const c = store.ui.state.dialog;
-        expect(c?.type === 'confirm' && c.text).toBe(`Destroy ${ROOM} for everyone, permanently?`);
+        expect(c?.type === 'confirm' && c.text).toBe(`Delete ${ROOM} for everyone, permanently?`);
         if (c?.type === 'confirm') c.resolve(true);
         await flush();
         expect(transport.calls('muc', 'destroy_room')).toHaveLength(1);
@@ -1095,7 +1095,7 @@ describe('<aim-muc-details>', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.not-joined')).toBeTruthy();
-        expect(root.querySelector('.no-subject')!.textContent!.trim()).toBe('Nothing is known about this room until you are in it.');
+        expect(root.querySelector('.no-subject')!.textContent!.trim()).toBe('Join the room to see its details.');
         expect(root.querySelector('.you-card')).toBeNull();
         el.people = true;
         await el.updateComplete;

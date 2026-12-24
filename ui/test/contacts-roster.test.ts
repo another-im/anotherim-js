@@ -100,9 +100,9 @@ describe('the roster in the Contacts window', () => {
         expect(jids()).toEqual(['carol@example.org', 'alice@tg.example.net', 'carol@example.org', 'dave@example.org', 'bob@tg.example.net']);
         // The subscription only where it is not both ways: Alice has none.
         expect([...root.querySelectorAll<HTMLElement>('.entry.contact')].map((r) => r.querySelector('.state')?.textContent ?? '')).toEqual([
-            'Not subscribed, asked',
+            'No status shared, asked',
             '',
-            'Not subscribed, asked',
+            'No status shared, asked',
             'Sees you',
             'You see them',
         ]);
@@ -267,17 +267,17 @@ describe('the roster in the Contacts window', () => {
         const { store, contactMenu, pick, calls, menu } = await mounted();
         const labels = async (jid: string) => (await contactMenu(jid)).items.map((i) => i.label);
         // Both ways: stop either side.
-        expect(await labels('alice@tg.example.net')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('alice@tg.example.net')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Stop sharing my status', 'Stop seeing their status', 'Remove…']);
         // We see them, they do not see us: approve them.
-        expect(await labels('bob@tg.example.net')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('bob@tg.example.net')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Allow them to see my status', 'Stop seeing their status', 'Remove…']);
         // Asked, unanswered: approve, or withdraw the request.
-        expect(await labels('carol@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('carol@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Allow them to see my status', 'Stop seeing their status', 'Remove…']);
         // They see us, we do not see them: ask.
-        expect(await labels('dave@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
+        expect(await labels('dave@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Ask to see their status', 'Stop sharing my status', 'Remove…']);
         expect(menu().items.at(-1)!.danger).toBe(true);
-        pick('Ask for presence');
+        pick('Ask to see their status');
         await contactMenu('bob@tg.example.net');
-        pick('Approve');
+        pick('Allow them to see my status');
         expect(calls()).toEqual([
             ['subscribe', { acc: ACC, jid: 'dave@example.org' }],
             ['approve', { acc: ACC, jid: 'bob@tg.example.net', reciprocate: false }],
@@ -398,14 +398,14 @@ describe('the roster in the Contacts window', () => {
             const menu = await actionsMenu(m);
             expect(menu.title).toBe('2 selected');
             expect(menu.items.map((i) => i.label)).toEqual([
-                'Ask for presence',
-                'Stop sharing presence',
-                'Stop receiving presence',
+                'Ask to see their status',
+                'Stop sharing my status',
+                'Stop seeing their status',
                 'Move to group…',
                 'Add to group…',
                 'Remove from group',
                 'Remove contacts',
-                'Unsubscribe and delete',
+                'Remove and stop sharing status',
             ]);
             expect(menu.items.at(-1)!.danger).toBe(true);
             // Bob alone has no group: no Remove from group.
@@ -419,7 +419,7 @@ describe('the roster in the Contacts window', () => {
             const { root, pick, calls } = m;
             await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'carol@example.org', 'dave@example.org');
             await actionsMenu(m);
-            pick('Stop receiving presence');
+            pick('Stop seeing their status');
             expect(calls()).toEqual([
                 ['unsubscribe', { acc: ACC, jid: 'alice@tg.example.net' }],
                 ['unsubscribe', { acc: ACC, jid: 'bob@tg.example.net' }],
@@ -429,7 +429,7 @@ describe('the roster in the Contacts window', () => {
             expect(root.querySelector('.selection-count')).toBeNull();
             await select(m, 'alice@tg.example.net', 'bob@tg.example.net', 'carol@example.org', 'dave@example.org');
             await actionsMenu(m);
-            pick('Approve');
+            pick('Allow them to see my status');
             expect(calls().slice(3)).toEqual([
                 ['approve', { acc: ACC, jid: 'bob@tg.example.net', reciprocate: false }],
                 ['approve', { acc: ACC, jid: 'carol@example.org', reciprocate: false }],
@@ -559,16 +559,16 @@ describe('the roster in the Contacts window', () => {
             ]);
         });
 
-        it('Unsubscribe and delete stops both ways, then removes each, after one confirm', async () => {
+        it('Remove and stop sharing status stops both ways, then removes each, after one confirm', async () => {
             const m = await mounted();
             const confirm = vi.spyOn(m.store.ui, 'confirm').mockResolvedValue(true);
             await select(m, 'alice@tg.example.net', 'bob@tg.example.net');
             await actionsMenu(m);
-            m.pick('Unsubscribe and delete');
+            m.pick('Remove and stop sharing status');
             await flush();
             expect(confirm).toHaveBeenCalledTimes(1);
             expect(confirm.mock.calls[0]![0]).toMatchObject({
-                title: 'Unsubscribe and delete',
+                title: 'Remove and stop sharing status',
                 text: 'Stop sharing status both ways with 2 contacts and remove them from your contacts?',
             });
             expect(m.calls()).toEqual([

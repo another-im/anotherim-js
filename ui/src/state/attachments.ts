@@ -1453,15 +1453,12 @@ export class Attachments {
 
     /** What a reader is told when an encrypted share did not decrypt: what happened, in their words. */
     #decryptFailure(url: string, err: MediaDecryptError): string {
-        if (err.reason === 'secret') return t('The message does not carry a usable key for this file.');
+        if (err.reason === 'secret') return t('The message has no key for this file. It has to be sent again.');
         const size = this.#sizes.get(url);
         if (size !== undefined && err.received !== undefined && err.received !== size + TAG_BYTES) {
-            return t('The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.', {
-                got: String(err.received),
-                want: String(size + TAG_BYTES),
-            });
+            return t('The file did not arrive whole. Try again.');
         }
-        return t('The file could not be decrypted: it does not match the key in the message.');
+        return t('The file is damaged or was changed. It has to be sent again.');
     }
 
     /** Stop one in flight. It ends `idle`: nothing happened, and a tap restarts it. */
@@ -1924,7 +1921,7 @@ export class Attachments {
         const got = new Uint8Array(await crypto.subtle.digest('SHA-256', plain));
         let b64 = '';
         for (const x of got) b64 += String.fromCharCode(x);
-        if (btoa(b64) !== m[1]) throw new Error(t('The sticker is not the picture its pack names.'));
+        if (btoa(b64) !== m[1]) throw new Error(t('The sticker does not match its pack.'));
     }
 
     /**

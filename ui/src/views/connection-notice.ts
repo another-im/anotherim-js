@@ -157,8 +157,8 @@ export class AimConnectionNotice extends LitElement {
                 if (trouble.relink) return t('This device needs to be linked again');
                 if (trouble.replaced) return t('Another session took over');
                 if (trouble.code === 'DOWNGRADE_REFUSED') return t('Weaker sign-in refused');
-                if (trouble.code === 'SASL2_REQUIRED') return t('The server has no SASL2');
-                if (trouble.code === 'SASL2_ONLY') return t('The server needs SASL2');
+                if (trouble.code === 'SASL2_REQUIRED') return t('The server has no modern sign-in');
+                if (trouble.code === 'SASL2_ONLY') return t('The server needs modern sign-in');
                 if (trouble.code === 'CERT_PINNED_ONLY') return t('Weaker sign-in refused');
                 return t('Sign-in failed');
         }

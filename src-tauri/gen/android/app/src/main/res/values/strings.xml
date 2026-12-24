@@ -70,7 +70,7 @@
 
     <!-- A WebView too old for the page (WebViewUpdateActivity; the shell audit of 2026-11-02, android-13). -->
     <string name="webview_old_title">Android System WebView needs an update</string>
-    <string name="webview_old_text">another.im draws its window with Android System WebView. The version on this phone, %1$s, is too old for it: it needs version %2$d or newer.</string>
+    <string name="webview_old_text">This phone has version %1$s; another.im needs %2$d or newer.</string>
     <string name="webview_old_update">Update Android System WebView</string>
     <string name="webview_old_hint">Without Google Play, update it from the app store your phone came with, or install a current WebView (from F-Droid, for example) and choose it in Developer options → WebView implementation.</string>
     <string name="webview_old_close">Close</string>

@@ -1484,13 +1484,13 @@ export function archiveRefused(err: unknown): boolean {
 export function historyErrorText(why: string): string {
     switch (why.trim()) {
         case 'The message archive did not respond':
-            return t('The message archive did not respond');
+            return t('The server did not send the history');
         case 'This server keeps no message archive':
-            return t('This server keeps no message archive');
+            return t('This server keeps no message history');
         case ARCHIVE_FORBIDDEN:
-            return t('You do not have access to that archive');
+            return t('You have no access to this history');
         case "Couldn't reach the message archive":
-            return t("Couldn't reach the message archive");
+            return t('Could not get the history from the server');
         default:
             // Never the backend's word that its main tier is closed: a
             // page's own, not the person's business,

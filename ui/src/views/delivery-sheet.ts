@@ -495,11 +495,11 @@ export class AimDeliverySheet extends LitElement {
                 rows.push(
                     noteRow(
                         t(
-                            'Push needs a UnifiedPush distributor, such as KUnifiedPush or ntfy.',
+                            'Push needs a UnifiedPush app, such as KUnifiedPush or ntfy.',
                         ),
                         { cls: 'no-distributor' },
                     ),
-                    distributorLink(t('Get a UnifiedPush distributor')),
+                    distributorLink(t('Get a UnifiedPush app')),
                 );
             }
         } else if (a.pushProblem === 'choose') {
@@ -531,7 +531,7 @@ export class AimDeliverySheet extends LitElement {
             noteRow(
                 none && desktopOs() === 'windows'
                     ? t('another.im stays connected in the tray when closed.')
-                    : t('Or keep another.im running in the background when its window is closed.'),
+                    : t('Or keep another.im running when its window is closed.'),
                 { cls: 'background-note' },
             ),
             // The tray's "Stay connected when closed" (background.rs reads and

@@ -140,8 +140,8 @@ export class AimRoomHats extends LitElement {
                                     <button
                                         type="button"
                                         class="head-button destroy"
-                                        title=${t('Destroy hat')}
-                                        aria-label=${`${t('Destroy hat')}: ${h.title}`}
+                                        title=${t('Delete hat')}
+                                        aria-label=${`${t('Delete hat')}: ${h.title}`}
                                         @click=${() => void this.#destroy(h.uri, h.title)}
                                     >
                                         ${icon('trash', 18)}
@@ -205,9 +205,9 @@ export class AimRoomHats extends LitElement {
 
     async #destroy(uri: string, title: string) {
         const ok = await this.store.ui.confirm({
-            title: t('Destroy hat'),
-            text: t('Take {hat} off everyone and destroy it?', { hat: title }),
-            confirm: t('Destroy'),
+            title: t('Delete hat'),
+            text: t('Take {hat} off everyone and delete it?', { hat: title }),
+            confirm: t('Delete'),
             danger: true,
         });
         if (ok) await roomHats(this.store).destroy(this.acc, this.jid, uri);

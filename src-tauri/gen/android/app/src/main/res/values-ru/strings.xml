@@ -71,7 +71,7 @@
         <item quantity="other">из %d чата</item>
     </plurals>
     <string name="webview_old_title">Нужно обновить Android System WebView</string>
-    <string name="webview_old_text">another.im рисует своё окно с помощью Android System WebView. Версия на этом телефоне, %1$s, для этого слишком старая: нужна версия %2$d или новее.</string>
+    <string name="webview_old_text">На этом телефоне версия %1$s; для another.im нужна %2$d или новее.</string>
     <string name="webview_old_update">Обновить Android System WebView</string>
     <string name="webview_old_hint">Без Google Play обновите его из магазина приложений, который был на телефоне, или установите свежий WebView (например, из F-Droid) и выберите его в «Для разработчиков» → «Сервис WebView».</string>
     <string name="webview_old_close">Закрыть</string>

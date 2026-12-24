@@ -410,7 +410,7 @@ describe('the catch-up ring', () => {
         await flush();
         await el.updateComplete;
         expect(ring()).not.toBeNull();
-        expect(ring()!.getAttribute('title')).toBe('Catching up on the archive');
+        expect(ring()!.getAttribute('title')).toBe('Loading missed messages');
         transport.event('message', 'CatchupDone', { acc, jid: '', count: 12 });
         await flush();
         await el.updateComplete;

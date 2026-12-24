@@ -27,7 +27,7 @@ export function followEntries(acc: string, chat: ChatEntry, store: Store, row = 
     const followed = chat.followed === true || follow.followed(acc, chat.jid);
     if (!followed && follow.supported(acc, chat.jid) !== true) return [];
     const joined = inRoom(chat);
-    const failed = (err: unknown) => store.ui.toast(t("Couldn't follow {room}: {reason}", { room: chat.name || chat.jid.replace(/\?join$/, ''), reason: errorText(err) }), 5000);
+    const failed = (err: unknown) => store.ui.toast(t('Could not follow {room}: {reason}', { room: chat.name || chat.jid.replace(/\?join$/, ''), reason: errorText(err) }), 5000);
     if (!followed) {
         return [
             {

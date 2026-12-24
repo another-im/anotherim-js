@@ -71,12 +71,12 @@ no groups), then Rooms, the account's bookmarks (`bookmarks get`,
 counts them. A contact in two groups is under each. A contact's row has
 its picture with the presence dot, the name and the address, and its
 subscription in a word where it is not both ways ("Sees you", "You see
-them", "Not subscribed", with ", asked" while a request is out); a tap opens
+them", "No status shared", with ", asked" while a request is out); a tap opens
 the chat, and "…" (or a right-click) holds Open chat, Start call (when
 they can take one), Details…, Groups… (the groups ticked where they are in
-one, then New group…), Rename…, the subscription's verbs that apply (Ask
-for presence, Approve, Stop sharing presence, Stop receiving presence) and
-Remove…. A group's "…" renames or deletes it (its contacts stay, without
+one, then New group…), Rename…, the subscription's verbs that apply (Ask to
+see their status, Allow them to see my status, Stop sharing my status, Stop
+seeing their status) and Remove…. A group's "…" renames or deletes it (its contacts stay, without
 it). A room's row says where its join stands; a tap opens it (joined
 first, autojoin on, when we are not in it), and "…" holds Open chat, Join
 automatically (a tick), Edit bookmark… and Remove bookmark…; the Rooms
@@ -97,8 +97,8 @@ ticked, lets them go); the headings' "…" give way to them. The bar's right
 is Cancel and Actions: for the contacts the
 subscription's verbs that apply to any of them, Move to group… and Add to
 group… (the groups, then New group…), Remove from group, Remove contacts
-and Unsubscribe and delete (one question naming the count); for the rooms
-Remove bookmarks… (one question naming the count). Esc or the Android back
+and Remove and stop sharing status (one question naming the count); for the
+rooms Remove bookmarks… (one question naming the count). Esc or the Android back
 gesture leave the selection before the sheet.
 
 The bookmark editor is a page inside the same sheet (the user, 2026-10-22:

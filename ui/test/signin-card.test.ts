@@ -151,7 +151,7 @@ describe('<aim-signin-card>: the menu', () => {
         buildConfig.auth = { ...buildConfig.auth, password: false, sso: false };
         const el = await mount(null, { sources: [] });
         expect(labels(el)).toEqual(['Restore a backup']);
-        expect(root(el).textContent).toContain('no way to add an account');
+        expect(root(el).textContent).toContain('cannot be added here');
     });
 
     it('in a sheet, the menu has a Back of its own that fires back', async () => {
@@ -292,8 +292,8 @@ describe('<aim-signin-card>: the provider and the password', () => {
         transport.event('conn', 'AuthError', { acc: 'owl@another.im', reason: 'not-authorized' });
         await flush();
         await el.updateComplete;
-        expect(failed).toEqual([{ acc: 'owl@another.im', error: 'The server did not accept the username or the password.' }]);
-        expect(root(el).querySelector('.banner')!.textContent).toContain('did not accept');
+        expect(failed).toEqual([{ acc: 'owl@another.im', error: 'Wrong username or password.' }]);
+        expect(root(el).querySelector('.banner')!.textContent).toContain('Wrong username or password.');
         expect(transport.calls('account', 'remove').map(([a]) => a)).toEqual([{ acc: 'owl@another.im' }]);
         expect(root(el).querySelector<HTMLInputElement>('#pw')!.disabled).toBe(false);
         expect(el.pendingAccount).toBe('');
@@ -541,7 +541,7 @@ describe('<aim-signin-card>: the Create account button', () => {
             await el.updateComplete;
             expect(go().disabled).toBe(true);
             expect(go().textContent!.trim()).toBe('Creating…');
-            if (c.pow) expect(root(el).querySelector('.pow-note')!.textContent).toContain('solving');
+            if (c.pow) expect(root(el).querySelector('.pow-note')!.textContent).toContain('passing the server');
             // The verdict, then the sign-in of the new account.
             await vi.waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
             await el.updateComplete;

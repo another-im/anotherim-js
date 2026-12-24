@@ -444,7 +444,7 @@ export class Threads extends Observable {
             stanza?.stop();
         }
         if (!id?.thread) {
-            this.#store.ui.toast(t('This message has no id yet, so it cannot open a thread.'));
+            this.#store.ui.toast(t('Wait until the message is sent, then open a thread.'));
             return;
         }
         this.openPane(id.thread, id.parent ?? '', m);

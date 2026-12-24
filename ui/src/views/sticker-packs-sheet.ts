@@ -447,7 +447,7 @@ export class AimStickerPacksSheet extends LitElement {
 
     #startCreate = () => {
         if (!stickers(this.store).canCreate()) {
-            this.store.ui.toast(t('This build cannot make a pack from files.'));
+            this.store.ui.toast(t('This version cannot make a pack from files.'));
             return;
         }
         this.creating = true;

@@ -227,7 +227,7 @@ describe('the delivery step, desktop', () => {
             fakePush(pushState()),
         );
         await vi.waitFor(() => expect(root.querySelector('.stay-connected')).not.toBeNull(), WAIT);
-        expect(textOf(root.querySelector('.background-note'))).toContain('Or keep another.im running in the background when its window is closed.');
+        expect(textOf(root.querySelector('.background-note'))).toContain('Or keep another.im running when its window is closed.');
         const row = textOf(root.querySelector('.stay-connected')!.closest('.row'));
         expect(row).toContain('Runs in the background');
         expect(row).not.toContain('tray');

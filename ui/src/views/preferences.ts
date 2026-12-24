@@ -1208,7 +1208,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'licenses',
                 title: t('About'),
-                subtitle: t('This build, and the licenses'),
+                subtitle: t('Version and licenses'),
                 icon: 'info',
                 keywords: t('Licenses'),
                 cards: () => this.#licensesPage(),
@@ -1358,7 +1358,7 @@ export class AimPreferences extends LitElement {
                       ? [noteRow(t('Loading…'))]
                       : [
                             ...licenseGroups(list.components, list.texts).flatMap((g) => this.#licenseGroup(g, open)),
-                            actionRow({ title: t('All notices'), subtitle: t('Licenses and notices of every component'), cls: 'license-notices', onClick: open(t('All notices'), 'NOTICES.txt') }),
+                            actionRow({ title: t('All licenses'), subtitle: t('The full text for every component'), cls: 'license-notices', onClick: open(t('All licenses'), 'NOTICES.txt') }),
                         ]),
             ];
         }
@@ -1944,7 +1944,7 @@ export class AimPreferences extends LitElement {
             // The line says so only while it is true (issue #251, K170).
             toggleRow({
                 title: t('GIF autoplay'),
-                subtitle: p.get(GIF_AUTOPLAY) === '1' ? undefined : t("Off, a GIF waits for a tap"),
+                subtitle: p.get(GIF_AUTOPLAY) === '1' ? undefined : t('Off: a GIF waits for a tap'),
                 checked: p.get(GIF_AUTOPLAY) === '1',
                 cls: 'gif-autoplay',
                 onChange: (on) => p.set(GIF_AUTOPLAY, on ? '1' : '0'),
@@ -1993,7 +1993,7 @@ export class AimPreferences extends LitElement {
             // user's own network, and checks their hash.
             toggleRow({
                 title: t('Sticker auto-download'),
-                subtitle: t('From your contacts, as their pictures are'),
+                subtitle: t('From your contacts'),
                 checked: p.get(AUTOFETCH_STICKERS) !== 'never',
                 cls: 'autofetch-stickers',
                 onChange: (on) => p.set(AUTOFETCH_STICKERS, on ? 'contacts' : 'never'),
@@ -2047,7 +2047,7 @@ export class AimPreferences extends LitElement {
             // to us is one; on, our nick anywhere in the text too
             // (libtacky's muc_legacy_mentions, libtacky#55).
             toggleRow({
-                title: t('Legacy mentions in MUC'),
+                title: t('Mentions by nickname'),
                 subtitle: t('Your nick in a message counts as a mention.'),
                 checked: p.get(MUC_LEGACY_MENTIONS) === '1',
                 cls: 'muc-legacy-mentions',
@@ -3067,7 +3067,7 @@ export class AimPreferences extends LitElement {
             }),
             actionRow({
                 title: t('Verify my devices'),
-                subtitle: t('Which devices of this account are confirmed'),
+                subtitle: t('Which devices of this account are verified'),
                 cls: 'peracc-verify',
                 onClick: () => this.store.ui.open('encryption-info', { acc, jid: acc }),
             }),

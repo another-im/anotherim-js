@@ -141,7 +141,7 @@ export class AimSignInQr extends LitElement {
                 ? this.cameraState === 'failed'
                     ? nothing
                     : html`<div class="preview"><video autoplay muted playsinline></video></div>`
-                : html`<p class="caption no-scanner">${t('This browser cannot scan codes. Paste the link the code stands for instead.')}</p>`}
+                : html`<p class="caption no-scanner">${t('This browser cannot scan codes. Paste the link instead.')}</p>`}
             <form class="field paste" @submit=${this.#onPaste}>
                 <label class="top" for="scan-paste">${t('Or paste the link')}</label>
                 <span class="row-inline">

@@ -759,7 +759,7 @@ export function chatActions(store: Store): ChatActions {
  */
 export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: DestroyedRoom): string {
     if (!chat.groupchat) return '';
-    if (destroyed) return t('This room was destroyed');
+    if (destroyed) return t('This room was deleted');
     // The room holds our join for its CAPTCHA (state/captcha.ts).
     if (verifying && chat.room_state !== 'joined') return t('Waiting for verification…');
     switch (chat.room_state) {
@@ -910,7 +910,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
     if (!chat.groupchat) return null;
     // Said whether or not the account is connected: nothing brings it back.
     if (destroyed && chat.room_state !== 'joined' && chat.room_state !== 'joining') {
-        return { why: t('This room was destroyed.'), failed: false, nick: false, destroyed, ...(destroyed.reason ? { reason: destroyed.reason } : {}) };
+        return { why: t('This room was deleted.'), failed: false, nick: false, destroyed, ...(destroyed.reason ? { reason: destroyed.reason } : {}) };
     }
     if (!connected) return null;
     // The join waits for our answer (state/captcha.ts): nothing goes to the room till then.

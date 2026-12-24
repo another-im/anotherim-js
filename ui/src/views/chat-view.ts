@@ -3710,7 +3710,7 @@ export class AimChatView extends LitElement {
     #roomLine(chat: ChatEntry) {
         // A destroyed room says so in place of what it was about.
         if (this.store && destroyedRooms(this.store).get(this.acc, chat.jid) && chat.room_state !== 'joined') {
-            return html`<span class="subject room-line room-line--destroyed">${t('This room was destroyed')}</span>`;
+            return html`<span class="subject room-line room-line--destroyed">${t('This room was deleted')}</span>`;
         }
         const about = this.store ? roomHeadcount(this.store).about(this.acc, chat.jid) : null;
         return html`<span class="subject room-line ${about?.subject.trim() ? '' : 'room-line--none'}">${roomSubtitle(about)}</span>`;

@@ -89,7 +89,7 @@ export function encryptionReason(s: OmemoChatState, name: string): string {
         case 'peer_unsupported':
             return t("{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.", { name });
         case 'unavailable':
-            return t('This build of another.im has no OMEMO.');
+            return t('This version of another.im has no OMEMO.');
         default:
             return s.enabled ? t('Messages to {name} are end-to-end encrypted.', { name }) : '';
     }
@@ -129,7 +129,7 @@ export function roomEncryptionReason(s: OmemoRoomState): string {
     }
     const never = roomOmemoImpossible(s);
     if (never) return never;
-    return t('Whether this room can be encrypted is known once you join it.');
+    return t('Join the room to see whether it can be encrypted.');
 }
 
 /** Whether "Enable encryption" can do anything: a peer that announces no device has nothing to encrypt to. */
@@ -735,7 +735,7 @@ export class AimEncryptionInfo extends LitElement {
                 ? html`<section class="card keys matrix-own">
                       <h3>${t('Your devices')}</h3>
                       <p class="caption">
-                          ${gateway ? t('Your devices are verified for Matrix through the device link, as for OMEMO.') : t('Your devices are verified through the device link.')}
+                          ${t('Your devices are verified through the device link.')}
                       </p>
                       ${mine.devices.map((d) => this.#matrixOwnDevice(d, v))}
                       ${mx.crossSigning(this.acc) === 'unavailable'
@@ -972,7 +972,7 @@ export class AimEncryptionInfo extends LitElement {
                 ? html`<section class="card keys members">
                       <h3>${t("Members' devices")}</h3>
                       ${st.attention ? html`<p class="caption attention-count">${t('Need attention: {n}', { n: st.attention })}</p>` : nothing}
-                      <p class="caption">${t("Scan each other's code or compare keys another way before marking one verified. Tap a key to copy.")}</p>
+                      <p class="caption">${t('Compare keys before marking one verified. Tap a key to copy.')}</p>
                       ${st.members.length
                           ? repeat(
                                 this.#steadyOrder(st.members),

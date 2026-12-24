@@ -40,7 +40,7 @@ export class BackendNotices extends Observable {
         });
         // A backend that went away stays said until tapped away: nothing
         // will answer again until the page is reloaded.
-        const closed = (reason: string) => this.report(t('The backend stopped: {reason}', { reason }), true);
+        const closed = (reason: string) => this.report(t('another.im has stopped working. Restart it. ({reason})', { reason }), true);
         store.backend.onClosed(closed);
         const already = store.backend.closedReason;
         if (already !== null) closed(already);

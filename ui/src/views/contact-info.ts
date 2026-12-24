@@ -975,7 +975,7 @@ export class AimContactInfo extends LitElement {
                 ? html`<section class="card info" aria-label=${t('Info')}>
                       <div class="rows">
                           ${real ? this.#addressFact(real, 'real-jid') : nothing}
-                          ${occupantId ? this.#fact(occupantId, t('Occupant id'), 'occupant-id') : nothing}
+                          ${occupantId ? this.#fact(occupantId, t('Member ID'), 'occupant-id') : nothing}
                       </div>
                   </section>`
                 : nothing}
@@ -1488,7 +1488,7 @@ export class AimContactInfo extends LitElement {
         const title = kind === 'contact' ? t('In your contacts') : t('Not in your contacts');
         if (matrix) {
             return card({ title, cls: 'sharing' }, [
-                noteRow(t('Messages travel through the {network} gateway, which shares no status either way.', { network: matrix }), { cls: 'matrix' }),
+                noteRow(t('The {network} gateway shares no status either way.', { network: matrix }), { cls: 'matrix' }),
             ]);
         }
         const item = this.snapshot.roster.find((r) => r.jid === this.jid);
@@ -1508,7 +1508,7 @@ export class AimContactInfo extends LitElement {
                   ? t('They will see your status as soon as they ask.')
                   : undefined;
         if (kind === 'stranger') {
-            return card({ title, cls: 'sharing', desc: t('You have a conversation with them but have never added them.') }, [
+            return card({ title, cls: 'sharing', desc: t('They are not in your contacts.') }, [
                 asking
                     ? noteRow(t('Request sent'), { cls: 'sent' })
                     : actionRow({

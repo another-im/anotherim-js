@@ -63,7 +63,7 @@
         <item quantity="other">%d vestlusest</item>
     </plurals>
     <string name="webview_old_title">Android System WebView vajab uuendamist</string>
-    <string name="webview_old_text">another.im joonistab oma akna Android System WebView abil. Selle telefoni versioon %1$s on selleks liiga vana: vaja on versiooni %2$d või uuemat.</string>
+    <string name="webview_old_text">Selles telefonis on versioon %1$s; another.im vajab versiooni %2$d või uuemat.</string>
     <string name="webview_old_update">Uuenda Android System WebView</string>
     <string name="webview_old_hint">Ilma Google Playta uuenda seda telefoniga kaasas olnud rakenduste poest või paigalda värske WebView (näiteks F-Droidist) ja vali see arendaja valikutes → WebView rakendamine.</string>
     <string name="webview_old_close">Sulge</string>

@@ -77,7 +77,7 @@ describe('a sign-in that cannot begin', () => {
         const f = host();
         const s = await sso(f.h);
         await s.start();
-        expect(s.error).toBe('The SSO broker http://sso.example.ee is not an https address; refusing to sign in over plain http.');
+        expect(s.error).toBe('The sign-in broker http://sso.example.ee must use https.');
         expect(f.log).not.toContain('prepare');
     });
 
@@ -90,7 +90,7 @@ describe('a sign-in that cannot begin', () => {
         const s = await sso(f.h);
         await s.start();
         expect(s.stage).toBe('error');
-        expect(s.error).toBe('Could not open a local port for the browser to come back to.');
+        expect(s.error).toBe('Could not prepare the sign-in in the browser. Try again.');
     });
 
     it('drops a port that came after the sign-in was cancelled', async () => {

@@ -335,7 +335,7 @@ export class AimUnreadableInfo extends LitElement {
                 ${unknown > 0
                     ? html`<li class="admin">
                           ${t(
-                              "Ask the room's admin to make it members-only and non-anonymous.",
+                              "Ask the room's admin to make it members-only, with addresses shown.",
                           )}
                       </li>`
                     : nothing}

@@ -71,13 +71,13 @@ export function presenceGate(chat: ChatEntry, messages: readonly Message[], askF
 export function gateText(state: GateState, name: string): string {
     switch (state) {
         case 'waiting':
-            return t('Waiting for {name} to accept your contact request. Messages can be sent once they do.', { name });
+            return t('You can write once {name} accepts your contact request.', { name });
         case 'bounced':
             return t('Not delivered: {name} has not accepted you as a contact yet.', {
                 name,
             });
         case 'ask':
-            return t('{name} is not a contact yet. Ask first; messages to strangers are not delivered here.', { name });
+            return t('{name} is not a contact yet. Send a request first.', { name });
         default:
             return '';
     }

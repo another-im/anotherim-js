@@ -2289,7 +2289,7 @@ export class AimChatList extends LitElement {
                     ${line || a?.catchingUp(acc)
                         ? html`<span class="line">
                               <span class="presence ${tone ? `presence--${tone}` : ''}">${line}</span>
-                              ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Catching up on the archive')} title=${t('Catching up on the archive')}></span>` : nothing}
+                              ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Loading missed messages')} title=${t('Loading missed messages')}></span>` : nothing}
                           </span>`
                         : nothing}
                 </span>

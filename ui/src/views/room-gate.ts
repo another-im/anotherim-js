@@ -117,7 +117,7 @@ export class AimRoomGate extends LitElement {
         if (!this.store) return;
         const answer = await this.store.ui.prompt({
             title: t('Your nickname'),
-            text: t('How this room sees you. Kept in the bookmark, so the next join uses it too.'),
+            text: t('Your nickname in this room, remembered for next time.'),
             label: t('Nickname'),
             // A nick the server refused for its characters comes back without them (state/nick-chars.ts).
             value: refusedNickChars(this.nick).length ? safeNick(this.nick, this.acc.split('@')[0] ?? '') : this.nick,

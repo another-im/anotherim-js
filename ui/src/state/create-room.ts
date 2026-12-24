@@ -329,7 +329,7 @@ export class RoomCreator extends Stateful<CreateState> {
                 // encrypted, or the user is told why they will not.
                 unencrypted = privateForm(form, answers)
                     ? await this.#omemoOn(acc, room)
-                    : t('The server refused a members-only, non-anonymous group, so it is not end-to-end encrypted.');
+                    : t('The server refused the settings encryption needs, so this group is not end-to-end encrypted.');
                 this.#check();
             }
 
@@ -390,8 +390,8 @@ export class RoomCreator extends Stateful<CreateState> {
             await new Promise((r) => setTimeout(r, this.#omemoStepMs));
         }
         return why
-            ? t('Messages in this group are not end-to-end encrypted: {why}', { why })
-            : t('Messages in this group are not end-to-end encrypted yet: the room did not allow it in time.');
+            ? t('This group is not end-to-end encrypted: {why}', { why })
+            : t('This group is not end-to-end encrypted yet: the room did not allow it in time.');
     }
 
     #check(): void {
