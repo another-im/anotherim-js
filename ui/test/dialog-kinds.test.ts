@@ -50,6 +50,7 @@ const SIZES: Record<string, { width?: string; height?: string }> = {
     'relink-device': { width: '420px' },
     threads: { width: '380px' },
     account: { width: '640px' },
+    'app-pin': { width: '380px' },
 };
 
 /** The kinds whose card is the sheet's default (480 wide, as high as it needs) or sized by the kind itself. */

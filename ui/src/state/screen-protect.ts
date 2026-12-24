@@ -32,14 +32,36 @@ export function setScreenProtected(store: Store, on: boolean): void {
     store.settings.set(SCREEN_PROTECT, on ? '1' : '0');
 }
 
+/** What the switch last asked for; null before the store said. */
+let asked: boolean | null = null;
+/** The keypads on screen (`holdSecure`). */
+let holds = 0;
+
 /** Tell the window: the shell's flag on Android, the windows' protection on macOS. */
 export function applyScreenProtect(on: boolean): void {
+    asked = on;
     const shell = androidShell();
     if (shell?.setSecure) {
-        shell.setSecure(on);
+        shell.setSecure(on || holds > 0);
         return;
     }
     if (screenProtectKind() === 'macos') {
         void import('@tauri-apps/api/core').then((m) => m.invoke('screen_protect', { on })).catch(() => undefined);
     }
+}
+
+/**
+ * While the PIN's keypad is on screen (views/pin-pad.ts) the Android window
+ * is FLAG_SECURE whatever the switch says. The returned release puts the
+ * switch's word back; before the store has told it, the flag stays until
+ * the store opens and tells it.
+ */
+export function holdSecure(): () => void {
+    if (++holds === 1) androidShell()?.setSecure?.(true);
+    let held = true;
+    return () => {
+        if (!held) return;
+        held = false;
+        if (--holds === 0 && asked !== null) androidShell()?.setSecure?.(asked);
+    };
 }

@@ -7,6 +7,11 @@ import { deviceLock, takeLockedNow, takeNoRelock } from '../state/device-lock.js
 import { trayOf } from '../state/tray.js';
 import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
+import { gateCardStyles } from './gate-card-styles.js';
+import { PinWait } from './pin-wait.js';
+import './pin-pad.js';
+import type { PinMode } from './pin-steps.js';
+import './pin-steps.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 
@@ -73,6 +78,12 @@ import { t } from '../i18n/index.js';
  * After the passphrase opened a split store, the presence key is made
  * again quietly (`healAfterRecovery`).
  *
+ * With the app's PIN on Android (docs/android-pin.md; a shell without it
+ * changes nothing here): a first start asks for a new PIN
+ * (views/pin-steps.ts), and the closed messages show the keypad, the
+ * fingerprint's prompt over it by the same rules as above where that is
+ * on. Whatever the prompt answers, or if it never does, the keypad stays.
+ *
  * A migration can be abandoned (Cancel, `cancel_pending`) and retried in place
  * after a failure; a locked store cannot be walked past. The status itself is
  * the store's; this element only draws it and runs the actions.
@@ -88,7 +99,21 @@ export const STILL_WORKING_MS = 120_000;
 export class AimStorageGate extends LitElement {
     static override styles = [
         sharedStyles,
+        gateCardStyles,
         css`
+            aim-pin-steps {
+                margin-block: auto;
+            }
+
+            /* The keypad's quiet links, the fingerprint again among them. */
+            .more .bio {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                min-height: 36px;
+                text-decoration: none;
+            }
+
             /* The shell's whole column (it is a flex column), the card or
                the wait in its middle: auto margins, so a card taller than
                the window scrolls from its top instead of being cut off. */
@@ -109,43 +134,8 @@ export class AimStorageGate extends LitElement {
                 margin-block: auto;
             }
 
-            .card {
-                display: grid;
-                gap: 10px;
-                width: min(380px, 100%);
-                padding: 20px var(--gutter) 14px;
-                border-radius: var(--radius-card);
-                background: var(--surface);
-                box-shadow: var(--shadow-sheet);
-            }
-
-            .title {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-            }
-
-            h2 {
-                margin: 0;
-                font-size: var(--font-size-large);
-            }
-
-            p {
-                margin: 0;
-            }
-
-            .blurb {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
             .warning {
                 font-size: 13px;
-            }
-
-            .why {
-                color: var(--negative);
-                font-size: var(--font-size-small);
             }
 
             input[type='password'],
@@ -157,15 +147,6 @@ export class AimStorageGate extends LitElement {
                 background: var(--field);
                 color: var(--text-primary);
                 font: inherit;
-            }
-
-            label.check {
-                display: flex;
-                gap: 8px;
-                align-items: center;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                cursor: pointer;
             }
 
             /* Drawn, not <progress>: WebKitGTK paints that with the GTK
@@ -196,36 +177,6 @@ export class AimStorageGate extends LitElement {
                 to {
                     transform: translateX(340%);
                 }
-            }
-
-            .buttons {
-                display: flex;
-                justify-content: flex-end;
-                gap: 8px;
-                margin-top: 4px;
-            }
-
-            /* Start over: a small quiet link under the card's one button,
-               never beside it (forge #303); it asks first. */
-            .more {
-                display: flex;
-                justify-content: center;
-            }
-
-            .more .start-over {
-                padding: 4px 8px;
-                border: none;
-                background: none;
-                color: var(--text-dim);
-                font: inherit;
-                font-size: var(--font-size-small);
-                text-decoration: underline;
-                cursor: pointer;
-            }
-
-            .more .start-over:disabled {
-                cursor: default;
-                opacity: 0.5;
             }
 
             /* The card's one button takes the row on a phone. */
@@ -286,6 +237,11 @@ export class AimStorageGate extends LitElement {
     @state() private rev = 0;
     /** Start over's own confirm is up. */
     @state() private confirmStartOver = false;
+    /** "Forgot PIN?" was asked: its card is up. */
+    @state() private forgotPin = false;
+    /** The passphrase instead of the PIN, where the messages have one. */
+    @state() private usePassphrase = false;
+    #pinWait = new PinWait(this);
     /** The store's open has taken `STILL_WORKING_MS`: said, with Quit where the app can. */
     @state() private stillWorking = false;
     #stillTimer: ReturnType<typeof setTimeout> | undefined;
@@ -437,7 +393,7 @@ export class AimStorageGate extends LitElement {
         }
         const inSight = typeof document === 'undefined' || document.visibilityState !== 'hidden';
         const step = this.#control?.tierStep ?? '';
-        if (this.status === 'unlocked') this.#lockedNow = this.#noRelock = false;
+        if (this.status === 'unlocked') this.#lockedNow = this.#noRelock = this.forgotPin = this.usePassphrase = false;
         // The phone locked and the shell opens the messages again by itself
         // at the unlock (DeviceLock.kt): no prompt meanwhile; it asks the
         // gate to look again (`__anotherRelock`) once it tried.
@@ -457,7 +413,7 @@ export class AimStorageGate extends LitElement {
             void this.#unlockMain(true);
         }
         if (step !== 'migrate') this.#autoMigrate = false;
-        if (inSight && !overLock && !screenLocked && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
+        if (inSight && !overLock && !screenLocked && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate && !this.#control?.pinSet) {
             this.#autoMigrate = true;
             void this.#migrate();
         }
@@ -471,6 +427,8 @@ export class AimStorageGate extends LitElement {
     /** The presence key can be asked for here; on the desktop once the shell answered the probe. */
     #presenceReady(): boolean {
         if (this.#desktop()) return !!this.#key!.presence?.available;
+        const pin = this.#control?.pinState;
+        if (pin?.set) return pin.biometrics;
         return !!this.#control?.deviceTiers;
     }
 
@@ -536,7 +494,8 @@ export class AimStorageGate extends LitElement {
             await this.#key!.unlockMainOnce(t('Unlock another.im'), auto);
             // The screen locked as the gate drew (Win+L): held to the unlock.
             if (this.#key!.mainHeld) deviceLock(this.store).screenOff();
-        } else await this.#control!.unlockMainWithDevice(credentialOnly);
+        } else if (this.#control!.pinSet) await this.#control!.openWithBiometrics();
+        else await this.#control!.unlockMainWithDevice(credentialOnly);
     }
 
     /** Split the store from before the split, behind the presence key's prompt. */
@@ -593,7 +552,8 @@ export class AimStorageGate extends LitElement {
     override render() {
         const c = this.#control;
         const s = this.status;
-        if (c?.tierStep === 'encrypt') return this.#encryptingCard(c);
+        if (c?.pinSettling && c.tierStep) return this.#loading();
+        if (c?.tierStep === 'encrypt') return c.pinWanted ? this.#newPin(c, 'first') : this.#encryptingCard(c);
         if (c && this.confirmStartOver) return this.#startOverCard(c);
         // The one-time index build at the first open after an update (a few
         // seconds on a large store must not look like a hang): the plain
@@ -601,6 +561,9 @@ export class AimStorageGate extends LitElement {
         if (this.upgrading) return this.#loading(null, t('Updating your messages…'));
         // Unlocked, the messages about to open again without a prompt: the plain wait.
         if (c && s === 'call' && c.relockPending && !c.overLockScreen) return this.#loading();
+        if (c && s === 'call' && c.pinSet && !this.usePassphrase) return this.forgotPin ? this.#forgotCard(c) : this.#pinCard(c);
+        // A PIN kept from another store (a restored backup), or one whose making was cut short: made anew, which splits.
+        if (c && c.tierStep === 'migrate' && s === 'unlocked' && (c.pinSet || c.busy) && c.pinShell && !c.overLockScreen) return this.#newPin(c, 'encrypt');
         if (c && (s === 'call' || (c.tierStep === 'migrate' && s === 'unlocked'))) return this.#lockedCard(c, s === 'call');
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';
@@ -685,6 +648,71 @@ export class AimStorageGate extends LitElement {
         </form>`;
     }
 
+    /** The steps of a new PIN; under them, out of sight, while the store is encrypted with it: the wait. */
+    #newPin(c: StorageControl, mode: PinMode) {
+        return html`<aim-pin-steps .store=${this.store} .mode=${mode} ?hidden=${c.busy}></aim-pin-steps>
+            ${c.busy ? this.#loading(c, keyLossText('phone')) : nothing}`;
+    }
+
+    /**
+     * The messages closed behind the app's PIN: the keypad, one line, and
+     * under it the fingerprint again (where it is on) and "Forgot PIN?".
+     * Start over only once the phone lost the PIN's key and nothing else
+     * opens them.
+     */
+    #pinCard(c: StorageControl) {
+        const pin = c.pinState;
+        const overLock = c.overLockScreen;
+        const wait = this.#pinWait.line(c);
+        const gone = c.pinWhy === 'pin:gone' && !pin.biometrics;
+        const hint = overLock
+            ? t('Unlock your phone to open your messages.')
+            : wait || (c.pinTrying ? t('Checking…') : '');
+        return html`<div class="card pin" role="dialog" aria-modal="true" aria-label=${t('Enter your PIN')}>
+            <div class="title">${icon('lock', 22)}<h2>${t('Enter your PIN')}</h2></div>
+            <aim-pin-pad
+                .min=${pin.min}
+                .max=${pin.max}
+                ?disabled=${overLock || !!wait || c.pinTrying}
+                .error=${overLock ? '' : c.pinError}
+                .hint=${hint}
+                @pin-typing=${() => c.clearPinError()}
+                @pin-entered=${(e: CustomEvent<{ pin: string }>) => void c.openWithPin(e.detail.pin)}
+            ></aim-pin-pad>
+            <div class="more">
+                ${pin.biometrics
+                    ? html`<button type="button" class="bio" ?disabled=${overLock || c.bioTrying || c.pinTrying} @click=${() => void this.#unlockMain()}>
+                          ${icon('fingerprint', 20)}${t('Use fingerprint')}
+                      </button>`
+                    : nothing}
+                <button type="button" class="forgot" @click=${() => (this.forgotPin = true)}>${t('Forgot PIN?')}</button>
+            </div>
+            ${gone ? this.#startOverLink(c) : nothing}
+        </div>`;
+    }
+
+    /** "Forgot PIN?": the one other way in there is, else Start over, behind its confirm. */
+    #forgotCard(c: StorageControl) {
+        const passphrase = c.mainHasPassphrase;
+        const biometrics = c.pinState.biometrics;
+        const line = biometrics
+            ? t('Unlock with your fingerprint, then set a new PIN in Settings.')
+            : passphrase
+              ? t('Enter your passphrase to open your messages.')
+              : t('Without the PIN the messages cannot be opened. Start over?');
+        return html`<div class="card forgot-pin" role="dialog" aria-modal="true" aria-label=${t('Forgot PIN?')}>
+            <div class="title">${icon('lock', 22)}<h2>${t('Forgot PIN?')}</h2></div>
+            <p class="blurb">${line}</p>
+            <div class="buttons">
+                <button type="button" class="btn btn--quiet back" @click=${() => (this.forgotPin = false)}>${t('Back')}</button>
+                ${passphrase
+                    ? html`<button type="button" class="btn use-passphrase" @click=${() => (this.usePassphrase = true)}>${t('Passphrase')}</button>`
+                    : nothing}
+            </div>
+            ${this.#startOverLink(c)}
+        </div>`;
+    }
+
     /**
      * The messages locked, the accounts open (`call`), or a store from
      * before the split held while it is split: a title, one line and one
@@ -710,7 +738,7 @@ export class AimStorageGate extends LitElement {
         const probing = this.#desktop() && this.#key!.presence === null;
         // The passphrase: only when the presence key failed or there is none
         // here, and only where it opens the messages at all.
-        const stuck = call && !probing && c.slotsKnown && (!!this.#presenceError() || !this.#presenceReady());
+        const stuck = call && !probing && c.slotsKnown && (this.usePassphrase || !!this.#presenceError() || !this.#presenceReady());
         const wantsPassphrase = stuck && c.mainHasPassphrase;
         // Nothing else opens them: Start over, behind its confirm. Only
         // where the key may be lost (gone, refused by the store, or a
@@ -750,7 +778,10 @@ export class AimStorageGate extends LitElement {
                       />`
                 : nothing}
             <div class="buttons">
-                ${this.#presenceReady()
+                ${this.usePassphrase
+                    ? html`<button type="button" class="btn btn--quiet back" @click=${() => (this.usePassphrase = this.forgotPin = false)}>${t('Back')}</button>`
+                    : nothing}
+                ${this.#presenceReady() && !this.usePassphrase
                     ? html`<button
                           type="button"
                           class="btn ${wantsPassphrase ? 'btn--quiet' : ''} presence ${credential ? 'credential' : ''}"

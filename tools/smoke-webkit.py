@@ -7459,6 +7459,158 @@ SCREENS = [
     for theme in ('night', 'day')
 ]
 
+# The app's PIN on Android (docs/android-pin.md; the stand-in shell's
+# `?pin=`, mock/app-pin.ts): made at the first start or refused behind two
+# questions, asked for over the closed messages with the fingerprint's prompt
+# failing over it, offered to an older install, and Settings' rows. The checks
+# read no words, so they hold in every language (the pictures in Russian too).
+PIN_STEPS = f"{GATE}.querySelector('aim-pin-steps').shadowRoot"
+PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-steps').shadowRoot"
+
+
+def pin_keys(root, pin, ok=True):
+    """Tap `pin` on the keypad in `root`, then OK; OK is enabled at the redraw after the last digit."""
+    return (f"(async () => {{ const e = {root}.querySelector('aim-pin-pad'); const p = e.shadowRoot; for (const d of '{pin}') p.querySelector(`[data-key=\"${{d}}\"]`).click(); "
+            f"await e.updateComplete; {'p.querySelector(`.ok`).click();' if ok else ''} }})()")
+
+
+def pin_fits(root, card='.card'):
+    """The card and every key inside the window, each key a finger's size, the digits' text on no field."""
+    return (f"(() => {{ const r = {root}; const c = r.querySelector('{card}').getBoundingClientRect(); const p = r.querySelector('aim-pin-pad').shadowRoot; "
+            "return c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight && !p.querySelector('input') "
+            "&& [...p.querySelectorAll('.key')].every((k) => { const b = k.getBoundingClientRect(); return b.width >= 48 && b.height >= 48 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }); })()")
+
+
+def pin_line(root, cls):
+    return f"({root}.querySelector('aim-pin-pad').shadowRoot.querySelector('.{cls}')?.textContent.trim() ?? '')"
+
+
+PIN_NEW = '&fresh&keyring=android&pin=none&quiet'
+PIN_LOCKED = '&storage=call&keyonly&keyring=android&quiet'
+SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme == 'day' else ''] for screen in [
+    *[(f'app pin create{size}{suffix}', w, h, [
+        "",
+        ('the gate waits for a PIN, nothing encrypted', "anotherim.store.state.storageBlocked && anotherim.store.state.storageStatus === 'plaintext'"),
+        ('the keypad fits', pin_fits(PIN_STEPS)),
+        ("a small link under it: don't encrypt", f"{PIN_STEPS}.querySelectorAll('.more button').length === 1 && !!{PIN_STEPS}.querySelector('.no-encrypt')"),
+    ], PIN_NEW, None, theme) for size, w, h in (('', 360, 760), (' small', 320, 568), (' landscape', 740, 340))],
+    (f'app pin repeat{suffix}', 360, 760, [
+        "",
+        pin_keys(PIN_STEPS, '849205'),
+        "",
+        pin_keys(PIN_STEPS, '849', ok=False),
+        ('three dots of six, said as a number', f"(() => {{ const p = {PIN_STEPS}.querySelector('aim-pin-pad').shadowRoot; return p.querySelectorAll('.dot').length === 6 && p.querySelectorAll('.dot.on').length === 3 && p.querySelector('.entered').textContent.includes('3'); }})()"),
+        ('no way out but the PIN here', f"!{PIN_STEPS}.querySelector('.no-encrypt')"),
+    ], PIN_NEW, None, theme),
+    (f'app pin mismatch{suffix}', 360, 760, [
+        "",
+        pin_keys(PIN_STEPS, '849205'),
+        "",
+        pin_keys(PIN_STEPS, '849206'),
+        "",
+        ('one line, and the first keypad again', f"{pin_line(PIN_STEPS, 'error')} !== '' && !!{PIN_STEPS}.querySelector('.no-encrypt')"),
+    ], PIN_NEW, None, theme),
+    (f'app pin fingerprint question{suffix}', 360, 760, [
+        "",
+        pin_keys(PIN_STEPS, '849205'),
+        "",
+        pin_keys(PIN_STEPS, '849205'),
+        "",
+        ('a question and two buttons', f"!{PIN_STEPS}.querySelector('aim-pin-pad') && {PIN_STEPS}.querySelectorAll('.buttons button').length === 2"),
+        ('nothing encrypted before the answer', "anotherim.store.state.storageStatus === 'plaintext'"),
+    ], PIN_NEW, None, theme),
+    (f'app pin made{suffix}', 360, 760, [
+        "",
+        pin_keys(PIN_STEPS, '849205'),
+        "",
+        pin_keys(PIN_STEPS, '849205'),
+        "",
+        f"{PIN_STEPS}.querySelector('.yes').click()",
+        "",
+        ('encrypted and in', "anotherim.store.state.storageStatus === 'unlocked' && !anotherim.store.state.storageBlocked"),
+    ], PIN_NEW, None, theme),
+    (f'app pin not encrypted sure{suffix}', 360, 760, [
+        "",
+        f"{PIN_STEPS}.querySelector('.no-encrypt').click()",
+        ('Cancel and Yes', f"{PIN_STEPS}.querySelectorAll('.buttons button').length === 2 && {PIN_STEPS}.querySelector('.card').getAttribute('role') === 'alertdialog'"),
+    ], PIN_NEW, None, theme),
+    (f'app pin not encrypted warning{suffix}', 360, 760, [
+        "",
+        f"{PIN_STEPS}.querySelector('.no-encrypt').click()",
+        "",
+        f"{PIN_STEPS}.querySelector('.yes').click()",
+        ('OK waits for the tick', f"{PIN_STEPS}.querySelector('.ok').disabled && !{PIN_STEPS}.querySelector('input').checked"),
+        f"{PIN_STEPS}.querySelector('input').click()",
+        ('ticked, OK works', f"!{PIN_STEPS}.querySelector('.ok').disabled"),
+        ('nothing chosen yet', "anotherim.store.state.storageBlocked && anotherim.store.settings.get('store_plain') !== '1'"),
+    ], PIN_NEW, None, theme),
+    (f'app pin not encrypted{suffix}', 360, 760, [
+        "",
+        f"{PIN_STEPS}.querySelector('.no-encrypt').click()",
+        "",
+        f"{PIN_STEPS}.querySelector('.yes').click()",
+        "",
+        f"{PIN_STEPS}.querySelector('input').click()",
+        "",
+        f"{PIN_STEPS}.querySelector('.ok').click()",
+        "",
+        ('in, over a plaintext store, by choice', "!anotherim.store.state.storageBlocked && anotherim.store.state.storageStatus === 'plaintext' && anotherim.store.settings.get('store_plain') === '1'"),
+    ], PIN_NEW, None, theme),
+    *[(f'app pin unlock{size}{suffix}', w, h, [
+        "",
+        ('the keypad over the closed messages fits', pin_fits(GATE)),
+        ('the fingerprint again and Forgot PIN, no Start over', f"!!{GATE}.querySelector('.more .bio') && !!{GATE}.querySelector('.more .forgot') && !{GATE}.querySelector('.start-over')"),
+        ('a cancelled prompt says nothing', f"{pin_line(GATE, 'error')} === ''"),
+    ], PIN_LOCKED + '&pin=bio&biofail=cancelled', None, theme) for size, w, h in (('', 360, 760), (' small', 320, 568), (' landscape', 740, 340))],
+    (f'app pin unlock fingerprint stuck{suffix}', 360, 760, [
+        "",
+        ('one line under the dots, the keypad on', f"{pin_line(GATE, 'error')} !== '' && !{GATE}.querySelector('aim-pin-pad').disabled"),
+        pin_keys(GATE, '123456'),
+        "",
+        ('the PIN opens the messages', "anotherim.store.state.storageStatus === 'unlocked' && !anotherim.store.state.storageBlocked"),
+    ], PIN_LOCKED + '&pin=bio&biofail=unlock:stuck', None, theme),
+    (f'app pin unlock stuck line{suffix}', 360, 760, [
+        "",
+        ('one line under the dots, the keypad on', f"{pin_line(GATE, 'error')} !== '' && !{GATE}.querySelector('aim-pin-pad').disabled"),
+    ], PIN_LOCKED + '&pin=bio&biofail=unlock:stuck', None, theme),
+    (f'app pin wrong{suffix}', 360, 760, [
+        "",
+        *[x for _ in range(5) for x in (pin_keys(GATE, '849205'), "")],
+        ('wrong, and the wait counts down over a keypad that is off', f"{pin_line(GATE, 'error')} !== '' && /0:[0-3]\\d/.test({pin_line(GATE, 'hint')}) && {GATE}.querySelector('aim-pin-pad').disabled"),
+    ], PIN_LOCKED + '&pin=set', None, theme),
+    (f'app pin wait{suffix}', 360, 760, [
+        "",
+        ('the wait from before the page: counted down, the keypad off', f"/4:5\\d|5:00/.test({pin_line(GATE, 'hint')}) && {GATE}.querySelector('aim-pin-pad').disabled"),
+    ], PIN_LOCKED + '&pin=set&pinwait=299000', None, theme),
+    (f'app pin forgot{suffix}', 360, 760, [
+        "",
+        f"{GATE}.querySelector('.forgot').click()",
+        ('one line, Back, and Start over a link under it', f"{GATE}.querySelectorAll('.forgot-pin > p').length === 1 && !!{GATE}.querySelector('.forgot-pin .back') && !!{GATE}.querySelector('.more .start-over')"),
+    ], PIN_LOCKED + '&pin=set', None, theme),
+    (f'app pin offer{suffix}', 360, 760, [
+        "",
+        "",
+        ('offered over the opened messages', "!anotherim.store.state.storageBlocked && anotherim.store.ui.state.dialog?.type === 'confirm'"),
+    ], PIN_LOCKED + '&pin=none', None, theme),
+    (f'app pin change{suffix}', 360, 760, [
+        "",
+        pin_keys(GATE, '123456'),
+        "",
+        "anotherim.store.ui.open('app-pin', { mode: 'change' })",
+        "",
+        ('the old PIN first, in a sheet', f"!!{PIN_SHEET}.querySelector('aim-sheet aim-pin-pad')"),
+    ], PIN_LOCKED + '&pin=set', None, theme),
+    (f'app pin settings{suffix}', 360, 760, [
+        "",
+        pin_keys(GATE, '123456'),
+        "",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "",
+        f"{PREFS}.querySelector('.app-pin').scrollIntoView({{ block: 'center' }})",
+        ('Change PIN and the fingerprint switch, off', f"!!{PREFS}.querySelector('.row.app-pin') && {PREFS}.querySelector('.pin-biometrics').getAttribute('aria-checked') === 'false'"),
+    ], PIN_LOCKED + '&pin=set', None, theme),
+]]
+
 # The settings for a picture of them (SHOTS=...): the desktop dialog on four
 # of its pages, and the phone's list and one page of it, in Day and in Night.
 # The theme is the app's own pick (`anotherim.theme`, run_screen's `theme`),

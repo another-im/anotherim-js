@@ -269,6 +269,25 @@ export interface AndroidShell {
     confirmPresence?(id: string, title: string, subtitle: string): void;
     /** The title and subtitle the next prompt shows: the page's words, in its language. Absent on an older shell. */
     deviceUnlockPrompt?(title: string, subtitle: string): void;
+    // -- the app's PIN (docs/android-pin.md, PinUnlock.kt); all three absent on an older shell --
+    /**
+     * The PIN as the phone has it now, as JSON (state/storage.ts
+     * `PinState`): whether one is set, whether the fingerprint opens the
+     * messages beside it, whether one could, the wait in ms before the next
+     * try and the wrong entries so far. Synchronous, asked afresh each time.
+     */
+    pinState?(): string;
+    /**
+     * The PIN's actions, answered through `__anotherDeviceUnlock(error)`:
+     * `create` (a the PIN, b `1` for the fingerprint too), `open` (a the
+     * PIN), `open-bio`, `change` (a the old PIN, or '' for the fingerprint;
+     * b the new one), `bio-on` (a the PIN) and `bio-off`. Besides
+     * `cancelled` and UnlockFailure's words a refusal is one of `pin:wrong`,
+     * `pin:wait`, `pin:gone`, `pin:none`, `pin:length`, `pin:bio-gone`.
+     */
+    pin?(action: PinAction, a: string, b: string): void;
+    /** The words of the prompt's own button that leaves it for the PIN. */
+    pinWords?(negative: string): void;
     /** Whether the presence key is bound to the screen lock in hardware; false on a phone with no secure lock screen. Absent on an older shell. */
     deviceUnlockHardware?(): boolean;
     /**
@@ -334,6 +353,9 @@ export interface AndroidShell {
 
 /** What `deviceUnlock` is asked to do (see there). */
 export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'open-main-credential' | 'split';
+
+/** What `pin` is asked to do (see there). */
+export type PinAction = 'create' | 'open' | 'open-bio' | 'change' | 'bio-on' | 'bio-off';
 
 /** The call half of the shell (state/native-calls.ts). */
 export type AndroidCallShell = Pick<
