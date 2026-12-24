@@ -252,6 +252,25 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
         expect(n.shown.map(([, a]) => a.body)).toEqual(['1 new message', '1 new message']);
     });
 
+    // libtacky 1.5.0-beta2 tells every message this device cannot read, the
+    // later ones of a chat not read since with `quiet`.
+    it('counts each message this device cannot read, and only the first alerts until the chat is read', async () => {
+        const { transport, n } = await wired();
+        const dark = (id: string, quiet: unknown) => transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id, server_id: `S${id}`, unreadable: 'not_for_us', quiet } as never);
+        dark('1', false);
+        dark('2', true);
+        dark('2', 1);
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', id: '3', server_id: 'S3' });
+        transport.event('notify', 'SealedRead', { acc: ANN, chat: MIRA });
+        dark('4', false);
+        expect(n.shown.map(([, a]) => [a.body, a.unread, !!a.silent])).toEqual([
+            ["Encrypted message you can't read on this device", 1, false],
+            ['2 new messages', 2, true],
+            ['3 new messages', 3, false],
+            ["Encrypted message you can't read on this device", 1, false],
+        ]);
+    });
+
     // The walk tells each message with its archive stamp, and our own
     // message after it as a read with its own: the read is past what was
     // told, whenever the walk ran, so the notice goes.

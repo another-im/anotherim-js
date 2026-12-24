@@ -26,7 +26,9 @@ import org.json.JSONObject
  * message and a one-to-one are, unless the page's mute list (PushMutes)
  * drops the chat, and quietly where it lets only mentions through. A
  * repeat inside PushNotices' window updates the notice without a ring, so
- * a push's summary of the same message and this notice ring once.
+ * a push's summary of the same message and this notice ring once. Of a
+ * chat's messages this device cannot read only the first rings until the
+ * chat is read (`quiet` on the rest, which are counted).
  *
  * The decision is plain JVM (SealedNoticesTest).
  */
@@ -51,6 +53,11 @@ object SealedNotices {
     val ts: Long = 0,
     /** A 1:1 message with no key for this device (libtacky 1.5's `unreadable`): unlocking will not show it either. */
     val unreadable: Boolean = false,
+    /**
+     * An unreadable message of a chat that alerted for one already and was
+     * not read since (libtacky 1.5.0's `quiet`): counted, no second alert.
+     */
+    val quiet: Boolean = false,
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor(acc, chat)). */
     val key: String get() = PushNotices.keyOf(acc, chat)
@@ -74,7 +81,7 @@ object SealedNotices {
     return Sealed(
       acc, chat, args.optString("nick"), args.optString("kind").ifEmpty { "chat" }, flag(args.opt("silent")),
       args.optString("name").trim(), flag(args.opt("mention")), args.optLong("timestamp", 0L) / 1000,
-      unreadable = args.optString("unreadable").isNotEmpty(),
+      unreadable = args.optString("unreadable").isNotEmpty(), quiet = flag(args.opt("quiet")),
     )
   }
 
@@ -203,11 +210,13 @@ object SealedNotices {
       return
     }
     val n = count(key)
-    val repeat = !PushNotices.alerts(key, now)
+    // A quiet one rings nothing and holds back no ring either: a message
+    // that can be read, seconds later, is the chat's to ring for.
+    val repeat = s.quiet || !PushNotices.alerts(key, now)
     ShellNotifications.showLocked(
       context, s.key, title(s, ShellNotifications.titleOf(context, s.key)), body(s, n), s.acc, s.opens, n,
       silent = decision == PushMutes.Decision.SILENT || repeat, quietChannel = s.silent,
-      ids = ids, ts = s.ts,
+      ids = ids, ts = s.ts, another = s.quiet,
     )
   }
 }

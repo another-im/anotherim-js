@@ -702,7 +702,9 @@ export class Notifications {
                 unread: n,
                 mention,
                 sealed: true,
-                ...(flag(args.silent) ? { silent: true } : {}),
+                // `quiet` (libtacky 1.5): one more this device cannot read, in a chat
+                // that alerted for one already and was not read since. Counted, no alert.
+                ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
                 ...stampOf(args),
             });

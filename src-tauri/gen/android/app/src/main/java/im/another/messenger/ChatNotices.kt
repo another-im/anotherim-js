@@ -229,15 +229,20 @@ object ChatNotices {
    * are the message text, and a ring that woke the screen would show them
    * over the keyguard again. The
    * lock seals them ([seal]); this drops any still there.
+   *
+   * `another`: this message is one more than the sealed notice showing
+   * says, whatever `count` is: the count is the process's, and a process
+   * that ended meanwhile (a push job's) leaves the notice with more.
    */
-  fun locked(prev: Notice?, key: String, acc: String, jid: String, title: String, body: String, count: Int, now: Long): Post {
+  fun locked(prev: Notice?, key: String, acc: String, jid: String, title: String, body: String, count: Int, now: Long, another: Boolean = false): Post {
+    val least = if (another && prev != null && !prev.readable) prev.sealed + 1 else 0
     // What was read before the lock (a readable notice, or one [seal]ed at
     // the lock, which keeps its `read`) is counted under the new ones.
     if (prev != null && prev.read > 0) {
-      val n = maxOf(prev.read + count, if (prev.readable) 0 else prev.sealed)
+      val n = maxOf(prev.read + count, if (prev.readable) 0 else prev.sealed, least)
       return Post(Notice(key, acc, jid, title, emptyList(), prev.read, n, PushNotices.newMessages(n), now, rung = n, rungAt = now), true)
     }
-    val n = maxOf(count, prev?.sealed ?: 0, 1)
+    val n = maxOf(count, prev?.sealed ?: 0, least, 1)
     return Post(Notice(key, acc, jid, title, emptyList(), 0, n, if (n == count) body else PushNotices.newMessages(n), now, rung = n, rungAt = now), true)
   }
 

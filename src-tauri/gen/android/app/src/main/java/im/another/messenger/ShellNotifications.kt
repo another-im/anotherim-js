@@ -422,12 +422,13 @@ object ShellNotifications {
    * A message kept sealed while the messages are locked with the phone
    * (ChatNotices.locked): `count` how many came for the chat since the
    * lock, `body` the page's words for them ("2 new messages");
-   * `quietChannel`: `notify <Sealed>` says it was sent quietly.
+   * `quietChannel`: `notify <Sealed>` says it was sent quietly; `another`:
+   * libtacky knows it for one more than the chat was told of.
    */
   @Synchronized
   fun showLocked(
     context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
-    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), ts: Long = 0,
+    silent: Boolean = false, quietChannel: Boolean = false, ids: List<String> = emptyList(), ts: Long = 0, another: Boolean = false,
   ) {
     if (!allowed(context)) return
     NoticeWords.install(context)
@@ -444,7 +445,7 @@ object ShellNotifications {
       PushNotices.noteTold(key, ids, byPush = false)
       return
     }
-    val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
+    val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now, another = another && !pushed)
     if (pushed) PushLog.say("notice: a push told of this sealed message already, updated quietly (${PushLog.chat(acc, jid)})")
     post(context, post.notice, silent || pushed || !post.alert, shade, quietChannel)
     chatTold(context, key, shade, now)
