@@ -309,6 +309,14 @@ store as above, with the backend already up. libtacky itself holds a
 close back while a call or a file transfer is under way and carries it
 out once they end.
 
+The swipe ends the activity, and the last window's end would end the Tauri
+app and the process with it. With a call up or "Stay connected" on,
+`MainActivity.onDestroy` tells wry and tao of a configuration change
+instead, as when the window is recreated: they keep their window, the page
+is destroyed, and the next activity takes the window over by its id
+(`keptWindow`). The process, the backend and the call go on. With neither
+on, the app ends as before.
+
 ## The push → call flow, as a table
 
 | moment | key | what shows | what the backend is told |

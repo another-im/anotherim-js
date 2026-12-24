@@ -5263,8 +5263,8 @@ export class AimChatView extends LitElement {
             .staged=${this.staged}
             .pictures=${pictureEdit(store)}
             @edit-tray=${(e: CustomEvent<{ id: string }>) => void pictureEdit(store)?.edit(this.acc, chat.jid, drafts(store).get(this.acc, chat.jid).tray, e.detail.id)}
-            ?voice=${!secret && canRecord()}
-            ?video=${!secret && canRecordVideo()}
+            ?voice=${!secret && !isMtproto(chat) && canRecord()}
+            ?video=${!secret && !isMtproto(chat) && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
             @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
                 store.sendVoice(e.detail.blob, e.detail.durationMs)}
