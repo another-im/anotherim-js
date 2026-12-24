@@ -1326,7 +1326,8 @@ export class Mux extends Observable {
         for (const w of workspaces(this.#store).list) {
             for (const rule of categoryRules(w.filter.room_categories)) {
                 const acc = s.accounts.find((a) => normJid(a) === rule.acc.toLowerCase());
-                if (!acc || s.connState[acc] !== 'connected') continue;
+                // A room we left, or were put out of, is not joined again by its rule.
+                if (!acc || s.connState[acc] !== 'connected' || !this.member(acc, rule.room)) continue;
                 const list = this.channels(acc, rule.room);
                 if (!list) continue;
                 const cats = new Set(rule.categories);
