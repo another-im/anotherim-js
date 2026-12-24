@@ -184,10 +184,12 @@ export class AimAppShell extends LitElement {
                     min-height: 0;
                 }
 
-                /* The list in front, nothing over it (modal-layer.ts makes the
-                   chat view inert then): it has the notices as rows of its own (issue #248). */
-                :host(:not([data-pane='chat'])) .panes.in-front:not(:has(> aim-chat-view[inert])) ~ aim-backend-notice,
-                :host(:not([data-pane='chat'])) .panes.in-front:not(:has(> aim-chat-view[inert])) ~ aim-captcha-notice {
+                /* The list in front, nothing over it (under a layer
+                   modal-layer.ts makes the divider inert; the panes themselves it
+                   leaves, for the window's buttons in them): it has the notices as
+                   rows of its own (issue #248). */
+                :host(:not([data-pane='chat'])) .panes.in-front:not(:has(> aim-pane-divider[inert])) ~ aim-backend-notice,
+                :host(:not([data-pane='chat'])) .panes.in-front:not(:has(> aim-pane-divider[inert])) ~ aim-captcha-notice {
                     display: none;
                 }
 
