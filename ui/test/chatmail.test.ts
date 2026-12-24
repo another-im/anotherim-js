@@ -115,20 +115,34 @@ describe('a contact nothing has said to be Delta Chat’s yet', () => {
     };
     const clearSends = (t: { calls(m: string, n: string): Record<string, unknown>[] }) => t.calls('message', 'send_file').filter((a) => !a.path);
 
-    it('put in while the account is still connecting: tries made offline are no answer, nor is the first one online', async () => {
-        const { store, transport, backend, m } = await early();
+    it('put in off the network, its file waits for the connection however long, then for the domain’s word', async () => {
+        const { store, transport, backend } = await early();
         transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
         store.sendFile([note()]);
-        await until(() => transport.calls('chatmail', 'status').length >= 5);
+        // Longer than every try there is.
+        await settle(1500);
+        expect(store.state.uploads.at(-1)).toMatchObject({ name: 'kim.txt', error: '', waiting: true });
+        expect([transport.calls('message', 'upload_slot'), clearSends(transport)]).toEqual([[], []]);
         transport.event('conn', 'State', { acc: ANN, state: 'connected' });
-        // libtacky knows no gateway yet, though it is connected.
-        await settle(200);
-        expect(m.undecided(ANN, KIM)).toBe(true);
+        await settle(150);
         expect([transport.calls('message', 'upload_slot'), clearSends(transport)]).toEqual([[], []]);
         backend.notify('mock', 'mailSettling', { on: false });
         await until(() => transport.calls('message', 'send_file').length);
         expect(transport.calls('message', 'send_file')[0]!.path).toBeTruthy();
         expect(transport.calls('message', 'upload_slot')).toEqual([]);
+    });
+
+    it('asked while the account is still connecting: tries made offline are no answer, nor is the first one online', async () => {
+        const { transport, backend, m } = await early();
+        transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
+        const what = m.decided(ANN, KIM);
+        await until(() => transport.calls('chatmail', 'contact').length >= 5);
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        // libtacky knows no gateway yet, though it is connected.
+        await settle(150);
+        expect(m.undecided(ANN, KIM)).toBe(true);
+        backend.notify('mock', 'mailSettling', { on: false });
+        expect(await what).toBe('mail');
     });
 
     it('at a domain that never answers the file fails in words, however long it was asked; nothing was put up, and it can go again', async () => {
