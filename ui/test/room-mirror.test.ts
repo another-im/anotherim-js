@@ -102,7 +102,7 @@ describe('a room level written to its bookmark', () => {
         await rows(transport, [bookmark()]);
         expect(levels(transport)).toEqual([[ROOM, 'never']]);
         expect(transport.calls('chats', 'mute').map(([a]) => a.until)).toEqual(['never']);
-        mutes(store).unmute(ACC, `${ROOM}?join`);
+        mutes(store).mentionsOnly(ACC, `${ROOM}?join`);
         await flush();
         mutes(store).everyMessage(ACC, `${ROOM}?join`);
         await flush();
@@ -118,6 +118,27 @@ describe('a room level written to its bookmark', () => {
         expect(transport.calls('bookmarks', 'get')).toHaveLength(1);
         // Never a bookmark made for it.
         expect(transport.calls('bookmarks', 'item')).toEqual([]);
+    });
+
+    it('goes at Unmute as the level libtacky put the room back to, asked once the unmute is sent', async () => {
+        const { transport, store } = await seeded([everyRoom({ muted: 1, muted_until: 'never', notify: 'none' })]);
+        const unmuted = async (p: Record<string, unknown>) => {
+            mutes(store).unmute(ACC, `${ROOM}?join`);
+            expect(transport.calls('notify', 'get').at(-1)![0]).toEqual({ acc: ACC, chat: `${ROOM}?join` });
+            transport.answer('notify', 'get', p as never);
+            await flush();
+        };
+        await unmuted({ muted: 0, mentions: 1, quiet: 0 });
+        await rows(transport, [bookmark()]);
+        await unmuted({ muted: 1, mentions: 1, quiet: 0 });
+        await unmuted({ muted: 1, mentions: 0, quiet: 0 });
+        expect(levels(transport)).toEqual([
+            [ROOM, 'always'],
+            [ROOM, 'on-mention'],
+            [ROOM, 'never'],
+        ]);
+        const names = transport.sent.map((f) => `${f[0]}.${f[1]}`);
+        expect(names.indexOf('chats.unmute')).toBeLessThan(names.indexOf('notify.get'));
     });
 
     it('is not written for a 1:1 chat, a PM, or a room with no bookmark', async () => {
@@ -259,10 +280,12 @@ describe('another client’s change read back', () => {
         expect(transport.calls('chats', 'mute').map(([a]) => [a.jid, a.until, a.mentions])).toEqual([[`${ROOM}?join`, 'never', undefined]]);
         transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: 'never', notify: 'none' }) as never });
         await changed(transport, { notification: 'on-mention' });
-        expect(transport.calls('chats', 'unmute').map(([a]) => a.jid)).toEqual([`${ROOM}?join`]);
+        // Not an unmute: that leaves a room on every message as it is.
+        expect(transport.calls('notify', 'set').map(([a]) => [a.chat, a.muted, a.mentions])).toEqual([[`${ROOM}?join`, '1', true]]);
+        expect(transport.calls('chats', 'unmute')).toEqual([]);
         transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: '', notify: 'mentions' }) as never });
         await changed(transport, { notification: 'always' });
-        expect(transport.calls('notify', 'set').map(([a]) => [a.chat, a.muted])).toEqual([[`${ROOM}?join`, '0']]);
+        expect(transport.calls('notify', 'set').map(([a]) => [a.chat, a.muted]).at(-1)).toEqual([`${ROOM}?join`, '0']);
         // Nothing of it went back to the bookmark.
         expect(levels(transport)).toEqual([]);
         expect(store.state.chats).toHaveLength(1);
