@@ -109,6 +109,7 @@ object Robo {
     PushWake.nudgedAt = 0L
     PushConnectWorker.forget()
     ConnectedService.foreground = ConnectedService.FOREGROUND
+    PushMigration.forget()
     setStatic(PushServiceImpl::class.java, "cache", null)
     setStatic(PushServiceImpl::class.java, "registeredHere", null)
     CallService.running = false

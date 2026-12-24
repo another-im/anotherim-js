@@ -1017,7 +1017,10 @@ class MainActivity : TauriActivity() {
      * (PushTargets, PushServiceImpl.moved).
      */
     @JavascriptInterface
-    fun pushRegistered(json: String) = PushTargets.remember(this@MainActivity, json)
+    fun pushRegistered(json: String) {
+      PushTargets.remember(this@MainActivity, json)
+      pushWork.execute { runCatching { PushServiceImpl.settle(this@MainActivity) }.onFailure { PushLog.warn("push: the other way not let go: $it") } }
+    }
 
     /**
      * The account's muted chats, `[{"jid","until","mentions"}]`, replacing

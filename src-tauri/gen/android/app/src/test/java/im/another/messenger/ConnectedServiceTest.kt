@@ -18,6 +18,7 @@ class ConnectedServiceTest {
 
   @Before @After fun notRunning() {
     ConnectedService.running = false
+    PushMigration.forget()
   }
 
   @Test fun nothingIsWantedUntilTheUserSaysSo() {
@@ -68,7 +69,9 @@ class ConnectedServiceTest {
 
   @Test fun theChoiceIsKeptInItsOwnFileNotPushOrMutes() {
     ConnectedService.set(ctx, true)
-    assertEquals(setOf(Background.PREFS), ctx.prefs.keys)
+    // Beside the note that an apk before 0.11 was looked for (PushMigration).
+    ctx.prefs["push_route"]?.values?.remove(PushMigration.KEY)
+    assertEquals(setOf(Background.PREFS), ctx.prefs.filterValues { it.values.isNotEmpty() }.keys)
   }
 
   /** Stopped and started again quickly: the old session's end must not take the new one's hold (the native audit, B5-L3). */

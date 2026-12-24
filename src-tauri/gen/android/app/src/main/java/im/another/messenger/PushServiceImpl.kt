@@ -327,6 +327,31 @@ class PushServiceImpl : PushService() {
       cache?.forget()
     }
 
+    /**
+     * An account registered (the bridge's pushRegistered): once none is left
+     * registered the other way, that way is dropped -- never before, so an
+     * account whose server cannot take the new one keeps its pushes.
+     */
+    fun settle(context: Context) {
+      if (isOff(context)) return
+      val ways = PushTargets.all(context).map(PushTargets::wayOf)
+      when (pick(context)) {
+        PushRegistration.Pick.Google -> if ("unifiedpush" !in ways && distributors(context).saved != null) {
+          PushLog.say("push: every account goes through Google push, the distributor let go")
+          UnifiedPush.unregister(context)
+          prefs(context).edit().clear().commit()
+          registeredHere = null
+          forgetDistributors()
+        }
+        is PushRegistration.Pick.Use -> if ("fcm" !in ways && !fcmPrefs(context).getString("token", "").isNullOrEmpty()) {
+          PushLog.say("push: every account goes through the push app, Google push let go")
+          Fcm.stop(context)
+          fcmPrefs(context).edit().clear().commit()
+        }
+        else -> {}
+      }
+    }
+
     /** The key this process registered with the distributor, if any. */
     @Volatile
     private var registeredHere: String? = null
@@ -360,6 +385,9 @@ class PushServiceImpl : PushService() {
         // Its name, for the words of a failed registration (push-errors.ts).
         .put("distributor_label", if (use != null) d.labels[use].orEmpty() else d.label)
         .put("distributors", list)
+        // A chat app's distributor still registered from before 0.11 and no way of push now: the page
+        // withdraws it once staying connected is answered (state/delivery.ts).
+        .put("left", pick == PushRegistration.Pick.None && d.saved != null && PushRegistration.embedded(d.saved))
         // The reader is to pick one.
         .put("choose", pick == PushRegistration.Pick.Ask)
         .put("endpoint", p.getString("endpoint", "") ?: "")
@@ -428,7 +456,7 @@ class PushServiceImpl : PushService() {
     @Volatile
     private var registeredAt = 0L
 
-    /** Why Google push was taken by itself, in [choicePrefs] (status `fallback`): `gone`, the push app in use was uninstalled. */
+    /** Why Google push was taken by itself, in [choicePrefs] (status `fallback`): `gone`, the push app in use was uninstalled; `moved`, from a chat app's distributor (PushMigration). */
     const val KEY_FALLBACK = "fallback"
 
     /** What [register] says while the reader has push off ([isOff]): nothing is registered. */
@@ -521,8 +549,11 @@ class PushServiceImpl : PushService() {
       fcmPrefs(context).edit().clear().apply()
     }
 
-    /** The reader's choices of push, apart from the token, which unregister clears. */
-    fun choicePrefs(context: Context) = context.getSharedPreferences("push_route", Context.MODE_PRIVATE)
+    /** The reader's choices of push, those of an apk before 0.11 brought over first (PushMigration). */
+    fun choicePrefs(context: Context): android.content.SharedPreferences {
+      PushMigration.run(context)
+      return context.getSharedPreferences("push_route", Context.MODE_PRIVATE)
+    }
 
     /**
      * The reader's word on Google push: true, their pick; false, turned

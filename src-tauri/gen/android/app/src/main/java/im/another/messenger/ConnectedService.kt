@@ -263,7 +263,11 @@ class ConnectedService : Service() {
     @Volatile
     var runner: (() -> Unit) -> Unit = { body -> thread(name = "anotherim-connected", isDaemon = true) { body() } }
 
-    fun prefs(context: Context) = context.getSharedPreferences(Background.PREFS, Context.MODE_PRIVATE)
+    /** The choice, that of an apk before 0.11 brought over first (PushMigration). */
+    fun prefs(context: Context): android.content.SharedPreferences {
+      PushMigration.run(context)
+      return context.getSharedPreferences(Background.PREFS, Context.MODE_PRIVATE)
+    }
 
     /** Whether the user asked for the service (kept across starts). */
     fun wanted(context: Context): Boolean = prefs(context).getBoolean(Background.KEY_SERVICE, false)
