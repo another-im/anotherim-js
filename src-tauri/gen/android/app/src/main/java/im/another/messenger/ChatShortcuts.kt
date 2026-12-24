@@ -273,7 +273,10 @@ object ChatShortcuts {
     try {
       val held = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED)
       val ids = held.map { it.id }.filter { mine(it) }.distinct()
-      if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
+      if (ids.isNotEmpty()) {
+        ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
+        ShortcutManagerCompat.removeDynamicShortcuts(context, ids)
+      }
     } catch (e: RuntimeException) {
       Log.w(TAG, "a removed account's shortcuts could not be removed: $e")
     }
