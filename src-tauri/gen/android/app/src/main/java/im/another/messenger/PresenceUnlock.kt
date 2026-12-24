@@ -330,6 +330,49 @@ object PresenceUnlock {
     return make(context, prompt, title, subtitle, use)
   }
 
+  /**
+   * The biometric wrap of a K2 the store already has (docs/android-pin.md:
+   * the PIN made or opened it): sealed through one prompt under a new
+   * Keystore key that only a strong fingerprint or face releases, never a
+   * plain one. Any wrap kept before goes first: the PIN wrap is the other
+   * way in, so nothing is lost if this stops half way. "" when done, else
+   * why not ([CANCELLED], an UnlockFailure word).
+   */
+  fun adopt(context: Context, prompt: Prompt, title: String, subtitle: String, k2: ByteArray): String {
+    if (k2.size != KEY_BYTES) return "the key is not $KEY_BYTES bytes"
+    val f = file(context)
+    try {
+      if (!sealer.canBind(context)) return UnlockFailure.NO_CREDENTIAL
+      forget(context)
+      val enc = sealer.encrypter(context, ALIAS)
+      if (!sealer.authBound(context, ALIAS)) {
+        forgetEntries()
+        return UnlockFailure.NO_CREDENTIAL
+      }
+      val (c, err) = authorised(context, enc, prompt, title, subtitle, ALIAS)
+      if (c == null) {
+        forgetEntries()
+        return err
+      }
+      c.updateAAD(AAD)
+      val iv = c.iv
+      if (iv == null || iv.size != IV_BYTES) {
+        forgetEntries()
+        return "the presence key's seal has no iv"
+      }
+      Durable.write(f, byteArrayOf(VERSION) + iv + c.doFinal(k2))
+      Durable.syncDir(f.parentFile)
+      hardwareKnown = null
+      return ""
+    } catch (e: Exception) {
+      Log.w(TAG, "the biometric wrap could not be made: $e")
+      f.delete()
+      forgetEntries()
+      hardwareKnown = null
+      return UnlockFailure.fromKeystore(e)
+    }
+  }
+
   /** The sealed key and its Keystore entry gone. */
   fun forget(context: Context) {
     file(context).delete()
@@ -569,17 +612,30 @@ object PresenceUnlock {
     private val activity: Activity,
     private val credentialOnly: Boolean = false,
     private val launch: Launcher = Launcher.SYSTEM,
+    /** Not empty: a strong fingerprint or face only, this the button that leaves for the app's PIN. */
+    private val negative: String = "",
   ) : Prompt {
     /** Puts the prompt up; the system's BiometricPrompt on a phone, a stand-in in src/test. */
     fun interface Launcher {
       fun launch(activity: Activity, title: String, subtitle: String, authenticators: Int, cipher: Cipher, cancel: CancellationSignal, callback: BiometricPrompt.AuthenticationCallback)
 
       companion object {
+        /** The negative button's words for a biometrics-only prompt, from the page. */
+        @Volatile var negativeText = ""
+
         val SYSTEM = Launcher { activity, title, subtitle, authenticators, cipher, cancel, callback ->
           BiometricPrompt.Builder(activity)
             .setTitle(title.ifEmpty { "another.im" })
             .apply { if (subtitle.isNotEmpty()) setSubtitle(subtitle) }
             .setAllowedAuthenticators(authenticators)
+            .apply {
+              // Without the screen lock the prompt needs a way out: the app's PIN.
+              if (authenticators and DEVICE_CREDENTIAL == 0) {
+                setNegativeButton(negativeText.ifEmpty { "PIN" }, activity.mainExecutor) { _, _ ->
+                  callback.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "")
+                }
+              }
+            }
             .build()
             .authenticate(BiometricPrompt.CryptoObject(cipher), cancel, activity.mainExecutor, callback)
         }
@@ -606,7 +662,12 @@ object PresenceUnlock {
     }
 
     /** Which authenticators this prompt allows. */
-    val authenticators: Int get() = if (credentialOnly) DEVICE_CREDENTIAL else BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+    val authenticators: Int
+      get() = when {
+        negative.isNotEmpty() -> BIOMETRIC_STRONG
+        credentialOnly -> DEVICE_CREDENTIAL
+        else -> BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+      }
 
     override fun ask(cipher: Cipher, title: String, subtitle: String): Answer {
       if (Looper.myLooper() == Looper.getMainLooper()) return Answer(null, "error:the prompt was asked for on the main thread")
@@ -618,6 +679,7 @@ object PresenceUnlock {
       }
       activity.runOnUiThread {
         try {
+          if (negative.isNotEmpty()) Launcher.negativeText = negative
           launch.launch(
             activity, title, subtitle, authenticators, cipher, cancel,
             object : BiometricPrompt.AuthenticationCallback() {
@@ -647,7 +709,15 @@ object PresenceUnlock {
           answered(Answer(null, UnlockFailure.STUCK))
         }
       }
-      val why = outcome(latch)
+      // The PIN typed under the prompt takes it down ([dismiss]).
+      val mine = { answered(Answer(null, CANCELLED)) }
+      out = mine
+      val why = try {
+        outcome(latch)
+      } finally {
+        if (out === mine) out = null
+      }
+      if (answer.get()?.error == CANCELLED) activity.runOnUiThread { cancel.cancel() }
       if (why.isNotEmpty()) {
         Log.w(TAG, "the prompt is taken down: $why")
         activity.runOnUiThread { cancel.cancel() }
@@ -657,6 +727,18 @@ object PresenceUnlock {
     }
 
     companion object {
+      /** The prompt that is out, as the way to answer it [CANCELLED]; null when none is. */
+      @Volatile private var out: (() -> Unit)? = null
+
+      /**
+       * The prompt that is out, if one is, answers [CANCELLED] and is taken
+       * down: the person typed the app's PIN under it (or it hangs, forge
+       * #303), and the PIN must not wait for it.
+       */
+      fun dismiss() {
+        out?.invoke()
+      }
+
       /** How long our window may keep the focus under a prompt before it is taken as never shown. */
       @Volatile var appearMs = 5_000L
 
@@ -694,10 +776,16 @@ object PresenceUnlock {
 
     private fun secretKey(context: Context, alias: String): SecretKey {
       existing(alias)?.let { return it }
-      return made(canBind(context)) { strongBox, bound -> generate(alias, strongBox, bound) }
+      val strict = PinUnlock.saved(context)
+      return made(canBind(context)) { strongBox, bound -> generate(alias, strongBox, bound, strict) }
     }
 
-    private fun generate(alias: String, inStrongBox: Boolean, bound: Boolean): SecretKey {
+    /**
+     * [strict] (a PIN is set, docs/android-pin.md): a strong fingerprint or
+     * face only, and a new enrolment invalidates the key; the PIN is the
+     * other way in and makes it again.
+     */
+    private fun generate(alias: String, inStrongBox: Boolean, bound: Boolean, strict: Boolean = false): SecretKey {
       val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -706,10 +794,15 @@ object PresenceUnlock {
         .apply {
           if (bound) {
             setUserAuthenticationRequired(true)
-            setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
-            setUnlockedDeviceRequired(true)
-            // Not invalidated by a new fingerprint: see the header.
-            setInvalidatedByBiometricEnrollment(false)
+            if (strict) {
+              setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+              setInvalidatedByBiometricEnrollment(true)
+            } else {
+              setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
+              setUnlockedDeviceRequired(true)
+              // Not invalidated by a new fingerprint: see the header.
+              setInvalidatedByBiometricEnrollment(false)
+            }
           } else {
             setUserAuthenticationRequired(false)
           }
