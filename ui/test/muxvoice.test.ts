@@ -742,7 +742,7 @@ describe('a voice call against a transport the test answers', () => {
         transport.event('groupcall', 'Warning', { acc: ACC, jid: VOICE, kind: 'muxvoice', code, reason: "this voice channel's media is not encrypted; an admin of the room can turn its encryption on" });
         transport.event('groupcall', 'Left', { acc: ACC, jid: VOICE, kind: 'muxvoice', reason: 'failed' });
         await waitUntil(() => toast.mock.calls.length > 0);
-        expect(toast.mock.calls).toEqual([['This voice channel is not encrypted. An admin can turn encryption on.', 5000]]);
+        expect(toast.mock.calls).toEqual([['This voice channel is not encrypted.', 5000]]);
         expect(store.ui.state.dialog).toBeNull();
         expect(transport.calls('groupcall', 'join')).toEqual([]);
     });

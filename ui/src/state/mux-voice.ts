@@ -472,7 +472,7 @@ export class MuxVoice extends Observable {
      */
     async #notEncrypted(acc: string, jid: string): Promise<void> {
         const info = jid ? await this.resolve(acc, jid) : null;
-        this.#store.ui.toast(info?.e2ee === 'none' ? t('This voice channel is not encrypted. An admin can turn encryption on.') : voiceWarningText('no-e2ee'), 5000);
+        this.#store.ui.toast(info?.e2ee === 'none' ? t('This voice channel is not encrypted.') : voiceWarningText('no-e2ee'), 5000);
     }
 
     /**

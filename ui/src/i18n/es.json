@@ -2621,7 +2621,7 @@
   "This system cannot record video messages.": "Este sistema no puede grabar videomensajes.",
   "This system cannot record voice messages.": "Este sistema no puede grabar mensajes de voz.",
   "This time your messages need your screen lock to open again.": "Esta vez tus mensajes necesitan tu bloqueo de pantalla para abrirse.",
-  "This voice channel is not encrypted. An admin can turn encryption on.": "Este canal de voz no está cifrado. Un administrador puede activar el cifrado.",
+  "This voice channel is not encrypted.": "Este canal de voz no está cifrado.",
   "This window uses its own theme": "Esta ventana usa su propio tema",
   "Thread": "Hilo",
   "Thread {id}": "Hilo {id}",

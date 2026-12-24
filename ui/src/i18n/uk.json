@@ -2665,7 +2665,7 @@
   "This system cannot record video messages.": "Ця система не може записувати відеоповідомлення.",
   "This system cannot record voice messages.": "Ця система не може записувати голосові повідомлення.",
   "This time your messages need your screen lock to open again.": "Цього разу для відкриття повідомлень потрібне блокування екрана.",
-  "This voice channel is not encrypted. An admin can turn encryption on.": "Цей голосовий канал не зашифрований. Адміністратор може ввімкнути шифрування.",
+  "This voice channel is not encrypted.": "Цей голосовий канал не зашифрований.",
   "This window uses its own theme": "У цього вікна своя тема",
   "Thread": "Гілка",
   "Thread {id}": "Гілка {id}",
