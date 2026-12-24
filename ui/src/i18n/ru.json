@@ -2697,6 +2697,7 @@
   "This poll cannot be voted in yet": "В этом опросе пока нельзя голосовать",
   "This room asks for a proof of work that could not be completed.": "Эта комната просит доказательство работы, которое не удалось выполнить.",
   "This room asks you to verify before it lets you in.": "Эта комната просит пройти проверку, прежде чем впустить вас.",
+  "This room can no longer be encrypted, so nothing is sent": "Эту комнату больше нельзя шифровать, поэтому ничего не отправляется",
   "This room does not admit guests": "В эту комнату не пускают гостей",
   "This room does not exist.": "Такой комнаты нет.",
   "This room does not let you invite people": "В этой комнате нельзя приглашать людей",
