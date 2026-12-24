@@ -69,7 +69,7 @@ What our code does (holds against anyone without root):
 - The count and the wait are in `pin-tries`, written and synced *before*
   the PIN is tried, so a kill mid-check is a counted try. The wait runs
   on the time since boot, not the clock: changing the date does nothing,
-  and after a reboot the wait left starts again in full.
+  and after a reboot the whole wait starts again.
 - A right PIN or a fingerprint resets the count.
 
 What a 6-digit PIN is worth, honestly:
