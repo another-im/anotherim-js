@@ -456,7 +456,7 @@ export type CertificatePin = {
     sha256: string;
 };
 
-/** One host's entry in `account certificates` or `setting certificates`: the pin and/or the exception the user accepted. */
+/** One host's entry in `account certificates` or `setting certificates`: the pin and/or the exception the user accepted. Since 1.5.0 a host has two entries when a certificate was pinned for each use (`pin_use` tells them apart), the exception then in both. */
 export type CertificateTrust = {
     /** The exception has ended. */
     expired: boolean;
@@ -486,6 +486,8 @@ export type ChatEntry = {
     bot?: boolean;
     /** Whether the peer can take a call right now: an online resource of a 1:1 contact advertises Jingle RTP audio over ICE-UDP (`tacky_caps`; and XEP-0353 or, since 1.5.0, DTLS-SRTP in its place: a client need not announce XEP-0353, and calls start copes with both), or the chat is a Matrix user's through a gateway that carries calls (since 1.2.0; since 1.3.0 https://ns.another.im/megolm/0#calls; since 1.5.0, in a chat that is not encrypted, also one whose users announce XEP-0353). */
     callable?: boolean;
+    /** Since 1.5.0-beta3. The module that carries the chat its own way, absent for an ordinary chat: `chatmail` for a Delta Chat mail chat (a contact or a group of a mail gateway in which an encrypted mail came or went). Read from what the store keeps, so the same with the module turned off and with no stream; `message send` there is the module's, refused {MESSAGE CARRIER_OFF chatmail} while it is off. */
+    carrier?: string;
     /** Since 1.2.0. A room (kind `muc`) that is a broadcast channel: its disco#info carries a `https://ns.another.im/room/1` form whose `kind` is `channel` (a gateway's Telegram channel). Learnt from the room's disco#info and kept in the account's store, so a restart has it before the room answers again; a later answer that says otherwise changes it and the row is said again. False for every other room (a group, supergroup, forum or gigagroup, and a plain XEP-0045 room) and for every 1:1 chat. */
     channel?: boolean;
     /** Whether the user closed the chat (`chatlist close`): the row stays -- a contact is still a contact, a room's bookmark still there -- but a front end leaves it out of its conversations until a new message or `chatlist reopen` clears it. */
@@ -648,8 +650,16 @@ export type ChatStyleImage = {
 export type ChatmailContact = {
     /** The mail address. */
     addr: string;
+    /** Every address a message to them goes to: the ones their key lists, once the key is proven theirs (a mail they signed, or an invite), else `addr`. */
+    addrs: string[];
+    /** Since 1.5.0-beta3. For a contact nobody verified: the fingerprint of the key their mail is signed with now, where it is another than the first one known of them and the user has not accepted it (`accept_key` with it; `<KeyChanged>` told of it when it came); "" otherwise. Kept, so a host can still ask after a restart. */
+    changed: string;
     /** The key mail to them is encrypted to, "" for none. */
     fpr: string;
+    /** Since 1.5.0-beta3. Our SecureJoin with the contact by an invite of theirs: the step it stands at (`requested`, `auth-sent`), `failed` (an answer came whose key is not the code's; the genuine one is still waited for), "" for none. */
+    joining: string;
+    /** Since 1.5.0-beta3. For a contact SecureJoin verified: the fingerprint of another key of theirs that answered an invite of ours and waits for the user's word (`accept_key` with it; `<KeyChanged>` `verified` true told of it); "" for none. Kept, so a host can still ask after a restart. */
+    offered: string;
     /** The contact's Autocrypt prefer-encrypt: mutual or nopreference. */
     prefer: string;
     /** Autocrypt Level 1's: disable, discourage, available or encrypt. */
@@ -672,6 +682,12 @@ export type ChatmailInvite = {
     link: string;
 };
 
+/** Since 1.5.0. `chatmail judged`. */
+export type ChatmailJudged = {
+    /** The mails not judged yet. */
+    pending: number;
+};
+
 /** Since 1.5.0. The gateway's settings for the account (`chatmail prefs`). */
 export type ChatmailPrefs = {
     /** none, contacts or all. */
@@ -686,8 +702,10 @@ export type ChatmailPrefs = {
 export type ChatmailStatus = {
     /** The account's key, "" for none. */
     fpr: string;
-    /** The gateway's domain, "" while none is known. */
+    /** The account's own gateway, "" while none is known: the one its own server lists with the mail feature. It alone is where the account's rooms, invites and joins are and where hints about the account go. With two listed the choice is made once and kept. */
     gateway: string;
+    /** Since 1.5.0-beta3. Every domain known as a mail gateway, the account's own first: another one (a second the server lists, a name under the server's domain that says the feature) serves its own contacts and nothing else. */
+    gateways: string[];
     /** As `ox status` says. */
     key_state: OxKeyState;
 };
@@ -927,6 +945,16 @@ export type DiscoItem = {
 /** A synced draft. Other fields may arrive, as strings. */
 export type Draft = {
     ts?: number;
+};
+
+/** The fourth element of an error reply, `["error", token, message, ErrorDetail]`, since 1.5.0, only for a host started with the option `-error-detail 1` and only when it has something to say: without it an error reply has three elements, as before. The message is the same with or without it. Other fields may arrive, as strings. */
+export type ErrorDetail = {
+    /** The library's own code for an error it raised itself, its words joined by spaces: `CHATS ENCRYPT`, `WEBXDC ENCRYPTED`, `TACKY GROUPCALL ENCRYPTED`, `TACKY MODULE_OFF ox`: what the methods' docs write in braces. Fixed words only, never a path, an address or a peer's text; a part that is not a fixed word (a limit, a name) is left out. */
+    code?: string;
+    /** The defined condition of the stanza error the request failed on (RFC 6120, 8.3.3), `unknown` when it named none. libtacky's own answers to a request use the same words: `remote-server-timeout` (no answer), `policy-violation` (too large to send), `undefined-condition` (the account was closed or disabled). */
+    condition?: string;
+    /** With `condition`: the stanza error's type (`auth`, `cancel`, `continue`, `modify`, `wait`), `""` when it had none. */
+    type?: string;
 };
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -1486,6 +1514,10 @@ export type MamQueryReply = {
     complete?: boolean;
     /** The archive's RSM <count/> for the query (XEP-0059 §2.6), '' when it gave none; since 1.2.1. */
     count?: string;
+    /** The archive id of the page's first message (RSM <first/>), to page back from with `before`; '' for an empty page. */
+    first?: string;
+    /** The archive id of the page's last message (RSM <last/>), to page on from with `after`; '' for an empty page. */
+    last?: string;
     messages?: string[];
 };
 
@@ -1722,13 +1754,13 @@ export type Message = {
     edited: boolean;
     /** 0, or when the correction the row shows was made (XEP-0308, which gives a correction no time of its own): the stamp our server's archive or the room's gave the correction (its MAM result, or a XEP-0203 delay our server or the room wrote), else the moment it reached this device; never a time the sender wrote. Each earlier form has its own in `message revisions`. */
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.5.0 also `openpgp`: a message under OpenPGP (XEP-0374, module `ox`), sender_fp `pgp:<fingerprint>` of the key that signed it, `untrusted_sender` when no known key of the sender did or that key is not used (`ox trust_list`), and always while OpenPGP is off for the account; or a Delta Chat mail (module `chatmail`), `untrusted_sender` until SecureJoin verified the key that signed it (`chatmail invite`, `join`); a message that does not open is `unreadable:urn:xmpp:openpgp:0`. `mls` only on a row a 1.3 beta stored (MLS, removed in 1.3.0): a room's or MUX channel's MLS row, readable as it was, never written now; a host that does not know a value shows the generic encrypted mark. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.5.0 also `openpgp`: a message under OpenPGP (XEP-0374, module `ox`), sender_fp `pgp:<fingerprint>` of the key that signed it, `untrusted_sender` when no known key of the sender did or that key is not used (`ox trust_list`), and always while OpenPGP is off for the account; or a Delta Chat mail (module `chatmail`), `untrusted_sender` until SecureJoin verified the key that signed it (`chatmail invite`, `join`); a message that does not open is `unreadable:urn:xmpp:openpgp:0`. `mls` only on a row a 1.3 beta stored (MLS, removed in 1.3.0): a room's or MUX channel's MLS row, readable as it was, never written now; a host that does not know a value shows the generic encrypted mark. `unknown` (since 1.5.0-beta2): a row of ours written to a room that has not said yet what it is (OmemoChatState.reason `mode_pending`), not decided: it is held, and goes encrypted or in the clear as the room turns out. Draw neither a padlock nor an open one; <Status> names the encryption it goes under when that is known, `omemo` or '', and a row that failed `room_unknown` keeps `unknown` until it is sent again. */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
     /** When the row's time ends and it is deleted. Since 1.1.3, on a row of an MTProto secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts). At its end, while the installation setting `preserve_history` is on (the default), the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and it keeps `ttl` and this field, by which a host words it as disappeared rather than retracted; while the setting is off it is deleted (`message <Expired>`). Under a timer another party set below 60 seconds our own rows' end is 60 seconds after the send (`ttl` the timer they went with). Absent otherwise. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted; `error` says why. Since 1.4.0 a contact none of whose devices a send may write to for their trust says so: "no usable recipients for JID: 2 of its devices' keys await a trust decision (blind trust is off)" while a key awaits the user's decision, "no usable recipients for JID: none of its devices is trusted" when every one was distrusted, where before both read "no usable recipients for JID" alone, as a contact with no usable key still does; the trust picker is the way out, and `resend` once a key is trusted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor; since 1.4.0 also a message an earlier version held for its scheduler, https://ns.another.im/schedule/0, which 1.4.0 removed: moved into the history unsent, `upload` instead when a file of it was not up, its `error` saying so; Retry sends it now), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it; since 1.5.0 an upload the user stopped with `file cancel` says `cancelled` instead), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 2.0: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), `cancelled` (the user stopped the file's direct transfer or, since 1.5.0, its upload: nothing retries it by itself, `retry_upload` runs it again), a direct transfer's other reasons (`expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again); '' otherwise. */
+    /** On a `pending` row of a Delta Chat contact (since 1.5.0): `key`, the message waits for the contact's key, which an invite exchange under way is to bring. On a `failed` row, why: `encrypt` (it could not be encrypted; `error` says why. Since 1.4.0 a contact none of whose devices a send may write to for their trust says so: "no usable recipients for JID: 2 of its devices' keys await a trust decision (blind trust is off)" while a key awaits the user's decision, "no usable recipients for JID: none of its devices is trusted" when every one was distrusted, where before both read "no usable recipients for JID" alone, as a contact with no usable key still does; the trust picker is the way out, and `resend` once a key is trusted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor; since 1.4.0 also a message an earlier version held for its scheduler, https://ns.another.im/schedule/0, which 1.4.0 removed: moved into the history unsent, `upload` instead when a file of it was not up, its `error` saying so; Retry sends it now), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it; since 1.5.0 an upload the user stopped with `file cancel` says `cancelled` instead), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (an MTProto secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), since 1.2.0 `payment-required` (a service refused it until paid, XEP-0518; since 1.3.0-rc8 never set, the module parked for 2.0: a row a 1.3 beta failed so keeps it, and `retry` sends it again unpaid), since 1.2.0 a stream error's condition (`invalid-from`, `policy-violation`, ...: the server ended the stream over it, so it is not sent again; sm <Refused>), `cancelled` (the user stopped the file's direct transfer or, since 1.5.0, its upload: nothing retries it by itself, `retry_upload` runs it again), a direct transfer's other reasons (`expired`, ...: `declined` when the contact declined our direct file, which `retry_upload` offers to them again since 1.2.14, never uploads), and since 1.3.0-rc5 `not-in-room` (a room's private message, room@service/nick, that this client could not send from inside the room: a room takes one from its occupants only, so a client not in the room joins it first -- under the bookmark's nick, else its MUC/Sub subscription's -- and this says the join was refused, with the room's words as `error`, or the room refused the message as from outside it; Retry sends it again; since 1.5.0 a groupchat line and a private message to a room that is bookmarked with autojoin are not failed for a join that may pass, its service away or the room not answering: the row stays `pending` until this client is in the room, over a restart too, and fails so once the room refuses for good, once the user leaves it, or 30 minutes after the first connection that found the room out, `error` saying which; `delete`, `edit` and `resend` work meanwhile), `delivery` also, since 1.5.0, for a room without an archive that may have a line whose echo was lost and does not say so (a history at the join that begins before the line and lacks it says so, and the line goes; an empty one does not, since such a room may keep none); `room_unknown` (since 1.5.0-beta2: the room never said what it is on this device and did not say within 30 s of a live connection, so it is not known whether the message is to be encrypted: nothing was sent and no file went up; `error` has the words. Retry asks the room again; switching OMEMO off for the chat, omemo set_enabled 0, sends there in the clear, and a host offers that. OmemoChatState.reason `mode_pending`); '' otherwise. */
     fail_reason?: string;
     /** Since 1.2.14. `read` on a row tacky could not read in full: a bug in tacky, logged, the row kept as stored, so the version that fixes it reads it in full. `filed` on the row an archived message (a catch-up's) left in its place when tacky could not file it: a bug in tacky, logged, the archive's copy kept in the row; it has no text of its own. Either gives only plain fields (its ids, chat, sender, stamps, state, `is_outgoing`, `edited`, `retracted`); nothing derived from them (the reply's quote, reactions, the thread's root, `styled`, mentions). Its `content` is `text`: the body as stored when the row is a plain text message, else tacky's English line "This message could not be displayed." (never a file's URL, which may hold its key); a tombstone stays one, with no content. Draw it in its place in the chat, marked as not shown in full; a host that words its own UI keys on this field and draws its own words for the English line, which is only the fallback for a host that knows no `fault`. A storage error (a locked, full or failing file) is never a fault: the call that met it fails, and a catch-up page that met it is read again at the next connect. Absent otherwise. */
     fault?: string;
@@ -1834,9 +1866,9 @@ export type Message = {
     transferred_from?: number;
     /** Since 1.1.3, on a row of an MTProto secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with. */
     ttl?: number;
-    /** Since 1.4.0. Set on a received message read already that is unread again because a peer's correction (XEP-0308) named us where the message did not (`mention`, since 1.5.0: a room message corrected to mention us or to reply to ours), came long after it (`late`: more than the installation setting `edit_attention_minutes`, 60 by default, after the message, by the server's time) or changed much of it (`changed`: more than `edit_attention_percent`, 30 by default, of the longer text by edit distance, or other numbers, or a negation more or less; words added at the end alone do not count). The row is counted in `ChatEntry.unread` and `unread_again`, and in `unread_mentions` when it is `mention` (since 1.5.0; before, every such row), `message own_read` names the first such row for a view to open on, and `message mark_own_read` naming the row reads it: the field goes, told by `<Edited>`. Local to this device: our read point (XEP-0490) does not move and nothing is sent. Absent otherwise; never on our own message, one still unread, or for a correction our read point has passed. */
+    /** Since 1.4.0. Set on a received message read already that is unread again because a peer's correction (XEP-0308) named us where the message did not (`mention`, since 1.5.0: a room message corrected to mention us or to reply to ours), came long after it (`late`: more than the installation setting `edit_attention_minutes`, 60 by default, after the message, by the server's time) or changed much of it (`changed`: more than `edit_attention_percent`, 30 by default, of the longer text by edit distance, or other numbers, or a negation more or less; words added at the end alone do not count); since 1.5.0 `waited` also on one that could not be read when it came and moved to when it was written, below the read point, before anybody read it. The row is counted in `ChatEntry.unread` and `unread_again`, and in `unread_mentions` when it is `mention` (since 1.5.0; before, every such row), `message own_read` names the first such row for a view to open on, and `message mark_own_read` naming the row reads it: the field goes, told by `<Edited>`. Local to this device: our read point (XEP-0490) does not move and nothing is sent. Absent otherwise; never on our own message, one unread above the read point, or for a correction our read point has passed. */
     unread_again?: string;
-    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is a chat list entry's `last_message`, counted as unread or notified, but since 1.5.0 for a `not_for_us` or `crypto` message that came live in a 1:1 chat (ChatEntry `unread`, `last_message`; notify <Notify> `unreadable`); absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when a complete walk ends without opening it; a run that ends short (a drop, an archive error) leaves it sealed until a later complete one. Since 1.5.0 also `waiting`: a message a module carries its own way (Delta Chat's mail, module `chatmail`) that cannot be opened yet, the account's key not on this device or its content not fetched; opened in place when it can be (<Edited>, and the chat's <CatchupDone>). Since 1.5.0 also the first message of a device this one does not know yet, live or archived (its sender's device list or key is still being fetched, as when somebody has just joined a room): its body says that it waits, it is neither counted as unread nor notified, and it is decrypted in place (<Edited>) with one alert when the key is in; after a day without one it becomes the placeholder it would have been. */
+    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `key_changed` (since 1.5.0-beta3) is a warning, the others are not: the message was refused because its sender's identity key is another than the one known, which may be a new installation or somebody between the two of you. It is a row of its own, live or archived, counted as unread, shown as the chat's `last_message` and notified like any message, never part of a day's `run`; `body` is tacky's own words. Tell it by this value, not by the words. Rows stored before have no `unreadable`. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is a chat list entry's `last_message`, counted as unread or notified, but since 1.5.0 for a `not_for_us` or `crypto` message that came live in a 1:1 chat (ChatEntry `unread`, `last_message`; notify <Notify> `unreadable`); absent on every other row. Since 1.2.0 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. Since 1.2.0 also `sealed`: an OMEMO message a catch-up's first page (the archive's newest) could not open out of order, kept as it came and decrypted in place (<Edited>) when the catch-up's walk reaches it in order, or settled as one of the reasons above when a complete walk ends without opening it; a run that ends short (a drop, an archive error) leaves it sealed until a later complete one. Since 1.5.0 also `waiting`: a message a module carries its own way (Delta Chat's mail, module `chatmail`) that cannot be opened yet, the account's key not on this device or its content not fetched; opened in place when it can be (<Edited>, and the chat's <CatchupDone>). Since 1.5.0 also the first message of a device this one does not know yet, live or archived (its sender's device list or key is still being fetched, as when somebody has just joined a room): its body says that it waits, it is neither counted as unread nor notified, and it is decrypted in place (<Edited>) with one alert when the key is in; after a day without one it becomes the placeholder it would have been. */
     unreadable?: string;
     /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. On a `matrix` row: true when its sending device is blocked, or unverified on a user whose master key is verified, and since 1.3.0 on one with sender_fp `backup` (opened with a session restored from the key backup: its sender is vouched for by nothing; Element's "authenticity cannot be guaranteed"). Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). The sender is looked up by its prepared bare JID (since 1.2.0), so a message from the contact's JID in another spelling meets the contact's own rows and is flagged like theirs, never read as an unknown device's. */
     untrusted_sender?: boolean;
@@ -1914,7 +1946,7 @@ export type MessageContent = {
     poll?: Poll;
     /** Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today). */
     profile?: string;
-    /** `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`). `invite`: the inviter's reason, often empty. On the `mls_channel` and `schedule_cancelled` rows a 1.3 beta stored: what the row said (`mls`). */
+    /** `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`); since 1.5.0 `stranger` on a `missed` call of someone known that was refused as a stranger's under calls_from_strangers while the main tier was closed and not everything that could name its caller had been read; a call the unlock judges a stranger's has no row. `invite`: the inviter's reason, often empty. On the `mls_channel` and `schedule_cancelled` rows a 1.3 beta stored: what the row said (`mls`). */
     reason?: string;
     /** `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`; `""` (since 1.3.0) for an invite to a direct Jingle session, which carries `sid` instead. */
     room?: Jid;
@@ -2867,7 +2899,7 @@ export type OmemoChatState = {
     peer_supports: string;
     /** Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`. */
     profiles: string[];
-    /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves, or a MUX channel made without encryption), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0-rc7: on, always: a MUX channel, OmemoRoomStatus.channel), `mode_pending` (since 1.5.0-beta2: a MUX room's own address that has not said yet whether its lobby is encrypted, ChatEntry.mux_encryption `unknown`; `enabled` is true because nothing is sent there in the clear meanwhile, and what is written waits: show neither a padlock nor an open one until <ChatState> says otherwise, a moment on a live connection), `room_was_encrypted` (since 1.5.0: on, though the room is not eligible any more -- it says it is no longer members-only or non-anonymous, or its service a gateway -- because messages were encrypted in it here before, or the user switched OMEMO on in it: what is written there fails, never goes in the clear, until the user switches encryption off for the chat with set_enabled; a host says so and offers the switch). */
+    /** Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible` (a room that is not members-only and non-anonymous, or that a gateway serves, or a MUX channel made without encryption), `unavailable` (this build has no OMEMO), `channel` (since 1.3.0-rc7: on, always: a MUX channel, OmemoRoomStatus.channel), `mode_pending` (since 1.5.0-beta2: a room that has not said yet what it is. Either a MUX room's own address that has not said whether its lobby is encrypted, ChatEntry.mux_encryption `unknown`; or any room this device has never heard from -- a fresh device knows a room by its bookmark alone -- that no gateway is known to serve and whose switch the user has not set: it may be a private room, where OMEMO is on by default, an encrypted MUX lobby or a public room. `enabled` is true and `peer_supports` `unknown`, because nothing with content is sent there meanwhile, encrypted or not: what is written waits, no file goes up, upload_slot and upload_file wait too. Show neither a padlock nor an open one until <ChatState> says otherwise, which it does when the room has said (a moment on a live connection: the answer comes with the join), and when the user switched. A room that does not say within 30 s of a live connection fails what waited with Message.fail_reason `room_unknown`, and every later send at once, until it answers or the next connection; the reason stays `mode_pending`. The user's switch is before the rule: `set_enabled` 0 writes there in the clear at once), `room_was_encrypted` (since 1.5.0: on, though the room is not eligible any more -- it says it is no longer members-only or non-anonymous, or its service a gateway -- because messages were encrypted in it here before, or the user switched OMEMO on in it: what is written there fails, never goes in the clear, until the user switches encryption off for the chat with set_enabled; a host says so and offers the switch). */
     reason: string;
     /** Since 1.5.0. The OMEMO versions the chat may be written in, `v2` and/or `legacy`, whose device list of the peer is not known on this connection: not read yet, or the server answered its read with a passing error and it is asked for again. A message to the chat waits, pending, until every one of them is known, since a version left out would leave devices out: when one stays here while a message waits, that list is why. Empty for a room, for the account itself and for a peer without OMEMO. */
     unknown_lists?: string[];
@@ -2943,7 +2975,7 @@ export type OmemoRoomStatus = {
     offered: boolean;
     /** The OMEMO version the last message went out under, `v2` or `legacy`; empty before one has. */
     profile: string;
-    /** Why the room cannot use OMEMO, empty when it can: `unknown` (the room has not said what it is: never joined, or its disco#info unanswered), `not_members_only` (anyone may join, so the readers are not known), `anonymous` (the room does not give its occupants' real JIDs), `gateway` (a gateway serves it, its service's disco naming a gateway identity: the gateway could not read an encrypted message, so OMEMO is impossible there and cannot be switched on), `clear_channel` (since 1.5.0-beta1: a MUX channel made without encryption, MuxChannel.encryption none: nothing is encrypted into it). From the room's disco#info this connection, else from what it said last time, so a message written to a private room before the join is encrypted and waits for the join. */
+    /** Why the room cannot use OMEMO, empty when it can: `unknown` (the room has not said what it is: never joined, or its disco#info unanswered. Since 1.5.0-beta2, while a room this device never heard from has not said, `enabled` is true with this reason: nothing is sent there until it has, OmemoChatState.reason `mode_pending`; <RoomStatus> is told when the room has said, encrypted or not, when the wait for it ran out and when the user switched, also where nothing else in the status changed), `not_members_only` (anyone may join, so the readers are not known), `anonymous` (the room does not give its occupants' real JIDs), `gateway` (a gateway serves it, its service's disco naming a gateway identity: the gateway could not read an encrypted message, so OMEMO is impossible there and cannot be switched on), `clear_channel` (since 1.5.0-beta1: a MUX channel made without encryption, MuxChannel.encryption none: nothing is encrypted into it). From the room's disco#info this connection, else from what it said last time, so a message written to a private room before the join is encrypted and waits for the join. */
     reasons: string[];
     /** The members the last send left out, or who stopped it when it reached no other member (as <MembersUnreachable> told); empty once a message has gone out to every member. */
     unreachable: OmemoUnreachableMember[];
@@ -5387,6 +5419,11 @@ export type ChatmailJoinArgs = {
     replace_key?: boolean | 0 | 1;
 };
 
+export type ChatmailJudgedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type ChatmailPrefsArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -6873,7 +6910,7 @@ export type MessageResendArgs = {
     chat: Jid;
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** 1 sends a failed OMEMO row again without encryption; since 1.3.0-rc1 not an album sealed in OMEMO 2 envelopes (one whose files are encrypted, whatever its `encryption` says now), which stays as it is, its <Status> carrying `error`, kept as the row's. Since 1.3.0 nor a row of a MUX channel (not its lobby), refused the same way: the service takes no message without encryption. */
+    /** 1 sends a failed OMEMO row again without encryption; since 1.3.0-rc1 not an album sealed in OMEMO 2 envelopes (one whose files are encrypted, whatever its `encryption` says now), which stays as it is, its <Status> carrying `error`, kept as the row's. Since 1.3.0 nor a row of a MUX channel (not its lobby), refused the same way: the service takes no message without encryption. Since 1.5.0 nor a row written under OpenPGP, nor any in a chat set to it, refused the same way: the user turns it off for the chat (`ox set_enabled` 0) and writes again. */
     plaintext?: boolean | 0 | 1;
 };
 
@@ -8778,6 +8815,8 @@ export type OmemoTrustArgs = {
     blind?: boolean | 0 | 1;
     /** The device id. */
     device: number;
+    /** Since 1.5.0: the fingerprint the user was shown (trust_list's fingerprint, hex; case, spaces and colons ignored). When the device's key is another one by now (blind trust takes an undecided device's new key without asking), the call fails with OMEMO FINGERPRINT_MISMATCH and nothing changes, whatever the state asked for; without it the current key is decided on. Send it whenever a person looked at a fingerprint. */
+    fingerprint?: string;
     /** The peer's bare JID. */
     jid: Jid;
     /** undecided, trusted or untrusted. */
@@ -10393,7 +10432,7 @@ export type AccountAddedEvent = {
 export type AccountCertificateUntrustedEvent = {
     /** The account the event is about; with `registration`, the domain the registration is dialling (the certificate comes before the form that names the user). */
     acc: Jid;
-    /** A pin for this host existed, or (since 1.2.0) an exception there that has not ended, and this is another certificate: what an attacker in the middle looks like, so the UI warns strongly. */
+    /** A pin for this host existed, or (since 1.2.0) an exception there that has not ended, and this is another certificate: what an attacker in the middle looks like, so the UI warns strongly. Since 1.5.0 also when the pin is for the other use (`previous_use` then differs from `source`): a server may have a certificate of its own for each, so the question can say which one is known, but it is no first question. */
     changed: boolean;
     /** The TLS library's own words for the failure. */
     detail?: string;
@@ -10409,6 +10448,8 @@ export type AccountCertificateUntrustedEvent = {
     not_before?: TimestampS;
     /** With `changed`: the pinned fingerprint, or the one the exception accepts; else empty. */
     previous_sha256?: string;
+    /** Since 1.5.0, with `changed`: what the previous certificate was accepted for, `xmpp` or `https` as `source`; empty for both, or when not known (an exception taken before 1.5.0). */
+    previous_use?: string;
     /** `self_signed`, `unknown_issuer`, `expired`, `not_yet_valid`, `hostname_mismatch`, `revoked` or `other`. */
     reason: string;
     /** The connection is an in-band registration's (register connect), not an account's: no account exists yet, `acc` is the domain, and the answer (the same methods, with that `acc`) retries the registration. */
@@ -10587,6 +10628,8 @@ export type BlockingChangedEvent = {
 export type BlockingGatewayErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.5.0, when the gateway refused with a stanza error: its defined condition (RFC 6120, 8.3.3), `unknown` when it named none. */
+    condition?: string;
     /** The gateway's text, or the condition. */
     error: string;
     /** The gateway's domain. */
@@ -10595,6 +10638,10 @@ export type BlockingGatewayErrorEvent = {
     jids: string[];
     /** `block`, `unblock` or `report`. */
     op: string;
+    /** Since 1.5.0, with `condition`: the text the gateway sent, in whatever language it chose, `""` when none. For showing, never for matching. */
+    text?: string;
+    /** Since 1.5.0, with `condition`: the stanza error's type (`auth`, `cancel`, `continue`, `modify`, `wait`), `""` when it had none. */
+    type?: string;
 };
 
 /** A bookmark was added, updated or removed. */
@@ -10846,6 +10893,8 @@ export type CallsMediaKeyRingOpenEvent = {
 export type CallsMediaOpenEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.5.0. Present and true for the pc of a call with a Delta Chat app (module `chatmail`): its offer and answer travel whole in two mails, so before its offer or answer the page creates two negotiated data channels beside the media, as that app does: id 1 `iceTrickling`, on which each side sends every ICE candidate found after its description was reported, as JSON (RTCIceCandidate.toJSON(), null for no more), and adds what it receives; id 3 `mutedState`, {"audioEnabled": bool, "videoEnabled": bool} whenever either changes. The page still reports each candidate with `calls local_candidate`. A page that does not do this still has a call, on the candidates in the two descriptions. Absent otherwise. */
+    candidate_channel?: boolean;
     data?: boolean;
     /** Since 1.3.0-rc7. Present and true for a pc of a call whose frames are encrypted (an SFU call's leg in an encrypted MatrixRTC call or MUX voice channel): its <MediaFrameTransform> comes before its first <MediaRemote>, and the page must fail a pc that has none by then (calls media_failed) rather than send or play its media in the clear. Absent otherwise. */
     e2ee?: boolean;
@@ -11102,6 +11151,26 @@ export type ChatlistRemoveEvent = {
     jid?: Jid;
 };
 
+/** Since 1.5.0. An edit, a retraction or a reaction of ours in a Delta Chat chat could not be sent after it was taken (the upload of its mail failed, a key went meanwhile): the others still have the message as it was. One that cannot be sent when it is asked for is refused at once instead, {CHATMAIL NO_KEY}, and nothing changes here. A change waits over a restart until it went. */
+export type ChatmailChangeFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The id of the message the change was of. */
+    id: string;
+    /** The chat. */
+    jid: Jid;
+    /** `edit`, `retraction` or `reaction`. */
+    kind: string;
+    /** Why, in words. */
+    reason: string;
+};
+
+/** Every mail `judged` counted as pending has been judged: fetched and opened, rung or filed. Once after a `judged` that answered more than 0. */
+export type ChatmailJudgedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+};
+
 /** A contact has another key than before (Delta Chat set up anew, or somebody else). `verified` true: SecureJoin verified the old one, and the new one answered an invite of ours; nothing changes until the user says so (`accept_key`). `verified` false: the contact's mail is signed by it now, or an invite was exchanged with it, and mail goes to it from here on. */
 export type ChatmailKeyChangedEvent = {
     /** The account the event is about. */
@@ -11116,7 +11185,7 @@ export type ChatmailKeyChangedEvent = {
     verified: boolean;
 };
 
-/** A message went in the clear to a contact who prefers encryption and whose key is not known yet. */
+/** No longer sent (since 1.5.0-beta3: nothing goes in the clear). Before: a message went in the clear to a contact who prefers encryption and whose key is not known yet. No Tacky module emits it today. */
 export type ChatmailNoKeyEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -11132,6 +11201,8 @@ export type ChatmailSecureJoinEvent = {
     group: string;
     /** The contact. */
     jid: Jid;
+    /** Since 1.5.0-beta3. With step `failed`, why, in fixed words: `key_mismatch` (an answer came signed by another key than the invite names; the join still waits for the genuine one) or `expired` (nobody answered within the invite's seven days; the join is given up). A later library may name more. */
+    reason?: string;
     /** inviter or joiner. */
     role: string;
     /** The step. */
@@ -12019,7 +12090,7 @@ export type MessageActionSelectedEvent = {
     message_id: string;
 };
 
-/** A message from a blocked sender was dropped, or with `reason` `stranger` a message, a call or a file offer from someone `messages_from_strangers` or `calls_from_strangers` shuts out; nothing was answered. Since 1.5.0 also for a stranger's call while the main tier is closed (storage `call`), once a call: a host that rang by the push alone stops ringing. A stranger's message is not told there, and the unlock's full client judges both again and may tell them here. */
+/** A message from a blocked sender was dropped, or with `reason` `stranger` a message, a call or a file offer from someone `messages_from_strangers` or `calls_from_strangers` shuts out; nothing was answered. Since 1.5.0 also for a stranger's call while the main tier is closed (storage `call`), once a call: a host that rang by the push alone stops ringing. `calls <Incoming>` may still follow for that call, when the server's roster or archive names the caller only later, within the ring. A stranger's message is not told there, and the unlock's full client judges both again and may tell them here. */
 export type MessageBlockedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12847,6 +12918,10 @@ export type NotifyNotifyEvent = {
     body?: string;
     /** Since 1.4.0. True when this is no new message: one read already that a peer's correction made unread again (Message.unread_again), or, since 1.5.0, one still unread that a room's correction names us in where it did not. `timestamp`, `id` and `server_id` are that message's, `body` what it says now, `quiet` is true, and `mention` is true when the correction names us where the message did not (since 1.5.0; before, always). At most one for a message every five minutes, by the chat's policy (as a mention only when it is one: a room on mentions only tells no other), and only for a correction that comes now, not one an archive brings later. */
     edited?: boolean;
+    /** Since 1.5.0, with `file_kind` `voice`, `audio` or `video`: its running time in milliseconds, as the sender stated it. Absent when not stated. */
+    file_duration?: number;
+    /** Since 1.5.0. What the message's file is, the first of several: `picture`, `video` (a video note or a looping clip too), `voice` (a voice note), `audio` or `file`, so that a notice of a message without text can be said in the reader's language. Absent for a message with no file, for a secret chat's and for a spoiler's (`spoiler`). */
+    file_kind?: string;
     /** Since 1.1.12. The message's origin-id, else its id attribute, "" for none: with `server_id`, what a host that also shows pushes matches mod_apush's summary (`id`, `archive_id`) against, so one message is told of once. */
     id?: string;
     jid?: Jid;
@@ -12865,7 +12940,7 @@ export type NotifyNotifyEvent = {
     spoiler?: boolean;
     timestamp?: number;
     unread?: number;
-    /** Since 1.5.0. An OMEMO message that came live in a 1:1 chat and that this device cannot read: `not_for_us` or `crypto`, as Message.unreadable. `body` is then tacky's own English words, and `timestamp` that of the row that shows it, which may be the day's run. Told once a chat until the chat is read, however many come; `unread` counts them all. Absent otherwise. */
+    /** Since 1.5.0-beta3 `key_changed`, in any chat: a message refused because its sender's identity key changed, a warning, told once per such message as any message is. Since 1.5.0. An OMEMO message that came live in a 1:1 chat and that this device cannot read: `not_for_us` or `crypto`, as Message.unreadable. `body` is then tacky's own English words, and `timestamp` that of the row that shows it, which may be the day's run. Told once a chat until the chat is read, however many come; `unread` counts them all. Absent otherwise. */
     unreadable?: string;
 };
 
@@ -12877,6 +12952,10 @@ export type NotifySealedEvent = {
     chat: Jid;
     /** Whether it came encrypted (OMEMO, OTR). */
     encrypted: boolean;
+    /** Since 1.5.0, with `file_kind` `voice`, `audio` or `video`: its running time in milliseconds, as the sender stated it. Absent when not stated. */
+    file_duration?: number;
+    /** Since 1.5.0. What the message's file is, the first of several: `picture`, `video` (a video note or a looping clip too), `voice` (a voice note), `audio` or `file`, so that a notice of a message without text can be said in the reader's language. Only of a message that came in clear, the one thing told of its content; absent for an encrypted one, which the full client alone can open, for one with no file and for a spoiler's. */
+    file_kind?: string;
     /** Since 1.1.12. The message's origin-id, else its id attribute, "" for none, as `<Notify>`'s. */
     id?: string;
     /** `chat` (a 1:1), `pm` (a room's private message), `groupchat` (a room's message) or, since 1.2.0, `secret`: an OTR message or query (a `?OTR` body) of a secret chat, to be told as the open tier tells one ("Secret chat" / "Secret message", no sender, no picture, the contact's ordinary chat not opened); its `chat` is the sender's full JID and `encrypted` is 1; since 1.2.8 `invite`: a room's relayed invitation (XEP-0045 7.8.2, a normal message from the room's bare JID with a muc#user <invite/>, bodyless or not), its `chat` the room's chat (room?join), where the full client files it, never a 1:1 with the room (until 1.2.8 it came as `chat` from the room's bare JID, and a host that opened that chat showed a conversation with the room itself, where nothing joined it and a message went to the room as a 1:1 and was refused); also since 1.2.8 a XEP-0249 direct invitation (a <x jabber:x:conference/> from the inviter, bodied or bodyless as Conversations and Gajim send it, which until then was told as `chat` when it had a body and not at all without one), its `chat` the inviter's bare JID, where the full client files it with its Join. */
@@ -13248,10 +13327,16 @@ export type PushRefusedEvent = {
 
 /** A registration session failed: the server refused the form, the invitation or the answers, the stream could not be opened, or a proof of work was not solved in time. After refused answers the form is still there and may be submitted again; `register cancel` ends the session. Documented since 1.5.0 (it was always sent). */
 export type RegisterErrorEvent = {
+    /** Since 1.5.0, when the server refused with a stanza error: its defined condition (RFC 6120, 8.3.3), `unknown` when it named none. */
+    condition?: string;
     /** What went wrong, in words: the server's error text where it sent one. */
     message: string;
+    /** Since 1.5.0, with `condition`: the text the server sent, in whatever language it chose, `""` when none. For showing, never for matching. */
+    text?: string;
     /** The session's token, as `register connect` was given it; '' for the only session of a connect without one. */
     token: string;
+    /** Since 1.5.0, with `condition`: the stanza error's type (`auth`, `cancel`, `continue`, `modify`, `wait`), `""` when it had none. */
+    type?: string;
 };
 
 /** The registration form is there: `register form` answers it, `register submit` sends the answers. Told again when the form is another one: after `register set_challenge`, and when a session dialled again got a form that needs the user. Documented since 1.5.0 (it was always sent). */
@@ -13333,6 +13418,8 @@ export type SettingCertificateUntrustedEvent = {
     not_before?: TimestampS;
     /** With `changed`: the pinned fingerprint, or the one the exception accepts; else empty. */
     previous_sha256?: string;
+    /** Since 1.5.0. As `account <CertificateUntrusted>` has it; empty here, where an answer is for every request of no account. */
+    previous_use?: string;
     /** `self_signed`, `unknown_issuer`, `expired`, `not_yet_valid`, `hostname_mismatch`, `revoked` or `other`. */
     reason: string;
     /** The leaf certificate's SHA-256, upper-case hex, colon-separated. */
@@ -13710,6 +13797,8 @@ export interface TackyEvents {
     'chatlist.Item': ChatlistItemEvent;
     'chatlist.Moved': ChatlistMovedEvent;
     'chatlist.Remove': ChatlistRemoveEvent;
+    'chatmail.ChangeFailed': ChatmailChangeFailedEvent;
+    'chatmail.Judged': ChatmailJudgedEvent;
     'chatmail.KeyChanged': ChatmailKeyChangedEvent;
     'chatmail.NoKey': ChatmailNoKeyEvent;
     'chatmail.SecureJoin': ChatmailSecureJoinEvent;
@@ -14054,7 +14143,7 @@ export class AccountWire {
         this.#backend.notify('account', 'set', args);
     }
 
-    /** Pin the exact certificate a `<CertificateUntrusted>` named for its host, until removed, for the use it came from (since 1.3.8: the XMPP connection or the HTTPS transfers); an exception held there ends, and an enabled account reconnects. Only that certificate is accepted on the host, whatever the verification said of it (issuer, expiry, name); the TLS handshake's signature is still checked. The browser build cannot honour it: the page's TLS is the browser's. Since 1.3.8 a pin does not count as verified for signing in: an XMPP connection whose certificate only a pin lets through signs in with SCRAM (-PLUS when it can bind) or a channel-bound FAST token, never an OAuth token or HT-SHA-256-NONE, and PLAIN only when the account's `sasl2` is 0 (else conn <AuthError> `code` CERT_PINNED_ONLY). */
+    /** Pin the exact certificate a `<CertificateUntrusted>` named for its host, until removed, for the use it came from (since 1.3.8: the XMPP connection or the HTTPS transfers); a pin held for the other use stays (since 1.5.0; before, it was replaced), an exception held there ends unless it answered the other use's refusal alone, and an enabled account reconnects. Only that certificate is accepted on the host, whatever the verification said of it (issuer, expiry, name); the TLS handshake's signature is still checked. The browser build cannot honour it: the page's TLS is the browser's. Since 1.3.8 a pin does not count as verified for signing in: an XMPP connection whose certificate only a pin lets through signs in with SCRAM (-PLUS when it can bind) or a channel-bound FAST token, never an OAuth token or HT-SHA-256-NONE, and PLAIN only when the account's `sasl2` is 0 (else conn <AuthError> `code` CERT_PINNED_ONLY). */
     trust_certificate<T = CertificatePin>(args: AccountTrustCertificateArgs): Promise<T> {
         return this.#backend.request<T>('account', 'trust_certificate', args);
     }
@@ -14064,7 +14153,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'unregister', args);
     }
 
-    /** Forget the pin and the exception for the host: its next certificate is judged as any other. No reconnect. */
+    /** Forget the pins, for both uses, and the exception for the host: its next certificate is judged as any other. No reconnect. */
     untrust_certificate<T = string>(args: AccountUntrustCertificateArgs): Promise<T> {
         return this.#backend.request<T>('account', 'untrust_certificate', args);
     }
@@ -14594,7 +14683,7 @@ export class ChatlistWire {
     }
 }
 
-/** Since 1.5.0. Delta Chat (chatmail) through the mail gateway of the account's domain (https://ns.another.im/mail/0, docs/protocol/mail-0.md). Off until the account turns it on (`setting set -acc A -key chatmail_enabled -value 1`), and a build option (WITH_CHATMAIL, which needs WITH_OPENPGP): off, there is no module, nothing is advertised, asked or published, and every method answers {TACKY MODULE_OFF chatmail}. On, module `ox` (the account's OpenPGP key) is on with it, whatever openpgp_enabled says; the host runs `ox ensure` once. The account's bare JID is its mail address; a Delta Chat contact bob@example.org is the JID bob\40example.org@<gateway> (XEP-0106), a group the room <group id>@<gateway>; their chats are ordinary chats and rooms whose `message send`, `send_file`, `send_album` (a mail a file), `edit`, `retract`, `react`, `forward`, `resend`, `retry_upload` and `mark_displayed` go through this module: the chatmail MIME (chatmail spec 0.37, RFC 9788 header protection), encrypted with OpenPGP to every recipient's key and our own and signed with the account's (`ox`), or in the clear to a contact no key was ever known of. Never in the clear in a group, nor in a chat that was encrypted before: a message without a key there fails (fail_reason `openpgp`, the address in `error`), and with the module off or its gateway unknown it is refused, {MESSAGE CARRIER_OFF chatmail}. Refused, {CHATMAIL REFUSED ...}: polls, captions changed later, files over about 34 MiB; {CHATMAIL NOT_MEMBER} in a group we left. The account's profile picture goes inside the next encrypted mail to each contact after it changes (at most 64 KiB). A mail whose ciphertext is over 64 KiB goes up to the account's upload service and travels by url both ways. Received mail is decrypted and stored as any message (Message.encryption `openpgp`): replies, files, stickers, voice, places, reactions, edits, retractions (kept, never deleted), receipts and timers with their XEPs' semantics; `untrusted_sender` unless SecureJoin verified the key that signed it. A mail that came before this device had the account's key, or whose ciphertext did not come, is a placeholder (Message.unreadable `waiting`) that turns into the message (`message <Edited>`, and the chat's <CatchupDone>) once it can be read. */
+/** Since 1.5.0. Delta Chat (chatmail) through the mail gateway of the account's domain (https://ns.another.im/mail/0, docs/protocol/mail-0.md). Off until the account turns it on (`setting set -acc A -key chatmail_enabled -value 1`), and a build option (WITH_CHATMAIL, which needs WITH_OPENPGP): off, there is no module, nothing is advertised, asked or published, and every method answers {TACKY MODULE_OFF chatmail}. On, module `ox` (the account's OpenPGP key) is on with it, whatever openpgp_enabled says; the host runs `ox ensure` once. The account's bare JID is its mail address; a Delta Chat contact bob@example.org is the JID bob\40example.org@<gateway> (XEP-0106), a group the room <group id>@<gateway>; their chats are ordinary chats and rooms whose `message send`, `send_file`, `send_album` (a mail a file), `edit`, `retract`, `react`, `forward`, `resend`, `retry_upload` and `mark_displayed` go through this module: the chatmail MIME (chatmail spec 0.37, RFC 9788 header protection), encrypted with OpenPGP to every recipient's key and our own and signed with the account's (`ox`), never in the clear (since 1.5.0-beta3; the legacy SecureJoin request is the one cleartext mail a device writes): a message to a contact no key is known of is refused before it is written, {CHATMAIL NO_KEY <address>}, unless a SecureJoin with them is under way, when its row waits for the key (`pending`, fail_reason `key`), may be deleted, leaves in its order when the key is in and fails after two days without one. Never in the clear in a group, nor in a chat that was encrypted before: a message without a key there fails (fail_reason `openpgp`, the address in `error`), and with the module off or its gateway unknown it is refused, {MESSAGE CARRIER_OFF chatmail}. Refused, {CHATMAIL REFUSED ...}: polls, captions changed later, files over about 34 MiB; {CHATMAIL NOT_MEMBER} in a group we left. The account's profile picture goes inside the next encrypted mail to each contact after it changes (at most 64 KiB). A mail whose ciphertext is over 64 KiB goes up to the account's upload service and travels by url both ways. Received mail is decrypted and stored as any message (Message.encryption `openpgp`): replies, files, stickers, voice, places, reactions, edits, retractions (kept, never deleted), receipts and timers with their XEPs' semantics; `untrusted_sender` unless SecureJoin verified the key that signed it. A mail that came before this device had the account's key, or whose ciphertext did not come, is a placeholder (Message.unreadable `waiting`) that turns into the message (`message <Edited>`, and the chat's <CatchupDone>) once it can be read. */
 export class ChatmailWire {
     readonly #backend: WireBackend;
 
@@ -14627,9 +14716,14 @@ export class ChatmailWire {
         return this.#backend.request<T>('chatmail', 'invite', args);
     }
 
-    /** Join with a scanned or pasted SecureJoin code (either scheme): the handshake starts with the inviter (or the group's inviter) and goes on by itself; answers the contact's or room's JID. Errorcode {CHATMAIL SECUREJOIN BAD_CODE} for what is no invite, {CHATMAIL REFUSED v3} for an invite with no INVITENUMBER, {CHATMAIL KEY_DIFFERS <fingerprint>} for one naming another key than the one verified for its address (ask the user, then -replace_key 1), {CHATMAIL NO_GATEWAY}, {CHATMAIL NO_KEY}. */
+    /** Join with a scanned or pasted SecureJoin code (either scheme): the handshake starts with the inviter (or the group's inviter) and goes on by itself; answers the contact's or room's JID. Errorcode {CHATMAIL SECUREJOIN BAD_CODE} for what is no invite, {CHATMAIL REFUSED v3} for a group's invite with no INVITENUMBER, {CHATMAIL KEY_DIFFERS <fingerprint>} for one naming another key than the one known for its address, verified or not (ask the user, then -replace_key 1), {CHATMAIL NO_GATEWAY}, {CHATMAIL NO_KEY}. */
     join<T = Jid>(args: ChatmailJoinArgs): Promise<T> {
         return this.#backend.request<T>('chatmail', 'join', args);
+    }
+
+    /** How many mails this device has not judged yet: ciphertexts still being fetched, and start mails of calls that wait for the chat's catch-up before they ring. For a host's background job that a push woke: with `pending` 0 it may end, or say what came; with more, `<Judged>` follows when there is none. A locked device has no such module (storage `call`): the request is refused at once, {TACKY TIER call chatmail}, and there is nothing to wait for, since nothing can be opened there. */
+    judged<T = ChatmailJudged>(args: ChatmailJudgedArgs): Promise<T> {
+        return this.#backend.request<T>('chatmail', 'judged', args);
     }
 
     /** The gateway's settings for the account, set when given, then read back. */
@@ -15368,7 +15462,7 @@ export class MamWire {
         return this.#backend.request<T>('mam', 'prefs', args);
     }
 
-    /** Query the archive directly. */
+    /** Query the archive directly. The reply is the archive's page as it came: its `first` and `last` are what `before` and `after` go on from, and `complete` is the archive's word. On an archive that stamps no finer than the millisecond and puts the messages of one stamp in any order (Openfire), paging so can pass over a message that shares its stamp with a page's last one; libtacky's own walks (`message` history and catch-up) go round that and miss none, so read a chat's history through them. */
     query<T = MamQueryReply>(args: MamQueryArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'query', args);
     }
@@ -15560,7 +15654,7 @@ export class MeetingsWire {
         return this.#backend.request<T>('meetings', 'reject', args);
     }
 
-    /** Withdraw an invitation the account sent (<retract id/>). */
+    /** Withdraw an invitation the account sent (<retract id/>). Since 1.5.0 also one of a message sent under OpenPGP that cannot be encrypted (RETRACT ENCRYPTION): the message stays. */
     retract<T = string>(args: MeetingsRetractArgs): Promise<T> {
         return this.#backend.request<T>('meetings', 'retract', args);
     }
@@ -15699,7 +15793,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'readers', args);
     }
 
-    /** Send a failed message again. */
+    /** Send a failed message again. Since 1.5.0 under OpenPGP when its chat was set to that since it was written. */
     resend(args: MessageResendArgs): void {
         this.#backend.notify('message', 'resend', args);
     }
@@ -15729,7 +15823,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, by correcting the one with the buttons. Since 1.4.0 a room's message is pressed too: the press goes to its sender, room/nick under the nick the row came with, as a XEP-0045 private message (type chat, with the muc#user <x/>), never to the room; the press is refused (an error, nothing sent) when nobody holds that nick now, or its holder is not the row's sender: another occupant id than the row's (XEP-0421), or, in a room that gave the row none, an occupant who came in after the row; a room's refusal is message <ActionRefused>. The sender's answer is an ordinary message (in a room, a private one from the occupant). Before 1.4.0 a room's chat was refused. Errors, sending nothing, for a message not stored, a room's message naming no occupant, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. */
+    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, by correcting the one with the buttons. Since 1.4.0 a room's message is pressed too: the press goes to its sender, room/nick under the nick the row came with, as a XEP-0045 private message (type chat, with the muc#user <x/>), never to the room; the press is refused (an error, nothing sent) when nobody holds that nick now, or its holder is not the row's sender: another occupant id than the row's (XEP-0421), or, in a room that gave the row none, an occupant who came in after the row; a room's refusal is message <ActionRefused>. The sender's answer is an ordinary message (in a room, a private one from the occupant). Before 1.4.0 a room's chat was refused. Errors, sending nothing, for a message not stored, a room's message naming no occupant, our own, a tombstone, an id the message does not offer, or (since 1.1.9) a message that came encrypted (its `encryption` not empty): its id would go to both servers in the clear, as no OMEMO 0.3 envelope carries a bodiless element; answer it with an ordinary message instead. Since 1.5.0 an error in a chat set to OpenPGP, where it would go in the clear. */
     select_action<T = string>(args: MessageSelectActionArgs): Promise<T> {
         return this.#backend.request<T>('message', 'select_action', args);
     }
@@ -15784,12 +15878,12 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'upload_encrypt', args);
     }
 
-    /** Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the account's upload service otherwise), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`, also while it waits for a room to say whether it is encrypted). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent. Since 1.4.1 `encrypt` 1 requires the upload to be encrypted and refuses it otherwise (errorcode {TACKY MESSAGE UPLOAD_CLEAR}), so a host that uploads ahead of its "Send unencrypted?" question never puts a file up in the clear unasked. */
+    /** Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the account's upload service otherwise), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`, also while it waits for a room to say whether it is encrypted). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent. Since 1.4.1 `encrypt` 1 requires the upload to be encrypted and refuses it otherwise (errorcode {TACKY MESSAGE UPLOAD_CLEAR}), so a host that uploads ahead of its "Send unencrypted?" question never puts a file up in the clear unasked. Since 1.5.0-beta2, for a room that has not said yet what it is (OmemoChatState.reason `mode_pending`) nothing goes up on a live connection until the room has said; `file cancel` of the id ends the wait, and when the room does not say within 30 s the call fails with words that end in `{MESSAGE ROOM_UNKNOWN}`. */
     upload_file<T = UploadedFile>(args: MessageUploadFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'upload_file', args);
     }
 
-    /** An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. Since 1.2.11 a chat with no encryption of its own (no OMEMO) whose JID is behind a gateway the account is registered with gets a slot of that JID when it lists XEP-0363 (as `file upload`'s `peer` says), with `encrypt` 0; a gateway that gives no slot leaves it to the account's own service, unless it refused the file as too large (the error leg, `file exceeds gateway limit`). Since 1.3.0-rc6 the slot of a file to be encrypted (`encrypt` 1) for a chat OMEMO seals names a random name of 16 hex digits: with no extension and the type application/octet-stream under OMEMO 2 alone, with the file's extension and type when a device reads the message under OMEMO 0.3 (`content_type` says which type the PUT states). Since 1.2.14 a gateway's slot whose PUT host is neither the gateway's (its domain, below it, or the domain above it) nor the account's server's is not handed over: the account's own service instead. That is a check of names only, the gateway's DNS saying where they lead; the host's PUT into a gateway's slot should be held to the public internet unless its host is the account's server's. */
+    /** An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. Since 1.2.11 a chat with no encryption of its own (no OMEMO) whose JID is behind a gateway the account is registered with gets a slot of that JID when it lists XEP-0363 (as `file upload`'s `peer` says), with `encrypt` 0; a gateway that gives no slot leaves it to the account's own service, unless it refused the file as too large (the error leg, `file exceeds gateway limit`). Since 1.3.0-rc6 the slot of a file to be encrypted (`encrypt` 1) for a chat OMEMO seals names a random name of 16 hex digits: with no extension and the type application/octet-stream under OMEMO 2 alone, with the file's extension and type when a device reads the message under OMEMO 0.3 (`content_type` says which type the PUT states). Since 1.2.14 a gateway's slot whose PUT host is neither the gateway's (its domain, below it, or the domain above it) nor the account's server's is not handed over: the account's own service instead. That is a check of names only, the gateway's DNS saying where they lead; the host's PUT into a gateway's slot should be held to the public internet unless its host is the account's server's. Since 1.5.0-beta2, for a room that has not said yet what it is (OmemoChatState.reason `mode_pending`) the answer waits on a live connection until the room has said, and is then the room's: no slot is given before it is known whether to encrypt. When the room does not say within 30 s the call fails with words that end in `{MESSAGE ROOM_UNKNOWN}`. */
     upload_slot<T = UploadSlot>(args: MessageUploadSlotArgs): Promise<T> {
         return this.#backend.request<T>('message', 'upload_slot', args);
     }
@@ -16070,7 +16164,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'destroy_room', args);
     }
 
-    /** Invite someone to a room directly (XEP-0249), not through the room: the invitee's client gets the room's JID and joins itself. The room grants nothing, so a members-only room also needs the invitee made a member (`affiliation`) or a mediated `invite`. Since 1.2.8 it carries a body for a client that knows no XEP-0249 ("<account> invites you to the room <room>", the reason after it in brackets, never the password), marked the XEP-0428 fallback for the invitation, so the archive and an offline store keep it and the invitee's client files it in the inviter's chat. Since 1.3.0-rc7 a bounce of it (an error from the invitee or the invitee's server, such as remote-server-timeout while that server cannot be reached over s2s) is <InviteFailed>. Since 1.3.0 into a MUX room or channel without `password` it carries a single-use token made for it. Since 1.5.0 a MUX room neither public nor open, which hides itself from strangers, or a channel of it every member sees, is invited to through the room instead (XEP-0045 7.8.2, one invitation, `reason`, `continue` and `thread` kept): the room makes the invitee a member at once, before they accept, or, when we may not invite, asks its admins once the invitee joins; its refusal is <InviteFailed>, the invitee finds the invitation in `room?join`, and our chat with them keeps it as a message of ours. A channel of its own privacy still gets the direct one with a token. With `password` it is always direct. */
+    /** Invite someone to a room directly (XEP-0249), not through the room: the invitee's client gets the room's JID and joins itself. The room grants nothing, so a members-only room also needs the invitee made a member (`affiliation`) or a mediated `invite`. Since 1.2.8 it carries a body for a client that knows no XEP-0249 ("<account> invites you to the room <room>", the reason after it in brackets, never the password), marked the XEP-0428 fallback for the invitation, so the archive and an offline store keep it and the invitee's client files it in the inviter's chat. Since 1.3.0-rc7 a bounce of it (an error from the invitee or the invitee's server, such as remote-server-timeout while that server cannot be reached over s2s) is <InviteFailed>. Since 1.3.0 into a MUX room or channel without `password` it carries a single-use token made for it. Since 1.5.0 a MUX room neither public nor open, which hides itself from strangers, or a channel of it every member sees, is invited to through the room instead (XEP-0045 7.8.2, one invitation, `reason`, `continue` and `thread` kept): the room makes the invitee a member at once, before they accept, or, when we may not invite, asks its admins once the invitee joins; its refusal is <InviteFailed>, the invitee finds the invitation in `room?join`, and our chat with them keeps it as a message of ours. A channel of its own privacy still gets the direct one with a token. With `password` it is always direct. Since 1.5.0 to a contact whose chat is set to OpenPGP it goes inside the encryption, password and words with it; one that cannot be encrypted is not sent and is <InviteFailed> with the error not-acceptable. */
     direct_invite(args: MucDirectInviteArgs): void {
         this.#backend.notify('muc', 'direct_invite', args);
     }
@@ -16844,12 +16938,12 @@ export class OxWire {
         return this.#backend.request<T>('ox', 'is_enabled', args);
     }
 
-    /** The secret key out of the server's backup with its code: answers the fingerprint. Refused when there is no backup, the code does not open it, it holds an RSA key (another client's; not used here), or this device has another key. */
+    /** The secret key out of the server's backup with its code: answers the fingerprint. Refused when there is no backup ({OX NO_BACKUP}), the code does not open it ({OX BAD_CODE}), it holds an RSA key (another client's; not used here: {OX KEY_KIND}), this device has another key ({OX OTHER_KEY}), or there is no stream ({OX OFFLINE}): the code words a host that asked for an error's detail reads beside the text. */
     restore<T = string>(args: OxRestoreArgs): Promise<T> {
         return this.#backend.request<T>('ox', 'restore', args);
     }
 
-    /** Write to a one-to-one chat under OpenPGP (1), or as before (0: OMEMO, or as `omemo set_enabled` says). Kept on this device. Turning it on makes the account's key if there is none and reads the contact's. Answers the new value. errorcode {OX ROOM} for a room or its occupant, {OX SELF} for the chat with oneself. Messages still waiting to be encrypted when it is turned off are failed, not sent another way. */
+    /** Write to a one-to-one chat under OpenPGP (1), or as before (0: OMEMO, or as `omemo set_enabled` says), a message to one of the contact's devices (a full JID) too. What was written before and has not left goes under it as well: its <Status> says `encryption` openpgp; a file that was going up in the clear fails, to be sent again. Kept on this device. Turning it on makes the account's key if there is none and reads the contact's. Answers the new value. errorcode {OX ROOM} for a room or its occupant, {OX SELF} for the chat with oneself. Messages still waiting to be encrypted when it is turned off are failed, not sent another way. */
     set_enabled<T = boolean>(args: OxSetEnabledArgs): Promise<T> {
         return this.#backend.request<T>('ox', 'set_enabled', args);
     }
@@ -17281,7 +17375,7 @@ export class SettingWire {
         return this.#backend.request<T>('setting', 'pull', args);
     }
 
-    /** Write a setting; emits <Changed>. A key the module's `settings` types takes only a value of its type within its bounds (a bool 0 or 1, an int from min to max, an enum one of its values) or empty, else an error (errorcode TACKY SETTING INVALID) and nothing is written; any other key is free-form. */
+    /** Write a setting; emits <Changed>. A key the module's `settings` types takes only a value of its type within its bounds (a bool 0 or 1, an int from min to max, an enum one of its values) or empty, else an error (errorcode TACKY SETTING INVALID) and nothing is written; any other key is free-form. Since 1.5.0 `openpgp_enabled` or `chatmail_enabled` 1 in a build without that module is an error too (errorcode {TACKY NOT_BUILT openpgp} or {TACKY NOT_BUILT chatmail}). */
     set(args: SettingSetArgs): void {
         this.#backend.notify('setting', 'set', args);
     }
@@ -17703,7 +17797,7 @@ export class VcardWire {
         return this.#backend.request<T>('vcard', 'fetch', args);
     }
 
-    /** A profile: with no jid our own as held (no request); with a jid its vCard4 item (PEP) and its vcard-temp asked afresh, stored and merged. Since 1.1.7 it takes jid and cached and answers VcardProfile, a superset of the fields it answered before (VcardGetReply), so a call with acc alone reads as it did. A card the server will not give (item-not-found, forbidden, service-unavailable...) is no card; a failure such as a timeout keeps what was stored. */
+    /** A profile: with no jid our own as held (no request); with a jid its vCard4 item (PEP) and its vcard-temp asked afresh, stored and merged. Since 1.1.7 it takes jid and cached and answers VcardProfile, a superset of the fields it answered before (VcardGetReply), so a call with acc alone reads as it did. A card the server will not give (item-not-found, forbidden, service-unavailable...) is no card; a failure such as a timeout keeps what was stored. For our own jid a vcard-temp that cannot be read is an error, except (since 1.5.0) when the server does not offer it (service-unavailable, feature-not-implemented): the vCard4 item is then the profile. */
     get<T = VcardProfile>(args: VcardGetArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'get', args);
     }
@@ -17713,7 +17807,7 @@ export class VcardWire {
         return this.#backend.request<T>('vcard', 'nick', args);
     }
 
-    /** Replace the given fields of our profile and publish it: the vCard4 item to PEP at the chosen access, then vcard-temp as its mirror (whole when public; FN, N and NICKNAME only when contacts), unless the server converts vcard-temp itself (XEP-0398). Every field not given, and every element not mapped, is kept. Reads both cards first when they are not held this session, so nothing on the server is lost. A server with no PEP takes only a public profile (vcard-temp alone); contacts there is an error. Text is at most 1024 characters (desc 8192), a list at most 20 entries. */
+    /** Replace the given fields of our profile and publish it: the vCard4 item to PEP at the chosen access, then vcard-temp as its mirror (whole when public; FN, N and NICKNAME only when contacts), unless the server converts vcard-temp itself (XEP-0398). Every field not given, and every element not mapped, is kept. Reads both cards first when they are not held this session, so nothing on the server is lost; one that cannot be read is an error and nothing is written. Since 1.5.0 a server that does not offer vcard-temp (it refuses ours with service-unavailable or feature-not-implemented) gets the vCard4 item alone, whatever the access. A server with no PEP takes only a public profile (vcard-temp alone); contacts there is an error. Text is at most 1024 characters (desc 8192), a list at most 20 entries. */
     set<T = VcardProfile>(args: VcardSetArgs): Promise<T> {
         return this.#backend.request<T>('vcard', 'set', args);
     }
@@ -18445,6 +18539,10 @@ export class ChatmailTell {
 
     join(args: ChatmailJoinArgs): void {
         this.#backend.notify('chatmail', 'join', args);
+    }
+
+    judged(args: ChatmailJudgedArgs): void {
+        this.#backend.notify('chatmail', 'judged', args);
     }
 
     prefs(args: ChatmailPrefsArgs): void {
@@ -21524,6 +21622,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chatmail.create_group': 'request',
     'chatmail.invite': 'request',
     'chatmail.join': 'request',
+    'chatmail.judged': 'request',
     'chatmail.prefs': 'request',
     'chatmail.remove_member': 'request',
     'chatmail.rename_group': 'request',
@@ -22101,7 +22200,7 @@ export const SETTINGS: readonly SettingMeta[] = [
     { key: "attachment_autofetch_foreign", type: 'bool', default: "0", scope: 'installation', since: '1.2.2', doc: "Auto-download from any host, not only the account's own server." },
     { key: "attachment_autofetch_max", type: 'int', default: "5242880", min: 0, max: 4294967296, scope: 'installation', since: '1.2.2', doc: "The largest file auto-downloaded, in bytes." },
     { key: "attachment_autofetch_stickers", type: 'enum', default: "contacts", values: ["contacts", "never", "anyone"], scope: 'installation', since: '1.2.2', doc: "The same for a sticker." },
-    { key: "calls_from_strangers", type: 'bool', default: "0", scope: 'account', since: '1.2.0', doc: "A stranger may ring; unset follows messages_from_strangers. Since 1.5.0 it holds while the main tier is closed too (storage `call`), by the value and the contacts as the main tier closed, the server's roster and what our other devices wrote since; where they cannot be read, or no full client has closed the main tier since the update, the call rings. An account's privacy choice since 1.4.0 (`setting set -acc A`; the installation's value only the starting value of an account without its own until its first read of the sync store, where a device that chose nothing takes the account's value, and an installation write that changes it sets every account's): synced to the account's devices unless `privacy_local`." },
+    { key: "calls_from_strangers", type: 'bool', default: "0", scope: 'account', since: '1.2.0', doc: "A stranger may ring; unset follows messages_from_strangers. Since 1.5.0 it holds while the main tier is closed too (storage `call`), by the value and the contacts as the main tier closed, the server's roster and what our other devices wrote since; whoever none of them names is refused, also where one could not be read (the unlock judges the call again, and it shows as missed where the caller is known by then); only where no full client has closed the main tier since the update does every call ring. An account's privacy choice since 1.4.0 (`setting set -acc A`; the installation's value only the starting value of an account without its own until its first read of the sync store, where a device that chose nothing takes the account's value, and an installation write that changes it sets every account's): synced to the account's devices unless `privacy_local`." },
     { key: "chatmail_enabled", type: 'bool', default: "0", scope: 'account', since: '1.5.0', doc: "Delta Chat through the domain's mail gateway (module `chatmail`), and with it the account's OpenPGP key (module `ox`). Taken at once, both ways." },
     { key: "contacts_first", type: 'bool', default: "0", scope: 'account', since: '1.4.0', doc: "The host's: ask a stranger to add us before writing to them. libtacky reads none of it and syncs it as a privacy choice (1 the private value)." },
     { key: "edit_attention_minutes", type: 'int', default: "60", min: 0, max: 525600, scope: 'installation', since: '1.4.0', doc: "A peer's correction later than this many minutes makes a read message unread again; 0 is off." },
