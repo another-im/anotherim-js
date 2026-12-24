@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { gatewayFor } from '../src/state/gateway-chat.js';
+import { REGISTERED, gatewayFor } from '../src/state/gateway-chat.js';
 import { gateways } from '../src/state/gateways.js';
 import { networkBadge, networkBadges, networkOfKind } from '../src/state/network-badge.js';
 import { NETWORK_BADGES, STATUS_DOTS, migrateNetworkBadges, showNetworkBadges, showStatusDots } from '../src/state/preferences.js';
@@ -192,8 +192,9 @@ describe('the badge on <aim-avatar>', () => {
         for (const el of document.querySelectorAll('aim-avatar')) el.remove();
     });
 
-    it('finds a gateway on another server by its disco info, and draws the badge once it is known', async () => {
-        const { transport } = await withGateways();
+    it('finds a linked gateway on another server by its disco info, and draws the badge once it is known', async () => {
+        const { transport, store } = await withGateways();
+        store.settings.set(REGISTERED, JSON.stringify([`${ACC} wa.example.net`]));
         const el = await avatar({ jid: 'x@wa.example.net' });
         expect(badgeOf(el)).toBeNull();
         expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'wa.example.net' }]);
@@ -207,10 +208,10 @@ describe('the badge on <aim-avatar>', () => {
 
     // A start before the account is connected (an Android page reloaded at
     // the lock): the server's listing not there yet, the gateway's disco
-    // info failing, its registration in the roster made it a gateway of no
+    // info failing, the account's link to it made it a gateway of no
     // type, which drew the plain bridge -- a strange mark on a Telegram
     // contact's picture until the listing came.
-    it('draws no mark for a gateway known only by its roster item, and its network once connected and asked again', async () => {
+    it('draws no mark for a gateway known only by the account\'s link to it, and its network once connected and asked again', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const booted = store.begin();
@@ -228,6 +229,7 @@ describe('the badge on <aim-avatar>', () => {
         transport.answer('calls', 'list', []);
         await booted;
         transport.sent = [];
+        store.settings.set(REGISTERED, JSON.stringify([`${ACC} telegram.example.org`]));
         useNetworkBadges(networkBadges(store));
         const el = await avatar({ jid: TG, name: 'Tom' });
         expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.example.org' }]);

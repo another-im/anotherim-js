@@ -4,6 +4,7 @@ import { onAccountRemoved } from './per-account.js';
 import { syncStore } from './sync.js';
 import { idbShelfCache } from './synced-shelf.js';
 import { gifs, gifsToMove } from './gifs.js';
+import { pageWindow, secondary } from './windows.js';
 
 /*
  * The saved items' hooks on the store (state/synced-shelf.ts, gifs.ts),
@@ -21,7 +22,8 @@ import { gifs, gifsToMove } from './gifs.js';
  */
 onStoreOpen((store) => {
     syncStore(store);
-    void accountFiles(store).sweep();
+    // The main window's: another one does not know which account that one is just logging out.
+    if (!secondary(pageWindow(new URLSearchParams(location.search)))) void accountFiles(store).sweep();
     onAccountRemoved(store.backend, (acc) => {
         void idbShelfCache()
             ?.clearAccount(acc)

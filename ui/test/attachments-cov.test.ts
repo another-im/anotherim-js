@@ -187,7 +187,7 @@ describe('our own upload', () => {
         };
         const sent = new Blob(['x']);
         sent.arrayBuffer = () => Promise.reject(new Error('the blob is gone'));
-        await a.adopt('https://h/mine.png', new Blob(['mine'], { type: 'image/png' }), sent);
+        await a.adopt('me@h', 'https://h/mine.png', new Blob(['mine'], { type: 'image/png' }), sent);
         expect((await settled(seen, 'https://h/mine.png')).state).toBe('done');
         expect(FakeXhr.calls.map((c) => c.url)).toEqual(['https://h/mine.png']);
     });

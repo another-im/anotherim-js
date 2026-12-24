@@ -13,6 +13,7 @@ import { forwardWithComment, type ForwardPreview, type PendingForward } from './
 import { heldOf } from './held-file.js';
 import { localUrl } from './attachments.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
+import type { OmemoChats } from './omemo-chat.js';
 import { accChatKey } from './per-account.js';
 
 /**
@@ -125,6 +126,8 @@ export class Drafts extends Observable {
     /** The sync's ears (`draft-sync.ts`): the words changed by typing; a send went out. */
     onText: ((acc: string, jid: string, text: string) => void) | null = null;
     onSent: ((acc: string, jid: string) => void) | null = null;
+    /** The words in the field were sent and are held: they are kept as the draft now, before the field empties. */
+    onHeld: ((acc: string, jid: string) => void) | null = null;
     /** The edit up in a chat began, changed or ended (`draft-sync.ts` keeps it on this device). */
     onEdit: ((acc: string, jid: string) => void) | null = null;
     /** The bar over the field changed, a reply or a forward put up or taken off (`draft-sync.ts` keeps it on this device). */
@@ -595,8 +598,15 @@ export class Drafts extends Observable {
             forwardWithComment(this.#store, acc, fwd.chat, fwd.keys, jid, '', fwd.files);
             this.#dropThumb(fwd);
         }
+        // A first line held for a moment (state/omemo-chat.ts `holdFirst`) stays the chat's draft until it goes: a process that ends meanwhile loses nothing.
+        const held = this.#store.peekFeature<OmemoChats>('omemo-chat')?.afterHeld(acc, jid, () => {
+            this.onSent?.(acc, jid);
+            const typed = this.words(acc, jid);
+            if (typed) this.onText?.(acc, jid, typed);
+        });
+        if (held) this.onHeld?.(acc, jid);
         this.#put(acc, jid, { text: '', tray: [], reply: null, forward: null });
-        this.onSent?.(acc, jid);
+        if (!held) this.onSent?.(acc, jid);
     }
 
     /**

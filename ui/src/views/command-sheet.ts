@@ -4,6 +4,8 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { AdhocCommand, FINAL, actionLabel, type AdhocState } from '../state/adhoc.js';
 import { conditionWords } from '../state/reason.js';
+import { gatewayChats } from '../state/gateway-chat.js';
+import { LINK_NODE, UNLINK_NODE } from '../state/gateways.js';
 import { displayFormCache, formComplete, readOnlyForm } from '../state/forms.js';
 import type { AimDataForm } from './data-form.js';
 import { registerDialog } from './sheets/registry.js';
@@ -101,7 +103,14 @@ export class AimCommandSheet extends LitElement {
         super.connectedCallback();
         this.#adhoc = new AdhocCommand(this.store.backend, this.acc, this.jid);
         this.command = this.#adhoc.state;
-        this.#adhoc.subscribe((s) => (this.command = s));
+        this.#adhoc.subscribe((s) => {
+            const ended = s.status === 'completed' && this.command.status !== 'completed';
+            this.command = s;
+            // A gateway that does not register (XEP-0077) is linked and unlinked by these.
+            if (ended && (s.node === LINK_NODE || s.node === UNLINK_NODE) && !s.notes.some((n) => n.type === 'error')) {
+                void gatewayChats(this.store).linked(this.acc, s.commands.find((c) => c.node === s.node)?.jid || this.target || this.jid, s.node === LINK_NODE);
+            }
+        });
         if (this.node) this.#adhoc.start(this.node, this.target);
         else this.#adhoc.listCommands();
     }

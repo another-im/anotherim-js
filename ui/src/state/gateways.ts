@@ -177,6 +177,8 @@ export class Gateways extends Observable {
     #store: Store;
     #byAcc = new Map<string, Gateway[]>();
     #asked = new Set<string>();
+    /** Accounts whose server's list is in: an empty answer before it is no list (`known`). */
+    #listed = new Set<string>();
     /** `acc gateway` -> the Link sheets open on it, and whether a registration read waits for them to close. */
     #linking = new Map<string, { sheets: number; missed: boolean }>();
 
@@ -184,11 +186,13 @@ export class Gateways extends Observable {
         super();
         this.#store = store;
         onAccountRemoved(store.backend, (acc) => {
-            if (dropAccount(acc, this.#byAcc, this.#asked, this.#linking)) this.changed();
+            if (dropAccount(acc, this.#byAcc, this.#asked, this.#listed, this.#linking)) this.changed();
         });
         store.backend.on('search', 'Services', (args) => {
             const acc = String(args.acc ?? '');
-            if (acc) this.apply(acc, Array.isArray(args.services) ? args.services : []);
+            if (!acc) return;
+            this.#listed.add(acc);
+            this.apply(acc, Array.isArray(args.services) ? args.services : []);
         });
         store.backend.on('presence', 'Changed', (args) => {
             const acc = String(args.acc ?? '');
@@ -205,6 +209,11 @@ export class Gateways extends Observable {
             // restarted): what its registration says may have too.
             this.#readStanding(acc, g);
         });
+    }
+
+    /** Whether the account's server has said which services it has, so a gateway not among them is none of its. */
+    known(acc: string): boolean {
+        return this.#listed.has(acc);
     }
 
     list(acc: string): Gateway[] {
@@ -253,6 +262,8 @@ export class Gateways extends Observable {
     /** The services as listed; the gateways among them are kept, with the presence already known. */
     apply(acc: string, list: JsonValue[] | Service[]): void {
         const services = list.map((v) => (isService(v) ? v : serviceOf(v as JsonValue)));
+        // `search services` answers an empty list while the server is still being asked.
+        if (services.length) this.#listed.add(acc);
         const before = this.list(acc);
         const rows: Gateway[] = [];
         for (const s of services) {

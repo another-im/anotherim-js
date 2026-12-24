@@ -8,11 +8,13 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { offersRetry, retry } from '../src/views/chat-actions.js';
 import { menuItems } from '../src/views/menus.js';
 import { gateways } from '../src/state/gateways.js';
-import { encryptionGateway, gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName, gatewayOf } from '../src/state/gateway-chat.js';
+import { REGISTERED, encryptionGateway, gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName, gatewayOf } from '../src/state/gateway-chat.js';
 import { DECIDE_MS, omemoChats } from '../src/state/omemo-chat.js';
 import type { AimContactInfo } from '../src/views/contact-info.js';
 import '../src/views/contact-info.js';
 import '../src/views/encryption-info.js';
+import '../src/views/command-sheet.js';
+import { linkSession } from '../src/state/gateway-register.js';
 import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -43,9 +45,14 @@ const LISTED = [
     service('xyz.another.im', 'xyz', ''),
 ];
 
-async function bare() {
+/** `linked`: gateways of other servers the person linked the account to here. */
+async function bare(linked: string[] = []) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    gatewayFor(store, ACC, 'someone@elsewhere.example');
+    transport.answerSettings((k) => (k === REGISTERED && linked.length ? JSON.stringify(linked.map((d) => `${ACC} ${d}`)) : ''));
+    await flush();
+    transport.sent = [];
     return { transport, store };
 }
 
@@ -91,19 +98,19 @@ describe('gatewayFor', () => {
     });
 
     it('asks a domain the server does not list, once, and keeps the answer for the session', async () => {
-        const { store, transport } = await bare();
+        const { store, transport } = await bare(['tg.example.net']);
         let told = 0;
         gatewayChats(store).subscribe(() => told++);
         const peer = '42@tg.example.net';
-        // Unknown while asked: a plain chat.
-        expect(gatewayChats(store).want(ACC, peer)).toBeNull();
+        // A gateway from the start, the account being linked to it; its network not known while asked.
+        expect(gatewayChats(store).want(ACC, peer)).toEqual({ jid: 'tg.example.net', kind: '', name: '' });
         expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'tg.example.net' }]);
         transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
         await flush();
         expect(told).toBe(1);
         expect(gatewayName(gatewayFor(store, ACC, peer)!)).toBe('Telegram');
         // Another of its users: no second question.
-        expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram', claimed: true });
+        expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram' });
         expect(transport.calls('disco', 'info')).toHaveLength(1);
 
         // A plain server: asked once too, and nobody.
@@ -144,8 +151,8 @@ describe('the first line of a chat not known for what it is yet', () => {
     const GATEWAY = { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] };
 
     /** A line written now: what went to the backend, in order, by the switch and the send. */
-    async function writing(jid = PEER) {
-        const { store, transport } = await bare();
+    async function writing(jid = PEER, linked: string[] = []) {
+        const { store, transport } = await bare(linked);
         const chats = omemoChats(store);
         const wire = () => transport.sent.filter((f) => (f[0] === 'omemo' && f[1] === 'set_enabled') || (f[0] === 'message' && f[1] === 'send')).map((f) => `${f[1]} ${String((f[2] as { value?: unknown; body?: unknown }).value ?? (f[2] as { body?: unknown }).body)}`);
         const write = (body: string) => {
@@ -155,21 +162,22 @@ describe('the first line of a chat not known for what it is yet', () => {
         return { store, transport, chats, wire, write };
     }
 
-    it('waits, no padlock drawn, and goes after the switch where the account is registered at the gateway; the next in their order', async () => {
-        const w = await writing();
-        w.store.state.roster.push({ jid: 'tg.example.net', name: 'Telegram', subscription: 'both' } as never);
-        Object.assign(w.store.state, { activeAccount: ACC });
+    it('waits, no padlock drawn, till our server has said which gateways it has, and goes after the switch; the next in their order', async () => {
+        const w = await writing(TG);
         w.write('one');
         w.transport.answer('omemo', 'chat_state', DEFAULT);
         await flush();
         // Nothing is claimed of the chat, so nothing written can be taken for encrypted.
-        expect(w.chats.get(ACC, PEER).known).toBe(false);
+        expect(w.chats.get(ACC, TG).known).toBe(false);
         w.write('two');
+        // An empty answer while the server is still being asked is no list.
+        w.transport.answer('search', 'services', []);
+        await flush();
         expect(w.wire()).toEqual([]);
-        w.transport.answer('disco', 'info', GATEWAY);
+        w.transport.event('search', 'Services', { acc: ACC, services: LISTED });
         await flush();
         expect(w.wire()).toEqual(['set_enabled 0', 'send one', 'send two']);
-        expect(w.chats.get(ACC, PEER)).toMatchObject({ known: true, enabled: false, reason: 'gateway' });
+        expect(w.chats.get(ACC, TG)).toMatchObject({ known: true, enabled: false, reason: 'gateway' });
         w.write('three');
         expect(w.wire().at(-1)).toBe('send three');
     });
@@ -184,14 +192,37 @@ describe('the first line of a chat not known for what it is yet', () => {
         expect(w.wire()).toEqual(['set_enabled 0', 'send one']);
     });
 
-    it("on the domain's word alone it is not put in the clear: it goes before the switch, and fails with its words", async () => {
+    it('the same at a gateway of another server the account is linked to, whatever its domain answers', async () => {
+        const w = await writing(PEER, ['tg.example.net']);
+        w.write('one');
+        w.transport.answer('omemo', 'chat_state', DEFAULT);
+        await flush();
+        expect(w.wire()).toEqual(['set_enabled 0', 'send one']);
+    });
+
+    it.each([
+        ['a stranger', null],
+        ['one the person has in the roster', { jid: 'tg.example.net', name: 'Telegram', subscription: 'both' }],
+    ])("a domain's own word that it is a gateway switches nothing off, neither the first line nor a later one: %s", async (_who, item) => {
         const w = await writing();
+        if (item) w.store.state.roster.push(item as never);
+        Object.assign(w.store.state, { activeAccount: ACC });
         w.write('one');
         w.transport.answer('omemo', 'chat_state', DEFAULT);
         await flush();
         w.transport.answer('disco', 'info', GATEWAY);
+        w.transport.event('search', 'Services', { acc: ACC, services: [] });
         await flush();
-        expect(w.wire()).toEqual(['send one', 'set_enabled 0']);
+        w.write('two');
+        expect(w.wire()).toEqual(['send one', 'send two']);
+        // The padlock and the header as for anyone whose devices are not known yet.
+        expect(w.chats.get(ACC, PEER)).toMatchObject({ known: true, enabled: true, explicit: false });
+        expect(encryptionGateway(w.store, ACC, PEER)).toBeNull();
+        expect(gatewayFor(w.store, ACC, PEER)).toBeNull();
+        // Off is still the person's to choose.
+        w.chats.setEnabled(ACC, PEER, false);
+        expect(w.wire().at(-1)).toBe('set_enabled 0');
+        expect(w.chats.get(ACC, PEER)).toMatchObject({ enabled: false, explicit: true });
     });
 
     it('goes as ever once a plain server has answered, and the padlock is drawn then', async () => {
@@ -239,6 +270,16 @@ describe('the first line of a chat not known for what it is yet', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('waits for nothing offline, where our server\'s list cannot come: the line is libtacky\'s to keep, seen as waiting at once', async () => {
+        const w = await writing();
+        w.transport.event('conn', 'State', { acc: ACC, state: 'waiting' });
+        Object.assign(w.store.state, { connState: { [ACC]: 'waiting' } });
+        w.write('one');
+        w.transport.answer('omemo', 'chat_state', DEFAULT);
+        await flush();
+        expect(w.wire()).toEqual(['send one']);
     });
 
     it('is asked for a chat we never wrote in alone', async () => {
@@ -289,7 +330,67 @@ describe('a message that was to be encrypted, to a contact behind a gateway', ()
     });
 });
 
-// That a domain is a gateway is its own word (disco#info), and the servers on the way can forge it.
+/*
+ * That a domain is a gateway is its own word (disco#info), and a bare domain in the roster may be anyone's who got the
+ * person to add it: what counts beside our server's list is that the person linked the account to it here.
+ */
+describe('a gateway the account is linked to from here', () => {
+    const GW = 'tg.example.net';
+    const INFO = { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] };
+    const kept = (t: { calls(m: string, n: string): Array<[Record<string, unknown>, unknown]> }) => t.calls('setting', 'set').filter(([a]) => a.key === REGISTERED).map(([a]) => a.value);
+
+    it('is kept, and dropped once it leaves the roster; what says it is no gateway is not kept', async () => {
+        const { store, transport } = await bare();
+        const chats = gatewayChats(store);
+        void chats.linked(ACC, GW, true);
+        transport.answer('disco', 'info', INFO);
+        await flush();
+        transport.answerSettings();
+        await flush();
+        expect(kept(transport)).toEqual([JSON.stringify([`${ACC} ${GW}`])]);
+        expect(gatewayFor(store, ACC, `42@${GW}`)).toEqual({ jid: GW, kind: 'telegram', name: 'Telegram' });
+        // Another account is not linked by that.
+        expect(gatewayFor(store, 'bob@another.im', `42@${GW}`)).toBeNull();
+        transport.event('roster', 'Changed', { acc: ACC, action: 'remove', jid: `42@${GW}` });
+        await flush();
+        expect(gatewayFor(store, ACC, `42@${GW}`)).not.toBeNull();
+        transport.event('roster', 'Changed', { acc: ACC, action: 'remove', jid: GW });
+        await flush();
+        transport.answerSettings((k) => (k === REGISTERED ? JSON.stringify([`${ACC} ${GW}`]) : ''));
+        await flush();
+        expect(kept(transport).at(-1)).toBe('');
+        expect(gatewayFor(store, ACC, `42@${GW}`)).toBeNull();
+
+        void chats.linked(ACC, 'rooms.example.net', true);
+        transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text', name: '' }], features: [] });
+        await flush();
+        expect(kept(transport)).toHaveLength(2);
+    });
+
+    it.each([
+        ['register', true],
+        ['list', false],
+    ])('by its ad-hoc command %s: %s', async (node, counts) => {
+        const { store, transport } = await bare();
+        const linked = vi.spyOn(gatewayChats(store), 'linked').mockResolvedValue(undefined);
+        const sheet = Object.assign(document.createElement('aim-command-sheet'), { store, acc: ACC, jid: GW, node });
+        document.body.appendChild(sheet);
+        transport.answer('adhoc', 'execute', { status: 'completed', node, notes: [{ type: 'info', body: 'Done' }] });
+        await flush();
+        expect(linked.mock.calls).toEqual(counts ? [[ACC, GW, true]] : []);
+        sheet.remove();
+    });
+
+    it('by registering with it in the Link sheet (XEP-0077)', async () => {
+        const { store, transport } = await bare();
+        const linked = vi.spyOn(gatewayChats(store), 'linked').mockResolvedValue(undefined);
+        linkSession(store, ACC, GW);
+        transport.answer('gateway', 'registration', { registered: true });
+        await flush();
+        expect(linked.mock.calls).toEqual([[ACC, GW, true]]);
+    });
+});
+
 describe('a server that calls itself a gateway', () => {
     const info = { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] };
     const EVE = 'mari@other.example';
@@ -364,10 +465,10 @@ describe('the chat with the gateway itself (#60)', () => {
         expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
     });
 
-    it('finds a gateway on another server by its own disco info, and a plain server stays plain', async () => {
-        const { store, transport } = await bare();
+    it('names a linked gateway on another server by its own disco info, and a plain server stays plain', async () => {
+        const { store, transport } = await bare(['tg.example.net']);
         const chats = omemoChats(store);
-        expect(chats.get(ACC, 'tg.example.net').reason).toBe('');
+        expect(chats.get(ACC, 'tg.example.net').reason).toBe('gateway');
         expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'tg.example.net' }]);
         transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
         await flush();
@@ -471,7 +572,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
         el.remove();
     });
 
-    it('finds a gateway on another server by its disco info, and keeps the plain tile until then', async () => {
+    it('a server that only calls itself a gateway keeps the plain tile', async () => {
         const peer = '7@telegram.example.net';
         const { transport, el, q, redraw } = await mounted(entry(peer, 'Seven'), []);
         await redraw();
@@ -479,7 +580,7 @@ describe('<aim-contact-info> for someone behind a gateway', () => {
         expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.example.net' }]);
         transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
         await redraw();
-        expect(q('.tile.encryption .word')!.textContent).toBe('Not encrypted');
+        expect(q('.tile.encryption .word')!.textContent).toBe('Encryption');
         el.remove();
     });
 

@@ -1,5 +1,5 @@
 import { metered } from './metered.js';
-import { rawReason, reasonWords } from './reason.js';
+import { detailed, errorCondition, rawReason, reasonWords } from './reason.js';
 import { accChatKey } from './per-account.js';
 import { awaitRoomWord, roomWord } from './room-word.js';
 import { afterPaint } from './after-paint.js';
@@ -1033,7 +1033,7 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean; notes?: ReadonlyArray<NoteMark | undefined> } & SendOptions & ThreadSend = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean; notes?: ReadonlyArray<NoteMark | undefined>; ended?: (file: File, sent: boolean) => void } & SendOptions & ThreadSend = {}): void {
         const opts: FileSendOptions = {
             ...(extra.silent ? { silent: true } : {}),
             // A GIF (state/gifs.ts): `send_file -animation 1`, played muted and looping.
@@ -1053,6 +1053,7 @@ export class Store {
         // Recorded notes sent once before (clear-files.ts): notes again.
         [...files].forEach((file, i) => extra.notes?.[i] && this.#notes.set(file, extra.notes[i]));
         for (const file of files) {
+            if (extra.ended) this.#ended.set(file, extra.ended);
             if (opts.silent || opts.animation || opts.spoiler) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption
             // (`send_file -caption`), a reply with them.
@@ -1152,7 +1153,7 @@ export class Store {
                     const shot = (await this.#previews.get(id)) ?? null;
                     if (shot) this.#lendPreview(id, share.path, shot, file);
                 } else if (share.sent) {
-                    detach(this.#attachments.adopt(share.url, file, share.sent), 'attachment.adopt');
+                    detach(this.#attachments.adopt(acc, share.url, file, share.sent), 'attachment.adopt');
                 }
                 const note = this.#notes.get(file);
                 const answer = this.api.messageSendFile(acc, chat, {
@@ -1197,8 +1198,19 @@ export class Store {
      * and its Retry, instead of going with the timer and leaving nothing.
      */
     #keepRefused(id: string, file: File, answer: Promise<unknown> | undefined): void {
-        answer?.catch((err: unknown) => this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) })));
+        answer?.then(
+            () => this.#ended.get(file)?.(file, true),
+            (err: unknown) => this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) })),
+        );
     }
+
+    /**
+     * Who waits for what becomes of a file sent (`sendFile`'s `ended`): told
+     * `true` once the backend has a row for it, `false` when the person takes
+     * the page's row away first. Neither for one that failed: its row, and
+     * its Retry, are still there.
+     */
+    #ended = new WeakMap<File, (file: File, sent: boolean) => void>();
 
     /** The page's row handed to the backend goes once the timer runs out, unless it failed meanwhile. */
     #dropLater(id: string): void {
@@ -1273,7 +1285,7 @@ export class Store {
         const now = !staged && self && this.backend.hostUploads ? this.#staging.now(acc, chat, file) : null;
         staged ??= now;
         if (staged) {
-            const share = await this.#stagedAlbumShare(id, file, staged);
+            const share = await this.#stagedAlbumShare(id, acc, file, staged);
             if (share || !still()) return share;
             const why = now?.error();
             if (why) {
@@ -1340,7 +1352,7 @@ export class Store {
                 });
                 this.#uploadTicks.delete(id);
                 this.#patchUpload(id, (u) => ({ ...u, url: up.url, loaded: u.total }));
-                detach(this.#attachments.adopt(up.url, file, up.sent), 'attachment.adopt');
+                detach(this.#attachments.adopt(acc, up.url, file, up.sent), 'attachment.adopt');
                 return {
                     url: up.url,
                     hash: up.hash || undefined,
@@ -1371,7 +1383,7 @@ export class Store {
      * was refused or no longer fits the chat's encryption: the album's own
      * way up then (`#albumShare`), unless its row was cancelled meanwhile.
      */
-    async #stagedAlbumShare(id: string, file: File, st: Staged): Promise<AlbumShare | null> {
+    async #stagedAlbumShare(id: string, acc: string, file: File, st: Staged): Promise<AlbumShare | null> {
         this.#stagedRows.set(id, st);
         st.follow((loaded, total) => this.#uploadTicks.add(id, { loaded, total }));
         const share = await st.ready();
@@ -1387,7 +1399,7 @@ export class Store {
             const shot = (await this.#previews.get(id)) ?? null;
             if (shot) this.#lendPreview(id, share.path, shot, file);
         } else if (share.sent) {
-            detach(this.#attachments.adopt(share.url, file, share.sent), 'attachment.adopt');
+            detach(this.#attachments.adopt(acc, share.url, file, share.sent), 'attachment.adopt');
         }
         // Its copy is the album row's from here; the outbox's hold goes once send_album names it.
         st.sent();
@@ -1850,7 +1862,7 @@ export class Store {
                 noClear: this.#noClear(acc, chat),
                 mayClear: this.#mayClear(acc, chat),
                 gateway: this.#behindGateway(acc, chat),
-                onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
+                onUploaded: (url, sent) => detach(this.#attachments.adopt(acc, url, file, sent), 'attachment.adopt'),
             }).then(
                 (url) => this.api.messageUploaded(acc, chat, key, url),
                 (err: unknown) => {
@@ -2026,7 +2038,9 @@ export class Store {
         this.#stagedRows.delete(id);
         this.#uploadAborts.get(id)?.abort();
         this.#uploadAborts.delete(id);
+        const file = this.#uploadFiles.get(id);
         this.#dropUpload(id);
+        if (file) this.#ended.get(file)?.(file, false);
     }
 
     /**
@@ -2650,7 +2664,7 @@ export class Store {
             onUploaded: (url, sent) => {
                 this.#uploadTicks.delete(id);
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
-                detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt');
+                detach(this.#attachments.adopt(acc, url, file, sent), 'attachment.adopt');
             },
             onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
         }))
@@ -3602,7 +3616,7 @@ export async function readable(file: File): Promise<boolean> {
 export function uploadError(err: unknown, file: File): string {
     if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) return t('Could not read {name}', { name: file.name || 'file' });
     // The backend's own words, without the command they came from.
-    return reasonWords(rawReason(err).replace(/^send_(file|album): /, ''));
+    return reasonWords(rawReason(err).replace(/^send_(file|album): /, ''), errorCondition(err), detailed(err));
 }
 
 function message(err: unknown): string {

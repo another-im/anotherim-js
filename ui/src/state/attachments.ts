@@ -1305,14 +1305,15 @@ export class Attachments {
      *
      * Marked `active` at once, so the row's own `want`, which can arrive
      * while this is still writing, joins this rather than starting a GET.
+     * `acc` is the account it went up from, whose cache it goes into: another
+     * one may be in front by now.
      */
-    async adopt(url: string, plain: Blob, sent: Blob | ArrayBuffer, mime = plain.type): Promise<void> {
+    async adopt(acc: string, url: string, plain: Blob, sent: Blob | ArrayBuffer, mime = plain.type): Promise<void> {
         if (!fetchable(url)) return;
         const seen = this.#state.get(url);
         if (seen && (seen.state === 'active' || seen.state === 'done')) return;
         this.#local.set(url, plain);
         this.#set(url, { state: 'active', loaded: 0, total: plain.size, src: '', width: 0, height: 0, error: '' });
-        const acc = this.#account();
         try {
             const secret = parseAesgcmUrl(url);
             const httpUrl = secret?.url ?? url;
@@ -1329,7 +1330,8 @@ export class Attachments {
             trace('media', 'adopt: failed', { url: loggable(url), error: err });
             this.#local.delete(url);
             this.#state.delete(url);
-            this.#start(url, { mime });
+            // Fetched into the account in front's cache: no other's file.
+            if (acc === this.#account()) this.#start(url, { mime });
         }
     }
 

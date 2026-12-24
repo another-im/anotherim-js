@@ -196,10 +196,8 @@ export function uploadGone(gone: Record<string, true>, m: Message): boolean {
  */
 export function retry(store: Store, acc: string, chat: string, m: Message): void {
     if (wentUpClear(m)) {
-        // Its link never goes: the file goes up anew, and this row, which said it had not, goes.
-        void clearFiles(store).again(acc, chat, m).then((sent) => {
-            if (sent) void deleteLocally(store, acc, [{ chat, message: m }], { asked: true });
-        });
+        // Its link never goes: the file goes up anew, and this row, which said it had not, goes once that one is there.
+        void clearFiles(store).again(acc, chat, m, () => void deleteLocally(store, acc, [{ chat, message: m }], { asked: true }));
         return;
     }
     if (onlyPlain(store, acc, { jid: chat, groupchat: /\?join$/.test(chat) }, m)) return void confirmResendPlain(store, acc, chat, m);

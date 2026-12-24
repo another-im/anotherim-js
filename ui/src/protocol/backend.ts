@@ -386,11 +386,11 @@ export class Backend {
         return () => this.#refusedHandlers.delete(fn);
     }
 
-    /** Whether a refusal is for want of the main tier: by libtacky's code where it brought one, else by the words, its own (client.tcl) or this page's (`TIER_CLOSED`). */
-    static tierRefusal(why: unknown, code: unknown = ''): boolean {
+    /** Whether a refusal is for want of the main tier: by libtacky's code where it brought one, never by a server's refusal (`condition`), else by the words, its own (client.tcl) or this page's (`TIER_CLOSED`). */
+    static tierRefusal(why: unknown, code: unknown = '', condition: unknown = ''): boolean {
         // {TACKY TIER call MODULE}; `TACKY TIER full` is a client built without the module, which no opening brings.
         if (typeof code === 'string' && code) return /^TACKY TIER call\b/.test(code);
-        return typeof why === 'string' && why.includes('the main tier is closed');
+        return !condition && typeof why === 'string' && why.includes('the main tier is closed');
     }
 
     /** How many times one request is said again after libtacky refused it as closed: a status that reads open while the clients are not rebuilt yet must not send it round for ever. */
@@ -581,13 +581,13 @@ export class Backend {
         // Refused while the tier is already known closed: no open to wait
         // for here, so it fails at once with the tier's words rather than
         // by its timer, or never for one with none (RV18 L3).
-        if (isError(frame) && Backend.tierRefusal(frame[2], frame[3]?.code) && this.#tier === 'closed') {
+        if (isError(frame) && Backend.tierRefusal(frame[2], frame[3]?.code, frame[3]?.condition) && this.#tier === 'closed') {
             this.#pending.delete(token);
             if (pending.timer !== undefined) clearTimeout(pending.timer);
             pending.reject(new BackendError(pending.module, pending.method, Backend.TIER_CLOSED));
             return;
         }
-        if (isError(frame) && pending.frame && Backend.tierRefusal(frame[2], frame[3]?.code) && !this.#stopped && (pending.refused ?? 0) < Backend.TIER_RETRIES) {
+        if (isError(frame) && pending.frame && Backend.tierRefusal(frame[2], frame[3]?.code, frame[3]?.condition) && !this.#stopped && (pending.refused ?? 0) < Backend.TIER_RETRIES) {
             pending.refused = (pending.refused ?? 0) + 1;
             this.#deferred.set(token, pending.frame);
             if (this.#tier === 'open') this.setMainTier('unsure');
