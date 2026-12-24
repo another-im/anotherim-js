@@ -57,9 +57,18 @@ What Android gives an app (looked up, sources at the end):
 - `setUnlockedDeviceRequired`: on Android 12 to 14 such a key is deleted
   when the screen lock is removed and cannot be made without one. Not
   used for Kp.
-- Hardware speed is the one thing root cannot change. So n is measured
-  when the PIN is made, so that the n Keystore calls take about one
-  second on this phone, and every guess, ours or an attacker's, pays it.
+- Hardware speed is the one thing root cannot change. So n is chosen
+  when the PIN is made: the key is loaded once and the fastest of 16
+  single HMACs is taken (what an attacker running as the app must pay
+  too, not what a busy phone took), and n is one second's worth of them,
+  4 to 65 535. Every guess, ours or an attacker's, pays n operations.
+- Guesses are not promised to run one after another. KeyMint must keep
+  32 operations open at once (`IKeyMintDevice.aidl`) and says nothing
+  about running them side by side; StrongBox "supports fewer concurrent
+  operations". So read "one second a guess" as: one second on one core
+  of the secure hardware. A TEE that serves k requests at once gives an
+  attacker with root k guesses a second. Which phones do that is not
+  documented and was not measured here.
 
 What our code does (holds against anyone without root):
 
@@ -78,7 +87,7 @@ What a 6-digit PIN is worth, honestly:
 |---|---|
 | Has the files only (backup, dump, a copied flash) | Nothing to guess against. As strong as the Keystore. |
 | Holds the unlocked phone, no root | 4 free tries, then at most 24 a day: about 57 years for half of the million. |
-| Has root on the phone (or runs as the app) | Deletes `pin-tries`; pays about 1 s a guess: all 6-digit PINs in under 12 days, half in 6. Eight digits: about 1.6 years for half. Root can also just wait and read the PIN as it is typed. |
+| Has root on the phone (or runs as the app) | Deletes `pin-tries`; pays about 1 s a guess if the hardware takes guesses one at a time: all 6-digit PINs in under 12 days, half in 6; eight digits about 1.6 years for half. Divide by k where the hardware runs k at once (on 8 cores: 6 digits in a day and a half). Root can also just wait and read the PIN as it is typed. |
 | Has pulled keys out of the TEE or StrongBox | The PIN falls at once (PBKDF2 only). |
 
 The same on every Android we support (11 and later); API 31 adds nothing
@@ -138,7 +147,7 @@ screen reader and never the digits.
 | New finger enrolled | The messages close (as now). A new-style biometric wrap is invalidated by the Keystore: the PIN opens, the page says fingerprint unlock is off; Settings turns it on again. |
 | Keystore lost Kp (wipe, vendor bug) | The PIN cannot open. Biometrics, if on, still do, and a new PIN can be set from inside. Neither: Start over. |
 | Screen lock removed | Kp is not bound to it: the PIN still opens. The biometric wrap dies (Android's rule) and is dropped. |
-| Update from today's installs | Nothing changes at the unlock. Once, after the first unlock, the app offers "Create a PIN" (Later is remembered; Settings › Privacy has it). Creating it asks the fingerprint or screen lock once, to release K2. A K2 that was kept without any protection (no screen lock) loses that plain wrap once the PIN is proven. |
+| Update from today's installs | Nothing changes at the unlock. Once, after the first unlock, the app offers "Create a PIN" (Later is remembered; Settings › Privacy has it). Creating it asks the fingerprint or screen lock once, to release K2. Today's wrap also opens to the phone's screen lock (or, with no screen lock, to nobody at all), so it goes once the PIN is proven: the screen lock's PIN is no way in any more. Who wants the fingerprint says yes to the same question as at a first start and touches the sensor once more; that wrap is the new, biometric-only kind. |
 | Backup and restore | The sealed files are not backed up and Keystore keys do not travel. A restored backup is opened with the backup's passphrase, as now, and the PIN is made as at a first start. |
 | Change the PIN | Old PIN (or the fingerprint), new PIN twice. The new wrap is written beside the old one under a second Keystore key, opened once as proof, then put in place; the old key goes last. A kill at any point leaves a wrap that opens. |
 | Remove the PIN | Only by turning database encryption off (Settings, as now). There is no encrypted store without a PIN for new installs. |

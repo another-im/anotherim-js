@@ -7610,6 +7610,11 @@ SCREENS += [screen for theme in ('night', 'day') for suffix in [' day' if theme 
         ('Change PIN and the fingerprint switch, off', f"!!{PREFS}.querySelector('.row.app-pin') && {PREFS}.querySelector('.pin-biometrics').getAttribute('aria-checked') === 'false'"),
     ], PIN_LOCKED + '&pin=set', None, theme),
 ]]
+# The same with large text (the interface scale at 125 %), the pages a long
+# Russian line is most likely to break.
+SCREENS += [(sc[0] + ' large text', sc[1], sc[2], sc[3], sc[4], '125', sc[6]) for sc in list(SCREENS)
+            if len(sc) == 7 and sc[0] in ('app pin create', 'app pin not encrypted warning', 'app pin unlock', 'app pin wait', 'app pin forgot', 'app pin fingerprint question', 'app pin offer',
+                        'app pin create day', 'app pin not encrypted warning day', 'app pin unlock day')]
 
 # The settings for a picture of them (SHOTS=...): the desktop dialog on four
 # of its pages, and the phone's list and one page of it, in Day and in Night.
