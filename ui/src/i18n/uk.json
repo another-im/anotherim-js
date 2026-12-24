@@ -4034,7 +4034,7 @@
   "There is no backup of the key on the server.": "На сервері немає резервної копії ключа.",
   "This backup is another app's and can't be used here.": "Ця копія з іншого застосунку, тут вона не підходить.",
   "This chat uses OpenPGP, which is off.": "Цей чат використовує OpenPGP, а його вимкнено.",
-  "This code opens all your OpenPGP messages, old ones too. Keep it safe.": "Цей код відкриває всі ваші повідомлення OpenPGP, і старі теж. Бережіть його.",
+  "Keep this code safe: it brings your OpenPGP key to a new device. Older messages may stay closed there.": "Бережіть цей код: він переносить ваш ключ OpenPGP на новий пристрій. Старі повідомлення там можуть лишитися закритими.",
   "This invite has another key than the one known so far.": "Ключ у запрошенні не той, що відомий досі.",
   "This invite is too new for this app.": "Це запрошення надто нове для цієї версії.",
   "This is not an invite.": "Це не запрошення.",
