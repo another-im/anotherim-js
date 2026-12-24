@@ -1521,6 +1521,7 @@
   "Not a time zone: write a name like Europe/Tallinn or an offset like +02:00.": "See pole ajavöönd: kirjuta nimi nagu Europe/Tallinn või nihe nagu +02:00.",
   "Not a valid address.": "Vigane aadress.",
   "Not a voice channel": "See pole häälkanal",
+  "Not accepted": "Ei võetud vastu",
   "Not allowed": "Pole lubatud",
   "Not allowed for your role": "Sinu rollile pole lubatud",
   "Not an address this server can reach: someone@server or a phone number.": "See pole aadress, mille juurde see server jõuab: keegi@server või telefoninumber.",

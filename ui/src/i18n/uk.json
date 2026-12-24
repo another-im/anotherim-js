@@ -1575,6 +1575,7 @@
   "Not a time zone: write a name like Europe/Tallinn or an offset like +02:00.": "Це не часовий пояс: вкажіть назву на кшталт Europe/Tallinn або зсув на кшталт +02:00.",
   "Not a valid address.": "Неправильна адреса.",
   "Not a voice channel": "Це не голосовий канал",
+  "Not accepted": "Не прийнято",
   "Not allowed": "Не дозволено",
   "Not allowed for your role": "Недоступно для вашої ролі",
   "Not an address this server can reach: someone@server or a phone number.": "Ця адреса недосяжна для цього сервера: потрібно ім’я@сервер або номер телефону.",

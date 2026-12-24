@@ -46,6 +46,8 @@ export function conditionWords(condition: string): string {
             return t('Request not understood');
         case 'conflict':
             return t('Already in use');
+        case 'not-acceptable':
+            return t('Not accepted');
         case 'feature-not-implemented':
             return t('Not supported');
         case 'internal-server-error':
@@ -57,17 +59,20 @@ export function conditionWords(condition: string): string {
 
 const LEADING = /^([a-z]+(?:-[a-z]+)*)(?::\s*([\s\S]*))?$/;
 const TRAILING = /^([\s\S]*\S)\s+\(([a-z]+(?:-[a-z]+)*)\)$/;
+/** A refused command's stanza condition with the XEP-0050 one after it, which says more (libtacky 1.5: "... (bad-request) (bad-sessionid)"). */
+const COMMAND = /\s+\([a-z]+(?:-[a-z]+)*\)(\s+\((?:bad-(?:action|locale|payload|sessionid)|malformed-action|session-expired)\))$/;
 
 /**
  * A failure's text in the reader's words: a stanza error condition in front
  * said in short words, the server's own text kept after them as the detail
  * ("not-allowed: the room's only owner cannot leave" -> "Not allowed (the
  * room's only owner cannot leave)"); libtacky's "<what failed>
- * (<condition>)" gets the words in place of the condition. Anything else
- * stays as it came.
+ * (<condition>)", which it writes after a server's own text too since 1.5,
+ * gets the words in place of the condition, and nothing for one that says
+ * nothing. Anything else stays as it came.
  */
 export function reasonWords(text: string): string {
-    const s = text.trim();
+    const s = text.trim().replace(COMMAND, '$1');
     // The page's own transport (http.ts, worker-http.ts), whose trace keeps the detail (issue #250).
     if (s.includes('the request failed -- the host may be unreachable')) return t('The server did not answer');
     const lead = LEADING.exec(s);
@@ -79,7 +84,8 @@ export function reasonWords(text: string): string {
     const tail = TRAILING.exec(s);
     const tailWords = tail ? conditionWords(tail[2]!) : '';
     if (tail && tailWords) return `${tail[1]} (${tailWords})`;
-    return text;
+    if (tail?.[2] === 'undefined-condition') return tail[1]!;
+    return s === text.trim() ? text : s;
 }
 
 /**

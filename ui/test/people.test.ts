@@ -634,6 +634,14 @@ describe('<aim-command-sheet>', () => {
         await el.updateComplete;
         expect(root.querySelector('.error')!.textContent).toContain('session-expired');
         expect(root.querySelector('.back')).toBeTruthy();
+        // One the app has words for is said in them alone (libtacky 1.5 names it after every text).
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        root.querySelectorAll<HTMLButtonElement>('.command')[1]!.click();
+        transport.fail('adhoc', 'execute', 'Node not found (item-not-found)');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.error')!.textContent!.trim().replace(/\s+/g, ' ')).toBe('Node not found (Not found)');
         transport.sent = [];
         el.remove();
         expect(transport.sent).toEqual([]);

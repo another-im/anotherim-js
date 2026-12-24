@@ -1511,6 +1511,7 @@
   "Not a time zone: write a name like Europe/Tallinn or an offset like +02:00.": "",
   "Not a valid address.": "",
   "Not a voice channel": "",
+  "Not accepted": "",
   "Not allowed": "",
   "Not allowed for your role": "",
   "Not allowed: {bounds}": "",
