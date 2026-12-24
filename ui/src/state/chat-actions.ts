@@ -6,6 +6,7 @@ import { chatAcc, isClosedChat, roomOf, sameChat, type ChatEntry } from '../prot
 import { parseXmppUri } from '../protocol/xmpp-uri.js';
 import type { Store } from './store.js';
 import type { DestroyedRoom } from './destroyed-rooms.js';
+import type { RoomRemoval } from './room-removals.js';
 import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
@@ -850,7 +851,7 @@ export function joinErrorText(err: unknown): string {
  */
 export interface RoomGate {
     why: string;
-    /** The join was tried and refused: "Try again" rather than "Join". */
+    /** The join was tried and refused, or the room banned us: "Try again" rather than "Join". */
     failed: boolean;
     /** The nickname was in use or refused (`NICK_REFUSALS`): another can be picked. */
     nick: boolean;
@@ -876,6 +877,8 @@ export interface RoomGate {
      * would make the room again, empty.
      */
     destroyed?: DestroyedRoom;
+    /** What whoever destroyed the room or put us out of it gave as the reason: their words, not ours. */
+    reason?: string;
 }
 
 /**
@@ -887,17 +890,42 @@ export interface RoomGate {
  */
 const NICK_REFUSALS = new Set(['conflict', 'policy-violation', 'not-acceptable', 'jid-malformed', 'nick-not-accepted']);
 
-export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom): RoomGate | null {
+/** A room that put us out (state/room-removals.ts), in a line: who did it, when the room says. */
+function removalText({ how, actor }: RoomRemoval): string {
+    switch (how) {
+        case 'kicked':
+            return actor ? t('You were kicked from this room by {nick}.', { nick: actor }) : t('You were kicked from this room.');
+        case 'banned':
+            return actor ? t('You were banned from this room by {nick}.', { nick: actor }) : t('You were banned from this room.');
+        case 'unmembered':
+            return t('You are no longer a member of this room.');
+        case 'members-only':
+            return t('This room is now for members only.');
+        case 'shutdown':
+            return t("The room's server shut down.");
+        case 'dropped':
+            return t('The room lost its connection to you.');
+    }
+}
+
+export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom, removed?: RoomRemoval): RoomGate | null {
     if (!chat.groupchat) return null;
     // Said whether or not the account is connected: nothing brings it back.
     if (destroyed && chat.room_state !== 'joined' && chat.room_state !== 'joining') {
-        return { why: t('This room was destroyed.'), failed: false, nick: false, destroyed };
+        return { why: t('This room was destroyed.'), failed: false, nick: false, destroyed, ...(destroyed.reason ? { reason: destroyed.reason } : {}) };
     }
     if (!connected) return null;
     // The join waits for our answer (state/captcha.ts): nothing goes to the room till then.
     if (verifying && chat.room_state !== 'joined') {
         return { why: t('This room asks you to verify before it lets you in.'), failed: false, nick: false, verify: true };
     }
+    // Not in it: how the room put us out, when it did (state/room-removals.ts).
+    const out = {
+        why: removed ? removalText(removed) : t('You are not in this room.'),
+        failed: removed?.how === 'banned',
+        nick: false,
+        ...(removed?.reason ? { reason: removed.reason } : {}),
+    };
     switch (chat.room_state) {
         case 'error':
             return {
@@ -907,15 +935,15 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
                 ...(chat.room_error === 'not-authorized' ? { password: true } : {}),
             };
         case 'disconnected':
-            return { why: t('You are not in this room.'), failed: false, nick: false };
+            return out;
         case 'joined':
         case 'joining':
             return null;
         default:
             if (chat.autojoin === true || (chat.autojoin as unknown) === 1) return null;
             // A followed room's row comes from its subscription, with no room state of its own.
-            if (chat.followed === true) return { why: t('Following, not joined.'), failed: false, nick: false, followed: true };
-            if (chat.room_state === 'idle') return { why: t('You are not in this room.'), failed: false, nick: false, left: true };
+            if (chat.followed === true && !removed) return { why: t('Following, not joined.'), failed: false, nick: false, followed: true };
+            if (chat.room_state === 'idle') return { ...out, left: true };
             return null;
     }
 }

@@ -1,6 +1,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
 import type { StyledBlock, StyledRun, TextRange } from '../protocol/model.js';
+import { codeLang, highlighted } from './code-highlight.js';
 import { icon } from './icon.js';
 import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from './linkify.js';
 
@@ -29,6 +30,10 @@ import { cut, link, linkRanges, spanRanges, type LinkRange, type SpanLike } from
  * while it has it Ctrl+A (Cmd+A) picks the block's text alone (`preKey`);
  * Esc or a click elsewhere takes the focus and gives Ctrl+A back. Typing
  * and Ctrl+V (Cmd+V) still go to the message (chat-view's `#onStrayKey`).
+ *
+ * A block whose fence names a language we know is coloured once in view
+ * (code-highlight.ts), the same words in spans, on the chat side's field
+ * colour in either bubble so the six colours read whatever the accent.
  *
  * Addresses become links line by line (`styledLine`, over `linkify.ts`),
  * never inside a code span or a preformatted block: a URL in code is code.
@@ -207,7 +212,10 @@ function styledBlock(b: StyledBlock, mentions: readonly StyledMention[], copy?: 
                       copy(text);
                   }}>${icon('contentCopy', 16)}</button>`
                 : nothing;
-            return html`<pre class="pre" tabindex="-1" @keydown=${preKey}>${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${washed(text, 0, marks?.get(b))}</code>${button}</pre>`;
+            // A search's hit in the block keeps its wash; else a known language's colours.
+            const hit = marks?.get(b);
+            const known = !hit && !!codeLang(b.lang);
+            return html`<pre class="pre ${known ? 'pre--code' : ''}" tabindex="-1" @keydown=${preKey}>${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${known ? highlighted(b) : washed(text, 0, hit)}</code>${button}</pre>`;
         }
         case 'quote':
             return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions, copy, marks))}</blockquote>`;
@@ -288,6 +296,39 @@ export const styledStyles = css`
         white-space: pre-wrap;
         overflow-wrap: anywhere;
         position: relative;
+    }
+
+    /* A block in colours: the incoming bubble's ground and words in ours and
+       the red one too, whose own fill is any accent's. */
+    .pre--code {
+        --field: var(--chat-field);
+        --text-primary: var(--chat-text-primary);
+        --text-dim: var(--chat-text-dim);
+        color: var(--text-primary);
+    }
+
+    .c-comment {
+        color: var(--code-comment);
+    }
+
+    .c-keyword {
+        color: var(--code-keyword);
+    }
+
+    .c-string {
+        color: var(--code-string);
+    }
+
+    .c-number {
+        color: var(--code-number);
+    }
+
+    .c-name {
+        color: var(--code-name);
+    }
+
+    .c-key {
+        color: var(--code-key);
     }
 
     /* It takes the focus for Ctrl+A on a click, with no ring of its own. */

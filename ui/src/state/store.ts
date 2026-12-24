@@ -93,6 +93,8 @@ export interface AppState {
      * the account's name here rather than finding the list still empty.
      */
     chatsListed: string[];
+    /** The accounts whose chat list could not be read with the store open; each is read again until it answers (`#rereadChats`). */
+    chatsFailed: string[];
     /** The account in front's roster. */
     roster: RosterItem[];
     /** The open chat's JID, or empty for none. Always a chat of `activeAccount`. */
@@ -346,6 +348,7 @@ export class Store {
         connError: {},
         chats: [],
         chatsListed: [],
+        chatsFailed: [],
         roster: [],
         openChat: '',
         messages: [],
@@ -3109,15 +3112,16 @@ export class Store {
         // A removed account's chats are not ones to keep showing.
         const chats = this.#state.chats.filter((c) => !c.acc || accounts.includes(c.acc));
         const chatsListed = this.#state.chatsListed.filter((a) => accounts.includes(a));
+        const chatsFailed = this.#state.chatsFailed.filter((a) => accounts.includes(a));
         if (was && !accounts.includes(was)) {
-            this.#patch({ accounts, accountsKnown: true, chats, chatsListed });
+            this.#patch({ accounts, accountsKnown: true, chats, chatsListed, chatsFailed });
             // The open chat went with its account. The new front's roster is
             // read with every account's chats below.
             this.#toFront(accounts[0] ?? '', false);
             this.#closeOpen();
         } else {
             // In one patch, so whoever waits for the list finds the account in front with it.
-            this.#patch({ accounts, accountsKnown: true, chats, chatsListed, activeAccount: was || accounts[0] || '' });
+            this.#patch({ accounts, accountsKnown: true, chats, chatsListed, chatsFailed, activeAccount: was || accounts[0] || '' });
             this.#keepFront();
         }
         // Every account's chats, side by side: one that does not answer
@@ -3149,8 +3153,11 @@ export class Store {
      * empty list in its place emptied the account's chat list after a
      * resumed stream until each chat's next event -- the room on screen
      * gone from the list and from the search, and the chat closed. An
-     * account never listed yet takes the empty list, as before: there is
-     * nothing to keep.
+     * account never listed yet stays unlisted: a start reads the accounts
+     * while the gate is up (`account <Added>`, a session up in the call
+     * tier), the read is refused there, and taken as an empty list it said
+     * "No conversations yet." until the open store answered (issue #301).
+     * A read that fails with the store open is told (`chatsFailed`).
      *
      * Until it answers, whatever the session does: the list is libtacky's
      * store, not the session's, and nothing else reads it again. The page
@@ -3175,16 +3182,17 @@ export class Store {
             rows = await this.api.chatList(acc);
         } catch (err) {
             console.warn(`anotherim: ${acc}'s chat list could not be read again`, err);
-            if (!this.#state.chatsListed.includes(acc)) this.#takeChats(acc, []);
             // A read that answered meanwhile, or one already waiting to be made, is the one that counts.
             if (this.#staleLists.has(acc) || (this.#listsRead.get(acc) ?? 0) !== read) return;
+            const { chatsFailed, storageBlocked } = this.#state;
+            if (!storageBlocked && !chatsFailed.includes(acc)) this.#patch({ chatsFailed: [...chatsFailed, acc] });
             const wait = Math.min(RESEED_RETRY_MS * 2 ** failed, RESEED_RETRY_MAX_MS);
             this.#staleLists.set(
                 acc,
                 setTimeout(() => {
                     this.#staleLists.delete(acc);
-                    // The open of the messages reads every account again (`#loadAccounts`).
-                    if (this.#state.accounts.includes(acc) && !this.#state.storageBlocked) void this.#rereadChats(acc, failed + 1);
+                    // The open of the messages reads every account again (`#loadAccounts`), but not one hidden over a held close.
+                    if (this.#state.accounts.includes(acc) && (!this.#state.storageBlocked || this.#hidOpen)) void this.#rereadChats(acc, failed + 1);
                 }, wait),
             );
             return;
@@ -3200,6 +3208,8 @@ export class Store {
             clearTimeout(stale);
             this.#staleLists.delete(acc);
         }
+        const { chatsFailed } = this.#state;
+        if (chatsFailed.includes(acc)) this.#patch({ chatsFailed: chatsFailed.filter((a) => a !== acc) });
         this.#takeChats(acc, rows);
     }
 

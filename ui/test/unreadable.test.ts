@@ -249,7 +249,8 @@ describe('the pill', () => {
 });
 
 describe('the chat list preview', () => {
-    it('never shows a placeholder for a message this device could not read', async () => {
+    // Issue #271: the list said nothing of a message someone wrote.
+    it('says a message this device cannot read in short words, never libtacky\'s placeholder', async () => {
         const el = await mount(document.createElement('aim-chat-list'));
         const placeholder = row(5, {
             from_jid: CHATS[2]!.jid,
@@ -259,7 +260,20 @@ describe('the chat list preview', () => {
         el.chats = [{ ...CHATS[2]!, last_message: placeholder } as ChatEntry];
         await el.updateComplete;
         const preview = el.shadowRoot!.querySelector('.preview')?.textContent ?? '';
+        expect(preview).toContain("Encrypted message you can't read on this device");
         expect(preview).not.toContain('[OMEMO]');
+    });
+
+    it("says a run so too, and nothing for a room's or a Matrix one waiting for its key", async () => {
+        const el = await mount(document.createElement('aim-chat-list'));
+        const preview = async (last_message: Message, over: Partial<ChatEntry> = {}) => {
+            el.chats = [{ ...CHATS[2]!, last_message, ...over } as ChatEntry];
+            await el.updateComplete;
+            return el.shadowRoot!.querySelector('.preview')?.textContent ?? '';
+        };
+        expect(await preview(run(5, 3))).toContain("Encrypted message you can't read on this device");
+        expect(await preview(run(5, 3), { groupchat: true })).not.toContain('Encrypted message');
+        expect(await preview(row(5, { unreadable: 'matrix_key' }))).not.toContain('Encrypted message');
     });
 
     it('the mock seeds a run that is not the chat list tail', () => {
@@ -352,9 +366,9 @@ describe('messages from members the room does not name', () => {
 
     it('a live one is a placeholder like the others: no chat list preview', async () => {
         const el = await mount(document.createElement('aim-chat-list'));
-        el.chats = [{ ...CHATS[2]!, last_message: anonymous(5) } as ChatEntry];
+        el.chats = [{ ...CHATS[2]!, groupchat: true, last_message: anonymous(5) } as ChatEntry];
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.preview')?.textContent ?? '').not.toContain('[OMEMO]');
+        expect(el.shadowRoot!.querySelector('.preview')?.textContent ?? '').not.toMatch(/\[OMEMO\]|Encrypted message/);
     });
 
     it('a live one joins the window as its own row, and goes when the run folds it in', async () => {

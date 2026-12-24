@@ -39,6 +39,7 @@
     <string name="checking_messages">Checking for new messages</string>
     <string name="notice_you">You</string>
     <string name="notice_new_message">New message</string>
+    <string name="notice_unreadable">Encrypted message you can\'t read on this device</string>
     <string name="notice_mentioned">Mentioned you</string>
     <string name="notice_mentioned_count">Mentioned you · %1$s</string>
     <string name="notice_messages_from">%1$s from %2$s</string>

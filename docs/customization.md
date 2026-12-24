@@ -181,7 +181,7 @@ table is generated: `make css-vars` (tools/css-vars.mjs) rewrites it from
 the sources.
 
 <!-- css-vars:start (tools/css-vars.mjs) -->
-246 properties.
+255 properties.
 
 | Property | Night | Day | Used in |
 |---|---|---|---|
@@ -191,7 +191,10 @@ the sources.
 | `--accent-strong` | `#7fa6f5` | `#1d4fc4` | composer, linkify, message-row |
 | `--accent2` | `#7fa6f5` | `#5b8def` | guest, signin-card, welcome |
 | `--acct` | — | — | composer, drawer |
+| `--addr-cut` | — | — | address-tag |
+| `--addr-kept` | — | — | address-tag |
 | `--addr-min` | — | — | address-tag, chat-view |
+| `--addr-px` | — | — | address-tag, chat-view |
 | `--at` | — | — | voice-note |
 | `--avatar` | `40px` | `40px` | avatar, chat-list, corner-mark |
 | `--avatar-radius` | `50%` | `50%` | avatar, workspace-rail |
@@ -227,7 +230,7 @@ the sources.
 | `--chat-bubble-out` | `var(--bubble-out)` | `#d7e6fb` | wallpaper-sheet |
 | `--chat-bubble-out-dim` | `var(--bubble-out-dim)` | `#56636f` | — |
 | `--chat-bubble-out-text` | `var(--bubble-out-text)` | `#29323d` | — |
-| `--chat-field` | `var(--field)` | `#f4f7fb` | — |
+| `--chat-field` | `var(--field)` | `#f4f7fb` | styled |
 | `--chat-fingerprint-l` | `var(--fingerprint-l)` | `35%` | — |
 | `--chat-fingerprint-s` | `var(--fingerprint-s)` | `60%` | — |
 | `--chat-hairline` | `var(--hairline)` | `#d7e0ec` | — |
@@ -241,15 +244,21 @@ the sources.
 | `--chat-receipt-edge` | `var(--receipt-edge)` | `transparent` | — |
 | `--chat-selection` | `var(--selection)` | `#a9cdf2` | — |
 | `--chat-surface` | `var(--surface)` | `#ffffff` | chat-side |
-| `--chat-text-dim` | `var(--text-dim)` | `#5f6d7e` | — |
+| `--chat-text-dim` | `var(--text-dim)` | `#5f6d7e` | styled |
 | `--chat-text-on-accent` | `var(--text-on-accent)` | `#ffffff` | — |
 | `--chat-text-on-negative` | `var(--text-on-negative)` | `#ffffff` | — |
-| `--chat-text-primary` | `var(--text-primary)` | `#29323d` | — |
+| `--chat-text-primary` | `var(--text-primary)` | `#29323d` | styled |
 | `--chat-text-selection` | `var(--text-selection)` | `#2c6aa6` | — |
 | `--chat-text-selection-text` | `var(--text-selection-text)` | `#ffffff` | — |
 | `--chat-wallpaper-fill` | `var(--wallpaper-fill)` | `#e8eefb` | wallpaper-sheet |
 | `--chat-wallpaper-ink` | `var(--wallpaper-ink)` | `#2c6bed` | — |
 | `--chat-warning` | `var(--warning)` | `#dda01f` | chat-side |
+| `--code-comment` | `#a3a3a3` | `#5f6d7e` | styled |
+| `--code-key` | `#86b9ff` | `#1a5fb4` | styled |
+| `--code-keyword` | `#ff8f87` | `#b3261e` | styled |
+| `--code-name` | `#cba8ff` | `#6f42c1` | styled |
+| `--code-number` | `#f0b072` | `#8a4b00` | styled |
+| `--code-string` | `#8fd19e` | `#1d6b3a` | styled |
 | `--column-width` | — | — | — |
 | `--columns` | — | — | fingerprint |
 | `--console-width` | — | — | attached-columns |
@@ -290,7 +299,7 @@ the sources.
 | `--font-narrow` | `var(--font)` | `var(--font)` | — |
 | `--font-size` | `14px` | `14px` | app, call-view, device-test, own-sessions +4 |
 | `--font-size-large` | `16px` | `16px` | call-view, data-form, form-styles, overlays +3 |
-| `--font-size-small` | `12px` | `12px` | account-fields, account-page, account-select, address-tag +99 |
+| `--font-size-small` | `12px` | `12px` | account-fields, account-page, account-select, address-tag +100 |
 | `--font-size-system` | `12px` | `12px` | chat-view, omemo-session-row, service-row, thread-pane +1 |
 | `--font-size-tiny` | `11px` | `11px` | badge, bubble-styles, call-log-row, call-view +21 |
 | `--font-symbols` | — | — | chat-list, drawer, workspace-editor-sheet, workspace-rail |
@@ -299,8 +308,8 @@ the sources.
 | `--gap` | — | — | account-color-card, account-page |
 | `--gutter` | `16px` | `16px` | account-page, add-account, app-shell, bubble-styles +30 |
 | `--h` | — | — | fingerprint, own-sessions |
-| `--hairline` | `#2a2a2a` | `#e2e2e2` | attached-columns, audio-level-row, avatar, call-strip-styles +65 |
-| `--hairline-width` | `1px` | `1px` | attached-columns, audio-level-row, avatar, call-strip-styles +64 |
+| `--hairline` | `#2a2a2a` | `#e2e2e2` | attached-columns, audio-level-row, avatar, call-strip-styles +66 |
+| `--hairline-width` | `1px` | `1px` | attached-columns, audio-level-row, avatar, call-strip-styles +65 |
 | `--hairline2` | `color-mix(in srgb, var(--text-primary) 14%, v…` | `color-mix(in srgb, var(--text-primary) 14%, v…` | badge, primitives |
 | `--hat-h` | — | — | hats, room-hats |
 | `--head-face` | `44px` | `44px` | chat-list, chat-view |
@@ -308,7 +317,7 @@ the sources.
 | `--head-name-font` | `var(--font-narrow)` | `var(--font-narrow)` | chat-list, chat-view |
 | `--head-status` | `13px` | `13px` | chat-list, chat-view |
 | `--header-height` | `53px` | `53px` | chat-list, chat-view, shared-styles, sheet +1 |
-| `--hover` | — | — | chrome, workspace-editor-sheet |
+| `--hover` | — | — | chrome, message-history, workspace-editor-sheet |
 | `--hover2` | `color-mix(in srgb, var(--text-primary) 7%, va…` | `color-mix(in srgb, var(--text-primary) 7%, va…` | primitives |
 | `--hue` | — | — | chat-list, drawer, workspace-editor-sheet, workspace-rail |
 | `--i` | — | — | chat-list |
@@ -349,7 +358,7 @@ the sources.
 | `--pick` | `color-mix(in srgb, var(--accent) 14%, transpa…` | `color-mix(in srgb, var(--accent) 14%, transpa…` | chat-list, contact-info, primitives |
 | `--pick-fill` | — | — | message-row |
 | `--pick-ink` | — | — | message-row |
-| `--positive` | `#4ec27b` | `#28874e` | chat-actions, account-fields, call-buttons, call-log-row +26 |
+| `--positive` | `#4ec27b` | `#28874e` | chat-actions, account-fields, call-buttons, call-log-row +27 |
 | `--presence-chat` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | `color-mix(in srgb, var(--positive) 60%, #ffffff)` | chat-actions, chat-row-styles, overlays, preferences +1 |
 | `--presence-recent` | `color-mix(in srgb, var(--positive) 50%, var(-…` | `color-mix(in srgb, var(--positive) 50%, var(-…` | chat-row-styles, overlays, preferences, profile-head |
 | `--presence-xa` | `color-mix(in srgb, var(--warning) 50%, var(--…` | `color-mix(in srgb, var(--warning) 50%, var(--…` | chat-actions, chat-row-styles, overlays, preferences +1 |
@@ -375,10 +384,10 @@ the sources.
 | `--reveal-w` | — | — | chat-list |
 | `--ring` | `var(--surface)` | `var(--surface)` | chat-list, corner-mark, overlays |
 | `--ring-width` | `1px` | `1px` | chat-list |
-| `--row-gap` | `14px` | `14px` | drawer, preferences, primitives |
+| `--row-gap` | `14px` | `14px` | drawer, mux-space, preferences, primitives |
 | `--row-height` | `48px` | `48px` | drawer, form-styles, preferences, primitives |
 | `--row-height-compact` | `40px` | `40px` | drawer, primitives |
-| `--row-inset` | `16px` | `16px` | contact-info, drawer, list-row, muc-details +4 |
+| `--row-inset` | `16px` | `16px` | contact-info, drawer, list-row, muc-details +5 |
 | `--row-pad-block` | `8px` | `8px` | primitives |
 | `--scrim` | `rgb(0 0 0 / calc(0.5 - var(--fx) * 0.18))` | `rgb(20 24 32 / calc(0.36 - var(--fx) * 0.12))` | add-account, drawer, overlays, sheet |
 | `--selection` | `#2e2e2e` | `#e9e9e9` | chat-list, column-divider, emoji-picker, hats +9 |
@@ -397,15 +406,15 @@ the sources.
 | `--side-panel` | — | — | — |
 | `--sidebar-bg` | — | — | chat-list |
 | `--sidebar-read` | — | — | chat-list |
-| `--size` | — | — | avatar, corner-mark |
+| `--size` | — | — | avatar, chat-list, corner-mark |
 | `--surface` | `#1b1b1b` | `#ffffff` | add-account, attached-columns, avatar, backend-notice +53 |
 | `--surface-raised` | — | — | chat-list |
 | `--swatch` | — | — | wallpaper-sheet |
 | `--tabs` | — | — | device-verify |
-| `--text-dim` | `#a3a3a3` | `#696969` | chat-actions, app, account-color-card, account-fields +126 |
+| `--text-dim` | `#a3a3a3` | `#696969` | chat-actions, app, account-color-card, account-fields +127 |
 | `--text-on-accent` | `#ffffff` | `#ffffff` | badge, call-view, chat-list, chat-preview +14 |
 | `--text-on-negative` | `#121212` | `#ffffff` | badge, call-buttons, call-strip-styles, call-window-view +5 |
-| `--text-primary` | `#e9e9e9` | `#1b1b1b` | app, account-select, audio-level-row, badge +79 |
+| `--text-primary` | `#e9e9e9` | `#1b1b1b` | app, account-select, audio-level-row, badge +80 |
 | `--text-selection` | `#8ab4f8` | `#1d4fc4` | app, shared-styles |
 | `--text-selection-text` | `#121212` | `#ffffff` | app, shared-styles |
 | `--text-xs` | — | — | transfer-ring |

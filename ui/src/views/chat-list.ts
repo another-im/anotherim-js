@@ -4,7 +4,7 @@ import { megolmGlyph } from './megolm-glyph.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, previewKind, spoilerWord, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { cardPreview, chatAcc, chatKey, isSpoiler, meLine, messageCall, mediaWord, messagePreview, previewKind, spoilerWord, stickerWord, unreadableWords, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -2103,9 +2103,16 @@ export class AimChatList extends LitElement {
                 // An account's colour (its label and ring), chosen here or on another device.
                 const offStyles = chatStyles(this.store).subscribe(() => this.requestUpdate());
                 const offLooks = profileStyles(this.store).subscribe(() => this.requestUpdate());
+                // An account's list read, or not to be read (`#unlisted`): the rows may be none before and after.
+                let { chatsListed: listed, chatsFailed: failed } = this.store.state;
+                const offRead = this.store.subscribe((st) => {
+                    if (st.chatsListed === listed && st.chatsFailed === failed) return;
+                    ({ chatsListed: listed, chatsFailed: failed } = st);
+                    this.requestUpdate();
+                });
                 // An account's XEP-0392 colour, its default, once it has come.
                 const offTints = this.store.colors.subscribe(() => this.#accountsShown > 1 && this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
+                this.#offSecret = () => (offSecret(), offRead(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
             } else this.#offSecret = undefined;
         }
     }
@@ -2654,7 +2661,7 @@ export class AimChatList extends LitElement {
                           </ul>`
                     : (this.store && this.filter) || dms?.length
                       ? nothing
-                      : listEmpty(this.#emptyText())}
+                      : this.#unlisted() || listEmpty(this.#emptyText())}
                 ${rv && dms ? this.#roomFoot(rv, dms) : nothing}
                 ${people.length
                     ? html`<div class="section">${t('Contacts')}</div>
@@ -3213,9 +3220,14 @@ export class AimChatList extends LitElement {
         // The room's row: the channel its newest message came from, before the preview ("#dev · pavel: text").
         const from = head?.from && mx ? this.#fromName(acc, muxRoom, head.from, roomName) : '';
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
-        // A message this device could not read is never the preview (tacky
-        // keeps it out of last_message; an older backend did not).
-        const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc)) : { lead: '', forwarded: false, kind: '' as PreviewKind, words: '' };
+        // A message this device could not read is said so in a 1:1 chat, where
+        // libtacky makes a live one the last message; a room's, and Matrix's
+        // placeholder waiting for its key, are never the preview.
+        const dark = c.last_message?.unreadable ?? '';
+        const parts =
+            c.last_message && !dark
+                ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc))
+                : { lead: '', forwarded: false, kind: '' as PreviewKind, words: !c.groupchat && ['not_for_us', 'crypto', 'run'].includes(dark) ? unreadableWords() : '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
@@ -3512,6 +3524,14 @@ export class AimChatList extends LitElement {
         return { rows: hits.hits.map(gatewayEntry), more: hits.total - hits.hits.length, network: nets.join(' · ') };
     }
 
+    /** In place of an empty list, while the account in front's chats, or with no chat at all any account's, were not read yet (issue #301): reading, or it failed and is tried again. */
+    #unlisted() {
+        const s = this.store?.state;
+        const unread = s?.accounts.filter((a) => !s.chatsListed.includes(a)) ?? [];
+        if (!s || !unread.length || (!unread.includes(this.acc) && this.chats.some(isListed))) return null;
+        return unread.every((a) => s.chatsFailed.includes(a)) ? listEmpty(t('Could not load the list.')) : listEmpty(t('Loading…'), '', true);
+    }
+
     /** Why the list is empty: the search, the workspace in front, or no chat at all. */
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
@@ -3735,7 +3755,7 @@ export class AimChatList extends LitElement {
                 ? html`<ul class="chats">
                       ${repeat(rows, this.#key, (c) => this.#row(c, null, false, plain))}
                   </ul>`
-                : listEmpty(empty)}
+                : this.#unlisted() || listEmpty(empty)}
         </div>`;
     }
 

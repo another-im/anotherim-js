@@ -4,6 +4,10 @@ import { Store, RESEED_RETRY_MS, RESEED_RETRY_MAX_MS } from '../src/state/store.
 import type { ChatEntry } from '../src/protocol/model.js';
 import { fakeBackend } from './fake-transport.js';
 import { chatRow } from './seeded-store.js';
+import { firstPaint } from '../src/state/first-paint.js';
+import type { AimChatList } from '../src/views/chat-list.js';
+import '../src/views/features.js';
+import '../src/views/chat-list.js';
 
 /*
  * The owner's Android phone, 2026-12-04: after the phone was unlocked the
@@ -127,5 +131,124 @@ describe('a chat list that could not be read', () => {
         transport.sent = [];
         await vi.advanceTimersByTimeAsync(RESEED_RETRY_MS);
         expect(transport.calls('chatlist', 'get')).toHaveLength(1);
+    });
+});
+
+/*
+ * Issue #301, a desktop's cold start: libtacky builds the accounts' clients
+ * in its call tier before the messages open, and says `account <Added>` for
+ * each. The page read the accounts and their chats behind the gate, the
+ * read was refused ("the main tier is closed"), and the refusal was taken as
+ * an empty list: the gate gone, "No conversations yet." stood until the
+ * real answer. An account whose list was never read is not listed.
+ */
+describe('a chat list never read yet', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        document.body.replaceChildren();
+    });
+
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+
+    /** The accounts read behind the gate, their chats refused there. */
+    async function refusedBehindTheGate() {
+        vi.useFakeTimers();
+        const { transport, store } = await reloadedUnderLock();
+        transport.event('account', 'Added', { acc: ANN });
+        await settle();
+        transport.answerSettings();
+        await settle();
+        transport.answer('audio', 'engine', 'native');
+        await settle();
+        transport.answer('account', 'list', [ANN]);
+        await settle();
+        // The call tier has its calls module: that read is answered there.
+        transport.answer('calls', 'list', []);
+        await settle();
+        expect(store.state.accounts).toEqual([ANN]);
+        transport.sent = [];
+        const list = document.createElement('aim-chat-list') as AimChatList;
+        list.store = store;
+        const draw = () => {
+            list.acc = store.state.activeAccount;
+            list.chats = store.state.chats;
+        };
+        draw();
+        store.subscribe(draw);
+        document.body.appendChild(list);
+        const said = async () => {
+            await settle();
+            await list.updateComplete;
+            return list.shadowRoot!.querySelector('.scroll > .empty')?.textContent ?? '';
+        };
+        return { transport, store, said };
+    }
+
+    /** The gate opened: the accounts read again, their chats asked for. */
+    async function open(transport: Awaited<ReturnType<typeof fakeBackend>>['transport']) {
+        transport.event('storage', 'Unlocked', { tier: 'main' });
+        await settle();
+        transport.answer('storage', 'status', 'unlocked');
+        await settle();
+        transport.answerSettings();
+        await settle();
+        transport.answer('account', 'list', [ANN]);
+        await settle();
+    }
+
+    it('refused behind the gate is not an empty list: the start screen holds, then the chats', async () => {
+        const { transport, store, said } = await refusedBehindTheGate();
+        const paint = firstPaint(store);
+        expect(store.state.chatsListed).toEqual([]);
+        await open(transport);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(paint.held).toBe(true);
+        expect(await said()).toBe('Loading…');
+        transport.answer('chatlist', 'get', full() as never);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(paint.held).toBe(false);
+        expect(store.state.chatsListed).toEqual([ANN]);
+        expect(await said()).toBe('');
+    });
+
+    it('an account with no chats says so once its list is read', async () => {
+        const { transport, said } = await refusedBehindTheGate();
+        await open(transport);
+        transport.answer('chatlist', 'get', []);
+        expect(await said()).toBe('No conversations yet.');
+    });
+
+    it('with no chat to show, waits for every account before it says there are none', async () => {
+        const BOB = 'bob@another.im';
+        const { transport, said } = await refusedBehindTheGate();
+        transport.event('storage', 'Unlocked', { tier: 'main' });
+        await settle();
+        transport.answer('storage', 'status', 'unlocked');
+        await settle();
+        transport.answerSettings();
+        await settle();
+        transport.answer('account', 'list', [ANN, BOB]);
+        await settle();
+        const token = (acc: string) => transport.calls('chatlist', 'get').filter(([a]) => a.acc === acc).at(-1)![1]!;
+        transport.deliver(['result', token(ANN), []]);
+        expect(await said()).toBe('Loading…');
+        transport.deliver(['error', token(BOB), 'database is locked']);
+        expect(await said()).toBe('Could not load the list.');
+        await vi.advanceTimersByTimeAsync(RESEED_RETRY_MS);
+        transport.deliver(['result', token(BOB), []]);
+        expect(await said()).toBe('No conversations yet.');
+    });
+
+    it('a read that fails with the store open says so, and is made again', async () => {
+        const { transport, said } = await refusedBehindTheGate();
+        await open(transport);
+        transport.fail('chatlist', 'get', 'database is locked');
+        expect(await said()).toBe('Could not load the list.');
+        transport.sent = [];
+        await vi.advanceTimersByTimeAsync(RESEED_RETRY_MS);
+        expect(transport.calls('chatlist', 'get')).toHaveLength(1);
+        expect(await said()).toBe('Could not load the list.');
+        transport.answer('chatlist', 'get', []);
+        expect(await said()).toBe('No conversations yet.');
     });
 });
