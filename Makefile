@@ -794,9 +794,10 @@ perf-lists-profile: $(UI_MODULES)
 	cd $(UI) && $(UIENV) npx vitest run --config test/perf/vitest.config.ts
 
 ## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack;
-##   SMOKE_ONLY="chat list,room": those screens alone; SMOKE_JOBS=n: n WebKit processes, the machine's threads by default)
+##   SMOKE_ONLY="chat list,room": those screens alone; SMOKE_JOBS=n: n WebKit processes, the machine's threads by default;
+##   SMOKE_ARGS="--fit --text 1.5 --phone 320": the geometry alone, with bigger words, on a phone that wide)
 webkit-smoke: build-mock
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(MOCKDIST)
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(SMOKE_ARGS) $(MOCKDIST)
 
 ## screenshots: the README's pictures, the mock's showcase world in WebKitGTK, into docs/screenshots (SHOTS_ONLY=file.png,...)
 screenshots: build-mock
