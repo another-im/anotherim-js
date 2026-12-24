@@ -13,7 +13,7 @@
 //! their own -- K1 (device_key.rs: released without anybody by design, and
 //! in libtacky's memory whenever the call tier is open), the presence key's
 //! sealed blob and its marker (presence_keyring.rs) -- and that an entry is
-//! absent. An entry whose bytes are a secret (`secret`: the presence key
+//! absent (`KEEP_ABSENT`). An entry whose bytes are a secret (`secret`: the presence key
 //! itself, in the plain fallback that hands it out only after the system's
 //! prompt) keeps only its length, so the kind of key can be told without a
 //! read and the key itself is read again at each unlock, never held here
@@ -48,9 +48,16 @@ fn wipe(bytes: &mut [u8]) {
     std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
 }
 
+/// Whether an entry found absent is kept so. Not on Linux and the BSDs: a
+/// Secret Service whose database is locked may answer "nothing there" as
+/// well (KeePassXC), and once it is unlocked "Try again" must find the key.
+/// No prompt is saved there either.
+const KEEP_ABSENT: bool = !cfg!(all(unix, not(target_os = "macos"), not(target_os = "android")));
+
 /// The entries seen by this process, by name.
-#[derive(Default)]
 pub struct Cache {
+    /// `KEEP_ABSENT`, or as a test wants it.
+    keep_absent: bool,
     seen: Mutex<HashMap<String, Seen>>,
     /// Reads that went to the credential store (the tests, the lock log).
     fetches: std::sync::atomic::AtomicU64,
@@ -58,7 +65,11 @@ pub struct Cache {
 
 impl Cache {
     pub fn new() -> Self {
-        Self::default()
+        Self::keeping_absent(KEEP_ABSENT)
+    }
+
+    fn keeping_absent(keep_absent: bool) -> Self {
+        Cache { keep_absent, seen: Mutex::default(), fetches: Default::default() }
     }
 
     fn known(&self, name: &str) -> Option<Seen> {
@@ -66,6 +77,10 @@ impl Cache {
     }
 
     fn note(&self, name: &str, seen: Seen) {
+        if seen == Seen::Absent && !self.keep_absent {
+            self.written(name);
+            return;
+        }
         self.seen.lock().unwrap_or_else(|e| e.into_inner()).insert(name.to_owned(), seen);
     }
 
@@ -173,7 +188,7 @@ mod tests {
     #[test]
     fn a_start_reads_each_entry_once() {
         // probe, read, probe again after a reload of the page: one keychain read.
-        let (cache, store) = (Cache::new(), Store::default());
+        let (cache, store) = (Cache::keeping_absent(true), Store::default());
         store.kept.borrow_mut().insert("k1".into(), vec![1; 32]);
         for _ in 0..5 {
             assert_eq!(cache.read("k1", never, || store.get("k1")), Ok(Some(vec![1; 32])));
@@ -188,8 +203,27 @@ mod tests {
     }
 
     #[test]
+    fn a_locked_store_that_says_nothing_is_there_is_asked_again() {
+        // KeePassXC locked: an empty answer, then the key once unlocked.
+        let (cache, store) = (Cache::keeping_absent(false), Store::default());
+        assert_eq!(cache.read("k1", never, || store.get("k1")), Ok(None));
+        assert_eq!(cache.shape("k2", k2, || store.get("k2")), Ok(Seen::Absent));
+        store.kept.borrow_mut().insert("k1".into(), vec![1; 32]);
+        store.kept.borrow_mut().insert("k2".into(), vec![7; 32]);
+        assert_eq!(cache.read("k1", never, || store.get("k1")), Ok(Some(vec![1; 32])));
+        assert_eq!(cache.shape("k2", k2, || store.get("k2")), Ok(Seen::Secret(32)));
+        assert_eq!(KEEP_ABSENT, cfg!(any(windows, target_os = "macos", target_os = "android")));
+        // Found, it is read once as ever; removed here, it is gone.
+        assert_eq!(cache.read("k1", never, || store.get("k1")), Ok(Some(vec![1; 32])));
+        assert_eq!(*store.reads.borrow(), 4);
+        store.kept.borrow_mut().remove("k1");
+        cache.removed("k1");
+        assert_eq!(cache.read("k1", never, || store.get("k1")), Ok(None));
+    }
+
+    #[test]
     fn a_refusal_is_asked_again() {
-        let (cache, store) = (Cache::new(), Store::default());
+        let (cache, store) = (Cache::keeping_absent(true), Store::default());
         store.kept.borrow_mut().insert("k1".into(), vec![1; 32]);
         *store.deny.borrow_mut() = true;
         assert!(cache.read("k1", never, || store.get("k1")).is_err());
@@ -200,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_secret_is_never_held_only_its_length() {
-        let (cache, store) = (Cache::new(), Store::default());
+        let (cache, store) = (Cache::keeping_absent(true), Store::default());
         store.kept.borrow_mut().insert("k2".into(), vec![7; 32]);
         // The kind of key is told from the length, once.
         assert_eq!(cache.shape("k2", k2, || store.get("k2")), Ok(Seen::Secret(32)));
@@ -220,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_write_or_a_removal_through_the_process_is_not_missed() {
-        let (cache, store) = (Cache::new(), Store::default());
+        let (cache, store) = (Cache::keeping_absent(true), Store::default());
         assert_eq!(cache.read("k1", never, || store.get("k1")), Ok(None));
         // device_key::create: set, then the read back is the store's own.
         store.kept.borrow_mut().insert("k1".into(), vec![2; 32]);
