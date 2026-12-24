@@ -3864,5 +3864,9 @@
   "Discard changes?": "Відкинути зміни?",
   "Discard": "Відкинути",
   "Not enough free space on the device.": "Недостатньо вільного місця на пристрої.",
-  "No permission to write the file there.": "Немає дозволу записати туди файл."
+  "No permission to write the file there.": "Немає дозволу записати туди файл.",
+  "Edit {name}": "Редагувати {name}",
+  "The picture editor could not be opened": "Не вдалося відкрити редактор зображень",
+  "The editor gave no picture back": "Редактор не повернув зображення",
+  "The edited picture could not be read": "Не вдалося прочитати змінене зображення"
 }

@@ -3612,6 +3612,25 @@ SCREENS = [
         ('a tap on the second opens both as an album, on the second', f"(() => {{ const s = anotherim.store.ui.state.sheets.at(-1); const i = {sheet('aim-media-viewer')}?.querySelector('img.photo'); return s?.kind === 'media-viewer' && s.props.items.map((x) => x.name).join() === 'one.png,two.png' && s.props.index === 1 && !!i && i.naturalWidth === 1600 && i.alt === 'two.png'; }})()"),
         ('nothing was sent', "!anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => a.name === 'one.png' || a.name === 'two.png'))"),
     ], '&uploads&stagehold', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
+    # A picture of the tray to the phone's own editor (Android, issue #275;
+    # the shell stood in for): Edit on the still pictures alone, the
+    # edited one in its tile's place, the caption and the others kept.
+    *[(f'tray picture edit{suffix}', w, 720, [
+        OPEN_PAVEL,
+        "window.__png = (name, type, color) => new Promise((done) => { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, 160, 120); window.__pngUrl = c.toDataURL('image/png'); c.toBlob((b) => done(new File([b], name, { type })), 'image/png'); })",
+        f"(async () => {{ const f = [await __png('one.png', 'image/png', '#3a7bd5'), await __png('two.gif', 'image/gif', '#e9c46a'), await __png('three.jpg', 'image/jpeg', '#2a9d8f')]; {DRAFTS}.attach('ann@another.im', 'pavel@another.im', f); {DRAFTS}.setText('ann@another.im', 'pavel@another.im', 'the trip'); }})()",
+        "",
+        ('Edit on the two still pictures, none on the GIF', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.length === 3 && t.map((x) => !!x.querySelector('button.edit')).join() === 'true,false,true'; }})()"),
+        ('it is named, and lies in the tile clear of the cross', f"(() => {{ const x = {COMPOSER}.querySelector('.tray .tile'); const b = x.querySelector('button.edit'); const r = b.getBoundingClientRect(); const c = x.querySelector('.x').getBoundingClientRect(); const o = x.getBoundingClientRect(); return b.title.includes('one.png') && b.textContent.trim() === b.title && !!b.querySelector('svg') && r.width >= 24 && r.height >= 24 && r.top >= c.bottom && r.right <= o.right && r.bottom <= o.bottom; }})()"),
+        ('a tap on it is its own, over the picture', f"(() => {{ const root = {COMPOSER}; const r = root.querySelector('.tray button.edit').getBoundingClientRect(); return !!root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button.edit'); }})()"),
+        f"{COMPOSER}.querySelector('.tray button.edit').click()",
+        "",
+        ('the tray handed to the shell, the first picture to edit', "(() => { const e = window.__edit && JSON.parse(window.__edit); return e?.at === 0 && e.jid === 'pavel@another.im' && e.files.map((f) => f.name).join() === 'one.png,two.gif,three.jpg'; })()"),
+        "__png('x.png', 'image/png', '#e63946').then(() => { window.__edited = JSON.stringify({ result: 'edited', file: { path: '/cache/incoming/e1/4', name: 'one.png', mime: 'image/png', size: 9, preview: { src: window.__pngUrl, width: 160, height: 120 } } }); window.__anotherEdited('e1'); })",
+        "",
+        ('the edited picture in its place, the others and the caption as they were', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile img')]; return t.map((i) => i.alt).join() === 'one.png,two.gif,three.jpg' && t[0].src === window.__pngUrl && {COMPOSER}.querySelector('textarea').value === 'the trip'; }})()"),
+        ('the viewer did not open and nothing was sent', "!anotherim.store.ui.state.sheets.length && !anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => a.name === 'one.png'))"),
+    ], '&keyring=android', None, theme) for suffix, w, theme in ((' phone', 380, 'night'), (' phone day', 380, 'day'), ('', 1100, 'night'))],
     # Every kind of file in the tray opens on a tap as the same file in a
     # message does (the owner, 0.10.0-rc5): a picture and a video as an album
     # in tray order, the video playing; a PDF the Open or Save… question; a
@@ -11238,6 +11257,12 @@ for _w in (1100, 360):
         "window.__dshare = ''; window.AndroidShell = new Proxy({ pushStatus: () => '', takeShare: () => window.__dshare, "
         "shareTaken: (id) => { window.__dshareTaken = id; window.__dshare = ''; }, shareDiscard: (id) => { window.__dshareDiscarded = id; window.__dshare = ''; } }, "
         "{ get: (t, k) => (k in t ? t[k] : () => '') })")
+
+# The Android shell as the tray's Edit needs it (issue #275): what it was handed kept, its answer set by the screen.
+for _s in (' phone', ' phone day', ''):
+    PRE_BOOT[f'tray picture edit{_s}'] = (
+        "window.AndroidShell = new Proxy({ pushStatus: () => '', canEditPicture: () => true, editPicture: (j) => { window.__edit = j; return 'edit:e1'; }, "
+        "takeEdited: () => window.__edited, fileBegin: (n) => 'h-' + n }, { get: (t, k) => (k in t ? t[k] : () => '') })")
 
 SCREENS += [
     *[(f'forward account select {_w} {_t}', _w, 720, [

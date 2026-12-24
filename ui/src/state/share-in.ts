@@ -58,6 +58,8 @@ export interface SharedFile {
     thumb?: WireThumb;
     /** A video's length, ms. */
     duration?: number;
+    /** An image that moves. */
+    animated?: boolean;
 }
 
 /** A share as the shell describes it. */
@@ -100,20 +102,7 @@ export function parseShare(json: string): IncomingShare | null {
     if (typeof o.id !== 'string' || !o.id) return null;
     const files = (Array.isArray(o.files) ? o.files : [])
         .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string')
-        .map((f) => {
-            const preview = pic(f.preview);
-            const thumb = pic(f.thumb);
-            const duration = typeof f.duration === 'number' && f.duration > 0 ? f.duration : 0;
-            return {
-                path: f.path as string,
-                name: typeof f.name === 'string' && f.name ? f.name : 'file',
-                mime: typeof f.mime === 'string' ? f.mime : '',
-                size: typeof f.size === 'number' ? f.size : 0,
-                ...(preview ? { preview } : {}),
-                ...(thumb ? { thumb } : {}),
-                ...(duration ? { duration } : {}),
-            };
-        });
+        .map(parseFile);
     return {
         id: o.id,
         text: typeof o.text === 'string' ? o.text : '',
@@ -121,6 +110,23 @@ export function parseShare(json: string): IncomingShare | null {
         files,
         skipped: typeof o.skipped === 'number' ? o.skipped : 0,
         ...(typeof o.jid === 'string' && o.jid && typeof o.acc === 'string' && o.acc ? { acc: o.acc, jid: o.jid } : {}),
+    };
+}
+
+/** One file of the shell's description. */
+export function parseFile(f: Record<string, unknown>): SharedFile {
+    const preview = pic(f.preview);
+    const thumb = pic(f.thumb);
+    const duration = typeof f.duration === 'number' && f.duration > 0 ? f.duration : 0;
+    return {
+        path: f.path as string,
+        name: typeof f.name === 'string' && f.name ? f.name : 'file',
+        mime: typeof f.mime === 'string' ? f.mime : '',
+        size: typeof f.size === 'number' ? f.size : 0,
+        ...(preview ? { preview } : {}),
+        ...(thumb ? { thumb } : {}),
+        ...(duration ? { duration } : {}),
+        ...(f.animated === true ? { animated: true } : {}),
     };
 }
 
@@ -173,6 +179,7 @@ export function sharedFile(share: string, f: SharedFile): File {
         ...(f.preview ? { preview: f.preview } : {}),
         ...(f.thumb ? { thumb: f.thumb } : {}),
         durationMs: f.duration ?? 0,
+        ...(f.animated ? { animated: true } : {}),
     });
 }
 
@@ -270,6 +277,8 @@ export class ShareIn {
             }
         } else this.#discard(s);
         if (s.skipped) this.#store.ui.toast(tn('{n} file could not be shared.', '{n} files could not be shared.', s.skipped), 5000);
+        // Another may have waited behind it (a tray back from the picture editor, state/picture-edit.ts).
+        this.take();
     }
 
     /**
@@ -298,6 +307,7 @@ export class ShareIn {
         if (!s || s.id !== id) return;
         this.#pending = null;
         this.#discard(s);
+        this.take();
     }
 
     #discard(s: IncomingShare): void {
