@@ -442,6 +442,12 @@ export class AimCallView extends LitElement {
                 gap: 4px;
                 padding: 20px 64px 28px;
                 text-align: center;
+                /* As wide as the stage and over the sheet's Minimize in its corner: a press goes through where the band draws nothing. */
+                pointer-events: none;
+            }
+
+            .band > * {
+                pointer-events: auto;
             }
 
             /* Under the call window's own buttons, so a long name does not run beneath them (issue #249). */
