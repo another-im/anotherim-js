@@ -13,6 +13,10 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { licenseGroups, licenseIds, licenseKey, type Licenses } from '../src/state/licenses.js';
 import '../src/views/overlays.js';
+import '../src/views/rooms.js';
+import { DEVELOPERS_ROOM } from '../src/views/room-sheet.js';
+import type { AimRoomSheet } from '../src/views/room-sheet.js';
+import { chatActions } from '../src/state/chat-actions.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { WAIT } from './timing.js';
 
@@ -193,7 +197,7 @@ describe('Settings, Licenses', () => {
         expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('About');
         // No way back on the page itself: it is under no other.
         expect(root.querySelector('.crumb')).toBeNull();
-        // Version: the front, the back, everything, each with its copy icon; a tap opens the details.
+        // Version: the front and the back, a tap opening the details of each; one button under both copies everything.
         const vrows = [...root.querySelectorAll('.about-build .version-row')];
         expect(vrows.map((r) => r.querySelector('.title')!.textContent!.trim().split(' ')[0])).toEqual(['anotherim-js', 'libtacky']);
         const copy = vi.spyOn((el as unknown as { store: { ui: { copy: (text: string, said: string) => Promise<unknown> } } }).store.ui, 'copy').mockResolvedValue(true as never);
@@ -202,9 +206,9 @@ describe('Settings, Licenses', () => {
         expect(all).toMatch(/^anotherim-js .*\ncommit /);
         expect(all).toContain('\nlibtacky ');
         expect(all).toMatch(/\nbuilt .+$/);
-        // Each row's icon copies the whole text; a tap opens the row's own details.
-        root.querySelectorAll<HTMLButtonElement>('.version-copy')[1]!.click();
-        expect(copy.mock.calls.at(-1)![0]).toBe(all);
+        expect(copy.mock.calls.at(-1)![1]).toBe('Copied');
+        expect(root.querySelectorAll('.copy-build')).toHaveLength(1);
+        expect(vrows.map((r) => r.querySelectorAll('button').length)).toEqual([1, 1]);
         vrows[1]!.querySelector<HTMLButtonElement>('.version-open')!.click();
         await el.updateComplete;
         expect(root.querySelector('.version-details')).not.toBeNull();
@@ -303,5 +307,78 @@ describe('Settings, Licenses', () => {
             expect(el.shadowRoot!.querySelector('.licenses-components .note.error')!.textContent!.trim()).toBe('Could not load the list.');
         }, WAIT);
         await backend.stop();
+    });
+});
+
+describe('About: Chat with the developers', () => {
+    const ACC = 'ann@another.im';
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        document.body.replaceChildren();
+    });
+
+    async function about(accounts?: string[]) {
+        const backend = new Backend(new MockTransport({ autoScript: false, ...(accounts ? { accounts } : {}) }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        if (!accounts) await vi.waitFor(() => expect(store.state.connState[ACC]).toBe('connected'), WAIT);
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.replaceChildren(overlays);
+        store.ui.open('preferences', { section: 'licenses' });
+        const el = await prefsSheet(overlays);
+        return { backend, store, overlays, el, button: () => el.shadowRoot!.querySelector<HTMLButtonElement>('.developers-chat') };
+    }
+    const kinds = (store: Store) => store.ui.state.sheets.map((s) => s.kind);
+
+    it('not in the room: the Join room sheet in place of Settings, its address in; nothing joined before Join', async () => {
+        const { store, overlays, button } = await about();
+        const join = vi.spyOn(chatActions(store), 'joinRoom');
+        const open = vi.spyOn(store, 'openChat');
+        expect(button()!.textContent!.trim()).toBe('Chat with the developers');
+        button()!.click();
+        expect(kinds(store)).toEqual(['join-room']);
+        const sheet = await vi.waitFor(async () => {
+            await overlays.updateComplete;
+            const x = overlays.shadowRoot!.querySelector<AimRoomSheet>('aim-room-sheet');
+            if (!x) throw new Error('no sheet yet');
+            await x.updateComplete;
+            return x;
+        }, WAIT);
+        expect(sheet.shadowRoot!.querySelector<HTMLInputElement>('#join-room-jid')!.value).toBe(DEVELOPERS_ROOM);
+        expect(join).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+        sheet.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(join.mock.calls.map((c) => c.slice(0, 2))).toEqual([[ACC, DEVELOPERS_ROOM]]), WAIT);
+        await vi.waitFor(() => expect(store.state.openChat).toBe(`${DEVELOPERS_ROOM}?join`), { timeout: 6000 });
+        expect(kinds(store)).toEqual([]);
+    });
+
+    it('in the room already: its chat, Settings gone and nothing asked', async () => {
+        const { store, button } = await about();
+        chatActions(store).joinRoom(ACC, DEVELOPERS_ROOM);
+        await vi.waitFor(() => expect(store.state.chats.some((c) => c.jid === `${DEVELOPERS_ROOM}?join`)).toBe(true), WAIT);
+        const join = vi.spyOn(chatActions(store), 'joinRoom');
+        button()!.click();
+        await vi.waitFor(() => expect(store.state.openChat).toBe(`${DEVELOPERS_ROOM}?join`), WAIT);
+        expect(kinds(store)).toEqual([]);
+        expect(join).not.toHaveBeenCalled();
+    });
+
+    it('offline it waits, greyed, and comes back; with no account there is none, and the version is copied still', async () => {
+        const { store, el, button } = await about();
+        store.api.accountDisable(ACC);
+        await vi.waitFor(() => expect(button()!.disabled).toBe(true), WAIT);
+        expect(button()!.title).not.toBe(DEVELOPERS_ROOM);
+        store.api.accountEnable(ACC);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(button()!.disabled).toBe(false);
+        }, WAIT);
+        const none = await about([]);
+        expect(none.button()).toBeNull();
+        expect(none.el.shadowRoot!.querySelector('.copy-build')).not.toBeNull();
     });
 });
