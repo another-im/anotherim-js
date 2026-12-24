@@ -6,7 +6,7 @@ import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { reason } from './reason.js';
-import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, TWO_VIDEOS, videoSender } from './call-video.js';
+import { browserDisplayMedia, canCaptureScreen, markedScreens, newVideoTransceivers, refusal, TWO_VIDEOS, videoSender } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 import {
     attachFrameTransform,
@@ -315,8 +315,13 @@ interface Peer {
     closed: boolean;
     /** Our screen's track while it is shared (on the video sender instead of the camera; an SFU publisher's own line). */
     screen: MediaStreamTrack | null;
-    /** The screen's own line (`<MediaAddScreen>`: an SFU publisher's, or a call's whose screen is beside the camera), what `<MediaRemoveScreen>` takes off. */
-    screenLine?: RTCRtpTransceiver | null;
+    /**
+     * The screen is on a line of its own (`<MediaAddScreen>`: an SFU
+     * publisher's, or a call's whose screen is beside the camera), what
+     * `<MediaRemoveScreen>` takes off; null while that line is still to be
+     * made (`#offerOrWait`). Without `ownLine` it has the camera's sender.
+     */
+    ownLine?: boolean;
     screenSender?: RTCRtpSender | null;
     /** The shared screen's sound on an SFU publisher (`<MediaAddScreen> -audio 1`): its track and its own line. */
     screenAudio?: MediaStreamTrack | null;
@@ -329,16 +334,17 @@ interface Peer {
     /**
      * In a call that takes two videos (`Call.both`) an offer of ours waits
      * for the exchange under way, or is made again when the peer's came
-     * first: `due` until the next `<Renegotiated>`, `waiting` the camera in it.
+     * first: `due` until the next `<Renegotiated>`, `waiting` the camera
+     * that has no line yet.
      */
     due?: boolean;
     waiting?: Offered | null;
     /**
      * Ours lost to the peer's change: `said` once `<Renegotiated> -rejected`
-     * told it with our offer still on the pc, `rolled` once the peer's offer
-     * rolled ours back first. The other of the two then means nothing new.
+     * told it with our offer still on the pc, `given` once the peer's offer
+     * came first and ours gave way. The other of the two then means nothing new.
      */
-    crossed?: '' | 'said' | 'rolled';
+    crossed?: '' | 'said' | 'given';
     /** The video tracks the peer sends, by their line's mid. */
     videos?: Map<string, MediaStreamTrack>;
     /** Lines the peer's offer marked as a screen of its own, until `<ScreenShare>` names them. */
@@ -787,7 +793,7 @@ export class Calls {
                 track?.stop();
                 return;
             }
-            if (peer.screen && !peer.screenSender) {
+            if (peer.screen && !peer.ownLine) {
                 // The screen is on the sender: the camera takes it back when the share ends.
                 local.addTrack(track);
                 this.#update(key, (x) => ({ ...x, cameraOff: false }));
@@ -1231,7 +1237,6 @@ export class Calls {
             peer.due = true;
             local.addTrack(track);
             this.#update(key, (x) => ({ ...x, video: true, cameraOff: false, localStream: local }));
-            this.#cameraLine(peer, track, local);
             return;
         }
         if (!c || peer.closed || !local || c.state !== 'active' || peer.pending || !stable) {
@@ -1268,15 +1273,29 @@ export class Calls {
         else peer.pc.addTrack(track, local);
     }
 
-    /** Our next offer in a call that takes two videos: now, or once the exchange under way is over (`#renegotiated`). */
-    async #offerOrWait(peer: Peer, acc: string, sid: string): Promise<void> {
-        if (!isStable(peer.pc)) {
+    /**
+     * Our next offer in a call that takes two videos, the lines it needs made
+     * for it: now, or once the exchange under way is over (`#renegotiated`).
+     */
+    async #offerOrWait(key: string, peer: Peer, acc: string, sid: string): Promise<void> {
+        const { pc, waiting, local, screen } = peer;
+        if (!isStable(pc)) {
             peer.due = true;
             return;
         }
         peer.due = false;
-        if (peer.waiting) peer.pending = peer.waiting;
         peer.waiting = null;
+        if (waiting && local) {
+            // The peer's own camera, come first, brought a line that takes ours.
+            const sender = videoSender(pc, peer.screenSender);
+            if (!sender) {
+                peer.pending = waiting;
+                this.#cameraLine(peer, waiting.track, local);
+            } else if (await putOn(peer, sender, waiting.track)) this.tellMuted(key, 'video', !!this.#calls[key]?.cameraOff);
+        }
+        if (screen && peer.ownLine && !peer.screenSender) {
+            peer.screenSender = pc.addTransceiver(screen, { direction: 'sendonly', streams: [new MediaStream([screen])] }).sender;
+        }
         await this.#offerPublisher(peer, acc, sid);
     }
 
@@ -1302,13 +1321,13 @@ export class Calls {
         if (!peer?.due) return;
         this.#enqueue(key, async () => {
             const c = this.#calls[key];
-            if (c && peer.due && !peer.closed) await this.#offerOrWait(peer, c.acc, c.sid);
+            if (c && peer.due && !peer.closed) await this.#offerOrWait(key, peer, c.acc, c.sid);
         });
     }
 
     /** Whether `<Renegotiated> -rejected` tells of an offer the peer's change came before: it waits to be made again. */
     #lost(peer: Peer): boolean {
-        if (peer.crossed === 'rolled') {
+        if (peer.crossed === 'given') {
             peer.crossed = '';
             return true;
         }
@@ -1317,12 +1336,27 @@ export class Calls {
         return true;
     }
 
-    /** The peer's offer comes over ours, which the browser rolls back: ours again after it. */
-    #rollBack(peer: Peer): void {
-        peer.crossed = peer.crossed === 'said' ? '' : 'rolled';
+    /**
+     * The peer's offer comes over ours: ours is answered here, its new lines
+     * rejected (`refusal`, which says why it is no rollback), and made again
+     * after the peer's, the camera and the screen on new lines, neither
+     * asked of the person again.
+     */
+    async #giveWay(peer: Peer): Promise<void> {
+        const { pc, screenSender } = peer;
+        peer.crossed = peer.crossed === 'said' ? '' : 'given';
         peer.due = true;
         peer.waiting ??= peer.pending;
         peer.pending = null;
+        const sdp = refusal(pc.localDescription?.sdp ?? '', pc.currentRemoteDescription?.sdp ?? '', pc.currentLocalDescription?.sdp ?? '');
+        try {
+            await pc.setRemoteDescription({ type: 'answer', sdp });
+        } catch (err) {
+            // Left to the browser's own rollback under the peer's offer; the lines stay for the next one.
+            console.warn('anotherim: our offer did not give way', message(err));
+            return;
+        }
+        if (screenSender && !pc.getTransceivers().some((tr) => tr.sender === screenSender && tr.currentDirection !== 'stopped')) peer.screenSender = null;
     }
 
     #settled(key: string, peer: Peer | undefined, args: Args): void {
@@ -1349,7 +1383,7 @@ export class Calls {
         if (peer && !sending) {
             // Our video content went (the peer removed it): the camera and the screen stop with it.
             for (const tr of peer.local?.getVideoTracks() ?? []) this.#dropVideo(peer, tr);
-            if (peer.screen && !peer.screenSender) this.#dropVideo(peer, peer.screen);
+            if (peer.screen && !peer.ownLine) this.#dropVideo(peer, peer.screen);
         }
         if (peer && !receiving && peer.remote) {
             for (const tr of peer.remote.getVideoTracks()) peer.remote.removeTrack(tr);
@@ -1369,7 +1403,7 @@ export class Calls {
         }
         // The peer's video taken with nothing of ours on it yet: the peer is
         // told our camera is off, so it shows our name rather than black.
-        if (!pending && sending && !(peer.screen && !peer.screenSender) && (peer.local?.getVideoTracks().length ?? 0) === 0) this.tellMuted(key, 'video', true);
+        if (!pending && sending && !(peer.screen && !peer.ownLine) && (peer.local?.getVideoTracks().length ?? 0) === 0) this.tellMuted(key, 'video', true);
     }
 
     /** One of our video tracks off the call: stopped, out of the stream, no longer the screen. */
@@ -1420,7 +1454,7 @@ export class Calls {
             this.#enqueue(key, async () => {
                 // While the screen is shared the camera is not on the sender:
                 // the new one waits in the stream for the share to end.
-                const sharing = trackKind === 'video' && peer.screen !== null && !peer.screenSender;
+                const sharing = trackKind === 'video' && peer.screen !== null && !peer.ownLine;
                 const sender = sharing ? null : peer.pc.getSenders?.().find((s) => s.track?.kind === trackKind && s !== peer.screenSender);
                 if (!sharing && !sender?.replaceTrack) {
                     this.#update(key, (c) => ({ ...c, warning: t('The new device is used from the next call.') }));
@@ -2099,9 +2133,9 @@ export class Calls {
             const { pc } = peer;
             if (type === 'offer' && peer.negotiated && !peer.sfu && this.#deps.twoVideos) {
                 for (const mid of markedScreens(sdp)) if (mid !== peer.peerScreen) (peer.marked ??= new Set()).add(mid);
-                if (this.#calls[key]?.both && pc.signalingState === 'have-local-offer') this.#rollBack(peer);
             }
             try {
+                if (type === 'offer' && this.#calls[key]?.both && pc.signalingState === 'have-local-offer') await this.#giveWay(peer);
                 await pc.setRemoteDescription({ type, sdp });
                 if (type !== 'offer') {
                     peer.negotiated = true;
@@ -2518,20 +2552,21 @@ export class Calls {
                 ended('');
             };
             peer.screen = track;
-            const tr = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [new MediaStream([track])] }) as RTCRtpTransceiver | undefined;
-            peer.screenLine = tr ?? null;
-            peer.screenSender = tr?.sender ?? null;
+            peer.ownLine = true;
             if (this.#calls[key]) {
                 this.#update(key, (c) => ({ ...c, screen: true, beside: true, screenStream: this.#streamOf(track) }));
-                await this.#offerOrWait(peer, acc, sid);
+                await this.#offerOrWait(key, peer, acc, sid);
                 return;
             }
+            const tr = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [new MediaStream([track])] }) as RTCRtpTransceiver | undefined;
+            peer.screenSender = tr?.sender ?? null;
             if (!this.#frameNew(peer, peer.screenSender)) {
                 // Not encrypted, not sent (its sound with it): the share stops, the call goes on.
                 track.onended = null;
                 this.#dropSender(peer, peer.screenSender, track);
                 audio?.stop();
                 peer.screen = null;
+                peer.ownLine = false;
                 peer.screenSender = null;
                 this.#screenEnded(acc, t('encryption failed'));
                 return;
@@ -2558,23 +2593,19 @@ export class Calls {
         this.#enqueue(key, async () => {
             const peer = this.#peers.get(key);
             const track = peer?.screen;
-            if (!peer || peer.closed || !track || (peer.sfu !== 'publisher' && !peer.screenSender)) return;
+            if (!peer || peer.closed || !track || (peer.sfu !== 'publisher' && !peer.ownLine)) return;
             if (this.#calls[key]) this.#endBeside(key, peer);
             peer.screen = null;
+            peer.ownLine = false;
             track.onended = null;
             track.stop();
             peer.screenAudio?.stop();
             peer.screenAudio = null;
-            const line = peer.screenLine;
             const senders = [peer.screenSender, peer.screenAudioSender];
-            peer.screenLine = null;
             peer.screenSender = null;
             peer.screenAudioSender = null;
-            // Never offered (the exchange under way had the pc): the line goes with nothing to say of it.
-            if (line && !peer.sfu && line.mid === null) {
-                line.stop();
-                return;
-            }
+            // Never offered (the exchange under way had the pc): nothing to say of it.
+            if (!peer.sfu && !senders[0]) return;
             for (const sender of senders) {
                 if (!sender) continue;
                 try {
@@ -2583,7 +2614,7 @@ export class Calls {
                     console.warn('anotherim: the screen line did not leave the call', message(err));
                 }
             }
-            if (!peer.sfu) return this.#offerOrWait(peer, acc, sid);
+            if (!peer.sfu) return this.#offerOrWait(key, peer, acc, sid);
             await this.#offerPublisher(peer, acc, sid);
         });
     }

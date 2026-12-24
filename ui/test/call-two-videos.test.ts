@@ -5,7 +5,7 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { MediaEngine } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
-import { markedScreens, ownFrames, ownPicture, peerScreenVideo } from '../src/state/call-video.js';
+import { markedScreens, ownFrames, ownPicture, peerScreenVideo, refusal } from '../src/state/call-video.js';
 import { snapshotOf } from '../src/state/call-window.js';
 
 /*
@@ -14,7 +14,8 @@ import { snapshotOf } from '../src/state/call-window.js';
  * time"), on the page's peer connection and on the native engine. The
  * events and their order are calls.tcl's; the fake peer connection has the
  * parts of a browser's that matter here: a line's mid, a transceiver of its
- * own for a track, and the rollback of our offer under the peer's.
+ * own for a track, a line an answer rejects, and what Chromium does at a
+ * rollback of our offer: every picture it receives stands still for good.
  */
 
 class FakeTrack {
@@ -73,10 +74,15 @@ interface FakeTransceiver {
 class FakePeerConnection {
     static made: FakePeerConnection[] = [];
     localDescription: RTCSessionDescriptionInit | null = null;
+    currentLocalDescription: RTCSessionDescriptionInit | null = null;
+    currentRemoteDescription: RTCSessionDescriptionInit | null = null;
+    /** A rollback came over a picture the pc receives. */
+    frozen = false;
     signalingState: RTCSignalingState = 'stable';
     connectionState: RTCPeerConnectionState = 'new';
     lines: FakeTransceiver[] = [];
     #mids = 0;
+    #theirs: RTCSessionDescriptionInit | null = null;
     /** The mids given to the offer that is not answered yet. */
     #offered: FakeTransceiver[] = [];
     onicecandidate: unknown = null;
@@ -150,17 +156,28 @@ class FakePeerConnection {
     async setLocalDescription(d: RTCSessionDescriptionInit) {
         this.localDescription = d;
         this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable';
-        if (d.type === 'answer') this.#settle();
+        if (d.type !== 'answer') return;
+        this.currentLocalDescription = d;
+        this.currentRemoteDescription = this.#theirs;
+        this.#settle();
     }
     async setRemoteDescription(d: RTCSessionDescriptionInit) {
         if (d.type === 'answer') {
             this.signalingState = 'stable';
             this.#offered = [];
+            this.currentLocalDescription = this.localDescription;
+            this.currentRemoteDescription = d;
+            for (const m of (d.sdp ?? '').matchAll(/^m=\w+ 0 [^\n]*(?:\n(?!m=)[^\n]*)*?\na=mid:(\S+)/gm)) this.lines.find((l) => l.mid === m[1])?.stop();
+            this.lines = this.lines.filter((l) => l.direction !== 'stopped');
             this.#settle();
             return;
         }
+        this.#theirs = d;
         // The browser's implicit rollback: the lines of our offer have no mid again.
-        if (this.signalingState === 'have-local-offer') for (const l of this.#offered) l.mid = null;
+        if (this.signalingState === 'have-local-offer') {
+            this.frozen = true;
+            for (const l of this.#offered) l.mid = null;
+        }
         this.#offered = [];
         this.signalingState = 'have-remote-offer';
         for (const section of (d.sdp ?? '').split(/\r\n(?=m=)/).slice(1)) {
@@ -443,6 +460,9 @@ describe('the peer\'s change comes over ours, on the page', () => {
         expect(r.transport.to('local_description').map((d) => d.type)).toEqual(['offer', 'answer', 'offer']);
         expect(String(r.transport.to('local_description')[2]!.sdp)).toContain('a=msid:- screen');
         expect(screens).toHaveLength(1);
+        expect(screens[0]!.stopped).toBe(false);
+        // Ours gave way by an answer, not a rollback: the peer's camera is still seen.
+        expect(r.pc.frozen).toBe(false);
         expect(r.call()).toMatchObject({ screen: true, cameraOff: false, peerScreenMid: 's1' });
         expect(r.refused).toEqual([]);
     });
@@ -464,7 +484,7 @@ describe('the peer\'s change comes over ours, on the page', () => {
                 said();
             }
             await settle();
-            expect([first, r.call().cameraOff, cameras[0]!.stopped, r.refused.length]).toEqual([first, false, false, 0]);
+            expect([first, r.call().cameraOff, cameras[0]!.stopped, r.refused.length, r.pc.frozen]).toEqual([first, false, false, 0, false]);
             r.ev('ScreenShare', { jid: PEER, enabled: 1, mid: 's1' });
             await r.over(false, false);
             expect(r.transport.to('local_description').map((d) => d.type)).toEqual(['offer', 'answer', 'offer']);
@@ -472,9 +492,53 @@ describe('the peer\'s change comes over ours, on the page', () => {
             await r.over(true, false);
             expect(r.call()).toMatchObject({ video: true, cameraOff: false });
             expect(videoOf(r.call().localStream)).toEqual([cameras[0]]);
-            // Refused for good later on: that is said.
-            r.eng.toggleCamera(SID);
         }
+    });
+
+    it('both cameras at once in a voice call: ours goes on the line the peer\'s brought', async () => {
+        const r = await rig({ video: false });
+        r.eng.toggleCamera(SID);
+        await settle();
+        r.ev('Renegotiated', { video_local: false, video_remote: false, rejected: true, reason: "the peer's own change came first" });
+        r.ev('MediaRemote', { type: 'offer', sdp: offerOf(camera('c1')) });
+        await settle();
+        await r.over(true, true);
+        const line = r.pc.lines.find((l) => l.mid === 'c1')!;
+        expect([line.direction, line.sender.track]).toEqual(['sendrecv', cameras[0]]);
+        expect(r.pc.lines.filter((l) => l.receiver.track.kind === 'video')).toHaveLength(1);
+        expect(r.transport.to('set_mute').at(-1)).toMatchObject({ media: 'video', on: 0 });
+        expect(r.call()).toMatchObject({ video: true, cameraOff: false });
+        expect(r.pc.frozen).toBe(false);
+    });
+
+    it('with a peer that takes one video nothing of this: the browser\'s rollback, as before', async () => {
+        const r = await rig({ video: false, both: false });
+        r.eng.toggleCamera(SID);
+        await settle();
+        const set = vi.spyOn(r.pc, 'setRemoteDescription');
+        r.ev('MediaRemote', { type: 'offer', sdp: offerOf(camera('c1')) });
+        await settle();
+        expect(set.mock.calls.map(([d]) => d.type)).toEqual(['offer']);
+        expect(r.pc.frozen).toBe(true);
+    });
+
+    it('a browser that will not have the answer is left to its rollback, and ours is made again all the same', async () => {
+        const r = await rig();
+        await r.share();
+        const real = r.pc.setRemoteDescription.bind(r.pc);
+        vi.spyOn(r.pc, 'setRemoteDescription').mockImplementation(async (d) => {
+            if (d.type === 'answer') throw new Error('no');
+            return real(d);
+        });
+        vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        r.ev('Renegotiated', { video_local: true, video_remote: true, rejected: true, reason: 'x' });
+        r.ev('MediaRemote', { type: 'offer', sdp: offerOf(camera('m1'), slides('s1')) });
+        await settle();
+        r.ev('ScreenShare', { jid: PEER, enabled: 1, mid: 's1' });
+        await r.over(true, true);
+        expect(r.transport.to('local_description').map((d) => d.type)).toEqual(['offer', 'answer', 'offer']);
+        expect(r.pc.lines.filter((l) => l.sender.track === screens[0])).toHaveLength(1);
+        vi.restoreAllMocks();
     });
 
     it('a refusal that is one puts the camera back off, the screen untouched', async () => {
@@ -590,6 +654,27 @@ describe('the peer\'s screen beside its camera, on the page', () => {
         expect(videoOf(r.eng.legStream(ACC, 'leg-1')).map((t) => t.label)).toEqual(['c1']);
         expect(videoOf(r.eng.legScreen(ACC, 'leg-1', 's1')).map((t) => t.label)).toEqual(['s1']);
         expect(Object.keys(r.eng.calls)).toEqual([SID]);
+    });
+
+    it('an offer of ours is refused in the peer\'s name: what stands stays, what is new is rejected', () => {
+        const head = 'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n';
+        const line = (kind: string, mid: string, dir: string, setup: string, port = 9) => `m=${kind} ${port} UDP/TLS/RTP/SAVPF 96\r\na=ice-ufrag:u\r\na=setup:${setup}\r\na=mid:${mid}\r\na=${dir}\r\n`;
+        const offer = `${head}a=group:BUNDLE 0 1 2 3\r\n${line('audio', '0', 'sendrecv', 'actpass')}${line('video', '1', 'sendonly', 'actpass')}${line('video', '2', 'recvonly', 'actpass')}${line('video', '3', 'sendonly', 'actpass')}`;
+        // The peer's last word was an offer itself: we answered as `active`, so it is passive.
+        const theirs = `${head}a=group:BUNDLE 0 1 2\r\n${line('audio', '0', 'sendrecv', 'actpass')}${line('video', '1', 'sendrecv', 'actpass')}${line('video', '2', 'sendonly', 'actpass')}`;
+        const out = refusal(offer, theirs, `${head}${line('audio', '0', 'sendrecv', 'active')}`);
+        expect(out).toContain('a=group:BUNDLE 0 1 2\r\n');
+        const sections = out.split(/\r\n(?=m=)/).slice(1);
+        expect(sections.map((x) => [/^m=\w+ (\d+)/.exec(x)![1], /a=mid:(\S+)/.exec(x)![1], /a=(sendrecv|sendonly|recvonly|inactive)/.exec(x)![1]])).toEqual([
+            ['9', '0', 'sendrecv'],
+            ['9', '1', 'recvonly'],
+            ['9', '2', 'sendonly'],
+            ['0', '3', 'inactive'],
+        ]);
+        expect(out.match(/a=setup:\w+/g)).toEqual(['a=setup:passive', 'a=setup:passive', 'a=setup:passive']);
+        // Its last word an answer: the side it took then.
+        expect(refusal(offer, theirs.replaceAll('actpass', 'active'), '')).toContain('a=setup:active');
+        expect(out.endsWith('\r\n')).toBe(true);
     });
 
     it('reads the mark by line', () => {

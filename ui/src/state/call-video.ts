@@ -96,6 +96,48 @@ export function markedScreens(sdp: string): string[] {
     return out;
 }
 
+/** One section's direction as an answer may say it to an offer's `offered`: nothing sent that the offer does not take, or taken that it does not send. */
+function answerDirection(theirs: string, offered: string): string {
+    const sends = /^send/.test(theirs) && /recv/.test(offered);
+    const takes = /recv/.test(theirs) && /^send/.test(offered);
+    return sends ? (takes ? 'sendrecv' : 'sendonly') : takes ? 'recvonly' : 'inactive';
+}
+
+const DIRECTION = /^a=(sendrecv|sendonly|recvonly|inactive)$/m;
+
+/**
+ * An answer to our own offer (`offer`, pending on the pc) in the peer's name
+ * that takes nothing new: every line the call has stays as it stands
+ * (`remote` and `local`, the descriptions in force), every new one is
+ * rejected. By it the pc is free for the peer's offer that came over ours.
+ * Not by a rollback: Chromium (libwebrtc) decodes the pictures it receives
+ * on after one but never shows them again.
+ */
+export function refusal(offer: string, remote: string, local: string): string {
+    const split = (sdp: string) => sdp.trimEnd().split(/\r?\n(?=m=)/).map((x) => x.replace(/\r?\n/g, '\n'));
+    const midOf = (section: string) => /^a=mid:(\S+)$/m.exec(section)?.[1] ?? '';
+    const live = (section: string) => !/^m=\S+ 0 /.test(section) || /^a=bundle-only$/m.test(section);
+    const direction = (section: string) => DIRECTION.exec(section)?.[1] ?? 'sendrecv';
+    const [head = '', ...theirs] = split(remote);
+    // The side of DTLS the peer is on: its own word, or, its description being an offer, the other of ours.
+    const role = /^a=setup:(active|passive)$/m.exec(theirs.join('\n'))?.[1] ?? (/^a=setup:active$/m.test(local.replace(/\r/g, '')) ? 'passive' : 'active');
+    const kept: string[] = [];
+    const sections = split(offer).slice(1).map((ours) => {
+        const mid = midOf(ours);
+        const had = theirs.find((x) => midOf(x) === mid && live(x));
+        if (!had || !live(ours)) return `${ours.split('\n')[0]!.replace(/^(m=\S+) \d+/, '$1 0')}\nc=IN IP4 0.0.0.0\na=mid:${mid}\na=inactive`;
+        kept.push(mid);
+        const said = `a=${answerDirection(direction(had), direction(ours))}`;
+        return (DIRECTION.test(had) ? had.replace(DIRECTION, said) : `${had}\n${said}`)
+            .replace(/^(m=\S+) 0 /, '$1 9 ')
+            .replace(/^a=setup:\S+$/m, `a=setup:${role}`)
+            .replace(/\na=bundle-only$/m, '');
+    });
+    const group = `a=group:BUNDLE ${kept.join(' ')}`;
+    const top = /^a=group:BUNDLE.*$/m.test(head) ? head.replace(/^a=group:BUNDLE.*$/m, group) : head;
+    return `${[top, ...sections].join('\n').replace(/\n/g, '\r\n')}\r\n`;
+}
+
 /** A call's own pictures, as the self-view and the feeds read them. */
 type OwnVideo = Partial<Pick<Call, 'screen' | 'beside' | 'video' | 'cameraOff' | 'localStream' | 'selfVideoName' | 'screenStream' | 'selfScreenName'>>;
 
