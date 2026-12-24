@@ -123,11 +123,14 @@ export class Threads extends Observable {
         this.#backend.on('message', 'CatchupDone', (args) => this.#onCatchupDone(args));
         // The list follows the open chat; the pane closes with the chat it
         // was of, since it is a window on that chat.
+        // The same room on another account ("Send as") is another chat.
         let lastChat = store.state.openChat;
+        let lastAcc = store.state.activeAccount;
         store.subscribe((s) => {
-            if (s.openChat === lastChat) return;
+            if (s.openChat === lastChat && s.activeAccount === lastAcc) return;
             lastChat = s.openChat;
-            if (this.#pane && this.#pane.jid !== s.openChat) this.close();
+            lastAcc = s.activeAccount;
+            if (this.#pane && (this.#pane.jid !== s.openChat || this.#pane.acc !== s.activeAccount)) this.close();
             this.#repliers.clear();
             // Not the last chat's while this one's is on its way.
             this.#list = [];

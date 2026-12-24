@@ -8,6 +8,8 @@ import { accountsState } from '../src/state/accounts.js';
 import { drafts } from '../src/state/drafts.js';
 import { keyOf } from '../src/protocol/message-key.js';
 import { WAIT } from './timing.js';
+import { USE_THREADS } from '../src/state/preferences.js';
+import { threads } from '../src/state/threads.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
@@ -230,6 +232,21 @@ describe('a recorded note', () => {
         await vi.waitFor(() => expect(files).toHaveLength(1), WAIT);
         expect(files[0]).toMatchObject({ kind: 'voice', reply_to_id: 'the-row' });
         vi.unstubAllGlobals();
+        await backend.stop();
+    });
+});
+
+describe('send as, with a thread open beside the chat', () => {
+    it('closes the pane: it was the first account’s, and its words would go out from that one', async () => {
+        const { backend, store } = await page();
+        store.settings.set(USE_THREADS, '1');
+        const twin = store.state.chats.find((c) => c.acc === TEST)!.jid;
+        await store.openChat(twin, ANN);
+        const th = threads(store);
+        th.openPane('thread-1', '', null);
+        expect(th.pane?.acc).toBe(ANN);
+        await store.openChat(twin, TEST);
+        expect(th.pane).toBeNull();
         await backend.stop();
     });
 });
