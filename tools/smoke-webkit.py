@@ -2086,11 +2086,11 @@ SCREENS = [
     ]),
     # The chat list's sideways swipes by touch: a swipe to the right from a
     # row's start zone (its avatar, the owner's 2026-12-14 ruling) slides it
-    # off Pin, Mute and Close, the design's rounded tiles on its left, and
+    # off Close, Mute and Pin, the design's rounded tiles on its left, and
     # it stays so, the tab untouched; any other sideways swipe switches the
     # tab, Telegram's way, leftward the next and rightward the one before
     # ("chat list swipe tab"); a tap on Close closes the chat, a full swipe
-    # pins ("chat list swipe close").
+    # closes it at once ("chat list swipe close").
     *[(f'chat list swipe reveal{suffix}', 380, 760, [
         LIST_DRAG,
         *WS_SWIPE,
@@ -2098,8 +2098,8 @@ SCREENS = [
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
         "",
         ('a swipe to the right from the start of a row reveals its tiles and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'All chats'; }})()"),
-        ('Pin, Mute and Close from the start inward, each its glyph and word: 72 px tiles 6 px apart, 8 px in from the start and 7 px from top and bottom, the row 10 px past them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); const near = (a, x) => Math.abs(a - x) <= 1; return bs.map((x) => x.textContent.trim()).join('|') === 'Pin|Mute|Close' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Pin chat|Mute…|Close chat' && ['pushPin', 'notificationsOff', 'close'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && near(r[0].left - lr.left, 8) && near(r[1].left - r[0].right, 6) && near(r[2].left - r[1].right, 6) && near(br.left - r[2].right, 10) && r.every((x) => near(x.width, 72) && near(x.top - lr.top, 7) && near(lr.bottom - x.bottom, 7)) && bs.every((x) => getComputedStyle(x).opacity === '1') && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
-        ('Pin in the accent with white words, Mute on the field, Close tinted red with red words; each word inside its tile', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const [p, m, c] = [...li.querySelectorAll('button.row-action')].map((x) => getComputedStyle(x)); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; const probe = (v) => {{ const d = document.createElement('div'); d.style.color = v; li.appendChild(d); const out = getComputedStyle(d).color; d.remove(); return out; }}; const bg = [p, m, c].map((x) => x.backgroundColor); return new Set(bg).size === 3 && !bg.includes(row) && p.color === 'rgb(255, 255, 255)' && p.backgroundColor === probe('var(--accent-fill)') && m.backgroundColor === probe('var(--field)') && c.color === probe('var(--negative)') && [...li.querySelectorAll('button.row-action')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
+        ('Close, Mute and Pin from the start inward, each its glyph and word: 72 px tiles 6 px apart, 8 px in from the start and 7 px from top and bottom, the row 10 px past them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); const near = (a, x) => Math.abs(a - x) <= 1; return bs.map((x) => x.textContent.trim()).join('|') === 'Close|Mute|Pin' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Close chat|Mute…|Pin chat' && ['close', 'notificationsOff', 'pushPin'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && near(r[0].left - lr.left, 8) && near(r[1].left - r[0].right, 6) && near(r[2].left - r[1].right, 6) && near(br.left - r[2].right, 10) && r.every((x) => near(x.width, 72) && near(x.top - lr.top, 7) && near(lr.bottom - x.bottom, 7)) && bs.every((x) => getComputedStyle(x).opacity === '1') && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
+        ('Pin in the accent with white words, Mute on the field, Close tinted red with red words; each word inside its tile', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const [c, m, p] = [...li.querySelectorAll('button.row-action')].map((x) => getComputedStyle(x)); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; const probe = (v) => {{ const d = document.createElement('div'); d.style.color = v; li.appendChild(d); const out = getComputedStyle(d).color; d.remove(); return out; }}; const bg = [p, m, c].map((x) => x.backgroundColor); return new Set(bg).size === 3 && !bg.includes(row) && p.color === 'rgb(255, 255, 255)' && p.backgroundColor === probe('var(--accent-fill)') && m.backgroundColor === probe('var(--field)') && c.color === probe('var(--negative)') && [...li.querySelectorAll('button.row-action')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     *[(f'chat list swipe tab{suffix}', 380, 760, [
         LIST_DRAG,
@@ -2170,15 +2170,25 @@ SCREENS = [
         f"(() => {{ const b = {LIST}.querySelector('ul.chats li:not([data-jid=\"pavel@another.im\"]) button.row'); for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, {{ pointerType: 'touch', pointerId: 8, isPrimary: true, clientX: 190, clientY: 0, bubbles: true, composed: true }})); }})()",
         "",
         ('a press elsewhere puts it away', f"!{LIST}.querySelector('li.revealed') && !!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
-        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 30, 375)",
-        "",
-        ('a full swipe, on past the tiles, pins the chat and puts the tiles away; nothing is closed', f"!!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"][data-pinned]') && !{LIST}.querySelector('li.revealed, li[data-full]')"),
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 40, 300)",
         "",
         f"{LIST}.querySelector('li.revealed button.row-close').click()",
         "",
         ('a tap on Close closes the chat', f"!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
+        "anotherim.backend.notify('chatlist', 'reopen', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('back on the list', f"!!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 30, 375)",
+        "",
+        ('a full swipe, on past the tiles, closes the chat; the rows left are in their places, none open or pinned by it', f"!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]') && !{LIST}.querySelector('li.revealed, li[data-full], li.swiping') && [...{LIST}.querySelectorAll('ul.chats li button.row')].every((b) => !b.style.transform)"),
     ]),
+    # The finger still down past the tiles: Close across the strip, its words on the danger fill.
+    *[(f'chat list swipe full{suffix}', 380, 760, [
+        LIST_HOLD,
+        f"document.documentElement.dir = '{direction}'",
+        f"window.__listHold('li[data-jid=\"pavel@another.im\"] button.row', {x0}, {x1})",
+        "",
+        ('Close alone has the strip, readable, its word inside it', f"(() => {{ const li = {LIST}.querySelector('li[data-full]'); if (!li) return false; const c = li.querySelector('.row-close'), s = getComputedStyle(c), o = [...li.querySelectorAll('.row-action:not(.row-close)')]; const lum = (v) => {{ const d = document.createElement('canvas').getContext('2d'); d.fillStyle = v; d.fillRect(0, 0, 1, 1); const [r, g, b] = [...d.getImageData(0, 0, 1, 1).data].slice(0, 3).map((x) => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }}; const [a, z] = [lum(s.color), lum(s.backgroundColor)].sort((p, q) => q - p); return (a + 0.05) / (z + 0.05) >= 4.5 && c.getBoundingClientRect().width > 250 && c.scrollWidth <= c.clientWidth + 1 && o.every((x) => getComputedStyle(x).opacity === '0'); }})()"),
+    ], '', None, theme) for theme, suffix, direction, x0, x1 in (('night', '', 'ltr', 30, 375), ('day', ' day', 'ltr', 30, 375), ('night', ' rtl', 'rtl', 350, 5))],
     # Pinned chats put in another order by Ctrl+drag on a desktop: a line
     # between the pinned rows says where the row lands, the drop moves it
     # (chatlist move) and the rows come back in their new order; Esc calls it

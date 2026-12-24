@@ -669,7 +669,7 @@ export class AimChatList extends LitElement {
 
             /* The list's sideways touch drags are the page's (row-swipe.ts):
                they switch the tag's tab, and a row dragged toward its start
-               from its avatar slides off its Pin, Mute and Close tiles and
+               from its avatar slides off its Close, Mute and Pin tiles and
                stays so. The list scrolls up and down as ever. */
             .scroll,
             ul.chats button.row {
@@ -1297,11 +1297,11 @@ export class AimChatList extends LitElement {
             }
 
             /* The row's tiles, under its start, uncovered as the row is
-               dragged off them: Pin, Mute, Close from the start inward
+               dragged off them: Close, Mute, Pin from the start inward
                (the flex row mirrors right to left). Each fades and grows
                in as the row passes it (--dx, how far it is open: the
                finger's while dragged, row-swipe.ts, else the open width
-               or none); a full swipe gives Pin the whole strip. */
+               or none); a full swipe gives Close the whole strip. */
             ul.chats li {
                 --dx: 0;
             }
@@ -1371,7 +1371,9 @@ export class AimChatList extends LitElement {
                 color: var(--negative);
             }
 
-            li[data-full] .row-pin {
+            li[data-full] .row-close {
+                background: var(--negative);
+                color: var(--text-on-negative);
                 width: calc(var(--dx) * 1px - 16px);
                 align-items: flex-end;
                 padding-inline-end: 18px;
@@ -1380,7 +1382,7 @@ export class AimChatList extends LitElement {
                 transform: none;
             }
 
-            li[data-full] .row-action:not(.row-pin) {
+            li[data-full] .row-action:not(.row-close) {
                 width: 0;
                 padding: 0;
                 margin-inline-start: -6px;
@@ -3574,10 +3576,10 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * A row's revealed tiles, from its start inward: Pin or Unpin (also
-     * what a full swipe runs), Mute or Unmute (Mute… asking how long, as
-     * the menu's does) and Close (a room we are in asking first, "Leave and
-     * close…") next to its content; each the row menu's own entry, its
+     * A row's revealed tiles, from its start inward: Close (also what a full
+     * swipe runs; a room we are in asking first, "Leave and close…"), Mute
+     * or Unmute (Mute… asking how long, as the menu's does) and Pin or
+     * Unpin next to its content; each the row menu's own entry, its
      * short word on the tile and the menu's words for a reader. The self chat has no close, no pin,
      * being first whatever is pinned, and no mute: no swipe at all.
      */
@@ -3591,7 +3593,7 @@ export class AimChatList extends LitElement {
         const pin = self ? null : pinEntry(acc, c, store);
         const pinned = (c.pinned ?? 0) > 0;
         const actions: RowAction[] = [];
-        if (pin) actions.push({ kind: 'pin', label: pin.label, word: pinned ? t('Unpin') : t('Pin'), icon: pin.icon ?? 'pushPin', run: () => pin.run() });
+        if (close) actions.push({ kind: 'close', label: close.label, word: t('Close'), icon: 'close', run: () => close.run() });
         if (mute) {
             const muted = isMutedByUser(c);
             actions.push({
@@ -3604,10 +3606,10 @@ export class AimChatList extends LitElement {
                 run: () => mute.run(),
             });
         }
-        if (close) actions.push({ kind: 'close', label: close.label, word: t('Close'), icon: 'close', run: () => close.run() });
+        if (pin) actions.push({ kind: 'pin', label: pin.label, word: pinned ? t('Unpin') : t('Pin'), icon: pin.icon ?? 'pushPin', run: () => pin.run() });
         if (!actions.length) return null;
-        // A full swipe is the first tile's, when it is Pin.
-        const full = pin ? () => pin.run() : undefined;
+        // A full swipe is Close's alone: a row without it has none (the owner, 2026-12-24).
+        const full = close ? () => close.run() : undefined;
         return { key, width: revealWidth(actions.length), actions, full };
     }
 
