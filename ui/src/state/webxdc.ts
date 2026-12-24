@@ -182,6 +182,11 @@ export class WebxdcHost {
         // serves changes with it.
         store.backend.on('message', 'Retracted', (args) => this.#retracted(String(args.acc ?? ''), String(args.jid ?? ''), eventKey(args)));
         store.backend.on('omemo', 'Enabled', (args) => this.#encryptionSet(String(args.acc ?? ''), String(args.jid ?? ''), wireBool(args.value)));
+        // OpenPGP chosen for the chat, or given up for whatever OMEMO is there.
+        store.backend.on('ox', 'Enabled', (args) => {
+            const [acc, chat] = [String(args.acc ?? ''), String(args.jid ?? '')];
+            this.#encryptionSet(acc, chat, wireBool(args.value) || omemoChats(this.#store).own(acc, chat).enabled);
+        });
     }
 
     /** Whether each chat a card or app was drawn in had OMEMO on then, by `acc|chat`: what <Enabled> is compared with. */
