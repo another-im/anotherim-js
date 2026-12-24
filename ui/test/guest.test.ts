@@ -650,6 +650,11 @@ describe("a guest's text channel (interop 0.9.8 pow/0)", () => {
         await until(() => expect(view.shadowRoot?.querySelector('.guest-sealed')).not.toBeNull());
         expect(view.shadowRoot?.querySelector('aim-composer')).toBeNull();
         expect(view.shadowRoot?.querySelector('.guest-sealed')?.textContent?.trim()).toBe('Guests cannot write in encrypted channels.');
+        // One made without encryption lets a guest write, as the lobby does (mux-0 6.3).
+        view.chat = { ...guestChannelEntry(guest(store).acc, notes, 'notes', 'Kati'), mux_room: GUEST_NOTES, mux_encryption: 'none' };
+        await view.updateComplete;
+        expect(view.shadowRoot?.querySelector('.guest-sealed')).toBeNull();
+        expect(view.shadowRoot?.querySelector('aim-composer')).not.toBeNull();
         await backend.stop();
     });
 

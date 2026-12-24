@@ -49,13 +49,16 @@ export function problemText(p: GuestProblem): string {
  * (or Megolm) room, whose member list MUX refuses guests, so whatever a
  * guest wrote there would go out sealed for nobody. One line in the
  * field's place; the guest's own channel is the lobby (state/guest.ts).
+ * A channel made without encryption takes a guest's words as the lobby does (mux-0 §6.3).
  */
-export function guestCannotWrite(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'mux_room'>): boolean {
+export function guestCannotWrite(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'mux_room' | 'mux_encryption'>): boolean {
     if (!chat.groupchat || !isGuestAccount(acc)) return false;
     const room = chat.mux_room || guest(store).link?.room || '';
     const ch = roomOf(chat.jid).toLowerCase();
     if (!room || ch === roomOf(room).toLowerCase()) return false;
-    return !!chat.mux_room || !!mux(store).channels(acc, room)?.some((c) => c.jid.toLowerCase() === ch);
+    const listed = mux(store).channels(acc, room)?.find((c) => c.jid.toLowerCase() === ch);
+    if ((chat.mux_encryption ?? listed?.encryption) === 'none') return false;
+    return !!chat.mux_room || !!listed;
 }
 
 registerComposerGate(({ store, acc, chat }) =>
