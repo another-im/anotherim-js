@@ -1559,16 +1559,24 @@ export class Store {
     #asksOwed = new WeakSet<File>();
     /** Chats whose next send owes it: the gate over the composer let it through unasked (`oweAsk`). */
     #asksDue = new Set<string>();
+    /** Chats whose next send was asked about and may go, though libtacky does not know yet how; and the files of such a send. */
+    #asksDone = new Set<string>();
+    #asked = new WeakSet<File>();
 
-    /** The gate's word for the send that follows (state/plain-room-files.ts): whether its question is still owed. */
-    oweAsk(acc: string, chat: string, owed: boolean): void {
-        if (owed) this.#asksDue.add(accChatKey(acc, chat));
-        else this.#asksDue.delete(accChatKey(acc, chat));
+    /** The gate's word for the send that follows (state/plain-room-files.ts): whether its question is still owed, or was `answered` before its chat was known. */
+    oweAsk(acc: string, chat: string, owed: boolean, answered = false): void {
+        const k = accChatKey(acc, chat);
+        for (const [set, on] of [[this.#asksDue, owed], [this.#asksDone, answered]] as const) {
+            if (on) set.add(k);
+            else set.delete(k);
+        }
     }
 
     /** The files of a send take over what its gate left owed. */
     #takeOwed(acc: string, chat: string, files: Iterable<File>): void {
-        if (this.#asksDue.delete(accChatKey(acc, chat))) for (const f of files) this.#asksOwed.add(f);
+        const k = accChatKey(acc, chat);
+        if (this.#asksDue.delete(k)) for (const f of files) this.#asksOwed.add(f);
+        if (this.#asksDone.delete(k)) for (const f of files) this.#asked.add(f);
     }
 
     /**
@@ -1591,7 +1599,7 @@ export class Store {
         const abort = this.#uploadAborts.get(id) ?? new AbortController();
         this.#uploadAborts.set(id, abort);
         this.#patchUpload(id, (u) => ({ ...u, waiting: true }));
-        const word = await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal, () => this.#asksOwed.add(file), room);
+        const word = await awaitRoomWord(this.backend, this.api, acc, chat, abort.signal, () => this.#asked.has(file) || this.#asksOwed.add(file), room);
         if (word === 'sealed' || !this.#asksOwed.has(file)) return;
         const key = accChatKey(acc, chat);
         let ask = this.#lateAsks.get(key);

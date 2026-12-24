@@ -4,6 +4,7 @@ import { rowIsMegolm } from '../protocol/megolm.js';
 import { sameChat } from '../protocol/model.js';
 import { plainTargets } from './forward.js';
 import { gatewayChats } from './gateway-chat.js';
+import { omemoChats } from './omemo-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import { isSecretChatJid } from './secret-chat.js';
 import { chatWord, roomWord } from './room-word.js';
@@ -40,22 +41,30 @@ export async function askPlainRoomFiles(store: Store, acc: string, jid: string, 
     // A room's own chat (room?join) not listed yet is a room's all the same (Store.openChat).
     const room = row ? !!row.groupchat : /\?join$/.test(jid);
     if (!room && gatewayChats(store).encryptionGateway(acc, jid)) return true;
+    const ask = () =>
+        store.ui.confirm({
+            title: tn('Send this file unencrypted?', 'Send these files unencrypted?', count),
+            text: tn(
+                '{chat} is not end-to-end encrypted: the file can be read by the server.',
+                '{chat} is not end-to-end encrypted: the files can be read by the server.',
+                count,
+                { chat: row?.name || shownJid(jid) },
+            ),
+            confirm: t('Send unencrypted'),
+            safeFocus: true,
+        });
     // A room that has not said yet what it is, a contact whose devices are being looked for: nothing to ask about it. Its files wait, and the question stays owed (Store.#roomFirst).
     if ((await (room ? roomWord : chatWord)(store.api, acc, jid).catch(() => 'clear')) === 'unknown') {
-        store.oweAsk(acc, jid, true);
-        return true;
+        // A contact's chat drawn as "Not encrypted" by what was last written in it is asked about at once, as ever; a yes holds whatever is heard then.
+        if (room || omemoChats(store).get(acc, jid).reason !== 'last_clear') {
+            store.oweAsk(acc, jid, true);
+            return true;
+        }
+        const yes = await ask();
+        if (yes) store.oweAsk(acc, jid, false, true);
+        return yes;
     }
     const plain = await plainTargets(store, acc, [{ jid, name: row?.name ?? '', groupchat: room }]);
-    if (!plain.length) return true;
-    return store.ui.confirm({
-        title: tn('Send this file unencrypted?', 'Send these files unencrypted?', count),
-        text: tn(
-            '{chat} is not end-to-end encrypted: the file can be read by the server.',
-            '{chat} is not end-to-end encrypted: the files can be read by the server.',
-            count,
-            { chat: row?.name || shownJid(jid) },
-        ),
-        confirm: t('Send unencrypted'),
-        safeFocus: true,
-    });
+    return !plain.length || ask();
 }
+

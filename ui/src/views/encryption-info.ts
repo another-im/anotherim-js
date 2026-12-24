@@ -84,6 +84,7 @@ export function encryptionTitle(s: OmemoChatState): string {
 export function encryptionReason(s: OmemoChatState, name: string): string {
     if (s.reason === 'looking') return t("Looking for {name}'s keys. Whether messages will be encrypted is not known yet.", { name });
     if (!s.known) return '';
+    if (s.reason === 'last_clear') return t('Messages in this chat are not end-to-end encrypted');
     switch (s.reason) {
         case 'explicit':
             return t('Turned on by you. Messages to {name} are end-to-end encrypted.', { name });

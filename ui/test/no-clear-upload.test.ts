@@ -6,6 +6,7 @@ import type { InboundFrame } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import type { NoteMark } from '../src/state/uploads.js';
 import { AccountsState } from '../src/state/accounts.js';
+import { omemoChats } from '../src/state/omemo-chat.js';
 import { drafts } from '../src/state/drafts.js';
 import { askPlainRoomFiles } from '../src/state/plain-room-files.js';
 import { roomWaitForTest, wordOf } from '../src/state/room-word.js';
@@ -574,6 +575,31 @@ describe('a file for a contact whose devices are not known yet', () => {
         say(some);
         await waitUntil(() => w.sent.length === 1);
         expect(JSON.stringify(w.sent[0])).toMatch(/"path":"[^"]+"/);
+    });
+
+    it('in a chat last written in the clear: asked about at Send, once, whatever is heard then; sealed where they have a device by now', async () => {
+        for (const [answer, kind] of [[none, 'plain'], [some, 'OMEMO']] as const) {
+            puts.length = 0;
+            const { w, say, asked } = await contact(kind);
+            const said = w.store.state.messages.filter((m) => m.content?.type === 'text').slice(-2);
+            Object.assign(w.store.state, { messages: said.map((m) => ({ ...m, encryption: '', server_status: m.is_outgoing ? 'sent' : m.server_status })) });
+            // As the open chat's header has it.
+            omemoChats(w.store).get(w.acc, PEER);
+            say(LOOKING);
+            asked.mockResolvedValueOnce(false);
+            expect(await askPlainRoomFiles(w.store, w.acc, PEER, 1)).toBe(false);
+            asked.mockClear();
+            expect(await askPlainRoomFiles(w.store, w.acc, PEER, 1)).toBe(true);
+            expect(asked).toHaveBeenCalledTimes(1);
+            w.store.sendFile([text('a.txt')]);
+            await settle();
+            expect(puts).toEqual([]);
+            say(answer);
+            await waitUntil(() => w.sent.length === 1);
+            expect(asked).toHaveBeenCalledTimes(1);
+            expect(puts.map((p) => p.includes(WORDS))).toEqual([kind === 'plain']);
+            await w.backend.stop();
+        }
     });
 
     it('waits for nothing once the person chose encryption, or the contact has shown a device', async () => {

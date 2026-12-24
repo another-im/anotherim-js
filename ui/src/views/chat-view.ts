@@ -6619,6 +6619,8 @@ export class AimChatView extends LitElement {
                     checked: !on && !looking,
                     run: () => {
                         if (on || looking) void this.#disableEncryption(chat, () => set(false));
+                        // Drawn so by what was last written there: now the person's word.
+                        else if (!chat.groupchat && omemoChats(store).get(this.acc, chat.jid).reason === 'last_clear') void set(false);
                     },
                 },
                 ...starters.map((item, i) => (i === 0 ? { ...item, separator: true } : item)),

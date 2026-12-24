@@ -9,9 +9,10 @@ import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { AuthorNames } from '../src/state/authors.js';
 import { ChatSearch, DEBOUNCE_MS } from '../src/state/chat-search.js';
 import { Drafts } from '../src/state/drafts.js';
-import { OmemoChats } from '../src/state/omemo-chat.js';
+import { OmemoChats, omemoChats } from '../src/state/omemo-chat.js';
 import { DEAD_MS, REGISTERED, gatewayChats } from '../src/state/gateway-chat.js';
 import { gateways } from '../src/state/gateways.js';
+import { unheardRow } from '../src/state/omemo-room.js';
 import { Selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -214,7 +215,9 @@ describe('OmemoChats', () => {
         // Once per chat per session: no second warm-up.
         expect(transport.calls('omemo', 'prepare_chat')).toHaveLength(1);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(omemo.get(ACC, PAVEL).known).toBe(false);
+        // Asked again; what was known stays drawn meanwhile, and only drawn.
+        expect(omemo.get(ACC, PAVEL)).toMatchObject({ known: true, reason: 'peer_unsupported' });
+        expect(omemo.settled(ACC, PAVEL)).toBe(false);
         expect(transport.calls('omemo', 'chat_state')).toHaveLength(2);
     });
 
@@ -262,6 +265,96 @@ describe('OmemoChats', () => {
         transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [] });
         await flush();
         expect(transport.calls('omemo', 'prepare_chat')).toEqual([[{ acc: ACC, jid: BOB }, undefined]]);
+    });
+
+    /*
+     * libtacky keeps no empty device list over a restart, so a contact without OMEMO is "not known" at every start:
+     * what was last written in the chat says how it goes till the lists are in.
+     */
+    describe('a contact whose devices are not known at a start', () => {
+        const REED = 'reed@example.net';
+        const UNKNOWN = { jid: REED, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' };
+        const row = (over: Record<string, unknown> = {}) => ({ id: `m${Math.random()}`, timestamp: 1, is_outgoing: false, server_status: '', encryption: '', content: { type: 'text', body: 'hi' }, ...over }) as unknown as Message;
+        const own = (over: Record<string, unknown> = {}) => row({ is_outgoing: true, server_status: 'sent', ...over });
+        async function reed(last: Message | undefined, messages: Message[] = [], state: Record<string, unknown> = UNKNOWN) {
+            const { transport, store } = await begun();
+            Object.assign(store.state, { activeAccount: ACC, openChat: messages.length ? REED : '', messages, chats: [{ acc: ACC, jid: REED, groupchat: false, last_message: last }] });
+            const omemo = omemoChats(store);
+            omemo.get(ACC, REED);
+            transport.answer('omemo', 'chat_state', state as never);
+            await flush();
+            return { transport, store, omemo, now: () => omemo.get(ACC, REED) };
+        }
+        const OPEN = { known: true, enabled: false, reason: 'last_clear' };
+        const KEY = { known: false, reason: 'looking' };
+        const waiting = own({ server_status: 'pending', encryption: 'omemo' });
+
+        it.each([
+            ['theirs in the clear', row(), [], OPEN],
+            ['ours, sent in the clear', own(), [], OPEN],
+            ['ours, as another device of ours sent it', own({ server_status: '' }), [], OPEN],
+            ['the newest ones loaded, all in the clear, our waiting line stamped by the default after them', waiting, [row(), own(), waiting], OPEN],
+            ['a call, with words in the clear before it', row({ content: { type: 'call' } }), [row(), row({ content: { type: 'call' } })], OPEN],
+            ['one under OMEMO', row({ encryption: 'omemo' }), [], KEY],
+            ['in the clear, with one under OMEMO not long before', row(), [row({ encryption: 'omemo' }), row()], KEY],
+            ['one of another encryption', row({ encryption: 'unreadable:urn:xmpp:openpgp:0' }), [], KEY],
+            ['nothing', undefined, [], KEY],
+            ['only ours, which has not gone', waiting, [], KEY],
+            ['only ours, which failed', own({ server_status: 'failed' }), [], KEY],
+            ['a call alone', row({ content: { type: 'call' } }), [], KEY],
+            ['one that does not say how it came', row({ encryption: undefined }), [], KEY],
+        ] as const)('the last written there: %s', async (_what, last, messages, drawn) => {
+            const { store, omemo, now } = await reed(last as Message | undefined, [...messages] as Message[]);
+            expect(now()).toMatchObject(drawn);
+            // Whatever is drawn, how a line written now goes is not known: no shield on it, a file waits.
+            expect(omemo.looking(ACC, REED)).toBe(true);
+            expect(omemo.settled(ACC, REED)).toBe(false);
+            expect(unheardRow(store, ACC, REED, { is_outgoing: true, server_status: 'pending' })).toBe(true);
+        });
+
+        it('is overruled by all that is known: their devices, the person\'s own choice, the gateway', async () => {
+            const has = (over: Record<string, unknown>) => reed(row(), [row()], { ...UNKNOWN, ...over });
+            expect((await has({ peer_supports: 'yes' })).now()).toMatchObject({ known: true, enabled: true });
+            expect((await has({ explicit: true, reason: 'explicit' })).now()).toMatchObject({ known: true, enabled: true });
+            // Encrypted before, then switched off by the person: his choice, whatever the history has.
+            expect((await reed(row({ encryption: 'omemo' }), [], { ...UNKNOWN, enabled: false, explicit: true, reason: 'off_by_user' })).now()).toMatchObject({ known: true, enabled: false, reason: 'off_by_user' });
+            const g = await has({});
+            gateways(g.store).apply(ACC, [{ jid: 'example.net', name: '', category: 'gateway', type: 'xyz', features: [], identities: [{ category: 'gateway', type: 'xyz', name: '' }] }]);
+            expect(g.now()).toMatchObject({ reason: 'gateway' });
+        });
+
+        it('draws what the answer says, closed where they have OMEMO by now', async () => {
+            const { transport, now } = await reed(row());
+            transport.event('omemo', 'ChatState', { acc: ACC, jid: REED, state: { ...UNKNOWN, peer_supports: 'yes' } });
+            expect(now()).toMatchObject({ known: true, enabled: true });
+        });
+
+        it.each([
+            ['closed', { ...UNKNOWN, peer_supports: 'yes' }, { known: true, enabled: true }],
+            ['open', { ...UNKNOWN, enabled: false, peer_supports: 'no', reason: 'peer_unsupported' }, { known: true, enabled: false }],
+            ['not known', UNKNOWN, KEY],
+        ] as const)('once drawn (%s), stays while everything is asked anew by a connect, never back to nothing', async (_how, state, drawn) => {
+            const { transport, store, omemo, now } = await reed(undefined, [], state);
+            expect(now()).toMatchObject(drawn);
+            const seen: unknown[] = [];
+            omemo.subscribe(() => seen.push(now()));
+            transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+            transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+            await flush();
+            transport.event('search', 'Services', { acc: ACC, services: [] });
+            await flush();
+            expect(now()).toMatchObject(drawn);
+            // Drawn only: what a file or a first line goes by is what libtacky says now.
+            expect(omemo.settled(ACC, REED)).toBe(false);
+            transport.answer('omemo', 'chat_state', state as never);
+            await flush();
+            expect(seen.length).toBeGreaterThan(0);
+            for (const s of [...seen, now()]) expect(s).toMatchObject(drawn);
+            // Gone with the account.
+            transport.event('account', 'Removed', { acc: ACC });
+            expect(omemo.get(ACC, REED).known).toBe(false);
+            expect(store.state).toBeTruthy();
+        });
     });
 
     it("asks for a room's state by its chat's address, which libtacky knows for a room's before it has heard it", async () => {
